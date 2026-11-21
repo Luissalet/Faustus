@@ -61,7 +61,7 @@ export function MarkForm({ attempt, mark, mutate, busy, lang, close }: {attempt:
     <div className="dojo-fields dojo-fields--scores">
       <label>{t('Verdict')}<select name="verdict" defaultValue={mark?.verdict ?? ''} required>
         <option value="" disabled>{t('Select a verdict')}</option>
-        <option value="passed">{t('Passed')}</option><option value="failed">{t('Failed')}</option>
+        <option value="passed">{t('Passed')}</option><option value="failed">{t('Assessment failed')}</option>
         <option value="inconclusive">{t('Inconclusive')}</option>
       </select></label>
       <label>{t('Overall mark')}<input name="score" type="number" min={0} max={10} step={1} required defaultValue={mark?.score} /></label>

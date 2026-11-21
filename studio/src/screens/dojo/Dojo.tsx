@@ -64,7 +64,7 @@ function AttemptView({ attempt, marks, lang, mutate, busy }: {attempt: Attempt; 
         {attempt.rounds != null && <span>{t('{n} rounds', {n: attempt.rounds})}</span>}
         {attempt.peak_input_tokens != null && <span>{t('{n} peak input tokens', {n: attempt.peak_input_tokens.toLocaleString(lang)})}</span>}
         {tokens.some(Boolean) && <span>{t('{input} input · {output} output tokens', {input: tokens[0].toLocaleString(lang), output: tokens[1].toLocaleString(lang)})}</span>}
-        {attempt.stop_reason && <span>{stopLabel(attempt.stop_reason)}</span>}
+        {stopLabel(attempt.stop_reason) && <span>{stopLabel(attempt.stop_reason)}</span>}
       </div></div>
       {attempt.status === 'running' ? <Button icon={Square} label={t('Stop attempt')} disabled={busy} onClick={() => void mutate('/attempts/' + attempt.id + '/stop')} />
         : <Button icon={Plus} label={t(latest ? 'Add another review' : 'Mark attempt')} disabled={busy} onClick={() => setMarking(!marking)} />}

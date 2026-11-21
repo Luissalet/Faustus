@@ -12206,3 +12206,5 @@ Coached retries	Repeticiones con el maestro
 {n} peak input tokens	{n} tokens de entrada de pico
 Replays recorded tool observations.	Reproduce observaciones registradas de las herramientas.
 Classes	Clases
+Assessment failed	No superada
+Attempt failed	Intento fallido

@@ -80,7 +80,7 @@ export const stages: [Stage, string][] = [
 ];
 
 export const stageLabel = (stage: Stage) => t(stages.find(([value]) => value === stage)?.[1] ?? 'Observes a teacher');
-export const verdictLabel = (verdict: Verdict) => t({passed: 'Passed', failed: 'Failed', inconclusive: 'Inconclusive'}[verdict]);
-export const statusLabel = (status: Attempt['status']) => t({running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted'}[status]);
-export const stopLabel = (reason?: string) => reason ? t(({finished: 'Finished', output_limit: 'Output limit', max_rounds: 'Round limit', timeout: 'Time limit', stopped: 'Stopped', restart: 'Service restarted', error: 'Execution error'} as Record<string, string>)[reason] ?? reason) : '';
+export const verdictLabel = (verdict: Verdict) => t({passed: 'Passed', failed: 'Assessment failed', inconclusive: 'Inconclusive'}[verdict]);
+export const statusLabel = (status: Attempt['status']) => t({running: 'Running', completed: 'Completed', failed: 'Attempt failed', interrupted: 'Interrupted'}[status]);
+export const stopLabel = (reason?: string) => reason && reason !== 'finished' ? t(({output_limit: 'Output limit', max_rounds: 'Round limit', timeout: 'Time limit', stopped: 'Stopped', restart: 'Service restarted', error: 'Execution error'} as Record<string, string>)[reason] ?? reason) : '';
 export const destinationLabel = (destination: Lesson['destination']) => t({skill: 'Skill', rule: 'Rule', memory: 'Memory'}[destination]);
