@@ -115,7 +115,7 @@ function Comparisons({ data, lang }: {data: Snapshot; lang: Lang}) {
       <h2>{t(context === 'coached' ? 'Coached retries' : context === 'historical' ? 'Historical attempts' : 'Dojo attempts')}</h2>
       <div className="dojo-table-scroll" tabIndex={0} role="region" aria-label={t('Model comparison')}>
         <table><thead><tr><th>{t('Model')}</th><th>{t('Verdict')}</th><th>{t('Overall mark')}</th>
-          {dimensions.map(([key, label]) => <th key={key}>{t(label)}</th>)}<th>{t('Time')}</th></tr></thead>
+          {dimensions.map(([key, label]) => <th key={key}>{t(label)}</th>)}<th>{t('Duration')}</th></tr></thead>
         <tbody>{attempts.map(attempt => {
           const mark = data.marks.find(item => item.attempt_id === attempt.id);
           return <tr key={attempt.id}><th scope="row">{attempt.model}

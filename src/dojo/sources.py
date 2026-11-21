@@ -64,5 +64,5 @@ async def benchmark_case(suite, case, exam):
             "source": f"model-benchmark:{suite}/{case}",
         }),
         {"checker": original["galton_checker"], "reference": original["reference"],
-         "messages": original["messages"]},
+         "messages": original["messages"], "prompt": original["prompt"]},
     )

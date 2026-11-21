@@ -165,6 +165,24 @@ async def test_runner_records_only_executed_calls_and_keeps_the_key_out(dojo, mo
     assert record["usage"][0]["prompt_tokens"] == 10
 
 
+@pytest.mark.asyncio
+async def test_model_benchmark_checks_the_service_verdict(monkeypatch):
+    from src.harness_evolution import cycles
+
+    async def answer_check(_url, name, arguments):
+        assert name == "answer_check"
+        assert arguments["prompt"] == "Return the label"
+        if arguments["answer"] == "available":
+            return {"verdict": {"passed": True, "score": 0.8}}
+        return {"verdict": {"passed": False, "score": 0, "unavailable": True}}
+
+    monkeypatch.setenv("FAUSTUS_DOJO_BENCHMARK_URL", "http://127.0.0.1")
+    monkeypatch.setattr(cycles, "galton_call", answer_check)
+    benchmark = {"checker": {"type": "exact"}, "reference": "available", "prompt": "Return the label"}
+    assert (await runner.benchmark_check(benchmark, "available"))["passed"] is True
+    assert (await runner.benchmark_check(benchmark, "unknown"))["passed"] is None
+
+
 def test_rejects_unknown_model_and_historical_revision(dojo):
     exam = post(dojo, "/exams", {**EXAM, "runnable": False})["record"]
     path = "/attempts"

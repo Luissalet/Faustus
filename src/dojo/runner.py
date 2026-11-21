@@ -212,10 +212,12 @@ async def benchmark_check(benchmark, answer):
         async with asyncio.timeout(30):
             result = await galton_call(benchmark_url(), "answer_check", {
                 "answer": answer, "checker": benchmark["checker"], "reference": benchmark["reference"],
+                "prompt": benchmark.get("prompt", ""),
             })
-        if result.get("unavailable") or result.get("available") is False:
-            return {"label": label, "passed": None}
-        return {"label": label, "passed": result.get("score") == 1}
+        verdict = result.get("verdict", result)
+        available = not verdict.get("unavailable") and verdict.get("available") is not False
+        passed = verdict.get("passed")
+        return {"label": label, "passed": passed if available and isinstance(passed, bool) else None}
     except (Exception, asyncio.CancelledError):
         return {"label": label, "passed": None}
 
