@@ -3,8 +3,9 @@ import httpx
 from mcp_servers import council_server as council
 
 async def test_council_catalog_exposes_native_models_tasks_and_commands():
-    tools={tool.name:tool for tool in await council.list_tools()}
-    assert len(tools)==12
+    published = await council.list_tools()
+    assert sorted(tool.name for tool in published) == sorted(council.SPECS)
+    tools = {tool.name:tool for tool in published}
     assert tools['council_options'].annotations.readOnlyHint
     assert tools['council_send'].inputSchema['properties']['idempotency_key']['type']=='string'
     assert tools['council_update'].inputSchema['required']==['session_id','changes','expected_revision']

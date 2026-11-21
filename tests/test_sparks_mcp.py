@@ -3,8 +3,9 @@ import httpx
 from mcp_servers import sparks_server as sparks
 
 async def test_sparks_native_catalog_covers_model_preferences_and_sync():
-    tools={t.name:t for t in await sparks.list_tools()}
-    assert len(tools)==4
+    published = await sparks.list_tools()
+    assert sorted(t.name for t in published) == sorted(sparks.SPECS)
+    tools = {t.name:t for t in published}
     assert tools['sparks_status'].annotations.readOnlyHint
     assert not tools['sparks_deploy'].annotations.readOnlyHint
     assert tools['sparks_deploy'].inputSchema['properties']['action']['enum']==['start','stop']

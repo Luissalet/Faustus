@@ -118,10 +118,11 @@ def test_report_is_deterministic_and_clamps_arguments():
 def test_live_builtin_catalogue_report():
     """The real built-in catalogue: every tool costs something and the
     default estimator from the context engine is used."""
-    from src.tool_registry import snapshot
+    from src.tool_registry import _builtin_names, snapshot
     rows = snapshot()
     report = tf.footprint_report(rows, exposure_of=tf.builtin_exposure)
-    assert report["count"] == len(rows) > 50
+    assert report["count"] == len(rows) == len(_builtin_names())
+    assert sorted(row.name for row in rows) == _builtin_names()
     assert report["total_tokens"] > 0
     assert all(c["tokens"] > 0 for c in report["heaviest"])
     assert report["by_source"][0]["source"] == "builtin"
