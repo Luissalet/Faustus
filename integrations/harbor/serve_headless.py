@@ -93,6 +93,13 @@ def main(argv=None) -> int:
         from src import skill_library
         from src.owner_identity import DEFAULT_LOCAL_OWNER
 
+        @app.app.middleware("http")
+        async def studio_storage_owner(request, call_next):
+            # The dedicated listener is single-user. Its turns and installed
+            # skills must agree on the owner even without a login cookie.
+            request.state.current_user = DEFAULT_LOCAL_OWNER
+            return await call_next(request)
+
         shelf = [row["slug"] for row in skill_library.list_library(DEFAULT_LOCAL_OWNER)
                  if "estudio" in row.get("tags", ())]
         result = skill_library.install(DEFAULT_LOCAL_OWNER, shelf)
