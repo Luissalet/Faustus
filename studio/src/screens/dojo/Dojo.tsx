@@ -1,0 +1,281 @@
+import { ArrowLeft, Check, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../../components/Button';
+import { t, useLang, type Lang } from '../../i18n';
+import {
+  copy, destinationLabel, dimensions, getAttempt, getSnapshot, post, stageLabel,
+  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Mark, type Receipt, type Section, type Snapshot,
+} from './data';
+import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
+import './dojo.css';
+
+const sections: [Section, string][] = [
+  ['exams', 'Exams'], ['models', 'Models'], ['lessons', 'Classes'], ['grades', 'Station grades'],
+];
+
+function when(date: string, lang: Lang) {
+  return new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
+}
+
+function elapsed(seconds: number, lang: Lang) {
+  return new Intl.NumberFormat(lang, { style: 'unit', unit: seconds >= 60 ? 'minute' : 'second', maximumFractionDigits: 1 })
+    .format(seconds >= 60 ? seconds / 60 : seconds);
+}
+
+function MarkCard({ mark, lang }: {mark: Mark; lang: Lang}) {
+  return <div className="dojo-mark">
+    <div className="dojo-mark-heading">
+      <div><span className="dojo-status" data-state={mark.verdict}>{verdictLabel(mark.verdict)}</span>
+        <p>{t(mark.teacher === 'source' ? 'Imported teacher review' : mark.teacher === 'agent' ? 'Agent review' : 'Studio review')} · {when(mark.created_at, lang)}</p></div>
+      <strong className="dojo-score">{mark.score}<small>/10</small></strong>
+    </div>
+    <dl className="dojo-dimensions">{dimensions.map(([key, label]) => <div key={key}>
+      <dt>{t(label)}</dt><dd>{mark[key] == null ? '—' : `${mark[key]}/10`}</dd>
+    </div>)}</dl>
+    <p className="dojo-content">{copy(mark.feedback, lang)}</p>
+    {(mark.source || mark.evidence) && <p className="dojo-meta">{[mark.source, mark.evidence].filter(Boolean).join(' · ')}</p>}
+  </div>;
+}
+
+function AttemptView({ attempt, marks, lang, mutate, busy }: {attempt: Attempt; marks: Mark[]; lang: Lang; mutate: Mutate; busy: boolean}) {
+  const [receipt, setReceipt] = useState<Receipt>();
+  const [error, setError] = useState(false);
+  const [marking, setMarking] = useState(false);
+  useEffect(() => {
+    const ctl = new AbortController();
+    const load = () => void getAttempt(attempt.id, ctl.signal).then(value => { setReceipt(value); setError(false); })
+      .catch(() => { if (!ctl.signal.aborted) setError(true); });
+    load();
+    const timer = attempt.status === 'running' ? window.setInterval(load, 1700) : undefined;
+    return () => { ctl.abort(); window.clearInterval(timer); };
+  }, [attempt.id, attempt.status]);
+
+  const calls = receipt?.tool_calls ?? [];
+  const latest = marks[0];
+  const tokens = (receipt?.usage ?? []).reduce((count, usage) => [
+    count[0] + (usage.prompt_tokens ?? usage.input_tokens ?? 0),
+    count[1] + (usage.completion_tokens ?? usage.output_tokens ?? 0),
+  ], [0, 0]);
+  return <section className="dojo-attempt" aria-labelledby="dojo-attempt-title">
+    <header className="dojo-section-heading"><div><h3 id="dojo-attempt-title">{attempt.model}</h3>
+      <div className="dojo-meta"><span className="dojo-status" data-state={attempt.status}>{statusLabel(attempt.status)}</span>
+        <span>{attempt.coached ? t('Coached retry') : attempt.historical ? t('Historical attempt') : when(attempt.created_at, lang)}</span>
+        {attempt.elapsed_seconds != null && <span>{attempt.approximate ? '≈ ' : ''}{elapsed(attempt.elapsed_seconds, lang)}</span>}
+        {attempt.rounds != null && <span>{t('{n} rounds', {n: attempt.rounds})}</span>}
+        {attempt.peak_input_tokens != null && <span>{t('{n} peak input tokens', {n: attempt.peak_input_tokens.toLocaleString(lang)})}</span>}
+        {tokens.some(Boolean) && <span>{t('{input} input · {output} output tokens', {input: tokens[0].toLocaleString(lang), output: tokens[1].toLocaleString(lang)})}</span>}
+        {attempt.stop_reason && <span>{stopLabel(attempt.stop_reason)}</span>}
+      </div></div>
+      {attempt.status === 'running' ? <Button icon={Square} label={t('Stop attempt')} disabled={busy} onClick={() => void mutate('/attempts/' + attempt.id + '/stop')} />
+        : <Button icon={Plus} label={t(latest ? 'Add another review' : 'Mark attempt')} disabled={busy} onClick={() => setMarking(!marking)} />}
+    </header>
+    {attempt.error && <p role="alert" className="dojo-error">{attempt.error}</p>}
+    {error && <p role="alert" className="dojo-error">{t('Could not load the attempt receipt.')}</p>}
+    {latest && <MarkCard mark={latest} lang={lang} />}
+    {marking && <MarkForm attempt={attempt.id} mark={latest} mutate={mutate} busy={busy} lang={lang} close={() => setMarking(false)} />}
+    {marks.length > 1 && <details><summary>{t('Earlier reviews')}</summary>
+      {marks.slice(1).map(mark => <MarkCard key={mark.id} mark={mark} lang={lang} />)}</details>}
+    {(attempt.summary || receipt?.answer) && <details open><summary>{t('Attempt result')}</summary>
+      <p className="dojo-content">{copy(attempt.summary, lang) || receipt?.answer}</p></details>}
+    {attempt.checks.length > 0 && <details open><summary>{t('Automatic checks')}</summary>
+      <ul className="dojo-checks">{attempt.checks.map((check, index) => <li key={index}>
+        <span className="dojo-status" data-state={check.passed === null ? 'neutral' : check.passed ? 'passed' : 'failed'}>
+          {t(check.passed === null ? 'Unavailable' : check.passed ? 'Passed' : 'Failed')}</span>
+        {copy(check.label, lang)}
+      </li>)}</ul></details>}
+    {(calls.length > 0 || !!attempt.tool_names?.length) && <details><summary>{t('Tool evidence')} · {calls.length || attempt.tool_names?.length}</summary>
+      {!!attempt.tool_names?.length && <p className="dojo-content">{attempt.tool_names.join(', ')}</p>}
+      {calls.map((call, index) => <details key={index} className="dojo-tool">
+        <summary><code>{call.tool}</code> · {t(call.ok ? 'Succeeded' : 'Failed')} · {t(call.source === 'fixed_input' ? 'Fixed input' : 'Recorded observation')}</summary>
+        <pre>{JSON.stringify({[t('Arguments')]: call.arguments, [t('Response')]: call.result}, null, 2)}</pre>
+      </details>)}</details>}
+    {!!attempt.evidence?.length && <details><summary>{t('Source records')}</summary>
+      <ul>{attempt.evidence.map(ref => <li key={ref}>{ref}</li>)}</ul></details>}
+  </section>;
+}
+
+function Comparisons({ data, lang }: {data: Snapshot; lang: Lang}) {
+  const [examId, setExamId] = useState('');
+  const exam = data.exams.find(item => item.id === examId) ?? data.exams[0];
+  if (!exam) return <p>{t('Create an exam to compare models.')}</p>;
+  const contexts = new Map<string, Attempt[]>();
+  for (const attempt of data.attempts.filter(item => item.exam_id === exam.id && item.status !== 'running')) {
+    const key = attempt.coached ? 'coached' : attempt.historical ? 'historical' : attempt.lesson_fingerprint ?? '';
+    const rows = contexts.get(key) ?? [];
+    if (!rows.some(row => row.model === attempt.model && row.endpoint_id === attempt.endpoint_id)) rows.push(attempt);
+    contexts.set(key, rows);
+  }
+  return <div className="dojo-stack">
+    <label className="dojo-select">{t('Exam version')}<select value={exam.id} onChange={event => setExamId(event.target.value)}>
+      {data.exams.map(item => <option value={item.id} key={item.id}>{copy(item.title, lang)} · v{item.version}</option>)}
+    </select></label>
+    <p className="dojo-meta">{t('Latest finished attempt per model, grouped by the lessons available at launch.')}</p>
+    {!contexts.size && <p>{t('No finished attempts for this version.')}</p>}
+    {[...contexts].map(([context, attempts]) => <section key={context} className="dojo-comparison">
+      <h2>{t(context === 'coached' ? 'Coached retries' : context === 'historical' ? 'Historical attempts' : 'Dojo attempts')}</h2>
+      <div className="dojo-table-scroll" tabIndex={0} role="region" aria-label={t('Model comparison')}>
+        <table><thead><tr><th>{t('Model')}</th><th>{t('Verdict')}</th><th>{t('Overall mark')}</th>
+          {dimensions.map(([key, label]) => <th key={key}>{t(label)}</th>)}<th>{t('Time')}</th></tr></thead>
+        <tbody>{attempts.map(attempt => {
+          const mark = data.marks.find(item => item.attempt_id === attempt.id);
+          return <tr key={attempt.id}><th scope="row">{attempt.model}
+            <small>{data.models.find(model => model.endpoint_id === attempt.endpoint_id)?.label ?? attempt.endpoint_id}</small></th>
+            <td>{mark ? verdictLabel(mark.verdict) : t('Awaiting review')}</td>
+            <td>{mark ? `${mark.score}/10` : '—'}</td>
+            {dimensions.map(([key]) => <td key={key}>{mark?.[key] == null ? '—' : `${mark[key]}/10`}</td>)}
+            <td>{attempt.elapsed_seconds == null ? '—' : (attempt.approximate ? '≈ ' : '') + elapsed(attempt.elapsed_seconds, lang)}</td>
+          </tr>;
+        })}</tbody></table>
+      </div>
+    </section>)}
+  </div>;
+}
+
+function GradeEvidence({ grade, data, lang }: {grade: Snapshot['grades'][number]; data: Snapshot; lang: Lang}) {
+  return <ul className="dojo-evidence">{grade.mark_ids.map(id => {
+    const mark = data.marks.find(item => item.id === id);
+    const attempt = data.attempts.find(item => item.id === mark?.attempt_id);
+    const exam = data.exams.find(item => item.id === attempt?.exam_id);
+    return mark && exam && attempt ? <li key={id}>{copy(exam.title, lang)} · {attempt.model} · {mark.score}/10</li> : null;
+  })}</ul>;
+}
+
+export function DojoScreen() {
+  const lang = useLang();
+  const [section, setSection] = useState<Section>('exams');
+  const [data, setData] = useState<Snapshot>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [undo, setUndo] = useState('');
+  const [examId, setExamId] = useState('');
+  const [attemptId, setAttemptId] = useState('');
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const active = !!data?.attempts.some(item => item.status === 'running');
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    try { setData(await getSnapshot(signal)); }
+    catch { if (!signal?.aborted) setError(t('Could not load the Dojo.')); }
+  }, []);
+  useEffect(() => {
+    const ctl = new AbortController();
+    void refresh(ctl.signal);
+    return () => ctl.abort();
+  }, [refresh]);
+  useEffect(() => {
+    if (!active) return;
+    const ctl = new AbortController();
+    const timer = window.setInterval(() => void refresh(ctl.signal), 1900);
+    return () => { ctl.abort(); window.clearInterval(timer); };
+  }, [active, refresh]);
+
+  const mutate: Mutate = async (path, body, done) => {
+    setBusy(true); setError('');
+    try {
+      const result = await post(path, body);
+      if (path === '/undo') setUndo('');
+      else if (result.undo) setUndo(result.undo);
+      await refresh();
+      done?.(result.record?.id);
+    } catch (err) { setError(err instanceof Error ? err.message : t('The Dojo could not save this change.')); }
+    finally { setBusy(false); }
+  };
+
+  const exam = data?.exams.find(item => item.id === examId) ?? data?.exams[0];
+  const attempts = data?.attempts.filter(item => item.exam_id === exam?.id) ?? [];
+  const attempt = attempts.find(item => item.id === attemptId) ?? attempts[0];
+  const stations = [...new Map(data?.exams.map(item => [item.station_id, item])).values()];
+  function selectExam(id: string) { setExamId(id); setAttemptId(''); setMobileDetail(true); setCreating(false); }
+
+  return <section className="dojo" data-testid="dojo">
+    <header className="dojo-header">
+      <div><h1>{t('Dojo')}</h1><p>{t('Exams, reviews and lessons for each station.')}</p></div>
+      {section === 'exams' && <Button icon={Plus} variant="primary" label={t('New exam')} onClick={() => setCreating(!creating)} />}
+    </header>
+    <nav aria-label={t('Dojo sections')} className="dojo-tabs">
+      {sections.map(([key, label]) => <button key={key} type="button" aria-current={section === key ? 'page' : undefined}
+        onClick={() => { setSection(key); setCreating(false); }}>{t(label)}</button>)}
+    </nav>
+    {error && <div className="dojo-notice" role="alert"><span>{error}</span>
+      <Button label={t('Retry')} onClick={() => { setError(''); void refresh(); }} /></div>}
+    {undo && <div className="dojo-notice" role="status"><span>{t('Change saved.')}</span>
+      <Button icon={Undo2} label={t('Undo')} disabled={busy} onClick={() => void mutate('/undo', {token: undo})} /></div>}
+    {!data && !error && <p role="status">{t('Loading…')}</p>}
+    {data && section === 'exams' && (creating ? <section className="dojo-stack" aria-label={t('New exam')}>
+      <header className="dojo-section-heading"><h2>{t('New exam')}</h2><Button label={t('Cancel')} onClick={() => setCreating(false)} /></header>
+      <ExamForm mutate={mutate} busy={busy} lang={lang} select={selectExam} />
+    </section> : exam ? <div className="dojo-exam-layout" data-detail={mobileDetail ? 'open' : 'closed'}>
+      <aside className="dojo-exams" aria-label={t('Exams')}>
+        {data.exams.map(item => {
+          const ids = new Set(data.attempts.filter(run => run.exam_id === item.id).map(run => run.id));
+          const mark = data.marks.find(row => ids.has(row.attempt_id));
+          return <button key={item.id} className="dojo-exam-button" type="button" aria-pressed={item.id === exam.id}
+            onClick={() => selectExam(item.id)}>
+            <span><strong>{copy(item.title, lang)}</strong><small>{copy(item.station, lang)} · v{item.version}</small></span>
+            {mark && <span className="dojo-list-score">{mark.score}/10</span>}
+          </button>;
+        })}
+      </aside>
+      <div className="dojo-exam-detail">
+        <div className="dojo-mobile-back"><Button icon={ArrowLeft} label={t('All exams')} onClick={() => setMobileDetail(false)} /></div>
+        <header className="dojo-section-heading"><div><h2>{copy(exam.title, lang)}</h2>
+          <p className="dojo-meta">{copy(exam.station, lang)} · {t('Version {n}', {n: exam.version})}</p></div></header>
+        <div className="dojo-assignment">
+          <details><summary>{t('Assignment')}</summary><p className="dojo-content">{copy(exam.assignment, lang)}</p></details>
+          <details><summary>{t('Fixed inputs')} · {exam.inputs.length}</summary>
+            <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
+              <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
+          </details>
+          <details><summary>{t('Passing criteria')}</summary><p className="dojo-content">{copy(exam.rubric, lang)}</p></details>
+          {exam.tools.length > 0 && <p className="dojo-meta">{t('Replays recorded tool observations.')}</p>}
+          {exam.source && <p className="dojo-meta">{exam.source}</p>}
+        </div>
+        {exam.runnable && data.models.length > 0 ? <form className="dojo-launch" onSubmit={event => {
+          event.preventDefault();
+          const model = data.models[Number(new FormData(event.currentTarget).get('model'))];
+          if (!model) return;
+          void mutate('/attempts', {exam_id: exam.id, endpoint_id: model.endpoint_id, model: model.model}, id => { if (id) setAttemptId(id); });
+        }}>
+          <label>{t('Local model')}<select name="model" aria-label={t('Local model')} required>{data.models.map((model, index) =>
+            <option key={model.endpoint_id + ':' + model.model} value={index}>{model.model} · {model.label}</option>)}</select></label>
+          <Button type="submit" icon={Play} label={t('Launch exam')} variant="primary" disabled={busy} />
+        </form> : <p className="dojo-meta">{t(exam.runnable ? 'No local model is configured.' : 'Historical version. A revision with fixed inputs is needed to run it again.')}</p>}
+        <div className="dojo-attempts-heading"><h2>{t('Attempts and marks')}</h2>{attempt && <label>
+          <span className="dojo-sr-only">{t('Select an attempt')}</span>
+          <select value={attempt.id} onChange={event => setAttemptId(event.target.value)}>{attempts.map(item =>
+            <option key={item.id} value={item.id}>{item.model} · {item.coached ? t('Coached retry') : item.historical ? t('Historical attempt') : when(item.created_at, lang)}</option>)}</select>
+        </label>}</div>
+        {attempt ? <AttemptView key={attempt.id} attempt={attempt} marks={data.marks.filter(mark => mark.attempt_id === attempt.id)}
+          lang={lang} mutate={mutate} busy={busy} /> : <p>{t('No attempts yet.')}</p>}
+      </div>
+    </div> : <div className="dojo-empty"><ClipboardList size={26} aria-hidden="true" /><h2>{t('No exams yet')}</h2>
+      <Button label={t('Create an exam')} onClick={() => setCreating(true)} /></div>)}
+    {data && section === 'models' && <Comparisons data={data} lang={lang} />}
+    {data && section === 'lessons' && <div className="dojo-stack">
+      {data.lessons.length === 0 && <p>{t('No lessons have been published.')}</p>}
+      {data.lessons.map(lesson => <article className="dojo-record" key={lesson.id}>
+        <h2>{lesson.title}</h2><p className="dojo-meta">{copy(stations.find(item => item.station_id === lesson.station_id)?.station, lang)} · {destinationLabel(lesson.destination)}
+          {' · '}<code>{lesson.destination_id}</code></p>
+        <p className="dojo-content">{lesson.instruction}</p><p>{lesson.reason}</p><p className="dojo-meta">{lesson.evidence}</p>
+      </article>)}
+      {stations.length > 0 && <details><summary>{t('Give a lesson')}</summary><LessonForm stations={stations} mutate={mutate} busy={busy} lang={lang} /></details>}
+    </div>}
+    {data && section === 'grades' && <div className="dojo-stack">
+      {stations.length === 0 && <p>{t('A station appears after its first exam is created.')}</p>}
+      {stations.map(station => {
+        const history = data.grades.filter(grade => grade.station_id === station.station_id);
+        return <article className="dojo-record" key={station.station_id}><h2>{copy(station.station, lang)}</h2>
+          <ol className="dojo-ladder">{(['observe', 'full_review', 'sampling', 'review_others'] as const).map(stage =>
+            <li key={stage} aria-current={stage === (history[0]?.stage ?? 'observe') ? 'step' : undefined}>{stageLabel(stage)}</li>)}</ol>
+          {history.map(grade => <details key={grade.id}><summary>{stageLabel(grade.previous_stage ?? 'observe')} → {stageLabel(grade.stage)} · {when(grade.created_at, lang)}</summary>
+            <p>{grade.reason}</p><GradeEvidence grade={grade} data={data} lang={lang} /></details>)}
+          {data.proposals.filter(item => item.station_id === station.station_id && !history.some(grade => grade.parent === item.id)).map(proposal =>
+            <div className="dojo-proposal" key={proposal.id}><h3>{t('Proposed grade')} · {stageLabel(proposal.stage)}</h3>
+              <p>{proposal.reason}</p><GradeEvidence grade={proposal} data={data} lang={lang} />
+              <Button icon={Check} disabled={busy} label={t('Apply grade')} onClick={() => void mutate('/proposals/' + proposal.id + '/apply')} />
+            </div>)}
+        </article>;
+      })}
+      {stations.length > 0 && <details><summary>{t('Propose grade')}</summary><GradeForm data={data} stations={stations} mutate={mutate} busy={busy} lang={lang} /></details>}
+    </div>}
+  </section>;
+}

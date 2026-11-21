@@ -77,6 +77,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la ventana de escritorio
 
 - Instala procedimientos de una biblioteca de skills incluida (hábitos de ingeniería, investigación, planificación, escritura, marketing) con sus licencias citadas. Para interfaces web, el agente lee una copia local de la guía de plataforma web moderna del equipo de Chrome antes de escribir HTML, CSS o JS de cliente: la herramienta `web_guidance`, el servidor MCP integrado y `/api/web-guidance` la buscan por capacidad, y `scripts/update_web_guidance.py` la actualiza.
 - Crea un benchmark personal de texto desde conversaciones valoradas, compara modelos sobre casos fijos y optimiza secciones de prompt o skills con ediciones medidas y reversibles. Consulta los [ciclos de mejora](docs/api/improvement_cycles.md).
+- En el [Dojo](docs/DOJO.md), pasa exámenes con entradas fijas y modelos locales, revisa los intentos registrados, guarda las lecciones y sigue los grados por puesto.
 
 ### Conocimiento de proyecto y memoria
 

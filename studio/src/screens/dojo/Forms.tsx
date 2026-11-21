@@ -1,0 +1,120 @@
+import { type FormEvent, type ReactNode, useState } from 'react';
+import { Button } from '../../components/Button';
+import { t, type Lang } from '../../i18n';
+import { copy, destinationLabel, dimensions, type Exam, type Mark, stages, type Snapshot } from './data';
+
+export type Mutate = (path: string, body?: unknown, done?: (id?: string) => void) => Promise<void>;
+
+function Form({ action, busy, children, submit }: {action: string; busy: boolean; children: ReactNode; submit: (form: FormData, reset: () => void) => void}) {
+  function handle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    submit(new FormData(form), () => form.reset());
+  }
+  return <form className="dojo-form" onSubmit={handle}>
+    {children}
+    <div className="dojo-actions"><Button type="submit" label={action} variant="primary" disabled={busy} /></div>
+  </form>;
+}
+
+function Text({ name, label, multiline = false, required = true, value, max = 300 }: {name: string; label: string; multiline?: boolean; required?: boolean; value?: string; max?: number}) {
+  return <label>{t(label)}
+    {multiline ? <textarea name={name} defaultValue={value} required={required} rows={3} maxLength={max} />
+      : <input name={name} defaultValue={value} required={required} maxLength={max} />}
+  </label>;
+}
+
+const get = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
+
+export function ExamForm({ mutate, busy, lang, exam, select }: {mutate: Mutate; busy: boolean; lang: Lang; exam?: Exam; select: (id: string) => void}) {
+  return <Form busy={busy} action={t('Save exam')} submit={(form, reset) => {
+    const title = get(form, 'title'), station = get(form, 'station');
+    const input = get(form, 'input');
+    const expected = get(form, 'expected');
+    const stationId = exam?.station_id ?? station.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+    void mutate('/exams', {
+      title, station, station_id: stationId, language: lang, assignment: get(form, 'assignment'),
+      rubric: get(form, 'rubric'), previous_id: exam?.id ?? '',
+      inputs: input ? [{name: 'input', reference: get(form, 'reference') || 'input', content: input}] : [],
+      checks: expected ? [{label: expected, kind: 'text', expected}] : [],
+    }, id => { reset(); if (id) select(id); });
+  }}>
+    <div className="dojo-fields">
+      <Text name="title" label="Exam title" value={copy(exam?.title, lang)} />
+      <Text name="station" label="Station" value={copy(exam?.station, lang)} />
+    </div>
+    <Text name="assignment" label="Assignment" multiline max={20000} value={copy(exam?.assignment, lang)} />
+    <Text name="rubric" label="Passing criteria" multiline max={20000} value={copy(exam?.rubric, lang)} />
+    <Text name="reference" label="Input reference" required={false} />
+    <Text name="input" label="Fixed text input" multiline required={false} max={20000} />
+    <Text name="expected" label="Expected text in the answer" required={false} />
+  </Form>;
+}
+
+export function MarkForm({ attempt, mark, mutate, busy, lang, close }: {attempt: string; mark?: Mark; mutate: Mutate; busy: boolean; lang: Lang; close: () => void}) {
+  return <Form busy={busy} action={t('Save mark')} submit={form => {
+    const scores = Object.fromEntries(['score', ...dimensions.map(([key]) => key)].map(key => [key, Number(get(form, key))]));
+    void mutate('/marks', { attempt_id: attempt, ...scores, verdict: get(form, 'verdict'),
+      feedback: get(form, 'feedback'), evidence: get(form, 'evidence')}, close);
+  }}>
+    <div className="dojo-fields dojo-fields--scores">
+      <label>{t('Verdict')}<select name="verdict" defaultValue={mark?.verdict ?? ''} required>
+        <option value="" disabled>{t('Select a verdict')}</option>
+        <option value="passed">{t('Passed')}</option><option value="failed">{t('Failed')}</option>
+        <option value="inconclusive">{t('Inconclusive')}</option>
+      </select></label>
+      <label>{t('Overall mark')}<input name="score" type="number" min={0} max={10} step={1} required defaultValue={mark?.score} /></label>
+    </div>
+    <div className="dojo-fields dojo-fields--scores">
+      {dimensions.map(([key, label]) => <label key={key}>{t(label)}<input type="number" min={0} max={10} step={1} required
+        name={key} defaultValue={mark?.[key] ?? undefined} /></label>)}
+    </div>
+    <Text name="feedback" label="What failed and why" required multiline max={20000} value={copy(mark?.feedback, lang)} />
+    <Text name="evidence" label="Review evidence" required={false} value={mark?.evidence} max={1000} />
+  </Form>;
+}
+
+export function LessonForm({ stations, mutate, busy, lang }: {stations: Exam[]; mutate: Mutate; busy: boolean; lang: Lang}) {
+  return <Form busy={busy} action={t('Publish lesson')} submit={(form, reset) => {
+    const station_id = get(form, 'station');
+    void mutate('/lessons', { station_id, destination: get(form, 'destination'), title: get(form, 'title'),
+      instruction: get(form, 'instruction'), reason: get(form, 'reason'), evidence: get(form, 'evidence') }, reset);
+  }}>
+    <div className="dojo-fields">
+      <label>{t('Station')}<select name="station" required>{stations.map(exam => <option key={exam.station_id} value={exam.station_id}>{copy(exam.station, lang)}</option>)}</select></label>
+      <label>{t('Learning destination')}<select name="destination">{(['skill', 'rule', 'memory'] as const).map(item => <option key={item} value={item}>{destinationLabel(item)}</option>)}</select></label>
+    </div>
+    <Text name="title" label="Lesson title" />
+    <Text name="instruction" label="What to do next time" multiline max={20000} />
+    <Text name="reason" label="Reason" multiline max={20000} />
+    <Text name="evidence" label="Review evidence" />
+  </Form>;
+}
+
+export function GradeForm({ data, stations, mutate, busy, lang }: {data: Snapshot; stations: Exam[]; mutate: Mutate; busy: boolean; lang: Lang}) {
+  const [station, setStation] = useState(stations[0]?.station_id ?? '');
+  const exams = new Map(data.exams.map(exam => [exam.id, exam]));
+  const attempts = new Map(data.attempts.map(attempt => [attempt.id, attempt]));
+  const rows = data.marks.flatMap(mark => {
+    const attempt = attempts.get(mark.attempt_id);
+    const exam = attempt && exams.get(attempt.exam_id);
+    return exam?.station_id === station && attempt ? [{mark, exam, attempt}] : [];
+  });
+  return <Form busy={busy || !rows.length} action={t('Propose grade')} submit={(form, reset) => {
+    void mutate('/proposals', {station_id: station, stage: get(form, 'stage'),
+      reason: get(form, 'reason'), mark_ids: form.getAll('marks')}, reset);
+  }}>
+    <div className="dojo-fields">
+      <label>{t('Station')}<select value={station} onChange={event => setStation(event.target.value)}>
+        {stations.map(exam => <option value={exam.station_id} key={exam.station_id}>{copy(exam.station, lang)}</option>)}
+      </select></label>
+      <label>{t('Proposed grade')}<select name="stage">{stages.map(([value, label]) => <option value={value} key={value}>{t(label)}</option>)}</select></label>
+    </div>
+    <Text name="reason" label="Reason" multiline max={20000} />
+    <label>{t('Marks cited')}<select name="marks" multiple required size={Math.min(5, Math.max(rows.length, 2))}>
+      {rows.map(({mark, exam, attempt}) => <option key={mark.id} value={mark.id}>{copy(exam.title, lang)} · {attempt.model} · {mark.score}/10</option>)}
+    </select></label>
+    {!rows.length && <p>{t('This station needs a marked attempt before a grade can be proposed.')}</p>}
+  </Form>;
+}

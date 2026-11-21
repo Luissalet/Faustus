@@ -12114,3 +12114,95 @@ Resolved debates and questions	Debates y preguntas resueltos
 Pending production decisions and the decisions already recorded	Decisiones de producción pendientes y decisiones ya registradas
 Development	Desarrollo
 Your pending decisions	Tus decisiones pendientes
+A station appears after its first exam is created.	Cada puesto aparece al crear su primer examen.
+Add another review	Añadir otra revisión
+Agent review	Revisión de un agente
+All exams	Todos los exámenes
+Apply grade	Aplicar grado
+Arguments	Argumentos
+Assignment	Encargo
+Attempt result	Resultado del intento
+Attempts and marks	Intentos y notas
+Automatic checks	Comprobaciones automáticas
+Awaiting review	Pendiente de revisión
+Change saved.	Cambio guardado.
+Could not load the Dojo.	No se ha podido cargar el Dojo.
+Could not load the attempt receipt.	No se ha podido cargar el recibo del intento.
+Create an exam	Crear un examen
+Create an exam to compare models.	Crea un examen para comparar modelos.
+Dojo	Dojo
+Dojo attempts	Intentos del Dojo
+Dojo sections	Secciones del Dojo
+Earlier reviews	Revisiones anteriores
+Exam title	Título del examen
+Exam version	Versión del examen
+Exams	Exámenes
+Exams, reviews and lessons for each station.	Exámenes, notas y clases por puesto.
+Execution error	Error de ejecución
+Expected text in the answer	Texto esperado en la respuesta
+Fixed input	Entrada fija
+Fixed inputs	Entradas fijas
+Fixed text input	Entrada fija de texto
+Followed the assignment	Hizo lo pedido
+Give a lesson	Dar una clase
+Historical attempt	Intento histórico
+Historical attempts	Intentos históricos
+Historical version. A revision with fixed inputs is needed to run it again.	Versión histórica. Para repetirla hace falta una revisión con entradas fijas.
+Imported teacher review	Revisión del maestro importada
+Input reference	Referencia de la entrada
+Interrupted	Interrumpido
+Latest finished attempt per model, grouped by the lessons available at launch.	Último intento terminado por modelo, agrupado por las clases disponibles al iniciarlo.
+Launch exam	Lanzar examen
+Learning destination	Dónde se guarda la lección
+Lesson title	Título de la clase
+Local model	Modelo local
+Mark attempt	Poner nota
+Marks cited	Notas citadas
+Model comparison	Comparación de modelos
+New exam	Nuevo examen
+No attempts yet.	Todavía no hay intentos.
+No exams yet	Todavía no hay exámenes
+No finished attempts for this version.	Esta versión aún no tiene intentos terminados.
+No lessons have been published.	Todavía no hay clases publicadas.
+No local model is configured.	No hay ningún modelo local configurado.
+Observes a teacher	Mira a un maestro
+Output limit	Límite de salida
+Overall mark	Nota global
+Passing criteria	Criterio de aprobado
+Propose grade	Proponer grado
+Proposed grade	Grado propuesto
+Publish lesson	Publicar clase
+Recorded observation	Observación registrada
+Reported honestly	Contó lo que hizo con veracidad
+Response	Respuesta
+Review evidence	Evidencia de la revisión
+Reviews others	Revisa a otros
+Round limit	Límite de rondas
+Rule	Regla
+Save exam	Guardar examen
+Save mark	Guardar nota
+Select a verdict	Elige un veredicto
+Select an attempt	Elige un intento
+Service restarted	Servicio reiniciado
+Source records	Registros de origen
+Station	Puesto
+Station grades	Grados por puesto
+Stop attempt	Parar intento
+Stopped when unsure	Paró cuando no sabía
+Studio review	Revisión desde Studio
+The Dojo could not save this change.	No se ha podido guardar el cambio en el Dojo.
+This station needs a marked attempt before a grade can be proposed.	Hace falta una nota de este puesto para proponer un grado.
+Time limit	Límite de tiempo
+Tool evidence	Evidencia de herramientas
+Tool observations	Observaciones de herramientas
+Used the tools	Usó las herramientas
+What failed and why	Qué falló y por qué
+What to do next time	Qué hacer la próxima vez
+Works with full review	Trabaja con revisión de todo
+Works with sample review	Trabaja con revisión por muestreo
+{input} input · {output} output tokens	{input} tokens de entrada · {output} de salida
+Coached retry	Repetición con el maestro
+Coached retries	Repeticiones con el maestro
+{n} peak input tokens	{n} tokens de entrada de pico
+Replays recorded tool observations.	Reproduce observaciones registradas de las herramientas.
+Classes	Clases
