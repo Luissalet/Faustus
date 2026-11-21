@@ -4,8 +4,9 @@ import httpx
 from mcp_servers import groups_server as groups
 
 async def test_native_catalog_exposes_tools_modes_queue_and_pending_questions():
-    catalog={t.name:t for t in await groups.list_tools()}
-    assert len(catalog)==9
+    published = await groups.list_tools()
+    assert sorted(t.name for t in published) == sorted(groups.SPECS)
+    catalog = {t.name:t for t in published}
     assert catalog['group_update'].inputSchema['properties']['expected_revision']['type']=='integer'
     assert catalog['group_create'].inputSchema['properties']['executionMode']['enum']==['chat','agent']
     assert catalog['group_send'].inputSchema['properties']['request_id']['type']=='string'

@@ -41,7 +41,7 @@ def test_the_catalogue_lists_every_agent_with_the_two_facts_and_the_guard_note(c
     body = client.get("/api/agent-runners").json()
     assert body["status"] == "success"
     rows = {r["key"]: r for r in body["runners"]}
-    assert len(rows) == 18
+    assert sorted(row["key"] for row in body["runners"]) == sorted(reg.parse_help(HELP).keys() | {r.key for r in reg._BUILTIN})
     assert rows["claude"]["installed"] is True and rows["claude"]["runnable_as_worker"] is True
     assert rows["vscode"]["installed"] is True and rows["vscode"]["runnable_as_worker"] is False
     assert rows["opencode"]["installed"] is False

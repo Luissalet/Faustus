@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from src import plugins
+from src import plugin_marketplace, plugins
 
 ROOT = Path(__file__).parents[1] / "plugins"
 CATALOG = json.loads((ROOT / "marketplace.json").read_text(encoding="utf-8"))
@@ -14,7 +14,7 @@ CATALOG = json.loads((ROOT / "marketplace.json").read_text(encoding="utf-8"))
 def test_catalog_schema_unique_ids_and_public_clone_urls():
     assert CATALOG["schema"] == 1
     entries = CATALOG["plugins"]
-    assert len(entries) == 36
+    assert sorted(row["id"] for row in plugin_marketplace._catalog(ROOT.parent)) == sorted(entry["id"] for entry in entries)
     assert len({entry["id"] for entry in entries}) == len(entries)
     for entry in entries:
         assert set(entry) == {"id", "repository_url", "required"}

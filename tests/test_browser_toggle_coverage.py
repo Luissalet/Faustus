@@ -36,7 +36,7 @@ def test_static_browser_tool_set_is_complete():
         "browser_drag", "browser_hover", "browser_select_option", "browser_tabs", "browser_wait_for",
     }
     assert {n[len(P):] for n in BROWSER_MCP_ALL_TOOLS} == expected
-    assert len(BROWSER_MCP_ALL_TOOLS) == 30
+    assert len(BROWSER_MCP_ALL_TOOLS) == len(expected)
 
 
 def test_browser_tool_denials_expands_server_id_to_static_and_live_names():

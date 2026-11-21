@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from src.tool_registry import ToolRegistry
+from src.tool_registry import ToolRegistry, _builtin_names
 from src.contracts.base import ContractError
 from src.contracts.tool import ToolDescriptor, ToolInvocation
 
@@ -27,7 +27,8 @@ def test_actual_runtime_catalogue_serializes_parses_and_preserves_fingerprint():
     decoded = wire(rows)
     parsed = ToolRegistry.parse_snapshot(decoded)
     assert {r.name for r in rows} >= {"bash", "read_file", "mcp__hoard-1__Fetch-Item.v2"}
-    assert len(rows) >= 220
+    expected = [*_builtin_names(), *(row["qualified_name"] for row in Manager().get_all_tools())]
+    assert sorted(row.name for row in rows) == sorted(expected)
     assert [r.to_mapping() for r in parsed] == decoded
     assert ToolRegistry.catalog_fingerprint(parsed) == ToolRegistry.catalog_fingerprint(rows)
     for before, after in zip(rows, parsed):

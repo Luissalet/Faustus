@@ -149,7 +149,7 @@ def test_the_live_label_wins_and_the_aliases_are_merged():
 
 def test_installed_is_resolved_from_the_path_and_nothing_is_assumed_present():
     rows = {r["key"]: r for r in reg.catalogue(help_source=HELP, which=fake_which)}
-    assert len(rows) == 18
+    assert rows.keys() == reg.parse_help(HELP).keys() | {r.key for r in reg._BUILTIN}
     installed = sorted(k for k, r in rows.items() if r["installed"])
     assert installed == ["claude", "vscode"], "only claude and code are on that machine"
     assert rows["claude"]["path"] == "/usr/local/bin/claude"
@@ -286,7 +286,7 @@ def test_help_text_survives_an_ollama_that_is_not_there(monkeypatch):
     reg.reset_cache()
     assert reg.help_text() == ""
     # and the catalogue is still the built-in table
-    assert len(reg.catalogue(which=fake_which)) == 18
+    assert sorted(row["key"] for row in reg.catalogue(which=fake_which)) == sorted(r.key for r in reg._BUILTIN)
 
 
 def test_help_text_survives_a_process_that_fails(monkeypatch):
