@@ -18671,6 +18671,9 @@ deben llegar al siguiente puesto y las trampas conocidas. Rama visual:
 `studio-headless-web-testing`. Las de cadena (`studio-chain-visual`,
 `studio-chain-presentation`, `studio-chain-web`) dan a quien dirige el orden, los
 relevos y adónde vuelve cada defecto. Cada skill de puesto declara su app en `apps`.
+En la rama de figura multicolor, las skills de impresión piden el 3MF pintado `orca`,
+los perfiles en orden de paleta y el cotejo de los filamentos depositados con `hub_print_slice`.
+Para un solo filamento conservan el 3MF estándar de un color.
 No cubren todavía el paso de la malla inferida a un modelo articulado: la cadena visual
 lo señala como eslabón sin skill. `tests/test_studio_station_skills.py` comprueba que
 cada puesto dice qué recibe y entrega, que cada cadena llega a todos sus puestos y que
