@@ -37,6 +37,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextvars import ContextVar
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from src.git_invariants import check_preconditions
@@ -46,6 +47,24 @@ logger = logging.getLogger(__name__)
 
 CHECKPOINT_REF = "refs/heads/checkpoints"
 _GIT_TIMEOUT = 60.0
+AUTOMATIC_BUDGET_S = 3.0
+_DEADLINE: ContextVar[Optional[float]] = ContextVar("checkpoint_deadline", default=None)
+
+
+class _BudgetExpired(Exception):
+    pass
+
+
+def _time_left() -> Optional[float]:
+    deadline = _DEADLINE.get()
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise _BudgetExpired
+    return remaining
+
+
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 _EXCLUDE_CACHE: Dict[str, float] = {}      # shadow dir → last exclude refresh
@@ -139,6 +158,7 @@ def _git_env() -> Dict[str, str]:
 def _run(root: str, args: List[str], *, timeout: float = _GIT_TIMEOUT, binary: bool = False,
          check: bool = False) -> Optional[subprocess.CompletedProcess]:
     """Run git against the shadow repo of `root`. Returns None on OS/timeout errors."""
+    _time_left()
     gd = shadow_dir(root)
     cmd = ["git", "--git-dir", gd, "--work-tree", root, *args]
     try:
@@ -147,12 +167,14 @@ def _run(root: str, args: List[str], *, timeout: float = _GIT_TIMEOUT, binary: b
         # subprocess.run's timeout cleanup waits for their inherited handles
         # even after killing the launcher. Files need no EOF from descendants.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            _time_left()
             child = subprocess.Popen(cmd, cwd=root, stdout=out, stderr=err, env=_git_env())
             process_ownership.note_started(child, "checkpoint git")
             try:
                 try:
-                    child.wait(timeout=timeout)
-                except subprocess.TimeoutExpired:
+                    remaining = _time_left()
+                    child.wait(timeout=min(timeout, remaining) if remaining is not None else timeout)
+                except (subprocess.TimeoutExpired, _BudgetExpired):
                     if process_ownership.check(child).owned:
                         process_ownership.terminate_tree(
                             child.pid,
@@ -165,7 +187,9 @@ def _run(root: str, args: List[str], *, timeout: float = _GIT_TIMEOUT, binary: b
                         child.wait(timeout=1.0)
                     except subprocess.TimeoutExpired:
                         logger.debug("[checkpoint] timed-out git did not exit after teardown")
+                    _time_left()  # A bounded attempt stops here instead of trying the next Git command.
                     return None
+                _time_left()
                 out.seek(0)
                 err.seek(0)
                 stdout, stderr = out.read(), err.read()
@@ -201,8 +225,10 @@ def _write_exclude(root: str, gd: str, max_file_mb: float) -> None:
     excluded = set(EXCLUDED_DIRS)
     try:
         for dirpath, dirnames, filenames in os.walk(root):
+            _time_left()
             dirnames[:] = [d for d in dirnames if d not in excluded]
             for fn in filenames:
+                _time_left()
                 p = os.path.join(dirpath, fn)
                 try:
                     if os.path.getsize(p) > limit:
@@ -216,6 +242,7 @@ def _write_exclude(root: str, gd: str, max_file_mb: float) -> None:
         pass
     except OSError as e:
         logger.debug("[checkpoint] size scan failed for %s: %s", root, e)
+    _time_left()
     _INCLUDED_BYTES.pop(gd, None)  # the exclude list changed: measure again
     if big:
         lines.append("# files above the checkpoint size limit")
@@ -243,7 +270,7 @@ def _escape_exclude(rel: str) -> str:
 
 def _ensure_repo(root: str) -> bool:
     gd = shadow_dir(root)
-    if not os.path.isdir(os.path.join(gd, "objects")):
+    if not os.path.isdir(os.path.join(gd, "objects")) or not os.path.isfile(os.path.join(gd, "ODYSSEUS_WORKSPACE")):
         try:
             os.makedirs(gd, exist_ok=True)
         except OSError as e:
@@ -252,19 +279,19 @@ def _ensure_repo(root: str) -> bool:
         proc = _run(root, ["init", "-q"], check=True)
         if proc is None or proc.returncode != 0:
             return False
-        for k, v in (
-            ("core.autocrlf", "false"), ("core.safecrlf", "false"), ("core.longpaths", "true"),
-            ("core.fsmonitor", "false"), ("core.untrackedCache", "true"), ("commit.gpgsign", "false"),
-            ("gc.auto", "2000"), ("core.quotepath", "false"),
-        ):
-            _run(root, ["config", k, v])
+        _time_left()
         try:
+            with open(os.path.join(gd, "config"), "a", encoding="utf-8") as f:
+                f.write("\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n"
+                        "\tlongpaths = true\n\tfsmonitor = false\n\tuntrackedCache = true\n"
+                        "\tquotepath = false\n[commit]\n\tgpgsign = false\n[gc]\n\tauto = 2000\n")
             with open(os.path.join(gd, "description"), "w", encoding="utf-8") as f:
                 f.write(f"Faustus checkpoints for {root}\n")
             with open(os.path.join(gd, "ODYSSEUS_WORKSPACE"), "w", encoding="utf-8") as f:
                 f.write(root + "\n")
-        except OSError:
-            pass
+        except OSError as e:
+            logger.warning("[checkpoint] cannot configure %s: %s", gd, e)
+            return False
     _write_exclude(root, gd, float(_setting("agent_checkpoint_max_file_mb", 8) or 8))
     return True
 
@@ -285,6 +312,7 @@ def _snapshot_bytes(root: str, stop_after_bytes: int = 0) -> Optional[int]:
         return None  # unknown: let the checkpoint try as it always did
     total = 0
     for rel in (proc.stdout or "").split("\0"):
+        _time_left()
         if not rel:
             continue
         try:
@@ -316,7 +344,9 @@ def _dir_size_mb(path: str) -> float:
     total = 0
     try:
         for dirpath, _dirs, files in os.walk(path):
+            _time_left()
             for fn in files:
+                _time_left()
                 try:
                     total += os.path.getsize(os.path.join(dirpath, fn))
                 except OSError:
@@ -337,18 +367,32 @@ def enabled() -> bool:
 def checkpoint(workspace: str, label: str = "") -> Optional[Dict[str, Any]]:
     """Snapshot the workspace now. Returns {"sha", "created", "reused", "ts", "label"}
     or None when checkpoints are unavailable (no git, unwritable data dir…)."""
+    result = _checkpoint(workspace, label)
+    return result if result and not result.get("skipped") else None
+
+
+def _checkpoint(workspace: str, label: str) -> Optional[Dict[str, Any]]:
     if not workspace or not git_available():
         return None
     root = _norm_root(workspace)
     if not os.path.isdir(root):
         return None
-    with _lock_for(root):
+    lock = _lock_for(root)
+    remaining = _time_left()
+    if not lock.acquire(timeout=remaining if remaining is not None else -1):
+        raise _BudgetExpired
+    try:
         t0 = time.time()
         gd = shadow_dir(root)
         # Bound disk use: a shadow repo that outgrew the limit is reset. Old
         # checkpoints are lost, the current turn still gets its baseline.
         cap = _repo_cap_mb()
         if cap and os.path.isdir(gd) and _dir_size_mb(gd) > cap:
+            if _DEADLINE.get() is not None:
+                # Deleting the entire history cannot be interrupted safely
+                # when the automatic attempt reaches its time budget.
+                _SKIPPED[root] = {"reason": "history_cap", "cap_mb": cap, "ts": time.time()}
+                return {"skipped": True, "reason": "history_cap"}
             logger.warning("[checkpoint] shadow repo for %s exceeds %s MB — resetting", root, cap)
             # _reset_locked, NOT reset(): we already hold _lock_for(root) and
             # it is a plain, non-reentrant threading.Lock — calling the public
@@ -369,10 +413,10 @@ def checkpoint(workspace: str, label: str = "") -> Optional[Dict[str, Any]]:
             if not prev or time.time() - float(prev.get("ts") or 0) > 3600:
                 logger.warning("[checkpoint] %s: snapshot would exceed %s MB — skipped "
                                "(raise agent_checkpoint_max_repo_mb to include it)", root, cap)
-            return None
+            return {"skipped": True, "reason": "too_big"}
         _SKIPPED.pop(root, None)
         add = _run(root, ["add", "-A", "--ignore-errors", "--", "."], timeout=_GIT_TIMEOUT * 3, check=True)
-        if add is None:
+        if add is None or (_DEADLINE.get() is not None and add.returncode != 0):
             return None
         tree = _run(root, ["write-tree"], check=True)
         if tree is None or tree.returncode != 0:
@@ -398,6 +442,19 @@ def checkpoint(workspace: str, label: str = "") -> Optional[Dict[str, Any]]:
         logger.info("[checkpoint] %s → %s (%d ms)", root, sha[:10], int((time.time() - t0) * 1000))
         return {"sha": sha, "tree": tree_sha, "created": True, "reused": False,
                 "ts": time.time(), "label": label, "ms": int((time.time() - t0) * 1000)}
+    finally:
+        lock.release()
+
+
+def automatic_checkpoint(workspace: str, label: str = "", *, deadline: float) -> Dict[str, Any]:
+    """Try a turn baseline by a monotonic deadline, or return the skip reason."""
+    token = _DEADLINE.set(deadline)
+    try:
+        return _checkpoint(workspace, label) or {"skipped": True, "reason": "unavailable"}
+    except _BudgetExpired:
+        return {"skipped": True, "reason": "time_limit"}
+    finally:
+        _DEADLINE.reset(token)
 
 
 def _refresh_index(root: str) -> bool:
@@ -857,7 +914,7 @@ def status(workspace: str) -> Dict[str, Any]:
         "size_mb": round(_dir_size_mb(gd), 1) if present else 0.0,
         "head": _head(root) if present else None,
         "count": len(list_checkpoints(root, 500)) if present else 0,
-        # Why the last checkpoint was not taken, when it was not (too big).
+        # Why the last checkpoint was not taken, when the snapshot or history exceeded the size cap.
         "skipped": dict(_SKIPPED[root]) if root in _SKIPPED else None,
     }
 

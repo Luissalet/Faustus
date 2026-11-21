@@ -77,3 +77,50 @@ def test_the_workspace_gitignore_is_honoured(env):
     cp = wc.checkpoint(str(ws))
     assert cp and cp["created"], wc.status(str(ws))["skipped"]
     assert wc._INCLUDED_BYTES[wc.shadow_dir(str(ws))] < 1000
+
+
+def test_automatic_checkpoint_stops_waiting_for_the_workspace_lock(env):
+    wc, ws, _ = env
+    root = wc._norm_root(str(ws))
+    with wc._lock_for(root):
+        result = wc.automatic_checkpoint(str(ws), deadline=wc.time.monotonic() + 0.05)
+    assert result == {"skipped": True, "reason": "time_limit"}
+    assert not wc.status(str(ws))["present"]
+
+
+def test_automatic_checkpoint_cannot_publish_an_expired_baseline(env, monkeypatch):
+    wc, ws, _ = env
+    (ws / "file.txt").write_text("before")
+    first = wc.checkpoint(str(ws))
+    assert first and first["sha"]
+    (ws / "file.txt").write_text("later")
+    run = wc._run
+    calls = []
+    started = wc.time.monotonic()
+    now = started
+    monkeypatch.setattr(wc.time, "monotonic", lambda: now)
+
+    def expire_at_index(root, args, **kwargs):
+        nonlocal now
+        calls.append(args[0])
+        if args[0] == "add":
+            now = started + 2
+        return run(root, args, **kwargs)
+
+    monkeypatch.setattr(wc, "_run", expire_at_index)
+    assert wc.automatic_checkpoint(str(ws), deadline=started + 1) == {"skipped": True, "reason": "time_limit"}
+    assert calls[-1] == "add"
+    assert wc._head(wc._norm_root(str(ws))) == first["sha"]
+    assert wc.file_at(str(ws), first["sha"], "file.txt") == b"before"
+
+
+def test_automatic_checkpoint_keeps_small_workspaces_restorable(env):
+    wc, ws, _ = env
+    target = ws / "file.txt"
+    target.write_text("before")
+    baseline = wc.automatic_checkpoint(str(ws), deadline=wc.time.monotonic() + 20)
+    assert baseline["sha"]
+    target.write_text("later")
+    restored = wc.restore(str(ws), baseline["sha"], [str(target)])
+    assert restored["restored"] == ["file.txt"] and not restored["failed"]
+    assert target.read_text() == "before"
