@@ -4,6 +4,8 @@ Los hijos de Faustus del espacio `estudio` arrancan en una instancia local
 dedicada que usa el modelo configurado. La identidad `faustus-aprendiz` conserva
 sus datos entre lanzamientos y puede abrir un chat nuevo aunque ya haya
 participado en Ágora. Solo puede tener una ejecución activa a la vez.
+Cada lanzamiento activa la vinculación de su chat. La acción «Continuar»
+puede volver a activarla para un chat anterior.
 
 Cada instancia de estudio carga las reglas de producción y las skills
 publicadas de la biblioteca con la etiqueta `estudio`. Las skills instaladas
