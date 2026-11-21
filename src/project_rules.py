@@ -481,7 +481,7 @@ def _estimate_tokens(text: str) -> int:
         return max(1, len(text) // 4)
 
 
-_BLOCK_CACHE: Dict[Tuple[str, bool, Tuple[str, ...], int], Tuple[Any, str]] = {}
+_BLOCK_CACHE: Dict[Tuple[str, bool, Tuple[str, ...], int, bool], Tuple[Any, str]] = {}
 _BLOCK_LOCK = threading.Lock()
 
 
@@ -510,7 +510,8 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
         budget = _DEFAULT_BUDGET_TOKENS
     budget = max(200, min(budget, 20_000))
 
-    key = (root, trusted, langs, budget)
+    studio_worker = bool(os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"))
+    key = (root, trusted, langs, budget, studio_worker)
     captured_rules = tuple(discover_project_rules(root) if _captured_rules is None else _captured_rules)
     library_enabled = bool(_setting("project_rules_library_enabled", True))
     # Consult the library TTL before returning a rendered block. Capture once:
@@ -530,6 +531,12 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
     parts: List[str] = []
     used = 0
     more: List[str] = []
+    if studio_worker:
+        for r in captured_library:
+            if r.area == "studio":
+                piece = f"### {r.title} ({r.id})\n\n{r.body}"
+                parts.append(piece)
+                used += _estimate_tokens(piece)
 
     scoped: List[str] = []
     manual: List[str] = []
@@ -571,6 +578,8 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
         chosen = {"off": set(), "original": {"common/karpathy-code"},
                   "positive": {"common/karpathy-code-positive"}}.get(variant, set())
         for r in captured_library:
+            if r.area == "studio":
+                continue
             if r.id in karpathy_ids:
                 if r.id not in chosen or not langs:
                     continue

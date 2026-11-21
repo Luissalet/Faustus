@@ -28,6 +28,18 @@ def _make_repo(tmp_path):
     return root
 
 
+def test_studio_rules_take_priority_and_stay_in_studio_workers(tmp_path, monkeypatch):
+    root = str(_make_repo(tmp_path))
+    monkeypatch.delenv("FAUSTUS_AGORA_STUDIO_WORKER", raising=False)
+    assert "studio/production" not in project_rules.block(root)
+    monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-other-worker")
+    note = project_rules.block(root, trusted=False, budget_tokens=200)
+    assert "studio/production" in note
+    assert "Solo la persona decide" in note
+    monkeypatch.delenv("FAUSTUS_AGORA_STUDIO_WORKER")
+    assert "studio/production" not in project_rules.block(root)
+
+
 # ---------------------------------------------------------------------------
 # Discovery
 # ---------------------------------------------------------------------------
