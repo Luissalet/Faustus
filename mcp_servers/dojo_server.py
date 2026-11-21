@@ -1,0 +1,75 @@
+"""Teacher tools over the same Dojo operations that Studio uses."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import sys
+from urllib.parse import quote
+
+import httpx
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import CallToolResult, TextContent, Tool
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from mcp_servers.app_dock_server import _headers
+from src.constants import internal_api_base
+from src.dojo.models import AttemptRef, Deposit, Exam, HistoricalAttempt, ImportCase, ImportMark, Launch, Mark, Proposal, Undo
+from src.stdio_guard import guard
+
+server = Server("dojo")
+
+
+
+OPERATIONS = {
+    "dojo_list": ("Read exams, local models, grades and lessons.", "GET", "", None),
+    "dojo_attempt": ("Read a run and its recorded tool calls.", "GET", "/attempts/{attempt_id}", AttemptRef),
+    "dojo_exam_create": ("Save a fixed exam revision. Returns undo.", "POST", "/exams", Exam),
+    "dojo_exam_import": ("Import a skill test or a model benchmark case. Returns undo.", "POST", "/benchmarks", ImportCase),
+    "dojo_launch": ("Run an exam with one enabled local model. Returns an attempt and undo.", "POST", "/attempts", Launch),
+    "dojo_stop": ("Stop a running attempt and keep its recorded evidence.", "POST", "/attempts/{attempt_id}/stop", AttemptRef),
+    "dojo_mark": ("Grade a finished attempt against evidence. Returns undo.", "POST", "/marks", Mark),
+    "dojo_attempt_import": ("Record a sourced historical attempt. Returns undo.", "POST", "/history/attempts", HistoricalAttempt),
+    "dojo_mark_import": ("Import an existing teacher review and source. Returns undo.", "POST", "/history/marks", ImportMark),
+    "dojo_teach": ("Publish a lesson to skills, rules or memory. Returns undo.", "POST", "/lessons", Deposit),
+    "dojo_grade_propose": ("Propose a station grade using existing marks. Returns undo.", "POST", "/proposals", Proposal),
+    "dojo_undo": ("Undo a change by its token.", "POST", "/undo", Undo),
+}
+
+
+@server.list_tools()
+async def list_tools():
+    return [
+        Tool(name=name, description=description,
+             inputSchema=schema.model_json_schema() if schema else {"type": "object", "additionalProperties": False})
+        for name, (description, _, _, schema) in OPERATIONS.items()
+    ]
+
+
+@server.call_tool()
+async def call_tool(name, arguments):
+    _, method, path, model = OPERATIONS[name]
+    args = model.model_validate(arguments).model_dump() if model else {}
+    if "{attempt_id}" in path:
+        path = path.format(attempt_id=quote(args.pop("attempt_id"), safe=""))
+    base = (os.getenv("FAUSTUS_INTERNAL_API_URL") or os.getenv("FAUSTUS_URL") or internal_api_base()).rstrip("/")
+    async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
+        response = await client.request(method, base + "/api/dojo" + path, headers=_headers(),
+                                        **({"json": args} if args else {}))
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"error": f"Dojo HTTP {response.status_code}"}
+    return CallToolResult(isError=not response.is_success,
+                          content=[TextContent(type="text", text=json.dumps(data, ensure_ascii=False))])
+
+
+async def main():
+    async with stdio_server() as (read, write):
+        with guard():
+            await server.run(read, write, server.create_initialization_options())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -916,6 +916,8 @@ from routes.approvals_routes import setup_approvals_routes
 app.include_router(setup_approvals_routes())
 from routes.approval_inbox_routes import setup_approval_inbox_routes
 app.include_router(setup_approval_inbox_routes())
+from routes.dojo_routes import setup_dojo_routes
+app.include_router(setup_dojo_routes(skills_manager, memory_manager, memory_vector))
 
 # Shadow mode / confidence-tiered auto-approval (feature 2): read-only stats
 # are admin, changing the mode setting or a family's promotion is
@@ -1914,6 +1916,7 @@ async def serve_library(request: Request):
 # `/library` above is already one of the seven; `/` is the root route.
 @app.get("/studio")
 @app.get("/approvals")
+@app.get("/dojo")
 async def serve_studio(request: Request):
     return await serve_index(request)
 
@@ -2353,7 +2356,10 @@ async def _lifespan(app):
     await asyncio.to_thread(_configure_coordination, group_coordinator)
     await _startup_event()
     await group_coordinator.recover()
+    from src.dojo import runner as dojo_runner, store as dojo_store
+    await asyncio.to_thread(dojo_store.reconcile)
     yield
+    await dojo_runner.shutdown()
     # ── SHUTDOWN ──
     await group_coordinator.shutdown()
     await _shutdown_event()
