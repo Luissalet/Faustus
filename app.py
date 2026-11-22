@@ -355,6 +355,8 @@ if LOCALHOST_BYPASS:
     logger.warning("LOCALHOST_BYPASS is enabled, loopback requests bypass authentication. Do not expose this instance to a network.")
 
 if AUTH_ENABLED:
+    from src.dojo.teacher import authenticate_hub_teacher, uses_hub_bearer
+
     AUTH_EXEMPT_EXACT = {
         "/api/auth/setup",
         "/api/auth/signup",
@@ -516,6 +518,14 @@ if AUTH_ENABLED:
                     return await call_next(request)
             except Exception as _e:
                 logger.warning("Internal tool auth header check failed", exc_info=_e)
+            # The Hub forwards Dojo operations using its service credential.
+            if uses_hub_bearer(request):
+                try:
+                    await _asyncio.to_thread(authenticate_hub_teacher, request)
+                except HTTPException as exc:
+                    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+                return await call_next(request)
+
             # Allow DIRECT localhost requests (internal service calls from
             # heartbeats etc.). Tunnel/proxy-forwarded requests are excluded by
             # _is_trusted_loopback so LOCALHOST_BYPASS can't be abused over a

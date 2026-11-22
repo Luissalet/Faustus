@@ -85,6 +85,10 @@ def update(db, owner, kind, ident, **fields):
     db.execute("UPDATE entries SET data = ? WHERE id = ?", (json.dumps(data, ensure_ascii=False), ident))
 
 
+def undo_token(db, owner, ident):
+    return db.execute("SELECT undo FROM entries WHERE owner = ? AND id = ?", (owner, ident)).fetchone()["undo"]
+
+
 def undo(db, owner, token, *, withdraw_lesson):
     row = db.execute("SELECT * FROM entries WHERE owner = ? AND undo = ? AND removed = 0", (owner, token)).fetchone()
     if not row:
@@ -102,9 +106,14 @@ def undo(db, owner, token, *, withdraw_lesson):
     if kind == "grade" and any(newer["station_id"] == data["station_id"] and newer["created_at"] > data["created_at"]
                                for newer in rows(db, owner, "grade")):
         raise Conflict("Undo the newest grade for this station first")
-    if kind == "lesson":
-        withdraw_lesson(data)
+    if kind != "round" and any(ident in receipt["references"] for receipt in rows(db, owner, "round")):
+        raise Conflict("Undo the round that references this record first")
     db.execute("UPDATE entries SET removed = 1 WHERE id = ?", (ident,))
+    if kind == "round":
+        for member in reversed(data["members"]):
+            undo(db, owner, undo_token(db, owner, member), withdraw_lesson=withdraw_lesson)
+    elif kind == "lesson":
+        withdraw_lesson(data)
     return {"undone": ident, "kind": kind}
 
 
@@ -117,7 +126,7 @@ def public_exam(exam):
     }
 
 
-def create_exam(db, owner, body, *, benchmark=None):
+def create_exam(db, owner, body, *, benchmark=None, teacher=None, import_once=False):
     data = body.model_dump()
     previous_id = data.pop("previous_id")
     previous = require(db, owner, "exam", previous_id) if previous_id else None
@@ -132,7 +141,15 @@ def create_exam(db, owner, body, *, benchmark=None):
         data["benchmark"] = benchmark
     data["fingerprint"] = fingerprint(data)
     data["version"] = previous["version"] + 1 if previous else 1
-    return insert(db, owner, "exam", data, parent=previous_id)
+    if import_once:
+        if previous_id or not data["source"]:
+            raise Conflict("A round requires sourced first exam revisions")
+        for row in rows(db, owner, "exam", parent=""):
+            if row["station_id"] == data["station_id"] and row["source"] == data["source"]:
+                if row["fingerprint"] != data["fingerprint"]:
+                    raise Conflict("This exam source was already imported with different data")
+                return {"record": row, "undo": None}
+    return insert(db, owner, "exam", {**data, **(teacher or {})}, parent=previous_id)
 
 
 def reconcile():

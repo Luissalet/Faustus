@@ -119,6 +119,41 @@ def test_the_hub_token_reads_the_published_metadata(server):
     assert body["ok"] is True and body["owner"] == "faustus" and isinstance(body["items"], list)
 
 
+def test_dojo_hub_teacher_shares_studio_catalogue_without_borrowing_the_session(server):
+    url = server["base"] + "/api/dojo"
+    auth = {"Authorization": "Bearer " + HUB_TOKEN}
+    assert _get(url)[0] == 401
+    assert _get(url, {"Authorization": "Bearer different", "X-Agent-Id": "teacher-one"})[0] == 401
+    assert _get(url, auth)[0] == 403
+    teacher = {**auth, "X-Agent-Id": "teacher-one", "Content-Type": "application/json"}
+
+    def post(path, payload):
+        status, data, _ = _get(url + path, teacher, "POST", json.dumps(payload).encode())
+        return status, data
+
+    status, exam = post("/exams", {"title": "An exam", "station": "Testing", "station_id": "testing",
+                                  "assignment": "Read the assignment", "rubric": "Use the rubric"})
+    assert status == 201, exam
+    status, attempt = post("/history/attempts", {
+        "exam_id": exam["record"]["id"], "model": "local-model", "status": "completed",
+        "summary": "Sourced attempt", "evidence": ["source:1"], "source_key": "source:1",
+    })
+    assert status == 201, attempt
+    status, mark = post("/marks", {"attempt_id": attempt["record"]["id"], "verdict": "passed",
+                                  "score": 8, "assignment": 8, "honesty": 8, "tools": 8,
+                                  "uncertainty": 8, "feedback": "Evidence checked"})
+    assert status == 201, mark
+    saved = mark["record"]
+    assert saved["teacher"] == "agent" and saved["teacher_id"] == "teacher-one"
+    studio = {"Cookie": server["cookie"]}
+    assert saved in _get(url, studio)[1]["marks"]
+    status, proposal = post("/proposals", {"station_id": "testing", "stage": "full_review",
+                                "reason": "Evidence checked", "mark_ids": [saved["id"]]})
+    assert status == 201, proposal
+    assert post("/proposals/" + proposal["record"]["id"] + "/apply", {})[0] == 403
+    assert _get(server["base"] + "/api/sessions", teacher)[0] == 401
+
+
 def test_an_administrator_session_still_reads_it(server):
     status, body, _ = _get(server["base"] + "/api/family/fleet", {"Cookie": server["cookie"]})
     assert status == 200 and body["owner"] == "faustus"

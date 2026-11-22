@@ -120,6 +120,55 @@ def test_owner_isolation_and_restart_reconciliation(dojo):
     assert record["stop_reason"] == "restart"
 
 
+def test_round_import_reuses_exact_bundle_and_undo_keeps_preexisting_records(dojo, monkeypatch):
+    monkeypatch.setattr(dojo_routes.teacher.hub_link, "token", lambda: "service-token")
+    dojo.headers.update({"Authorization": "Bearer service-token", "X-Agent-Id": "teacher-one"})
+    exam = {**EXAM, "source": "exam:1"}
+    existing = post(dojo, "/exams", exam)
+    assert existing["record"]["teacher_id"] == "teacher-one"
+    bundle = {
+        "source": "round:1",
+        "exams": [{"exam": exam, "reviews": [{"attempt": HISTORICAL, "source": "review:1", "mark": MARK}]}],
+        "lessons": [{"station_id": "review", "title": "Look twice", "instruction": "Compare both views.",
+                     "reason": "Check the corner.", "destination": "skill", "evidence": "review:1"}],
+    }
+    saved = post(dojo, "/history/rounds", bundle)
+    retry = post(dojo, "/history/rounds", bundle)
+    assert retry == {**saved, "reused": True}
+    post(dojo, "/history/rounds", {**bundle, "lessons": []}, 409)
+    catalogue = dojo.get("/api/dojo").json()
+    mark, = catalogue["marks"]
+    assert (mark["teacher"], mark["teacher_id"], mark["source"]) == ("agent", "teacher-one", "review:1")
+    lesson, = catalogue["lessons"]
+    skill = lesson["destination_id"]
+    post(dojo, "/undo", {"token": existing["undo"]}, 409)
+    extra = post(dojo, "/marks", {**MARK, "attempt_id": mark["attempt_id"]})
+    post(dojo, "/undo", {"token": saved["undo"]}, 409)
+    assert SkillsManager(store.DATA_DIR).read_skill_md(skill, owner="__odysseus_local__")
+    post(dojo, "/undo", {"token": extra["undo"]}, 200)
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    catalogue = dojo.get("/api/dojo").json()
+    assert catalogue["exams"] == [existing["record"]]
+    assert not (catalogue["attempts"] or catalogue["marks"] or catalogue["lessons"])
+    assert not SkillsManager(store.DATA_DIR).read_skill_md(skill, owner="__odysseus_local__")
+
+
+def test_failed_round_import_rolls_back_catalogue_and_native_lesson(dojo):
+    lesson = {"station_id": "review", "title": "Look twice", "instruction": "Compare both views.",
+              "reason": "Check the corner.", "destination": "skill", "evidence": "review:1"}
+    bundle = {
+        "source": "round:1",
+        "exams": [{"exam": {**EXAM, "source": "exam:1"},
+                   "reviews": [{"attempt": HISTORICAL, "source": "review:1", "mark": MARK}]}],
+        "lessons": [lesson, {**lesson, "station_id": "missing"}],
+    }
+    post(dojo, "/history/rounds", bundle, 404)
+    catalogue = dojo.get("/api/dojo").json()
+    assert not (catalogue["exams"] or catalogue["attempts"] or catalogue["marks"] or catalogue["lessons"])
+    assert not [skill for skill in SkillsManager(store.DATA_DIR).load(owner="__odysseus_local__")
+                if skill["name"].startswith("dojo-")]
+
+
 def test_source_benchmarks_bridge_pins_received_arguments(dojo, monkeypatch):
     async def get(name, arguments):
         if name == "hub_skill_bench":

@@ -131,6 +131,31 @@ class ImportMark(Record):
     source: Short
 
 
+class RoundAttempt(HistoricalAttempt):
+    exam_id: Literal[""] = ""
+
+
+class RoundMark(Mark):
+    attempt_id: Literal[""] = ""
+
+
+class RoundReview(Record):
+    attempt: RoundAttempt
+    source: Short
+    mark: RoundMark
+
+
+class RoundExam(Record):
+    exam: Exam
+    reviews: list[RoundReview] = Field(min_length=1, max_length=20)
+
+
+class RoundImport(Record):
+    source: Short
+    exams: list[RoundExam] = Field(min_length=1, max_length=20)
+    lessons: list[Deposit] = Field(default_factory=list, max_length=40)
+
+
 class ImportCase(Record):
     exam: Exam
     run_id: str = ""

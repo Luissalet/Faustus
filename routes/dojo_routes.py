@@ -10,17 +10,31 @@ from core.middleware import is_agent_channel, require_admin
 from src.auth_helpers import storage_owner_for_request
 from src.chat_bridges.turn import resolve_owner
 from src.contracts.base import now_iso
-from src.dojo import models, runner, sources, store
+from src.dojo import models, runner, sources, store, teacher
 from src.dojo.knowledge import Knowledge
+from src.owner_identity import auth_disabled, effective_storage_owner
 
 logger = logging.getLogger(__name__)
 
 
 def _teacher(request):
-    return "agent" if is_agent_channel(request) or getattr(request.state, "api_token", False) else "studio"
+    agent = getattr(request.state, "dojo_teacher", "")
+    if agent:
+        return {"teacher": "agent", "teacher_id": agent}
+    channel = is_agent_channel(request) or getattr(request.state, "api_token", False)
+    return {"teacher": "agent" if channel else "studio"}
+
+
+def _hub_attribution(request):
+    return _teacher(request) if getattr(request.state, "dojo_teacher", "") else {}
 
 
 def _owner(request):
+    if getattr(request.state, "dojo_teacher", ""):
+        owner = effective_storage_owner(None) if auth_disabled() else resolve_owner()
+        if not owner:
+            raise HTTPException(403, "A local account is required")
+        return owner
     if not getattr(request.state, "api_token", False):
         require_admin(request)
     owner = storage_owner_for_request(request)
@@ -46,8 +60,62 @@ def _mark(db, owner, body, teacher, source=""):
                     raise store.Conflict("This grade source was already imported with different data")
                 return {"record": row, "undo": None}
     return store.insert(db, owner, "mark", {
-        **body.model_dump(), "teacher": teacher, "source": source,
+        **body.model_dump(), **teacher, "source": source,
     }, parent=body.attempt_id)
+
+
+def _history(db, owner, body, attribution):
+    store.require(db, owner, "exam", body.exam_id)
+    for row in store.rows(db, owner, "attempt", parent=body.exam_id):
+        if row.get("source_key") == body.source_key:
+            if any(row.get(key, False if key == "coached" else None) != value
+                   for key, value in body.model_dump().items()):
+                raise store.Conflict("This source was already imported with different data")
+            return {"record": row, "undo": None}
+    return store.insert(db, owner, "attempt", {
+        **body.model_dump(), **attribution, "historical": True, "tool_calls": [], "checks": [],
+    }, parent=body.exam_id)
+
+
+def _publish_lesson(db, owner, body, attribution, knowledge, published, *, import_once=False):
+    ident, data = uuid4().hex, body.model_dump()
+    if not any(exam["station_id"] == body.station_id for exam in store.rows(db, owner, "exam")):
+        raise store.Missing("The lesson needs an existing station")
+    if import_once:
+        key = ("station_id", "evidence", "title")
+        for row in store.rows(db, owner, "lesson"):
+            if all(row[field] == data[field] for field in key):
+                if any(row[field] != value for field, value in data.items()):
+                    raise store.Conflict("This lesson source was already imported with different data")
+                return {"record": row, "undo": None}
+    data["destination_id"] = knowledge.publish(owner, ident, data)
+    data["destination_fingerprint"] = store.fingerprint(data["instruction"])
+    published.append(data)
+    data["destination_fingerprint"] = store.fingerprint(knowledge.read(owner, data))
+    return store.insert(db, owner, "lesson", {**data, **attribution}, ident=ident)
+
+
+def _round_records(db, owner, body, attribution, knowledge, published):
+    records = []
+    exams = []
+    for item in body.exams:
+        exam = store.create_exam(db, owner, item.exam, teacher=attribution, import_once=True)
+        exam_id = exam["record"]["id"]
+        exams.append(exam_id)
+        records.append(exam)
+        for review in item.reviews:
+            attempt = _history(db, owner, review.attempt.model_copy(update={"exam_id": exam_id}), attribution)
+            attempt_id = attempt["record"]["id"]
+            mark = _mark(db, owner, review.mark.model_copy(update={"attempt_id": attempt_id}),
+                         attribution, review.source)
+            records.extend((attempt, mark))
+    for item in body.lessons:
+        records.append(_publish_lesson(db, owner, item, attribution, knowledge, published, import_once=True))
+    return {
+        "exams": exams,
+        "members": [item["record"]["id"] for item in records if item["undo"]],
+        "references": [item["record"]["id"] for item in records],
+    }
 
 
 class DojoRoute(APIRoute):
@@ -56,6 +124,8 @@ class DojoRoute(APIRoute):
 
         async def handle(request):
             try:
+                if auth_disabled() and teacher.uses_hub_bearer(request):
+                    teacher.authenticate_hub_teacher(request)
                 return await handler(request)
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc
@@ -68,6 +138,13 @@ class DojoRoute(APIRoute):
 def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     router = APIRouter(prefix="/api/dojo", tags=["dojo"], route_class=DojoRoute)
     knowledge = Knowledge(skills_manager, memory_manager, memory_vector)
+
+    def index_lessons(owner, published):
+        for record in published:
+            try:
+                knowledge.index_memory(owner, record)
+            except Exception:
+                logger.warning("Could not index a saved Dojo lesson", exc_info=True)
 
     @router.get("")
     def overview(request: Request):
@@ -93,7 +170,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/exams", status_code=201)
     def create(body: models.Exam, request: Request):
         with store.transaction() as db:
-            result = store.create_exam(db, _owner(request), body)
+            result = store.create_exam(db, _owner(request), body, teacher=_hub_attribution(request))
         return {**result, "record": store.public_exam(result["record"])}
 
     @router.post("/benchmarks", status_code=201)
@@ -110,7 +187,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
         except (httpx.HTTPError, KeyError) as exc:
             raise HTTPException(502, "The benchmark source did not return the expected record") from exc
         with store.transaction() as db:
-            result = store.create_exam(db, owner, exam, benchmark=private)
+            result = store.create_exam(db, owner, exam, benchmark=private, teacher=_hub_attribution(request))
         return {**result, "record": store.public_exam(result["record"])}
 
     @router.post("/attempts", status_code=202)
@@ -124,7 +201,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             lessons = [item for item in store.rows(db, owner, "lesson") if item["station_id"] == exam["station_id"]]
             context, lesson_ids, context_hash = knowledge.for_attempt(owner, lessons, exam["language"])
             result = store.insert(db, owner, "attempt", {
-                **body.model_dump(), "status": "running", "historical": False, "tool_calls": [],
+                **body.model_dump(), **_hub_attribution(request), "status": "running", "historical": False, "tool_calls": [],
                 "checks": [], "started_at": now_iso(), "lesson_ids": lesson_ids, "lesson_fingerprint": context_hash,
             }, parent=body.exam_id)
         runner.start(owner, result["record"]["id"], exam, route, context)
@@ -139,22 +216,38 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
 
     @router.post("/history/attempts", status_code=201)
     def history(body: models.HistoricalAttempt, request: Request):
-        owner = _owner(request)
         with store.transaction() as db:
-            store.require(db, owner, "exam", body.exam_id)
-            for row in store.rows(db, owner, "attempt", parent=body.exam_id):
-                if row.get("source_key") == body.source_key:
-                    if any(row.get(key, False if key == "coached" else None) != value for key, value in body.model_dump().items()):
-                        raise store.Conflict("This source was already imported with different data")
-                    return {"record": row, "undo": None}
-            return store.insert(db, owner, "attempt", {
-                **body.model_dump(), "historical": True, "tool_calls": [], "checks": [],
-            }, parent=body.exam_id)
+            return _history(db, _owner(request), body, _hub_attribution(request))
 
     @router.post("/history/marks", status_code=201)
     def history_mark(body: models.ImportMark, request: Request):
         with store.transaction() as db:
-            return _mark(db, _owner(request), body.mark, "source", body.source)
+            attribution = _hub_attribution(request) or {"teacher": "source"}
+            return _mark(db, _owner(request), body.mark, attribution, body.source)
+
+    @router.post("/history/rounds", status_code=201)
+    def import_round(body: models.RoundImport, request: Request):
+        owner = _owner(request)
+        attribution = _teacher(request)
+        published = []
+        digest = store.fingerprint(body.model_dump())
+        try:
+            with store.transaction() as db:
+                for row in store.rows(db, owner, "round"):
+                    if row["source"] == body.source:
+                        if row["fingerprint"] != digest:
+                            raise store.Conflict("This round source was already imported with different data")
+                        return {"record": row, "undo": store.undo_token(db, owner, row["id"]), "reused": True}
+                records = _round_records(db, owner, body, attribution, knowledge, published)
+                result = store.insert(db, owner, "round", {
+                    "source": body.source, "fingerprint": digest, **attribution, **records,
+                })
+        except Exception:
+            for record in reversed(published):
+                knowledge.withdraw(owner, record)
+            raise
+        index_lessons(owner, published)
+        return {**result, "reused": False}
 
     @router.post("/marks", status_code=201)
     def mark(body: models.Mark, request: Request):
@@ -164,17 +257,10 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/lessons", status_code=201)
     def lesson(body: models.Deposit, request: Request):
         owner = _owner(request)
-        ident, lesson_data = uuid4().hex, body.model_dump()
+        published = []
         with store.transaction() as db:
-            if not any(exam["station_id"] == body.station_id for exam in store.rows(db, owner, "exam")):
-                raise store.Missing("The lesson needs an existing station")
-            lesson_data["destination_id"] = knowledge.publish(owner, ident, lesson_data)
-            lesson_data["destination_fingerprint"] = store.fingerprint(knowledge.read(owner, lesson_data))
-            result = store.insert(db, owner, "lesson", {**lesson_data, "teacher": _teacher(request)}, ident=ident)
-        try:
-            knowledge.index_memory(owner, lesson_data)
-        except Exception:
-            logger.warning("Could not index a saved Dojo lesson", exc_info=True)
+            result = _publish_lesson(db, owner, body, _teacher(request), knowledge, published)
+        index_lessons(owner, published)
         return result
 
     @router.post("/proposals", status_code=201)
@@ -187,12 +273,12 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
                 exam = store.require(db, owner, "exam", attempt["exam_id"])
                 if exam["station_id"] != body.station_id:
                     raise store.Conflict("All evidence must come from the proposed station")
-            return store.insert(db, owner, "proposal", {**body.model_dump(), "teacher": _teacher(request)})
+            return store.insert(db, owner, "proposal", {**body.model_dump(), **_teacher(request)})
 
     @router.post("/proposals/{proposal_id}/apply", status_code=201)
     def apply(proposal_id: str, request: Request):
         owner = _owner(request)
-        if _teacher(request) != "studio":
+        if _teacher(request)["teacher"] != "studio":
             raise HTTPException(403, "Confirm grade changes in Studio")
         with store.transaction() as db:
             proposal = store.require(db, owner, "proposal", proposal_id)
@@ -209,6 +295,12 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def undo(body: models.Undo, request: Request):
         owner = _owner(request)
         with store.transaction() as db:
-            return store.undo(db, owner, body.token, withdraw_lesson=lambda record: knowledge.withdraw(owner, record))
+            lessons = []
+            result = store.undo(db, owner, body.token, withdraw_lesson=lessons.append)
+            for record in lessons:
+                knowledge.check_withdraw(owner, record)
+            for record in lessons:
+                knowledge.withdraw(owner, record)
+            return result
 
     return router
