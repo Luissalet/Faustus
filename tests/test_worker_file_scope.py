@@ -340,7 +340,7 @@ def test_external_context_exception_is_bound_to_launch_action_and_target(product
         "agora_task_update": {"locks": ["repo:other"]},
         "agora_task_submit": {"commits_by_repo": {"other": ["abc123"]}},
         "agora_gate_open": {"order_id": 6, "piece_ids": [1]},
-        "piece_validate_record": {"piece_id": 1, "output_path": str(file), "profile": "document"},
+        "piece_validate_record": {"piece_id": 1, "output_path": str(file), "profile": "unknown"},
         "piece_gate_checked": {"pieces": [{"piece_id": 1}]},
         "agora_task_review": {"verdict": "approve"},
         "agora_task_done": {},
@@ -429,6 +429,84 @@ def test_worker_can_check_write_only_workbook_after_external_context(production)
         assert '"dataset"' in decision.reason
     for change in ({"space_id": "another"}, {"task_id": 75}, {"agent": "another"}):
         assert not gate.decision_for(record, {**fields, **change}).allowed
+
+
+_PROFILE_OUTPUTS = {
+    "document": ("report.docx", {"resolve_remote": False}),
+    "slides": ("deck.pptx", {"slide_count": 3, "size_emu": [12192000, 6858000]}),
+    "narrative": ("story.pdf", {"min_words": 10, "page_count": 2, "continuity_declarations": {"4": "kept"}}),
+    "print-mesh": ("figure.3mf", {"min_wall_mm": 1.2, "build_volume_mm": [220, 220, 250]}),
+    "image": ("sheet.png", {"size_px": [1024, 1024]}),
+    "spreadsheet": ("table.xlsx", {"row_count": 2}),
+}
+
+
+@pytest.mark.parametrize("profile", sorted(_PROFILE_OUTPUTS))
+def test_worker_checks_its_own_output_of_every_profile_without_a_card(production, profile):
+    workspace, assets, output, other, _ = production
+    name, requirements = _PROFILE_OUTPUTS[profile]
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    record, validate = "mcp__agora__hub_piece_validate_record", "mcp__agora__hub_piece_validate"
+    piece = output / name
+    piece.touch()
+    base = {"piece_id": 1, "task_id": 74, "space_id": "estudio", "agent": "worker-fixture", "profile": profile,
+            "requirements": requirements}
+    fields = {**base, "output_path": str(piece)}
+    assert gate.decision_for(record, fields).allowed
+    args = worker_file_scope.connector_arguments(record, fields)
+    assert args["_worker_output_path"] == str(piece) and args["agent"] == "worker-fixture"
+    # Registered pieces of another task, space or agent, and files outside the scope, keep the card.
+    for change in ({"task_id": 75}, {"space_id": "another"}, {"agent": "another"}):
+        decision = gate.decision_for(record, {**fields, **change})
+        assert not decision.allowed and decision.approval_required, change
+    for folder in (assets, other):
+        (folder / name).touch()
+        assert not gate.decision_for(record, {**fields, "output_path": str(folder / name)}).allowed
+    direct = {"path": str(piece), "profile": profile, "requirements": requirements}
+    assert gate.decision_for(validate, direct).allowed
+    assert not gate.decision_for(validate, {**direct, "path": str(other / name)}).allowed
+    # Only ordinary image checks may read a file that is merely declared for reading.
+    assert gate.decision_for(validate, {**direct, "path": str(assets / name)}).allowed == (profile == "image")
+    assert not gate.decision_for(validate, {**direct, "piece_id": 1}).allowed
+    if profile in {"document", "slides"}:
+        # A worker never asks the Hub to fetch remote links, whatever Hub version is deployed.
+        for tool, base_fields in ((record, fields), (validate, direct)):
+            reached = gate.decision_for(tool, {**base_fields, "requirements": {**requirements, "resolve_remote": True}})
+            assert not reached.allowed and not reached.approval_required and '"resolve_remote"' in reached.reason
+            assert gate.decision_for(tool, {**base_fields, "requirements": {**requirements, "resolve_remote": False}}).allowed
+    # A requirement the profile does not define is named instead of forwarded.
+    extra = gate.decision_for(record, {**fields, "requirements": {**requirements, "unknown_key": 1}})
+    assert not extra.allowed and not extra.approval_required and '"unknown_key"' in extra.reason
+
+
+def test_worker_keeps_the_card_for_video_web_and_game_mesh_checks_and_other_undeclared_inputs(production):
+    workspace, assets, output, other, _ = production
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    record, validate = "mcp__agora__hub_piece_validate_record", "mcp__agora__hub_piece_validate"
+    base = {"piece_id": 1, "task_id": 74, "space_id": "estudio", "agent": "worker-fixture"}
+    # These profiles can reach resources outside the file, so they ask for the person's go-ahead.
+    for name, profile in (("clip.mp4", "video"), ("site.zip", "web"), ("hero.glb", "game-mesh"),
+                          ("hero.gltf", "game-mesh")):
+        piece = output / name
+        piece.touch()
+        decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(piece)})
+        assert not decision.allowed and decision.approval_required, profile
+        assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
+    # Remote or undeclared sources are not whitelisted keys, and a path check needs the profile's own suffix.
+    clip = output / "story.pdf"
+    clip.touch()
+    inside = assets / "source.docx"
+    inside.touch()
+    for profile, requirements in (("document", {"citations": {"S1": "https://example.test/"}}),
+                                  ("narrative", {"source_path": str(inside)}),
+                                  ("spreadsheet", {"dataset": {"name": "x", "version": 1}})):
+        decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(clip),
+                                              "requirements": requirements})
+        assert not decision.allowed and not decision.approval_required
+    for suffix, profile in ((".docx", "spreadsheet"), (".xlsx", "document")):
+        piece = output / f"piece{suffix}"
+        piece.touch()
+        assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
 
 
 def test_worker_reports_extra_and_missing_app_arguments(production):

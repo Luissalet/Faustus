@@ -29,10 +29,27 @@ _CALL_APP = _HUB_PREFIX + "call_app"
 _PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
 _VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
-# These validators read one file and evaluate only local, value-based checks.
+# Hub validation profiles that read one file with value-based requirements and
+# reach no resource outside it. Video (ffmpeg detects the format by content, so a
+# playlist can name URLs or host paths), web (a page can open connections the
+# request filter does not see) and game-mesh (a GLB can name buffers and images
+# by relative path, outside the worker's folders) are left out: they keep the card.
 _OUTPUT_CHECKS = {
     "image": {"size_px", "min_size_px", "alpha", "neutral_background", "neutral_ratio", "sheet", "views", "view_boxes"},
     "spreadsheet": {"sheet", "row_count", "columns", "sha256"},
+    "document": {"resolve_remote"},
+    "slides": {"size_emu", "slide_count", "resolve_remote"},
+    "narrative": {"min_words", "max_words", "page_count", "continuity_declarations"},
+    "print-mesh": {"min_wall_mm", "build_volume_mm"},
+}
+# Suffixes a worker may validate by path before the piece is registered.
+_OUTPUT_SUFFIXES = {
+    "image": {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"},
+    "spreadsheet": {".xlsx"},
+    "document": {".docx", ".pdf", ".md", ".txt"},
+    "slides": {".pptx"},
+    "narrative": {".pdf"},
+    "print-mesh": {".3mf", ".stl"},
 }
 _TASK_WRITES = {
     _HUB_PREFIX + "agora_task_claim": {"locks"},
@@ -69,6 +86,15 @@ _SECRET_DIRECTORIES = frozenset({"credentials", ".credentials", "secrets", ".sec
 _SECRET_FILE = re.compile(r"(?:^|[._-])(?:credentials?|secrets?|tokens?)(?:[._-]|$)")
 _SECRET_SUFFIXES = frozenset({"", ".json", ".txt", ".db", ".sqlite", ".sqlite3", ".yaml", ".yml",
                               ".toml", ".ini", ".cfg", ".conf", ".dat"})
+
+
+def _check_requirements(profile: str, requirements: Any) -> None:
+    if not isinstance(requirements, dict):
+        raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
+    check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+    if requirements.get("resolve_remote", False) is not False:
+        raise ValueError('"resolve_remote" must be false: the Hub does not fetch remote links for a confined worker. '
+                         '/ "resolve_remote" debe ser false: el Hub no consulta enlaces remotos por un trabajador confinado.')
 
 
 def _contains(path: Path, root: Path) -> bool:
@@ -208,10 +234,7 @@ class WorkerFileScope:
             return None
         check_argument_keys(fields, {"space_id", "task_id", "piece_id", "profile"},
                             {"agent", "output_path", "path", "requirements", "language"})
-        requirements = fields.get("requirements", {})
-        if not isinstance(requirements, dict):
-            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
-        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        _check_requirements(profile, fields.get("requirements", {}))
         if type(fields["piece_id"]) is not int or fields["piece_id"] < 1:
             raise ValueError('Use the registered "piece_id". / Usa el "piece_id" de la pieza registrada.')
         if "output_path" not in fields and "path" not in fields:
@@ -231,22 +254,18 @@ class WorkerFileScope:
         raise ValueError("Use the absolute declared output file. / Usa la ruta absoluta de la salida declarada.")
 
     def direct_output_check(self, fields: dict) -> bool:
-        """Allow local image and workbook checks to read the worker's declared output file."""
+        """Allow local checks of any profile to read the worker's declared output file."""
         profile, value = fields.get("profile"), fields.get("path")
-        if (self.production is None or self.production[2] is None or profile not in ("image", "spreadsheet")
+        if (self.production is None or self.production[2] is None or profile not in _OUTPUT_CHECKS
                 or not isinstance(value, str) or fields.get("piece_id") is not None):
             return False
-        suffix = Path(value).suffix.lower()
-        if (_EYES_FILE_KINDS.get(suffix) != "image" if profile == "image" else suffix != ".xlsx"):
+        if Path(value).suffix.lower() not in _OUTPUT_SUFFIXES[profile]:
             return False
         try:
             self.output_file(value)
         except ValueError:
             return False
-        requirements = fields.get("requirements", {})
-        if not isinstance(requirements, dict):
-            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
-        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        _check_requirements(profile, fields.get("requirements", {}))
         return True
 
     def permits_task_write(self, name: str, fields: dict) -> bool:
