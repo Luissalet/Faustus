@@ -34,6 +34,8 @@ def test_the_reachable_surface_is_exactly_this():
         "GET|HEAD|OPTIONS /api/global-model": ("chat",),
         "POST /api/global-model/v1/chat/completions": ("chat",),
         "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/dispatch*": ("agents:dispatch",),
+        # Scoped clients can run exams and teach in the token owner's Dojo.
+        "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/dojo*": ("agents:dispatch",),
         "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/workflows/published*": ("agents:dispatch",),
         "GET|HEAD|OPTIONS /api/changesets/from-dispatch/*": ("agents:dispatch",),
         "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/shell/command*": ("agents:dispatch",),
@@ -84,6 +86,8 @@ def test_the_reachable_surface_is_exactly_this():
         "POST /api/chat/steer/{session_id}": ("sessions",),
         "GET|HEAD|OPTIONS /api/questions": ("sessions",),
         "GET|HEAD|OPTIONS /api/approvals/pending": ("sessions",),
+        # Read-only pending approval codes and remembered answers for the token owner.
+        "GET|HEAD|OPTIONS /api/approval-inbox": ("sessions",),
         "GET|HEAD|OPTIONS /api/approvals/active": ("sessions",),
         "GET|HEAD|OPTIONS /api/artifacts": ("sessions",),
         "GET|HEAD|OPTIONS /api/artifacts/{artifact_id}": ("sessions",),
