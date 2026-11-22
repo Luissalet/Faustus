@@ -2,7 +2,7 @@
 name: board-work
 description: Build and edit a whiteboard (Pizarra) the person sees and edits beside the chat: pizarra_create, pizarra_read, pizarra_edit, pizarra_arrange. Use when the person wants something drawn, mapped or organised on a board ("hazme un tablero con el plan de lanzamiento", "pon esto en la pizarra", "organiza estas notas por temas", "dibuja el flujo", "make a mind map of this").
 version: 1.0.0
-category: productivity
+category: planning
 tags: [whiteboard, pizarra, canvas, mindmap, flow, notes, layout, pizarra_create, pizarra_edit]
 status: published
 source: imported

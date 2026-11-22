@@ -2,7 +2,7 @@
 name: sheet-work
 description: Build and edit a spreadsheet (Hoja) the person sees and edits beside the chat, saved as .xlsx: sheet_create, sheet_read, sheet_write, sheet_query. Use when the person wants numbers, a tracker, a budget, a table with formulas, a forecast tab or a chart ("hazme una hoja con los gastos", "añade una pestaña de previsión", "haz un gráfico de esto", "build me a tracker for X", "pon una fórmula que sume").
 version: 1.0.0
-category: productivity
+category: planning
 tags: [spreadsheet, hoja, excel, xlsx, formulas, chart, tracker, sheet_create, sheet_write]
 status: published
 source: imported
