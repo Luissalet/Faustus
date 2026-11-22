@@ -8,6 +8,10 @@ import os
 _clients = weakref.WeakSet()
 
 
+class SharedReservationsUnavailable(RuntimeError):
+    """The coordination Hub did not confirm a reservation operation."""
+
+
 class ResourceClient:
     def __init__(self, workspace=''):
         self.workspace = os.path.realpath(workspace or os.getcwd())
@@ -27,7 +31,9 @@ class ResourceClient:
         result = call('hub_coordination_resources', {'action': action, 'owner': self.owner(worker),
                       'resources': list(resources), 'workspace': self.workspace})
         if not isinstance(result, dict) or (not result.get('ok') and 'conflicts' not in result):
-            raise RuntimeError('Shared reservations are unavailable; existing ownership cannot be checked')
+            raise SharedReservationsUnavailable(
+                'Shared reservations are unavailable; existing ownership cannot be checked'
+            )
         if action == 'claim' and result.get('ok'):
             self.holders.add(worker)
         return result

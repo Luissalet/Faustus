@@ -54,6 +54,16 @@ API execution does not itself confirm receipt: a disconnected response leaves th
 
 Storage is a local SQLite database in the application data directory. The connector configuration is fingerprinted; changed or disabled configuration requires an explicit refresh. Credentials themselves are not stored in the coordination record. Existing conversations and user files are not migrated or reset.
 
+## Shared file reservations for dispatched workers
+
+If the coordination Hub is unavailable when a worker requests its declared file
+reservations, Faustus leaves that worker unstarted. The settled dispatch response reports
+`partial` for the job and `error` for the affected worker, with
+`stop_reason: shared_reservations_unavailable` and a bilingual explanation
+in the worker's `error` field. The same explanation appears in `workers_wait`
+and `workers_status`. Check the coordination Hub connection before
+dispatching the affected task again.
+
 ## Verification boundaries
 
 Focused tests cover scope, owner separation, revisions, unknown write outcomes, durable cursors, revocation, full discussion review and final-request delivery. Isolated API and real stdio MCP checks cover project configuration, separate chat actors, cursor persistence, denied writes and fragmented receipts. Browser checks exercise the normal Project and Studio controls. Model-backed usability must be measured separately with the configured model; simulated-loop checks do not establish that the agent works comfortably without manual guidance.
