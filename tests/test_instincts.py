@@ -37,15 +37,16 @@ def test_agora_tutor_instinct_is_scoped_and_reversible(isolated_store, monkeypat
         "trigger": "When checking a handoff", "action": "State the camera view", "created": 1,
     }), encoding="utf-8")
     monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-worker-other")
-    assert not instincts.render_block(owner, "another-project")
+    assert not instincts.tutor_rules()
     monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-aprendiz")
-    assert not instincts.render_block("another-owner", "another-project")
-    assert "State the camera view" in instincts.render_block(owner, "new-chat-project")
+    assert not instincts.list_instincts("another-owner")
+    assert "State the camera view" in instincts.tutor_rules()
+    assert not instincts.render_block(owner, "new-chat-project")
     record = instincts.get(owner, "agora-tutor-42")
     assert record["evidence"] == [{"author": "tutor", "thread_id": 18, "message_id": 42}]
     assert instincts.list_by_status(owner, ("active",))[0]["id"] == record["id"]
     lesson.unlink()
-    assert not instincts.render_block(owner, "new-chat-project")
+    assert not instincts.tutor_rules()
 
 
 # ── confidence math ─────────────────────────────────────────────────────

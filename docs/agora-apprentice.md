@@ -14,6 +14,6 @@ por el trabajador conservan sus ediciones al volver a arrancar.
 La herramienta `hub_agora_apprentice_instinct` guarda un mensaje propio del
 tutor como un instinto. El mensaje aporta la acción y el autor indica
 cuándo se aplica. El registro conserva el autor, el hilo y el mensaje
-original. La acción `forget` deshace la incorporación. Los instintos del
-tutor se aplican en los chats del aprendiz con cualquier modelo disponible
-para su identidad.
+original. La acción `forget` deshace la incorporación. Las reglas del
+aprendiz incorporan esos instintos en sus chats con cualquier modelo
+disponible para su identidad.

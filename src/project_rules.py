@@ -511,6 +511,11 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
     budget = max(200, min(budget, 20_000))
 
     studio_worker = bool(os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"))
+    tutor_rules = ""
+    if studio_worker:
+        from src.instincts import tutor_rules as render_tutor_rules
+
+        tutor_rules = render_tutor_rules()
     key = (root, trusted, langs, budget, studio_worker)
     captured_rules = tuple(discover_project_rules(root) if _captured_rules is None else _captured_rules)
     library_enabled = bool(_setting("project_rules_library_enabled", True))
@@ -522,7 +527,7 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
                         for r in captured_library)
     karpathy_variant = str(_setting("project_rules_karpathy_variant", "original")).strip().lower()
     sig = (_project_rules_signature(root, _rules=captured_rules), library_enabled, library_sig,
-           karpathy_variant)
+           karpathy_variant, tutor_rules)
     with _BLOCK_LOCK:
         cached = _BLOCK_CACHE.get(key)
     if cached and cached[0] == sig:
@@ -537,6 +542,9 @@ def block(workspace: str, *, trusted: bool = True, languages: Optional[Sequence[
                 piece = f"### {r.title} ({r.id})\n\n{r.body}"
                 parts.append(piece)
                 used += _estimate_tokens(piece)
+        if tutor_rules:
+            parts.append(tutor_rules)
+            used += _estimate_tokens(tutor_rules)
 
     scoped: List[str] = []
     manual: List[str] = []

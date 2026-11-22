@@ -459,8 +459,11 @@ def _tutor_instincts(owner: Optional[str], now: float) -> List[Dict[str, Any]]:
     for path in sorted((Path(DATA_DIR) / "instincts" / "agora-tutor").glob("*.json")):
         try:
             lesson = json.loads(path.read_text(encoding="utf-8"))
+            message_id = int(path.stem)
+            if type(lesson["message_id"]) is not int or lesson["message_id"] != message_id:
+                continue
             rec = _new_record(
-                f"agora-tutor-{int(path.stem)}", trigger=lesson["trigger"], action=lesson["action"],
+                f"agora-tutor-{message_id}", trigger=lesson["trigger"], action=lesson["action"],
                 domain="workflow", scope="global", project="", project_name="", source="agora-tutor",
                 confidence=CONFIDENCE_CEILING, evidence=[{
                     key: lesson[key] for key in ("author", "thread_id", "message_id")
@@ -471,6 +474,17 @@ def _tutor_instincts(owner: Optional[str], now: float) -> List[Dict[str, Any]]:
         rec["last_observed"] = now
         out.append(rec)
     return out
+
+
+def tutor_rules() -> str:
+    """Render explicit tutor corrections for the apprentice's project rules."""
+    lessons = _tutor_instincts(None, time.time())
+    if not lessons:
+        return ""
+    _, limit = _inject_settings(None, None)
+    latest = sorted(lessons, key=lambda item: item["evidence"][0]["message_id"], reverse=True)
+    lines = [f"- {item['trigger']}: {item['action']}" for item in latest[:max(0, limit)]]
+    return "### Instintos del tutor\n\n" + "\n".join(lines) if lines else ""
 
 
 def list_instincts(owner: Optional[str], *, project: Optional[str] = None,
@@ -946,7 +960,9 @@ def render_block(owner: Optional[str], project: Optional[str], *, threshold: Opt
     overlap boost against `user_message`, then project wins over global.
     """
     thr, lim = _inject_settings(threshold, limit)
-    items = list_instincts(owner, project=project, include_global=True, min_confidence=thr)
+    # Explicit Agora lessons are already delivered with the studio project rules.
+    items = [item for item in list_instincts(owner, project=project, include_global=True, min_confidence=thr)
+             if item.get("source") != "agora-tutor"]
     if not items:
         return ""
 
