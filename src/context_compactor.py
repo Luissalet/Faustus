@@ -711,8 +711,8 @@ def _is_essential_system(msg: Dict) -> bool:
 
 #: `metadata` flags of the runtime notes the loop adds once, at the start of a
 #: turn, that nothing else in the prompt repeats: the contract criteria start
-#: note (src/contract_criteria.py NOTE_META) and the active-plan note.
-PINNED_NOTE_KEYS = ("contract_criteria", "plan_note")
+#: note (src/contract_criteria.py NOTE_META), the active-plan note, and studio lessons.
+PINNED_NOTE_KEYS = ("contract_criteria", "plan_note", "studio_tutor_lessons")
 
 
 def is_pinned_note(msg: Dict) -> bool:

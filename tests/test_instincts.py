@@ -61,7 +61,13 @@ def test_shared_tutor_lesson_follows_primary_and_studio_worker(isolated_store, m
     assert "State the camera view" in studio_lessons.context_message(None)["content"]
     monkeypatch.setenv("FAUSTUS_AGORA_WORKER_SPACE", "estudio")
     monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-new-worker")
-    assert "State the camera view" in studio_lessons.context_message(None)["content"]
+    note = studio_lessons.context_message(None)
+    assert "State the camera view" in note["content"]
+    from src.context_compactor import trim_for_context
+
+    messages = [{"role": "system", "content": "System prompt." * 2000}, note,
+                {"role": "user", "content": "Check this view."}]
+    assert note in trim_for_context(messages, 1500)
     assert not instincts.render_block(None, "project")
     monkeypatch.setenv("FAUSTUS_AGORA_WORKER_SPACE", "other")
     assert not studio_lessons.context_message(None)

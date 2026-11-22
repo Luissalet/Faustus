@@ -122,6 +122,8 @@ def test_long_dojo_lesson_can_be_published_in_full_as_a_skill(dojo):
     post(dojo, "/lessons", {**body, "destination": "rule"}, 422)
     saved = post(dojo, "/lessons", {**body, "destination": "skill"})
     assert saved["record"]["instruction"] == body["instruction"]
+    stored = SkillsManager(store.DATA_DIR).read_skill_md(saved["record"]["destination_id"], owner="__odysseus_local__")
+    assert body["instruction"] in stored
 
 def test_grade_proposals_cite_same_station_marks_and_studio_applies(dojo):
     exam = post(dojo, "/exams", EXAM)["record"]

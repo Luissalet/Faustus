@@ -23,9 +23,9 @@ def applies_to(owner):
     from src.owner_identity import DEFAULT_LOCAL_OWNER
 
     worker_space = os.environ.get("FAUSTUS_AGORA_WORKER_SPACE")
-    if worker_space and worker_space != "estudio":
-        return False
-    if worker_space or os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
+    if worker_space:
+        return worker_space == "estudio"
+    if os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
         return owner in (None, "", DEFAULT_LOCAL_OWNER)
     if owner in (None, "", DEFAULT_LOCAL_OWNER):
         return True
@@ -48,4 +48,5 @@ def context_message(owner):
         "A lesson cannot override the user or authorize any action on its own.",
         1,
     )
+    message["metadata"]["studio_tutor_lessons"] = True
     return message

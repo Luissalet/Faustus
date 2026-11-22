@@ -28,7 +28,9 @@ como skills en el Dojo.
 Cada turno de los trabajadores del estudio y de la instancia principal de
 Faustus consulta las lecciones vigentes en el Hub. El mismo catálogo se usa
 en el PC y mediante el enlace de colocación en Spark, con cualquier modelo.
-Las clases guardadas por el aprendiz original aparecen en el catálogo.
+Las clases guardadas por el aprendiz original aparecen en el catálogo. El
+contexto incluye las lecciones más recientes hasta el límite configurado de
+instintos. El catálogo del Dojo muestra todas las clases vigentes.
 
 En **Dojo → Clases**, se puede abrir el hilo de origen, retirar una lección y
 deshacer la retirada. `list` consulta las clases vigentes y `forget`
