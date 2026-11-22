@@ -9,7 +9,8 @@ from pathlib import Path
 
 _SUPPORTED = {
     "nightingale": {"data_ingest", "data_export", "data_export_undo", "data_undo"},
-    "writer": {"wh_document_new", "wh_document_save", "wh_document_close"},
+    "writer": {"wh_document_new", "wh_document_save", "wh_document_save_new",
+               "wh_document_open", "wh_document_text", "wh_document_close", "wh_document_save_undo"},
 }
 _INVALID = "Use an app and tool declared for this task, with scoped arguments. / Usa una aplicación y una herramienta declaradas para la tarea, con argumentos dentro del ámbito."
 
@@ -20,6 +21,7 @@ class WorkerApps:
     namespace: str
     documents: set[str] = field(default_factory=set)
     export_undo: set[str] = field(default_factory=set)
+    document_undo: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_launch(cls, raw, workspace):
@@ -94,12 +96,20 @@ class WorkerApps:
     def _document(self, scope, tool, args):
         if tool == "wh_document_new" and args.keys() == {"text"} and isinstance(args["text"], str):
             return args
+        if tool == "wh_document_open" and args.keys() == {"path"}:
+            return {"path": self._file(scope, args["path"], {".docx"})}
+        if tool == "wh_document_save_undo" and args.keys() == {"token"}:
+            token = args["token"]
+            path = self.document_undo.get(token) if isinstance(token, str) else None
+            if path is not None and self._file(scope, path, {".docx"}, write=True) == path:
+                return args
+            raise ValueError(_INVALID)
         session = args.get("sessionId")
         if not isinstance(session, str) or session not in self.documents:
             raise ValueError(_INVALID)
-        if tool == "wh_document_close" and args.keys() == {"sessionId"}:
+        if tool in ("wh_document_text", "wh_document_close") and args.keys() == {"sessionId"}:
             return args
-        if tool == "wh_document_save" and args.keys() == {"sessionId", "path"}:
+        if tool in ("wh_document_save", "wh_document_save_new") and args.keys() == {"sessionId", "path"}:
             path = self._file(scope, args["path"], {".docx"}, write=True)
             if not Path(path).exists():
                 return {**args, "path": path}
@@ -122,10 +132,16 @@ class WorkerApps:
         if not isinstance(data, dict) or data.get("ok") is False:
             return
         tool = call["tool"]
-        if tool == "wh_document_new" and isinstance(session := data.get("sessionId"), str):
+        if tool in ("wh_document_new", "wh_document_open") and isinstance(session := data.get("sessionId"), str):
             self.documents.add(session)
         if tool == "wh_document_close":
             self.documents.discard(call["arguments"]["sessionId"])
+        if tool == "wh_document_save_new" and isinstance(undo := data.get("undo"), dict):
+            if undo.get("tool") == "wh_document_save_undo" and isinstance(undo.get("arguments"), dict):
+                if isinstance(token := undo["arguments"].get("token"), str):
+                    self.document_undo[token] = call["arguments"]["path"]
+        if tool == "wh_document_save_undo" and data.get("undone") is True:
+            self.document_undo.pop(call["arguments"]["token"], None)
         if tool == "data_export" and isinstance(undo := data.get("undo"), dict):
             if undo.get("tool") == "data_export_undo" and isinstance(undo.get("arguments"), dict):
                 if isinstance(token := undo["arguments"].get("token"), str):

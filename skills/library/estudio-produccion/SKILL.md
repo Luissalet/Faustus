@@ -27,7 +27,16 @@ entradas y las rutas de escritura para las salidas. `ls` y `glob` pueden listar
 ambos grupos. Si el lanzamiento declara herramientas de una aplicación,
 llámalas con `hub_call_app`. Usa un fichero de entrada declarado y una ruta
 absoluta de salida para el XLSX. Si el catálogo de este turno omite la
-herramienta, pide su esquema con `lookup_tools`.
+herramienta, pide su esquema con `lookup_tools`. Para importar o exportar tablas,
+el módulo Datos debe estar activo antes de lanzar el trabajador.
+
+Para un DOCX, crea una sesión con `wh_document_new` y guarda en una ruta nueva
+con `wh_document_save_new`. Declara también la carpeta para lectura y reabre el
+DOCX con `wh_document_open`. Coteja el texto con `wh_document_text` y cierra las
+sesiones con `wh_document_close`. Para retirar el fichero creado, llama a
+`wh_document_save_undo` con el token del recibo mientras sigan en ejecución el
+mismo trabajador y el motor documental. Conserva el fichero si forma parte de la
+entrega.
 
 Registra el XLSX con `hub_agora_piece_add`, indicando también su `order_id`.
 Con el id de pieza devuelto, ejecuta `hub_piece_validate_record` con el perfil
