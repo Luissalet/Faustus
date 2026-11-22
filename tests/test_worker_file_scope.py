@@ -176,3 +176,23 @@ async def test_worker_plan_step_with_automatic_goals_stays_open(scoped, monkeypa
     )
     assert result["exit_code"] == 1 and not result["sealed"]
     assert "scoped execution backend" in result["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool, field", [("bash", "command"), ("python", "code")])
+async def test_code_tools_are_listed_but_never_dispatched(scoped, monkeypatch, tool, field):
+    _, _, _, other, _ = scoped
+    from src import tool_execution
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("Code execution was dispatched in a confined worker")
+
+    monkeypatch.setattr(tool_execution, "_direct_fallback", unexpected)
+    assert worker_file_scope.allows_tool(tool)
+    fields = {field: "print(1)" if tool == "python" else "echo 1"}
+    decision = ToolRunSecurityContext(workspace=str(other)).decision_for(tool, fields)
+    assert not decision.allowed
+    result = await call(tool, fields, other)
+    assert result["exit_code"] == 1 and result["policy"] == "worker_file_scope"
+    assert "sandbox" in result["error"] and "entorno aislado" in result["error"]
+    assert "inspect_image" in result["error"]

@@ -14,6 +14,8 @@ _NATIVE_TOOLS = frozenset({
     "read_artifact", "artifact_search", "todowrite", "lookup_tools", "plan_status", "plan_done",
 })
 
+_CODE_TOOLS = frozenset({"bash", "python"})
+
 # The connector stays available for production and coordination. Generic
 # application forwarding, worker launch and config operations can reach the
 # host independently of the worker's file tools, so do not expose them here.
@@ -39,7 +41,7 @@ _HUB_READS = frozenset({
 _EYES_FILE_KINDS = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
     ".bmp": "image", ".gif": "image", ".tif": "image", ".tiff": "image",
-    ".pdf": "document",
+    ".pdf": "document", ".glb": "mesh",
 }
 
 APPROVAL_MODE = "auto"
@@ -150,7 +152,8 @@ def allows_tool(name: Any) -> bool:
         return False
     from src.coordination.tools import NAMES
 
-    return name in _NATIVE_TOOLS or name in NAMES or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS)
+    return (name in _NATIVE_TOOLS or name in _CODE_TOOLS or name in NAMES
+            or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS))
 
 
 def permits_unattended_io(name: Any) -> bool:
@@ -164,9 +167,19 @@ TOOL_DENIAL = ("This tool is unavailable in the scoped worker. Use the file tool
                "o el conector del Hub.")
 
 
+CODE_DENIAL = ("This worker has no execution sandbox limited to its declared files and without network access. "
+               "Use inspect_image for measurements, the file tools for outputs and the Hub connector for coordination. "
+               "/ Este trabajador no dispone de un entorno aislado sin red y limitado a sus archivos declarados. "
+               "Usa inspect_image para medir, las herramientas de ficheros para guardar resultados "
+               "y el conector del Hub para coordinarte.")
+
+
 def call_denial(name: Any, content: Any) -> str | None:
     if not allows_tool(name):
         return TOOL_DENIAL
+    # The generic execution backends have broader mounts or a host fallback.
+    if _scope is not None and name in _CODE_TOOLS:
+        return CODE_DENIAL
     if _scope is None or name not in {
         "inspect_image", _HUB_PREFIX + "eyes_look",
         _HUB_PREFIX + "agora_piece_add", _HUB_PREFIX + "piece_validate",
@@ -187,16 +200,25 @@ def call_denial(name: Any, content: Any) -> str | None:
         if name == _HUB_PREFIX + "eyes_look":
             source = fields.get("path")
             if not source or any(fields.get(key) for key in ("url", "app", "same_as")):
-                raise ValueError("Give an explicit declared image or PDF path. / Indica la ruta declarada de una imagen o PDF.")
+                raise ValueError("Give an explicit declared image, PDF or GLB path. / Indica la ruta declarada de una imagen, PDF o GLB.")
             if fields.get("agent") and fields["agent"] != os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
                 raise ValueError("Use the worker's own identity. / Usa la identidad del propio trabajador.")
             if not _local_path(source).is_absolute() or source.strip() != source:
                 raise ValueError("Use an absolute declared path. / Usa una ruta absoluta declarada.")
             path = Path(_scope.resolve(source))
             kind = _EYES_FILE_KINDS.get(path.suffix.lower())
+            if path.suffix.lower() == ".blend":
+                raise ValueError("Opening BLEND requires an isolated renderer for linked files. Use a declared GLB export. "
+                                 "/ Abrir un BLEND requiere aislar el renderizado de archivos enlazados. Usa un GLB declarado.")
             if not path.is_file() or kind is None or fields.get("kind", kind) != kind:
-                raise ValueError("Only a declared image or PDF file can be opened here. "
-                                 "/ Aquí se puede abrir un fichero de imagen o PDF declarado.")
+                raise ValueError("Use a declared image, PDF or GLB file. / Usa una imagen, un PDF o un GLB declarado.")
+            resources = fields.get("resources", [])
+            if not isinstance(resources, list) or len(resources) > 32 or (resources and kind != "mesh"):
+                raise ValueError("Use up to 32 local mesh resources. / Indica hasta 32 recursos locales de la malla.")
+            for resource in resources:
+                if not _local_path(resource).is_absolute() or not Path(_scope.resolve(resource)).is_file():
+                    raise ValueError("Use absolute paths to declared resource files. "
+                                     "/ Usa rutas absolutas de ficheros de recursos declarados.")
             return None
         values = fields.get("previews", [])
         if not isinstance(values, list):

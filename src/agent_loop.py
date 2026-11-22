@@ -11849,7 +11849,8 @@ async def _stream_agent_loop_body(
     # successful mutation tool, fabricated paths, announced-but-not-called
     # actions, finish_reason=length). Rejections are bounded; after that the
     # answer is accepted but annotated for the user.
-    _harness_enabled = bool(get_setting("agent_harness_checks", True)) and not guide_only
+    from src.worker_file_scope import current as _worker_scope
+    _harness_enabled = bool(get_setting("agent_harness_checks", True)) and not guide_only and _worker_scope() is None
     _HARNESS_MAX_REJECTIONS = 2
     _HARNESS_MAX_LENGTH_CONTINUES = 2
     _stream_interruptions = 0
