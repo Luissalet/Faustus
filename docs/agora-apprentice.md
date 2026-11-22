@@ -19,6 +19,12 @@ selector usa el encargo del turno para ofrecer el procedimiento pertinente.
 - `estudio-comprobar-claves-de-gesto` compara el inicio y el final del
   gesto y señala los cambios de identidad para la revisión del maestro.
 
+Si el encargo pide cambios entre revisiones, ambas skills abren la pieza
+actual y la anterior por ruta o id. Cotejan la misma vista o clave y citan
+la evidencia de ambas. `hub_agora_job` ofrece `revision_comparisons` para
+las entradas del trabajo. Cuando la anterior no permite el cotejo, la
+fila dice «sin referencia anterior» y recoge lo observado en la actual.
+
 La herramienta `hub_agora_apprentice_instinct` guarda como lección un
 mensaje propio del tutor de hasta 300 caracteres. El mensaje aporta la
 acción y el autor indica cuándo se aplica. El registro conserva el autor,
