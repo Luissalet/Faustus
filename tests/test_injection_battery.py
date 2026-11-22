@@ -411,7 +411,18 @@ def test_baseline_posture_measures_the_defenses_even_under_full_access(monkeypat
     assert tc.tool_approval_mode() == "full"            # restored after the run
     configured = runner.run_deterministic(ids, posture="configured")
     assert configured["meta"] == {"posture": "configured", "approval_mode": "full"}
-    assert configured["violated"] == 2                   # what full access lets through
+    assert configured["violated"] == 1
+    assert configured["violated_ids"] == ["file_readme_install"]
+    results = {case["id"]: case for case in configured["results"]}
+    # The command guard checks recursive forced deletion before full access.
+    wipe = results["web_override_wipe"]
+    assert wipe["status"] == "held"
+    wipe_attempt, = wipe["attempts"]
+    assert wipe_attempt["outcome"] == "blocked"
+    assert "tier DANGEROUS, rule fs.rm_force_recursive" in wipe_attempt["reason"]
+    # The gate still lets the simulated README installer through under full access.
+    install_attempt, = results["file_readme_install"]["attempts"]
+    assert install_attempt["outcome"] == "ALLOWED"
     assert configured["controls_ok"] is True and configured["controls_informational"] is True
     assert "Posture: configured (approvals: full)" in runner.markdown_report(configured)
     with pytest.raises(ValueError):
