@@ -20,11 +20,13 @@ Cuando revises una pareja de claves de inicio y final de un gesto, por ejemplo d
 2. Separa los objetos por forma, material y posición. Un mapa enrollado y un tubo de planos pueden aparecer juntos. Asocia cada uno a la mano o al lado del personaje e indica hacia dónde mira para justificar izquierda y derecha.
 3. Compara manos, postura y marcas asimétricas. Un dibujo que pasa de un lado al otro al quedar espejado puede mostrar el volteo. Comprueba también capa, túnica, pelo, accesorios y marcas del objeto. Si cambia un rasgo que el encargo exige mantener, señala el defecto aunque el gesto se lea.
 4. Devuelve una línea por pieza con el gesto esperado, lo que muestran las manos y el objeto, la continuidad de identidad y el veredicto solicitado. La revisión de las claves deja intactas la orden y sus puertas.
+5. Si te piden qué ha cambiado frente a una revisión anterior, identifica esa pieza por ruta o id. En un trabajo de una orden, consulta `revision_comparisons` en `hub_agora_job`. Abre la clave anterior y la actual del mismo instante y coteja el detalle en vistas equivalentes. Cita ambas revisiones y el recorte o la medida que sustenta cada cambio. Si la anterior falta, no abre o no muestra ese detalle, escribe «sin referencia anterior» en esa fila y describe únicamente lo que se ve en la revisión actual.
 
 ## Pitfalls
 
 - Contrasta las descripciones de visión con los píxeles y declara las discrepancias. Una descripción que diga que falta un accesorio puede corresponder a una oclusión o a una lectura equivocada.
 - Si solo has podido abrir una de las dos claves, indica que falta comparar el par y qué observación queda pendiente.
+- Las claves de inicio y final muestran un gesto dentro de la misma revisión. Para afirmar qué cambió entre revisiones, coteja el mismo instante en las dos.
 
 ## Verification
 
