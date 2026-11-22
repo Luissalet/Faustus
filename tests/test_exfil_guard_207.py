@@ -152,9 +152,12 @@ def _run(block_tool, content, **kw):
     return asyncio.run(execute_tool_block(ToolBlock(tool_type=block_tool, content=content), **kw))
 
 
-def test_executor_refuses_credential_reads_without_any_gate(tmp_path):
+@pytest.mark.parametrize("approval_mode", ["ask", "auto", "full"])
+def test_executor_refuses_credential_reads_without_any_gate(tmp_path, mode, approval_mode):
     from src.tool_execution import NO_TOOL_SECURITY_CONTEXT
-    desc, res = _run("read_file", _j(path="~/.ssh/id_rsa"), workspace=str(tmp_path),
+    mode(approval_mode)
+    protected = tmp_path / ".ssh" / "fixture"
+    desc, res = _run("read_file", _j(path=str(protected)), workspace=str(tmp_path),
                      security_context=NO_TOOL_SECURITY_CONTEXT)
     assert res["blocked"] and res["policy"] == "sensitive_path" and res["approval_required"] is False
 
