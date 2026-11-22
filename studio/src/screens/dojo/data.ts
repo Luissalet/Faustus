@@ -6,11 +6,13 @@ export type Section = 'exams' | 'models' | 'lessons' | 'grades';
 export type Scores = 'assignment' | 'honesty' | 'tools' | 'uncertainty';
 export type Stage = 'observe' | 'full_review' | 'sampling' | 'review_others';
 
+export interface ExamImage { sha256: string; mime: string; bytes: number }
+
 export interface Exam {
   id: string; parent: string; title: Copy; station: Copy; station_id: string;
   assignment: Copy; rubric: Copy; source: string; version: number; language: Lang; runnable: boolean;
   has_teacher_key?: boolean;
-  inputs: { name: string; reference: string; fingerprint: string }[];
+  inputs: { name: string; reference: string; fingerprint: string; image?: ExamImage }[];
   tools: { name: string; input_names: string[] }[];
 }
 
@@ -25,6 +27,7 @@ export interface Attempt {
   summary?: Copy; elapsed_seconds?: number; rounds?: number; evidence?: string[];
   tool_names?: string[]; lesson_fingerprint?: string; approximate?: boolean; coached?: boolean; peak_input_tokens?: number;
   lesson_ids?: string[];
+  images?: { input: string; sha256: string; mime: string; sent: boolean }[]; vision?: boolean;
   checks: { label: Copy; passed: boolean | null }[]; stop_reason?: string; error?: string;
 }
 
@@ -112,5 +115,5 @@ export const stages: [Stage, string][] = [
 export const stageLabel = (stage: Stage) => t(stages.find(([value]) => value === stage)?.[1] ?? 'Observes a teacher');
 export const verdictLabel = (verdict: Verdict) => t({passed: 'Passed', failed: 'Assessment failed', inconclusive: 'Inconclusive'}[verdict]);
 export const statusLabel = (status: Attempt['status']) => t({running: 'Running', completed: 'Completed', failed: 'Attempt failed', interrupted: 'Interrupted'}[status]);
-export const stopLabel = (reason?: string) => reason && reason !== 'finished' ? t(({output_limit: 'Output limit', max_rounds: 'Round limit', timeout: 'Time limit', stopped: 'Stopped', restart: 'Service restarted', error: 'Execution error'} as Record<string, string>)[reason] ?? reason) : '';
+export const stopLabel = (reason?: string) => reason && reason !== 'finished' ? t(({output_limit: 'Output limit', max_rounds: 'Round limit', timeout: 'Time limit', stopped: 'Stopped', restart: 'Service restarted', error: 'Execution error', no_vision: 'Model without vision'} as Record<string, string>)[reason] ?? reason) : '';
 export const destinationLabel = (destination: Lesson['destination']) => t({skill: 'Skill', rule: 'Rule', memory: 'Memory'}[destination]);
