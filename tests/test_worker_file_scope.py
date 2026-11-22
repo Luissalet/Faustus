@@ -471,6 +471,12 @@ def test_worker_checks_its_own_output_of_every_profile_without_a_card(production
     # Only ordinary image checks may read a file that is merely declared for reading.
     assert gate.decision_for(validate, {**direct, "path": str(assets / name)}).allowed == (profile == "image")
     assert not gate.decision_for(validate, {**direct, "piece_id": 1}).allowed
+    if profile in {"document", "slides", "web"}:
+        # A worker never asks the Hub to fetch remote links, whatever Hub version is deployed.
+        for tool, base_fields in ((record, fields), (validate, direct)):
+            reached = gate.decision_for(tool, {**base_fields, "requirements": {**requirements, "resolve_remote": True}})
+            assert not reached.allowed and not reached.approval_required and '"resolve_remote"' in reached.reason
+            assert gate.decision_for(tool, {**base_fields, "requirements": {**requirements, "resolve_remote": False}}).allowed
     # A requirement the profile does not define is named instead of forwarded.
     extra = gate.decision_for(record, {**fields, "requirements": {**requirements, "unknown_key": 1}})
     assert not extra.allowed and not extra.approval_required and '"unknown_key"' in extra.reason

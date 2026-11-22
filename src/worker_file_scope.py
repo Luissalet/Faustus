@@ -94,6 +94,15 @@ _SECRET_SUFFIXES = frozenset({"", ".json", ".txt", ".db", ".sqlite", ".sqlite3",
                               ".toml", ".ini", ".cfg", ".conf", ".dat"})
 
 
+def _check_requirements(profile: str, requirements: Any) -> None:
+    if not isinstance(requirements, dict):
+        raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
+    check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+    if requirements.get("resolve_remote", False) is not False:
+        raise ValueError('"resolve_remote" must be false: the Hub does not fetch remote links for a confined worker. '
+                         '/ "resolve_remote" debe ser false: el Hub no consulta enlaces remotos por un trabajador confinado.')
+
+
 def _contains(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
@@ -231,10 +240,7 @@ class WorkerFileScope:
             return None
         check_argument_keys(fields, {"space_id", "task_id", "piece_id", "profile"},
                             {"agent", "output_path", "path", "requirements", "language"})
-        requirements = fields.get("requirements", {})
-        if not isinstance(requirements, dict):
-            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
-        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        _check_requirements(profile, fields.get("requirements", {}))
         if type(fields["piece_id"]) is not int or fields["piece_id"] < 1:
             raise ValueError('Use the registered "piece_id". / Usa el "piece_id" de la pieza registrada.')
         if "output_path" not in fields and "path" not in fields:
@@ -265,10 +271,7 @@ class WorkerFileScope:
             self.output_file(value)
         except ValueError:
             return False
-        requirements = fields.get("requirements", {})
-        if not isinstance(requirements, dict):
-            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
-        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        _check_requirements(profile, fields.get("requirements", {}))
         return True
 
     def permits_task_write(self, name: str, fields: dict) -> bool:
