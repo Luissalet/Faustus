@@ -354,15 +354,26 @@ def _nearby_transcriptions(loaded: "ii.LoadedImage") -> List[str]:
         return []
     base = os.path.dirname(src_path)
     found = []
+    from src.worker_file_scope import current
+
+    scope = current()
     for root in {base, os.path.dirname(base)}:
+        if scope and not scope.readable(root):
+            continue
         try:
-            for dirpath, _dirs, files in os.walk(root):
+            for dirpath, dirs, files in os.walk(root):
+                if scope:
+                    dirs[:] = [name for name in dirs if scope.readable(os.path.join(dirpath, name))]
                 if dirpath.count(os.sep) - root.count(os.sep) > 1:
+                    if scope:
+                        dirs.clear()
                     continue
                 for name in files:
                     low = name.lower()
                     if ("transcri" in low or "transcript" in low) and low.endswith((".md", ".txt")):
-                        found.append(os.path.join(dirpath, name))
+                        candidate = os.path.join(dirpath, name)
+                        if scope is None or scope.readable(candidate):
+                            found.append(candidate)
         except Exception:  # noqa: BLE001
             continue
     return sorted(set(found))

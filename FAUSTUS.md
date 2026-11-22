@@ -18341,6 +18341,11 @@ stores, links and paths supplied outside the launch receipt. The Hub connector
 exposes coordination and production checks in that runtime. Unrestricted
 execution, connector administration and generic app forwarding are unavailable
 there. The person's runtime continues to use its own configured approval mode.
+The worker can inspect local images and PDF pages with `inspect_image`, including
+crops, grids and comparisons. Both images and any text transcription must be in
+its declared scope. The Hub's `hub_eyes_look` accepts an explicit declared image
+or PDF file from these workers. Result artifacts remain searchable in the
+worker's runtime, and plan steps can be recorded with evidence.
 The console monitors the runner and cancels its exact native run before
 reporting it stopped. The worker runtime and connector processes close after
 the runner ends.

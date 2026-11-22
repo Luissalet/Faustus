@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-_FILE_TOOLS = frozenset({
+_NATIVE_TOOLS = frozenset({
     "read_file", "write_file", "edit_file", "apply_patch", "ls", "glob", "grep",
-    "get_workspace", "inspect_media", "inspect_deliverable", "todowrite", "lookup_tools",
+    "get_workspace", "inspect_media", "inspect_deliverable", "inspect_image",
+    "read_artifact", "artifact_search", "todowrite", "lookup_tools", "plan_status", "plan_done",
 })
 
 # The connector stays available for production and coordination. Generic
@@ -25,14 +26,21 @@ _HUB_TOOLS = frozenset({
     "agora_piece_defect", "agora_defect_close", "agora_gate_open", "agora_order_undo",
     "agora_thread", "agora_thread_recent", "agora_post", "agora_channel_read",
     "agora_channel_post", "agora_file_add", "agora_ranks", "agora_pending_decisions",
-    "piece_validate", "piece_validate_record", "piece_gate_checked",
+    "piece_validate", "piece_validate_record", "piece_gate_checked", "eyes_look",
+    "list_apps", "app_tools",
 })
 _HUB_READS = frozenset({
     "agora_board", "agora_inbox", "agora_task", "agora_tasks", "agora_checkpoints",
     "agora_job", "agora_order", "agora_orders", "agora_thread", "agora_thread_recent",
     "agora_channel_read", "agora_ranks", "agora_pending_decisions",
+    "list_apps", "app_tools", "eyes_look",
 })
 
+_EYES_FILE_KINDS = {
+    ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
+    ".bmp": "image", ".gif": "image", ".tif": "image", ".tiff": "image",
+    ".pdf": "document",
+}
 
 APPROVAL_MODE = "auto"
 
@@ -142,13 +150,13 @@ def allows_tool(name: Any) -> bool:
         return False
     from src.coordination.tools import NAMES
 
-    return name in _FILE_TOOLS or name in NAMES or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS)
+    return name in _NATIVE_TOOLS or name in NAMES or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS)
 
 
 def permits_unattended_io(name: Any) -> bool:
     if _scope is None or not isinstance(name, str):
         return False
-    return name in _FILE_TOOLS or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_READS)
+    return name in _NATIVE_TOOLS or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_READS)
 
 
 TOOL_DENIAL = ("This tool is unavailable in the scoped worker. Use the file tools or the Hub connector. "
@@ -160,6 +168,7 @@ def call_denial(name: Any, content: Any) -> str | None:
     if not allows_tool(name):
         return TOOL_DENIAL
     if _scope is None or name not in {
+        "inspect_image", _HUB_PREFIX + "eyes_look",
         _HUB_PREFIX + "agora_piece_add", _HUB_PREFIX + "piece_validate",
         _HUB_PREFIX + "piece_validate_record", _HUB_PREFIX + "piece_gate_checked",
     }:
@@ -168,6 +177,27 @@ def call_denial(name: Any, content: Any) -> str | None:
         fields = json.loads(content) if isinstance(content, str) else content
         if not isinstance(fields, dict):
             raise ValueError("Expected tool arguments. / Se esperaban argumentos.")
+        if name == "inspect_image":
+            if fields.get("url") or fields.get("url_b"):
+                raise ValueError("Use a declared local image path. / Usa la ruta declarada de una imagen local.")
+            for key in ("path", "path_b", "text_path"):
+                if fields.get(key):
+                    _scope.resolve(fields[key])
+            return None
+        if name == _HUB_PREFIX + "eyes_look":
+            source = fields.get("path")
+            if not source or any(fields.get(key) for key in ("url", "app", "same_as")):
+                raise ValueError("Give an explicit declared image or PDF path. / Indica la ruta declarada de una imagen o PDF.")
+            if fields.get("agent") and fields["agent"] != os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
+                raise ValueError("Use the worker's own identity. / Usa la identidad del propio trabajador.")
+            if not _local_path(source).is_absolute() or source.strip() != source:
+                raise ValueError("Use an absolute declared path. / Usa una ruta absoluta declarada.")
+            path = Path(_scope.resolve(source))
+            kind = _EYES_FILE_KINDS.get(path.suffix.lower())
+            if not path.is_file() or kind is None or fields.get("kind", kind) != kind:
+                raise ValueError("Only a declared image or PDF file can be opened here. "
+                                 "/ Aquí se puede abrir un fichero de imagen o PDF declarado.")
+            return None
         values = fields.get("previews", [])
         if not isinstance(values, list):
             raise ValueError("Use a list of preview paths. / Usa una lista de rutas de vistas previas.")
