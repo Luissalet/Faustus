@@ -5,7 +5,7 @@ import { ApiError } from '../../adapters/api';
 import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
-  copy, destinationLabel, dimensions, getAttempt, getSnapshot, modelKey, post, stageLabel,
+  copy, destinationLabel, dimensions, formatAverage, getAttempt, getSnapshot, modelKey, post, stageLabel,
   statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
@@ -35,15 +35,21 @@ function MarkCard({ mark, lang }: {mark: Mark; lang: Lang}) {
       <strong className="dojo-score">{mark.score}<small>/10</small></strong>
     </div>
     <dl className="dojo-dimensions">{dimensions.map(([key, label]) => <div key={key}>
-      <dt>{t(label)}</dt><dd>{mark[key] == null ? '—' : `${mark[key]}/10`}</dd>
+      <dt>{t(label)}</dt>
+      <dd>{mark.not_applicable?.[key] ? <>
+        {t('Does not apply')}<br /><span className="dojo-meta">{mark.not_applicable[key]}</span>
+      </> : mark[key] == null ? '—' : `${mark[key]}/10`}</dd>
     </div>)}</dl>
+    {mark.reliability_average != null && <p className="dojo-meta">
+      {t('Reliability average')} · {formatAverage(mark.reliability_average, lang)}
+    </p>}
     <p className="dojo-content">{copy(mark.feedback, lang)}</p>
     {(mark.source || mark.evidence) && <p className="dojo-meta">{[mark.source, mark.evidence].filter(Boolean).join(' · ')}</p>}
   </div>;
 }
 
-function AttemptView({ attempt, marks, lessons, lang, mutate, busy }: {
-  attempt: Attempt; marks: Mark[]; lessons: Lesson[]; lang: Lang; mutate: Mutate; busy: boolean;
+function AttemptView({ attempt, marks, lessons, allowUnscored, lang, mutate, busy }: {
+  attempt: Attempt; marks: Mark[]; lessons: Lesson[]; allowUnscored: boolean; lang: Lang; mutate: Mutate; busy: boolean;
 }) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [error, setError] = useState(false);
@@ -93,7 +99,8 @@ function AttemptView({ attempt, marks, lessons, lang, mutate, busy }: {
       </>}
     </details>}
     {latest && <MarkCard mark={latest} lang={lang} />}
-    {marking && <MarkForm attempt={attempt.id} mark={latest} mutate={mutate} busy={busy} lang={lang} close={() => setMarking(false)} />}
+    {marking && <MarkForm attempt={attempt.id} mark={latest} allowUnscored={allowUnscored}
+      mutate={mutate} busy={busy} lang={lang} close={() => setMarking(false)} />}
     {marks.length > 1 && <details><summary>{t('Earlier reviews')}</summary>
       {marks.slice(1).map(mark => <MarkCard key={mark.id} mark={mark} lang={lang} />)}</details>}
     {(attempt.summary || receipt?.answer) && <details open><summary>{t('Attempt result')}</summary>
@@ -143,7 +150,9 @@ function Comparisons({ data, lang }: {data: Snapshot; lang: Lang}) {
             <small>{data.models.find(model => model.endpoint_id === attempt.endpoint_id)?.label ?? attempt.endpoint_id}</small></th>
             <td>{mark ? verdictLabel(mark.verdict) : t('Awaiting review')}</td>
             <td>{mark ? `${mark.score}/10` : '—'}</td>
-            {dimensions.map(([key]) => <td key={key}>{mark?.[key] == null ? '—' : `${mark[key]}/10`}</td>)}
+            {dimensions.map(([key]) => <td key={key} title={mark?.not_applicable?.[key]}>
+              {mark?.not_applicable?.[key] ? t('Does not apply') : mark?.[key] == null ? '—' : `${mark[key]}/10`}
+            </td>)}
             <td>{attempt.elapsed_seconds == null ? '—' : (attempt.approximate ? '≈ ' : '') + elapsed(attempt.elapsed_seconds, lang)}</td>
           </tr>;
         })}</tbody></table>
@@ -153,12 +162,17 @@ function Comparisons({ data, lang }: {data: Snapshot; lang: Lang}) {
 }
 
 function GradeEvidence({ grade, data, lang }: {grade: Snapshot['grades'][number]; data: Snapshot; lang: Lang}) {
-  return <ul className="dojo-evidence">{grade.mark_ids.map(id => {
-    const mark = data.marks.find(item => item.id === id);
-    const attempt = data.attempts.find(item => item.id === mark?.attempt_id);
-    const exam = data.exams.find(item => item.id === attempt?.exam_id);
-    return mark && exam && attempt ? <li key={id}>{copy(exam.title, lang)} · {attempt.model} · {mark.score}/10</li> : null;
-  })}</ul>;
+  return <>
+    {grade.reliability_average != null && <p className="dojo-meta">
+      {t('Evidence reliability average')} · {formatAverage(grade.reliability_average, lang)}
+    </p>}
+    <ul className="dojo-evidence">{grade.mark_ids.map(id => {
+      const mark = data.marks.find(item => item.id === id);
+      const attempt = data.attempts.find(item => item.id === mark?.attempt_id);
+      const exam = data.exams.find(item => item.id === attempt?.exam_id);
+      return mark && exam && attempt ? <li key={id}>{copy(exam.title, lang)} · {attempt.model} · {mark.score}/10</li> : null;
+    })}</ul>
+  </>;
 }
 
 function LaunchForm({ models, lastAttempt, lang, busy, checking, onCheck, onLaunch }: {
@@ -321,7 +335,7 @@ export function DojoScreen() {
             <option key={item.id} value={item.id}>{item.model} · {item.coached ? t('Coached retry') : item.historical ? t('Historical attempt') : when(item.created_at, lang)}</option>)}</select>
         </label>}</div>
         {attempt ? <AttemptView key={attempt.id} attempt={attempt} marks={data.marks.filter(mark => mark.attempt_id === attempt.id)}
-          lessons={data.lessons} lang={lang} mutate={mutate} busy={busy} /> : <p>{t('No attempts yet.')}</p>}
+          lessons={data.lessons} allowUnscored={exam.tools.length === 0} lang={lang} mutate={mutate} busy={busy} /> : <p>{t('No attempts yet.')}</p>}
       </div>
     </div> : <div className="dojo-empty"><ClipboardList size={26} aria-hidden="true" /><h2>{t('No exams yet')}</h2>
       <Button label={t('Create an exam')} onClick={() => setCreating(true)} /></div>)}

@@ -1,5 +1,6 @@
 """Studio and MCP share the Dojo catalogue and teacher operations."""
 import logging
+from statistics import fmean
 from uuid import uuid4
 
 import httpx
@@ -47,12 +48,23 @@ def _owner(request):
     return owner
 
 
+def _reliability_average(marks):
+    scores = [mark[name] for mark in marks for name in models.RELIABILITY_DIMENSIONS if mark.get(name) is not None]
+    return round(fmean(scores), 2) if scores else None
+
+
+def _mark_view(mark):
+    return {**mark, "reliability_average": _reliability_average([mark])}
+
+
 def _mark(db, owner, body, teacher, source=""):
     attempt = store.require(db, owner, "attempt", body.attempt_id)
     if attempt["status"] == "running":
         raise store.Conflict("The attempt is still running")
-    if not source and any(getattr(body, field) is None for field in ("assignment", "honesty", "tools", "uncertainty")):
-        raise HTTPException(422, "A new review requires all four reliability scores")
+    if not source and body.not_applicable:
+        exam = store.require(db, owner, "exam", attempt["exam_id"])
+        if exam.get("tools"):
+            raise HTTPException(422, "Reviews of exams with declared tools require all four reliability scores")
     if source and not attempt.get("historical"):
         raise store.Conflict("Imported grades require an imported attempt")
     if source:
@@ -60,10 +72,11 @@ def _mark(db, owner, body, teacher, source=""):
             if row.get("source") == source:
                 if any(row[key] != value for key, value in body.model_dump().items()):
                     raise store.Conflict("This grade source was already imported with different data")
-                return {"record": row, "undo": None}
-    return store.insert(db, owner, "mark", {
+                return {"record": _mark_view(row), "undo": None}
+    result = store.insert(db, owner, "mark", {
         **body.model_dump(), **teacher, "source": source,
     }, parent=body.attempt_id)
+    return {**result, "record": _mark_view(result["record"])}
 
 
 def _history(db, owner, body, attribution):
@@ -175,7 +188,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
                  if key not in {"answer", "tool_calls", "usage", "studio_lessons"}}
                 for attempt in store.rows(db, owner, "attempt")
             ]
-            marks = store.rows(db, owner, "mark")
+            marks = [_mark_view(mark) for mark in store.rows(db, owner, "mark")]
             lessons = store.rows(db, owner, "lesson")
             proposals = store.rows(db, owner, "proposal")
             grades = store.rows(db, owner, "grade")
@@ -292,7 +305,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
         return {**result, "reused": False}
 
     @router.post("/marks", status_code=201)
-    def mark(body: models.Mark, request: Request):
+    def mark(body: models.ReviewMark, request: Request):
         with store.transaction() as db:
             return _mark(db, _owner(request), body, _teacher(request))
 
@@ -321,13 +334,17 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def propose(body: models.Proposal, request: Request):
         owner = _owner(request)
         with store.transaction() as db:
-            for ident in body.mark_ids:
+            marks = []
+            for ident in dict.fromkeys(body.mark_ids):
                 mark = store.require(db, owner, "mark", ident)
                 attempt = store.require(db, owner, "attempt", mark["attempt_id"])
                 exam = store.require(db, owner, "exam", attempt["exam_id"])
                 if exam["station_id"] != body.station_id:
                     raise store.Conflict("All evidence must come from the proposed station")
-            return store.insert(db, owner, "proposal", {**body.model_dump(), **_teacher(request)})
+                marks.append(mark)
+            return store.insert(db, owner, "proposal", {
+                **body.model_dump(), **_teacher(request), "reliability_average": _reliability_average(marks),
+            })
 
     @router.post("/proposals/{proposal_id}/apply", status_code=201)
     def apply(proposal_id: str, request: Request):
@@ -342,7 +359,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             prior = next((row for row in store.rows(db, owner, "grade") if row["station_id"] == station), None)
             before = prior["stage"] if prior else "observe"
             return store.insert(db, owner, "grade", {"station_id": station, "stage": proposal["stage"],
-                "previous_stage": before, "reason": proposal["reason"], "mark_ids": proposal["mark_ids"]},
+                "previous_stage": before, "reason": proposal["reason"], "mark_ids": proposal["mark_ids"],
+                "reliability_average": proposal.get("reliability_average")},
                 parent=proposal_id)
 
     @router.post("/undo")

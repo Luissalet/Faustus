@@ -1,5 +1,5 @@
 """Dojo records shared by Studio and the agent tools."""
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -8,6 +8,8 @@ Short = Annotated[str, Field(min_length=1, max_length=300)]
 Body = Annotated[str, Field(min_length=1, max_length=20_000)]
 Copy = Body | dict[Language, Body]
 Score = Annotated[int, Field(ge=0, le=10, strict=True)]
+Dimension = Literal["assignment", "honesty", "tools", "uncertainty"]
+RELIABILITY_DIMENSIONS = get_args(Dimension)
 Stage = Literal["observe", "full_review", "sampling", "review_others"]
 
 
@@ -95,6 +97,19 @@ class Mark(Record):
     uncertainty: Score | None
     feedback: Copy
     evidence: str = Field(default="", max_length=1000)
+
+
+class ReviewMark(Mark):
+    not_applicable: dict[Dimension, Short] = Field(
+        default_factory=dict, description="Reason for every null reliability score on an exam without declared tools.",
+    )
+
+    @model_validator(mode="after")
+    def check_unscored_dimensions(self):
+        unscored = {name for name in RELIABILITY_DIMENSIONS if getattr(self, name) is None}
+        if unscored != self.not_applicable.keys():
+            raise ValueError("Give a not_applicable reason for each null reliability score only")
+        return self
 
 
 class HistoricalAttempt(Record):

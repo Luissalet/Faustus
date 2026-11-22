@@ -94,6 +94,9 @@
 .dojo-form, .dojo-fields, .dojo-record, .dojo-comparison { display: grid; gap: var(--fs-space-3); min-width: 0; }
 .dojo-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
 .dojo-fields--scores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); }
+.dojo-score-field { display: grid; align-content: start; gap: var(--fs-space-2); min-width: 0; }
+.dojo .dojo-score-toggle { display: flex; align-items: center; min-height: 28px; gap: var(--fs-space-2); }
+.dojo .dojo-score-toggle input { flex: none; width: auto; min-height: auto; margin: 0; padding: 0; }
 .dojo-select { max-width: 430px; }
 .dojo-table-scroll { overflow: auto; min-width: 0; }
 .dojo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; text-align: start; }
