@@ -19,6 +19,23 @@ Cuando recibas un encargo del estudio que parte de una orden, deja una pieza a o
 3. En el relevo, conserva el origen, la versión y los detalles obligatorios. Al encontrar un defecto, devuelve los pasos, la vista o la pose al puesto que lo introdujo.
 4. Usa las herramientas nativas del Hub si están disponibles. Para una herramienta que no aparezca, llama al `hub.cmd` instalado mediante la ruta absoluta del encargo: `hub.cmd tool <nombre> --args-file <argumentos.json> --json`.
 
+## Trabajador confinado
+
+Reclama, actualiza y entrega por el conector del Ágora con el `task_id`, el
+`space_id` y el `agent` del lanzamiento. Usa las rutas de lectura para las
+entradas y las rutas de escritura para las salidas. `ls` y `glob` pueden listar
+ambos grupos. Si el lanzamiento declara herramientas de una aplicación,
+llámalas con `hub_call_app`. Usa un fichero de entrada declarado y una ruta
+absoluta de salida para el XLSX. Si el catálogo de este turno omite la
+herramienta, pide su esquema con `lookup_tools`.
+
+Registra el XLSX con `hub_agora_piece_add`, indicando también su `order_id`.
+Con el id de pieza devuelto, ejecuta `hub_piece_validate_record` con el perfil
+`spreadsheet`, los requisitos de filas y columnas y el `output_path` absoluto.
+La comprobación se hace sobre la revisión almacenada por el Ágora. Entrega con
+el identificador de pieza y el resultado de la comprobación. Las puertas se
+deciden en las páginas de la persona.
+
 ## Pitfalls
 
 - Un resultado sin medir sigue pendiente de comprobación. Si la vista omite un detalle, indica qué vista permitiría comprobarlo.

@@ -270,3 +270,127 @@ async def test_code_tools_are_listed_but_never_dispatched(scoped, monkeypatch, t
     assert result["exit_code"] == 1 and result["policy"] == "worker_file_scope"
     assert "sandbox" in result["error"] and "entorno aislado" in result["error"]
     assert "inspect_image" in result["error"]
+
+
+
+@pytest.fixture
+def production(scoped, monkeypatch):
+    workspace, assets, output, other, stored = scoped
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    worker_file_scope.configure({
+        "workspace": str(workspace), "read_paths": [str(assets)],
+        "write_paths": [str(output)], "read_files": [str(stored)],
+        "production": {"space_id": "estudio", "task_id": 74, "order_id": 6, "agent": "worker-fixture"},
+        "apps": {"nightingale": ["data_ingest", "data_export", "data_export_undo"],
+                 "writer": ["wh_document_new", "wh_document_save", "wh_document_close"]},
+    })
+    return scoped
+
+
+@pytest.mark.asyncio
+async def test_worker_lists_declared_roots_in_native_preflight_and_execution(scoped):
+    from src.tool_schemas import validate_tool_arguments
+
+    workspace, assets, output, other, _ = scoped
+    (output / "draft.txt").write_text("output fixture", encoding="utf-8")
+    (output / "service-token.txt").write_text("fictional secret", encoding="utf-8")
+    for name, extra in (("ls", {}), ("glob", {"pattern": "**/*.txt"})):
+        for folder, filename in ((assets, "piece.txt"), (output, "draft.txt")):
+            fields = {"path": str(folder), **extra}
+            assert not validate_tool_arguments(name, fields, path_roots=[str(workspace)])
+            result = await call(name, fields, other)
+            assert result["exit_code"] == 0 and filename in result["output"]
+            assert "service-token.txt" not in result["output"]
+        failure = validate_tool_arguments(name, {"path": str(other), **extra}, path_roots=[str(other)])
+        assert [error.kind for error in failure] == ["path_scope"]
+    assert (await call("read_file", {"path": str(output / "draft.txt")}, other))["exit_code"] == 1
+
+
+def test_external_context_exception_is_bound_to_launch_action_and_target(production):
+    workspace, _, output, _, _ = production
+    file = output / "table.xlsx"
+    file.write_bytes(b"fixture")
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    base = {"space_id": "estudio", "agent": "worker-fixture", "task_id": 74}
+    prefix = "mcp__agora__hub_"
+    for name, args in {
+        "agora_task_claim": {},
+        "agora_task_update": {"status": "in_progress"},
+        "agora_task_submit": {"summary": "Ready for review"},
+        "agora_piece_add": {"order_id": 6, "path": str(file)},
+        "piece_validate_record": {"piece_id": 1, "output_path": str(file), "profile": "spreadsheet",
+                                  "requirements": {"row_count": 2}},
+    }.items():
+        assert gate.decision_for(prefix + name, {**base, **args}).allowed
+        for changed in ({"task_id": 75}, {"task_id": True}, {"space_id": "others"}, {"agent": "somebody-else"}):
+            test_args = {**base, **args, **changed}
+            if name == "agora_piece_add":
+                # A write-only path is available for registration only to the
+                # worker's own job. Use its workspace for the gate comparison.
+                allowed = workspace / file.name
+                allowed.write_bytes(b"fixture")
+                test_args["path"] = str(allowed)
+            decision = gate.decision_for(prefix + name, test_args)
+            assert not decision.allowed and decision.approval_required, (name, decision)
+
+    for name, args in {
+        "agora_task_claim": {"force": True},
+        "agora_task_update": {"locks": ["repo:other"]},
+        "agora_task_submit": {"commits_by_repo": {"other": ["abc123"]}},
+        "agora_gate_open": {"order_id": 6, "piece_ids": [1]},
+        "piece_validate_record": {"piece_id": 1, "output_path": str(file), "profile": "document"},
+        "piece_gate_checked": {"pieces": [{"piece_id": 1}]},
+        "agora_task_review": {"verdict": "approve"},
+        "agora_task_done": {},
+    }.items():
+        decision = gate.decision_for(prefix + name, {**base, **args})
+        assert not decision.allowed and decision.approval_required, (name, decision)
+    assert not gate.decision_for(prefix + "agora_gate_decide", base).allowed
+    assert not gate.decision_for(prefix + "agora_task_claim", {"agent": base["agent"], "task_id": 74}).allowed
+
+
+def test_worker_app_contracts_bind_paths_modes_and_owned_receipts(production):
+    workspace, assets, output, other, _ = production
+    tool = "mcp__agora__hub_call_app"
+    source = assets / "data.csv"
+    source.write_text("sample,value\none,1\n", encoding="utf-8")
+    private = other / source.name
+    private.write_bytes(source.read_bytes())
+    base = {"app": "nightingale", "tool": "data_ingest",
+            "arguments": {"path": str(source), "name": "sample"}}
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    assert gate.decision_for(tool, base).allowed
+    routed = worker_file_scope.connector_arguments(tool, base)
+    assert routed["arguments"]["name"].startswith("job_")
+    assert routed["arguments"]["path"] == str(source)
+    for changes in ({"path": str(private)}, {"kind": "folder"}, {"kind": "hoard"},
+                    {"action": "delete"}, {"options": {"source": str(private)}}):
+        assert worker_file_scope.call_denial(tool, {**base, "arguments": {**base["arguments"], **changes}})
+    assert worker_file_scope.call_denial(tool, {**base, "tool": "data_list"})
+    assert worker_file_scope.call_denial(tool, {**base, "app": "other"})
+    export = {**base, "tool": "data_export",
+              "arguments": {"dataset": "sample", "path": str(output / "table.xlsx")}}
+    assert gate.decision_for(tool, export).allowed
+    args = worker_file_scope.connector_arguments(tool, export)["arguments"]
+    assert args["dataset"] == routed["arguments"]["name"]
+    assert args["format"] == "xlsx"
+    for path in (assets / "table.xlsx", other / "table.xlsx", output / "%TEMP%.xlsx"):
+        assert worker_file_scope.call_denial(tool, {**export, "arguments": {**export["arguments"], "path": str(path)}})
+    undo = {**base, "tool": "data_export_undo", "arguments": {"token": "fixture"}}
+    assert worker_file_scope.call_denial(tool, undo)
+    scope = worker_file_scope.current()
+    scope.apps.observe(export, {"exit_code": 0, "stdout": json.dumps({
+        "undo": {"tool": "data_export_undo", "arguments": {"token": "fixture"}},
+    })})
+    assert gate.decision_for(tool, undo).allowed
+
+    new = {"app": "writer", "tool": "wh_document_new", "arguments": {"text": "Fixture"}}
+    save = {"app": "writer", "tool": "wh_document_save",
+            "arguments": {"sessionId": "observed", "path": str(output / "draft.docx")}}
+    assert gate.decision_for(tool, new).allowed
+    assert worker_file_scope.call_denial(tool, save)
+    scope.apps.observe(new, {"exit_code": 0, "stdout": json.dumps({"result": {"sessionId": "observed"}})})
+    assert gate.decision_for(tool, save).allowed
+    assert worker_file_scope.call_denial(tool, {**save, "arguments": {**save["arguments"], "sessionId": "other"}})
+    (output / "draft.docx").touch()
+    assert worker_file_scope.call_denial(tool, save)

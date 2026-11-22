@@ -10,6 +10,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from src.worker_app_scope import WorkerApps
+
 _NATIVE_TOOLS = frozenset({
     "read_file", "write_file", "edit_file", "apply_patch", "ls", "glob", "grep",
     "get_workspace", "inspect_media", "inspect_deliverable", "inspect_image",
@@ -19,9 +21,22 @@ _NATIVE_TOOLS = frozenset({
 _CODE_TOOLS = frozenset({"bash", "python"})
 
 # The connector stays available for production and coordination. Generic
-# application forwarding, worker launch and config operations can reach the
-# host independently of the worker's file tools, so do not expose them here.
+# application forwarding is available only through the launch grants below.
+# Worker launch and configuration can reach the host independently of file scope.
 _HUB_PREFIX = "mcp__agora__hub_"
+_CALL_APP = _HUB_PREFIX + "call_app"
+_PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
+_RECORD = _HUB_PREFIX + "piece_validate_record"
+# These validators read one file and evaluate only local, value-based checks.
+_OUTPUT_CHECKS = {
+    "image": {"size_px", "min_size_px", "alpha", "neutral_background", "neutral_ratio", "sheet", "views", "view_boxes"},
+    "spreadsheet": {"sheet", "row_count", "columns", "sha256"},
+}
+_TASK_WRITES = {
+    _HUB_PREFIX + "agora_task_claim": {"locks"},
+    _HUB_PREFIX + "agora_task_update": {"status", "note"},
+    _HUB_PREFIX + "agora_task_submit": {"summary", "reviewer"},
+}
 _HUB_TOOLS = frozenset({
     "agora_board", "agora_inbox", "agora_task", "agora_tasks", "agora_task_claim",
     "agora_task_update", "agora_task_submit", "agora_task_review", "agora_task_done",
@@ -128,19 +143,39 @@ class WorkerFileScope:
     read_paths: tuple[Path, ...]
     write_paths: tuple[Path, ...]
     read_files: tuple[Path, ...]
+    production: tuple[str, int, int | None, str] | None = None
+    apps: WorkerApps | None = None
 
     @classmethod
     def from_launch(cls, fields: dict[str, Any]) -> WorkerFileScope:
-        if not isinstance(fields, dict) or set(fields) != {"workspace", "read_paths", "write_paths", "read_files"}:
+        keys = {"workspace", "read_paths", "write_paths", "read_files"}
+        if not isinstance(fields, dict) or not keys <= fields.keys() <= keys | {"production", "apps"}:
             raise ValueError("Invalid Agora worker file scope.")
         root_groups = [fields[key] for key in ("read_paths", "write_paths", "read_files")]
         if any(not isinstance(group, list) for group in root_groups):
             raise ValueError("Invalid Agora worker file roots.")
-        return cls(_root(fields["workspace"]), *(tuple(map(_root, group)) for group in root_groups))
+        workspace = _root(fields["workspace"])
+        production = fields.get("production")
+        task = None
+        if production is not None:
+            if not isinstance(production, dict) or set(production) != {"space_id", "task_id", "order_id", "agent"}:
+                raise ValueError("Invalid Agora worker production task.")
+            space, task_id, order, agent = (production[key] for key in ("space_id", "task_id", "order_id", "agent"))
+            if (not all(isinstance(key, str) and key for key in (space, agent))
+                    or type(task_id) is not int or task_id < 1
+                    or (order is not None and (type(order) is not int or order < 1))):
+                raise ValueError("Invalid Agora worker production task.")
+            task = (space, task_id, order, agent)
+        apps = WorkerApps.from_launch(fields.get("apps", {}), workspace)
+        if apps and task is None:
+            raise ValueError("Studio app tools require a production task. / Las herramientas de aplicaciones requieren una tarea de producción.")
+        return cls(workspace, *(tuple(map(_root, group)) for group in root_groups), task, apps)
 
-    def resolve(self, value: str, *, write: bool = False) -> str:
+    def resolve(self, value: str, *, write: bool = False, list_entries: bool = False) -> str:
         path = Path(os.path.abspath(self.workspace / _local_path(value)))
         roots = (self.workspace, *(self.write_paths if write else self.read_paths))
+        if list_entries:
+            roots += self.write_paths
         if not any(_contains(path, root) for root in roots) and (write or path not in self.read_files):
             operation = "writing" if write else "reading"
             spanish = "escritura" if write else "lectura"
@@ -148,12 +183,46 @@ class WorkerFileScope:
                              f"/ Ruta fuera del ámbito de {spanish} del encargo.")
         return str(_checked_path(path))
 
-    def readable(self, path: str) -> bool:
+    def readable(self, path: str, *, list_entries: bool = False) -> bool:
         try:
-            self.resolve(path)
+            self.resolve(path, list_entries=list_entries)
         except ValueError:
             return False
         return True
+
+    def matches_task(self, fields: dict) -> bool:
+        return (self.production is not None and type(fields.get("task_id")) is int
+                and (fields.get("space_id"), fields["task_id"], fields.get("agent"))
+                == (self.production[0], self.production[1], self.production[3]))
+
+    def permits_task_write(self, name: str, fields: dict) -> bool:
+        if not self.matches_task(fields):
+            return False
+        common = {"space_id", "task_id", "agent"}
+        if name in _TASK_WRITES:
+            return (not fields.keys() - common - _TASK_WRITES[name]
+                    and (name != _HUB_PREFIX + "agora_task_claim" or fields.get("locks", []) == []))
+        order_id = self.production[2]
+        if order_id is None:
+            return False
+        if name == _PIECE_ADD:
+            if (type(fields.get("order_id")) is not int or fields["order_id"] != order_id
+                    or any(key in fields for key in ("url", "app", "object", "place", "by"))
+                    or any(key.startswith("_") for key in fields)):
+                return False
+            try:
+                path = _local_path(fields.get("path"))
+                return path.is_absolute() and Path(self.resolve(str(path), write=True)).is_file()
+            except (TypeError, ValueError):
+                return False
+        if name == _RECORD:
+            requirements = fields.get("requirements", {})
+            profile = fields.get("profile")
+            return (not fields.keys() - common - {"piece_id", "output_path", "profile", "requirements", "language"}
+                    and type(fields.get("piece_id")) is int and fields["piece_id"] > 0
+                    and bool(fields.get("output_path")) and isinstance(profile, str) and profile in _OUTPUT_CHECKS
+                    and isinstance(requirements, dict) and requirements.keys() <= _OUTPUT_CHECKS[profile])
+        return False
 
 
 _scope: WorkerFileScope | None = None
@@ -178,6 +247,7 @@ def allows_tool(name: Any) -> bool:
     from src.coordination.tools import NAMES
 
     return (name in _NATIVE_TOOLS or name in _CODE_TOOLS or name in NAMES
+            or (name == _CALL_APP and bool(_scope.apps))
             or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS))
 
 
@@ -189,7 +259,18 @@ _VALIDATION_TOOLS = frozenset(_HUB_PREFIX + tool for tool in (
 def connector_arguments(name: str, fields: dict) -> dict:
     if _scope is None:
         return fields
+    if name == _CALL_APP:
+        return _scope.apps.arguments(_scope, fields)
+    if not name.startswith(_HUB_PREFIX):
+        return fields
+    fields = {key: value for key, value in fields.items() if not key.startswith("_")}
+    if name == _PIECE_ADD and _scope.permits_task_write(name, fields):
+        return {**fields, "_worker_task_id": _scope.production[1]}
     if name in _VALIDATION_TOOLS:
+        if name == _RECORD:
+            if _scope.permits_task_write(name, fields):
+                fields["_worker_output_path"] = _scope.resolve(fields["output_path"], write=True)
+            fields.pop("output_path", None)
         return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))]}
     if name == _HUB_PREFIX + "eyes_look" and Path(fields["path"]).suffix.lower() in {".glb", ".blend"}:
         return {"resources": [], **fields}
@@ -199,6 +280,14 @@ def connector_arguments(name: str, fields: dict) -> dict:
 def permits_unattended_io(name: Any, content: Any = None) -> bool:
     if _scope is None or not isinstance(name, str):
         return False
+    if name in _TASK_WRITES or name in {_PIECE_ADD, _RECORD, _CALL_APP}:
+        try:
+            fields = json.loads(content) if isinstance(content, str) else content
+            if not isinstance(fields, dict) or call_denial(name, fields):
+                return False
+            return name == _CALL_APP or _scope.permits_task_write(name, fields)
+        except (ValueError, TypeError):
+            return False
     if name == _HUB_PREFIX + "piece_validate":
         # Only the single-image profile reads exclusively the checked path.
         # Piece IDs and other profiles can cause independent Hub-side reads.
@@ -244,13 +333,20 @@ def call_denial(name: Any, content: Any) -> str | None:
     if _scope is not None and name in _CODE_TOOLS:
         return CODE_DENIAL
     if _scope is None or name not in _VALIDATION_TOOLS | {
-        "inspect_image", _HUB_PREFIX + "eyes_look", _HUB_PREFIX + "agora_piece_add",
+        "inspect_image", _HUB_PREFIX + "eyes_look", _PIECE_ADD, _CALL_APP,
     }:
         return None
     try:
         fields = json.loads(content) if isinstance(content, str) else content
         if not isinstance(fields, dict):
             raise ValueError("Expected tool arguments. / Se esperaban argumentos.")
+        if name == _CALL_APP:
+            _scope.apps.arguments(_scope, fields)
+            return None
+        if name == _RECORD and _scope.permits_task_write(name, fields):
+            path = _local_path(fields["output_path"])
+            if (not path.is_absolute() or not Path(_scope.resolve(str(path), write=True)).is_file()):
+                raise ValueError("Use the absolute declared output file. / Usa la ruta absoluta de la salida declarada.")
         if name == "inspect_image":
             if fields.get("url") or fields.get("url_b"):
                 raise ValueError("Use a declared local image path. / Usa la ruta declarada de una imagen local.")
@@ -286,11 +382,14 @@ def call_denial(name: Any, content: Any) -> str | None:
         for check in checks:
             requirements = check.get("requirements") if isinstance(check, dict) else None
             paths.extend(_requirement_paths(requirements))
+        own_output = name == _PIECE_ADD and _scope.permits_task_write(name, fields)
         for value in paths:
             if not _local_path(value).is_absolute() or value.strip() != value:
                 raise ValueError("Use an absolute declared path. / Usa una ruta absoluta declarada.")
-            _scope.resolve(value)
-            if name.endswith("agora_piece_add") and Path(value).suffix.lower() in {".html", ".htm"}:
+            path = Path(_scope.resolve(value, list_entries=own_output))
+            if own_output and not path.is_file():
+                raise ValueError("Use a declared file. / Usa un fichero declarado.")
+            if name == _PIECE_ADD and Path(value).suffix.lower() in {".html", ".htm"}:
                 raise ValueError("Register hosted web pieces by URL. / Registra las piezas web alojadas por su URL.")
     except (ValueError, TypeError) as exc:
         return str(exc)

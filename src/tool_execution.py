@@ -579,7 +579,7 @@ def get_mcp_manager():
 
 
 
-def _resolve_search_root(raw_path: str) -> str:
+def _resolve_search_root(raw_path: str, *, list_entries: bool = False) -> str:
     """Resolve + confine a code-nav path (grep/glob/ls).
 
     With a workspace active, the workspace folder is the root and a supplied
@@ -590,7 +590,7 @@ def _resolve_search_root(raw_path: str) -> str:
     raw = (raw_path or "").strip()
     from src.worker_file_scope import current
     if scope := current():
-        return scope.resolve(raw or ".")
+        return scope.resolve(raw or ".", list_entries=list_entries)
     roots = get_active_workspace_roots()
     ws = get_active_workspace()
     if roots:
@@ -2800,6 +2800,9 @@ async def _execute_tool_block_impl(
                     result = await _run_browser_action_with_precondition(mcp, effective_tool, args)
                 else:
                     result = await mcp.call_tool(tool, args)
+                    from src.worker_file_scope import current
+                    if (scope := current()) and scope.apps and tool == "mcp__agora__hub_call_app":
+                        scope.apps.observe(args, result)
                     # The docked app's data may have changed under the person's eyes: tell its window (src/app_dock.py).
                     try:
                         from src.app_dock import note_mcp_call as _app_dock_changed
