@@ -4437,11 +4437,21 @@ FUNCTION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "inspect_image",
-            "description": "Close look at one image/photo/scan/diagram (imagen, foto, dibujo): crop, zoom, rotate, circle mark, labelled grid (cells like C4), vision Q&A — or attach for a vision-capable main model — instead of read_file's generic caption. Actions: ask (default), count, unlisted (vs transcript), view, shapes (local circles/rects/lines, no model), compare, grid_locate. Use for small details: hand-drawn marks, tilted symbols, faint handwriting.",
+            "description": "Close look at one image/photo/scan/diagram (imagen, foto, dibujo): crop, zoom, rotate, circle mark, labelled grid (cells like C4), vision Q&A — or attach for a vision-capable main model — instead of read_file's generic caption. Actions: ask (default), count, unlisted (vs transcript), view, shapes, compare, grid_locate and measure (local statistics, masked difference or homography). Use for small details: hand-drawn marks, tilted symbols, faint handwriting.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["ask", "count", "unlisted", "view", "shapes", "compare", "grid_locate"], "description": "Which action to run. Default 'ask'. 'count' = how many of `what` a region holds, asked tile by tile and once for the whole region (use it for people, figures, objects, marks: one look miscounts crowds). 'unlisted' = give a transcription (`text` or `text_path`) and get back ONLY what the image shows that it leaves out or gets wrong (marks, drawings, symbols, numbers): one question instead of re-transcribing the page"},
+                    "action": {"type": "string", "enum": ["ask", "count", "unlisted", "view", "shapes", "compare", "grid_locate", "measure"], "description": "Which action to run. Default 'ask'. 'count' = how many of `what` a region holds, asked tile by tile and once for the whole region (use it for people, figures, objects, marks: one look miscounts crowds). 'unlisted' = give a transcription (`text` or `text_path`) and get back ONLY what the image shows that it leaves out or gets wrong (marks, drawings, symbols, numbers): one question instead of re-transcribing the page"},
+                    "measure": {"type": "string", "enum": ["statistics", "difference", "homography"], "description": "Local pixel measurements / Medidas de p?xeles. statistics: named regions with mean RGB, Rec.601 luma and luma standard deviation. difference: compare two registered images outside exclusions. homography: rectify two corresponding quads and compare; annotate returns both views"},
+                    "regions": {"type": "array", "maxItems": 32, "items": {"type": "object", "properties": {
+                        "name": {"type": "string"},
+                        "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+                    }, "required": ["box"], "additionalProperties": False}, "description": "statistics: rectangles [x0,y0,x1,y1] on the original, in units"},
+                    "exclude": {"type": "array", "maxItems": 32, "items": {"type": "array", "minItems": 3, "maxItems": 128, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}, "description": "difference: exclusion polygons in units; enumerate each perimeter as [x,y] points"},
+                    "points": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "homography: four source [x,y] corners in perimeter order. Match reference corners in the same order (top-left, top-right, bottom-right, bottom-left by default)"},
+                    "points_b": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "homography: corresponding reference corners in units_b; omit to use the entire reference"},
+                    "output_size": {"type": "array", "items": {"type": "integer", "minimum": 2, "maximum": 4096}, "minItems": 2, "maxItems": 2, "description": "homography: rectified width and height in pixels, defaults to the reference dimensions"},
+                    "threshold": {"type": "integer", "minimum": 0, "maximum": 255, "description": "Count a pixel as changed when any RGB channel differs by more than this amount, default 0"},
                     "text": {"type": "string", "description": "unlisted only: the transcription of the image to check against"},
                     "what": {"type": "string", "description": "count only: what to count, e.g. \"people\", \"hand-drawn circles\", \"windows\""},
                     "tiles": {"type": "integer", "description": "count only: split the region into NxN tiles (2 or 3, default 2; 1 = only the whole look)"},
@@ -4462,7 +4472,7 @@ FUNCTION_TOOL_SCHEMAS = [
                     "frame": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "shapes only: a region (same units as `region`/`frame_units`) to ALSO report every shape's position relative to, e.g. \"12% x, 55% y inside this frame\""},
                     "frame_units": {"type": "string", "enum": ["fraction", "px"], "description": "Unit of `frame`. Default 'fraction'"},
                     "annotate": {"type": "boolean", "description": "shapes only: also return a preview image with the detected shapes boxed. Default true"},
-                    "path_b": {"type": "string", "description": "compare only: image B's local path (mirrors `path`)"},
+                    "path_b": {"type": "string", "description": "compare or measure: image B's local path (mirrors `path`)"},
                     "url_b": {"type": "string", "description": "compare only: image B's URL (mirrors `url`)"},
                     "page_b": {"type": "integer", "description": "compare only: image B's PDF page (mirrors `page`)"},
                     "dpi_b": {"type": "integer", "description": "compare only: image B's PDF render DPI (mirrors `dpi`)"},

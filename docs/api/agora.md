@@ -78,6 +78,27 @@ URL state: `space_id` (the server), `c` (`ch:<channel>`, `v:<board|deliveries|re
 welcome|inbox|search>`, `t:<thread id>`, `room:<id|new>`) and `q` (search). The earlier screens are
 `/agora?mode=groups|council|development`.
 
+## Dedicated workers launched from the console
+
+A dedicated worker on the Hub PC has a launch-owned file scope and an explicit
+automatic approval mode. Its workspace and output folders are writable. Input
+folders and stored piece copies are readable. The saved Hub connector provides
+`coordination_heartbeat` and `coordination_post` with the worker's identity and
+authorized threads. `hub_agora_order` reads a production order.
+
+Use `inspect_image` on declared local paths. The `measure` action takes
+`statistics` with named rectangles, `difference` with polygon exclusions, or
+`homography` with four corresponding corners and a reference image. It returns
+structured rows for writing a table with `write_file`. The workspace scope also
+applies to the reference path and to files sent to the Hub connector.
+A `hub_piece_validate` call for one declared file with the explicit `image`
+profile can keep running after the worker has read other inputs.
+
+Python and Bash are listed in the worker tool catalogue and return a bilingual
+refusal while no execution backend has the required filesystem and network
+isolation. Automatic project checks that could invoke host code are disabled for
+these workers. Personal conversations keep their existing execution settings.
+
 ## Agent pages and direct messages
 
 Opening an agent (its card in the member list, its avatar or its name in a message, or `openAgentPage(id)`) shows its

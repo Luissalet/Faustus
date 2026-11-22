@@ -168,6 +168,12 @@ class PlanDoneTool:
         goals = task.get("goals") or []
         if goals and plan_goals.enabled():
             from src.tool_execution import get_active_workspace
+            from src.worker_file_scope import current
+
+            if current() is not None:
+                return {"error": "Automatic plan goals need a scoped execution backend. "
+                                 "/ Los objetivos automáticos necesitan un entorno de ejecución confinado.",
+                        "exit_code": 1, "sealed": False}
             report = await asyncio.to_thread(
                 plan_goals.evaluate_goals, goals,
                 workspace=get_active_workspace(), policy=(ctx or {}).get("tool_policy"),

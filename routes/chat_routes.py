@@ -2280,6 +2280,10 @@ def setup_chat_routes(
                      "workspace_rejected": workspace_rejected},
                     status_code=400,
                 )
+        from src.worker_file_scope import current as worker_file_scope
+        if scope := worker_file_scope():
+            workspace = str(scope.workspace)
+            _project_roots = [workspace]
         # Per-project agent knobs → harness_options (checkpoints, tests,
         # review, trusted workspace…). Non-project chats get the defaults.
         _harness_options = _project_harness_options(request, session, workspace)

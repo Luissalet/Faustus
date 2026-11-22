@@ -264,6 +264,144 @@ def fraction_to_px(fraction_box: Tuple[float, float, float, float],
     )
 
 
+def _measurement_rgb(image: Image.Image):
+    import numpy as np
+
+    if image.width * image.height > 16_777_216:
+        raise InspectImageError("Measurement images must have at most 16 megapixels.")
+    # Keep the same RGB convention for measurements and comparison.
+    return np.asarray(image.convert("RGB"))
+
+
+def _measurement_region(region, units, size):
+    box = fraction_to_px(region_to_fraction(region, units, size), size)
+    if box[0] >= box[2] or box[1] >= box[3]:
+        raise InspectImageError("A measurement region must cover at least one pixel.")
+    return box
+
+
+def _luma(rgb):
+    return rgb @ (0.299, 0.587, 0.114)
+
+
+def region_statistics(image: Image.Image, regions, units):
+    """Summarize unmodified source pixels by named rectangle."""
+    if not isinstance(regions, list) or not 1 <= len(regions) <= 32:
+        raise InspectImageError("Provide between 1 and 32 measurement regions.")
+    rgb = _measurement_rgb(image)
+    rows = []
+    for index, region in enumerate(regions, 1):
+        if not isinstance(region, dict) or not region.get("box"):
+            raise InspectImageError("Each region needs a box [x0, y0, x1, y1].")
+        box = _measurement_region(region["box"], units, image.size)
+        x0, y0, x1, y1 = box
+        pixels = rgb[y0:y1, x0:x1]
+        means = pixels.mean(axis=(0, 1))
+        luma = _luma(pixels)
+        rows.append({"region": str(region.get("name") or index), "box_px": list(box),
+                     "pixels": int(luma.size), "mean_r": round(float(means[0]), 4),
+                     "mean_g": round(float(means[1]), 4), "mean_b": round(float(means[2]), 4),
+                     "mean_luma": round(float(luma.mean()), 4),
+                     "luma_stddev": round(float(luma.std()), 4)})
+    return rows
+
+
+def _measurement_polygon(points, units, size):
+    import numpy as np
+
+    try:
+        polygon = np.asarray(points, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise InspectImageError("Use numeric [x, y] points.") from exc
+    if (polygon.ndim != 2 or polygon.shape[1] != 2 or not 3 <= len(polygon) <= 128
+            or not np.isfinite(polygon).all()):
+        raise InspectImageError("Use 3 to 128 finite [x, y] points.")
+    extent = np.asarray(size) - 1
+    if units == "fraction":
+        polygon = polygon * extent
+    if (polygon < 0).any() or (polygon > extent).any():
+        raise InspectImageError("Measurement points must lie within the image.")
+    return polygon.astype(np.float32)
+
+
+def _difference_stats(rgb, reference, mask, threshold):
+    import numpy as np
+
+    if rgb.shape != reference.shape:
+        raise InspectImageError("Pixel comparison requires images with equal dimensions.")
+    if type(threshold) is not int or not 0 <= threshold <= 255:
+        raise InspectImageError("Use an integer threshold from 0 to 255.")
+    total = int(np.count_nonzero(mask)) if mask is not None else int(rgb.shape[0] * rgb.shape[1])
+    if not total:
+        raise InspectImageError("The masks exclude all pixels.")
+    changed = absolute_sum = 0
+    # Process bands to avoid a second full-size RGB array and its temporaries.
+    for top in range(0, rgb.shape[0], 128):
+        band = slice(top, top + 128)
+        delta = np.abs(rgb[band].astype(np.int16) - reference[band])
+        if mask is not None:
+            delta = delta[mask[band] != 0]
+        changed += int(np.count_nonzero(delta.max(axis=-1) > threshold))
+        absolute_sum += int(delta.sum())
+    return {"compared_pixels": total, "changed_pixels": changed,
+            "changed_fraction": round(changed / total, 8), "threshold": threshold,
+            "mean_abs_rgb_diff": round(absolute_sum / (total * 3), 6)}
+
+
+def masked_difference(image: Image.Image, reference: Image.Image, exclusions, units, threshold):
+    """Compare registered source pixels outside the given polygons."""
+    import cv2
+    import numpy as np
+
+    if image.size != reference.size:
+        raise InspectImageError("Pixel comparison requires images with equal dimensions.")
+    if not isinstance(exclusions, list) or len(exclusions) > 32:
+        raise InspectImageError("Use up to 32 exclusion polygons.")
+    rgb, baseline = _measurement_rgb(image), _measurement_rgb(reference)
+    mask = np.ones(rgb.shape[:2], dtype=np.uint8)
+    for points in exclusions:
+        polygon = _measurement_polygon(points, units, image.size)
+        cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 0)
+    return _difference_stats(rgb, baseline, mask, threshold)
+
+
+def compare_homography(image: Image.Image, reference: Image.Image, points, points_b, units, units_b,
+                       output_size, threshold):
+    """Rectify corresponding quadrilaterals and compare them at a common size."""
+    import cv2
+    import numpy as np
+
+    def quad(points, units, size):
+        polygon = _measurement_polygon(points, units, size)
+        if len(polygon) != 4 or not cv2.isContourConvex(polygon) or abs(cv2.contourArea(polygon)) < 1:
+            raise InspectImageError("Use four corners of a non-degenerate convex quadrilateral in perimeter order.")
+        return polygon
+
+    def corners(size):
+        w, h = size
+        return [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]]
+
+    def rectify(rgb, source, destination, size):
+        transform = cv2.getPerspectiveTransform(source, destination)
+        return cv2.warpPerspective(rgb, transform, size, flags=cv2.INTER_LINEAR)
+
+    if output_size is None:
+        output_size = list(reference.size)
+    if (not isinstance(output_size, list) or len(output_size) != 2
+            or any(type(n) is not int or not 2 <= n <= 4096 for n in output_size)):
+        raise InspectImageError("Use output_size [width, height] between 2 and 4096 pixels per side.")
+    size = tuple(output_size)
+    source = quad(points, units, image.size)
+    target = (quad(points_b, units_b, reference.size) if points_b is not None
+              else quad(corners(reference.size), "px", reference.size))
+    destination = np.asarray(corners(size), dtype=np.float32)
+    rectified = rectify(_measurement_rgb(image), source, destination, size)
+    baseline = rectify(_measurement_rgb(reference), target, destination, size)
+    stats = _difference_stats(rectified, baseline, None, threshold)
+    stats["size_px"] = output_size
+    return stats, Image.fromarray(rectified), Image.fromarray(baseline)
+
+
 def fraction_box_in_frame(
     box: Tuple[float, float, float, float],
     frame: Tuple[float, float, float, float],

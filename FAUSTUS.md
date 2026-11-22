@@ -18331,6 +18331,21 @@ the placed Faustus configuration. User application data stays in its main
 runtime. The Hub console starts this PC runtime on an explicit worker request
 when the Agora workspace is on Windows and the main Faustus is on a Spark.
 Each worker receives its own project, chat, coordination actor and native run.
+
+On a dedicated PC worker launched by the
+Agora console, the Hub pins automatic tool approval and file access from the
+launch receipt. The worker's workspace and declared output folders are writable.
+Declared input folders and the registered copies named for the linked production
+task are readable. The scope also applies on continuation and blocks credential
+stores, links and paths supplied outside the launch receipt. The Hub connector
+exposes coordination and production checks in that runtime. Unrestricted
+execution, connector administration and generic app forwarding are unavailable
+there. The person's runtime continues to use its own configured approval mode.
+The worker can inspect local images and PDF pages with `inspect_image`, including
+crops, grids and comparisons. Both images and any text transcription must be in
+its declared scope. The Hub's `hub_eyes_look` accepts an explicit declared image
+or PDF file from these workers. Result artifacts remain searchable in the
+worker's runtime, and plan steps can be recorded with evidence.
 The console monitors the runner and cancels its exact native run before
 reporting it stopped. The worker runtime and connector processes close after
 the runner ends.
