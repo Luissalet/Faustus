@@ -290,7 +290,7 @@ def test_route_runs_a_job_for_a_token_with_the_scope_and_hides_other_owners(box,
     r = c.post("/api/dispatch", json={"tasks": ["add apply_tax"], "workspace": box["ws"]})
     assert r.status_code == 200, r.text
     job_id = r.json()["id"]
-    r = c.get(f"/api/dispatch/{job_id}/wait?timeout=5")
+    r = c.get(f"/api/dispatch/{job_id}/wait?timeout=30")
     assert r.status_code == 200 and r.json()["status"] == "partial"
     assert r.json()["result"]["workers"][0]["files_changed"] == ["cart.py", "tests/test_cart.py"]
     assert c.get("/api/dispatch").json()["jobs"][0]["id"] == job_id

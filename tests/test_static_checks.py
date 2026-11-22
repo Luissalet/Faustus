@@ -609,7 +609,12 @@ def test_the_loop_flags_the_undefined_name_BEFORE_it_spends_40s_on_pytest(projec
     from src import static_checks as sc
     if not _has_python_checker(project):
         pytest.skip("no python checker available")
+    from src import workspace_checkpoints
+
     _patch_common(monkeypatch, settings={"agent_project_tests": True}, tool_exec=_real_edit(project))
+    # Exercise the real checkpoint-based check without using the production
+    # wall-clock budget to judge local Git startup on a loaded test host.
+    monkeypatch.setattr(workspace_checkpoints, "AUTOMATIC_BUDGET_S", 20)
     calls = _scripted_stream(monkeypatch, [
         (_edit_call("src/calc.py", "    return a + b\n",
                     "    return a + b\n\n\ndef get_item(db=Depends(get_db)):\n    return db\n"), "tool_calls"),

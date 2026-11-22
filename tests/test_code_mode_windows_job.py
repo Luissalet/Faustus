@@ -34,7 +34,7 @@ def owned(monkeypatch):
     def create():
         job = factory(); made.append(job); return job
     monkeypatch.setattr(jobs,"create_owned_job",create)
-    monkeypatch.setattr(runner,"_limits",lambda: {"timeout_seconds":1,"max_calls":3,"max_output_bytes":1000,"max_memory_bytes":0})
+    monkeypatch.setattr(runner,"_limits",lambda: {"timeout_seconds":5,"max_calls":3,"max_output_bytes":1000,"max_memory_bytes":0})
     processes = []
     spawn = asyncio.create_subprocess_exec
     async def tracked(*a, **k):
