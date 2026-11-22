@@ -235,6 +235,8 @@ def setup_project_routes() -> APIRouter:
         request: Request,
         _admin: None = Depends(require_admin),
     ) -> Dict[str, Any]:
+        from src.worker_file_scope import current
+
         try:
             return get_store().create(
                 name=payload.name,
@@ -242,6 +244,7 @@ def setup_project_routes() -> APIRouter:
                 workspace=payload.workspace,
                 instructions=payload.instructions,
                 owner=effective_user(request),
+                scaffold_memory=current() is None,
             )
         except ProjectError as e:
             raise HTTPException(400, str(e))

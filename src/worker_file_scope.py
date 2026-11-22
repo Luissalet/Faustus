@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +48,11 @@ _EYES_FILE_KINDS = {
 
 APPROVAL_MODE = "auto"
 
+_SECRET_DIRECTORIES = frozenset({"credentials", ".credentials", "secrets", ".secrets"})
+_SECRET_FILE = re.compile(r"(?:^|[._-])(?:credentials?|secrets?|tokens?)(?:[._-]|$)")
+_SECRET_SUFFIXES = frozenset({"", ".json", ".txt", ".db", ".sqlite", ".sqlite3", ".yaml", ".yml",
+                              ".toml", ".ini", ".cfg", ".conf", ".dat"})
+
 
 def _contains(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
@@ -63,10 +70,30 @@ def _local_path(value: str) -> Path:
     return path
 
 
+@lru_cache(maxsize=1)
+def _configured_secrets(raw: str, hub_token: str) -> frozenset[Path]:
+    paths = [*json.loads(raw), hub_token]
+    return frozenset(Path(os.path.abspath(path)) for path in paths if path)
+
+
+def _protected(path: Path) -> bool:
+    from src.sensitive_paths import FAUSTUS_SECRET_DIRS, FAUSTUS_SECRET_FILES, _is_env_file, _is_key_file
+    from src.tool_execution import _is_sensitive_path
+
+    parts = [part.rstrip(" .").casefold() for part in path.parts]
+    configured = _configured_secrets(os.environ.get("FAUSTUS_AGORA_PROTECTED_PATHS", "[]"),
+                                      os.environ.get("HOARD_HUB_TOKEN_FILE", ""))
+    return (path in configured or _is_sensitive_path(str(path))
+            or any(part in _SECRET_DIRECTORIES or part in FAUSTUS_SECRET_DIRS for part in parts)
+            or any(part in FAUSTUS_SECRET_FILES or _is_env_file(part) or _is_key_file(part)
+                   for part in parts[bool(path.anchor):])
+            or (Path(parts[-1]).suffix in _SECRET_SUFFIXES and bool(_SECRET_FILE.search(parts[-1]))))
+
+
 def _checked_path(path: Path) -> Path:
     from src.tool_execution import _is_sensitive_path
 
-    if _is_sensitive_path(str(path)):
+    if _protected(path):
         raise ValueError("Sensitive path. / Ruta protegida.")
     # Inspect existing components before opening the path. Refuse a link even
     # if its target is in another declared root with different access.
@@ -113,9 +140,7 @@ class WorkerFileScope:
 
     def resolve(self, value: str, *, write: bool = False) -> str:
         path = Path(os.path.abspath(self.workspace / _local_path(value)))
-        roots = (self.workspace, *self.write_paths)
-        if not write:
-            roots += self.read_paths
+        roots = (self.workspace, *(self.write_paths if write else self.read_paths))
         if not any(_contains(path, root) for root in roots) and (write or path not in self.read_files):
             operation = "writing" if write else "reading"
             spanish = "escritura" if write else "lectura"
@@ -156,6 +181,21 @@ def allows_tool(name: Any) -> bool:
             or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS))
 
 
+_VALIDATION_TOOLS = frozenset(_HUB_PREFIX + tool for tool in (
+    "piece_validate", "piece_validate_record", "piece_gate_checked",
+))
+
+
+def connector_arguments(name: str, fields: dict) -> dict:
+    if _scope is None:
+        return fields
+    if name in _VALIDATION_TOOLS:
+        return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))]}
+    if name == _HUB_PREFIX + "eyes_look" and Path(fields["path"]).suffix.lower() in {".glb", ".blend"}:
+        return {"resources": [], **fields}
+    return fields
+
+
 def permits_unattended_io(name: Any, content: Any = None) -> bool:
     if _scope is None or not isinstance(name, str):
         return False
@@ -185,16 +225,26 @@ CODE_DENIAL = ("This worker has no execution sandbox limited to its declared fil
                "y el conector del Hub para coordinarte.")
 
 
+def _requirement_paths(requirements: Any):
+    if isinstance(requirements, dict):
+        for key, value in requirements.items():
+            if key in {"path", "source_path", "_base"} and value:
+                yield value
+            elif isinstance(value, (list, dict)):
+                yield from _requirement_paths(value)
+    elif isinstance(requirements, list):
+        for item in requirements:
+            yield from _requirement_paths(item)
+
+
 def call_denial(name: Any, content: Any) -> str | None:
     if not allows_tool(name):
         return TOOL_DENIAL
     # The generic execution backends have broader mounts or a host fallback.
     if _scope is not None and name in _CODE_TOOLS:
         return CODE_DENIAL
-    if _scope is None or name not in {
-        "inspect_image", _HUB_PREFIX + "eyes_look",
-        _HUB_PREFIX + "agora_piece_add", _HUB_PREFIX + "piece_validate",
-        _HUB_PREFIX + "piece_validate_record", _HUB_PREFIX + "piece_gate_checked",
+    if _scope is None or name not in _VALIDATION_TOOLS | {
+        "inspect_image", _HUB_PREFIX + "eyes_look", _HUB_PREFIX + "agora_piece_add",
     }:
         return None
     try:
@@ -235,10 +285,9 @@ def call_denial(name: Any, content: Any) -> str | None:
         checks = [fields, *fields.get("pieces", [])] if name.endswith("piece_gate_checked") else [fields]
         for check in checks:
             requirements = check.get("requirements") if isinstance(check, dict) else None
-            if isinstance(requirements, dict):
-                paths.extend(requirements[key] for key in ("source_path", "_base") if requirements.get(key))
+            paths.extend(_requirement_paths(requirements))
         for value in paths:
-            if not _local_path(value).is_absolute():
+            if not _local_path(value).is_absolute() or value.strip() != value:
                 raise ValueError("Use an absolute declared path. / Usa una ruta absoluta declarada.")
             _scope.resolve(value)
             if name.endswith("agora_piece_add") and Path(value).suffix.lower() in {".html", ".htm"}:
