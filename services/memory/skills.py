@@ -25,6 +25,8 @@ import os
 import time
 from typing import Dict, Iterable, List, Optional
 
+from src.owner_identity import auth_disabled, is_default_local_owner
+
 from .skill_format import Skill, slugify
 
 logger = logging.getLogger(__name__)
@@ -314,6 +316,9 @@ class SkillsManager:
             if owner in {primary_owner, GLOBAL_SKILL_OWNER}:
                 continue
             if owner and owner in valid_owners:
+                continue
+            # The no-login Dojo catalogue still belongs to the local owner.
+            if auth_disabled() and is_default_local_owner(owner) and sk.source.startswith("dojo:"):
                 continue
             sk.owner = primary_owner
             try:

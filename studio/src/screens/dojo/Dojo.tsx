@@ -386,6 +386,10 @@ export function DojoScreen() {
             copy(stations.find(item => item.station_id === id)?.station, lang) || id).join(', ')}
           {' · '}{destinationLabel(lesson.destination)}
           {' · '}<code>{lesson.destination_id}</code></p>
+        {lesson.active !== undefined && <p className="dojo-meta">
+          {lesson.active ? t('Active') : t('Inactive')}
+          {lesson.availability_reason && <> · {copy(lesson.availability_reason, lang)}</>}
+        </p>}
         <p className="dojo-content">{lesson.instruction}</p><p>{lesson.reason}</p><p className="dojo-meta">{lesson.evidence}</p>
       </article>)}
       {stations.length > 0 && <details><summary>{t('Give a lesson')}</summary>

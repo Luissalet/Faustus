@@ -26,7 +26,7 @@ server = Server("dojo")
 
 
 OPERATIONS = {
-    "dojo_list": ("Read exams, local endpoint status and model availability, grades and lessons.", "GET", "", None),
+    "dojo_list": ("Read exams, model availability, grades and lessons with active state and reasons.", "GET", "", None),
     "dojo_attempt": ("Read a run and its recorded tool calls.", "GET", "/attempts/{attempt_id}", AttemptRef),
     "dojo_compare": ("Compare two finished attempts of one revision: checks, marks and answer diff.", "POST", "/compare", Compare),
     "dojo_exam_create": ("Save a fixed exam revision with optional private teacher guidance. Returns undo.", "POST", "/exams", Exam),
