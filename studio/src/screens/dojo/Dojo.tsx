@@ -5,7 +5,7 @@ import { ApiError } from '../../adapters/api';
 import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
-  copy, destinationLabel, dimensions, formatAverage, getAttempt, getExamKey, getSnapshot, modelKey, post, stageLabel,
+  copy, destinationLabel, dimensions, formatAverage, getAttempt, getExamKey, getSnapshot, modelKey, post, root, stageLabel,
   statusLabel, stopLabel, verdictLabel, type Attempt, type ExamKey, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
@@ -82,8 +82,12 @@ function AttemptView({ attempt, marks, lessons, allowUnscored, lang, mutate, bus
       {attempt.status === 'running' ? <Button icon={Square} label={t('Stop attempt')} disabled={busy} onClick={() => void mutate('/attempts/' + attempt.id + '/stop')} />
         : <Button icon={Plus} label={t(latest ? 'Add another review' : 'Mark attempt')} disabled={busy} onClick={() => setMarking(!marking)} />}
     </header>
-    {attempt.error && <p role="alert" className="dojo-error">{attempt.error}</p>}
+    {attempt.error && <p role="alert" className="dojo-error">{attempt.stop_reason === 'no_vision'
+      ? t('The selected model does not accept images, so the exam images were not sent to it.') : attempt.error}</p>}
     {error && <p role="alert" className="dojo-error">{t('Could not load the attempt receipt.')}</p>}
+    {!!receipt?.images?.length && <details open><summary>{t('Exam images')} · {receipt.images.length}</summary>
+      <ul className="dojo-evidence">{receipt.images.map(image => <li key={image.input}><strong>{image.input}</strong> · {t(image.sent ? 'Sent to the model as an image' : 'Not sent to the model')}
+        <br /><code title={image.sha256}>{image.sha256}</code></li>)}</ul></details>}
     {receipt?.lesson_ids && <details open><summary>{t('Lessons received')}</summary>
       {receipt.lesson_ids.length > 0 && <ul className="dojo-evidence">{receipt.lesson_ids.map(id =>
         <li key={id}>{lessons.find(lesson => lesson.id === id)?.title ?? id}</li>)}</ul>}
@@ -333,6 +337,8 @@ export function DojoScreen() {
             <summary><ChevronRight size={16} aria-hidden="true" />{t('Fixed inputs')} · {exam.inputs.length}</summary>
             {exam.inputs.length > 0
               ? <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
+                {input.image && <><br /><a href={`${root}/images/${input.image.sha256}`} target="_blank" rel="noreferrer">
+                  <img className="dojo-image" src={`${root}/images/${input.image.sha256}`} loading="lazy" alt={`${t('Image input')} · ${input.name}`} /></a></>}
                 <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
               : <p className="dojo-meta">{t('No fixed inputs.')}</p>}
           </details>

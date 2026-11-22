@@ -27,9 +27,9 @@ server = Server("dojo")
 
 OPERATIONS = {
     "dojo_list": ("Read exams, model availability, grades and lessons with active state and reasons.", "GET", "", None),
-    "dojo_attempt": ("Read a run and its recorded tool calls.", "GET", "/attempts/{attempt_id}", AttemptRef),
+    "dojo_attempt": ("Read a run, its recorded tool calls and which exam images it sent to the model.", "GET", "/attempts/{attempt_id}", AttemptRef),
     "dojo_compare": ("Compare two finished attempts of one revision: checks, marks and answer diff.", "POST", "/compare", Compare),
-    "dojo_exam_create": ("Save a fixed exam revision with optional private teacher guidance. Returns undo.", "POST", "/exams", Exam),
+    "dojo_exam_create": ("Save a fixed exam revision with optional private teacher guidance. An input can be an image (path, data_base64 or sha256). Returns undo.", "POST", "/exams", Exam),
     "dojo_exam_key": ("Read the teacher key and deliberately missing input for one exam revision.", "GET", "/exams/{exam_id}/key", ExamRef),
     "dojo_exam_import": ("Import a skill test or a model benchmark case. Returns undo.", "POST", "/benchmarks", ImportCase),
     "dojo_launch": ("Run an exam with a loaded model and optional lesson IDs ([] for none). Returns an attempt and undo.", "POST", "/attempts", Launch),

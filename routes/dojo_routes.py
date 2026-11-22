@@ -5,7 +5,7 @@ from statistics import fmean
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 
@@ -14,7 +14,7 @@ from src import instincts, studio_lessons
 from src.auth_helpers import storage_owner_for_request
 from src.chat_bridges.turn import resolve_owner
 from src.contracts.base import now_iso
-from src.dojo import models, runner, sources, store, teacher
+from src.dojo import images, models, runner, sources, store, teacher
 from src.dojo.knowledge import Knowledge
 from src.owner_identity import auth_disabled, effective_storage_owner
 
@@ -159,6 +159,8 @@ class DojoRoute(APIRoute):
                     "code": exc.reason, "message": str(exc), "reason": runner.UNAVAILABLE[exc.reason],
                     "endpoint_status": exc.endpoint_status,
                 }) from exc
+            except images.BadImage as exc:
+                raise HTTPException(422, str(exc)) from exc
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc
             except store.Conflict as exc:
@@ -214,6 +216,17 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def detail(attempt_id: str, request: Request):
         with store.transaction() as db:
             return store.require(db, _owner(request), "attempt", attempt_id)
+
+    @router.get("/images/{digest}")
+    def exam_image(digest: str, request: Request):
+        owner = _owner(request)
+        with store.transaction() as db:
+            if not any(store.has_image(exam, digest) for exam in store.rows(db, owner, "exam")):
+                raise store.Missing("Dojo image does not exist")
+        data, mime = images.load(store.images_dir(), digest)
+        return Response(data, media_type=mime, headers={
+            "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+        })
 
     @router.get("/exams/{exam_id}/key")
     def exam_key(exam_id: str, request: Request):

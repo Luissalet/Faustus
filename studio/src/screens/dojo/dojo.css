@@ -89,6 +89,7 @@
 .dojo-dimensions dd { margin: var(--fs-space-1) 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .dojo-checks, .dojo-evidence { margin: var(--fs-space-1) 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .dojo-checks .dojo-status { margin-right: var(--fs-space-2); }
+.dojo-image { display: block; max-width: min(100%, 360px); max-height: 240px; margin-top: var(--fs-space-1); border: 1px solid var(--fs-border); }
 .dojo-tool { padding-inline-start: var(--fs-space-2); }
 .dojo-tool pre { overflow: auto; max-height: 320px; padding: var(--fs-space-2); background: var(--fs-canvas); }
 .dojo-form, .dojo-fields, .dojo-record, .dojo-comparison { display: grid; gap: var(--fs-space-3); min-width: 0; }

@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 import json
 
 from fastapi import FastAPI
@@ -773,3 +775,158 @@ async def test_cancel_saves_partial_tool_evidence(dojo, monkeypatch):
     assert record["status"] == "interrupted"
     assert record["stop_reason"] == "stopped"
     assert len(record["tool_calls"]) == 1
+
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP8//8/A27AhFtqBAD/1QMPDVr0nAAAAABJRU5ErkJggg=="
+)
+PNG_SHA = hashlib.sha256(PNG).hexdigest()
+IMAGE_EXAM = {
+    **EXAM, "language": "es", "checks": [],
+    "inputs": [{"name": "crop", "reference": "piece:1", "image": {"data_base64": base64.b64encode(PNG).decode()}}],
+}
+
+
+def start_attempt(exam_id):
+    with store.transaction() as db:
+        exam = store.require(db, "__odysseus_local__", "exam", exam_id)
+        attempt = store.insert(db, "__odysseus_local__", "attempt", {"status": "running"}, parent=exam_id)["record"]
+    return exam, attempt
+
+
+def test_text_inputs_keep_their_stored_shape():
+    plain = models.Input(name="record", reference="sample:1", content={"count": 3})
+    assert plain.model_dump() == {"name": "record", "reference": "sample:1", "content": {"count": 3}}
+
+
+def test_image_input_is_kept_by_hash_and_served_without_its_source(dojo, tmp_path):
+    record = post(dojo, "/exams", IMAGE_EXAM)["record"]
+    assert record["inputs"] == [{"name": "crop", "reference": "piece:1", "fingerprint": PNG_SHA,
+                                 "image": {"sha256": PNG_SHA, "mime": "image/png", "bytes": len(PNG)}}]
+    served = dojo.get(f"/api/dojo/images/{PNG_SHA}")
+    assert (served.status_code, served.content, served.headers["content-type"]) == (200, PNG, "image/png")
+    assert dojo.get("/api/dojo/images/" + "0" * 64).status_code == 404
+    assert dojo.get("/api/dojo/images/not-a-hash").status_code == 404
+
+    source = tmp_path / "crop.png"
+    source.write_bytes(PNG)
+    by_path = {**IMAGE_EXAM, "previous_id": record["id"],
+               "inputs": [{"name": "crop", "reference": "piece:1", "image": {"path": str(source)}}]}
+    revision = post(dojo, "/exams", by_path)["record"]
+    assert revision["inputs"][0]["image"]["sha256"] == PNG_SHA
+    source.unlink()
+    by_hash = {**IMAGE_EXAM, "previous_id": revision["id"],
+               "inputs": [{"name": "crop", "reference": "piece:1", "image": {"sha256": PNG_SHA}}]}
+    assert post(dojo, "/exams", by_hash)["record"]["version"] == 3
+
+
+@pytest.mark.parametrize("image", [
+    {}, {"path": "x", "sha256": PNG_SHA}, {"data_base64": "!!"},
+    {"data_base64": base64.b64encode(b"plain text").decode()},
+    {"path": "missing-file.png"}, {"sha256": "1" * 64},
+])
+def test_image_input_rejects_unreadable_or_non_image_sources(dojo, image):
+    post(dojo, "/exams", {**EXAM, "inputs": [{"name": "crop", "reference": "r", "image": image}]}, 422)
+    assert dojo.get("/api/dojo").json()["exams"] == []
+
+
+def test_image_input_has_no_text_content(dojo):
+    both = {"name": "crop", "reference": "r", "content": "x", "image": {"data_base64": base64.b64encode(PNG).decode()}}
+    post(dojo, "/exams", {**EXAM, "inputs": [both]}, 422)
+    post(dojo, "/exams", {**EXAM, "inputs": [{"name": "crop", "reference": "r"}]}, 422)
+
+
+@pytest.mark.asyncio
+async def test_runner_sends_exam_images_as_images_when_the_model_sees(dojo, monkeypatch):
+    exam, attempt = start_attempt(post(dojo, "/exams", IMAGE_EXAM)["record"]["id"])
+    seen = []
+
+    async def fake_stream(_url, _model, messages, **kwargs):
+        seen.append(messages)
+        assert "Las entradas de imagen" in messages[0]["content"]
+        if len(messages) == 2:
+            yield 'data: {"type":"tool_calls","calls":[{"id":"one","name":"read_exam_input","arguments":{"input":"crop"}}]}\n\n'
+        else:
+            assert json.loads(messages[-1]["content"])["kind"] == "image"
+            yield 'data: {"delta":"hecho"}\n\n'
+
+    async def sees(url, model):
+        return True
+
+    monkeypatch.setattr(runner, "stream_llm", fake_stream)
+    monkeypatch.setattr(runner, "model_sees_images", sees)
+    await runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), "")
+    user = seen[0][1]["content"]
+    assert [block["type"] for block in user] == ["text", "text", "image_url"]
+    assert user[1]["text"] == "Entrada de imagen “crop” (piece:1):"
+    prefix = "data:image/png;base64,"
+    assert user[2]["image_url"]["url"].startswith(prefix)
+    assert base64.b64decode(user[2]["image_url"]["url"][len(prefix):]) == PNG
+    record = dojo.get("/api/dojo/attempts/" + attempt["id"]).json()
+    assert record["status"] == "completed"
+    assert record["vision"] is True
+    assert record["images"] == [{"input": "crop", "sha256": PNG_SHA, "mime": "image/png", "sent": True}]
+    receipt = record["tool_calls"][0]["result"]
+    assert (receipt["fingerprint"], "data:image" in json.dumps(receipt)) == (PNG_SHA, False)
+    assert dojo.get("/api/dojo").json()["attempts"][0]["images"] == record["images"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language, reason", [
+    ("es", "El modelo elegido no admite imágenes"), ("en", "The selected model does not accept images"),
+])
+async def test_model_without_vision_is_recorded_and_receives_no_text_stand_in(dojo, monkeypatch, language, reason):
+    body = {**IMAGE_EXAM, "language": language, "checks": [{"kind": "text", "label": "Names it", "expected": "cat"}]}
+    exam, attempt = start_attempt(post(dojo, "/exams", body)["record"]["id"])
+
+    async def stream(*_args, **_kwargs):
+        pytest.fail("A model without vision must not be called")
+        yield ""
+
+    async def blind(url, model):
+        return False
+
+    monkeypatch.setattr(runner, "stream_llm", stream)
+    monkeypatch.setattr(runner, "model_sees_images", blind)
+    await runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), "")
+    record = dojo.get("/api/dojo/attempts/" + attempt["id"]).json()
+    assert (record["status"], record["stop_reason"], record["vision"], record["rounds"]) == ("failed", "no_vision", False, 0)
+    assert record["error"].startswith(reason)
+    assert record["images"][0]["sent"] is False
+    assert record["checks"] == [{"label": "Names it", "passed": None}]
+
+
+@pytest.mark.asyncio
+async def test_changed_stored_image_fails_the_attempt_without_calling_the_model(dojo, monkeypatch):
+    exam, attempt = start_attempt(post(dojo, "/exams", IMAGE_EXAM)["record"]["id"])
+    (store.images_dir() / PNG_SHA).write_bytes(b"changed")
+
+    async def stream(*_args, **_kwargs):
+        pytest.fail("The model must not receive a changed image")
+        yield ""
+
+    async def sees(url, model):
+        return True
+
+    monkeypatch.setattr(runner, "stream_llm", stream)
+    monkeypatch.setattr(runner, "model_sees_images", sees)
+    await runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), "")
+    record = dojo.get("/api/dojo/attempts/" + attempt["id"]).json()
+    assert (record["status"], record["stop_reason"]) == ("failed", "error")
+    assert "no longer matches its fingerprint" in record["error"]
+    assert record["images"][0]["sent"] is False
+
+
+@pytest.mark.asyncio
+async def test_text_exam_attempts_do_not_gain_image_fields(dojo, monkeypatch):
+    exam, attempt = start_attempt(post(dojo, "/exams", EXAM)["record"]["id"])
+    seen = []
+
+    async def fake_stream(_url, _model, messages, **_kwargs):
+        seen.append(messages)
+        yield 'data: {"delta":"{\\"count\\": 3}"}\n\n'
+
+    monkeypatch.setattr(runner, "stream_llm", fake_stream)
+    await runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), "")
+    assert isinstance(seen[0][1]["content"], str) and "Image inputs" not in seen[0][0]["content"]
+    assert not ({"images", "vision"} & dojo.get("/api/dojo/attempts/" + attempt["id"]).json().keys())

@@ -18,10 +18,36 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class ImageSource(Record):
+    path: str = Field(default="", max_length=1000, description="Image file readable by the Faustus service.")
+    data_base64: str = Field(default="", max_length=11_000_000, description="The image file, base64 encoded.")
+    sha256: str = Field(default="", pattern=r"^([a-f0-9]{64})?$",
+                        description="Hash of an image already kept by this catalogue, for a new revision.")
+
+    @model_validator(mode="after")
+    def check_one_source(self):
+        if sum(bool(value) for value in (self.path, self.data_base64, self.sha256)) != 1:
+            raise ValueError("Give exactly one of path, data_base64 or sha256")
+        return self
+
+
 class Input(Record):
     name: Short
     reference: Short
-    content: str | dict | list
+    content: str | dict | list = Field(default="", description="Fixed content. Leave out for an image input.")
+    image: ImageSource | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="A PNG, JPEG, GIF or WebP up to 8 MB. The model receives it as an image, never as text.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_content(cls, value):
+        if isinstance(value, dict) and not value.get("image") and "content" not in value:
+            raise ValueError("A fixed input needs content or an image")
+        if isinstance(value, dict) and value.get("image") and value.get("content") not in (None, ""):
+            raise ValueError("An image input has no text content")
+        return value
 
 
 class ReplayTool(Record):
