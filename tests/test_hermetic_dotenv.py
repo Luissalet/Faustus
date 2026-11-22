@@ -5,9 +5,13 @@ AUTH_ENABLED=false, every test that ran after an `import app` on the same
 xdist worker saw auth turned off, so owner-scope and 401/403 tests failed only
 under xdist. These pin the guard so the leak cannot come back.
 """
+import importlib.util
 import os
+import subprocess
+import sys
 
 import dotenv
+import pytest
 
 
 def test_discovery_load_is_a_no_op(monkeypatch, tmp_path):
@@ -28,16 +32,30 @@ def test_the_checkout_env_by_explicit_path_is_a_no_op(monkeypatch):
     assert os.environ.get("AUTH_ENABLED") is None
 
 
-def test_importing_markitdown_leaves_the_environment_alone(monkeypatch):
-    # Importing markitdown runs load_dotenv on the checkout's .env path (seen
-    # on 04-11: AUTH_ENABLED=false after test_markitdown_runtime and
-    # test_read_file_documents). Only meaningful on a first import.
-    monkeypatch.delenv("AUTH_ENABLED", raising=False)
-    import pytest
-    pytest.importorskip("markitdown")
-    from markitdown import MarkItDown
-    MarkItDown()
-    assert os.environ.get("AUTH_ENABLED") is None
+def test_importing_markitdown_leaves_the_environment_alone(tmp_path):
+    if importlib.util.find_spec("markitdown") is None:
+        pytest.skip("optional document converter is not installed")
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("AUTH_ENABLED=false\nFAUSTUS_DOTENV_PROBE=leaked\n", encoding="utf-8")
+    env = {**os.environ, "PYTHON_DOTENV_DISABLED": "false"}
+    env.pop("AUTH_ENABLED", None)
+    env.pop("FAUSTUS_DOTENV_PROBE", None)
+    # A fresh interpreter exercises the first import with the real dotenv
+    # loader. Point just the dependency's discovery at a synthetic file.
+    script = """
+import os
+import sys
+import dotenv
+from src.markitdown_runtime import load_markitdown
+
+dotenv.find_dotenv = lambda *args, **kwargs: sys.argv[1]
+load_markitdown()()
+assert "AUTH_ENABLED" not in os.environ
+assert "FAUSTUS_DOTENV_PROBE" not in os.environ
+assert os.environ["PYTHON_DOTENV_DISABLED"] == "false"
+"""
+    subprocess.run([sys.executable, "-c", script, str(env_file)], env=env, check=True, timeout=60)
 
 
 def test_explicit_path_still_loads(monkeypatch, tmp_path):

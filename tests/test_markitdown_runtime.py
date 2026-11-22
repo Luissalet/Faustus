@@ -1,4 +1,5 @@
 import builtins
+from importlib.util import find_spec
 
 import pytest
 
@@ -61,7 +62,8 @@ def test_markitdown_exts_cover_dropped_office_formats():
 
 def test_convert_extracts_real_docx(tmp_path):
     """End-to-end: a .docx round-trips to Markdown with a heading (needs markitdown)."""
-    pytest.importorskip("markitdown")
+    if find_spec("markitdown") is None:
+        pytest.skip("optional document converter is not installed")
     # markitdown reads .docx through its optional `[docx]` extra (mammoth);
     # without it the converter raises MissingDependencyException, which is an
     # environment gap, not a Faustus bug.

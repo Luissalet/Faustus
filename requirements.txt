@@ -3,7 +3,7 @@ uvicorn
 # WebSocket transport for uvicorn (streaming voice, mobile push); without it upgrades are refused.
 websockets>=13
 python-multipart
-python-dotenv
+python-dotenv>=1.2
 httpx
 httpcore>=1.0,<2.0
 # Process creation timestamps and verified descendant walks are load-bearing
