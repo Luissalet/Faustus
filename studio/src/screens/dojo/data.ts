@@ -30,7 +30,7 @@ export interface Receipt extends Attempt {
 export type Verdict = 'passed' | 'failed' | 'inconclusive';
 export type Mark = Record<Scores, number | null> & {
   id: string; attempt_id: string; verdict: Verdict; score: number; feedback: Copy;
-  teacher: string; source: string; created_at: string; evidence: string;
+  teacher: string; teacher_id?: string; source: string; created_at: string; evidence: string;
 };
 
 export interface Lesson {

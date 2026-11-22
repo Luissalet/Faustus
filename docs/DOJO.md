@@ -19,7 +19,9 @@ The station grade starts at **Observes a teacher**. The rest of the ladder is **
 
 ## Agent tools
 
-The built-in MCP server `dojo` uses the same `/api/dojo` resources as Studio. An external MCP client can use `FAUSTUS_URL` and an owner-issued token with `agents:dispatch`. The built-in server uses the existing internal connection.
+The built-in MCP server `dojo` uses the same `/api/dojo` resources as Studio and connects internally. External MCP clients can still use `FAUSTUS_URL` and an owner-issued token with `agents:dispatch`.
+
+Studio agents can call `hub_dojo` through the Hub's normal MCP or agent CLI connection. Set `HOARD_AGENT_ID` to your Agora identity when the launcher has not already set it. Pass an `operation` such as `list`, `launch`, `attempt` or `mark`, with the inputs of the corresponding `dojo_<operation>` tool in `arguments`. The Hub targets the active Faustus placement. On the PC, Faustus reads the Hub token from its configured connector or `HOARD_HUB_TOKEN_FILE`. On a Spark, the existing placement link provides it. The credential stays on the service connection. The Dojo writes to the local Studio catalogue and records the caller as an agent with its ID. Applying a proposed station grade still requires Studio.
 
 | Tool | Action |
 | --- | --- |
@@ -29,6 +31,7 @@ The built-in MCP server `dojo` uses the same `/api/dojo` resources as Studio. An
 | `dojo_launch`, `dojo_stop` | Launch an attempt for a model and endpoint, or stop it and keep its evidence |
 | `dojo_mark` | Record a review of a finished attempt |
 | `dojo_attempt_import`, `dojo_mark_import` | Import sourced historical data and a teacher's assessment |
+| `dojo_round_import` | Import a sourced round of exams, historical attempts, reviews and lessons |
 | `dojo_teach` | Publish a correction into skills, rules or memory |
 | `dojo_grade_propose` | Propose a station grade with evidence |
 | `dojo_undo` | Undo a write with its returned token, in reverse dependency order |
@@ -39,4 +42,24 @@ Creation and launch return a record and an undo token. Stop is an interruption o
 
 The skill-bank import reads the finished test and its baseline receipt, freezes its arguments and skill revision, and carries the receipt reference into the exam. The model-benchmark import uses the existing case reader and answer checker. Configure `FAUSTUS_DOJO_BENCHMARK_URL` and the existing evaluation token for a running benchmark service. Imported cases retain the benchmark's original messages and use its checker when available.
 
-Installations import their own historical exams and reviews through the Dojo tools. Keep source files and answers in the installation's data storage. The product repository contains the Dojo implementation and tests. This lets the same build start with an empty catalogue on a new installation and show sourced records on an existing one.
+Keep the round bundle and its original evidence in installation data storage. Import through `hub_dojo` using an argument file. The file has this structure:
+
+```text
+operation = round_import
+arguments.source = stable round reference
+arguments.exams[] = { exam, reviews: [{ attempt, source, mark }] }
+arguments.lessons[] = lesson records
+```
+
+Use a UTF-8 JSON object with those fields. `exam` uses the exam creation schema and has a stable `source`. Each `attempt` uses the historical attempt schema, including `source_key` and `evidence`. Each `mark` uses the mark schema. Leave out `exam_id` and `attempt_id` in the bundle since the importer sets them. Supply the original teacher or review reference in each review's `source`. A coached retry is a second review with a distinct historical attempt and `coached: true`. Lessons use the teaching schema.
+
+```powershell
+$env:HOARD_AGENT_ID = '<your-agent-id>'
+& '<absolute-path-to-hub.cmd>' tool hub_dojo --args-file '<data-dir>/dojo-round-1.json' --json
+```
+
+Save the returned receipt. An identical retry returns the same record and undo token. A changed bundle with the same round source returns 409. Existing matching records are reused. To withdraw the import, pass `{"operation":"undo","arguments":{"token":"<receipt.undo>"}}` in a second argument file and call the same command. Undo removes the entries created by that import, including its published lessons. It checks for dependent records and edited lesson destinations first. The original evidence files stay in place.
+
+### Agentes e importación
+
+Usa `hub_dojo` desde el MCP del Hub o desde `hub.cmd`, con tu identidad del Ágora en `HOARD_AGENT_ID`. `list` devuelve los exámenes y modelos, `launch` inicia un intento, `attempt` lee su evidencia y `mark` registra tu nota. Conserva el expediente de la ronda en un fichero JSON fuera del repositorio y pásalo a `round_import`. Guarda el recibo para usar su token en `undo`. Si la misma ronda ya está cargada, el importador devuelve su recibo. La persona puede confirmar los grados desde Studio.

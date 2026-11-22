@@ -3800,6 +3800,7 @@ export const es: Record<string, string> = {
   "Import this skill URL": "Importar esta URL de skill",
   "Import {n} selected": "Importar {n} seleccionados",
   "Imported": "Importada",
+  "Imported by {agent}": "Importada por {agent}",
   "Imported from file": "Importado de un fichero",
   "Imported teacher review": "Revisión del maestro importada",
   "Imported {a}/{b}": "Importados {a}/{b}",

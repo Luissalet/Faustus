@@ -50,12 +50,15 @@ class Knowledge:
             return rule["action"] if rule and rule["status"] == "active" else ""
         return next((row["text"] for row in self.memory.load(owner=owner) if row["id"] == ident), "")
 
-    def withdraw(self, owner, lesson):
+    def check_withdraw(self, owner, lesson):
         current = self.read(owner, lesson)
-        if not current:
-            return
-        if fingerprint(current) != lesson["destination_fingerprint"]:
+        if current and fingerprint(current) != lesson["destination_fingerprint"]:
             raise Conflict("The lesson destination has changed. Review it in its native library.")
+        return bool(current)
+
+    def withdraw(self, owner, lesson):
+        if not self.check_withdraw(owner, lesson):
+            return
         ident = lesson["destination_id"]
         if lesson["destination"] == "skill":
             self.skills.delete_skill(ident, owner=owner)

@@ -23,10 +23,13 @@ function elapsed(seconds: number, lang: Lang) {
 }
 
 function MarkCard({ mark, lang }: {mark: Mark; lang: Lang}) {
+  const imported = Boolean(mark.source) || mark.teacher === 'source';
+  const review = imported ? 'Imported teacher review' : mark.teacher === 'agent' ? 'Agent review' : 'Studio review';
+  const teacher = mark.teacher_id && (imported ? t('Imported by {agent}', {agent: mark.teacher_id}) : mark.teacher_id);
   return <div className="dojo-mark">
     <div className="dojo-mark-heading">
       <div><span className="dojo-status" data-state={mark.verdict}>{verdictLabel(mark.verdict)}</span>
-        <p>{t(mark.teacher === 'source' ? 'Imported teacher review' : mark.teacher === 'agent' ? 'Agent review' : 'Studio review')} · {when(mark.created_at, lang)}</p></div>
+        <p>{t(review)}{teacher && <> · {teacher}</>} · {when(mark.created_at, lang)}</p></div>
       <strong className="dojo-score">{mark.score}<small>/10</small></strong>
     </div>
     <dl className="dojo-dimensions">{dimensions.map(([key, label]) => <div key={key}>
