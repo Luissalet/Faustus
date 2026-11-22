@@ -31,8 +31,9 @@ _VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
 # Hub validation profiles that read one file with value-based requirements and
 # reach no resource outside it. Video (ffmpeg detects the format by content, so a
-# playlist can name URLs or host paths) and web (a page can open connections the
-# request filter does not see) are left out: they keep the approval card.
+# playlist can name URLs or host paths), web (a page can open connections the
+# request filter does not see) and game-mesh (a GLB can name buffers and images
+# by relative path, outside the worker's folders) are left out: they keep the card.
 _OUTPUT_CHECKS = {
     "image": {"size_px", "min_size_px", "alpha", "neutral_background", "neutral_ratio", "sheet", "views", "view_boxes"},
     "spreadsheet": {"sheet", "row_count", "columns", "sha256"},
@@ -40,10 +41,8 @@ _OUTPUT_CHECKS = {
     "slides": {"size_emu", "slide_count", "resolve_remote"},
     "narrative": {"min_words", "max_words", "page_count", "continuity_declarations"},
     "print-mesh": {"min_wall_mm", "build_volume_mm"},
-    "game-mesh": {"max_triangles", "bones", "pivots", "skinned"},
 }
-# Suffixes a worker may validate by path before the piece is registered. A
-# .gltf can pull buffers from neighbouring files, so only the binary form is listed.
+# Suffixes a worker may validate by path before the piece is registered.
 _OUTPUT_SUFFIXES = {
     "image": {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"},
     "spreadsheet": {".xlsx"},
@@ -51,7 +50,6 @@ _OUTPUT_SUFFIXES = {
     "slides": {".pptx"},
     "narrative": {".pdf"},
     "print-mesh": {".3mf", ".stl"},
-    "game-mesh": {".glb"},
 }
 _TASK_WRITES = {
     _HUB_PREFIX + "agora_task_claim": {"locks"},

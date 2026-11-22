@@ -13,8 +13,8 @@ Las clases se publican en los almacenes nativos de skills, instintos o memoria. 
 Un trabajador puede registrar salidas de su trabajo con `hub_agora_piece_add`
 y comprobar su propia salida, de los perfiles del Hub que no salen del
 fichero (imagen, XLSX, documento, presentación, PDF narrativo y malla de
-impresión o de juego), en las carpetas declaradas para escritura. El vídeo y la
-web siguen pidiendo aprobación. La comprobación directa
+impresión), en las carpetas declaradas para escritura. El vídeo, la web y la
+malla de juego siguen pidiendo aprobación. La comprobación directa
 usa `hub_piece_validate` con la ruta absoluta y el sufijo propio del perfil. Para
 guardar el resultado en el Ágora, `hub_piece_validate_record` usa la revisión
 almacenada de la pieza y coteja el trabajo, el espacio y la identidad del

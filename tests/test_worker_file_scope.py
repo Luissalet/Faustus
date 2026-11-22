@@ -436,7 +436,6 @@ _PROFILE_OUTPUTS = {
     "slides": ("deck.pptx", {"slide_count": 3, "size_emu": [12192000, 6858000]}),
     "narrative": ("story.pdf", {"min_words": 10, "page_count": 2, "continuity_declarations": {"4": "kept"}}),
     "print-mesh": ("figure.3mf", {"min_wall_mm": 1.2, "build_volume_mm": [220, 220, 250]}),
-    "game-mesh": ("hero.glb", {"max_triangles": 20000, "bones": ["Hips"], "skinned": True}),
     "image": ("sheet.png", {"size_px": [1024, 1024]}),
     "spreadsheet": ("table.xlsx", {"row_count": 2}),
 }
@@ -480,13 +479,14 @@ def test_worker_checks_its_own_output_of_every_profile_without_a_card(production
     assert not extra.allowed and not extra.approval_required and '"unknown_key"' in extra.reason
 
 
-def test_worker_keeps_the_card_for_video_and_web_checks_and_other_undeclared_inputs(production):
+def test_worker_keeps_the_card_for_video_web_and_game_mesh_checks_and_other_undeclared_inputs(production):
     workspace, assets, output, other, _ = production
     gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
     record, validate = "mcp__agora__hub_piece_validate_record", "mcp__agora__hub_piece_validate"
     base = {"piece_id": 1, "task_id": 74, "space_id": "estudio", "agent": "worker-fixture"}
     # These profiles can reach resources outside the file, so they ask for the person's go-ahead.
-    for name, profile in (("clip.mp4", "video"), ("site.zip", "web")):
+    for name, profile in (("clip.mp4", "video"), ("site.zip", "web"), ("hero.glb", "game-mesh"),
+                          ("hero.gltf", "game-mesh")):
         piece = output / name
         piece.touch()
         decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(piece)})
@@ -503,7 +503,7 @@ def test_worker_keeps_the_card_for_video_and_web_checks_and_other_undeclared_inp
         decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(clip),
                                               "requirements": requirements})
         assert not decision.allowed and not decision.approval_required
-    for suffix, profile in ((".gltf", "game-mesh"), (".docx", "spreadsheet"), (".xlsx", "document")):
+    for suffix, profile in ((".docx", "spreadsheet"), (".xlsx", "document")):
         piece = output / f"piece{suffix}"
         piece.touch()
         assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
