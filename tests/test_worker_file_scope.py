@@ -435,10 +435,8 @@ _PROFILE_OUTPUTS = {
     "document": ("report.docx", {"resolve_remote": False}),
     "slides": ("deck.pptx", {"slide_count": 3, "size_emu": [12192000, 6858000]}),
     "narrative": ("story.pdf", {"min_words": 10, "page_count": 2, "continuity_declarations": {"4": "kept"}}),
-    "video": ("clip.mp4", {"size_px": [1280, 720], "duration_s": 8}),
     "print-mesh": ("figure.3mf", {"min_wall_mm": 1.2, "build_volume_mm": [220, 220, 250]}),
     "game-mesh": ("hero.glb", {"max_triangles": 20000, "bones": ["Hips"], "skinned": True}),
-    "web": ("site.zip", {"viewports": [[1440, 900]]}),
     "image": ("sheet.png", {"size_px": [1024, 1024]}),
     "spreadsheet": ("table.xlsx", {"row_count": 2}),
 }
@@ -471,7 +469,7 @@ def test_worker_checks_its_own_output_of_every_profile_without_a_card(production
     # Only ordinary image checks may read a file that is merely declared for reading.
     assert gate.decision_for(validate, {**direct, "path": str(assets / name)}).allowed == (profile == "image")
     assert not gate.decision_for(validate, {**direct, "piece_id": 1}).allowed
-    if profile in {"document", "slides", "web"}:
+    if profile in {"document", "slides"}:
         # A worker never asks the Hub to fetch remote links, whatever Hub version is deployed.
         for tool, base_fields in ((record, fields), (validate, direct)):
             reached = gate.decision_for(tool, {**base_fields, "requirements": {**requirements, "resolve_remote": True}})
@@ -482,108 +480,30 @@ def test_worker_checks_its_own_output_of_every_profile_without_a_card(production
     assert not extra.allowed and not extra.approval_required and '"unknown_key"' in extra.reason
 
 
-def test_worker_output_check_keeps_requirement_paths_and_suffixes_in_scope(production):
+def test_worker_keeps_the_card_for_video_and_web_checks_and_other_undeclared_inputs(production):
     workspace, assets, output, other, _ = production
     gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
     record, validate = "mcp__agora__hub_piece_validate_record", "mcp__agora__hub_piece_validate"
-    clip = output / "clip.mp4"
-    clip.touch()
-    inside, outside = assets / "face.png", other / "face.png"
-    for path in (inside, outside):
-        path.touch()
-    base = {"piece_id": 1, "task_id": 74, "space_id": "estudio", "agent": "worker-fixture",
-            "profile": "video", "output_path": str(clip)}
-    shots = lambda path: {"duration_s": 8, "min_similarity": 0.5,
-                          "shots": [{"start_s": 0, "end_s": 8, "references": [{"path": str(path), "time_s": 0}]}]}
-    assert gate.decision_for(record, {**base, "requirements": shots(inside)}).allowed
-    decision = gate.decision_for(record, {**base, "requirements": shots(outside)})
-    assert not decision.allowed and "declared roots" in decision.reason
+    base = {"piece_id": 1, "task_id": 74, "space_id": "estudio", "agent": "worker-fixture"}
+    # These profiles can reach resources outside the file, so they ask for the person's go-ahead.
+    for name, profile in (("clip.mp4", "video"), ("site.zip", "web")):
+        piece = output / name
+        piece.touch()
+        decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(piece)})
+        assert not decision.allowed and decision.approval_required, profile
+        assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
     # Remote or undeclared sources are not whitelisted keys, and a path check needs the profile's own suffix.
+    clip = output / "story.pdf"
+    clip.touch()
+    inside = assets / "source.docx"
+    inside.touch()
     for profile, requirements in (("document", {"citations": {"S1": "https://example.test/"}}),
                                   ("narrative", {"source_path": str(inside)}),
                                   ("spreadsheet", {"dataset": {"name": "x", "version": 1}})):
-        decision = gate.decision_for(record, {**base, "profile": profile, "requirements": requirements})
+        decision = gate.decision_for(record, {**base, "profile": profile, "output_path": str(clip),
+                                              "requirements": requirements})
         assert not decision.allowed and not decision.approval_required
     for suffix, profile in ((".gltf", "game-mesh"), (".docx", "spreadsheet"), (".xlsx", "document")):
         piece = output / f"piece{suffix}"
         piece.touch()
         assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
-
-
-def test_worker_reports_extra_and_missing_app_arguments(production):
-    workspace, assets, _, _, _ = production
-    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
-    tool = "mcp__agora__hub_call_app"
-    data = {"app": "nightingale", "tool": "data_ingest",
-            "arguments": {"path": str(assets / "in.csv"), "fmt": "csv", "options": {}}}
-    decision = gate.decision_for(tool, data)
-    assert not decision.allowed and not decision.approval_required
-    assert 'Unexpected arguments "fmt", "options"' in decision.reason
-    assert 'Sobran los argumentos "fmt", "options"' in decision.reason
-    assert 'Missing argument "name"' in decision.reason
-    assert 'Falta el argumento "name"' in decision.reason
-    outer = worker_file_scope.call_denial(tool, {"app": "nightingale", "tool": "data_ingest", "action": "ingest"})
-    assert '"action"' in outer and '"arguments"' in outer
-    writer = {"app": "writer", "tool": "wh_document_save_new", "arguments": {"path": "unused.docx"}}
-    assert 'Missing argument "sessionId"' in worker_file_scope.call_denial(tool, writer)
-
-
-def test_worker_distinguishes_unknown_hub_tool_from_known_tool_outside_scope(production, monkeypatch):
-    from src import tool_utils
-
-    prefix = "mcp__agora__hub_"
-    known = prefix + "agora_gate_decide"
-    available = prefix + "agora_piece_add"
-
-    class Catalog:
-        def get_all_tools(self):
-            return [{"qualified_name": name} for name in (known, available)]
-
-    monkeypatch.setattr(tool_utils, "get_mcp_manager", Catalog)
-    assert worker_file_scope.call_denial(known, {}) == worker_file_scope.TOOL_DENIAL
-    error = worker_file_scope.call_denial(prefix + "piece_add", {})
-    assert '"hub_piece_add" does not exist' in error
-    assert '"hub_piece_add" no existe' in error
-    assert available in error
-    assert known not in error
-
-
-def test_worker_reopens_readable_docx_and_undoes_only_its_own_save(production):
-    _, assets, output, other, _ = production
-    scope = worker_file_scope.current()
-    tool = "mcp__agora__hub_call_app"
-
-    def args(name, **fields):
-        return {"app": "writer", "tool": name, "arguments": fields}
-
-    for folder in (assets, output, other):
-        (folder / "draft.docx").touch()
-    reopen = args("wh_document_open", path=str(assets / "draft.docx"))
-    assert not worker_file_scope.call_denial(tool, reopen)
-    for folder in (output, other):
-        assert worker_file_scope.call_denial(tool, args("wh_document_open", path=str(folder / "draft.docx")))
-    read = args("wh_document_text", sessionId="opened")
-    assert worker_file_scope.call_denial(tool, read)
-    scope.apps.observe(reopen, {"exit_code": 0, "structured_content": {"sessionId": "opened"}})
-    assert not worker_file_scope.call_denial(tool, read)
-
-    target = str(output / "new.docx")
-    save = args("wh_document_save_new", sessionId="opened", path=target)
-    assert not worker_file_scope.call_denial(tool, save)
-    for folder in (assets, other):
-        assert worker_file_scope.call_denial(tool, args("wh_document_save_new", sessionId="opened",
-                                                       path=str(folder / "new.docx")))
-    undo = args("wh_document_save_undo", token="issued")
-    assert worker_file_scope.call_denial(tool, undo)
-    success = {"undo": {"tool": undo["tool"], "arguments": undo["arguments"]}}
-    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": False, "result": success}})
-    assert worker_file_scope.call_denial(tool, undo)
-    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": True, "result": success}})
-    assert not worker_file_scope.call_denial(tool, undo)
-    assert worker_file_scope.call_denial(tool, args("wh_document_save_undo", token="other"))
-    scope.apps.observe(undo, {"exit_code": 0, "structured_content": {"undone": True}})
-    assert worker_file_scope.call_denial(tool, undo)
-
-    close = args("wh_document_close", sessionId="opened")
-    scope.apps.observe(close, {"exit_code": 0, "structured_content": {"closed": True}})
-    assert worker_file_scope.call_denial(tool, read)

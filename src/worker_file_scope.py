@@ -29,20 +29,18 @@ _CALL_APP = _HUB_PREFIX + "call_app"
 _PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
 _VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
-# Every Hub validation profile checks one file with value-based requirements.
-# The Hub never fetches remote links for a scoped worker, and a requirement
-# path (a reference image or frame) must lie in the worker's declared read roots.
+# Hub validation profiles that read one file with value-based requirements and
+# reach no resource outside it. Video (ffmpeg detects the format by content, so a
+# playlist can name URLs or host paths) and web (a page can open connections the
+# request filter does not see) are left out: they keep the approval card.
 _OUTPUT_CHECKS = {
     "image": {"size_px", "min_size_px", "alpha", "neutral_background", "neutral_ratio", "sheet", "views", "view_boxes"},
     "spreadsheet": {"sheet", "row_count", "columns", "sha256"},
     "document": {"resolve_remote"},
     "slides": {"size_emu", "slide_count", "resolve_remote"},
     "narrative": {"min_words", "max_words", "page_count", "continuity_declarations"},
-    "video": {"size_px", "duration_s", "duration_tolerance_s", "min_similarity", "interval_s",
-              "shots", "references", "region", "identity"},
     "print-mesh": {"min_wall_mm", "build_volume_mm"},
     "game-mesh": {"max_triangles", "bones", "pivots", "skinned"},
-    "web": {"viewports", "resolve_remote"},
 }
 # Suffixes a worker may validate by path before the piece is registered. A
 # .gltf can pull buffers from neighbouring files, so only the binary form is listed.
@@ -52,10 +50,8 @@ _OUTPUT_SUFFIXES = {
     "document": {".docx", ".pdf", ".md", ".txt"},
     "slides": {".pptx"},
     "narrative": {".pdf"},
-    "video": {".mp4", ".mov", ".webm", ".mkv"},
     "print-mesh": {".3mf", ".stl"},
     "game-mesh": {".glb"},
-    "web": {".zip"},
 }
 _TASK_WRITES = {
     _HUB_PREFIX + "agora_task_claim": {"locks"},

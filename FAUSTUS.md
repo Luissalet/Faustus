@@ -11,16 +11,16 @@ Las clases se publican en los almacenes nativos de skills, instintos o memoria. 
 ## Trabajadores de producción confinados
 
 Un trabajador puede registrar salidas de su trabajo con `hub_agora_piece_add`
-y comprobar su propia salida, de cualquier perfil del Hub (imagen, XLSX,
-documento, presentación, PDF narrativo, vídeo, malla de impresión o de juego y
-web en ZIP), en las carpetas declaradas para escritura. La comprobación directa
+y comprobar su propia salida, de los perfiles del Hub que no salen del
+fichero (imagen, XLSX, documento, presentación, PDF narrativo y malla de
+impresión o de juego), en las carpetas declaradas para escritura. El vídeo y la
+web siguen pidiendo aprobación. La comprobación directa
 usa `hub_piece_validate` con la ruta absoluta y el sufijo propio del perfil. Para
 guardar el resultado en el Ágora, `hub_piece_validate_record` usa la revisión
 almacenada de la pieza y coteja el trabajo, el espacio y la identidad del
 lanzamiento; el Hub no sale a la red por el trabajador: no resuelve enlaces
-remotos (`resolve_remote` solo admite `false`), una página web se abre abortando
-toda petición que no sea a su propio servidor local y una presentación con
-recursos externos no se renderiza. Una pieza de
+remotos (`resolve_remote` solo admite `false`) y una presentación con recursos
+externos no se renderiza. Una pieza de
 otra tarea, otro espacio u otra identidad, o una ruta fuera del ámbito, sigue
 pidiendo aprobación. Los
 errores de ámbito de aplicaciones indican qué argumentos sobran o faltan. Si
