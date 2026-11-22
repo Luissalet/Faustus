@@ -29,6 +29,7 @@ import { stripExecutedFences, toolFenceRegex } from '../../lib/fences';
 import { frameBatcher } from '../../lib/frame-batch';
 import { formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
 import { locale, t, tn, useLang } from '../../i18n';
+import { commandGuardCardText } from '../../lib/command-guard-i18n';
 import { getDisplay } from '../../shell/display';
 import { nextStreamAnnouncement } from '../../adapters/streamAnnounce';
 import { listModes, modeLabel, violationsLabel, type BehaviorMode } from '../../adapters/behaviorModes';
@@ -990,17 +991,12 @@ export function AskCard({
 }) {
   const ref = useScrollIntoViewOnMount<HTMLDivElement>();
   if (ask.kind === 'tool_approval') {
+    const { question, description } = commandGuardCardText(ask.question, ask.description);
     return (
       <div className="fs-studio__ask" ref={ref} data-testid="studio-approval">
         <p className="fs-studio__ask-title">{t('Needs your permission')}</p>
-        {/* The gate's own sentences are fixed English; t() gives the known
-            ones in the reader's language and leaves any other as it is. */}
-        {ask.question && <p className="fs-prose">{t(ask.question)}</p>}
-        {/* 20-09-2026: both gates ask the same question ("Allow this task to
-            continue?"), so without the server's reason a destructive-command
-            confirmation is indistinguishable from the untrusted-context one
-            and reads like the folder grant stopped working. */}
-        {ask.description && <p className="fs-studio__ask-reason">{t(ask.description)}</p>}
+        {question && <p className="fs-prose">{question}</p>}
+        {description && <p className="fs-studio__ask-reason">{description}</p>}
         <div className="fs-studio__ask-actions">
           {approvalChoices(ask.options).map((choice) => (
             <Button

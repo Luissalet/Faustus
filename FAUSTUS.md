@@ -1818,6 +1818,10 @@ el turno. Recall > precisión, como en el original.
   que sella el **SHA-256 del comando** y lo **revalida justo antes de ejecutar** (la idea de `slb`) — un
   comando distinto en un byte no viaja en esa aprobación. Un DANGEROUS/CRITICAL se pregunta **aunque haya
   un permiso de sesión concedido antes para otra cosa**: la guarda va delante del bypass.
+- Studio muestra el comando y el fragmento que activó la guarda junto con el nivel y el motivo
+  de la regla en el idioma de la interfaz, español o inglés. El identificador de la regla
+  permite cotejar la tarjeta con el recibo. Al reabrir un chat pendiente, la tarjeta usa el
+  idioma actual de Studio. Si la clasificación quedó incompleta, la tarjeta explica el motivo.
 - **Checkpoint antes de ejecutar** el comando aprobado (el snapshot de rollback de `slb`, sobre el repo
   sombra que ya teníamos).
 - **Recibos encadenados por hash** (`franken_engine` en pequeño): cada decisión ≥ CAUTION deja un registro con
