@@ -140,6 +140,46 @@ def test_lessons_deposit_into_native_store_and_undo(dojo, destination):
 
 
 
+def test_one_native_lesson_serves_multiple_stations_and_undo_withdraws_it(dojo, monkeypatch):
+    exams = {
+        station: post(dojo, "/exams", {**EXAM, "station_id": station})["record"]["id"]
+        for station in ("review", "reporting", "unrelated")
+    }
+    body = {"title": "Clarify the term", "instruction": "Ask which meaning applies.",
+            "reason": "The readings change the result.", "destination": "skill", "evidence": "sample:ambiguity"}
+    for invalid in ({}, {"station_ids": []}, {"station_ids": ["review", "review"]},
+                    {"station_id": "review", "station_ids": ["reporting"]}):
+        post(dojo, "/lessons", {**body, **invalid}, 422)
+    post(dojo, "/lessons", {**body, "station_ids": ["review", "absent"]}, 404)
+    assert not dojo.get("/api/dojo").json()["lessons"]
+
+    saved = post(dojo, "/lessons", {**body, "station_ids": ["review", "reporting"]})
+    lesson, ident = saved["record"], saved["record"]["id"]
+    assert lesson["station_ids"] == ["reporting", "review"] and "station_id" not in lesson
+    skills = SkillsManager(store.DATA_DIR)
+    owner = "__odysseus_local__"
+    native = [item for item in skills.load(owner=owner) if item["source"] == "dojo:" + ident]
+    assert [item["name"] for item in native] == [lesson["destination_id"]]
+    assert native[0]["when_to_use"] == "reporting, review"
+
+    contexts = []
+    monkeypatch.setattr(runner, "start", lambda *args: contexts.append(args[-1]))
+    launch = {"endpoint_id": MODEL["endpoint_id"], "model": MODEL["model"]}
+    for station in ("review", "reporting"):
+        attempt = post(dojo, "/attempts", {**launch, "exam_id": exams[station], "lesson_ids": [ident]}, 202)
+        assert attempt["record"]["lesson_ids"] == [ident]
+    post(dojo, "/attempts", {**launch, "exam_id": exams["unrelated"], "lesson_ids": [ident]}, 422)
+    assert len(contexts) == 2 and all(context.count(body["instruction"]) == 1 for context in contexts)
+
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    assert not skills.read_skill_md(lesson["destination_id"], owner=owner)
+    assert not dojo.get("/api/dojo").json()["lessons"]
+    for station in ("review", "reporting"):
+        attempt = post(dojo, "/attempts", {**launch, "exam_id": exams[station]}, 202)
+        assert attempt["record"]["lesson_ids"] == []
+    assert contexts[-2:] == ["", ""]
+
+
 def test_dojo_withdraws_shared_lessons_and_forwards_their_undo(dojo, monkeypatch):
     lesson = {"author": "tutor", "thread_id": 9, "message_id": 18, "trigger": "On review", "action": "Name the view"}
     active = [lesson]

@@ -101,23 +101,37 @@ export function MarkForm({ attempt, mark, allowUnscored, mutate, busy, lang, clo
 export function LessonForm({ stations, mutate, busy, lang, ruleLimit }: {
   stations: Exam[]; mutate: Mutate; busy: boolean; lang: Lang; ruleLimit: number;
 }) {
+  const firstStation = stations[0].station_id;
+  const [stationIds, setStationIds] = useState<string[]>([firstStation]);
   const [destination, setDestination] = useState('skill');
   const [instruction, setInstruction] = useState('');
   const length = Array.from(instruction.trim()).length;
   const ruleTooLong = destination === 'rule' && length > ruleLimit;
 
-  return <Form busy={busy || ruleTooLong} action={t('Publish lesson')} submit={(form, reset) => {
-    if (ruleTooLong) return;
-    const station_id = get(form, 'station');
-    void mutate('/lessons', { station_id, destination, title: get(form, 'title'),
+  return <Form busy={busy || ruleTooLong || !stationIds.length} action={t('Publish lesson')} submit={(form, reset) => {
+    if (ruleTooLong || !stationIds.length) return;
+    const scope = stationIds.length === 1 ? {station_id: stationIds[0]} : {station_ids: stationIds};
+    void mutate('/lessons', { ...scope, destination, title: get(form, 'title'),
       instruction: instruction.trim(), reason: get(form, 'reason'), evidence: get(form, 'evidence') }, () => {
         setInstruction('');
         setDestination('skill');
+        setStationIds([firstStation]);
         reset();
       });
   }}>
     <div className="dojo-fields">
-      <label>{t('Station')}<select name="station" required>{stations.map(exam => <option key={exam.station_id} value={exam.station_id}>{copy(exam.station, lang)}</option>)}</select></label>
+      <fieldset className="dojo-station-options">
+        <legend>{t('Stations for this lesson')}</legend>
+        {stations.map(exam => {
+          const id = exam.station_id;
+          return <label className="dojo-score-toggle" key={id}>
+            <input type="checkbox" checked={stationIds.includes(id)}
+              onChange={event => setStationIds(event.target.checked
+                ? [...stationIds, id] : stationIds.filter(selected => selected !== id))} />
+            {copy(exam.station, lang)}
+          </label>;
+        })}
+      </fieldset>
       <label>{t('Learning destination')}<select name="destination" value={destination} onChange={event => setDestination(event.target.value)}>
         {(['skill', 'rule', 'memory'] as const).map(item => <option key={item} value={item}>{destinationLabel(item)}</option>)}
       </select></label>

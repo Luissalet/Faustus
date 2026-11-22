@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Language = Literal["es", "en"]
 Short = Annotated[str, Field(min_length=1, max_length=300)]
+StationId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")]
 Body = Annotated[str, Field(min_length=1, max_length=20_000)]
 Copy = Body | dict[Language, Body]
 Score = Annotated[int, Field(ge=0, le=10, strict=True)]
@@ -129,12 +130,26 @@ class HistoricalAttempt(Record):
 
 
 class Deposit(Record):
-    station_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    station_id: StationId | None = Field(default=None, exclude_if=lambda value: value is None)
+    station_ids: list[StationId] | None = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None,
+        description="Existing station IDs covered by one lesson. Supply this or station_id.",
+    )
     title: Short
     instruction: Body
     reason: Body
     destination: Literal["skill", "rule", "memory"]
     evidence: Short
+
+    @model_validator(mode="after")
+    def validate_station_scope(self):
+        if (self.station_id is None) == (self.station_ids is None):
+            raise ValueError("Supply either station_id or station_ids")
+        if self.station_ids is not None:
+            if len(set(self.station_ids)) != len(self.station_ids):
+                raise ValueError("Station IDs must be unique")
+            self.station_ids.sort()
+        return self
 
 
 class Proposal(Record):

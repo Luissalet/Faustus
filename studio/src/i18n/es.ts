@@ -8255,6 +8255,7 @@ export const es: Record<string, string> = {
   "Static analysis": "Análisis estático",
   "Station": "Puesto",
   "Station grades": "Grados por puesto",
+  "Stations for this lesson": "Puestos de esta clase",
   "Statistics": "Estadísticas",
   "Status": "Estado",
   "Status asks": "Preguntas de estado",

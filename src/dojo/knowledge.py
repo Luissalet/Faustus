@@ -2,7 +2,7 @@
 from src import instincts
 from src.contracts.base import now_iso
 
-from .store import Conflict, fingerprint
+from .store import Conflict, fingerprint, lesson_station_ids
 
 
 class Knowledge:
@@ -17,7 +17,7 @@ class Knowledge:
         source = "dojo:" + ident
         if target == "skill":
             skill = self.skills.add_skill(
-                name=source.replace(":", "-"), description=title, when_to_use=lesson["station_id"],
+                name=source.replace(":", "-"), description=title, when_to_use=", ".join(lesson_station_ids(lesson)),
                 procedure=[instruction], verification=[reason], source=source,
                 owner=owner, tags=["dojo"], status="published", dedupe=False,
             )

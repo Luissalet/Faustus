@@ -97,6 +97,12 @@
 .dojo-score-field { display: grid; align-content: start; gap: var(--fs-space-2); min-width: 0; }
 .dojo .dojo-score-toggle { display: flex; align-items: center; min-height: 28px; gap: var(--fs-space-2); }
 .dojo .dojo-score-toggle input { flex: none; width: auto; min-height: auto; margin: 0; padding: 0; }
+.dojo-station-options {
+  min-width: 0; margin: 0; padding: 0; border: 0;
+}
+.dojo-station-options legend { padding: 0; font-size: .87rem; }
+.dojo .dojo-station-options label { min-height: 44px; overflow-wrap: anywhere; }
+.dojo-station-options + label { align-self: start; }
 .dojo-select { max-width: 430px; }
 .dojo-table-scroll { overflow: auto; min-width: 0; }
 .dojo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; text-align: start; }
