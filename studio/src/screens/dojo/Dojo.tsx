@@ -259,15 +259,17 @@ export function DojoScreen() {
       {data.studio_lessons === null && <p>{t('The shared studio lessons are unavailable.')}</p>}
       {data.studio_lessons?.length === 0 && <p>{t('No shared studio lessons yet.')}</p>}
       {data.studio_lessons?.map(lesson => <article className="dojo-record" key={lesson.message_id}>
-        <h3>{lesson.trigger}</h3>
+        <header className="dojo-section-heading">
+          <h3>{lesson.trigger}</h3>
+          <Button label={t('Withdraw lesson')} disabled={busy}
+            onClick={() => void mutate('/studio-lessons/' + lesson.message_id + '/withdraw')} />
+        </header>
         <p className="dojo-content">{lesson.action}</p>
         <p className="dojo-meta">{t('Taught by {teacher}', {teacher: lesson.author})} · <Link className="fs-link"
           to={'/agora?space_id=estudio&c=' + encodeURIComponent('t:' + lesson.thread_id)}>
           {t('Agora message #{id}', {id: lesson.message_id})}</Link></p>
-        <Button label={t('Withdraw lesson')} disabled={busy}
-          onClick={() => void mutate('/studio-lessons/' + lesson.message_id + '/withdraw')} />
       </article>)}
-      {data.lessons.length === 0 && <p>{t('No lessons have been published.')}</p>}
+      {data.lessons.length === 0 && <p>{t('No station lessons yet.')}</p>}
       {data.lessons.map(lesson => <article className="dojo-record" key={lesson.id}>
         <h2>{lesson.title}</h2><p className="dojo-meta">{copy(stations.find(item => item.station_id === lesson.station_id)?.station, lang)} · {destinationLabel(lesson.destination)}
           {' · '}<code>{lesson.destination_id}</code></p>

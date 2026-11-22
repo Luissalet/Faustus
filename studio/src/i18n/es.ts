@@ -5442,6 +5442,7 @@ export const es: Record<string, string> = {
   "No sources.": "Sin orígenes.",
   "No spreadsheets in this conversation yet.": "Todavía no hay hojas de cálculo en esta conversación.",
   "No standing instructions yet: `/agentsmd` drafts them.": "Todavía no hay instrucciones permanentes: `/agentsmd` las redacta.",
+  "No station lessons yet.": "Aún no hay clases por puesto.",
   "No steps recorded.": "Sin pasos registrados.",
   "No steps yet": "Aún no hay pasos",
   "No stop reason was recorded.": "No se anotó el motivo de parada.",

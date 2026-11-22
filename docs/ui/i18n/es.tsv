@@ -12217,3 +12217,4 @@ Agora message #{id}	Mensaje del Ágora #{id}
 Withdraw lesson	Retirar clase
 Rule lessons allow {limit} characters. Use a skill for longer lessons.	Una regla admite hasta {limit} caracteres. Usa una skill para las clases más largas.
 {used} of {limit} characters	{used} de {limit} caracteres
+No station lessons yet.	Aún no hay clases por puesto.
