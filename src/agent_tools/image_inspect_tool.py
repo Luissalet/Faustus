@@ -81,7 +81,8 @@ def _process_args(args: Dict[str, Any], *, suffix: str = "") -> Dict[str, Any]:
         "region": args.get(f"region{suffix}"),
         "units": args.get(f"units{suffix}") or args.get("units") or "fraction",
         "rotate": float(args.get(f"rotate{suffix}") or 0.0),
-        "zoom": args.get(f"zoom{suffix}"),
+        # Image B of a `compare` is magnified like A unless `zoom_b` says otherwise.
+        "zoom": args.get(f"zoom{suffix}") if f"zoom{suffix}" in args else args.get("zoom"),
         "max_side": args.get(f"max_side{suffix}"),
         "enhance": args.get(f"enhance{suffix}"),
     }
@@ -218,6 +219,94 @@ def _images_payload(*imgs_and_mimes: Tuple[str, str]) -> List[Dict[str, str]]:
 
 def _b64_to_bytes(b64: str) -> bytes:
     return base64.b64decode(b64)
+
+
+# ---------------------------------------------------------------------------
+# saving the crop that was shown (view / compare `save_to`)
+# ---------------------------------------------------------------------------
+
+_SAVED_BY = "inspect_image"
+
+
+def _save_target(raw: Any) -> str:
+    """The resolved absolute `save_to`, inside the roots the caller may write
+    to (a confined worker: its declared write_paths or its workspace)."""
+    from src.tool_execution import _resolve_tool_path
+    try:
+        return _resolve_tool_path(str(raw), write=True)
+    except ValueError as exc:
+        raise ii.InspectImageError(f"inspect_image: save_to: {exc}") from exc
+
+
+def _crop_name(loaded: "ii.LoadedImage", proc: "ii.ProcessResult") -> str:
+    """Stem naming the source, the crop box (fractions of the original, in
+    thousandths) and the zoom, so the name alone says what was looked at."""
+    base = os.path.splitext(os.path.basename(str(loaded.source).split("#", 1)[0]))[0]
+    stem = re.sub(r"[^\w.-]+", "_", base) or "image"
+    box = "-".join(f"{round(v * 1000):04d}" for v in proc.region_used)
+    page = f"_p{loaded.page}" if loaded.page else ""
+    return f"{stem[:60]}{page}_box{box}_z{proc.zoom:g}"
+
+
+def _save_crop(target: str, name: str, image: Any, meta: Dict[str, Any], overwrite: bool) -> Dict[str, Any]:
+    """Write `image` as PNG plus a `.json` next to it with what was looked at.
+    `target` ending in .png is the exact file; anything else is a folder and
+    `name` becomes the file name. An existing different file is never replaced
+    unless `overwrite` is true."""
+    png = target if target.lower().endswith(".png") else os.path.join(target, name + ".png")
+    sidecar = os.path.splitext(png)[0] + ".json"
+    b64, _mime = ii.image_to_b64(image)
+    data = _b64_to_bytes(b64)
+    digest = hashlib.sha256(data).hexdigest()
+    if os.path.exists(png) and not overwrite:
+        with open(png, "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != digest:
+                raise ii.InspectImageError(
+                    f"inspect_image: {png} already exists with other content; give another save_to "
+                    "name or pass overwrite=true")
+    os.makedirs(os.path.dirname(png), exist_ok=True)
+    record = {"saved_by": _SAVED_BY, "sha256": digest, "size": list(image.size), **meta}
+    with open(png, "wb") as fh:
+        fh.write(data)
+    with open(sidecar, "w", encoding="utf-8") as fh:
+        json.dump(record, fh, ensure_ascii=False, indent=2)
+    return {"path": png, "json": sidecar, "sha256": digest, "size": list(image.size)}
+
+
+def _crop_meta(loaded: "ii.LoadedImage", proc: "ii.ProcessResult", **extra: Any) -> Dict[str, Any]:
+    box_px = ii.fraction_to_px(proc.region_used, proc.original_size)
+    return {"source": loaded.source, "region_used": list(proc.region_used), "box_px": list(box_px),
+            "original_size": list(proc.original_size), "zoom": proc.zoom, "rotate": proc.rotate,
+            "enhanced": proc.enhanced, "grid": list(proc.grid) if proc.grid else None,
+            "downscaled": proc.downscaled, **extra}
+
+
+def _saved_note(saved: List[Dict[str, Any]]) -> str:
+    return " Saved: " + "; ".join(f"{s['path']} (+ {os.path.basename(s['json'])})" for s in saved) + "."
+
+
+async def _action_unsave(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Undo `save_to`: delete a PNG this tool saved and its `.json`. Only a
+    file whose sidecar says inspect_image wrote it, with the same hash."""
+    raw = args.get("path")
+    if not raw:
+        raise ii.InspectImageError("inspect_image unsave: `path` of the saved PNG is required")
+    png = _save_target(raw)
+    sidecar = os.path.splitext(png)[0] + ".json"
+    try:
+        with open(sidecar, encoding="utf-8") as fh:
+            record = json.load(fh)
+        with open(png, "rb") as fh:
+            digest = hashlib.sha256(fh.read()).hexdigest()
+    except (OSError, ValueError):
+        record, digest = {}, ""
+    if record.get("saved_by") != _SAVED_BY or record.get("sha256") != digest:
+        raise ii.InspectImageError(
+            f"inspect_image unsave: {raw} is not an unchanged crop saved by inspect_image; nothing deleted")
+    os.remove(png)
+    os.remove(sidecar)
+    return {"output": f"inspect_image unsave: removed {png} and {os.path.basename(sidecar)}.",
+            "exit_code": 0, "removed": [png, sidecar]}
 
 
 # ---------------------------------------------------------------------------
@@ -463,6 +552,13 @@ def _transcription_hint(loaded: "ii.LoadedImage", question: str, args: Dict[str,
 # ---------------------------------------------------------------------------
 
 async def _action_view(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
+    if args.get("save_to") and (ctx or {}).get("turn_model") and not await asyncio.to_thread(_main_model_can_see, ctx):
+        # The Vision model answers instead; the crop is still kept as asked.
+        saved = _view_save(args, _load_image(args))
+        out = await _action_view({k: v for k, v in args.items() if k != "save_to"}, ctx)
+        out["saved"] = saved
+        out["output"] = str(out.get("output") or "") + _saved_note(saved)
+        return out
     if (ctx or {}).get("turn_model") and not await asyncio.to_thread(_main_model_can_see, ctx):
         # The turn's model cannot see the crop it would be handed; the loop
         # would caption it with a generic prompt. Seen live: a text-only 27B
@@ -492,8 +588,20 @@ async def _action_view(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, A
     text = (f"inspect_image view: {loaded.source} — {ow}x{oh}px crop, region "
             f"{measurements['region_used']} of the original ({proc.original_size[0]}x"
             f"{proc.original_size[1]}px). {proc.mapping_note}{warn}")
-    return {"output": text, "exit_code": 0, "images": _images_payload((b64, mime)),
-            "measurements": measurements}
+    out = {"output": text, "exit_code": 0, "images": _images_payload((b64, mime)),
+           "measurements": measurements}
+    if args.get("save_to"):
+        out["saved"] = _view_save(args, loaded, proc)
+        out["output"] += _saved_note(out["saved"])
+    return out
+
+
+def _view_save(args: Dict[str, Any], loaded: "ii.LoadedImage",
+               proc: Optional["ii.ProcessResult"] = None) -> List[Dict[str, Any]]:
+    target = _save_target(args["save_to"])
+    proc = proc or ii.process(loaded.image, grid=args.get("grid"), **_process_args(args))
+    return [_save_crop(target, _crop_name(loaded, proc), proc.image, _crop_meta(loaded, proc, action="view"),
+                       bool(args.get("overwrite")))]
 
 
 # ---------------------------------------------------------------------------
@@ -545,14 +653,29 @@ async def _action_compare(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str
 
     measurements = {"a": _measurements(loaded_a, proc_a), "b": _measurements(loaded_b, proc_b)}
     warn = _downscale_warning(proc_a) or _downscale_warning(proc_b)
+    saved: List[Dict[str, Any]] = []
+    if args.get("save_to"):
+        target = _save_target(args["save_to"])
+        crosshair = bool(args.get("crosshair") and point)
+        names = {"a": _crop_name(loaded_a, proc_a) + "_a", "b": _crop_name(loaded_b, proc_b) + "_b"}
+        if target.lower().endswith(".png"):
+            targets = {"a": target[:-4] + "_a.png", "b": target[:-4] + "_b.png"}
+        else:
+            targets = {"a": target, "b": target}
+        for side, loaded, proc, img in (("a", loaded_a, proc_a, img_a), ("b", loaded_b, proc_b, img_b)):
+            saved.append(_save_crop(targets[side], names[side], img,
+                                    _crop_meta(loaded, proc, action="compare", side=side.upper(),
+                                               crosshair=crosshair),
+                                    bool(args.get("overwrite"))))
+    note = _saved_note(saved) if saved else ""
 
     if await asyncio.to_thread(_main_model_can_see, ctx):
         b64a, mimea = ii.image_to_b64(img_a)
         b64b, mimeb = ii.image_to_b64(img_b)
         text = (f"inspect_image compare: image A ({loaded_a.source}) and image B "
-                f"({loaded_b.source}) attached — {question}{warn}")
+                f"({loaded_b.source}) attached — {question}{warn}{note}")
         return {"output": text, "exit_code": 0, "images": _images_payload((b64a, mimea), (b64b, mimeb)),
-                "answered_by": "main_model", "measurements": measurements}
+                "answered_by": "main_model", "measurements": measurements, **({"saved": saved} if saved else {})}
 
     b64a, mimea = ii.image_to_b64(img_a)
     b64b, mimeb = ii.image_to_b64(img_b)
@@ -566,10 +689,12 @@ async def _action_compare(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str
     )
     text = str(result.get("text") or "")
     model_used = str(result.get("model") or "")
+    extra = {"saved": saved} if saved else {}
     if not model_used:
-        return {"output": f"{text}{warn}", "exit_code": 0, "answered_by": "none", "measurements": measurements}
-    return {"output": f"[{model_used}] {text}{warn}", "exit_code": 0,
-            "answered_by": model_used, "measurements": measurements}
+        return {"output": f"{text}{warn}{note}", "exit_code": 0, "answered_by": "none",
+                "measurements": measurements, **extra}
+    return {"output": f"[{model_used}] {text}{warn}{note}", "exit_code": 0,
+            "answered_by": model_used, "measurements": measurements, **extra}
 
 
 # ---------------------------------------------------------------------------
@@ -814,6 +939,7 @@ _ACTIONS = {
     "shapes": _action_shapes,
     "compare": _action_compare,
     "grid_locate": _action_grid_locate,
+    "unsave": _action_unsave,
 }
 
 

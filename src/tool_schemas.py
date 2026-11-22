@@ -4441,7 +4441,7 @@ FUNCTION_TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["ask", "count", "unlisted", "view", "shapes", "compare", "grid_locate", "measure"], "description": "Which action to run. Default 'ask'. 'count' = how many of `what` a region holds, asked tile by tile and once for the whole region (use it for people, figures, objects, marks: one look miscounts crowds). 'unlisted' = give a transcription (`text` or `text_path`) and get back ONLY what the image shows that it leaves out or gets wrong (marks, drawings, symbols, numbers): one question instead of re-transcribing the page"},
+                    "action": {"type": "string", "enum": ["ask", "count", "unlisted", "view", "shapes", "compare", "grid_locate", "measure", "unsave"], "description": "Which action to run. Default 'ask'. 'unsave' = delete a crop saved with `save_to` (`path` = its PNG) together with its .json, only if it is unchanged. 'count' = how many of `what` a region holds, asked tile by tile and once for the whole region (use it for people, figures, objects, marks: one look miscounts crowds). 'unlisted' = give a transcription (`text` or `text_path`) and get back ONLY what the image shows that it leaves out or gets wrong (marks, drawings, symbols, numbers): one question instead of re-transcribing the page"},
                     "measure": {"type": "string", "enum": ["statistics", "difference", "homography"], "description": "Local pixel measurements / Medidas de p?xeles. statistics: named regions with mean RGB, Rec.601 luma and luma standard deviation. difference: compare two registered images outside exclusions. homography: rectify two corresponding quads and compare; annotate returns both views"},
                     "regions": {"type": "array", "maxItems": 32, "items": {"type": "object", "properties": {
                         "name": {"type": "string"},
@@ -4479,12 +4479,14 @@ FUNCTION_TOOL_SCHEMAS = [
                     "region_b": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "compare only: image B's region (mirrors `region`)"},
                     "units_b": {"type": "string", "enum": ["fraction", "px"], "description": "compare only: image B's region unit (mirrors `units`)"},
                     "rotate_b": {"type": "number", "description": "compare only: image B's rotation (mirrors `rotate`)"},
-                    "zoom_b": {"type": "number", "description": "compare only: image B's zoom (mirrors `zoom`)"},
+                    "zoom_b": {"type": "number", "description": "compare only: image B's zoom. Default: the same as `zoom`, so A and B are enlarged alike; give 1 to leave B as it is"},
                     "max_side_b": {"type": "integer", "description": "compare only: image B's max side cap (mirrors `max_side`)"},
                     "enhance_b": {"type": "array", "items": {"type": "string", "enum": ["autocontrast", "sharpen", "grayscale", "threshold"]}, "description": "compare only: image B's enhance filters (mirrors `enhance`)"},
                     "grid_b": {"description": "compare only: image B's grid overlay (mirrors `grid`)"},
                     "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "compare only: [x, y] fraction of EACH image's own frame to mark identically on both, e.g. before asking \"is the object at this point the same in both?\""},
-                    "crosshair": {"type": "boolean", "description": "compare only: draw a crosshair at `point` on both images before asking. Default false"}
+                    "crosshair": {"type": "boolean", "description": "compare only: draw a crosshair at `point` on both images before asking. Default false"},
+                    "save_to": {"type": "string", "description": "view and compare: also save the crop shown as PNG (guardar el recorte), plus a .json next to it with the source, box, zoom and sha256. A .png path is the exact file (compare adds _a/_b); any other path is a folder and the file is named after the source, box and zoom. A confined worker may only use its declared write folders. The result lists `saved`; remove with action \"unsave\""},
+                    "overwrite": {"type": "boolean", "description": "save_to only: replace an existing different file. Default false (the call fails instead)"}
                 }
             }
         }

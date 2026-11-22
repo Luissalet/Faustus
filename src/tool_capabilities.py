@@ -1059,7 +1059,9 @@ _register(
     # image_inspect_tool.py): reads a workspace/uploads image or PDF page
     # (same class as read_file/pdf_ops) and, optionally, fetches an http(s)
     # `url` through the SSRF-guarded broker (same class as web_fetch) --
-    # writes nothing, so both effects without WRITE_WORKSPACE. Its `shapes`
+    # writes nothing unless `view`/`compare` is given `save_to` (a new PNG and
+    # .json inside the caller's write roots, undone by `unsave`), so both
+    # effects without WRITE_WORKSPACE. Its `shapes`
     # action is local/model-free; `ask`/`compare`/`grid_locate` may also call
     # the configured Vision model, gated by assert_outbound("ocr_vision", ...)
     # inside analyze_image_with_vl_prompt exactly like the existing caption

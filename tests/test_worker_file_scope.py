@@ -1,5 +1,6 @@
 """Regression tests for the dedicated worker's process-owned file scope."""
 import json
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -203,6 +204,56 @@ async def test_worker_can_inspect_a_declared_image_without_opening_other_inputs(
     ):
         refused = await call("inspect_image", fields, other)
         assert refused["policy"] == "worker_file_scope"
+
+
+@pytest.mark.asyncio
+async def test_worker_saves_the_crop_it_looks_at_only_inside_its_write_roots(scoped):
+    workspace, assets, output, other, _ = scoped
+    image = assets / "sample.png"
+    Image.new("RGB", (40, 40), "white").save(image)
+
+    # No bash, no python: inspect_image is the way to keep the crop. It lands in write_paths...
+    result = await call("inspect_image", {"action": "view", "path": str(image), "region": [0, 0, 0.5, 0.5],
+                                          "zoom": 2, "save_to": str(output / "crops")}, other)
+    assert result.get("exit_code", 0) == 0, result
+    (saved,) = result["saved"]
+    assert saved["path"].startswith(str(output / "crops")) and Image.open(saved["path"]).size == (40, 40)
+    assert Path(saved["json"]).is_file()
+
+    # ...also in compare (both sides), with an exact name...
+    result = await call("inspect_image", {"action": "compare", "path": str(image), "path_b": str(image),
+                                          "zoom": 2, "region": [0, 0, 0.5, 0.5],
+                                          "save_to": str(output / "par.png")}, other)
+    assert result.get("exit_code", 0) == 0, result
+    assert [s["path"] for s in result["saved"]] == [str(output / "par_a.png"), str(output / "par_b.png")]
+
+    # ...but never outside them: read-only inputs, other roots, a link-like escape.
+    for target in (assets / "crops", other / "crops", output / ".." / "other" / "x.png"):
+        refused = await call("inspect_image", {"action": "view", "path": str(image), "save_to": str(target)}, other)
+        assert refused["policy"] == "worker_file_scope", target
+    assert not (other / "crops").exists() and not (assets / "crops").exists()
+    refused = await call("inspect_image", {"action": "compare", "path": str(image), "path_b": str(image),
+                                           "save_to": str(other / "c.png")}, other)
+    assert refused["policy"] == "worker_file_scope"
+
+    # unsave works on its own write root and is refused on a read-only one.
+    undone = await call("inspect_image", {"action": "unsave", "path": str(output / "par_a.png")}, other)
+    assert undone.get("exit_code", 0) == 0 and not (output / "par_a.png").exists()
+    kept = assets / "keep.png"
+    Image.new("RGB", (4, 4), "red").save(kept)
+    refused = await call("inspect_image", {"action": "unsave", "path": str(kept)}, other)
+    assert refused["policy"] == "worker_file_scope" and kept.is_file()
+
+
+@pytest.mark.asyncio
+async def test_worker_save_to_is_in_the_scope_checks_without_the_tool_running(scoped):
+    _, assets, output, other, _ = scoped
+    image = assets / "sample.png"
+    Image.new("RGB", (8, 8), "white").save(image)
+    fields = {"action": "view", "path": str(image)}
+    assert worker_file_scope.call_denial("inspect_image", {**fields, "save_to": str(output / "a.png")}) is None
+    assert "declared roots" in worker_file_scope.call_denial("inspect_image", {**fields, "save_to": str(other / "a.png")})
+    assert worker_file_scope.call_denial("inspect_image", {**fields, "save_to": ["x"]})
 
 
 def test_worker_image_transcription_auto_discovery_respects_scope(scoped):
