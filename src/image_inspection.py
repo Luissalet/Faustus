@@ -320,7 +320,12 @@ def _measurement_polygon(points, units, size):
     if units == "fraction":
         polygon = polygon * extent
     if (polygon < 0).any() or (polygon > extent).any():
-        raise InspectImageError("Measurement points must lie within the image.")
+        raise InspectImageError(
+            'Measurement points must lie within the image. Use units="px" for pixels or '
+            'units="fraction" for coordinates from 0 to 1. '
+            'Los puntos deben quedar dentro de la imagen. Usa units="px" para píxeles o '
+            'units="fraction" para coordenadas de 0 a 1.'
+        )
     return polygon.astype(np.float32)
 
 
@@ -348,21 +353,30 @@ def _difference_stats(rgb, reference, mask, threshold):
             "mean_abs_rgb_diff": round(absolute_sum / (total * 3), 6)}
 
 
-def masked_difference(image: Image.Image, reference: Image.Image, exclusions, units, threshold):
-    """Compare registered source pixels outside the given polygons."""
-    import cv2
-    import numpy as np
-
+def masked_difference(image: Image.Image, reference: Image.Image, exclusions, units, threshold, *, region=None):
+    """Compare corresponding source pixels in a region, outside exclusion polygons."""
     if image.size != reference.size:
         raise InspectImageError("Pixel comparison requires images with equal dimensions.")
     if not isinstance(exclusions, list) or len(exclusions) > 32:
         raise InspectImageError("Use up to 32 exclusion polygons.")
+    box = _measurement_region(region, units, image.size)
+    x0, y0, x1, y1 = box
+    area = (slice(y0, y1), slice(x0, x1))
     rgb, baseline = _measurement_rgb(image), _measurement_rgb(reference)
-    mask = np.ones(rgb.shape[:2], dtype=np.uint8)
-    for points in exclusions:
-        polygon = _measurement_polygon(points, units, image.size)
-        cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 0)
-    return _difference_stats(rgb, baseline, mask, threshold)
+    mask = None
+    if exclusions:
+        import cv2
+        import numpy as np
+
+        # Rasterize in the original frame so clipping at the crop preserves the mask.
+        mask = np.ones(rgb.shape[:2], dtype=np.uint8)
+        for points in exclusions:
+            polygon = _measurement_polygon(points, units, image.size)
+            cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 0)
+        mask = mask[area]
+    stats = _difference_stats(rgb[area], baseline[area], mask, threshold)
+    stats["box_px"] = list(box)
+    return stats
 
 
 def compare_homography(image: Image.Image, reference: Image.Image, points, points_b, units, units_b,
