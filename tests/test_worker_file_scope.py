@@ -150,12 +150,18 @@ def test_worker_image_transcription_auto_discovery_respects_scope(scoped):
     assert _nearby_transcriptions(load_from_path(str(image))) == [str(allowed)]
 
 
-def test_worker_hub_eyes_only_opens_explicit_in_scope_images_and_pdfs(scoped):
+def test_worker_hub_eyes_only_opens_explicit_in_scope_files(scoped):
     _, assets, _, other, _ = scoped
     picture = assets / "sample.png"
     Image.new("RGB", (20, 20), "white").save(picture)
     tool = "mcp__agora__hub_eyes_look"
     assert worker_file_scope.call_denial(tool, {"path": str(picture), "kind": "image"}) is None
+    mesh = assets / "model.blend"
+    mesh.write_bytes(b"fixture")
+    assert worker_file_scope.call_denial(tool, {"path": str(mesh), "kind": "mesh",
+                                                "resources": [str(assets / "piece.txt")]}) is None
+    assert "declared roots" in worker_file_scope.call_denial(
+        tool, {"path": str(mesh), "resources": [str(other / "outside.txt")]})
     assert "declared roots" in worker_file_scope.call_denial(tool, {"path": str(other / "sample.png")})
     assert worker_file_scope.call_denial(tool, {"path": str(picture), "kind": "web"})
     assert worker_file_scope.call_denial(tool, {"path": str(picture), "agent": "another-worker"})

@@ -2782,7 +2782,7 @@ async def _execute_tool_block_impl(
             else:
                 if tool == "mcp__agora__hub_eyes_look":
                     from src.worker_file_scope import current as worker_scope
-                    if worker_scope() is not None and pathlib.Path(args["path"]).suffix.lower() == ".glb":
+                    if worker_scope() is not None and pathlib.Path(args["path"]).suffix.lower() in {".glb", ".blend"}:
                         args.setdefault("resources", [])
                 if tool.startswith("mcp__email__") and owner:
                     args = dict(args)

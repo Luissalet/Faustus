@@ -41,7 +41,7 @@ _HUB_READS = frozenset({
 _EYES_FILE_KINDS = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
     ".bmp": "image", ".gif": "image", ".tif": "image", ".tiff": "image",
-    ".pdf": "document", ".glb": "mesh",
+    ".pdf": "document", ".glb": "mesh", ".blend": "mesh",
 }
 
 APPROVAL_MODE = "auto"
@@ -200,18 +200,15 @@ def call_denial(name: Any, content: Any) -> str | None:
         if name == _HUB_PREFIX + "eyes_look":
             source = fields.get("path")
             if not source or any(fields.get(key) for key in ("url", "app", "same_as")):
-                raise ValueError("Give an explicit declared image, PDF or GLB path. / Indica la ruta declarada de una imagen, PDF o GLB.")
+                raise ValueError("Give an explicit declared image, PDF, GLB or BLEND path. / Indica la ruta declarada de una imagen, PDF, GLB o BLEND.")
             if fields.get("agent") and fields["agent"] != os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
                 raise ValueError("Use the worker's own identity. / Usa la identidad del propio trabajador.")
             if not _local_path(source).is_absolute() or source.strip() != source:
                 raise ValueError("Use an absolute declared path. / Usa una ruta absoluta declarada.")
             path = Path(_scope.resolve(source))
             kind = _EYES_FILE_KINDS.get(path.suffix.lower())
-            if path.suffix.lower() == ".blend":
-                raise ValueError("Opening BLEND requires an isolated renderer for linked files. Use a declared GLB export. "
-                                 "/ Abrir un BLEND requiere aislar el renderizado de archivos enlazados. Usa un GLB declarado.")
             if not path.is_file() or kind is None or fields.get("kind", kind) != kind:
-                raise ValueError("Use a declared image, PDF or GLB file. / Usa una imagen, un PDF o un GLB declarado.")
+                raise ValueError("Use a declared image, PDF, GLB or BLEND file. / Usa una imagen, un PDF, un GLB o un BLEND declarado.")
             resources = fields.get("resources", [])
             if not isinstance(resources, list) or len(resources) > 32 or (resources and kind != "mesh"):
                 raise ValueError("Use up to 32 local mesh resources. / Indica hasta 32 recursos locales de la malla.")
