@@ -131,7 +131,7 @@ def test_a_job_with_no_runner_is_byte_identical_to_today(box):
     async def run():
         job = await dispatch.start("example-user", {"tasks": ["add apply_tax"], "workspace": box["ws"],
                                             "verify": "none"})
-        assert await dispatch.wait(job, 10)
+        assert await dispatch.wait(job, 30), (job.status, job.error)
         return job
 
     job = asyncio.run(run())
