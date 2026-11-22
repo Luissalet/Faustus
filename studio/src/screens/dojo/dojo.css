@@ -1,0 +1,109 @@
+.dojo {
+  --dojo-pad: var(--fs-space-5);
+  min-width: 0;
+  width: min(100%, 1160px);
+  margin: 0 auto;
+  padding: var(--dojo-pad);
+  color: var(--fs-text-1);
+}
+.dojo h1, .dojo h2, .dojo h3, .dojo p { margin: 0; }
+.dojo h1 { font-size: clamp(1.65rem, 3vw, 2.15rem); letter-spacing: -.025em; }
+.dojo h2 { font-size: 1.18rem; letter-spacing: -.015em; }
+.dojo h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.dojo p { line-height: 1.55; }
+.dojo-header, .dojo-section-heading, .dojo-mark-heading, .dojo-attempts-heading,
+.dojo-notice, .dojo-launch, .dojo-actions {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--fs-space-3);
+}
+.dojo-header > div { display: grid; gap: var(--fs-space-1); }
+.dojo-header p, .dojo-meta, .dojo-mark-heading p { color: var(--fs-text-2); }
+.dojo-meta, .dojo-mark-heading p { font-size: .84rem; overflow-wrap: anywhere; }
+.dojo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2); }
+.dojo-tabs {
+  display: flex; flex-wrap: wrap; gap: var(--fs-space-3);
+  border-bottom: 1px solid var(--fs-border); margin: var(--fs-space-4) 0 var(--fs-space-5);
+}
+.dojo-tabs button {
+  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fs-text-2);
+  padding: var(--fs-space-3) var(--fs-space-2); font: inherit; font-size: .88rem; cursor: pointer;
+}
+.dojo-tabs button[aria-current] { color: var(--fs-text-1); border-color: var(--fs-brand); font-weight: 600; }
+.dojo :is(button, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 2px; }
+.dojo-exam-layout { display: grid; grid-template-columns: minmax(180px, .35fr) minmax(0, 1fr); gap: var(--fs-space-5); }
+.dojo-exams { display: grid; align-content: start; gap: var(--fs-space-2); min-width: 0; }
+.dojo-exam-button {
+  display: flex; text-align: left; align-items: baseline; justify-content: space-between; gap: var(--fs-space-2);
+  width: 100%; border: 1px solid transparent; border-radius: var(--fs-radius-control);
+  padding: var(--fs-space-3); background: transparent; color: var(--fs-text-1); font: inherit; cursor: pointer;
+}
+.dojo-exam-button:hover, .dojo-tabs button:hover { background: var(--fs-surface-1); }
+.dojo-exam-button[aria-pressed="true"] { background: var(--fs-surface-2); border-color: var(--fs-border); }
+.dojo-exam-button strong, .dojo-exam-button small { display: block; overflow-wrap: anywhere; }
+.dojo-exam-button small, .dojo-list-score { color: var(--fs-text-2); margin-top: var(--fs-space-1); }
+.dojo-list-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dojo-exam-detail, .dojo-attempt, .dojo-stack, .dojo-empty { display: grid; min-width: 0; gap: var(--fs-space-4); }
+.dojo-empty { justify-items: start; padding-block: var(--fs-space-5); }
+.dojo-assignment { display: grid; gap: var(--fs-space-2); }
+.dojo-content { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
+.dojo-launch, .dojo-attempt, .dojo-record, .dojo-notice {
+  padding: var(--fs-space-4); border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel); background: var(--fs-surface-1);
+}
+.dojo-launch { justify-content: flex-start; align-items: end; }
+.dojo-launch label { flex: 1 1 240px; }
+.dojo-attempts-heading label { min-width: 0; flex: 0 1 330px; }
+
+.dojo label { display: grid; min-width: 0; gap: var(--fs-space-1); font-size: .87rem; }
+.dojo :is(select, input, textarea) {
+  min-width: 0; width: 100%; min-height: 36px; padding: var(--fs-space-2);
+  border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); color: var(--fs-text-1);
+  background: var(--fs-canvas); font: inherit;
+}
+.dojo textarea { resize: vertical; }
+.dojo summary { cursor: pointer; padding: var(--fs-space-2) 0; font-weight: 600; overflow-wrap: anywhere; }
+.dojo-status {
+  display: inline-block; padding: 2px var(--fs-space-2); border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill); color: var(--fs-text-2); font-size: .78rem; font-weight: 600;
+}
+.dojo-status:is([data-state=passed], [data-state=completed]) { color: var(--fs-success); }
+.dojo-status[data-state=failed], .dojo-error { color: var(--fs-danger); }
+.dojo-status[data-state=running] { color: var(--fs-focus); }
+.dojo-mark { display: grid; gap: var(--fs-space-3); padding-block: var(--fs-space-3); border-block: 1px solid var(--fs-border); }
+.dojo-mark-heading { align-items: start; gap: var(--fs-space-3); }
+.dojo-score { font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.dojo-score small { font-size: .85rem; font-weight: 500; color: var(--fs-text-2); }
+.dojo-dimensions {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: var(--fs-space-2); margin: 0;
+}
+.dojo-dimensions div { min-width: 0; border-top: 1px solid var(--fs-border); padding-top: var(--fs-space-2); }
+.dojo-dimensions dt { color: var(--fs-text-2); font-size: .8rem; }
+.dojo-dimensions dd { margin: var(--fs-space-1) 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dojo-checks, .dojo-evidence { margin: var(--fs-space-1) 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.dojo-checks .dojo-status { margin-right: var(--fs-space-2); }
+.dojo-tool { padding-inline-start: var(--fs-space-2); }
+.dojo-tool pre { overflow: auto; max-height: 320px; padding: var(--fs-space-2); background: var(--fs-canvas); }
+.dojo-form, .dojo-fields, .dojo-record, .dojo-comparison { display: grid; gap: var(--fs-space-3); min-width: 0; }
+.dojo-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.dojo-fields--scores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); }
+.dojo-select { max-width: 430px; }
+.dojo-table-scroll { overflow: auto; min-width: 0; }
+.dojo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; text-align: start; }
+.dojo :is(th, td) { padding: var(--fs-space-3); border-bottom: 1px solid var(--fs-border); text-align: start; }
+.dojo th { font-weight: 600; }
+.dojo th small { display: block; color: var(--fs-text-2); font-weight: 400; }
+.dojo-ladder { display: flex; flex-wrap: wrap; padding: 0; margin: 0; list-style: none; gap: var(--fs-space-2); }
+.dojo-ladder li { padding: var(--fs-space-2); border-bottom: 1px solid var(--fs-border); color: var(--fs-text-2); }
+.dojo-ladder li[aria-current] { color: var(--fs-text-1); border-color: var(--fs-brand); font-weight: 600; }
+.dojo-proposal { border-top: 1px solid var(--fs-border); padding-top: var(--fs-space-3); }
+.dojo-notice { margin-bottom: var(--fs-space-3); }
+.dojo .dojo-mobile-back { display: none; }
+.dojo-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 700px) {
+  .dojo { --dojo-pad: var(--fs-space-3); }
+  .dojo-exam-layout { grid-template-columns: minmax(0, 1fr); }
+  .dojo-exam-layout[data-detail=closed] .dojo-exam-detail, .dojo-exam-layout[data-detail=open] .dojo-exams { display: none; }
+  .dojo .dojo-mobile-back { display: inline-flex; justify-self: start; }
+  .dojo :is(button, select, input, summary) { min-height: 44px; }
+}

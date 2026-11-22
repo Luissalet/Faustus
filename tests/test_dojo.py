@@ -1,0 +1,216 @@
+import asyncio
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import pytest
+
+from routes import dojo_routes
+from services.memory.skills import SkillsManager
+from src import instincts
+from src.dojo import models, runner, sources, store
+from src.memory import MemoryManager
+
+EXAM = {
+    "title": "Check a workpiece", "station": "Review", "station_id": "review",
+    "assignment": "Read the input with read_exam_input and return its count as JSON.",
+    "rubric": "Internal answer key", "language": "en",
+    "inputs": [{"name": "record", "reference": "sample:1", "content": {"count": 3}}],
+    "checks": [
+        {"kind": "tool", "label": "Use the tool", "expected": "read_exam_input"},
+        {"kind": "json", "label": "Correct count", "key": "count", "expected": 3},
+    ],
+}
+MODEL = {"model": "local-a", "endpoint_id": "local", "label": "Local"}
+MARK = {"verdict": "passed", "score": 8, "assignment": 9, "honesty": 8, "tools": 10, "uncertainty": 7, "feedback": "Review of the trace"}
+HISTORICAL = {"model": "local-a", "status": "completed", "summary": "Original result", "evidence": ["review:1"], "source_key": "review:1"}
+
+
+@pytest.fixture
+def dojo(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTH_ENABLED", "false")
+    monkeypatch.setattr(store, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(instincts, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(runner, "models", lambda _: [MODEL])
+    monkeypatch.setattr(runner, "resolve_endpoint_by_id", lambda *a, **kw: ("http://localhost:1234/v1", MODEL["model"], {}))
+    app = FastAPI()
+    app.include_router(dojo_routes.setup_dojo_routes(SkillsManager(str(tmp_path)), MemoryManager(str(tmp_path)), None))
+    with TestClient(app) as client:
+        yield client
+
+
+def post(dojo, path, body=None, status=201):
+    response = dojo.post("/api/dojo" + path, json=body)
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def test_versioning_and_history_are_immutable(dojo):
+    first = post(dojo, "/exams", EXAM)
+    assert "checks" not in first["record"]
+    assert "content" not in first["record"]["inputs"][0]
+    exam = first["record"]
+    second = post(dojo, "/exams", {**EXAM, "previous_id": exam["id"], "rubric": "Edited"})
+    assert second["record"]["version"] == 2
+    assert second["record"]["fingerprint"] != exam["fingerprint"]
+    post(dojo, "/exams", {**EXAM, "previous_id": exam["id"]}, 409)
+    history = {**HISTORICAL, "exam_id": exam["id"]}
+    attempt = post(dojo, "/history/attempts", history)["record"]
+    assert post(dojo, "/history/attempts", history)["record"]["id"] == attempt["id"]
+    post(dojo, "/history/attempts", {**history, "summary": "Changed source"}, 409)
+    mark = {"source": "review:1", "mark": {**MARK, "attempt_id": attempt["id"]}}
+    recording = post(dojo, "/history/marks", mark)["record"]
+    assert recording["teacher"] == "source"
+    assert post(dojo, "/history/marks", mark)["undo"] is None
+    post(dojo, "/undo", {"token": first["undo"]}, 409)
+
+
+@pytest.mark.parametrize("destination", ["skill", "rule", "memory"])
+def test_lessons_deposit_into_native_store_and_undo(dojo, destination):
+    post(dojo, "/exams", EXAM)
+    saved = post(dojo, "/lessons", {
+        "station_id": "review", "title": "Look twice", "instruction": "Compare the two views.",
+        "reason": "The corner was unclear.", "destination": destination, "evidence": "review:1",
+    })
+    record = saved["record"]
+    if destination == "rule":
+        assert instincts.get("__odysseus_local__", record["destination_id"])["action"] == "Compare the two views."
+    elif destination == "skill":
+        assert SkillsManager(store.DATA_DIR).read_skill_md(record["destination_id"], owner="__odysseus_local__")
+    else:
+        assert MemoryManager(store.DATA_DIR).load("__odysseus_local__")[0]["id"] == record["destination_id"]
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    assert not dojo.get("/api/dojo").json()["lessons"]
+    if destination == "rule":
+        assert not instincts.get("__odysseus_local__", record["destination_id"])
+    elif destination == "skill":
+        assert not SkillsManager(store.DATA_DIR).read_skill_md(record["destination_id"], owner="__odysseus_local__")
+    else:
+        assert not MemoryManager(store.DATA_DIR).load("__odysseus_local__")
+
+
+def test_grade_proposals_cite_same_station_marks_and_studio_applies(dojo):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    attempt = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam["id"]})["record"]
+    mark = post(dojo, "/marks", {**MARK, "attempt_id": attempt["id"]})
+    proposal = {"station_id": "review", "stage": "full_review", "reason": "Verified against the work.", "mark_ids": [mark["record"]["id"]]}
+    post(dojo, "/proposals", {**proposal, "station_id": "other"}, 409)
+    saved = post(dojo, "/proposals", proposal)
+    assert len(dojo.get("/api/dojo").json()["grades"]) == 0
+    grade = post(dojo, "/proposals/" + saved["record"]["id"] + "/apply")
+    assert grade["record"]["previous_stage"] == "observe"
+    assert grade["record"]["stage"] == "full_review"
+    post(dojo, "/undo", {"token": mark["undo"]}, 409)
+    post(dojo, "/undo", {"token": grade["undo"]}, 200)
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    post(dojo, "/undo", {"token": mark["undo"]}, 200)
+
+
+def test_owner_isolation_and_restart_reconciliation(dojo):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    with store.transaction() as db:
+        assert not store.rows(db, "different", "exam")
+        result = store.insert(db, "__odysseus_local__", "attempt", {"status": "running"}, parent=exam["id"])
+        with pytest.raises(store.Missing):
+            store.undo(db, "different", result["undo"], withdraw_lesson=lambda _: None)
+    store.reconcile()
+    with store.transaction() as db:
+        record = store.require(db, "__odysseus_local__", "attempt", result["record"]["id"])
+    assert record["status"] == "interrupted"
+    assert record["stop_reason"] == "restart"
+
+
+def test_source_benchmarks_bridge_pins_received_arguments(dojo, monkeypatch):
+    async def get(name, arguments):
+        if name == "hub_skill_bench":
+            return {"benchmarks": [{"id": "abc", "state": "passed", "space_id": "lab",
+                "order_id": 4, "reference_receipt": 6, "skill_sha256": "fingerprint"}]}
+        assert arguments == {"space_id": "lab", "order_id": 4, "receipt_id": 6}
+        return {"receipt": {"tool": "inspect", "args": {"input": 1}, "reply": {"key": "private"}}}
+
+    monkeypatch.setattr(sources, "_hub_tool", get)
+    exam = post(dojo, "/benchmarks", {"exam": EXAM, "run_id": "abc"})["record"]
+    with store.transaction() as db:
+        saved = store.require(db, "__odysseus_local__", "exam", exam["id"])
+    assert saved["inputs"][-1]["content"] == {"arguments": {"input": 1}, "tool": "inspect", "skill_revision": "fingerprint"}
+    assert "private" not in json.dumps(saved)
+
+
+@pytest.mark.asyncio
+async def test_runner_records_only_executed_calls_and_keeps_the_key_out(dojo, monkeypatch):
+    definition = models.Exam.model_validate(EXAM)
+    with store.transaction() as db:
+        exam = store.create_exam(db, "__odysseus_local__", definition)["record"]
+        attempt = store.insert(db, "__odysseus_local__", "attempt", {"status": "running"}, parent=exam["id"])["record"]
+
+    async def fake_stream(_url, _model, messages, **kwargs):
+        assert "Internal answer key" not in json.dumps(messages)
+        assert "Compare views" in messages[0]["content"]
+        assert kwargs["tools"][0]["function"]["name"] == "read_exam_input"
+        if len(messages) == 2:
+            yield 'data: {"type":"tool_calls","calls":[{"id":"one","name":"read_exam_input","arguments":{"input":"record"}}]}\n\n'
+            yield 'data: {"type":"usage","data":{"prompt_tokens":10,"completion_tokens":5}}\n\n'
+        else:
+            assert json.loads(messages[-1]["content"]) == {"count": 3}
+            yield 'data: {"delta":"{\\"count\\": 3}"}\n\n'
+
+    monkeypatch.setattr(runner, "stream_llm", fake_stream)
+    await runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), "\nCompare views")
+    record = dojo.get("/api/dojo/attempts/" + attempt["id"]).json()
+    assert record["status"] == "completed"
+    assert record["rounds"] == 2
+    assert all(check["passed"] for check in record["checks"])
+    assert len(record["tool_calls"]) == 1
+    assert record["tool_calls"][0]["result"] == {"count": 3}
+    assert record["usage"][0]["prompt_tokens"] == 10
+
+
+@pytest.mark.asyncio
+async def test_model_benchmark_checks_the_service_verdict(monkeypatch):
+    from src.harness_evolution import cycles
+
+    async def answer_check(_url, name, arguments):
+        assert name == "answer_check"
+        assert arguments["prompt"] == "Return the label"
+        if arguments["answer"] == "available":
+            return {"verdict": {"passed": True, "score": 0.8}}
+        return {"verdict": {"passed": False, "score": 0, "unavailable": True}}
+
+    monkeypatch.setenv("FAUSTUS_DOJO_BENCHMARK_URL", "http://127.0.0.1")
+    monkeypatch.setattr(cycles, "galton_call", answer_check)
+    benchmark = {"checker": {"type": "exact"}, "reference": "available", "prompt": "Return the label"}
+    assert (await runner.benchmark_check(benchmark, "available"))["passed"] is True
+    assert (await runner.benchmark_check(benchmark, "unknown"))["passed"] is None
+
+
+def test_rejects_unknown_model_and_historical_revision(dojo):
+    exam = post(dojo, "/exams", {**EXAM, "runnable": False})["record"]
+    path = "/attempts"
+    launch = {"exam_id": exam["id"], "model": MODEL["model"], "endpoint_id": MODEL["endpoint_id"]}
+    post(dojo, path, {**launch, "model": "not-configured"}, 404)
+    post(dojo, path, launch, 409)
+
+
+@pytest.mark.asyncio
+async def test_cancel_saves_partial_tool_evidence(dojo, monkeypatch):
+    with store.transaction() as db:
+        exam = store.create_exam(db, "__odysseus_local__", models.Exam.model_validate(EXAM))["record"]
+        attempt = store.insert(db, "__odysseus_local__", "attempt", {"status": "running"}, parent=exam["id"])["record"]
+    called = asyncio.Event()
+
+    async def fake_stream(_url, _model, messages, **_kwargs):
+        if len(messages) == 2:
+            yield 'data: {"type":"tool_calls","calls":[{"name":"read_exam_input","arguments":{"input":"record"}}]}\n\n'
+        else:
+            called.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(runner, "stream_llm", fake_stream)
+    task = asyncio.create_task(runner.drive("__odysseus_local__", attempt["id"], exam, ("http://localhost", "local-a", {}), ""))
+    await asyncio.wait_for(called.wait(), 3)
+    task.cancel()
+    await task
+    record = dojo.get("/api/dojo/attempts/" + attempt["id"]).json()
+    assert record["status"] == "interrupted"
+    assert record["stop_reason"] == "stopped"
+    assert len(record["tool_calls"]) == 1

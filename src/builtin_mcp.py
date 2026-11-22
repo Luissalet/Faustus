@@ -190,6 +190,7 @@ _BUILTIN_SERVERS = {
     "web_guidance": ("mcp_servers/web_guidance_server.py", "Built-in: Modern web guidance"),
     "data_boundary": ("mcp_servers/data_boundary_server.py", "Built-in: Data destinations"),
     "approval_inbox": ("mcp_servers/approval_inbox_server.py", "Built-in: Approval inbox"),
+    "dojo": ("mcp_servers/dojo_server.py", "Built-in: Dojo"),
     "quick_question": ("mcp_servers/quick_question_server.py", "Built-in: Quick question"),
     # Pizarra / Hoja (src/pizarra.py, src/hoja.py): the same tools as the chat, over the running Faustus.
     "pizarra": ("mcp_servers/pizarra_server.py", "Built-in: Pizarra whiteboard"),

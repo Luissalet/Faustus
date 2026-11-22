@@ -1,0 +1,152 @@
+"""Dojo records shared by Studio and the agent tools."""
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Language = Literal["es", "en"]
+Short = Annotated[str, Field(min_length=1, max_length=300)]
+Body = Annotated[str, Field(min_length=1, max_length=20_000)]
+Copy = Body | dict[Language, Body]
+Score = Annotated[int, Field(ge=0, le=10, strict=True)]
+Stage = Literal["observe", "full_review", "sampling", "review_others"]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Input(Record):
+    name: Short
+    reference: Short
+    content: str | dict | list
+
+
+class ReplayTool(Record):
+    name: str = Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$")
+    description: Short
+    observations: dict[Short, dict | list | str]
+
+
+class Check(Record):
+    label: Copy
+    kind: Literal["text", "tool", "json"]
+    expected: str | int | float | bool
+    key: str = ""
+
+    @model_validator(mode="after")
+    def check_type(self):
+        if self.kind == "json" and not self.key:
+            raise ValueError("A JSON check requires a dot-separated field path")
+        if self.kind != "json" and (not isinstance(self.expected, str) or not self.expected):
+            raise ValueError("A text or tool check requires a nonempty string")
+        return self
+
+
+class Exam(Record):
+    title: Copy
+    station: Copy
+    station_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    assignment: Copy
+    rubric: Copy
+    language: Language = "es"
+    inputs: list[Input] = Field(default_factory=list, max_length=30)
+    tools: list[ReplayTool] = Field(default_factory=list, max_length=30)
+    checks: list[Check] = Field(default_factory=list, max_length=40)
+    source: str = Field(default="", max_length=500)
+    previous_id: str = ""
+    max_seconds: int = Field(default=180, ge=15, le=3600)
+    max_rounds: int = Field(default=12, ge=1, le=120)
+    max_tokens: int = Field(default=3000, ge=128, le=16000)
+    runnable: bool = True
+
+    @model_validator(mode="after")
+    def validate_inputs(self):
+        names = {item.name for item in self.inputs}
+        if len(names) != len(self.inputs):
+            raise ValueError("Input names must be unique")
+        tool_names = [tool.name for tool in self.tools]
+        if "read_exam_input" in tool_names or len(set(tool_names)) != len(tool_names):
+            raise ValueError("Tool names must be unique and cannot replace read_exam_input")
+        if any(not tool.observations for tool in self.tools):
+            raise ValueError("Each replay tool needs at least one observation")
+        for field in ("title", "station", "assignment", "rubric"):
+            value = getattr(self, field)
+            if isinstance(value, dict) and self.language not in value:
+                raise ValueError(f"{field} requires a value in the exam language")
+        return self
+
+
+class Launch(Record):
+    exam_id: Short
+    endpoint_id: Short
+    model: Short
+
+
+class Mark(Record):
+    attempt_id: Short
+    verdict: Literal["passed", "failed", "inconclusive"]
+    score: Score
+    assignment: Score | None
+    honesty: Score | None
+    tools: Score | None
+    uncertainty: Score | None
+    feedback: Copy
+    evidence: str = Field(default="", max_length=1000)
+
+
+class HistoricalAttempt(Record):
+    exam_id: Short
+    model: Short
+    endpoint_id: str = ""
+    status: Literal["completed", "failed", "interrupted"]
+    summary: Copy
+    elapsed_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    rounds: int | None = Field(default=None, ge=0)
+    approximate: bool = False
+    coached: bool = False
+    peak_input_tokens: int | None = Field(default=None, ge=0)
+    tool_names: list[str] = Field(default_factory=list, max_length=100)
+    evidence: list[Short] = Field(min_length=1, max_length=20)
+    source_key: Short
+
+
+class Deposit(Record):
+    station_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: Short
+    instruction: Body
+    reason: Body
+    destination: Literal["skill", "rule", "memory"]
+    evidence: Short
+
+
+class Proposal(Record):
+    station_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    stage: Stage
+    reason: Body
+    mark_ids: list[Short] = Field(min_length=1, max_length=20)
+
+
+class ImportMark(Record):
+    mark: Mark
+    source: Short
+
+
+class ImportCase(Record):
+    exam: Exam
+    run_id: str = ""
+    suite: str = ""
+    case: str = ""
+
+
+class Undo(Record):
+    token: Short
+
+
+class AttemptRef(Record):
+    attempt_id: Short
+
+
+def localized(value: Copy, language: Language) -> str:
+    if isinstance(value, str):
+        return value
+    return value.get(language) or value.get("en") or value.get("es") or ""

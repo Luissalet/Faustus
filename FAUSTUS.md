@@ -1,5 +1,11 @@
 # Faustus — qué añade este fork sobre Odysseus
 
+## Dojo
+
+La entrada **Dojo** de Studio reúne exámenes por puesto, intentos, notas de maestros, comparación de modelos, clases y grados. El intento fija la revisión del examen, el modelo local, las clases disponibles y sus entradas. Conserva las llamadas ejecutadas, tiempo, rondas, tokens si el servidor los da, resultado y motivo de parada. La clave se usa en las comprobaciones automáticas del lado del maestro.
+
+Las clases se publican en los almacenes nativos de skills, instintos o memoria. Una propuesta de grado cita notas del puesto y se puede aplicar desde Studio. El servidor MCP `dojo` crea exámenes, lanza intentos, registra notas, da clases, propone grados e incluye deshacer. Importa exámenes de los bancos de pruebas y revisiones históricas con su origen. Las repeticiones mediante observaciones fijadas prueban el uso de esa evidencia. Los ejercicios históricos que aún dependen de herramientas de producción se conservan como registros históricos. Véase [Dojo](docs/DOJO.md).
+
 ## Anotar y revisión de código guiada
 
 La pestaña **Anotar** del panel lateral sirve para comentar lo que el agente ha producido y devolvérselo en un solo mensaje.

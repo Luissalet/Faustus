@@ -11,6 +11,7 @@ import {
   ChefHat,
   Cpu,
   Database,
+  GraduationCap,
   FolderKanban,
   FileJson2,
   ScanSearch,
@@ -62,6 +63,7 @@ export const DESTINATIONS: Destination[] = [
   { path: '/library', label: 'Library', icon: Library },
   { path: '/automations', label: 'Automations', icon: Workflow },
   { path: '/activity', label: 'Activity', icon: Activity },
+  { path: '/dojo', label: 'Dojo', icon: GraduationCap },
   { path: '/connectors', label: 'Hoards', icon: Plug },
 ];
 
@@ -152,6 +154,7 @@ export const SERVER_ROUTES = [
   '/documents/{doc_id}',
   '/automations',
   '/activity',
+  '/dojo',
   '/notes',
   '/brain',
   '/source-control',
