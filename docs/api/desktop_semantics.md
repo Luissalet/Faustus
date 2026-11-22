@@ -165,6 +165,11 @@ backend macOS; el código de `windows_uia.py`/`fake_backend.py`/
 
 ## Tests
 
+`tests/test_adp08_background_uia_windows.py` es la comprobación física de
+foco y cursor. Solo se habilita con
+`FAUSTUS_TEST_ISOLATED_WINDOWS_DESKTOP=1` en una sesión Windows dedicada a la
+prueba. En el escritorio compartido se registra como «No aplicable aquí».
+
 `tests/test_adp08_desktop_semantics.py` — los casos de aceptación de las
 dos fichas contra `fake_backend.py` (ninguno contra Windows real, ver
 arriba), evidencia, e integridad de registro de las tres tools nuevas en

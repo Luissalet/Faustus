@@ -35,7 +35,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -72,18 +71,23 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _wait_http(url: str, timeout: float = 120.0) -> None:
-    t0 = time.time()
-    last: Optional[Exception] = None
-    while time.time() - t0 < timeout:
+def _wait_http(proc: subprocess.Popen, url: str, log_path: Path, deadline: float) -> None:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    last: Optional[OSError] = None
+    while proc.poll() is None and (remaining := deadline - time.monotonic()) > 0:
         try:
-            with urllib.request.urlopen(url, timeout=3) as r:
+            with opener.open(url, timeout=min(2, remaining)) as r:
                 if r.status == 200:
                     return
-        except Exception as e:  # noqa: BLE001
+        except OSError as e:
             last = e
-        time.sleep(0.5)
-    raise RuntimeError(f"{url} did not come up within {timeout}s: {last}")
+        time.sleep(0.25)
+    exit_code = proc.poll()
+    failure = f"exited with code {exit_code}" if exit_code is not None else "did not become ready before its startup deadline"
+    with log_path.open("rb") as log:
+        log.seek(max(0, log_path.stat().st_size - 4000))
+        tail = log.read().decode("utf-8", errors="replace")
+    raise RuntimeError(f"A20 server {failure} at {url}: {last}\nServer log tail:\n{tail}")
 
 
 def _request(method: str, url: str, data: Optional[dict] = None, headers: Optional[dict] = None,
@@ -264,102 +268,130 @@ def consumer_projects(node_bin, sdk_tarball, tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def a20_server(node_bin, fake_model):
-    """A real Faustus server: AUTH_ENABLED=true, no localhost bypass, a
-    temp data dir, the scripted local model as its only endpoint, and one
-    `sessions`-scoped and one scopeless (`chat`) token minted through the
-    real admin cookie session."""
+def a20_process(tmp_path_factory):
+    """Boot the isolated server while the SDK consumers are being prepared."""
     port = _free_port()
-    data_dir = tempfile.mkdtemp(prefix="faustus-a20-data-")
+    data_dir = tmp_path_factory.mktemp("faustus-a20-data")
+    log_path = data_dir / "server.log"
     env = dict(os.environ)
     env.update({
-        "ODYSSEUS_DATA_DIR": data_dir,
-        "DATABASE_URL": "sqlite:///" + (data_dir.replace("\\", "/") + "/app.db"),
+        "ODYSSEUS_DATA_DIR": str(data_dir),
+        "DATABASE_URL": "sqlite:///" + (data_dir / "app.db").as_posix(),
         "APP_PORT": str(port),
         "AUTH_ENABLED": "true",
         "LOCALHOST_BYPASS": "false",
         "ODYSSEUS_INPROCESS_POLLERS": "0",
         "ODYSSEUS_INPROCESS_TASKS": "0",
         "ODYSSEUS_STARTUP_WARMUPS": "0",
+        "ODYSSEUS_TOOL_INDEX_WARMUP": "0",
+        # External integrations are outside the SDK journey. Use the
+        # no-Chroma fallback and leave shared stores and MCP servers alone.
+        "ODYSSEUS_DISABLE_MCP": "1",
+        "CHROMADB_HOST": "127.0.0.1",
+        "CHROMADB_PORT": "0",
+        "CHROMADB_CONNECT_TIMEOUT": "0.2",
+        "HOARD_HOME": str(data_dir / "hoard"),
+        "HOARD_HUB_DATA_DIR": str(data_dir / "hub"),
+        "HOARD_HUB_TOKEN_FILE": str(data_dir / "hub-token"),
+        "HOARD_HUB_URL": "http://127.0.0.1:1",
+        "HOARD_HUB_AUTOSTART": "0",
+        "HOARD_HUB_ISOLATED_CATALOG": "1",
+        "HOARD_EVENTS": "0",
+        "HF_HOME": str(data_dir / "hf"),
+        "HF_HUB_OFFLINE": "1",
+        "FASTEMBED_CACHE_PATH": str(data_dir / "fastembed"),
         "PYTHONUNBUFFERED": "1",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1",
     })
-    log = open(os.path.join(data_dir, "server.log"), "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port)],
-        cwd=str(REPO), env=env, stdout=log, stderr=subprocess.STDOUT,
-    )
-    base = f"http://127.0.0.1:{port}"
+    with log_path.open("w", encoding="utf-8") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(port)],
+            cwd=str(REPO), env=env, stdout=log, stderr=subprocess.STDOUT,
+        )
+    # Startup overlaps packaging and leaves time for the SDK journeys within
+    # the suite's unchanged 120-second ceiling.
+    deadline = time.monotonic() + 70
     try:
-        _wait_http(base + "/api/health", timeout=120)
-
-        status, body, _ = _post_json(base + "/api/auth/setup", {"username": ADMIN_USER, "password": ADMIN_PASSWORD})
-        assert status == 200 and body.get("ok") is True, (status, body)
-
-        status, body, headers = _post_json(base + "/api/auth/login", {"username": ADMIN_USER, "password": ADMIN_PASSWORD})
-        assert status == 200 and body.get("ok") is True, (status, body)
-        set_cookie = headers.get("Set-Cookie") or ""
-        cookie = set_cookie.split(";", 1)[0]
-        assert cookie.startswith("odysseus_session="), set_cookie
-        auth_headers = {"Cookie": cookie}
-
-        status, ep, _ = _post_form(base + "/api/model-endpoints", {
-            "name": "a20-fake", "base_url": fake_model["base"] + "/v1",
-            "skip_probe": "true", "endpoint_kind": "local",
-        }, headers=auth_headers)
-        assert status == 200, (status, ep)
-        endpoint_id = ep.get("id") or (ep.get("endpoint") or {}).get("id")
-        assert endpoint_id, ep
-
-        # Best-effort background jobs (auto-skill-extraction, auto-memory)
-        # fire off their own calls to the same scripted model on a real
-        # agent turn — real server behaviour, but it races this test's own
-        # exact-sequence script. They are orthogonal to A20 (session/turn/
-        # approval/cancel/export/artifacts), so turn them off for the admin
-        # user the SDK token is minted for, the same way an integrator who
-        # wants deterministic runs would.
-        for key in ("auto_skills", "auto_memory"):
-            status, _body, _ = _put_json(base + f"/api/prefs/{key}", {"value": False}, headers=auth_headers)
-            assert status == 200, (key, status, _body)
-
-        # The walk needs one in-turn approval card to answer. Reading a file in
-        # the bound workspace no longer counts as outside context, so an
-        # explicit "fix calc.py" edits without asking; an argument rule with
-        # action "ask" is how an integrator asks for a card on every edit.
-        status, _body, _ = _put_json(base + "/api/tool-arg-rules", {"rules": [{
-            "id": "a20-ask-before-edits", "tool": "edit_file", "arg": "path", "op": "equals",
-            "value": "::no-path-matches::", "action": "ask",
-            "note": "Every edit asks first in this test.",
-        }]}, headers=auth_headers)
-        assert status == 200, (status, _body)
-
-        status, tok, _ = _post_form(base + "/api/tokens", {"name": "sdk-a20", "profile": "sdk"}, headers=auth_headers)
-        assert status == 200, (status, tok)
-        sdk_token = tok["token"]
-        assert sdk_token.startswith("ody_"), tok
-
-        status, tok2, _ = _post_form(base + "/api/tokens", {"name": "sdk-a20-denied", "profile": "chat"}, headers=auth_headers)
-        assert status == 200, (status, tok2)
-        denied_token = tok2["token"]
-        assert denied_token.startswith("ody_"), tok2
-
-        yield {
-            "base": base,
-            "cookie": cookie,
-            "endpoint_id": endpoint_id,
-            "endpoint_url": fake_model["base"] + "/v1",
-            "sdk_token": sdk_token,
-            "denied_token": denied_token,
-        }
+        yield proc, f"http://127.0.0.1:{port}", log_path, deadline
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        log.close()
-        shutil.rmtree(data_dir, ignore_errors=True)
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+
+
+@pytest.fixture(scope="module")
+def a20_server(a20_process, consumer_projects, fake_model):
+    """Configure the real server and mint both tokens through its admin API."""
+    proc, base, log_path, deadline = a20_process
+    _wait_http(proc, base + "/api/health", log_path, deadline)
+
+    status, body, _ = _post_json(base + "/api/auth/setup", {"username": ADMIN_USER, "password": ADMIN_PASSWORD})
+    assert status == 200 and body.get("ok") is True, (status, body)
+
+    status, body, headers = _post_json(base + "/api/auth/login", {"username": ADMIN_USER, "password": ADMIN_PASSWORD})
+    assert status == 200 and body.get("ok") is True, (status, body)
+    set_cookie = headers.get("Set-Cookie") or ""
+    cookie = set_cookie.split(";", 1)[0]
+    assert cookie.startswith("odysseus_session="), set_cookie
+    auth_headers = {"Cookie": cookie}
+
+    status, ep, _ = _post_form(base + "/api/model-endpoints", {
+        "name": "a20-fake", "base_url": fake_model["base"] + "/v1",
+        "skip_probe": "true", "endpoint_kind": "local",
+    }, headers=auth_headers)
+    assert status == 200, (status, ep)
+    endpoint_id = ep.get("id") or (ep.get("endpoint") or {}).get("id")
+    assert endpoint_id, ep
+
+    # Best-effort background jobs (auto-skill-extraction, auto-memory)
+    # fire off their own calls to the same scripted model on a real
+    # agent turn — real server behaviour, but it races this test's own
+    # exact-sequence script. They are orthogonal to A20 (session/turn/
+    # approval/cancel/export/artifacts), so turn them off for the admin
+    # user the SDK token is minted for, the same way an integrator who
+    # wants deterministic runs would.
+    for key in ("auto_skills", "auto_memory"):
+        status, _body, _ = _put_json(base + f"/api/prefs/{key}", {"value": False}, headers=auth_headers)
+        assert status == 200, (key, status, _body)
+
+    # The walk needs one in-turn approval card to answer. Reading a file in
+    # the bound workspace no longer counts as outside context, so an
+    # explicit "fix calc.py" edits without asking; an argument rule with
+    # action "ask" is how an integrator asks for a card on every edit.
+    status, settings, _ = _post_json(
+        base + "/api/auth/settings", {"tool_approval_mode": "auto"}, headers=auth_headers,
+    )
+    assert status == 200 and settings.get("tool_approval_mode") == "auto", (status, settings)
+    status, _body, _ = _put_json(base + "/api/tool-arg-rules", {"rules": [{
+        "id": "a20-ask-before-edits", "tool": "edit_file", "arg": "path", "op": "equals",
+        "value": "::no-path-matches::", "action": "ask",
+        "note": "Every edit asks first in this test.",
+    }]}, headers=auth_headers)
+    assert status == 200, (status, _body)
+
+    status, tok, _ = _post_form(base + "/api/tokens", {"name": "sdk-a20", "profile": "sdk"}, headers=auth_headers)
+    assert status == 200, (status, tok)
+    sdk_token = tok["token"]
+    assert sdk_token.startswith("ody_"), tok
+
+    status, tok2, _ = _post_form(base + "/api/tokens", {"name": "sdk-a20-denied", "profile": "chat"}, headers=auth_headers)
+    assert status == 200, (status, tok2)
+    denied_token = tok2["token"]
+    assert denied_token.startswith("ody_"), tok2
+
+    return {
+        "base": base,
+        "cookie": cookie,
+        "endpoint_id": endpoint_id,
+        "endpoint_url": fake_model["base"] + "/v1",
+        "sdk_token": sdk_token,
+        "denied_token": denied_token,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -370,7 +402,7 @@ def a20_server(node_bin, fake_model):
 @pytest.mark.acceptance("A20")
 @pytest.mark.slow
 def test_a20_external_sdk_consumer_full_walk_cancel_and_denied(
-    request, tmp_path_factory, node_bin, fake_model, sdk_tarball, consumer_projects, a20_server,
+    request, tmp_path_factory, a20_server, node_bin, fake_model, sdk_tarball, consumer_projects,
 ):
     node, _npm = node_bin
     t0 = time.time()

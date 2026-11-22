@@ -10,7 +10,14 @@ from ctypes import wintypes
 import psutil
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="requires Windows UI Automation")
+pytestmark = [
+    pytest.mark.skipif(
+        os.environ.get("FAUSTUS_TEST_ISOLATED_WINDOWS_DESKTOP") != "1",
+        reason="Not applicable on a shared desktop; isolated Windows session only "
+               "(FAUSTUS_TEST_ISOLATED_WINDOWS_DESKTOP=1)",
+    ),
+    pytest.mark.skipif(sys.platform != "win32", reason="requires Windows UI Automation"),
+]
 
 
 def _foreground_cursor():
