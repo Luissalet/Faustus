@@ -372,7 +372,7 @@ DEFAULT_SETTINGS = {
     # Desktop input tools (desktop_click/type/key/scroll/focus_window):
     # "ask_each" = approval card on EVERY call, "ask_task" = the normal
     # scoped approval gate, "off" = not offered at all. Only read in the
-    # asking approval modes: with full access (the default) nothing asks.
+    # asking approval modes: full access skips desktop confirmation.
     "desktop_control_mode": "ask_task",
     # CMP-06: connection to an externally configured, READ-ONLY Herdr
     # runtime (src/external_runtimes/herdr.py). `token` is stored
@@ -381,9 +381,9 @@ DEFAULT_SETTINGS = {
     # "not connected" (routes/external_runtimes_routes.py reports that
     # plainly rather than trying an empty URL).
     "external_runtimes_herdr": {"base_url": "", "token": ""},
-    # "full" (the default, the owner's decision of 15-10-2026): Faustus works
-    # without approval cards. "ask" and "auto" stay available for whoever
-    # wants to be asked.
+    # "full" is the default for a readable settings document (owner decision
+    # of 15-10-2026). It skips general approvals. The command guard still
+    # applies. "ask" and "auto" retain the general approval checks.
     "tool_approval_mode": "full",
     # Destructive command guard (src/command_guard.py): classifies bash/python
     # commands into SAFE/CAUTION/DANGEROUS/CRITICAL. "enforce" = the two
@@ -2335,16 +2335,16 @@ DEFAULT_FEATURES = {
 #      cross-process lock for the whole cycle and checks a revision inside it.
 
 
-def _read_raw() -> dict:
-    """The saved document exactly as it is on disk, revision included."""
+def _read_raw() -> Optional[dict]:
+    """The saved document with its revision, or None when unavailable."""
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
             saved = json.load(f)
         if not isinstance(saved, dict):
             raise ValueError("settings must be an object")
         return saved
-    except (FileNotFoundError, PermissionError, json.JSONDecodeError, ValueError):
-        return {}
+    except (OSError, ValueError):
+        return None
 
 
 #: Defaults that changed after installs had already written the old value
@@ -2380,7 +2380,12 @@ def _current() -> tuple[dict, int]:
         if (_settings_cache and (now - _settings_cache[0]) < _CACHE_TTL
                 and _settings_cache_path == str(SETTINGS_FILE)):
             return _settings_cache[1], _settings_cache[2]
-        merged, revision = _merge(_read_raw())
+        saved = _read_raw()
+        # A readable settings document may use the owner's installation
+        # default. A read failure cannot establish permission for full access.
+        if saved is None:
+            saved = {"tool_approval_mode": "ask"}
+        merged, revision = _merge(saved)
         _settings_cache = (now, merged, revision)
         _settings_cache_path = str(SETTINGS_FILE)
         return merged, revision
@@ -2496,7 +2501,7 @@ def update_settings(patch: Mapping[str, Any],
     """
     checked = _validate_patch(dict(patch or {}))
     with _WRITE_LOCK, _settings_lock(SETTINGS_FILE):
-        saved = _read_raw()
+        saved = _read_raw() or {}
         _, revision = _merge(saved)
         if expected_revision is not None and int(expected_revision) != revision:
             raise SettingsConflict(int(expected_revision), revision)

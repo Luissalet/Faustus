@@ -7432,7 +7432,7 @@ export const es: Record<string, string> = {
   "Runs the action and whatever else this request needs. Asks again next turn.": "Ejecuta la acción y lo que haga falta para esta petición. En el siguiente turno vuelve a preguntar.",
   "Runs the router without recording anything in the log — see what it would choose before turning it on.": "Ejecuta el router sin registrar nada en el log — mira qué elegiría antes de activarlo.",
   "Runs the skill on a task of its own, with the agent, and grades the result. Actions that touch the world stop and ask you first.": "Ejecuta la skill con una tarea propia, con el agente, y califica el resultado. Las acciones que tocan el mundo se detienen y te preguntan antes.",
-  "Runs tools without asking for approval.": "Ejecuta herramientas sin pedir aprobación.",
+  "Skips general approvals. The command guard still applies.": "Omite las aprobaciones generales. Se mantiene la protección frente a comandos peligrosos.",
   "Runs while this view is open.": "Sigue en marcha mientras esta vista esté abierta.",
   "Runs without asking except for irreversible effects; higher budgets.": "No pregunta salvo por efectos irreversibles; presupuestos más altos.",
   "Runtime": "Runtime",

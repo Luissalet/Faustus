@@ -321,6 +321,21 @@ def test_enforce_blocks_dangerous_even_with_gate_bypassed(guard_env, monkeypatch
     assert receipts[-1]["action"] == "blocked"
 
 
+def test_full_keeps_enforce_guard_and_allows_safe_commands(guard_env, monkeypatch):
+    from src import settings
+
+    monkeypatch.setattr(settings, "SETTINGS_FILE", str(guard_env / "settings.json"))
+    settings.update_settings({"tool_approval_mode": "full", "agent_command_guard_mode": "enforce"})
+    ctx = ToolRunSecurityContext(external_untrusted_context_seen=True, external_sources=["read_file"])
+    assert tc.tool_approval_mode() == "full"
+    assert ctx.decision_for("bash", "echo ready").allowed
+    assert not ctx.decision_for("bash", "git push --force").allowed
+    assert not ctx.decision_for("bash", "rm -rf /").allowed
+    monkeypatch.setattr(command_guard, "gate_check", _boom)
+    tc._reset_command_guard_cache()
+    assert not ctx.decision_for("bash", "echo uncertain").allowed
+
+
 def test_enforce_blocks_critical(guard_env, monkeypatch):
     _set_mode(monkeypatch, "enforce")
     ctx = ToolRunSecurityContext(approval_gate_bypassed=True)

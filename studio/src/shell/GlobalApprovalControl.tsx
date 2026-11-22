@@ -7,7 +7,7 @@ import './global-approvals.css';
 export const GLOBAL_APPROVAL_CHOICES = [
   { value: 'ask', label: 'Ask', detail: 'Confirm actions when the current tool checks require approval.' },
   { value: 'auto', label: 'Automatic', detail: 'Uses the current rules; some tools may still ask for approval.' },
-  { value: 'full', label: 'Full access', detail: 'Runs tools without asking for approval.' },
+  { value: 'full', label: 'Full access', detail: 'Skips general approvals. The command guard still applies.' },
 ] as const;
 
 export function GlobalApprovalControl({ variant = 'shortcut' }: { variant?: 'shortcut' | 'nav' | 'settings' }) {

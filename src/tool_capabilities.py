@@ -1252,10 +1252,10 @@ def tool_approval_mode() -> str:
     if current() is not None:
         return APPROVAL_MODE
     try:
-        mode = get_setting("tool_approval_mode", "full")
-        return mode if mode in ("ask", "auto", "full") else "full"
-    except Exception:
-        return "full"
+        mode = get_setting("tool_approval_mode", "ask")
+    except Exception:  # noqa: BLE001 - settings unavailable: fail closed
+        return "ask"
+    return mode if mode in ("ask", "auto", "full") else "ask"
 
 
 def tool_requires_per_call_approval(tool_name: Any) -> bool:
@@ -2701,8 +2701,11 @@ class ToolRunSecurityContext:
         if egress is not None and egress.secret and (mode == "full" or self.approval_gate_bypassed):
             logger.warning("[egress] refused %s to %s: %s", egress.tool, egress.host or "?", egress.why)
             return ToolGateDecision(False, egress.refusal_reason(), False, policy="egress_secret")
-        # This controls the approval gate only. Tool availability, account,
-        # workspace and execution restrictions are enforced separately.
+        # The command guard applies before full access or a task grant.
+        # A sealed exact approval is revalidated separately in tool_execution.
+        guard_denial = _command_guard_denial(tool_name, content, run_id=self.run_id)
+        if guard_denial is not None:
+            return ToolGateDecision(False, guard_denial)
         if mode == "full":
             if egress is not None:
                 self._egress_advisory(egress, mode)
@@ -2712,7 +2715,7 @@ class ToolRunSecurityContext:
             # are checked again by the executing tool, even after outside text.
             return ToolGateDecision(True)
         # Per-call approvals for desktop input (desktop_control_mode =
-        # ask_each) come before everything but "full": a clean (no external
+        # ask_each) apply in the asking modes: a clean (no external
         # context) run does not let a mouse/keyboard action run unconfirmed,
         # and neither does the global "auto" mode. Decided by the owner
         # (26-09-2026): the desktop setting is the more specific choice about
@@ -2730,15 +2733,6 @@ class ToolRunSecurityContext:
                     "(desktop_control_mode=ask_each); approve this exact action to run it."
                 ),
             )
-        # Destructive command guard: sits BEFORE the approval_gate_bypassed
-        # early-allow on purpose — a task/chat-scope grant given earlier for
-        # something else must not auto-run a NEW dangerous command. The only
-        # way past this denial is the sealed exact approval claimed (digest
-        # revalidated) in src/tool_execution.py. A guard failure denies here
-        # too (B-004): unclassified is treated as destructive, not as safe.
-        guard_denial = _command_guard_denial(tool_name, content, run_id=self.run_id)
-        if guard_denial is not None:
-            return ToolGateDecision(False, guard_denial)
         if self.approval_gate_bypassed:
             if egress is not None:
                 self._egress_advisory(egress, "task_allowed")
