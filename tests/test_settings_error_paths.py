@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 _TMP = Path(tempfile.mkdtemp(prefix="odysseus-settings-test-"))
 os.environ.setdefault("DATA_DIR", str(_TMP))
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{_TMP / 'app.db'}")
@@ -78,6 +80,36 @@ def test_permission_error_returns_defaults(tmp_path):
 
     assert isinstance(result, dict), "Should return defaults dict, not raise"
     assert result == {**s.DEFAULT_SETTINGS, **result}
+
+
+@pytest.mark.parametrize(("document", "mode"), [
+    (None, "ask"),
+    (b"{broken", "ask"),
+    (b"[]", "ask"),
+    (b"\xff", "ask"),
+    (b'{"tool_approval_mode":"INVALID"}', "ask"),
+    (b'{"tool_approval_mode":"full"}', "full"),
+    (b"{}", "full"),
+])
+def test_approval_mode_from_settings_document(tmp_path, monkeypatch, document, mode):
+    from src import settings, tool_capabilities
+
+    # The autouse fixture sets Ask as the default for other tests.
+    monkeypatch.setitem(settings.DEFAULT_SETTINGS, "tool_approval_mode", "full")
+    settings_path = tmp_path / "settings.json"
+    if document is not None:
+        settings_path.write_bytes(document)
+    monkeypatch.setattr(settings, "SETTINGS_FILE", str(settings_path))
+    assert tool_capabilities.tool_approval_mode() == mode
+
+
+def test_unreadable_settings_use_ask(tmp_path, monkeypatch):
+    from src import settings, tool_capabilities
+
+    monkeypatch.setattr(settings, "SETTINGS_FILE", str(tmp_path / "settings.json"))
+    with patch("builtins.open", side_effect=PermissionError("Permission denied")):
+        assert settings.load_settings()["tool_approval_mode"] == "ask"
+        assert tool_capabilities.tool_approval_mode() == "ask"
 
 
 def test_valid_settings_merged_with_defaults(tmp_path):

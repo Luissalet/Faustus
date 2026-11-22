@@ -6,9 +6,13 @@ The shell, Settings and Studio shortcut share one global approval control. It wr
 | --- | --- | --- |
 | `ask` | Ask / Preguntar | Requests approval when the existing tool checks require it. |
 | `auto` | Automatic / Automático | Applies those same checks today; some tools still request approval. |
-| `full` | Full access / Acceso completo | Runs tools without approval prompts. |
+| `full` | Full access / Acceso completo | Skips general approvals. The command guard still applies. |
 
-This change does not redesign those backend rules. Full access does not add unavailable tools or change the model, workspace or execution configuration. Local no-login installations require no account or administrator role to use the control. It stays available while a conversation is busy; only loading and saving disable its choices.
+An invalid mode or an unavailable settings document falls back to Ask. A readable settings document without the key uses the installation default. An explicitly saved `full` keeps general approvals disabled.
+
+The command guard has its own mode. In `enforce`, a dangerous, critical or unclassifiable command can require exact-action approval even in Full access. The same check covers shell commands in scheduled tasks. Tool availability, workspace and execution restrictions apply in every mode.
+
+Local no-login installations can use the control during a conversation. Loading and saving disable its choices temporarily.
 
 Same-tab Settings saves notify the shared store. Other tabs refresh on a broadcast or storage signal. Focus, visibility and a three-second visible-page refresh also pick up changes made through the API or MCP. Failed saves retain the confirmed value and offer Retry. An older in-flight read cannot overwrite a confirmed save.
 

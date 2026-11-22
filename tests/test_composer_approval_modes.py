@@ -11,12 +11,12 @@ def test_approval_modes_reach_the_runtime_gate(monkeypatch, mode, desktop, exter
     assert caps.ToolRunSecurityContext(external_untrusted_context_seen=True).decision_for("send_email", '{}').allowed == external
 
 
-def test_auto_keeps_destructive_guard_and_full_is_explicit(monkeypatch):
+def test_auto_and_full_keep_the_destructive_guard(monkeypatch):
     monkeypatch.setattr(caps, "_command_guard_denial", lambda *a, **k: "dangerous command")
     monkeypatch.setattr(caps, "tool_approval_mode", lambda: "auto")
     assert not caps.ToolRunSecurityContext(approval_gate_bypassed=True).decision_for("bash", "dangerous").allowed
     monkeypatch.setattr(caps, "tool_approval_mode", lambda: "full")
-    assert caps.ToolRunSecurityContext().decision_for("bash", "dangerous").allowed
+    assert not caps.ToolRunSecurityContext().decision_for("bash", "dangerous").allowed
 
 
 @pytest.mark.parametrize("action", ["set", "delete"])
