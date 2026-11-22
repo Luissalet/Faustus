@@ -26,7 +26,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Tuple
 
-_INTERNAL = ["Faustus", "Hoard", "HoardLink", "Hoard Hub", "Odysseus", "Ágora", "Agora", "Vulcan", "Vitruvius",
+# The matcher ignores case. Keep the legacy product identifier in its internal lowercase form.
+_INTERNAL = ["Faustus", "Hoard", "HoardLink", "Hoard Hub", "odysseus", "Ágora", "Agora", "Vulcan", "Vitruvius",
              "Nightingale", "Dantzig", "Maxwell", "Shannon", "Atlas", "Ledger", "People's", "Prometheus", "Sparks",
              "Theseus", "Heron", "Gulliver", "Daedalus", "Babel", "Darwin", "Kafka", "Cicero", "Writer's", "Coase",
              "MCP", "Ollama", "derivation graph", "decision map"]
