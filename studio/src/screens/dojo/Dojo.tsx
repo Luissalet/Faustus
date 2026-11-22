@@ -1,11 +1,12 @@
-import { ArrowLeft, Check, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Check, ChevronRight, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { ApiError } from '../../adapters/api';
 import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
-  copy, destinationLabel, dimensions, getAttempt, getSnapshot, post, stageLabel,
-  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Mark, type Receipt, type Section, type Snapshot,
+  copy, destinationLabel, dimensions, getAttempt, getSnapshot, modelKey, post, stageLabel,
+  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
 import './dojo.css';
@@ -144,12 +145,45 @@ function GradeEvidence({ grade, data, lang }: {grade: Snapshot['grades'][number]
   })}</ul>;
 }
 
+function LaunchForm({ models, lastAttempt, lang, busy, checking, onCheck, onLaunch }: {
+  models: Model[]; lastAttempt?: Attempt; lang: Lang; busy: boolean; checking: boolean;
+  onCheck: () => void; onLaunch: (model: Model) => void;
+}) {
+  const [choice, setChoice] = useState('');
+  const available = models.filter(item => item.available);
+  const unavailable = models.filter(item => !item.available);
+  const preferred = lastAttempt ? modelKey(lastAttempt) : '';
+  const selected = available.find(item => modelKey(item) === choice)
+    ?? available.find(item => modelKey(item) === preferred) ?? available[0];
+  const name = (item: Model) => item.model + ' · ' + item.label;
+  return <form className="dojo-launch" aria-busy={checking} onSubmit={event => {
+    event.preventDefault();
+    if (selected && !busy && !checking) onLaunch(selected);
+  }}>
+    <label>{t('Local model')}<select required value={selected ? modelKey(selected) : ''}
+      disabled={!selected || checking} aria-describedby={unavailable.length ? 'dojo-unavailable-models' : undefined}
+      onChange={event => setChoice(event.target.value)}>
+      {!selected && <option value="">{t('No local model is available.')}</option>}
+      {models.map(item => <option key={modelKey(item)} value={modelKey(item)} disabled={!item.available}>
+        {name(item)} — {item.available ? t('Available') : copy(item.reason ?? undefined, lang)}
+      </option>)}
+    </select></label>
+    <Button type="button" label={t('Check model availability')} disabled={busy || checking} onClick={onCheck} />
+    <Button type="submit" icon={Play} label={t('Launch exam')} variant="primary" disabled={busy || checking || !selected} />
+    {unavailable.length > 0 && <ul className="dojo-unavailable-models" id="dojo-unavailable-models">
+      {unavailable.map(item => <li key={modelKey(item)}>{name(item)} — {copy(item.reason ?? undefined, lang)}</li>)}
+    </ul>}
+  </form>;
+}
+
 export function DojoScreen() {
   const lang = useLang();
   const [section, setSection] = useState<Section>('exams');
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checkingModels, setCheckingModels] = useState(false);
+  const refreshId = useRef(0);
   const [undo, setUndo] = useState('');
   const [examId, setExamId] = useState('');
   const [attemptId, setAttemptId] = useState('');
@@ -157,8 +191,13 @@ export function DojoScreen() {
   const [creating, setCreating] = useState(false);
   const active = !!data?.attempts.some(item => item.status === 'running');
   const refresh = useCallback(async (signal?: AbortSignal) => {
-    try { setData(await getSnapshot(signal)); }
-    catch { if (!signal?.aborted) setError(t('Could not load the Dojo.')); }
+    const id = ++refreshId.current;
+    try {
+      const snapshot = await getSnapshot(signal);
+      if (!signal?.aborted && id === refreshId.current) setData(snapshot);
+    } catch {
+      if (!signal?.aborted && id === refreshId.current) setError(t('Could not load the Dojo.'));
+    }
   }, []);
   useEffect(() => {
     const ctl = new AbortController();
@@ -166,11 +205,18 @@ export function DojoScreen() {
     return () => ctl.abort();
   }, [refresh]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || checkingModels || busy) return;
     const ctl = new AbortController();
-    const timer = window.setInterval(() => void refresh(ctl.signal), 1900);
-    return () => { ctl.abort(); window.clearInterval(timer); };
-  }, [active, refresh]);
+    let timer: number;
+    const schedule = () => {
+      timer = window.setTimeout(async () => {
+        await refresh(ctl.signal);
+        if (!ctl.signal.aborted) schedule();
+      }, 1900);
+    };
+    schedule();
+    return () => { ctl.abort(); window.clearTimeout(timer); };
+  }, [active, busy, checkingModels, refresh]);
 
   const mutate: Mutate = async (path, body, done) => {
     setBusy(true); setError('');
@@ -180,8 +226,10 @@ export function DojoScreen() {
       else if (result.undo) setUndo(result.undo);
       await refresh();
       done?.(result.record?.id);
-    } catch (err) { setError(err instanceof Error ? err.message : t('The Dojo could not save this change.')); }
-    finally { setBusy(false); }
+    } catch (err) {
+      if (path === '/attempts' && err instanceof ApiError && err.status === 409) await refresh();
+      setError(err instanceof Error ? err.message : t('The Dojo could not save this change.'));
+    } finally { setBusy(false); }
   };
 
   const exam = data?.exams.find(item => item.id === examId) ?? data?.exams[0];
@@ -223,26 +271,34 @@ export function DojoScreen() {
         <div className="dojo-mobile-back"><Button icon={ArrowLeft} label={t('All exams')} onClick={() => setMobileDetail(false)} /></div>
         <header className="dojo-section-heading"><div><h2>{copy(exam.title, lang)}</h2>
           <p className="dojo-meta">{copy(exam.station, lang)} · {t('Version {n}', {n: exam.version})}</p></div></header>
-        <div className="dojo-assignment">
-          <details><summary>{t('Assignment')}</summary><p className="dojo-content">{copy(exam.assignment, lang)}</p></details>
-          <details><summary>{t('Fixed inputs')} · {exam.inputs.length}</summary>
-            <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
-              <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
+        <div className="dojo-assignment" key={'assignment:' + exam.id}>
+          <details open>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Assignment')}</summary>
+            <p className="dojo-content">{copy(exam.assignment, lang)}</p>
           </details>
-          <details><summary>{t('Passing criteria')}</summary><p className="dojo-content">{copy(exam.rubric, lang)}</p></details>
+          <details open>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Fixed inputs')} · {exam.inputs.length}</summary>
+            {exam.inputs.length > 0
+              ? <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
+                <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
+              : <p className="dojo-meta">{t('No fixed inputs.')}</p>}
+          </details>
+          <details>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Passing criteria')}</summary>
+            <p className="dojo-content">{copy(exam.rubric, lang)}</p>
+          </details>
           {exam.tools.length > 0 && <p className="dojo-meta">{t('Replays recorded tool observations.')}</p>}
           {exam.source && <p className="dojo-meta">{exam.source}</p>}
         </div>
-        {exam.runnable && data.models.length > 0 ? <form className="dojo-launch" onSubmit={event => {
-          event.preventDefault();
-          const model = data.models[Number(new FormData(event.currentTarget).get('model'))];
-          if (!model) return;
-          void mutate('/attempts', {exam_id: exam.id, endpoint_id: model.endpoint_id, model: model.model}, id => { if (id) setAttemptId(id); });
-        }}>
-          <label>{t('Local model')}<select name="model" aria-label={t('Local model')} required>{data.models.map((model, index) =>
-            <option key={model.endpoint_id + ':' + model.model} value={index}>{model.model} · {model.label}</option>)}</select></label>
-          <Button type="submit" icon={Play} label={t('Launch exam')} variant="primary" disabled={busy} />
-        </form> : <p className="dojo-meta">{t(exam.runnable ? 'No local model is configured.' : 'Historical version. A revision with fixed inputs is needed to run it again.')}</p>}
+        {exam.runnable && data.models.length > 0 ? <LaunchForm key={exam.id} models={data.models}
+          lastAttempt={attempts.find(item => !item.historical)} lang={lang} busy={busy} checking={checkingModels}
+          onCheck={async () => {
+            setCheckingModels(true); setError('');
+            try { await refresh(); } finally { setCheckingModels(false); }
+          }}
+          onLaunch={model => void mutate('/attempts', {exam_id: exam.id, endpoint_id: model.endpoint_id, model: model.model},
+            id => { if (id) setAttemptId(id); })} />
+          : <p className="dojo-meta">{t(exam.runnable ? 'No local model is configured.' : 'Historical version. A revision with fixed inputs is needed to run it again.')}</p>}
         <div className="dojo-attempts-heading"><h2>{t('Attempts and marks')}</h2>{attempt && <label>
           <span className="dojo-sr-only">{t('Select an attempt')}</span>
           <select value={attempt.id} onChange={event => setAttemptId(event.target.value)}>{attempts.map(item =>

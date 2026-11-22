@@ -3,6 +3,7 @@ import json
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from core.middleware import INTERNAL_TOOL_HEADER, INTERNAL_TOOL_TOKEN
@@ -10,6 +11,7 @@ from routes import dojo_routes
 from services.memory.skills import SkillsManager
 from src import instincts
 from src.dojo import models, runner, sources, store
+from src.endpoint_resolver import build_chat_url
 from src.memory import MemoryManager
 
 EXAM = {
@@ -32,8 +34,14 @@ def dojo(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTH_ENABLED", "false")
     monkeypatch.setattr(store, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(instincts, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(runner, "models", lambda _: [MODEL])
-    monkeypatch.setattr(runner, "resolve_endpoint_by_id", lambda *a, **kw: ("http://localhost:1234/v1", MODEL["model"], {}))
+    def upstream(request):
+        assert request.url.path == "/v1/models"
+        return httpx.Response(200, json={"data": [{"id": MODEL["model"], "status": {"value": "loaded"}}]})
+
+    monkeypatch.setattr(runner, "_configured_models", lambda _: [MODEL.copy()])
+    monkeypatch.setattr(runner, "_probe_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
+    monkeypatch.setattr(runner, "resolve_endpoint_by_id",
+                        lambda *a, **kw: ("http://localhost:1234/v1/chat/completions", MODEL["model"], {}))
     app = FastAPI()
     app.include_router(dojo_routes.setup_dojo_routes(SkillsManager(str(tmp_path)), MemoryManager(str(tmp_path)), None))
     with TestClient(app) as client:
@@ -342,6 +350,115 @@ def test_rejects_unknown_model_and_historical_revision(dojo):
     launch = {"exam_id": exam["id"], "model": MODEL["model"], "endpoint_id": MODEL["endpoint_id"]}
     post(dojo, path, {**launch, "model": "not-configured"}, 404)
     post(dojo, path, launch, 409)
+
+
+def test_model_catalogue_marks_live_residency_and_rechecks_before_launch(dojo, monkeypatch):
+    configured = [
+        {"endpoint_id": "stopped", "label": "Stopped", "model": "offline"},
+        {"endpoint_id": "local", "label": "Local", "model": "cold"},
+        MODEL,
+    ]
+    hits = []
+    serving = True
+
+    def upstream(request):
+        hits.append((request.method, request.url.port, request.url.path))
+        if request.url.port == 1235:
+            raise httpx.ConnectError("offline", request=request)
+        assert request.url.path == "/v1/models"
+        return httpx.Response(200, json={"data": [
+            {"id": "cold", "status": {"value": "unloaded"}},
+            {"id": MODEL["model"], "status": {"value": "loaded" if serving else "unloaded"}},
+        ]})
+
+    monkeypatch.setattr(runner, "_configured_models", lambda _: [item.copy() for item in configured])
+    monkeypatch.setattr(runner, "_probe_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
+
+    def resolve(endpoint_id, model, **_):
+        port = 1235 if endpoint_id == "stopped" else 1234
+        return f"http://localhost:{port}/v1/chat/completions", model, {}
+
+    monkeypatch.setattr(runner, "resolve_endpoint_by_id", resolve)
+    exam = post(dojo, "/exams", EXAM)["record"]
+    catalogue = dojo.get("/api/dojo").json()["models"]
+    assert [row["available"] for row in catalogue] == [False, False, True]
+    assert [row["unavailable_reason"] for row in catalogue] == ["unreachable", "not_loaded", None]
+    assert catalogue[0]["reason"] == {"en": "The server is not responding.", "es": "El servidor no responde."}
+    assert hits.count(("GET", 1234, "/v1/models")) == 1
+    serving = False
+    refused = post(dojo, "/attempts", {"exam_id": exam["id"], "endpoint_id": "local", "model": MODEL["model"]}, 409)
+    assert refused["detail"]["code"] == "not_loaded"
+    assert set(refused["detail"]["reason"]) == {"es", "en"}
+    assert dojo.get("/api/dojo").json()["attempts"] == []
+    assert all(method == "GET" for method, _, _ in hits)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base, paths", [
+    ("http://localhost:1234/v1", ["/v1/models", "/api/ps"]),
+    ("http://localhost:11434/v1", ["/api/ps"]),
+    ("http://localhost:1234/api", ["/api/ps"]),
+])
+async def test_ollama_uses_resident_models_instead_of_installed_models(base, paths):
+    hits = []
+
+    def upstream(request):
+        hits.append(request.url.path)
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "cold"}, {"id": "warm:latest"}]})
+        return httpx.Response(200, json={"models": [{"name": "warm:latest"}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+        route = (build_chat_url(base), "", {})
+        inventory = await runner._model_inventory(client, route)
+    assert hits == paths
+    assert inventory.reason("cold") == "not_loaded"
+    assert inventory.reason("warm") is None
+
+
+@pytest.mark.asyncio
+async def test_single_model_inventory_does_not_offer_a_sleeping_model():
+    def upstream(request):
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "sleepy"}], "models": [{"name": "sleepy"}]})
+        if request.url.path == "/api/ps":
+            return httpx.Response(404)
+        assert request.method == "GET"
+        assert request.url.path == "/props" and request.url.params["autoload"] == "false"
+        return httpx.Response(200, json={"is_sleeping": True})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client:
+        route = (build_chat_url("http://localhost:1234/v1"), "sleepy", {})
+        inventory = await runner._model_inventory(client, route)
+    assert inventory.reason("sleepy") == "not_loaded"
+
+
+@pytest.mark.asyncio
+async def test_stream_checks_at_dispatch_without_starting_engine(monkeypatch):
+    from src import engine_swap, llm_core
+
+    async def unexpected_start(url):
+        pytest.fail("Dojo must not start an engine")
+
+    requests = []
+
+    async def stream(url, *args, **kwargs):
+        requests.append(llm_core._normalize_openai_chat_url(url))
+        yield "answer"
+
+    async def preflight(url):
+        return url + "?autoload=false"
+
+    async def refuse(url):
+        raise runner.ModelUnavailable("not_loaded")
+
+    monkeypatch.setattr(engine_swap, "ensure_ready", unexpected_start)
+    monkeypatch.setattr(llm_core, "_stream_llm_inner", stream)
+    url = "http://localhost:1234/v1/chat/completions"
+    assert [chunk async for chunk in llm_core.stream_llm(url, "local-a", [], resident_preflight=preflight)] == ["answer"]
+    with pytest.raises(runner.ModelUnavailable):
+        _ = [chunk async for chunk in llm_core.stream_llm(url, "local-a", [], resident_preflight=refuse)]
+    assert requests == [url + "?autoload=false"]
 
 
 @pytest.mark.asyncio

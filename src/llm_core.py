@@ -15,7 +15,7 @@ import weakref
 from collections import Counter
 from contextlib import asynccontextmanager
 from fastapi import HTTPException
-from typing import Any, Optional, Dict, List, Tuple, Callable, Mapping
+from typing import Any, Optional, Dict, List, Tuple, Awaitable, Callable, Mapping
 from src.model_context import get_context_length, DEFAULT_CONTEXT, is_local_endpoint
 from src.async_preparation import run_preparation
 from src.tool_call_assembler import ToolCallAssembler
@@ -516,11 +516,11 @@ def _foreground_model_busy() -> bool:
 
 
 @asynccontextmanager
-async def _local_model_slot(target_url: str, model: str, workload: Optional[str] = None):
+async def _local_model_slot(target_url: str, model: str, workload: Optional[str] = None, *, start_engine: bool = True):
     """The local generation slot (below), timed: the seconds it was HELD (the
     wait for it is not counted) are booked as GPU seconds in the period budget
     ledger (src/period_budget.py). Hosted endpoints pass straight through."""
-    async with _local_model_slot_gate(target_url, model, workload):
+    async with _local_model_slot_gate(target_url, model, workload, start_engine=start_engine):
         _held_from = time.monotonic()
         try:
             yield
@@ -538,7 +538,7 @@ def _book_gpu_seconds(target_url: str, model: str, seconds: float) -> None:
 
 
 @asynccontextmanager
-async def _local_model_slot_gate(target_url: str, model: str, workload: Optional[str] = None):
+async def _local_model_slot_gate(target_url: str, model: str, workload: Optional[str] = None, *, start_engine: bool = True):
     """Serialize local model traffic, with foreground chat taking priority.
 
     Most local servers expose one GPU/CPU generation pipe even when their HTTP
@@ -565,7 +565,8 @@ async def _local_model_slot_gate(target_url: str, model: str, workload: Optional
     try:
         from src import engine_swap as _engine_swap
         engine_swap = _engine_swap
-        await engine_swap.ensure_ready(target_url)
+        if start_engine:
+            await engine_swap.ensure_ready(target_url)
     except Exception as exc:  # noqa: BLE001
         logger.debug("[engine-swap] ensure_ready skipped: %s", exc)
 
@@ -2119,7 +2120,7 @@ def _normalize_openai_chat_url(url: str) -> str:
     base = (url or "").strip().rstrip("/")
     if not base:
         return base
-    if base.endswith("/chat/completions") or base.endswith("/completions"):
+    if base.partition("?")[0].endswith(("/chat/completions", "/completions")):
         return base
     if base.endswith("/models"):
         base = base[: -len("/models")].rstrip("/")
@@ -6785,7 +6786,8 @@ async def _stream_llm_traced_entry(url: str, model: str, messages: List[Dict], t
                      tools: Optional[List[Dict]] = None, session_id: Optional[str] = None,
                      tool_choice_none: bool = False, workload: str = "foreground",
                      gen_overrides: Optional[Dict] = None, max_retries: int = LLMConfig.MAX_RETRIES,
-                     availability_only_transport: bool = False):
+                     availability_only_transport: bool = False,
+                     resident_preflight: Optional[Callable[[str], Awaitable[str]]] = None):
     """Traced wrapper (LLM-TRACE-01) around ``_stream_llm_traced_source``.
 
     Streaming has no single "final response" moment — the text arrives as a
@@ -6806,6 +6808,7 @@ async def _stream_llm_traced_entry(url: str, model: str, messages: List[Dict], t
             session_id=session_id, tool_choice_none=tool_choice_none, workload=workload,
             gen_overrides=gen_overrides, max_retries=max_retries,
             availability_only_transport=availability_only_transport,
+            **({'resident_preflight': resident_preflight} if resident_preflight else {}),
         ):
             yield chunk
         return
@@ -6820,6 +6823,7 @@ async def _stream_llm_traced_entry(url: str, model: str, messages: List[Dict], t
             session_id=session_id, tool_choice_none=tool_choice_none, workload=workload,
             gen_overrides=gen_overrides, max_retries=max_retries,
             availability_only_transport=availability_only_transport,
+            **({'resident_preflight': resident_preflight} if resident_preflight else {}),
         ):
             try:
                 acc.feed(chunk)
@@ -6902,7 +6906,8 @@ async def _stream_llm_unbounded_source(url: str, model: str, messages: List[Dict
                      tools: Optional[List[Dict]] = None, session_id: Optional[str] = None,
                      tool_choice_none: bool = False, workload: str = "foreground",
                      gen_overrides: Optional[Dict] = None, max_retries: int = LLMConfig.MAX_RETRIES,
-                     availability_only_transport: bool = False):
+                     availability_only_transport: bool = False,
+                     resident_preflight: Optional[Callable[[str], Awaitable[str]]] = None):
     if str(url or '').startswith('faustus-cli://'):
         from src.cli_model import stream
         async for chunk in stream(url, model, messages, headers, timeout, tools=tools):
@@ -6926,7 +6931,9 @@ async def _stream_llm_unbounded_source(url: str, model: str, messages: List[Dict
         logger.info("Ollama /v1 -> native /api/chat for %s (think=%s)", model, gen_overrides.get("think"))
         url = _routed
     target_url = _stream_target_url(url)
-    async with _local_model_slot(target_url, model, workload):
+    async with _local_model_slot(target_url, model, workload, start_engine=resident_preflight is None):
+        if resident_preflight is not None:
+            url = await resident_preflight(target_url)
         async for chunk in _stream_llm_inner(
             url,
             model,

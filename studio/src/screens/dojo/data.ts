@@ -1,5 +1,5 @@
 import { ApiError, getJson, responseReason } from '../../adapters/api';
-import { t, type Lang } from '../../i18n';
+import { getLang, t, type Lang } from '../../i18n';
 
 export type Copy = string | Partial<Record<Lang, string>>;
 export type Section = 'exams' | 'models' | 'lessons' | 'grades';
@@ -47,7 +47,13 @@ export interface Proposal {
   created_at: string; previous_stage?: Stage;
 }
 
-export interface Model { endpoint_id: string; model: string; label: string }
+export interface Model {
+  endpoint_id: string; model: string; label: string;
+  available: boolean; unavailable_reason: string | null; reason: Copy | null;
+}
+
+export const modelKey = (model: Pick<Model, 'endpoint_id' | 'model'>) =>
+  JSON.stringify([model.endpoint_id, model.model]);
 export interface Snapshot {
   exams: Exam[]; attempts: Attempt[]; marks: Mark[]; lessons: Lesson[];
   studio_lessons: StudioLesson[] | null; studio_lesson_limit: number;
@@ -64,7 +70,12 @@ export async function post(path: string, body?: unknown): Promise<{record?: {id:
     method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw new ApiError(await responseReason(response, url, t('The Dojo could not save this change.')), response.status);
+  if (!response.ok) {
+    const detail = path === '/attempts' && response.status === 409
+      ? (await response.clone().json().catch(() => null))?.detail : null;
+    const reason = copy(detail?.reason, getLang());
+    throw new ApiError(reason || await responseReason(response, url, t('The Dojo could not save this change.')), response.status);
+  }
   return response.json();
 }
 

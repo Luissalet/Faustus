@@ -52,6 +52,10 @@
 }
 .dojo-launch { justify-content: flex-start; align-items: end; }
 .dojo-launch label { flex: 1 1 240px; }
+.dojo-unavailable-models {
+  flex: 1 0 100%; margin: 0; padding-inline-start: 1.25rem;
+  color: var(--fs-text-2); font-size: .84rem; overflow-wrap: anywhere;
+}
 .dojo-attempts-heading label { min-width: 0; flex: 0 1 330px; }
 
 .dojo label { display: grid; min-width: 0; gap: var(--fs-space-1); font-size: .87rem; }
@@ -62,6 +66,9 @@
 }
 .dojo textarea { resize: vertical; }
 .dojo summary { cursor: pointer; padding: var(--fs-space-2) 0; font-weight: 600; overflow-wrap: anywhere; }
+.dojo-assignment summary { display: flex; align-items: center; gap: var(--fs-space-1); }
+.dojo-assignment summary > svg { flex: none; color: var(--fs-text-2); }
+.dojo-assignment details[open] > summary > svg { rotate: 90deg; }
 .dojo-status {
   display: inline-block; padding: 2px var(--fs-space-2); border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill); color: var(--fs-text-2); font-size: .78rem; font-weight: 600;

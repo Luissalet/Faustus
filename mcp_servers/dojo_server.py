@@ -23,11 +23,11 @@ server = Server("dojo")
 
 
 OPERATIONS = {
-    "dojo_list": ("Read exams, local models, grades and lessons.", "GET", "", None),
+    "dojo_list": ("Read exams, live local model availability, grades and lessons.", "GET", "", None),
     "dojo_attempt": ("Read a run and its recorded tool calls.", "GET", "/attempts/{attempt_id}", AttemptRef),
     "dojo_exam_create": ("Save a fixed exam revision. Returns undo.", "POST", "/exams", Exam),
     "dojo_exam_import": ("Import a skill test or a model benchmark case. Returns undo.", "POST", "/benchmarks", ImportCase),
-    "dojo_launch": ("Run an exam with one enabled local model. Returns an attempt and undo.", "POST", "/attempts", Launch),
+    "dojo_launch": ("Run an exam with one loaded local model. Returns an attempt and undo.", "POST", "/attempts", Launch),
     "dojo_stop": ("Stop a running attempt and keep its recorded evidence.", "POST", "/attempts/{attempt_id}/stop", AttemptRef),
     "dojo_mark": ("Grade a finished attempt against evidence. Returns undo.", "POST", "/marks", Mark),
     "dojo_attempt_import": ("Record a sourced historical attempt. Returns undo.", "POST", "/history/attempts", HistoricalAttempt),
