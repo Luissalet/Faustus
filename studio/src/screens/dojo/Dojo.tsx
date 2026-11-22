@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../adapters/api';
@@ -271,18 +271,27 @@ export function DojoScreen() {
         <div className="dojo-mobile-back"><Button icon={ArrowLeft} label={t('All exams')} onClick={() => setMobileDetail(false)} /></div>
         <header className="dojo-section-heading"><div><h2>{copy(exam.title, lang)}</h2>
           <p className="dojo-meta">{copy(exam.station, lang)} · {t('Version {n}', {n: exam.version})}</p></div></header>
-        <div className="dojo-assignment">
-          <details><summary>{t('Assignment')}</summary><p className="dojo-content">{copy(exam.assignment, lang)}</p></details>
-          <details><summary>{t('Fixed inputs')} · {exam.inputs.length}</summary>
-            <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
-              <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
+        <div className="dojo-assignment" key={'assignment:' + exam.id}>
+          <details open>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Assignment')}</summary>
+            <p className="dojo-content">{copy(exam.assignment, lang)}</p>
           </details>
-          <details><summary>{t('Passing criteria')}</summary><p className="dojo-content">{copy(exam.rubric, lang)}</p></details>
+          <details open>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Fixed inputs')} · {exam.inputs.length}</summary>
+            {exam.inputs.length > 0
+              ? <ul className="dojo-evidence">{exam.inputs.map(input => <li key={input.name}><strong>{input.name}</strong> · {input.reference}
+                <br /><code title={input.fingerprint}>{input.fingerprint}</code></li>)}</ul>
+              : <p className="dojo-meta">{t('No fixed inputs.')}</p>}
+          </details>
+          <details>
+            <summary><ChevronRight size={16} aria-hidden="true" />{t('Passing criteria')}</summary>
+            <p className="dojo-content">{copy(exam.rubric, lang)}</p>
+          </details>
           {exam.tools.length > 0 && <p className="dojo-meta">{t('Replays recorded tool observations.')}</p>}
           {exam.source && <p className="dojo-meta">{exam.source}</p>}
         </div>
-        {exam.runnable && data.models.length > 0 ? <LaunchForm models={data.models}
-          lastAttempt={data.attempts.find(item => !item.historical)} lang={lang} busy={busy} checking={checkingModels}
+        {exam.runnable && data.models.length > 0 ? <LaunchForm key={exam.id} models={data.models}
+          lastAttempt={attempts.find(item => !item.historical)} lang={lang} busy={busy} checking={checkingModels}
           onCheck={async () => {
             setCheckingModels(true); setError('');
             try { await refresh(); } finally { setCheckingModels(false); }

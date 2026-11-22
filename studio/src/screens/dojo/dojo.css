@@ -66,6 +66,9 @@
 }
 .dojo textarea { resize: vertical; }
 .dojo summary { cursor: pointer; padding: var(--fs-space-2) 0; font-weight: 600; overflow-wrap: anywhere; }
+.dojo-assignment summary { display: flex; align-items: center; gap: var(--fs-space-1); }
+.dojo-assignment summary > svg { flex: none; color: var(--fs-text-2); }
+.dojo-assignment details[open] > summary > svg { rotate: 90deg; }
 .dojo-status {
   display: inline-block; padding: 2px var(--fs-space-2); border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill); color: var(--fs-text-2); font-size: .78rem; font-weight: 600;

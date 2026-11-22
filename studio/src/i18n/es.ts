@@ -5256,6 +5256,7 @@ export const es: Record<string, string> = {
   "No findings.": "Sin hallazgos.",
   "No finished attempts for this version.": "Esta versión aún no tiene intentos terminados.",
   "No fit": "No cabe",
+  "No fixed inputs.": "Este examen no tiene entradas fijas.",
   "No fleet expectations are declared yet.": "Aún no hay elementos configurados en Flota.",
   "No floorplan yet for this folder.": "Esta carpeta aún no tiene plano de código.",
   "No floorplan yet for this folder. Generate one first.": "Esta carpeta aún no tiene plano de código. Genera uno primero.",

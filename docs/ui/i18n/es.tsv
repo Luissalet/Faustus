@@ -12218,3 +12218,6 @@ Withdraw lesson	Retirar clase
 Rule lessons allow {limit} characters. Use a skill for longer lessons.	Una regla admite hasta {limit} caracteres. Usa una skill para las clases más largas.
 {used} of {limit} characters	{used} de {limit} caracteres
 No station lessons yet.	Aún no hay clases por puesto.
+Check model availability	Comprobar disponibilidad
+No fixed inputs.	Este examen no tiene entradas fijas.
+No local model is available.	No hay ningún modelo local disponible.
