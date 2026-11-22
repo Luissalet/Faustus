@@ -9114,6 +9114,12 @@ async def _stream_agent_loop_body(
             }) + "\n\n"
     except Exception:
         logger.debug("[lifecycle_hooks] session_start/turn_start run failed", exc_info=True)
+    if not _hopts.get("incognito"):
+        from src.studio_lessons import context_message as _studio_lesson_message
+
+        _lesson_context = await asyncio.to_thread(_studio_lesson_message, owner)
+        if _lesson_context:
+            messages = _insert_before_latest_user(messages, _lesson_context)
     # Learned instincts (src/instincts.py): small per-project behaviours mined
     # from earlier sessions, injected as reference data when confident enough.
     if owner and not _lean and get_setting("instincts_enabled", True) and not _hopts.get("incognito"):

@@ -442,25 +442,40 @@ def add(owner: Optional[str], *, trigger: str, action: str, domain: str = "other
 
 
 def get(owner: Optional[str], id: str) -> Optional[Dict[str, Any]]:
-    data = _load(owner)
-    data.update((rec["id"], rec) for rec in _tutor_instincts(owner, time.time()))
-    rec = data.get(id)
+    if id.startswith("agora-tutor-"):
+        rec = next((item for item in _tutor_instincts(owner, time.time()) if item["id"] == id), None)
+    else:
+        rec = _load(owner).get(id)
     return None if rec is None else _with_effective(rec)
 
 
 def _tutor_instincts(owner: Optional[str], now: float) -> List[Dict[str, Any]]:
-    """Read reversible lessons authored in Agora for this dedicated runtime."""
-    from src.owner_identity import DEFAULT_LOCAL_OWNER
+    """Read explicit tutor corrections from the authoritative Hub, if connected."""
+    from src import studio_lessons
 
-    if (owner not in (None, DEFAULT_LOCAL_OWNER)
-            or os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER") != "faustus-aprendiz"):
+    if not studio_lessons.applies_to(owner):
+        return []
+    status, response = studio_lessons.call()
+    if status == 200 and isinstance(response, dict) and isinstance(response.get("lessons"), list):
+        lessons = response["lessons"]
+    elif status == 404 and os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER") == "faustus-aprendiz":
+        # A legacy Hub has no shared endpoint. Preserve the original runtime's
+        # local lessons during an upgrade; a shared empty list is authoritative.
+        lessons = []
+        for path in (Path(DATA_DIR) / "instincts" / "agora-tutor").glob("*.json"):
+            try:
+                lesson = json.loads(path.read_text(encoding="utf-8"))
+                if type(lesson["message_id"]) is int and str(lesson["message_id"]) == path.stem:
+                    lessons.append(lesson)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    else:
         return []
     out = []
-    for path in sorted((Path(DATA_DIR) / "instincts" / "agora-tutor").glob("*.json")):
+    for lesson in lessons:
         try:
-            lesson = json.loads(path.read_text(encoding="utf-8"))
-            message_id = int(path.stem)
-            if type(lesson["message_id"]) is not int or lesson["message_id"] != message_id:
+            message_id = lesson["message_id"]
+            if type(message_id) is not int:
                 continue
             rec = _new_record(
                 f"agora-tutor-{message_id}", trigger=lesson["trigger"], action=lesson["action"],
@@ -476,19 +491,16 @@ def _tutor_instincts(owner: Optional[str], now: float) -> List[Dict[str, Any]]:
     return out
 
 
-def tutor_rules() -> str:
-    """Render explicit tutor corrections for the apprentice's project rules."""
-    lessons = _tutor_instincts(None, time.time())
-    if not lessons:
-        return ""
-    _, limit = _inject_settings(None, None)
+def tutor_rules(owner: Optional[str] = None) -> str:
+    """Render the active studio lessons as reference for the current turn."""
+    lessons = _tutor_instincts(owner, time.time())
     latest = sorted(lessons, key=lambda item: item["evidence"][0]["message_id"], reverse=True)
-    lines = [f"- {item['trigger']}: {item['action']}" for item in latest[:max(0, limit)]]
-    return "### Instintos del tutor\n\n" + "\n".join(lines) if lines else ""
+    return "\n".join(f"- {item['trigger']}: {item['action']}" for item in latest)
 
 
 def list_instincts(owner: Optional[str], *, project: Optional[str] = None,
-                    include_global: bool = True, min_confidence: float = 0.0) -> List[Dict[str, Any]]:
+                    include_global: bool = True, min_confidence: float = 0.0,
+                    include_tutor: bool = True) -> List[Dict[str, Any]]:
     """Active instincts for `owner`, best (decayed) confidence first.
 
     `project=None` returns every active instinct regardless of which
@@ -498,7 +510,8 @@ def list_instincts(owner: Optional[str], *, project: Optional[str] = None,
     """
     now = time.time()
     data = _load(owner, now=now)
-    data.update((rec["id"], rec) for rec in _tutor_instincts(owner, now))
+    if include_global and include_tutor:
+        data.update((rec["id"], rec) for rec in _tutor_instincts(owner, now))
     out: List[Dict[str, Any]] = []
     for rec in data.values():
         if not isinstance(rec, dict) or rec.get("status") != "active":
@@ -960,9 +973,8 @@ def render_block(owner: Optional[str], project: Optional[str], *, threshold: Opt
     overlap boost against `user_message`, then project wins over global.
     """
     thr, lim = _inject_settings(threshold, limit)
-    # Explicit Agora lessons are already delivered with the studio project rules.
-    items = [item for item in list_instincts(owner, project=project, include_global=True, min_confidence=thr)
-             if item.get("source") != "agora-tutor"]
+    # Explicit Agora lessons are included separately in the turn context.
+    items = list_instincts(owner, project=project, min_confidence=thr, include_tutor=False)
     if not items:
         return ""
 

@@ -40,17 +40,6 @@ def test_studio_rules_take_priority_and_stay_in_studio_workers(tmp_path, monkeyp
     assert "studio/production" not in project_rules.block(root)
 
 
-def test_apprentice_rule_changes_invalidate_the_project_rule_cache(tmp_path, monkeypatch):
-    from src import instincts
-
-    root = str(_make_repo(tmp_path))
-    monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-aprendiz")
-    monkeypatch.setattr(instincts, "tutor_rules", lambda: "State the camera view")
-    assert "State the camera view" in project_rules.block(root)
-    monkeypatch.setattr(instincts, "tutor_rules", lambda: "")
-    assert "State the camera view" not in project_rules.block(root)
-
-
 # ---------------------------------------------------------------------------
 # Discovery
 # ---------------------------------------------------------------------------
