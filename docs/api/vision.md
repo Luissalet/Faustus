@@ -58,6 +58,28 @@ The call itself still goes through `assert_outbound("ocr_vision", …)` and the
   `"[image: <name> — not shown, model has no vision]"`. The saved conversation
   is not changed; switching back to a vision model sends the images again.
 
+## Regional pixel comparison with `inspect_image`
+
+Use `action="measure"` and `measure="difference"` for two registered images
+with equal dimensions. The optional `region=[x0, y0, x1, y1]` selects the
+same area in both originals. Omitting it compares the full images.
+`units="fraction"` (default) or `units="px"` applies to both the region and
+the points in each optional `exclude` polygon. Fractional polygon
+coordinates run from the first to the last pixel centre in the original.
+`box_px` gives the effective box in source pixels, with the right and bottom
+edges excluded. `compared_pixels` counts the pixels left inside that box
+after masking, and `changed_pixels` is the subset over the threshold.
+
+Con `action="measure"` y `measure="difference"`, usa `region=[x0, y0, x1, y1]`
+para comparar la misma zona de dos imágenes alineadas y del mismo tamaño.
+Sin `region` se comparan las imágenes completas. `units="fraction"` (por
+defecto) o `units="px"` se aplica a la caja y a los puntos de los polígonos
+de `exclude`. Las fracciones de los polígonos van del centro del primer
+píxel al del último en el original. `box_px` devuelve la caja efectiva en
+píxeles, con los bordes derecho e inferior excluidos. `compared_pixels`
+cuenta los píxeles de la caja tras aplicar la máscara y `changed_pixels`
+indica cuántos superan el umbral.
+
 ## Settings
 
 | Key | Default | Per user | Meaning |

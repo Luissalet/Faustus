@@ -697,11 +697,47 @@ async def test_measure_pixel_difference_with_polygon_and_threshold(tmp_path):
     args = {"action": "measure", "measure": "difference", "path": path, "path_b": str(other), "units": "px",
             "exclude": [[[1, 1], [3, 1], [3, 3], [1, 3]]]}
     result = await _run(args)
+    assert result["measurements"][0]["box_px"] == [0, 0, 10, 8]
     assert result["measurements"][0]["compared_pixels"] == 71
     assert result["measurements"][0]["changed_pixels"] == 1
     result = await _run({**args, "threshold": 2})
     assert result["measurements"][0]["changed_pixels"] == 0
     assert result["measurements"][0]["mean_abs_rgb_diff"] == pytest.approx(2 / 213, abs=1e-6)
+
+
+@pytest.mark.parametrize(("units", "region", "polygon"), [
+    ("fraction", [0.2, 0.25, 0.7, 0.75], [[1/9, 1/7], [3/9, 1/7], [3/9, 3/7], [1/9, 3/7]]),
+    ("px", [2, 2, 7, 6], [[1, 1], [3, 1], [3, 3], [1, 3]]),
+])
+async def test_measure_difference_crops_both_sources_and_applies_original_mask(tmp_path, units, region, polygon):
+    path = _save_png(tmp_path / "white.png", 10, 8)
+    other = tmp_path / "changed.png"
+    changed = Image.new("RGB", (10, 8), "white")
+    for point in [(2, 2), (6, 5), (7, 5), (6, 6)]:
+        changed.putpixel(point, (0, 0, 0))
+    changed.save(other)
+    args = {"action": "measure", "measure": "difference", "path": path, "path_b": str(other),
+            "units": units, "region": region}
+
+    result = await _run(args)
+    assert result["measurements"][0]["box_px"] == [2, 2, 7, 6]
+    assert result["measurements"][0]["compared_pixels"] == 20
+    assert result["measurements"][0]["changed_pixels"] == 2
+
+    result = await _run({**args, "exclude": [polygon]})
+    assert json.loads(result["output"]) == result["measurements"]
+    assert result["measurements"] == [{"box_px": [2, 2, 7, 6], "compared_pixels": 16,
+                                       "changed_pixels": 1, "changed_fraction": 0.0625,
+                                       "threshold": 0, "mean_abs_rgb_diff": 15.9375}]
+
+
+async def test_measure_difference_exclusion_reports_coordinate_units(tmp_path):
+    path = _save_png(tmp_path / "white.png", 10, 8)
+    result = await _run({"action": "measure", "measure": "difference", "path": path, "path_b": path,
+                         "exclude": [[[1, 1], [3, 1], [3, 3], [1, 3]]]})
+    assert result["error_class"] == "inspect_image.invalid"
+    assert 'units="px"' in result["error"]
+    assert "pixels" in result["error"] and "píxeles" in result["error"]
 
 
 async def test_measure_homography_corrects_rotation_with_corresponding_corners(tmp_path):

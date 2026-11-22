@@ -787,7 +787,7 @@ async def _action_measure(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str
         threshold = args.get("threshold", 0)
         if operation == "difference":
             stats = await asyncio.to_thread(ii.masked_difference, image.image, reference.image,
-                                            args.get("exclude", []), units, threshold)
+                                            args.get("exclude", []), units, threshold, region=args.get("region"))
         else:
             stats, rectified, baseline = await asyncio.to_thread(
                 ii.compare_homography, image.image, reference.image, args.get("points"), args.get("points_b"),
