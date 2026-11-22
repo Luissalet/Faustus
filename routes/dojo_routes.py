@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 
 from core.middleware import is_agent_channel, require_admin
@@ -125,8 +126,12 @@ class DojoRoute(APIRoute):
 
         async def handle(request):
             try:
-                if auth_disabled() and teacher.uses_hub_bearer(request):
-                    teacher.authenticate_hub_teacher(request)
+                worker_token_file = getattr(request.app.state, "dojo_worker_token_file", None)
+                if worker_token_file is not None:
+                    await run_in_threadpool(teacher.authenticate_hub_teacher, request,
+                                            worker_token_file=worker_token_file)
+                elif auth_disabled() and teacher.uses_hub_bearer(request):
+                    await run_in_threadpool(teacher.authenticate_hub_teacher, request)
                 return await handler(request)
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc
@@ -244,6 +249,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def import_round(body: models.RoundImport, request: Request):
         owner = _owner(request)
         attribution = _teacher(request)
+        if attribution["teacher"] == "studio":
+            attribution = {"teacher": "source"}
         published = []
         digest = store.fingerprint(body.model_dump())
         try:
@@ -284,6 +291,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/studio-lessons/{message_id}/withdraw")
     def withdraw_studio_lesson(message_id: int, request: Request):
         _owner(request)
+        if _teacher(request)["teacher"] != "studio":
+            raise HTTPException(403, "Withdraw shared lessons in Studio")
         if not 1 <= message_id < 2**63:
             raise HTTPException(422, "Choose a lesson by its message ID")
         return _change_studio_lesson("/withdraw", {"message_id": message_id})
@@ -320,6 +329,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def undo(body: models.Undo, request: Request):
         owner = _owner(request)
         if "." in body.token:
+            if _teacher(request)["teacher"] != "studio":
+                raise HTTPException(403, "Restore shared lessons in Studio")
             return _change_studio_lesson("/undo", {"token": body.token})
         with store.transaction() as db:
             lessons = []

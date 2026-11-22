@@ -16,8 +16,8 @@ def uses_hub_bearer(request):
     )
 
 
-def authenticate_hub_teacher(request):
-    token = hub_link.token()
+def authenticate_hub_teacher(request, *, worker_token_file=None):
+    token = hub_link.token() if worker_token_file is None else hub_link.token({"token_file": worker_token_file})
     authorization = request.headers.get("Authorization", "")
     if not token or not secrets.compare_digest(authorization.encode(), ("Bearer " + token).encode()):
         raise HTTPException(401, "Invalid Hub token")

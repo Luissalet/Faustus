@@ -108,6 +108,8 @@ def main(argv=None) -> int:
                 print(f"Studio skill {row['slug']}: {row['status']}", file=sys.stderr)
 
     if args.hub_url:
+        # The listener has no person session. Dojo trusts the Hub that launched it.
+        app.app.state.dojo_worker_token_file = os.environ.get("HOARD_HUB_TOKEN_FILE", "")
         # This runtime has separate data. Its connector uses the Hub's normal
         # MCP entry point and inherited configuration, including its token file.
         hub_python = os.environ.get("FAUSTUS_AGORA_HUB_PYTHON") or sys.executable
