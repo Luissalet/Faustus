@@ -282,7 +282,9 @@ def production(scoped, monkeypatch):
         "write_paths": [str(output)], "read_files": [str(stored)],
         "production": {"space_id": "estudio", "task_id": 74, "order_id": 6, "agent": "worker-fixture"},
         "apps": {"nightingale": ["data_ingest", "data_export", "data_export_undo"],
-                 "writer": ["wh_document_new", "wh_document_save", "wh_document_close"]},
+                 "writer": ["wh_document_new", "wh_document_save", "wh_document_save_new",
+                            "wh_document_open", "wh_document_text", "wh_document_close",
+                            "wh_document_save_undo"]},
     })
     return scoped
 
@@ -394,3 +396,44 @@ def test_worker_app_contracts_bind_paths_modes_and_owned_receipts(production):
     assert worker_file_scope.call_denial(tool, {**save, "arguments": {**save["arguments"], "sessionId": "other"}})
     (output / "draft.docx").touch()
     assert worker_file_scope.call_denial(tool, save)
+
+
+def test_worker_reopens_readable_docx_and_undoes_only_its_own_save(production):
+    _, assets, output, other, _ = production
+    scope = worker_file_scope.current()
+    tool = "mcp__agora__hub_call_app"
+
+    def args(name, **fields):
+        return {"app": "writer", "tool": name, "arguments": fields}
+
+    for folder in (assets, output, other):
+        (folder / "draft.docx").touch()
+    reopen = args("wh_document_open", path=str(assets / "draft.docx"))
+    assert not worker_file_scope.call_denial(tool, reopen)
+    for folder in (output, other):
+        assert worker_file_scope.call_denial(tool, args("wh_document_open", path=str(folder / "draft.docx")))
+    read = args("wh_document_text", sessionId="opened")
+    assert worker_file_scope.call_denial(tool, read)
+    scope.apps.observe(reopen, {"exit_code": 0, "structured_content": {"sessionId": "opened"}})
+    assert not worker_file_scope.call_denial(tool, read)
+
+    target = str(output / "new.docx")
+    save = args("wh_document_save_new", sessionId="opened", path=target)
+    assert not worker_file_scope.call_denial(tool, save)
+    for folder in (assets, other):
+        assert worker_file_scope.call_denial(tool, args("wh_document_save_new", sessionId="opened",
+                                                       path=str(folder / "new.docx")))
+    undo = args("wh_document_save_undo", token="issued")
+    assert worker_file_scope.call_denial(tool, undo)
+    success = {"undo": {"tool": undo["tool"], "arguments": undo["arguments"]}}
+    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": False, "result": success}})
+    assert worker_file_scope.call_denial(tool, undo)
+    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": True, "result": success}})
+    assert not worker_file_scope.call_denial(tool, undo)
+    assert worker_file_scope.call_denial(tool, args("wh_document_save_undo", token="other"))
+    scope.apps.observe(undo, {"exit_code": 0, "structured_content": {"undone": True}})
+    assert worker_file_scope.call_denial(tool, undo)
+
+    close = args("wh_document_close", sessionId="opened")
+    scope.apps.observe(close, {"exit_code": 0, "structured_content": {"closed": True}})
+    assert worker_file_scope.call_denial(tool, read)
