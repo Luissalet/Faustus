@@ -398,6 +398,77 @@ def test_worker_app_contracts_bind_paths_modes_and_owned_receipts(production):
     assert worker_file_scope.call_denial(tool, save)
 
 
+def test_worker_can_check_write_only_workbook_after_external_context(production):
+    workspace, assets, output, other, _ = production
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    table = output / "table.xlsx"
+    table.touch()
+    assert not worker_file_scope.current().readable(str(table))
+    validate = "mcp__agora__hub_piece_validate"
+    direct = {"path": str(table), "profile": "spreadsheet", "requirements": {"row_count": 2}}
+    assert gate.decision_for(validate, direct).allowed
+    assert not gate.decision_for(validate, {**direct, "piece_id": 1}).allowed
+    for folder in (assets, other):
+        candidate = folder / table.name
+        candidate.touch()
+        assert not gate.decision_for(validate, {**direct, "path": str(candidate)}).allowed
+
+    record = "mcp__agora__hub_piece_validate_record"
+    fields = {**direct, "piece_id": 1, "task_id": 74, "space_id": "estudio"}
+    assert gate.decision_for(record, fields).allowed
+    args = worker_file_scope.connector_arguments(record, fields)
+    assert args["_worker_output_path"] == str(table) and args["agent"] == "worker-fixture"
+    assert "path" not in args and "output_path" not in args
+    assert gate.decision_for(record, {**fields, "output_path": str(table)}).allowed
+    second = output / "other.xlsx"
+    second.touch()
+    assert "same output" in worker_file_scope.call_denial(record, {**fields, "output_path": str(second)})
+    for tool, base in ((record, fields), (validate, direct)):
+        decision = gate.decision_for(tool, {**base, "requirements": {"dataset": {"name": "ungranted"}}})
+        assert not decision.allowed and not decision.approval_required
+        assert '"dataset"' in decision.reason
+    for change in ({"space_id": "another"}, {"task_id": 75}, {"agent": "another"}):
+        assert not gate.decision_for(record, {**fields, **change}).allowed
+
+
+def test_worker_reports_extra_and_missing_app_arguments(production):
+    workspace, assets, _, _, _ = production
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    tool = "mcp__agora__hub_call_app"
+    data = {"app": "nightingale", "tool": "data_ingest",
+            "arguments": {"path": str(assets / "in.csv"), "fmt": "csv", "options": {}}}
+    decision = gate.decision_for(tool, data)
+    assert not decision.allowed and not decision.approval_required
+    assert 'Unexpected arguments "fmt", "options"' in decision.reason
+    assert 'Sobran los argumentos "fmt", "options"' in decision.reason
+    assert 'Missing argument "name"' in decision.reason
+    assert 'Falta el argumento "name"' in decision.reason
+    outer = worker_file_scope.call_denial(tool, {"app": "nightingale", "tool": "data_ingest", "action": "ingest"})
+    assert '"action"' in outer and '"arguments"' in outer
+    writer = {"app": "writer", "tool": "wh_document_save_new", "arguments": {"path": "unused.docx"}}
+    assert 'Missing argument "sessionId"' in worker_file_scope.call_denial(tool, writer)
+
+
+def test_worker_distinguishes_unknown_hub_tool_from_known_tool_outside_scope(production, monkeypatch):
+    from src import tool_utils
+
+    prefix = "mcp__agora__hub_"
+    known = prefix + "agora_gate_decide"
+    available = prefix + "agora_piece_add"
+
+    class Catalog:
+        def get_all_tools(self):
+            return [{"qualified_name": name} for name in (known, available)]
+
+    monkeypatch.setattr(tool_utils, "get_mcp_manager", Catalog)
+    assert worker_file_scope.call_denial(known, {}) == worker_file_scope.TOOL_DENIAL
+    error = worker_file_scope.call_denial(prefix + "piece_add", {})
+    assert '"hub_piece_add" does not exist' in error
+    assert '"hub_piece_add" no existe' in error
+    assert available in error
+    assert known not in error
+
+
 def test_worker_reopens_readable_docx_and_undoes_only_its_own_save(production):
     _, assets, output, other, _ = production
     scope = worker_file_scope.current()

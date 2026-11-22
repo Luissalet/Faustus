@@ -8,6 +8,17 @@ El selector de modelos locales indica la disponibilidad actual y el motivo de ca
 
 Las clases se publican en los almacenes nativos de skills, instintos o memoria. El catálogo indica si cada clase se puede enviar a un intento y muestra el motivo cuando está inactiva. Una clase puede aplicarse a varios puestos con un solo destino y retirarse de todos con un único deshacer. Las clases compartidas del estudio se consultan en cada turno desde el Hub, también mediante el enlace de colocación. En Clases se ve quién las dio y su mensaje de origen, y se pueden retirar y restaurar con Deshacer. En un examen sin herramientas declaradas, el maestro puede indicar qué dimensiones no aplican y por qué. La media de fiabilidad usa las dimensiones puntuadas tanto en la nota como en las propuestas de grado. Una propuesta de grado cita notas del puesto y se puede aplicar desde Studio. El servidor MCP `dojo` crea exámenes, lanza intentos, registra notas, da clases, propone grados e incluye deshacer. Importa exámenes de los bancos de pruebas, revisiones históricas y rondas completas con su origen. Un agente del Ágora puede lanzar intentos, revisar y enseñar desde el Hub en la instalación activa con su propio ID. Los trabajadores aislados del Ágora exigen el token de su Hub y el ID de agente para acceder a Dojo. La importación de una ronda se repite con el mismo recibo y se puede deshacer. Una ronda externa que atribuya intentos o notas a `studio` se rechaza entera. Las rondas que se importan desde Studio conservan la atribución de origen. Las repeticiones mediante observaciones fijadas prueban el uso de esa evidencia. Los ejercicios históricos que aún dependen de herramientas de producción se conservan como registros históricos. Véase [Dojo](docs/DOJO.md).
 
+## Trabajadores de producción confinados
+
+Un trabajador puede registrar salidas de su trabajo con `hub_agora_piece_add`
+y comprobar sus imágenes y XLSX en las carpetas declaradas para escritura. La
+comprobación directa usa `hub_piece_validate` con la ruta absoluta. Para guardar
+el resultado en el Ágora, `hub_piece_validate_record` usa la revisión almacenada
+de la pieza y coteja el trabajo, el espacio y la identidad del lanzamiento. Los
+errores de ámbito de aplicaciones indican qué argumentos sobran o faltan. Si
+una herramienta del conector no existe, el mensaje sugiere la más parecida
+entre las disponibles.
+
 ## Anotar y revisión de código guiada
 
 La pestaña **Anotar** del panel lateral sirve para comentar lo que el agente ha producido y devolvérselo en un solo mensaje.

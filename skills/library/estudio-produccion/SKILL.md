@@ -29,6 +29,8 @@ llámalas con `hub_call_app`. Usa un fichero de entrada declarado y una ruta
 absoluta de salida para el XLSX. Si el catálogo de este turno omite la
 herramienta, pide su esquema con `lookup_tools`. Para importar o exportar tablas,
 el módulo Datos debe estar activo antes de lanzar el trabajador.
+Si el ámbito señala argumentos que sobran o faltan, corrige las claves que
+nombra el mensaje antes de repetir la llamada.
 
 Para un DOCX, crea una sesión con `wh_document_new` y guarda en una ruta nueva
 con `wh_document_save_new`. Declara también la carpeta para lectura y reabre el
@@ -41,7 +43,10 @@ entrega.
 Registra el XLSX con `hub_agora_piece_add`, indicando también su `order_id`.
 Con el id de pieza devuelto, ejecuta `hub_piece_validate_record` con el perfil
 `spreadsheet`, los requisitos de filas y columnas y el `output_path` absoluto.
-La comprobación se hace sobre la revisión almacenada por el Ágora. Entrega con
+En `requirements.columns`, indica cada columna con `name` y `type`.
+La carpeta puede estar declarada solo para escritura. La comprobación usa la
+revisión almacenada por el Ágora. Para medir directamente el XLSX en esa carpeta,
+usa `hub_piece_validate` con `path` y el perfil `spreadsheet`. Entrega con
 el identificador de pieza y el resultado de la comprobación. Las puertas se
 deciden en las páginas de la persona.
 
