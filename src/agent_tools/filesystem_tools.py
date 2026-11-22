@@ -1222,7 +1222,7 @@ class LsTool:
         else:
             raw_path = _s.split("\n", 1)[0].strip()
         try:
-            root = _resolve_search_root(raw_path)
+            root = _resolve_search_root(raw_path, list_entries=True)
         except ValueError as e:
             return {"error": f"ls: {e}", "exit_code": 1}
 
@@ -1236,7 +1236,7 @@ class LsTool:
             try:
                 with os.scandir(root) as it:
                     for entry in it:
-                        if entry.name.startswith(".") or (scope and not scope.readable(entry.path)):
+                        if entry.name.startswith(".") or (scope and not scope.readable(entry.path, list_entries=True)):
                             continue
                         try:
                             is_dir = entry.is_dir(follow_symlinks=False)
@@ -1283,7 +1283,7 @@ class GlobTool:
         if not pattern:
             return {"error": "glob: pattern is required", "exit_code": 1}
         try:
-            root = _resolve_search_root(str(args.get("path", "")))
+            root = _resolve_search_root(str(args.get("path", "")), list_entries=True)
         except ValueError as e:
             return {"error": f"glob: {e}", "exit_code": 1}
 
@@ -1317,7 +1317,7 @@ class GlobTool:
                 # .ssh/id_rsa, …) falls through to the walk, which skips it —
                 # otherwise glob would surface secret paths that read_file /
                 # grep already refuse to touch.
-                if (inside and (not scope or scope.readable(os.path.join(base, norm_pat)))
+                if (inside and (not scope or scope.readable(os.path.join(base, norm_pat), list_entries=True))
                         and os.path.exists(cand) and not _is_sensitive_path(cand)):
                     return [cand], None
                 # Literal not at exact path — fall through to walk so
@@ -1335,7 +1335,7 @@ class GlobTool:
                     dns[:] = [
                         d for d in dns
                         if d not in _CODENAV_SKIP_DIRS and d not in _SENSITIVE_BASENAMES
-                        and (not scope or scope.readable(os.path.join(dp, d)))
+                        and (not scope or scope.readable(os.path.join(dp, d), list_entries=True))
                     ]
                     for name in fns + dns:
                         full = os.path.join(dp, name)
@@ -1343,7 +1343,7 @@ class GlobTool:
                         if regex.fullmatch(rel) or regex.fullmatch(name):
                             # Skip deny-listed sensitive files (.env, id_rsa,
                             # known_hosts, …) the same way grep does.
-                            if (scope and not scope.readable(full)) or _is_sensitive_path(os.path.realpath(full)):
+                            if (scope and not scope.readable(full, list_entries=True)) or _is_sensitive_path(os.path.realpath(full)):
                                 continue
                             try:
                                 mtime = os.stat(full).st_mtime
