@@ -144,6 +144,17 @@ class RoundReview(Record):
     source: Short
     mark: RoundMark
 
+    @model_validator(mode="before")
+    @classmethod
+    def reject_studio_attribution(cls, value):
+        if isinstance(value, dict):
+            for field in ("attempt", "mark"):
+                record = value.get(field)
+                if isinstance(record, dict) and str(record.get("teacher", "")).strip().lower() == "studio":
+                    raise ValueError(f"Round imports reject Studio attribution for the {field}. "
+                                     "Studio attribution is local to the person's installation.")
+        return value
+
 
 class RoundExam(Record):
     exam: Exam

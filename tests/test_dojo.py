@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
+from core.middleware import INTERNAL_TOOL_HEADER, INTERNAL_TOOL_TOKEN
 from routes import dojo_routes
 from services.memory.skills import SkillsManager
 from src import instincts
@@ -43,6 +44,46 @@ def post(dojo, path, body=None, status=201):
     response = dojo.post("/api/dojo" + path, json=body)
     assert response.status_code == status, response.text
     return response.json()
+
+
+def test_worker_dojo_requires_its_launcher_hub_and_attributes_agent_writes(dojo, tmp_path, monkeypatch):
+    token_file = tmp_path / "worker-hub-token"
+    token_file.write_text("service-token", encoding="utf-8")
+    other_token = tmp_path / "other-hub-token"
+    other_token.write_text("other-token", encoding="utf-8")
+    monkeypatch.setattr(dojo_routes.teacher.hub_link, "location", lambda: {"token_file": str(other_token)})
+    monkeypatch.setattr(dojo_routes.studio_lessons, "applies_to", lambda _: False)
+    dojo.app.state.dojo_worker_token_file = str(token_file)
+    bearer = {"Authorization": "Bearer service-token"}
+    identity = {"X-Agent-Id": "teacher-one"}
+    auth = {**bearer, **identity}
+    for headers, status in (
+        ({}, 401),
+        (identity, 401),
+        ({INTERNAL_TOOL_HEADER: INTERNAL_TOOL_TOKEN}, 401),
+        ({**identity, "Authorization": "Bearer other-token"}, 401),
+        ({**identity, "Authorization": "Bearer ody_unit-test"}, 401),
+        (bearer, 403),
+        ({**bearer, "X-Agent-Id": "studio"}, 403),
+    ):
+        assert dojo.get("/api/dojo", headers=headers).status_code == status
+        assert dojo.post("/api/dojo/exams", json=EXAM, headers=headers).status_code == status
+
+    dojo.headers.update(auth)
+    assert not dojo.get("/api/dojo").json()["exams"]
+    exam = post(dojo, "/exams", EXAM)["record"]
+    attempt = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam["id"]})["record"]
+    saved = post(dojo, "/marks", {**MARK, "attempt_id": attempt["id"]})
+    for record in (exam, attempt, saved["record"]):
+        assert (record["teacher"], record["teacher_id"]) == ("agent", "teacher-one")
+    post(dojo, "/studio-lessons/18/withdraw", status=403)
+    post(dojo, "/undo", {"token": "18." + "a" * 32}, 403)
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    assert not dojo.get("/api/dojo").json()["marks"]
+
+    dojo.app.state.dojo_worker_token_file = ""
+    assert dojo.get("/api/dojo").status_code == 401
+    assert dojo.get("/api/dojo", headers={"Authorization": "Bearer other-token"}).status_code == 401
 
 
 def test_versioning_and_history_are_immutable(dojo):
@@ -187,6 +228,33 @@ def test_round_import_reuses_exact_bundle_and_undo_keeps_preexisting_records(doj
     assert catalogue["exams"] == [existing["record"]]
     assert not (catalogue["attempts"] or catalogue["marks"] or catalogue["lessons"])
     assert not SkillsManager(store.DATA_DIR).read_skill_md(skill, owner="__odysseus_local__")
+
+
+@pytest.mark.parametrize("field", ["attempt", "mark"])
+def test_round_import_rejects_studio_attribution_without_writing(dojo, monkeypatch, field):
+    monkeypatch.setattr(dojo_routes.teacher.hub_link, "token", lambda *_: "service-token")
+    dojo.headers.update({"Authorization": "Bearer service-token", "X-Agent-Id": "teacher-one"})
+    review = {"attempt": HISTORICAL, "source": "review:1", "mark": MARK}
+    claimed_review = {**review, field: {**review[field], "teacher": "studio"}}
+    bundle = {"source": "round:1", "exams": [{"exam": EXAM, "reviews": [review, claimed_review]}]}
+    rejected = post(dojo, "/history/rounds", bundle, 422)
+    assert f"Round imports reject Studio attribution for the {field}" in rejected["detail"][0]["msg"]
+    catalogue = dojo.get("/api/dojo").json()
+    assert not (catalogue["exams"] or catalogue["attempts"] or catalogue["marks"] or catalogue["lessons"])
+
+
+def test_studio_round_import_keeps_historical_source_attribution(dojo):
+    bundle = {"source": "round:1", "exams": [{"exam": {**EXAM, "source": "exam:1"}, "reviews": [
+        {"attempt": HISTORICAL, "source": "review:1", "mark": MARK},
+    ]}]}
+    saved = post(dojo, "/history/rounds", bundle)
+    assert saved["record"]["teacher"] == "source"
+    catalogue = dojo.get("/api/dojo").json()
+    attempt, = catalogue["attempts"]
+    mark, = catalogue["marks"]
+    assert (attempt["teacher"], mark["teacher"], mark["source"]) == ("source", "source", "review:1")
+    direct_review = post(dojo, "/marks", {**MARK, "attempt_id": attempt["id"]})
+    assert direct_review["record"]["teacher"] == "studio"
 
 
 def test_failed_round_import_rolls_back_catalogue_and_native_lesson(dojo):
