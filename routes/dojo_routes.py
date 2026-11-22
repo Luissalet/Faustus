@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 
 from core.middleware import is_agent_channel, require_admin
-from src import studio_lessons
+from src import instincts, studio_lessons
 from src.auth_helpers import storage_owner_for_request
 from src.chat_bridges.turn import resolve_owner
 from src.contracts.base import now_iso
@@ -171,7 +171,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
         with store.transaction() as db:
             exams = [store.public_exam(item) for item in store.rows(db, owner, "exam")]
             attempts = [
-                {key: value for key, value in attempt.items() if key not in {"answer", "tool_calls", "usage"}}
+                {key: value for key, value in attempt.items()
+                 if key not in {"answer", "tool_calls", "usage", "studio_lessons"}}
                 for attempt in store.rows(db, owner, "attempt")
             ]
             marks = store.rows(db, owner, "mark")
@@ -222,15 +223,26 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     async def launch(body: models.Launch, request: Request):
         owner = _owner(request)
         route = await runner.model_route(owner, body.endpoint_id, body.model)
+        selected = None if body.lesson_ids is None else set(body.lesson_ids)
+        shared = []
+        if selected is None or any(isinstance(ident, int) for ident in selected):
+            shared = await run_in_threadpool(instincts.tutor_lessons, owner)
         with store.transaction() as db:
             exam = store.require(db, owner, "exam", body.exam_id)
             if not exam["runnable"]:
                 raise store.Conflict("This revision is a historical record. Create a runnable revision with fixed inputs.")
             lessons = [item for item in store.rows(db, owner, "lesson") if item["station_id"] == exam["station_id"]]
-            context, lesson_ids, context_hash = knowledge.for_attempt(owner, lessons, exam["language"])
+            if selected is not None:
+                lessons = [item for item in lessons if item["id"] in selected]
+                shared = [item for item in shared if item["evidence"][0]["message_id"] in selected]
+            context, delivered = knowledge.for_attempt(owner, lessons, shared, exam["language"])
+            if selected is not None:
+                received = set(delivered["lesson_ids"]) | {item["message_id"] for item in delivered["studio_lessons"]}
+                if selected - received:
+                    raise HTTPException(422, "Select active lessons from this station or the shared studio lessons")
             result = store.insert(db, owner, "attempt", {
-                **body.model_dump(), **_hub_attribution(request), "status": "running", "historical": False, "tool_calls": [],
-                "checks": [], "started_at": now_iso(), "lesson_ids": lesson_ids, "lesson_fingerprint": context_hash,
+                **body.model_dump(exclude={"lesson_ids"}), **_hub_attribution(request), **delivered,
+                "status": "running", "historical": False, "tool_calls": [], "checks": [], "started_at": now_iso(),
             }, parent=body.exam_id)
         runner.start(owner, result["record"]["id"], exam, route, context)
         return result

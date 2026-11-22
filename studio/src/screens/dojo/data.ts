@@ -18,11 +18,13 @@ export interface Attempt {
   status: 'running' | 'completed' | 'failed' | 'interrupted'; historical: boolean;
   summary?: Copy; elapsed_seconds?: number; rounds?: number; evidence?: string[];
   tool_names?: string[]; lesson_fingerprint?: string; approximate?: boolean; coached?: boolean; peak_input_tokens?: number;
+  lesson_ids?: string[];
   checks: { label: Copy; passed: boolean | null }[]; stop_reason?: string; error?: string;
 }
 
 export interface Receipt extends Attempt {
   answer?: string;
+  studio_lessons?: StudioLesson[];
   tool_calls: { round: number; tool: string; arguments: unknown; result: unknown; ok: boolean; source: string }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number }[];
 }

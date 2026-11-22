@@ -6,7 +6,7 @@ import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
   copy, destinationLabel, dimensions, getAttempt, getSnapshot, modelKey, post, stageLabel,
-  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Mark, type Model, type Receipt, type Section, type Snapshot,
+  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
 import './dojo.css';
@@ -42,7 +42,9 @@ function MarkCard({ mark, lang }: {mark: Mark; lang: Lang}) {
   </div>;
 }
 
-function AttemptView({ attempt, marks, lang, mutate, busy }: {attempt: Attempt; marks: Mark[]; lang: Lang; mutate: Mutate; busy: boolean}) {
+function AttemptView({ attempt, marks, lessons, lang, mutate, busy }: {
+  attempt: Attempt; marks: Mark[]; lessons: Lesson[]; lang: Lang; mutate: Mutate; busy: boolean;
+}) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [error, setError] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -76,6 +78,20 @@ function AttemptView({ attempt, marks, lang, mutate, busy }: {attempt: Attempt; 
     </header>
     {attempt.error && <p role="alert" className="dojo-error">{attempt.error}</p>}
     {error && <p role="alert" className="dojo-error">{t('Could not load the attempt receipt.')}</p>}
+    {receipt?.lesson_ids && <details open><summary>{t('Lessons received')}</summary>
+      {receipt.lesson_ids.length > 0 && <ul className="dojo-evidence">{receipt.lesson_ids.map(id =>
+        <li key={id}>{lessons.find(lesson => lesson.id === id)?.title ?? id}</li>)}</ul>}
+      {receipt.studio_lessons?.length === 0 && receipt.lesson_ids.length === 0 && <p>{t('No lessons received.')}</p>}
+      {receipt.studio_lessons === undefined && <p className="dojo-meta">{t('Shared studio lesson receipt unavailable.')}</p>}
+      {!!receipt.studio_lessons?.length && <>
+        <h4>{t('Shared studio lessons')}</h4>
+        <ul className="dojo-evidence">{receipt.studio_lessons.map(lesson => <li key={lesson.message_id}>
+          <strong>{lesson.trigger}</strong> ? {lesson.action}{' ? '}
+          <Link className="fs-link" to={'/agora?space_id=estudio&c=' + encodeURIComponent('t:' + lesson.thread_id)}>
+            {t('Agora message #{id}', {id: lesson.message_id})}</Link>
+        </li>)}</ul>
+      </>}
+    </details>}
     {latest && <MarkCard mark={latest} lang={lang} />}
     {marking && <MarkForm attempt={attempt.id} mark={latest} mutate={mutate} busy={busy} lang={lang} close={() => setMarking(false)} />}
     {marks.length > 1 && <details><summary>{t('Earlier reviews')}</summary>
@@ -305,7 +321,7 @@ export function DojoScreen() {
             <option key={item.id} value={item.id}>{item.model} · {item.coached ? t('Coached retry') : item.historical ? t('Historical attempt') : when(item.created_at, lang)}</option>)}</select>
         </label>}</div>
         {attempt ? <AttemptView key={attempt.id} attempt={attempt} marks={data.marks.filter(mark => mark.attempt_id === attempt.id)}
-          lang={lang} mutate={mutate} busy={busy} /> : <p>{t('No attempts yet.')}</p>}
+          lessons={data.lessons} lang={lang} mutate={mutate} busy={busy} /> : <p>{t('No attempts yet.')}</p>}
       </div>
     </div> : <div className="dojo-empty"><ClipboardList size={26} aria-hidden="true" /><h2>{t('No exams yet')}</h2>
       <Button label={t('Create an exam')} onClick={() => setCreating(true)} /></div>)}
