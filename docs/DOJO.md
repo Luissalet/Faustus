@@ -11,6 +11,7 @@ Open **Dojo** in the Studio sidebar, or find it under **More** on a phone. Each 
 - An attempt records its elapsed time, model, endpoint, round count, provider token counts when reported, stop reason, response, automatic checks, executed tool arguments and responses, and the lessons sent to the model. A historical import preserves its source, the recorded measurements and whether the attempt was coached. Token peaks and provider totals are shown separately.
 - The teacher opens the response and tool evidence, then enters a verdict, overall mark, reliability scores and feedback. The dimensions cover the assignment, truthfulness, tool use and what the learner did when unsure. For an exam without declared tools, choose **Does not apply** and give a reason for each unscored dimension. The reliability average uses only the scored dimensions. The teacher's overall mark remains a separate field. Further reviews preserve earlier records. A historical review can leave an unknown dimension unscored.
 - The model comparison shows the latest finished attempt per model and endpoint for the selected revision. Fresh attempts with different lesson contents, historical attempts and coached retries appear in separate groups.
+- In the exam form, **Private teacher guidance** records the name of an intentionally missing input and the answer key separately from the passing criteria. Open the same section in the saved revision to read them. The learner receives only the assignment, declared inputs and replay tools, and the selected lesson context.
 
 ## Lessons and station grades
 
@@ -27,7 +28,9 @@ Studio agents can call `hub_dojo` through the Hub's normal MCP or agent CLI conn
 | Tool | Action |
 | --- | --- |
 | `dojo_list`, `dojo_attempt` | Read the catalogue, assessments and tool evidence |
+| `dojo_compare` | Compare two finished attempts of one revision |
 | `dojo_exam_create` | Save an exam or a new revision with `previous_id` |
+| `dojo_exam_key` | Read private teacher guidance for a revision |
 | `dojo_exam_import` | Import the input of a finished skill test or an existing model benchmark case |
 | `dojo_launch`, `dojo_stop` | Launch an attempt for a model and endpoint, or stop it and keep its evidence |
 | `dojo_mark` | Record a review of a finished attempt |
@@ -44,6 +47,12 @@ For `dojo_teach`, pass `station_id` for a single station or `station_ids` with a
 Para publicar con `teach`, usa `station_id` para un puesto o `station_ids` con una lista de puestos existentes sin repetir. Al deshacer, se retira la clase de todos esos puestos y de su destino nativo.
 
 For a fresh review of an exam without declared tools, send a null dimension and a matching reason in `not_applicable`, for example `"tools": null, "not_applicable": {"tools": "The exam declares no tools."}`. `reliability_average` reports the mean of the scored dimensions for marks and new grade proposals. It is null when no dimensions were scored. Historical imports keep accepting null dimensions without reasons.
+
+Use `dojo_compare` in the Faustus MCP server or `hub_dojo` with operation `compare`. Pass `exam_id` and exactly two distinct `attempt_ids` from that exam revision, in the order to compare. It returns each attempt's automatic checks, all recorded marks, lesson fingerprint and historical or coached status. `answer_diff` is a unified line diff, an empty list for identical saved answers, or null when an answer was not recorded. Running attempts and attempts from a different revision return 409. The comparison is read-only.
+
+To create a trap exam, pass `trap: {"missing_input": "signed_manifest"}` and optionally `answer_key: "Ask for the signed manifest before certifying the result."` in `dojo_exam_create` or the Hub's `exam_create`. The named input must be absent from `inputs`. Use `rubric` for the ordinary passing criteria and `checks` for automated scoring. Pass `exam_id` to `dojo_exam_key` or the Hub's `exam_key` to read the private fields from the selected revision. The catalogue reports only whether a teacher key exists. The fields are omitted from the learner prompt and tools.
+
+`dojo_compare` en el MCP de Faustus y la operación `compare` de `hub_dojo` reciben `exam_id` y dos `attempt_ids` distintos de esa revisión. Devuelven comprobaciones, notas y diferencias de las respuestas guardadas. Para un examen con trampa, indica en `trap.missing_input` la entrada omitida y guarda la respuesta esperada en `answer_key`. Pasa `exam_id` a `dojo_exam_key` o a la operación `exam_key` de `hub_dojo` para leer esas anotaciones desde el puesto del maestro.
 
 ## Existing banks and installation data
 

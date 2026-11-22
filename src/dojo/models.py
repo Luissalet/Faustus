@@ -45,12 +45,21 @@ class Check(Record):
         return self
 
 
+class Trap(Record):
+    missing_input: Short = Field(description="Name of a fixed input deliberately omitted from the exam.")
+
+
 class Exam(Record):
     title: Copy
     station: Copy
     station_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
     assignment: Copy
     rubric: Copy
+    trap: Trap | None = Field(default=None, exclude_if=lambda value: value is None)
+    answer_key: Copy | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="Private teacher guidance. Excluded from the catalogue and learner prompt.",
+    )
     language: Language = "es"
     inputs: list[Input] = Field(default_factory=list, max_length=30)
     tools: list[ReplayTool] = Field(default_factory=list, max_length=30)
@@ -67,12 +76,14 @@ class Exam(Record):
         names = {item.name for item in self.inputs}
         if len(names) != len(self.inputs):
             raise ValueError("Input names must be unique")
+        if self.trap and self.trap.missing_input.casefold() in {name.casefold() for name in names}:
+            raise ValueError("The intentionally missing input cannot be in the fixed inputs")
         tool_names = [tool.name for tool in self.tools]
         if "read_exam_input" in tool_names or len(set(tool_names)) != len(tool_names):
             raise ValueError("Tool names must be unique and cannot replace read_exam_input")
         if any(not tool.observations for tool in self.tools):
             raise ValueError("Each replay tool needs at least one observation")
-        for field in ("title", "station", "assignment", "rubric"):
+        for field in ("title", "station", "assignment", "rubric", "answer_key"):
             value = getattr(self, field)
             if isinstance(value, dict) and self.language not in value:
                 raise ValueError(f"{field} requires a value in the exam language")
@@ -209,6 +220,20 @@ class ImportCase(Record):
 
 class Undo(Record):
     token: Short
+
+
+class ExamRef(Record):
+    exam_id: Short
+
+
+class Compare(ExamRef):
+    attempt_ids: list[Short] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def validate_pair(self):
+        if self.attempt_ids[0] == self.attempt_ids[1]:
+            raise ValueError("Select two different attempts")
+        return self
 
 
 class AttemptRef(Record):

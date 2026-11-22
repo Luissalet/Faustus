@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button } from '../../components/Button';
 import { t, type Lang } from '../../i18n';
@@ -31,6 +32,8 @@ export function ExamForm({ mutate, busy, lang, exam, select }: {mutate: Mutate; 
     const title = get(form, 'title'), station = get(form, 'station');
     const input = get(form, 'input');
     const expected = get(form, 'expected');
+    const missingInput = get(form, 'missing_input');
+    const answerKey = get(form, 'answer_key');
     const stationId = exam?.station_id ?? station.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
     void mutate('/exams', {
@@ -38,6 +41,8 @@ export function ExamForm({ mutate, busy, lang, exam, select }: {mutate: Mutate; 
       rubric: get(form, 'rubric'), previous_id: exam?.id ?? '',
       inputs: input ? [{name: 'input', reference: get(form, 'reference') || 'input', content: input}] : [],
       checks: expected ? [{label: expected, kind: 'text', expected}] : [],
+      ...(missingInput ? {trap: {missing_input: missingInput}} : {}),
+      ...(answerKey ? {answer_key: answerKey} : {}),
     }, id => { reset(); if (id) select(id); });
   }}>
     <div className="dojo-fields">
@@ -49,6 +54,15 @@ export function ExamForm({ mutate, busy, lang, exam, select }: {mutate: Mutate; 
     <Text name="reference" label="Input reference" required={false} />
     <Text name="input" label="Fixed text input" multiline required={false} max={20000} />
     <Text name="expected" label="Expected text in the answer" required={false} />
+    <div className="dojo-assignment">
+      <details>
+        <summary><ChevronRight size={16} aria-hidden="true" />{t('Private teacher guidance')}</summary>
+        <div className="dojo-form">
+          <Text name="missing_input" label="Intentionally missing input" required={false} />
+          <Text name="answer_key" label="Teacher answer key" multiline required={false} max={20000} />
+        </div>
+      </details>
+    </div>
   </Form>;
 }
 

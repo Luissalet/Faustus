@@ -122,9 +122,11 @@ def lesson_station_ids(lesson):
 
 
 def public_exam(exam):
-    """The answer key is for scoring, never part of the learner prompt."""
+    """Catalogue metadata excludes teacher guidance and fixed private contents."""
+    private = {"checks", "tools", "inputs", "benchmark", "trap", "answer_key"}
     return {
-        **{key: value for key, value in exam.items() if key not in {"checks", "tools", "inputs", "benchmark"}},
+        **{key: value for key, value in exam.items() if key not in private},
+        "has_teacher_key": bool(exam.get("trap") or exam.get("answer_key")),
         "inputs": [{key: item[key] for key in ("name", "reference", "fingerprint")} for item in exam["inputs"]],
         "tools": [{"name": tool["name"], "input_names": list(tool["observations"])} for tool in exam["tools"]],
     }
