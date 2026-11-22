@@ -12234,3 +12234,64 @@ No station lessons yet.	Aún no hay clases por puesto.
 Check model availability	Comprobar disponibilidad
 No fixed inputs.	Este examen no tiene entradas fijas.
 No local model is available.	No hay ningún modelo local disponible.
+This can delete files recursively from a root or system directory.	Puede borrar archivos de forma recursiva desde una raíz o un directorio del sistema.
+This can delete a directory and its contents without prompting.	Puede borrar un directorio y su contenido sin pedir confirmación.
+This can delete a directory and its contents recursively.	Puede borrar de forma recursiva un directorio y su contenido.
+This can delete the specified files.	Puede borrar los archivos indicados.
+This can remove a directory tree or its parent directories.	Puede borrar un árbol de directorios o sus directorios superiores.
+This can remove the specified directory.	Puede borrar el directorio indicado.
+This can delete files recursively, without prompting or even when read-only.	Puede borrar archivos de forma recursiva, sin pedir confirmación o incluso si son de solo lectura.
+This can delete files matching the given names or patterns.	Puede borrar los archivos que coincidan con los nombres o patrones indicados.
+This can remove a directory tree and all its contents.	Puede borrar un árbol de directorios y todo su contenido.
+This can delete items and their contents, including hidden or read-only items.	Puede borrar elementos y su contenido, incluidos los elementos ocultos o de solo lectura.
+This can delete the specified items.	Puede borrar los elementos indicados.
+This can delete an entire directory tree.	Puede borrar un árbol de directorios completo.
+This can delete a file or remove a link.	Puede borrar un archivo o eliminar un enlace.
+This can delete files or directories found by the search.	Puede borrar los archivos o directorios que encuentre la búsqueda.
+This can discard data by moving it to the null device.	Puede descartar datos al moverlos al dispositivo nulo.
+This can discard changes in tracked files and the staging area.	Puede descartar cambios en los archivos versionados y en el área de preparación.
+This can delete untracked files from the working tree.	Puede borrar archivos sin seguimiento del árbol de trabajo.
+This can overwrite history in the remote repository.	Puede sobrescribir el historial del repositorio remoto.
+This can delete a local branch with unmerged commits.	Puede borrar una rama local con cambios que aún no se han integrado.
+This can discard local changes in tracked files.	Puede descartar cambios locales en archivos versionados.
+This can delete one or more sets of temporarily saved changes.	Puede borrar uno o varios conjuntos de cambios guardados temporalmente.
+This can rewrite repository history.	Puede reescribir el historial del repositorio.
+This can delete a reference from the repository.	Puede borrar una referencia del repositorio.
+This can remove a database, schema, or table and its data.	Puede borrar una base de datos, un esquema o una tabla con sus datos.
+This can remove all rows from a table.	Puede borrar todas las filas de una tabla.
+This can delete every row because the statement has no filter.	Puede borrar todas las filas porque la sentencia carece de filtro.
+This can delete rows that match the filter.	Puede borrar las filas que cumplan el filtro.
+This can remove unused resources including volumes that store data.	Puede borrar recursos sin usar, incluidos los volúmenes que almacenan datos.
+This can remove unused container resources.	Puede borrar recursos de contenedores que estén sin usar.
+This can forcibly remove containers, including running ones.	Puede forzar el borrado de contenedores, incluso si están en ejecución.
+This can delete resources in bulk or in an explicitly selected namespace.	Puede borrar recursos en bloque o en un espacio de nombres seleccionado expresamente.
+This can delete the specified cluster resources.	Puede borrar los recursos indicados del clúster.
+This can stop the services and remove volumes that store their data.	Puede detener los servicios y borrar los volúmenes que almacenan sus datos.
+This can create a filesystem and overwrite existing data on the target device.	Puede crear un sistema de archivos y sobrescribir los datos del dispositivo de destino.
+This can write directly to a device and overwrite its data.	Puede escribir directamente en un dispositivo y sobrescribir sus datos.
+This can format the drive and erase its data.	Puede formatear la unidad y borrar sus datos.
+This pattern can start processes repeatedly and exhaust system resources.	Este patrón puede crear procesos de forma repetida y agotar los recursos del sistema.
+This can shut down or restart the system.	Puede apagar o reiniciar el sistema.
+This can shut down or restart the targeted computer.	Puede apagar o reiniciar el equipo indicado.
+This can grant everyone full permissions recursively from the system root.	Puede conceder a todo el mundo permisos completos de forma recursiva desde la raíz del sistema.
+This can change permissions or ownership throughout a directory tree.	Puede cambiar los permisos o la propiedad de todo un árbol de directorios.
+This can delete registry keys or values.	Puede borrar claves o valores del registro del sistema.
+This can change the policy for running scripts.	Puede cambiar la política de ejecución de scripts.
+This can force processes to stop without shutting them down normally.	Puede forzar el cierre de procesos sin darles tiempo a cerrarse con normalidad.
+This can terminate processes immediately without letting them clean up.	Puede terminar procesos de inmediato sin darles tiempo a liberar sus recursos.
+Run this destructive command? {command}	¿Quieres ejecutar este comando destructivo? {command}
+Safe	Seguro
+Caution	Precaución
+Dangerous	Peligroso
+Critical	Crítico
+Tier {tier} · Rule {rule}	Nivel {tier} · Regla {rule}
+The pattern matched {match} in the {tool} command.	El patrón ha coincidido con {match} en el comando de {tool}.
+Approve this exact command to run it. You can also add the pattern to the command guard allowlist.	Aprueba este comando exacto para ejecutarlo. También puedes añadir el patrón a la lista de excepciones de la guarda de comandos.
+Unclassified command	Comando sin clasificar
+The time limit for classification was reached.	Se ha agotado el tiempo de clasificación.
+The classifier failed.	Ha fallado el clasificador.
+The guard could not finish classifying the command.	La guarda no ha podido completar la clasificación del comando.
+The command guard failed.	Ha fallado la guarda de comandos.
+In enforce mode, commands without a classification require confirmation.	En modo de aplicación, los comandos sin clasificar requieren confirmación.
+The command guard requires a separate confirmation.	La guarda de comandos requiere una confirmación por separado.
+Skips general approvals. The command guard still applies.	Omite las aprobaciones generales. Se mantiene la protección frente a comandos peligrosos.
