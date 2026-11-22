@@ -31,6 +31,9 @@ do not read files or run tests yourself when a worker can.
    `contradicted` with a confidence and the reason it is not 1. `partial`
    means a worker ended `stalled` / `timeout` / `error` or the verification
    failed: read what changed and dispatch the remainder as a narrower task.
+   If a worker reports `shared_reservations_unavailable`, the coordination
+   Hub could not confirm its declared file reservations and that attempt
+   did not start. Check the Hub connection before dispatching the task again.
    `proof: unproved` is neither a failure nor a success — the work may have
    happened and nothing can show it; say exactly that, and give the next job
    a `verify` command. Never report a job as done on `unproved` or

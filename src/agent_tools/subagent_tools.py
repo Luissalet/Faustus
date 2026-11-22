@@ -33,6 +33,7 @@ from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional
 
 from src import delegation_receipts
 from src import effort_profile
+from src.shared_resources import SharedReservationsUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +174,9 @@ class FileLockRegistry:
         mine = [k for k, w in self.owner.items() if w == worker]
         out = [self.display.get(k, k) for k in mine]
         if self.shared:
-            self.shared.call('release', worker, ['file:' + p for p in out])
+            # A failed claim left no paths to release at the Hub.
+            if out:
+                self.shared.call('release', worker, ['file:' + p for p in out])
             self.shared.holders.discard(worker)
         for k in mine:
             self.owner.pop(k, None)
@@ -2772,6 +2775,16 @@ class DelegateAgentsTool:
                         run_slots.release()
                     if team_slots is not None:
                         team_slots.release()
+            except SharedReservationsUnavailable:
+                run.stop_reason = "shared_reservations_unavailable"
+                run.error = (
+                    "Shared reservations are unavailable because the coordination Hub did not confirm the claim. "
+                    "The worker could not start. / El Hub de coordinación no ha confirmado las reservas compartidas. "
+                    "El trabajador no ha podido arrancar."
+                )
+                run.finished = time.time()
+                await emit({"event": "error", "message": run.error})
+                await emit({"event": "done", **run.report()})
             except asyncio.TimeoutError:
                 run.error = run.error or f"worker timed out after {limit}s (its running command was killed)"
                 run.stop_reason = "timeout"
