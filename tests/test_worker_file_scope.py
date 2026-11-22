@@ -88,6 +88,59 @@ async def test_worker_denies_read_only_writes_and_protected_entries(scoped):
 
 
 @pytest.mark.asyncio
+async def test_worker_rejects_reads_in_write_only_folder(scoped):
+    _, _, output, other, _ = scoped
+    path = output / "draft.txt"
+    assert (await call("write_file", {"path": str(path), "content": "fixture"}, other))["exit_code"] == 0
+    result = await call("read_file", {"path": str(path)}, other)
+    assert result["exit_code"] == 1 and "roots for reading" in result["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("relative", [
+    "data/mcp-token", "data/INSTANCE-TOKENS.json", "data/.env.local", "data/.app_key",
+    "data/mcp_oauth/access.json", "data/credentials/cache.json", "service-token.txt",
+])
+async def test_worker_credentials_are_protected_inside_its_workspace(scoped, relative):
+    workspace, _, _, other, _ = scoped
+    path = workspace / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("fictional credential", encoding="utf-8")
+    for tool, fields in (("read_file", {}), ("write_file", {"content": "changed"})):
+        result = await call(tool, {"path": str(path), **fields}, other)
+        assert result["exit_code"] == 1
+    assert path.read_text(encoding="utf-8") == "fictional credential"
+
+
+def test_worker_protects_custom_app_credentials_and_keeps_ordinary_assets(scoped, monkeypatch):
+    _, assets, _, _, _ = scoped
+    credentials = assets / "connection.dat"
+    ordinary = assets / "tokens.css"
+    credentials.touch()
+    ordinary.touch()
+    monkeypatch.setenv("FAUSTUS_AGORA_PROTECTED_PATHS", json.dumps([str(credentials)]))
+    assert not worker_file_scope.current().readable(str(credentials))
+    assert worker_file_scope.current().readable(str(ordinary))
+
+
+@pytest.mark.parametrize("tool, fields", [
+    ("piece_validate", lambda piece, secret: {"path": str(secret), "profile": "image"}),
+    ("piece_validate", lambda piece, secret: {"path": str(piece), "requirements": {"source_path": str(secret)}}),
+    ("piece_validate", lambda piece, secret: {"path": str(piece), "requirements": {
+        "shots": [{"identity": {"references": [{"path": str(secret)}]}}],
+    }}),
+    ("eyes_look", lambda piece, secret: {"path": str(secret)}),
+    ("agora_piece_add", lambda piece, secret: {"path": str(piece), "previews": [str(secret)]}),
+])
+def test_worker_connector_rejects_credentials_inside_declared_input(scoped, tool, fields):
+    _, assets, _, _, _ = scoped
+    secret = assets / "mcp-token"
+    secret.write_text("fictional credential", encoding="utf-8")
+    assert "Ruta protegida" in worker_file_scope.call_denial(
+        "mcp__agora__hub_" + tool, fields(assets / "piece.txt", secret))
+
+
+@pytest.mark.asyncio
 async def test_native_and_mcp_execution_are_filtered_before_approval(scoped):
     _, _, _, other, _ = scoped
     for tool in ("bash", "python", "manage_settings", "mcp__foreign__file_read",
@@ -108,6 +161,15 @@ async def test_scope_applies_to_paths_forwarded_to_hub(scoped):
     assert result["policy"] == "worker_file_scope" and "declared roots" in result["error"]
     result = await call(tool, {"path": str(assets / "piece.txt"), "previews": ["relative.png"]}, other)
     assert result["policy"] == "worker_file_scope" and "absolute" in result["error"]
+
+
+def test_worker_connector_uses_only_launch_authorized_stored_copies(scoped):
+    _, _, _, other, stored = scoped
+    tool = "mcp__agora__hub_piece_validate"
+    fields = {"piece_id": 1, "_worker_read_files": [str(other / "outside.txt")]}
+    assert worker_file_scope.connector_arguments(tool, fields) == {
+        "piece_id": 1, "_worker_read_files": [str(stored)],
+    }
 
 
 def test_scoped_io_does_not_wait_on_approval_after_reading_input(scoped):

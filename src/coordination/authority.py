@@ -90,11 +90,19 @@ def paths(binding, repo, values):
     return list(dict.fromkeys(resolved))
 
 
+def _bound_production_task(binding, task):
+    from src.worker_file_scope import current
+
+    return (current() is not None and not task.get("repo") and not task.get("paths")
+            and task.get("thread_id") in binding.thread_ids)
+
+
 def scoped_task(binding, task, task_id, *, own=False, claim=False):
     positive_id(task_id, "task_id")
     if not isinstance(task, Mapping) or task.get("id") != task_id:
         raise CoordinationError("read this task from the bound connector before acting")
-    paths(binding, task.get("repo"), task.get("paths") or [])
+    if not ((own or claim) and _bound_production_task(binding, task)):
+        paths(binding, task.get("repo"), task.get("paths") or [])
     if task.get("status") in {"done", "dropped"}:
         raise CoordinationError("task is already closed")
     if own and task.get("owner") != binding.actor:
@@ -138,9 +146,16 @@ def authorize_task_context(binding, operation, args, task):
     """The same task authority checks for dispatch and informational scope hints."""
     if operation == "claim":
         scoped_task(binding, task, args["task_id"], claim=True)
-        if "locks" not in args:
-            args["locks"] = paths(binding, task['repo'], task.get("paths", ()))
-        resources(binding, args["locks"])
+        if _bound_production_task(binding, task):
+            if "locks" in args and strings(args["locks"], "locks"):
+                raise CoordinationError(
+                    "A production task without a repository needs no path locks. "
+                    "/ Las tareas de producción sin repositorio no requieren bloqueos de rutas.")
+            args["locks"] = []
+        else:
+            if "locks" not in args:
+                args["locks"] = paths(binding, task['repo'], task.get("paths", ()))
+            resources(binding, args["locks"])
     if operation in {"checkpoint", "submit", "done"}:
         scoped_task(binding, task, args["task_id"], own=True)
     if operation == "checkpoint":

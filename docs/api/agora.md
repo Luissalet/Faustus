@@ -81,10 +81,16 @@ welcome|inbox|search>`, `t:<thread id>`, `room:<id|new>`) and `q` (search). The 
 ## Dedicated workers launched from the console
 
 A dedicated worker on the Hub PC has a launch-owned file scope and an explicit
-automatic approval mode. Its workspace and output folders are writable. Input
-folders and stored piece copies are readable. The saved Hub connector provides
+automatic approval mode. Its launch receipt supplies a private workspace created
+empty for that worker. The space profile folder conveys no access by itself. Input
+folders and stored piece copies are readable, and output folders are writable.
+Declare a folder in both lists if the worker needs both kinds of access.
+Credential stores, token files, private keys and environment secrets are
+protected even inside those folders. The saved Hub connector provides
 `coordination_heartbeat` and `coordination_post` with the worker's identity and
-authorized threads. `hub_agora_order` reads a production order.
+authorized threads. In the thread of a linked production task without a
+repository, the worker can claim and submit that task with `coordination_claim`
+and `coordination_submit`. `hub_agora_order` reads a production order.
 
 Use `inspect_image` on declared local paths. The `measure` action takes
 `statistics` with named rectangles, `difference` with polygon exclusions, or
