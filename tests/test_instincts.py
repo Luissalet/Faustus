@@ -27,6 +27,7 @@ def isolated_store(tmp_path, monkeypatch):
 
 
 def test_agora_tutor_instinct_is_scoped_and_reversible(isolated_store, monkeypatch):
+    from src import studio_lessons
     from src.owner_identity import DEFAULT_LOCAL_OWNER
 
     owner = DEFAULT_LOCAL_OWNER
@@ -36,6 +37,7 @@ def test_agora_tutor_instinct_is_scoped_and_reversible(isolated_store, monkeypat
         "author": "tutor", "thread_id": 18, "message_id": 42,
         "trigger": "When checking a handoff", "action": "State the camera view", "created": 1,
     }), encoding="utf-8")
+    monkeypatch.setattr(studio_lessons, "call", lambda: (404, {}))
     monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-worker-other")
     assert not instincts.tutor_rules()
     monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-aprendiz")
@@ -47,6 +49,32 @@ def test_agora_tutor_instinct_is_scoped_and_reversible(isolated_store, monkeypat
     assert instincts.list_by_status(owner, ("active",))[0]["id"] == record["id"]
     lesson.unlink()
     assert not instincts.tutor_rules()
+
+def test_shared_tutor_lesson_follows_primary_and_studio_worker(isolated_store, monkeypatch):
+    from src import studio_lessons
+
+    rows = [{"author": "tutor", "thread_id": 18, "message_id": 42,
+             "trigger": "When checking a handoff", "action": "State the camera view", "created": 1}]
+    monkeypatch.setattr(studio_lessons, "call", lambda: (200, {"lessons": rows}))
+    monkeypatch.delenv("FAUSTUS_AGORA_WORKER_SPACE", raising=False)
+    monkeypatch.delenv("FAUSTUS_AGORA_STUDIO_WORKER", raising=False)
+    assert "State the camera view" in studio_lessons.context_message(None)["content"]
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_SPACE", "estudio")
+    monkeypatch.setenv("FAUSTUS_AGORA_STUDIO_WORKER", "faustus-new-worker")
+    note = studio_lessons.context_message(None)
+    assert "State the camera view" in note["content"]
+    from src.context_compactor import trim_for_context
+
+    messages = [{"role": "system", "content": "System prompt." * 2000}, note,
+                {"role": "user", "content": "Check this view."}]
+    assert note in trim_for_context(messages, 1500)
+    assert not instincts.render_block(None, "project")
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_SPACE", "other")
+    assert not studio_lessons.context_message(None)
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_SPACE", "estudio")
+    rows.clear()
+    assert not studio_lessons.context_message(None)
+
 
 
 # ── confidence math ─────────────────────────────────────────────────────

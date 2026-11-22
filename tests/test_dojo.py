@@ -89,6 +89,42 @@ def test_lessons_deposit_into_native_store_and_undo(dojo, destination):
         assert not MemoryManager(store.DATA_DIR).load("__odysseus_local__")
 
 
+
+def test_dojo_withdraws_shared_lessons_and_forwards_their_undo(dojo, monkeypatch):
+    lesson = {"author": "tutor", "thread_id": 9, "message_id": 18, "trigger": "On review", "action": "Name the view"}
+    active = [lesson]
+    token = "18." + "a" * 32
+    calls = []
+
+    def hub(method="GET", operation="", body=None):
+        calls.append((method, operation, body))
+        if method == "GET":
+            return 200, {"lessons": active}
+        if operation == "/withdraw":
+            active.clear()
+            return 200, {"ok": True, "undo": token}
+        active.append(lesson)
+        return 200, {"ok": True}
+
+    monkeypatch.setattr(dojo_routes.studio_lessons, "call", hub)
+    assert dojo.get("/api/dojo").json()["studio_lessons"] == [lesson]
+    assert post(dojo, "/studio-lessons/18/withdraw", status=200)["undo"] == token
+    assert not dojo.get("/api/dojo").json()["studio_lessons"]
+    post(dojo, "/undo", {"token": token}, 200)
+    assert dojo.get("/api/dojo").json()["studio_lessons"] == [lesson]
+    assert calls[1::2] == [("POST", "/withdraw", {"message_id": 18}), ("POST", "/undo", {"token": token})]
+
+
+def test_long_dojo_lesson_can_be_published_in_full_as_a_skill(dojo):
+    post(dojo, "/exams", EXAM)
+    body = {"station_id": "review", "title": "Look twice", "instruction": "a" * 301,
+            "reason": "The corner was unclear.", "evidence": "review:1"}
+    post(dojo, "/lessons", {**body, "destination": "rule"}, 422)
+    saved = post(dojo, "/lessons", {**body, "destination": "skill"})
+    assert saved["record"]["instruction"] == body["instruction"]
+    stored = SkillsManager(store.DATA_DIR).read_skill_md(saved["record"]["destination_id"], owner="__odysseus_local__")
+    assert body["instruction"] in stored
+
 def test_grade_proposals_cite_same_station_marks_and_studio_applies(dojo):
     exam = post(dojo, "/exams", EXAM)["record"]
     attempt = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam["id"]})["record"]
@@ -121,7 +157,7 @@ def test_owner_isolation_and_restart_reconciliation(dojo):
 
 
 def test_round_import_reuses_exact_bundle_and_undo_keeps_preexisting_records(dojo, monkeypatch):
-    monkeypatch.setattr(dojo_routes.teacher.hub_link, "token", lambda: "service-token")
+    monkeypatch.setattr(dojo_routes.teacher.hub_link, "token", lambda *_: "service-token")
     dojo.headers.update({"Authorization": "Bearer service-token", "X-Agent-Id": "teacher-one"})
     exam = {**EXAM, "source": "exam:1"}
     existing = post(dojo, "/exams", exam)

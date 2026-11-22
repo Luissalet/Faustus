@@ -19,9 +19,19 @@ selector usa el encargo del turno para ofrecer el procedimiento pertinente.
 - `estudio-comprobar-claves-de-gesto` compara el inicio y el final del
   gesto y señala los cambios de identidad para la revisión del maestro.
 
-La herramienta `hub_agora_apprentice_instinct` guarda un mensaje propio del
-tutor como un instinto. El mensaje aporta la acción y el autor indica
-cuándo se aplica. El registro conserva el autor, el hilo y el mensaje
-original. La acción `forget` deshace la incorporación. Las reglas del
-aprendiz incorporan esos instintos en sus chats con cualquier modelo
-disponible para su identidad.
+La herramienta `hub_agora_apprentice_instinct` guarda como lección un
+mensaje propio del tutor de hasta 300 caracteres. El mensaje aporta la
+acción y el autor indica cuándo se aplica. El registro conserva el autor,
+el hilo y el mensaje original. Las lecciones más largas pueden publicarse
+como skills en el Dojo.
+
+Cada turno de los trabajadores del estudio y de la instancia principal de
+Faustus consulta las lecciones vigentes en el Hub. El mismo catálogo se usa
+en el PC y mediante el enlace de colocación en Spark, con cualquier modelo.
+Las clases guardadas por el aprendiz original aparecen en el catálogo. El
+contexto incluye las lecciones más recientes hasta el límite configurado de
+instintos. El catálogo del Dojo muestra todas las clases vigentes.
+
+En **Dojo → Clases**, se puede abrir el hilo de origen, retirar una lección y
+deshacer la retirada. `list` consulta las clases vigentes y `forget`
+retira una clase propia. Las operaciones de escritura devuelven deshacer.

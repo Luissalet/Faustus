@@ -38,6 +38,10 @@ export interface Lesson {
   destination: 'skill' | 'rule' | 'memory'; destination_id: string; evidence: string;
 }
 
+export interface StudioLesson {
+  message_id: number; thread_id: number; author: string; trigger: string; action: string;
+}
+
 export interface Proposal {
   id: string; station_id: string; stage: Stage; reason: string; mark_ids: string[]; parent: string;
   created_at: string; previous_stage?: Stage;
@@ -46,6 +50,7 @@ export interface Proposal {
 export interface Model { endpoint_id: string; model: string; label: string }
 export interface Snapshot {
   exams: Exam[]; attempts: Attempt[]; marks: Mark[]; lessons: Lesson[];
+  studio_lessons: StudioLesson[] | null; studio_lesson_limit: number;
   models: Model[]; grades: Proposal[]; proposals: Proposal[];
 }
 

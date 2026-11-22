@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, ClipboardList, Play, Plus, Square, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
@@ -254,13 +255,29 @@ export function DojoScreen() {
       <Button label={t('Create an exam')} onClick={() => setCreating(true)} /></div>)}
     {data && section === 'models' && <Comparisons data={data} lang={lang} />}
     {data && section === 'lessons' && <div className="dojo-stack">
-      {data.lessons.length === 0 && <p>{t('No lessons have been published.')}</p>}
+      <h2>{t('Shared studio lessons')}</h2>
+      {data.studio_lessons === null && <p>{t('The shared studio lessons are unavailable.')}</p>}
+      {data.studio_lessons?.length === 0 && <p>{t('No shared studio lessons yet.')}</p>}
+      {data.studio_lessons?.map(lesson => <article className="dojo-record" key={lesson.message_id}>
+        <header className="dojo-section-heading">
+          <h3>{lesson.trigger}</h3>
+          <Button label={t('Withdraw lesson')} disabled={busy}
+            onClick={() => void mutate('/studio-lessons/' + lesson.message_id + '/withdraw')} />
+        </header>
+        <p className="dojo-content">{lesson.action}</p>
+        <p className="dojo-meta">{t('Taught by {teacher}', {teacher: lesson.author})} · <Link className="fs-link"
+          to={'/agora?space_id=estudio&c=' + encodeURIComponent('t:' + lesson.thread_id)}>
+          {t('Agora message #{id}', {id: lesson.message_id})}</Link></p>
+      </article>)}
+      {data.lessons.length === 0 && <p>{t('No station lessons yet.')}</p>}
       {data.lessons.map(lesson => <article className="dojo-record" key={lesson.id}>
         <h2>{lesson.title}</h2><p className="dojo-meta">{copy(stations.find(item => item.station_id === lesson.station_id)?.station, lang)} · {destinationLabel(lesson.destination)}
           {' · '}<code>{lesson.destination_id}</code></p>
         <p className="dojo-content">{lesson.instruction}</p><p>{lesson.reason}</p><p className="dojo-meta">{lesson.evidence}</p>
       </article>)}
-      {stations.length > 0 && <details><summary>{t('Give a lesson')}</summary><LessonForm stations={stations} mutate={mutate} busy={busy} lang={lang} /></details>}
+      {stations.length > 0 && <details><summary>{t('Give a lesson')}</summary>
+        <LessonForm stations={stations} mutate={mutate} busy={busy} lang={lang} ruleLimit={data.studio_lesson_limit} />
+      </details>}
     </div>}
     {data && section === 'grades' && <div className="dojo-stack">
       {stations.length === 0 && <p>{t('A station appears after its first exam is created.')}</p>}

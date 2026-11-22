@@ -982,6 +982,15 @@ async def build_chat_context(
     # preface+history prefix, so that prefix stays byte-identical turn over
     # turn (modulo the genuinely new history entries) and the cache survives.
     if not agent_mode:
+        if not incognito:
+            from src.studio_lessons import context_message as _studio_lesson_message
+
+            lesson_context = await asyncio.to_thread(_studio_lesson_message, user)
+            if lesson_context:
+                if messages and messages[-1].get("role") == "user":
+                    messages.insert(len(messages) - 1, lesson_context)
+                else:
+                    messages.append(lesson_context)
         try:
             from src.user_time import current_datetime_context_message
             _dt_msg = current_datetime_context_message()
