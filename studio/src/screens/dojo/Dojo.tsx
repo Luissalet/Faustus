@@ -86,7 +86,7 @@ function AttemptView({ attempt, marks, lessons, lang, mutate, busy }: {
       {!!receipt.studio_lessons?.length && <>
         <h4>{t('Shared studio lessons')}</h4>
         <ul className="dojo-evidence">{receipt.studio_lessons.map(lesson => <li key={lesson.message_id}>
-          <strong>{lesson.trigger}</strong> ? {lesson.action}{' ? '}
+          <strong>{lesson.trigger}</strong> · {lesson.action}{' · '}
           <Link className="fs-link" to={'/agora?space_id=estudio&c=' + encodeURIComponent('t:' + lesson.thread_id)}>
             {t('Agora message #{id}', {id: lesson.message_id})}</Link>
         </li>)}</ul>
