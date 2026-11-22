@@ -1,12 +1,14 @@
 import { Check, Crosshair, FileSearch, GitCompare, MessageSquarePlus, PackageCheck, Plus, Upload } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Button, EmptyState } from '../components';
 import * as api from '../adapters/delivery';
 import { t } from '../i18n';
 import { DeleteItem } from './DeliveryDelete';
 
-const Anchor3D = lazy(() => import('./Anchor3D'));
+import { lazyChunk } from '../shell/lazyChunk';
+
+const Anchor3D = lazyChunk(() => import('./Anchor3D'));
 
 /**
  * Review desk (Hangar E32): one deliverable, its versions as snapshots, comments
