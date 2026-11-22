@@ -773,7 +773,40 @@ async def _action_count(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, 
             "tile_total": total, "tiles": per_tile, "measurements": measurements}
 
 
+async def _action_measure(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
+    operation = args.get("measure")
+    if operation not in ("statistics", "difference", "homography"):
+        raise ii.InspectImageError("Set measure to statistics, difference or homography.")
+    image = await asyncio.to_thread(_load_image, args)
+    units = args.get("units") or "fraction"
+    images = []
+    if operation == "statistics":
+        rows = await asyncio.to_thread(ii.region_statistics, image.image, args.get("regions"), units)
+    else:
+        reference = await asyncio.to_thread(_load_image, args, suffix="_b")
+        threshold = args.get("threshold", 0)
+        if operation == "difference":
+            stats = await asyncio.to_thread(ii.masked_difference, image.image, reference.image,
+                                            args.get("exclude", []), units, threshold)
+        else:
+            stats, rectified, baseline = await asyncio.to_thread(
+                ii.compare_homography, image.image, reference.image, args.get("points"), args.get("points_b"),
+                units, args.get("units_b") or units, args.get("output_size"), threshold,
+            )
+            if args.get("annotate"):
+                for photo in (rectified, baseline):
+                    preview = ii.process(photo, max_side=1024)
+                    images.append(ii.image_to_b64(preview.image))
+        rows = [stats]
+    result = {"output": json.dumps(rows, ensure_ascii=False), "exit_code": 0,
+              "answered_by": "local_measurement", "measurements": rows}
+    if images:
+        result["images"] = _images_payload(*images)
+    return result
+
+
 _ACTIONS = {
+    "measure": _action_measure,
     "ask": _action_ask,
     "count": _action_count,
     "unlisted": _action_unlisted,

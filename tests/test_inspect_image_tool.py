@@ -675,3 +675,45 @@ async def test_a_small_crop_is_enlarged_before_the_vision_model_sees_it(tmp_path
     await _run({"action": "ask", "path": p, "region": [0, 0.35, 1, 0.8], "question": "What is written here?"},
                ctx={"turn_model": "qwen2.5:7b-instruct"})
     assert max(seen[-1]) < 1000
+
+
+async def test_measure_region_statistics_returns_rgb_and_luma(tmp_path):
+    path = _save_png(tmp_path / "red.png", 10, 8, "red")
+    result = await _run({"action": "measure", "measure": "statistics", "path": path, "units": "px",
+                         "regions": [{"name": "sample", "box": [1, 1, 4, 5]}]})
+    assert json.loads(result["output"]) == result["measurements"]
+    assert result["measurements"] == [{"region": "sample", "box_px": [1, 1, 4, 5], "pixels": 12,
+                                       "mean_r": 255, "mean_g": 0, "mean_b": 0,
+                                       "mean_luma": 76.245, "luma_stddev": 0}]
+
+
+async def test_measure_pixel_difference_with_polygon_and_threshold(tmp_path):
+    path = _save_png(tmp_path / "white.png", 10, 8)
+    changed = Image.open(path)
+    changed.putpixel((2, 2), (0, 0, 0))
+    changed.putpixel((8, 6), (253, 255, 255))
+    other = tmp_path / "changed.png"
+    changed.save(other)
+    args = {"action": "measure", "measure": "difference", "path": path, "path_b": str(other), "units": "px",
+            "exclude": [[[1, 1], [3, 1], [3, 3], [1, 3]]]}
+    result = await _run(args)
+    assert result["measurements"][0]["compared_pixels"] == 71
+    assert result["measurements"][0]["changed_pixels"] == 1
+    result = await _run({**args, "threshold": 2})
+    assert result["measurements"][0]["changed_pixels"] == 0
+    assert result["measurements"][0]["mean_abs_rgb_diff"] == pytest.approx(2 / 213, abs=1e-6)
+
+
+async def test_measure_homography_corrects_rotation_with_corresponding_corners(tmp_path):
+    reference = Image.new("RGB", (10, 8), "white")
+    ImageDraw.Draw(reference).rectangle((0, 0, 4, 2), fill="black")
+    first = tmp_path / "rotated.png"
+    second = tmp_path / "reference.png"
+    reference.transpose(Image.Transpose.ROTATE_180).save(first)
+    reference.save(second)
+    args = {"action": "measure", "measure": "homography", "path": str(first), "path_b": str(second),
+            "points": [[9, 7], [0, 7], [0, 0], [9, 0]], "units": "px", "annotate": True}
+    result = await _run(args)
+    assert result["measurements"][0]["changed_pixels"] == 0 and len(result["images"]) == 2
+    result = await _run({**args, "points": [[0, 0], [0, 0], [0, 0], [0, 0]]})
+    assert result["exit_code"] == 1 and "quadrilateral" in result["error"]
