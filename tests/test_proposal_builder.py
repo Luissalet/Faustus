@@ -63,6 +63,14 @@ def test_empty_sections_say_so_and_files_are_served_by_name():
         pb.proposal_file("alice", cid, "propuesta-1", "exe")
 
 
+def test_legacy_product_identifier_is_masked_regardless_of_case():
+    names = ("odysseus", "odysseus".capitalize(), "ODYSSEUS")
+    leaks = []
+    masked = pb._mask(" / ".join(names), set(), [], leaks)
+    assert "odysseus" not in masked.casefold()
+    assert leaks == [{"kind": "internal name", "value": name} for name in names]
+
+
 def test_paths_with_spaces_and_slashes_are_masked_whole():
     leaks = []
     text = pb._mask(r"Ver C:\Users\example-user m\Desktop\Mis proyectos\x.pdf y C:/Users/example-user/a.txt y ~/privado/a.md", set(), [], leaks)

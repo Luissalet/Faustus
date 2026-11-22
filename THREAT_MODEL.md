@@ -59,7 +59,9 @@ External content that reaches the LLM is treated as untrusted via `src/prompt_se
 - `UNTRUSTED_CONTEXT_POLICY` is a system-prompt preamble that states the same policy at the top of every session where untrusted data may appear.
 
 **Exfiltration channels (Agora #207).** Two rules sit under the approval gate
-(`ToolRunSecurityContext.decision_for`) and the executor (`execute_tool_block`):
+(`ToolRunSecurityContext.decision_for`) and the executor (`execute_tool_block`).
+The gate checks both before granting full access. The executor checks protected file reads even
+when its caller has no run security context:
 
 - *Credential locations* (`src/sensitive_paths.py`) are never readable by the agent's file tools, in
   any approval mode including full access: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`,

@@ -2675,9 +2675,6 @@ class ToolRunSecurityContext:
                 return ToolGateDecision(True)
             except Exception as exc:
                 return ToolGateDecision(False, "Project coordination refused this call: " + str(exc)[:1200], False)
-        if tool_approval_mode() == "full":
-            return ToolGateDecision(True)
-  
 
         # Credential locations (src/sensitive_paths.py): refused in every
         # mode, full access included, with or without outside content. No
