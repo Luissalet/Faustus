@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.routing import APIRoute
 
 from core.middleware import is_agent_channel, require_admin
+from src import studio_lessons
 from src.auth_helpers import storage_owner_for_request
 from src.chat_bridges.turn import resolve_owner
 from src.contracts.base import now_iso
@@ -135,6 +136,17 @@ class DojoRoute(APIRoute):
         return handle
 
 
+def _change_studio_lesson(operation, body):
+    status, result = studio_lessons.call("POST", operation, body)
+    if status == 200 and isinstance(result, dict):
+        return result
+    if status == 409:
+        raise store.Conflict("The studio lesson has changed since this action")
+    if status == 400 and isinstance(result, dict):
+        raise HTTPException(400, result.get("error", "Invalid lesson action"))
+    raise HTTPException(503, "The shared studio lessons are unavailable.")
+
+
 def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     router = APIRouter(prefix="/api/dojo", tags=["dojo"], route_class=DojoRoute)
     knowledge = Knowledge(skills_manager, memory_manager, memory_vector)
@@ -159,7 +171,10 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             lessons = store.rows(db, owner, "lesson")
             proposals = store.rows(db, owner, "proposal")
             grades = store.rows(db, owner, "grade")
+        status, shared = studio_lessons.call() if studio_lessons.applies_to(owner) else (None, None)
+        studio = shared.get("lessons") if status == 200 and isinstance(shared, dict) else None
         return {"exams": exams, "attempts": attempts, "marks": marks, "lessons": lessons,
+                "studio_lessons": studio, "studio_lesson_limit": studio_lessons.CORRECTION_LIMIT,
                 "proposals": proposals, "grades": grades, "models": runner.models(owner)}
 
     @router.get("/attempts/{attempt_id}")
@@ -257,11 +272,21 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/lessons", status_code=201)
     def lesson(body: models.Deposit, request: Request):
         owner = _owner(request)
+        if body.destination == "rule" and len(body.instruction) > studio_lessons.CORRECTION_LIMIT:
+            raise HTTPException(422, f"A rule lesson can use up to {studio_lessons.CORRECTION_LIMIT} characters. "
+                                     "Publish a longer lesson as a library skill.")
         published = []
         with store.transaction() as db:
             result = _publish_lesson(db, owner, body, _teacher(request), knowledge, published)
         index_lessons(owner, published)
         return result
+
+    @router.post("/studio-lessons/{message_id}/withdraw")
+    def withdraw_studio_lesson(message_id: int, request: Request):
+        _owner(request)
+        if not 1 <= message_id < 2**63:
+            raise HTTPException(422, "Choose a lesson by its message ID")
+        return _change_studio_lesson("/withdraw", {"message_id": message_id})
 
     @router.post("/proposals", status_code=201)
     def propose(body: models.Proposal, request: Request):
@@ -294,6 +319,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/undo")
     def undo(body: models.Undo, request: Request):
         owner = _owner(request)
+        if "." in body.token:
+            return _change_studio_lesson("/undo", {"token": body.token})
         with store.transaction() as db:
             lessons = []
             result = store.undo(db, owner, body.token, withdraw_lesson=lessons.append)

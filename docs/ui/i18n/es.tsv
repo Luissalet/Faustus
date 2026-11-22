@@ -12209,3 +12209,11 @@ Replays recorded tool observations.	Reproduce observaciones registradas de las h
 Classes	Clases
 Assessment failed	No superada
 Attempt failed	Intento fallido
+Shared studio lessons	Clases compartidas del estudio
+The shared studio lessons are unavailable.	Las clases compartidas del estudio no están disponibles.
+No shared studio lessons yet.	Aún no hay clases compartidas del estudio.
+Taught by {teacher}	Clase de {teacher}
+Agora message #{id}	Mensaje del Ágora #{id}
+Withdraw lesson	Retirar clase
+Rule lessons allow {limit} characters. Use a skill for longer lessons.	Una regla admite hasta {limit} caracteres. Usa una skill para las clases más largas.
+{used} of {limit} characters	{used} de {limit} caracteres

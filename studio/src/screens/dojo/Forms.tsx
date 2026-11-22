@@ -75,18 +75,39 @@ export function MarkForm({ attempt, mark, mutate, busy, lang, close }: {attempt:
   </Form>;
 }
 
-export function LessonForm({ stations, mutate, busy, lang }: {stations: Exam[]; mutate: Mutate; busy: boolean; lang: Lang}) {
-  return <Form busy={busy} action={t('Publish lesson')} submit={(form, reset) => {
+export function LessonForm({ stations, mutate, busy, lang, ruleLimit }: {
+  stations: Exam[]; mutate: Mutate; busy: boolean; lang: Lang; ruleLimit: number;
+}) {
+  const [destination, setDestination] = useState('skill');
+  const [instruction, setInstruction] = useState('');
+  const length = Array.from(instruction.trim()).length;
+  const ruleTooLong = destination === 'rule' && length > ruleLimit;
+
+  return <Form busy={busy || ruleTooLong} action={t('Publish lesson')} submit={(form, reset) => {
+    if (ruleTooLong) return;
     const station_id = get(form, 'station');
-    void mutate('/lessons', { station_id, destination: get(form, 'destination'), title: get(form, 'title'),
-      instruction: get(form, 'instruction'), reason: get(form, 'reason'), evidence: get(form, 'evidence') }, reset);
+    void mutate('/lessons', { station_id, destination, title: get(form, 'title'),
+      instruction: instruction.trim(), reason: get(form, 'reason'), evidence: get(form, 'evidence') }, () => {
+        setInstruction('');
+        setDestination('skill');
+        reset();
+      });
   }}>
     <div className="dojo-fields">
       <label>{t('Station')}<select name="station" required>{stations.map(exam => <option key={exam.station_id} value={exam.station_id}>{copy(exam.station, lang)}</option>)}</select></label>
-      <label>{t('Learning destination')}<select name="destination">{(['skill', 'rule', 'memory'] as const).map(item => <option key={item} value={item}>{destinationLabel(item)}</option>)}</select></label>
+      <label>{t('Learning destination')}<select name="destination" value={destination} onChange={event => setDestination(event.target.value)}>
+        {(['skill', 'rule', 'memory'] as const).map(item => <option key={item} value={item}>{destinationLabel(item)}</option>)}
+      </select></label>
     </div>
     <Text name="title" label="Lesson title" />
-    <Text name="instruction" label="What to do next time" multiline max={20000} />
+    <label>{t('What to do next time')}
+      <textarea name="instruction" value={instruction} onChange={event => setInstruction(event.target.value)}
+        rows={3} maxLength={20000} required aria-describedby="dojo-lesson-limit" aria-invalid={ruleTooLong || undefined} />
+      <small id="dojo-lesson-limit" className="dojo-meta">
+        {t('Rule lessons allow {limit} characters. Use a skill for longer lessons.', {limit: ruleLimit})}
+        {destination === 'rule' && ' ' + t('{used} of {limit} characters', {used: length, limit: ruleLimit})}
+      </small>
+    </label>
     <Text name="reason" label="Reason" multiline max={20000} />
     <Text name="evidence" label="Review evidence" />
   </Form>;
