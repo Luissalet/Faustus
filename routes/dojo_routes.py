@@ -149,6 +149,7 @@ class DojoRoute(APIRoute):
             except runner.ModelUnavailable as exc:
                 raise HTTPException(409, {
                     "code": exc.reason, "message": str(exc), "reason": runner.UNAVAILABLE[exc.reason],
+                    "endpoint_status": exc.endpoint_status,
                 }) from exc
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc

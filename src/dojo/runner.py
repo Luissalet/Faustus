@@ -36,8 +36,9 @@ UNAVAILABLE = {
 
 
 class ModelUnavailable(RuntimeError):
-    def __init__(self, reason, language="en"):
+    def __init__(self, reason, language="en", *, endpoint_status="unknown"):
         self.reason = reason
+        self.endpoint_status = endpoint_status
         super().__init__(UNAVAILABLE[reason][language])
 
 
@@ -47,6 +48,15 @@ class Inventory:
     loaded: set[str] = field(default_factory=set)
     ollama: bool = False
     router: bool = False
+    connection_failed: bool = False
+
+    @property
+    def endpoint_status(self):
+        if self.connection_failed:
+            return "stopped"
+        if self.error:
+            return "unknown"
+        return "running" if self.loaded else "stopped"
 
     def reason(self, model):
         if self.error:
@@ -88,6 +98,8 @@ async def _model_inventory(client, route):
         rows = payload.get("models" if ollama else "data") if isinstance(payload, dict) else None
         if not isinstance(rows, list):
             return Inventory(error="status_unknown")
+    except httpx.ConnectError:
+        return Inventory(error="unreachable", connection_failed=True)
     except httpx.RequestError:
         return Inventory(error="unreachable")
     except (httpx.HTTPStatusError, ValueError):
@@ -154,7 +166,8 @@ async def models(owner):
             inventory = await _model_inventory(client, route) if route else Inventory(error="route_changed")
             for item in items:
                 reason = inventory.reason(item["model"])
-                item.update(available=reason is None, unavailable_reason=reason, reason=UNAVAILABLE.get(reason))
+                item.update(endpoint_status=inventory.endpoint_status, available=reason is None,
+                            unavailable_reason=reason, reason=UNAVAILABLE.get(reason))
             return items
 
         results = await asyncio.gather(*(probe(items) for items in endpoints.values()))
@@ -173,7 +186,7 @@ async def model_route(owner, endpoint_id, model):
     async with _probe_client() as client:
         inventory = await _model_inventory(client, route)
     if reason := inventory.reason(model):
-        raise ModelUnavailable(reason)
+        raise ModelUnavailable(reason, endpoint_status=inventory.endpoint_status)
     return route
 
 def tool_schema(name, description, inputs):
@@ -204,7 +217,7 @@ async def read_round(route, messages, schemas, exam, attempt_id):
         async with _probe_client() as client:
             inventory = await _model_inventory(client, (target, model, headers))
         if reason := inventory.reason(model):
-            raise ModelUnavailable(reason, exam["language"])
+            raise ModelUnavailable(reason, exam["language"], endpoint_status=inventory.endpoint_status)
         # Router requests must still refuse to autoload if the model was
         # unloaded in the interval between the inventory and inference.
         return target + "?autoload=false" if inventory.router else target
