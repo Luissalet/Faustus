@@ -91,6 +91,8 @@ Use `inspect_image` on declared local paths. The `measure` action takes
 `homography` with four corresponding corners and a reference image. It returns
 structured rows for writing a table with `write_file`. The workspace scope also
 applies to the reference path and to files sent to the Hub connector.
+A `hub_piece_validate` call for one declared file with the explicit `image`
+profile can keep running after the worker has read other inputs.
 
 Python and Bash are listed in the worker tool catalogue and return a bilingual
 refusal while no execution backend has the required filesystem and network

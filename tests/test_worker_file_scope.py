@@ -111,10 +111,16 @@ async def test_scope_applies_to_paths_forwarded_to_hub(scoped):
 
 
 def test_scoped_io_does_not_wait_on_approval_after_reading_input(scoped):
-    workspace, _, output, _, _ = scoped
+    workspace, assets, output, _, _ = scoped
     gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
     assert gate.decision_for("write_file", {"path": str(output / "receipt.txt"), "content": "checked"}).allowed
     assert gate.decision_for("mcp__agora__hub_agora_board", {"space_id": "estudio"}).allowed
+    image = assets / "sample.png"
+    Image.new("RGB", (16, 16), "white").save(image)
+    check = "mcp__agora__hub_piece_validate"
+    assert gate.decision_for(check, {"path": str(image), "profile": "image"}).allowed
+    assert not gate.decision_for(check, {"path": str(image), "profile": "web"}).allowed
+    assert not gate.decision_for(check, {"piece_id": 1, "profile": "image"}).allowed
     assert not gate.decision_for("mcp__agora__hub_call_app", {}).allowed
     assert not gate.decision_for("read_file", {"path": str(workspace / ".ssh" / "sample.txt")}).allowed
 

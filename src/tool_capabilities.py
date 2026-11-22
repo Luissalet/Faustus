@@ -2707,7 +2707,7 @@ class ToolRunSecurityContext:
             if egress is not None:
                 self._egress_advisory(egress, mode)
             return ToolGateDecision(True)
-        if mode == "auto" and permits_unattended_io(tool_name):
+        if mode == "auto" and permits_unattended_io(tool_name, content):
             # The console authorized these operations at launch. Native paths
             # are checked again by the executing tool, even after outside text.
             return ToolGateDecision(True)

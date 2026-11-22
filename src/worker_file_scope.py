@@ -156,9 +156,20 @@ def allows_tool(name: Any) -> bool:
             or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_TOOLS))
 
 
-def permits_unattended_io(name: Any) -> bool:
+def permits_unattended_io(name: Any, content: Any = None) -> bool:
     if _scope is None or not isinstance(name, str):
         return False
+    if name == _HUB_PREFIX + "piece_validate":
+        # Only the single-image profile reads exclusively the checked path.
+        # Piece IDs and other profiles can cause independent Hub-side reads.
+        try:
+            fields = json.loads(content) if isinstance(content, str) else content
+            if not isinstance(fields, dict) or fields.get("profile") != "image" or fields.get("piece_id") is not None:
+                return False
+            path = Path(_scope.resolve(fields.get("path")))
+            return path.is_file() and _EYES_FILE_KINDS.get(path.suffix.lower()) == "image"
+        except (ValueError, TypeError):
+            return False
     return name in _NATIVE_TOOLS or (name.startswith(_HUB_PREFIX) and name[len(_HUB_PREFIX):] in _HUB_READS)
 
 
