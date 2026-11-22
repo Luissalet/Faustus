@@ -6,11 +6,12 @@ import os
 import re
 import stat
 from dataclasses import dataclass
+from difflib import get_close_matches
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from src.worker_app_scope import WorkerApps
+from src.worker_app_scope import WorkerApps, check_argument_keys
 
 _NATIVE_TOOLS = frozenset({
     "read_file", "write_file", "edit_file", "apply_patch", "ls", "glob", "grep",
@@ -26,6 +27,7 @@ _CODE_TOOLS = frozenset({"bash", "python"})
 _HUB_PREFIX = "mcp__agora__hub_"
 _CALL_APP = _HUB_PREFIX + "call_app"
 _PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
+_VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
 # These validators read one file and evaluate only local, value-based checks.
 _OUTPUT_CHECKS = {
@@ -195,7 +197,64 @@ class WorkerFileScope:
                 and (fields.get("space_id"), fields["task_id"], fields.get("agent"))
                 == (self.production[0], self.production[1], self.production[3]))
 
+    def recorded_output(self, fields: dict) -> str | None:
+        if self.production is None or self.production[2] is None:
+            return None
+        identity = {"agent": self.production[3], **fields}
+        if not self.matches_task(identity):
+            return None
+        profile = fields.get("profile")
+        if not isinstance(profile, str) or profile not in _OUTPUT_CHECKS:
+            return None
+        check_argument_keys(fields, {"space_id", "task_id", "piece_id", "profile"},
+                            {"agent", "output_path", "path", "requirements", "language"})
+        requirements = fields.get("requirements", {})
+        if not isinstance(requirements, dict):
+            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
+        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        if type(fields["piece_id"]) is not int or fields["piece_id"] < 1:
+            raise ValueError('Use the registered "piece_id". / Usa el "piece_id" de la pieza registrada.')
+        if "output_path" not in fields and "path" not in fields:
+            check_argument_keys({}, {"output_path"})
+        output = self.output_file(fields.get("output_path", fields.get("path")))
+        if "path" in fields and "output_path" in fields and Path(self.output_file(fields["path"])) != Path(output):
+            raise ValueError('"path" and "output_path" must identify the same output. '
+                             '/ "path" y "output_path" deben indicar la misma salida.')
+        return output
+
+    def output_file(self, value: str) -> str:
+        path = _local_path(value)
+        if path.is_absolute() and value == value.strip():
+            resolved = self.resolve(value, write=True)
+            if Path(resolved).is_file():
+                return resolved
+        raise ValueError("Use the absolute declared output file. / Usa la ruta absoluta de la salida declarada.")
+
+    def direct_output_check(self, fields: dict) -> bool:
+        """Allow local image and workbook checks to read the worker's declared output file."""
+        profile, value = fields.get("profile"), fields.get("path")
+        if (self.production is None or self.production[2] is None or profile not in ("image", "spreadsheet")
+                or not isinstance(value, str) or fields.get("piece_id") is not None):
+            return False
+        suffix = Path(value).suffix.lower()
+        if (_EYES_FILE_KINDS.get(suffix) != "image" if profile == "image" else suffix != ".xlsx"):
+            return False
+        try:
+            self.output_file(value)
+        except ValueError:
+            return False
+        requirements = fields.get("requirements", {})
+        if not isinstance(requirements, dict):
+            raise ValueError('Use an object in "requirements". / Usa un objeto en "requirements".')
+        check_argument_keys(requirements, set(), _OUTPUT_CHECKS[profile])
+        return True
+
     def permits_task_write(self, name: str, fields: dict) -> bool:
+        if name == _RECORD:
+            try:
+                return self.recorded_output(fields) is not None
+            except ValueError:
+                return False
         if not self.matches_task(fields):
             return False
         common = {"space_id", "task_id", "agent"}
@@ -215,13 +274,6 @@ class WorkerFileScope:
                 return path.is_absolute() and Path(self.resolve(str(path), write=True)).is_file()
             except (TypeError, ValueError):
                 return False
-        if name == _RECORD:
-            requirements = fields.get("requirements", {})
-            profile = fields.get("profile")
-            return (not fields.keys() - common - {"piece_id", "output_path", "profile", "requirements", "language"}
-                    and type(fields.get("piece_id")) is int and fields["piece_id"] > 0
-                    and bool(fields.get("output_path")) and isinstance(profile, str) and profile in _OUTPUT_CHECKS
-                    and isinstance(requirements, dict) and requirements.keys() <= _OUTPUT_CHECKS[profile])
         return False
 
 
@@ -268,8 +320,10 @@ def connector_arguments(name: str, fields: dict) -> dict:
         return {**fields, "_worker_task_id": _scope.production[1]}
     if name in _VALIDATION_TOOLS:
         if name == _RECORD:
-            if _scope.permits_task_write(name, fields):
-                fields["_worker_output_path"] = _scope.resolve(fields["output_path"], write=True)
+            if output := _scope.recorded_output(fields):
+                fields["_worker_output_path"] = output
+                fields["agent"] = _scope.production[3]
+                fields.pop("path", None)
             fields.pop("output_path", None)
         return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))]}
     if name == _HUB_PREFIX + "eyes_look" and Path(fields["path"]).suffix.lower() in {".glb", ".blend"}:
@@ -288,12 +342,15 @@ def permits_unattended_io(name: Any, content: Any = None) -> bool:
             return name == _CALL_APP or _scope.permits_task_write(name, fields)
         except (ValueError, TypeError):
             return False
-    if name == _HUB_PREFIX + "piece_validate":
-        # Only the single-image profile reads exclusively the checked path.
-        # Piece IDs and other profiles can cause independent Hub-side reads.
+    if name == _VALIDATE:
         try:
             fields = json.loads(content) if isinstance(content, str) else content
-            if not isinstance(fields, dict) or fields.get("profile") != "image" or fields.get("piece_id") is not None:
+            if not isinstance(fields, dict) or call_denial(name, fields):
+                return False
+            if _scope.direct_output_check(fields):
+                return True
+            # Keep ordinary image checks on declared read paths available.
+            if fields.get("profile") != "image" or fields.get("piece_id") is not None:
                 return False
             path = Path(_scope.resolve(fields.get("path")))
             return path.is_file() and _EYES_FILE_KINDS.get(path.suffix.lower()) == "image"
@@ -305,6 +362,28 @@ def permits_unattended_io(name: Any, content: Any = None) -> bool:
 TOOL_DENIAL = ("This tool is unavailable in the scoped worker. Use the file tools or the Hub connector. "
                "/ Esta herramienta no está disponible en este encargo. Usa las herramientas de ficheros "
                "o el conector del Hub.")
+
+
+def _unavailable_tool(name: Any) -> str:
+    if not isinstance(name, str) or not name.startswith(_HUB_PREFIX):
+        return TOOL_DENIAL
+    from src.tool_utils import get_mcp_manager
+
+    manager = get_mcp_manager()
+    known = {tool["qualified_name"] for tool in manager.get_all_tools()
+             if tool["qualified_name"].startswith(_HUB_PREFIX)} if manager else set()
+    if name in known or name == _CALL_APP:
+        return TOOL_DENIAL
+    candidates = known or {_HUB_PREFIX + tool for tool in _HUB_TOOLS}
+    similar = get_close_matches(name[len(_HUB_PREFIX):],
+                                [tool[len(_HUB_PREFIX):] for tool in candidates if allows_tool(tool)],
+                                n=1, cutoff=0.6)
+    short = "hub_" + name[len(_HUB_PREFIX):]
+    error = f'Tool "{short}" does not exist in the Hub connector. / La herramienta "{short}" no existe en el conector del Hub.'
+    if similar:
+        suggested = _HUB_PREFIX + similar[0]
+        error += f' Closest available tool "{suggested}". / La herramienta disponible más parecida es "{suggested}".'
+    return error
 
 
 CODE_DENIAL = ("This worker has no execution sandbox limited to its declared files and without network access. "
@@ -328,7 +407,7 @@ def _requirement_paths(requirements: Any):
 
 def call_denial(name: Any, content: Any) -> str | None:
     if not allows_tool(name):
-        return TOOL_DENIAL
+        return _unavailable_tool(name)
     # The generic execution backends have broader mounts or a host fallback.
     if _scope is not None and name in _CODE_TOOLS:
         return CODE_DENIAL
@@ -343,10 +422,7 @@ def call_denial(name: Any, content: Any) -> str | None:
         if name == _CALL_APP:
             _scope.apps.arguments(_scope, fields)
             return None
-        if name == _RECORD and _scope.permits_task_write(name, fields):
-            path = _local_path(fields["output_path"])
-            if (not path.is_absolute() or not Path(_scope.resolve(str(path), write=True)).is_file()):
-                raise ValueError("Use the absolute declared output file. / Usa la ruta absoluta de la salida declarada.")
+        own_record = name == _RECORD and _scope.recorded_output(fields)
         if name == "inspect_image":
             if fields.get("url") or fields.get("url_b"):
                 raise ValueError("Use a declared local image path. / Usa la ruta declarada de una imagen local.")
@@ -377,7 +453,8 @@ def call_denial(name: Any, content: Any) -> str | None:
         values = fields.get("previews", [])
         if not isinstance(values, list):
             raise ValueError("Use a list of preview paths. / Usa una lista de rutas de vistas previas.")
-        paths = ([fields["path"]] if fields.get("path") else []) + values
+        direct_output = name == _VALIDATE and _scope.direct_output_check(fields)
+        paths = ([fields["path"]] if fields.get("path") and not (own_record or direct_output) else []) + values
         checks = [fields, *fields.get("pieces", [])] if name.endswith("piece_gate_checked") else [fields]
         for check in checks:
             requirements = check.get("requirements") if isinstance(check, dict) else None

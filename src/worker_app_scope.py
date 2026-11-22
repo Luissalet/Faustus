@@ -8,11 +8,41 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 _SUPPORTED = {
-    "nightingale": {"data_ingest", "data_export", "data_export_undo", "data_undo"},
-    "writer": {"wh_document_new", "wh_document_save", "wh_document_save_new",
-               "wh_document_open", "wh_document_text", "wh_document_close", "wh_document_save_undo"},
+    "nightingale": {
+        "data_ingest": ({"path", "name"}, {"action", "kind"}),
+        "data_export": ({"dataset", "path"}, {"format", "mode"}),
+        "data_export_undo": ({"token"}, set()),
+        "data_undo": ({"dataset"}, set()),
+    },
+    "writer": {
+        "wh_document_new": ({"text"}, set()),
+        "wh_document_open": ({"path"}, set()),
+        "wh_document_text": ({"sessionId"}, set()),
+        "wh_document_close": ({"sessionId"}, set()),
+        "wh_document_save": ({"sessionId", "path"}, set()),
+        "wh_document_save_new": ({"sessionId", "path"}, set()),
+        "wh_document_save_undo": ({"token"}, set()),
+    },
 }
 _INVALID = "Use an app and tool declared for this task, with scoped arguments. / Usa una aplicación y una herramienta declaradas para la tarea, con argumentos dentro del ámbito."
+
+
+def check_argument_keys(fields, required, optional=frozenset()):
+    unexpected = fields.keys() - required - optional
+    missing = required - fields.keys()
+    errors = []
+    if unexpected:
+        names = ", ".join(json.dumps(key, ensure_ascii=False) for key in sorted(unexpected))
+        en, es = ("Unexpected argument", "Sobra el argumento") if len(unexpected) == 1 else (
+            "Unexpected arguments", "Sobran los argumentos")
+        errors.append(f"{en} {names}. / {es} {names}.")
+    if missing:
+        names = ", ".join(json.dumps(key, ensure_ascii=False) for key in sorted(missing))
+        en, es = ("Missing argument", "Falta el argumento") if len(missing) == 1 else (
+            "Missing arguments", "Faltan los argumentos")
+        errors.append(f"{en} {names}. / {es} {names}.")
+    if errors:
+        raise ValueError(" ".join(errors))
 
 
 @dataclass
@@ -57,12 +87,17 @@ class WorkerApps:
         return self.namespace + alias
 
     def arguments(self, scope, fields):
-        app, tool, args = (fields.get(key) for key in ("app", "tool", "arguments"))
+        check_argument_keys(fields, {"app", "tool", "arguments"}, {"reason"})
+        app, tool, args = (fields[key] for key in ("app", "tool", "arguments"))
         reason = fields.get("reason", "")
-        if (fields.keys() - {"app", "tool", "arguments", "reason"} or not isinstance(app, str)
-                or not isinstance(tool, str) or tool not in self.tools.get(app, ())
-                or not isinstance(args, dict) or not isinstance(reason, str)):
-            raise ValueError(_INVALID)
+        if not isinstance(app, str) or app not in self.tools:
+            raise ValueError('Use a declared "app". / Usa una aplicación declarada en "app".')
+        if not isinstance(tool, str) or tool not in self.tools[app]:
+            raise ValueError('Use a declared "tool" for this app. / Usa una herramienta declarada en "tool" para esta aplicación.')
+        if not isinstance(args, dict) or not isinstance(reason, str):
+            raise ValueError('Give an object in "arguments" and optional text in "reason". '
+                             '/ Indica un objeto en "arguments" y, si procede, texto en "reason".')
+        check_argument_keys(args, *_SUPPORTED[app][tool])
         if app == "nightingale":
             prepared = self._table(scope, tool, args)
         else:
@@ -74,45 +109,45 @@ class WorkerApps:
 
     def _table(self, scope, tool, args):
         if tool == "data_ingest":
-            if (args.keys() - {"action", "kind", "path", "name"} or args.get("action", "ingest") != "ingest"
-                    or args.get("kind", "file") != "file"):
-                raise ValueError(_INVALID)
-            return {"kind": "file", "path": self._file(scope, args.get("path"), {".csv", ".tsv"}),
-                    "name": self._dataset(args.get("name"))}
+            if args.get("action", "ingest") != "ingest" or args.get("kind", "file") != "file":
+                raise ValueError('Use "action": "ingest" and "kind": "file". '
+                                 '/ Usa "ingest" en "action" y "file" en "kind".')
+            return {"kind": "file", "path": self._file(scope, args["path"], {".csv", ".tsv"}),
+                    "name": self._dataset(args["name"])}
         if tool == "data_export":
             fmt = args.get("format", "xlsx")
-            if (args.keys() - {"dataset", "format", "path", "mode"} or args.get("mode", "flat") != "flat"
-                    or fmt not in ("xlsx", "csv", "parquet", "json")):
-                raise ValueError(_INVALID)
-            return {"dataset": self._dataset(args.get("dataset")), "format": fmt, "mode": "flat",
-                    "path": self._file(scope, args.get("path"), {"." + fmt}, write=True)}
-        if tool == "data_undo" and args.keys() == {"dataset"}:
+            if args.get("mode", "flat") != "flat" or fmt not in ("xlsx", "csv", "parquet", "json"):
+                raise ValueError('Use "mode": "flat" and a "format" of xlsx, csv, parquet or json. '
+                                 '/ Usa "flat" en "mode" y xlsx, csv, parquet o json en "format".')
+            return {"dataset": self._dataset(args["dataset"]), "format": fmt, "mode": "flat",
+                    "path": self._file(scope, args["path"], {"." + fmt}, write=True)}
+        if tool == "data_undo":
             return {"dataset": self._dataset(args["dataset"])}
-        if tool == "data_export_undo" and args.keys() == {"token"}:
-            if isinstance(args["token"], str) and args["token"] in self.export_undo:
-                return args
+        if isinstance(args["token"], str) and args["token"] in self.export_undo:
+            return args
         raise ValueError(_INVALID)
 
     def _document(self, scope, tool, args):
-        if tool == "wh_document_new" and args.keys() == {"text"} and isinstance(args["text"], str):
+        if tool == "wh_document_new":
+            if not isinstance(args["text"], str):
+                raise ValueError('Use a string in "text". / Usa texto en "text".')
             return args
-        if tool == "wh_document_open" and args.keys() == {"path"}:
+        if tool == "wh_document_open":
             return {"path": self._file(scope, args["path"], {".docx"})}
-        if tool == "wh_document_save_undo" and args.keys() == {"token"}:
+        if tool == "wh_document_save_undo":
             token = args["token"]
             path = self.document_undo.get(token) if isinstance(token, str) else None
             if path is not None and self._file(scope, path, {".docx"}, write=True) == path:
                 return args
             raise ValueError(_INVALID)
-        session = args.get("sessionId")
+        session = args["sessionId"]
         if not isinstance(session, str) or session not in self.documents:
             raise ValueError(_INVALID)
-        if tool in ("wh_document_text", "wh_document_close") and args.keys() == {"sessionId"}:
+        if tool in ("wh_document_text", "wh_document_close"):
             return args
-        if tool in ("wh_document_save", "wh_document_save_new") and args.keys() == {"sessionId", "path"}:
-            path = self._file(scope, args["path"], {".docx"}, write=True)
-            if not Path(path).exists():
-                return {**args, "path": path}
+        path = self._file(scope, args["path"], {".docx"}, write=True)
+        if not Path(path).exists():
+            return {**args, "path": path}
         raise ValueError(_INVALID)
 
     def observe(self, call, result):
