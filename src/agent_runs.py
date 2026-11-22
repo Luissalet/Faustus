@@ -1185,10 +1185,16 @@ def _observe_activity(run: _Run, ev: str) -> None:
     elif event_type == "harness_check":
         # OBS-02: the eighth canonical phase. `_HARNESS_VERIFICATION_STATUSES`
         # is the closed set of statuses that are real verification; anything
-        # else (checkpoint, auto_continue, ...) is a harness nudge, not a
-        # new stage, so the phase is left untouched for those.
+        # else leaves the phase alone except for the pre-tool checkpoint,
+        # which reports its progress inside the existing tool phase.
         status = str(payload.get("status") or "")
-        if status in _HARNESS_VERIFICATION_STATUSES:
+        if status == "checkpoint_running":
+            _set_phase(run, "tool", tool=_brief(payload.get("tool"), 64) or run.tool,
+                       detail=payload.get("label"))
+        elif (status == "checkpoint" and payload.get("tool")) or payload.get("checkpoint_reason"):
+            _set_phase(run, "tool", tool=_brief(payload.get("tool"), 64) or run.tool,
+                       detail=payload.get("detail"))
+        elif status in _HARNESS_VERIFICATION_STATUSES:
             _set_phase(run, "verifying", detail=status)
 
 

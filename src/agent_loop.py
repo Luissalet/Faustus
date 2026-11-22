@@ -12213,9 +12213,9 @@ async def _stream_agent_loop_body(
     _checkpoints_on = bool(_harness_enabled and workspace and _hopts.get("checkpoints", True))
     _CHECKPOINT_TRIGGER_TOOLS = set(_harness.FILE_MUTATION_TOOLS) | {"delegate_agents"}
 
-    async def _maybe_checkpoint(tool_type: str, content: str):
+    async def _maybe_checkpoint(tool_type: str, content: str, round_num: int):
         if not _checkpoints_on or _ledger.checkpoint is not None:
-            return None
+            return
         trig = tool_type in _CHECKPOINT_TRIGGER_TOOLS or (
             tool_type in _harness.SHELL_TOOLS and (
                 _harness.tool_looks_mutating(tool_type, content or "")
@@ -12226,21 +12226,50 @@ async def _stream_agent_loop_body(
             )
         )
         if not trig:
-            return None
+            return
+        from src import workspace_checkpoints as _wc
+        if not _wc.enabled():
+            _ledger.checkpoint = {"skipped": True}
+            return
+        es = _ledger.language == "es"
+        event = {"type": "harness_check", "round": round_num, "tool": tool_type}
+        yield "data: " + json.dumps({**event, "status": "checkpoint_running", "label": (
+            "Guardando el punto de control" if es else "Saving checkpoint"
+        )}) + "\n\n"
         try:
-            from src import workspace_checkpoints as _wc
-            if not _wc.enabled():
-                _ledger.checkpoint = {"skipped": True}
-                return None
-            _cp = await asyncio.to_thread(
-                _wc.checkpoint, workspace,
+            # The worker shares a deadline across the lock, walks and Git. The
+            # outer bound also covers an OS call that stalls despite that budget.
+            deadline = time.monotonic() + _wc.AUTOMATIC_BUDGET_S
+            result = await asyncio.wait_for(asyncio.to_thread(
+                _wc.automatic_checkpoint, workspace,
                 f"before: {' '.join(_last_user.split())[:70]} [{session_id or '-'}]",
-            )
-        except Exception as _cp_err:
-            logger.debug("[checkpoint] failed: %s", _cp_err)
-            _cp = None
-        _ledger.checkpoint = _cp or {"failed": True}
-        return _cp
+                deadline=deadline,
+            ), timeout=_wc.AUTOMATIC_BUDGET_S + 0.5)
+        except asyncio.TimeoutError:
+            result = {"skipped": True, "reason": "time_limit"}
+        except Exception as exc:
+            logger.debug("[checkpoint] failed: %s", exc)
+            result = {"skipped": True, "reason": "unavailable"}
+        _ledger.checkpoint = result
+        if result.get("sha"):
+            event.update(status="checkpoint", sha=result["sha"], created=result["created"], ms=result["ms"])
+        else:
+            reason = result["reason"]
+            explanations = {
+                "time_limit": ("Se agotó el tiempo para guardarlo.", "Saving it exceeded the time limit."),
+                "too_big": ("La carpeta supera el límite de tamaño.", "The folder exceeds the size limit."),
+                "history_cap": ("El historial supera el límite de tamaño.", "The checkpoint history exceeds the size limit."),
+                "unavailable": ("No se pudo guardar.", "It could not be saved."),
+            }
+            detail = explanations[reason][0 if es else 1]
+            diagnostic = {"advisory": True, "round": round_num, "checkpoint_reason": reason, "detail": (
+                f"La escritura continúa sin un punto de control. {detail}" if es else
+                f"Writing continues without a checkpoint. {detail}"
+            )}
+            _ledger.answer_diagnostics.append(diagnostic)
+            logger.info("[checkpoint] automatic baseline skipped: %s", reason)
+            event.update(status="advisory", **diagnostic)
+        yield "data: " + json.dumps(event) + "\n\n"
 
     # Static-analysis gate (src/static_checks.py), between the syntax check and
     # the project's tests: names that do not exist, on the lines this turn wrote.
@@ -12434,10 +12463,8 @@ async def _stream_agent_loop_body(
                 )
                 + "\n\n"
             )
-            _cp0 = await _maybe_checkpoint(approved.tool_name, approved.content)
-            if _cp0:
-                yield "data: " + json.dumps({"type": "harness_check", "status": "checkpoint", "round": 0,
-                                             "sha": _cp0.get("sha"), "created": _cp0.get("created"), "ms": _cp0.get("ms")}) + "\n\n"
+            async for _cp_event in _maybe_checkpoint(approved.tool_name, approved.content, 0):
+                yield _cp_event
         approved_progress_q: asyncio.Queue = asyncio.Queue()
 
         async def _push_approved_progress(payload):
@@ -17962,10 +17989,8 @@ async def _stream_agent_loop_body(
                 # The turn's baseline checkpoint goes before the first change,
                 # exactly as the serial loop would have taken it.
                 _first_w = tool_blocks[_group_writes[0]]
-                _cp = await _maybe_checkpoint(_first_w.tool_type, _first_w.content)
-                if _cp:
-                    yield "data: " + json.dumps({"type": "harness_check", "status": "checkpoint", "round": round_num,
-                                                 "sha": _cp.get("sha"), "created": _cp.get("created"), "ms": _cp.get("ms")}) + "\n\n"
+                async for _cp_event in _maybe_checkpoint(_first_w.tool_type, _first_w.content, round_num):
+                    yield _cp_event
             if len(_group_idx) >= 2:
                 async def _run_prefetched(idx: int):
                     _blk = tool_blocks[idx]
@@ -18385,10 +18410,8 @@ async def _stream_agent_loop_body(
                     f'data: {json.dumps({"type": "tool_start", "tool": block.tool_type, "command": cmd_display, "full_command": full_command, "round": round_num, "call_id": _call_id})}\n\n'
                 )
                 # Baseline before the first change of the turn.
-                _cp = await _maybe_checkpoint(block.tool_type, block.content)
-                if _cp:
-                    yield "data: " + json.dumps({"type": "harness_check", "status": "checkpoint", "round": round_num,
-                                                 "sha": _cp.get("sha"), "created": _cp.get("created"), "ms": _cp.get("ms")}) + "\n\n"
+                async for _cp_event in _maybe_checkpoint(block.tool_type, block.content, round_num):
+                    yield _cp_event
 
                 # Lifecycle hooks (src/lifecycle_hooks.py) — pre_tool. Augment
                 # only: warn/inject outputs ride along on `result` after the

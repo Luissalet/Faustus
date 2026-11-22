@@ -79,6 +79,8 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
   return (
     <ul className="fs-harness__checks" aria-label={t('Harness checks')}>
       {checks.map((c, i) => {
+        const checkpointRunning = c.status === 'checkpoint_running';
+        if (checkpointRunning && i < checks.length - 1) return null;
         const bad = ['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool', 'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial'].includes(c.status);
         const good = c.status === 'verified' || c.status === 'ui_smoke_ok' || c.status === 'canvas_met';
         // The design-canvas closure check (src/design_canvas_check.py) sends
@@ -97,8 +99,8 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
           <li key={`${c.status}-${i}`} className="fs-harness__check" data-tone={bad ? 'danger' : good ? 'success' : 'info'}>
             {good ? <ShieldCheck size={13} aria-hidden="true" /> : bad ? <ShieldAlert size={13} aria-hidden="true" /> : <CircleDashed size={13} aria-hidden="true" />}
             <span>
-              {CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status}
-              {c.label ? ` · ${c.label}` : ''}
+              {checkpointRunning ? c.label : (CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status)}
+              {c.label && !checkpointRunning ? ` · ${c.label}` : ''}
               {c.model ? ` · ${c.model}` : ''}
               {c.reasons && c.reasons.length > 0 ? `: ${c.reasons.map((r) => (REASON_WORDS[r] ? t(REASON_WORDS[r]) : r)).join(', ')}` : ''}
               {detail ? ` · ${detail}` : ''}
