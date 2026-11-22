@@ -11,6 +11,8 @@ from uuid import uuid4
 from src.constants import DATA_DIR
 from src.contracts.base import now_iso
 
+from . import images
+
 
 def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
@@ -121,13 +123,22 @@ def lesson_station_ids(lesson):
     return lesson.get("station_ids") or [lesson["station_id"]]
 
 
+def images_dir():
+    return Path(DATA_DIR) / "dojo-images"
+
+
+def has_image(exam, digest):
+    return any(item.get("image", {}).get("sha256") == digest for item in exam["inputs"])
+
+
 def public_exam(exam):
     """Catalogue metadata excludes teacher guidance and fixed private contents."""
     private = {"checks", "tools", "inputs", "benchmark", "trap", "answer_key"}
     return {
         **{key: value for key, value in exam.items() if key not in private},
         "has_teacher_key": bool(exam.get("trap") or exam.get("answer_key")),
-        "inputs": [{key: item[key] for key in ("name", "reference", "fingerprint")} for item in exam["inputs"]],
+        "inputs": [{**{key: item[key] for key in ("name", "reference", "fingerprint")},
+                    **({"image": item["image"]} if item.get("image") else {})} for item in exam["inputs"]],
         "tools": [{"name": tool["name"], "input_names": list(tool["observations"])} for tool in exam["tools"]],
     }
 
@@ -140,9 +151,14 @@ def create_exam(db, owner, body, *, benchmark=None, teacher=None, import_once=Fa
         raise Conflict("A revision must keep the same station")
     if previous and rows(db, owner, "exam", parent=previous_id):
         raise Conflict("Start a revision from the newest version")
+    for item in data["inputs"]:
+        if item.get("image"):
+            item["image"] = images.ingest(item["image"], images_dir())
+            item["fingerprint"] = item["image"]["sha256"]
     if len(json.dumps(data, ensure_ascii=False).encode()) > 2_000_000:
         raise Conflict("The exam records exceed 2 MB")
-    data["inputs"] = [{**item, "fingerprint": fingerprint(item["content"])} for item in data["inputs"]]
+    for item in data["inputs"]:
+        item.setdefault("fingerprint", fingerprint(item["content"]))
     if benchmark is not None:
         data["benchmark"] = benchmark
     data["fingerprint"] = fingerprint(data)
