@@ -442,6 +442,7 @@ def test_model_catalogue_marks_live_residency_and_rechecks_before_launch(dojo, m
         {"endpoint_id": "stopped", "label": "Stopped", "model": "offline"},
         {"endpoint_id": "local", "label": "Local", "model": "cold"},
         MODEL,
+        {"endpoint_id": "slow", "label": "Slow", "model": "unknown"},
     ]
     hits = []
     serving = True
@@ -450,6 +451,8 @@ def test_model_catalogue_marks_live_residency_and_rechecks_before_launch(dojo, m
         hits.append((request.method, request.url.port, request.url.path))
         if request.url.port == 1235:
             raise httpx.ConnectError("offline", request=request)
+        if request.url.port == 1236:
+            raise httpx.ReadTimeout("slow", request=request)
         assert request.url.path == "/v1/models"
         return httpx.Response(200, json={"data": [
             {"id": "cold", "status": {"value": "unloaded"}},
@@ -460,21 +463,28 @@ def test_model_catalogue_marks_live_residency_and_rechecks_before_launch(dojo, m
     monkeypatch.setattr(runner, "_probe_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
 
     def resolve(endpoint_id, model, **_):
-        port = 1235 if endpoint_id == "stopped" else 1234
+        port = {"local": 1234, "stopped": 1235, "slow": 1236}[endpoint_id]
         return f"http://localhost:{port}/v1/chat/completions", model, {}
 
     monkeypatch.setattr(runner, "resolve_endpoint_by_id", resolve)
     exam = post(dojo, "/exams", EXAM)["record"]
     catalogue = dojo.get("/api/dojo").json()["models"]
-    assert [row["available"] for row in catalogue] == [False, False, True]
-    assert [row["unavailable_reason"] for row in catalogue] == ["unreachable", "not_loaded", None]
+    assert [row["endpoint_status"] for row in catalogue] == ["stopped", "running", "running", "unknown"]
+    assert [row["available"] for row in catalogue] == [False, False, True, False]
+    assert [row["unavailable_reason"] for row in catalogue] == ["unreachable", "not_loaded", None, "unreachable"]
     assert catalogue[0]["reason"] == {"en": "The server is not responding.", "es": "El servidor no responde."}
     assert hits.count(("GET", 1234, "/v1/models")) == 1
+    offline = post(dojo, "/attempts", {"exam_id": exam["id"], "endpoint_id": "stopped", "model": "offline"}, 409)
+    assert offline["detail"]["endpoint_status"] == "stopped"
+    assert offline["detail"]["code"] == "unreachable"
     serving = False
     refused = post(dojo, "/attempts", {"exam_id": exam["id"], "endpoint_id": "local", "model": MODEL["model"]}, 409)
     assert refused["detail"]["code"] == "not_loaded"
+    assert refused["detail"]["endpoint_status"] == "stopped"
     assert set(refused["detail"]["reason"]) == {"es", "en"}
-    assert dojo.get("/api/dojo").json()["attempts"] == []
+    overview = dojo.get("/api/dojo").json()
+    assert [row["endpoint_status"] for row in overview["models"]] == ["stopped", "stopped", "stopped", "unknown"]
+    assert overview["attempts"] == []
     assert all(method == "GET" for method, _, _ in hits)
 
 
