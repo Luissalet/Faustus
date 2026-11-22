@@ -507,3 +507,82 @@ def test_worker_keeps_the_card_for_video_and_web_checks_and_other_undeclared_inp
         piece = output / f"piece{suffix}"
         piece.touch()
         assert not gate.decision_for(validate, {"path": str(piece), "profile": profile}).allowed
+
+
+def test_worker_reports_extra_and_missing_app_arguments(production):
+    workspace, assets, _, _, _ = production
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    tool = "mcp__agora__hub_call_app"
+    data = {"app": "nightingale", "tool": "data_ingest",
+            "arguments": {"path": str(assets / "in.csv"), "fmt": "csv", "options": {}}}
+    decision = gate.decision_for(tool, data)
+    assert not decision.allowed and not decision.approval_required
+    assert 'Unexpected arguments "fmt", "options"' in decision.reason
+    assert 'Sobran los argumentos "fmt", "options"' in decision.reason
+    assert 'Missing argument "name"' in decision.reason
+    assert 'Falta el argumento "name"' in decision.reason
+    outer = worker_file_scope.call_denial(tool, {"app": "nightingale", "tool": "data_ingest", "action": "ingest"})
+    assert '"action"' in outer and '"arguments"' in outer
+    writer = {"app": "writer", "tool": "wh_document_save_new", "arguments": {"path": "unused.docx"}}
+    assert 'Missing argument "sessionId"' in worker_file_scope.call_denial(tool, writer)
+
+
+def test_worker_distinguishes_unknown_hub_tool_from_known_tool_outside_scope(production, monkeypatch):
+    from src import tool_utils
+
+    prefix = "mcp__agora__hub_"
+    known = prefix + "agora_gate_decide"
+    available = prefix + "agora_piece_add"
+
+    class Catalog:
+        def get_all_tools(self):
+            return [{"qualified_name": name} for name in (known, available)]
+
+    monkeypatch.setattr(tool_utils, "get_mcp_manager", Catalog)
+    assert worker_file_scope.call_denial(known, {}) == worker_file_scope.TOOL_DENIAL
+    error = worker_file_scope.call_denial(prefix + "piece_add", {})
+    assert '"hub_piece_add" does not exist' in error
+    assert '"hub_piece_add" no existe' in error
+    assert available in error
+    assert known not in error
+
+
+def test_worker_reopens_readable_docx_and_undoes_only_its_own_save(production):
+    _, assets, output, other, _ = production
+    scope = worker_file_scope.current()
+    tool = "mcp__agora__hub_call_app"
+
+    def args(name, **fields):
+        return {"app": "writer", "tool": name, "arguments": fields}
+
+    for folder in (assets, output, other):
+        (folder / "draft.docx").touch()
+    reopen = args("wh_document_open", path=str(assets / "draft.docx"))
+    assert not worker_file_scope.call_denial(tool, reopen)
+    for folder in (output, other):
+        assert worker_file_scope.call_denial(tool, args("wh_document_open", path=str(folder / "draft.docx")))
+    read = args("wh_document_text", sessionId="opened")
+    assert worker_file_scope.call_denial(tool, read)
+    scope.apps.observe(reopen, {"exit_code": 0, "structured_content": {"sessionId": "opened"}})
+    assert not worker_file_scope.call_denial(tool, read)
+
+    target = str(output / "new.docx")
+    save = args("wh_document_save_new", sessionId="opened", path=target)
+    assert not worker_file_scope.call_denial(tool, save)
+    for folder in (assets, other):
+        assert worker_file_scope.call_denial(tool, args("wh_document_save_new", sessionId="opened",
+                                                       path=str(folder / "new.docx")))
+    undo = args("wh_document_save_undo", token="issued")
+    assert worker_file_scope.call_denial(tool, undo)
+    success = {"undo": {"tool": undo["tool"], "arguments": undo["arguments"]}}
+    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": False, "result": success}})
+    assert worker_file_scope.call_denial(tool, undo)
+    scope.apps.observe(save, {"exit_code": 0, "structured_content": {"ok": True, "result": success}})
+    assert not worker_file_scope.call_denial(tool, undo)
+    assert worker_file_scope.call_denial(tool, args("wh_document_save_undo", token="other"))
+    scope.apps.observe(undo, {"exit_code": 0, "structured_content": {"undone": True}})
+    assert worker_file_scope.call_denial(tool, undo)
+
+    close = args("wh_document_close", sessionId="opened")
+    scope.apps.observe(close, {"exit_code": 0, "structured_content": {"closed": True}})
+    assert worker_file_scope.call_denial(tool, read)
