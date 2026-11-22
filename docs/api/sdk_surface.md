@@ -155,6 +155,12 @@ token sin scope `sessions` recibiendo 403. Reproducir:
 python3 -m pytest tests/acceptance/test_a20_external_sdk_consumer.py -q -p no:cacheprovider
 ```
 
+La prueba usa un puerto local y un directorio temporal de pytest. El servidor
+de prueba prescinde de Chroma y del arranque de servidores MCP, usa un modelo
+simulado y configura explícitamente el modo de aprobación para el recorrido.
+Si uvicorn sale antes de responder o la sonda de salud agota su plazo, pytest
+muestra la última parte de `server.log` y el motivo.
+
 ## See also
 
 - `docs/api/sse_events.json` / `docs/api/versioning.md`#SSE event catalogue
