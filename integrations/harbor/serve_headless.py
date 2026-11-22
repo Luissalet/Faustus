@@ -40,6 +40,8 @@ def _args(argv=None):
     ap.add_argument("--settings", default=os.environ.get("FAUSTUS_SETTINGS_JSON", ""),
                     help="JSON object merged into settings.json before start")
     ap.add_argument("--hub-url", default="", help="Connect an Agora worker runtime to its owning Hub")
+    ap.add_argument("--agora-studio", default="", metavar="AGENT",
+                    help="Load the production studio shelf for this Agora worker")
     return ap.parse_args(argv)
 
 
@@ -68,6 +70,10 @@ def main(argv=None) -> int:
         ODYSSEUS_STARTUP_WARMUPS="0", ODYSSEUS_TOOL_INDEX_WARMUP="0", APP_PORT=str(args.port),
     )
     os.environ.setdefault("ODYSSEUS_INTERNAL_TOKEN", uuid.uuid4().hex)
+    if args.agora_studio and args.hub_url:
+        os.environ["FAUSTUS_AGORA_STUDIO_WORKER"] = args.agora_studio
+    else:
+        os.environ.pop("FAUSTUS_AGORA_STUDIO_WORKER", None)
     # No built-in MCP server by default: each is a process of its own, and the
     # agent's coding tools are native (src/builtin_mcp.py, FAUSTUS_BUILTIN_MCP).
     os.environ.setdefault("FAUSTUS_BUILTIN_MCP", "none")
@@ -82,6 +88,24 @@ def main(argv=None) -> int:
     src.chroma_client.get_chroma_client = _no_vector_store
     import app  # noqa: E402
     from core.database import SessionLocal, ModelEndpoint, McpServer  # noqa: E402
+
+    if os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER"):
+        from src import skill_library
+        from src.owner_identity import DEFAULT_LOCAL_OWNER
+
+        @app.app.middleware("http")
+        async def studio_storage_owner(request, call_next):
+            # The dedicated listener is single-user. Its turns and installed
+            # skills must agree on the owner even without a login cookie.
+            request.state.current_user = DEFAULT_LOCAL_OWNER
+            return await call_next(request)
+
+        shelf = [row["slug"] for row in skill_library.list_library(DEFAULT_LOCAL_OWNER)
+                 if "estudio" in row.get("tags", ())]
+        result = skill_library.install(DEFAULT_LOCAL_OWNER, shelf)
+        for row in result["results"]:
+            if row["status"] not in ("installed", "skipped"):
+                print(f"Studio skill {row['slug']}: {row['status']}", file=sys.stderr)
 
     if args.hub_url:
         # This runtime has separate data. Its connector uses the Hub's normal

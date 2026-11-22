@@ -74,6 +74,23 @@ def test_another_owner_cannot_reuse_an_active_connector_identity(bound):
         store.save(replace(b, owner="owner-b", session_id="s2", id="b2"))
 
 
+def test_rotation_passes_the_actor_to_another_chat_and_back(bound):
+    store, template = bound
+    first = store.save(replace(template, id="a1", session_id="chat-1", actor="faustus-aprendiz", space_id="estudio"))
+    successor = replace(first, id="a2", session_id="chat-2")
+    with pytest.raises(CoordinationError, match="active binding"):
+        store.save(replace(successor, space_id="ecosystem"), rotate_actor=True)
+    second = store.save(successor, rotate_actor=True)
+    suspended = store.get(first.owner, first.id)
+    assert (suspended.active, suspended.revision) == (False, 2)
+    with pytest.raises(StaleBinding):
+        store.live(first)
+    reopened = store.save(replace(suspended, active=True), expected_revision=2, rotate_actor=True)
+    assert reopened.active and reopened.revision == 3
+    assert not store.get(second.owner, second.id).active
+    assert store.live(template) == template
+
+
 def test_cursor_and_details_are_atomic_on_invalid_page(bound):
     store, b = bound
     with pytest.raises(CoordinationError):

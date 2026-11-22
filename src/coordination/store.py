@@ -100,7 +100,7 @@ class Store:
             rows = db.execute("SELECT body FROM bindings WHERE owner=? ORDER BY rowid DESC", (owner,)).fetchall()
         return [b for row in rows if (b := Binding(**json.loads(row["body"]))).session_id == session_id]
 
-    def save(self, binding: Binding, expected_revision=None):
+    def save(self, binding: Binding, expected_revision=None, *, rotate_actor=False):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT body FROM bindings WHERE owner=? AND id=?", (binding.owner, binding.id)).fetchone()
@@ -117,9 +117,20 @@ class Store:
                                     (binding.owner, binding.id)).fetchall()
                 for row in others:
                     other = Binding(**json.loads(row["body"]))
-                    if other.active and ((other.owner == binding.owner and other.session_id == binding.session_id) or
-                            ((other.connector_id, other.actor) == (binding.connector_id, binding.actor) and
-                             not (binding.template_id and other.owner == binding.owner and other.template_id == binding.template_id))):
+                    if not other.active:
+                        continue
+                    same_session = (other.owner, other.session_id) == (binding.owner, binding.session_id)
+                    same_actor = (other.connector_id, other.actor) == (binding.connector_id, binding.actor)
+                    same_template = (binding.template_id and other.owner == binding.owner
+                                     and other.template_id == binding.template_id)
+                    if not (same_session or (same_actor and not same_template)):
+                        continue
+                    if (rotate_actor and same_actor and not same_session and other.owner == binding.owner
+                            and other.space_id == binding.space_id and not (binding.template_id or other.template_id)):
+                        retired = replace(other, revision=other.revision + 1, active=False)
+                        db.execute("UPDATE bindings SET body=? WHERE owner=? AND id=?",
+                                   (json.dumps(retired.serialise(), separators=(",", ":")), other.owner, other.id))
+                    else:
                         raise CoordinationError("session and actor already have an active binding")
             db.execute("INSERT OR REPLACE INTO bindings VALUES (?,?,?)",
                        (binding.owner, binding.id, json.dumps(binding.serialise(), separators=(",", ":"))))

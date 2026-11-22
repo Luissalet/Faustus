@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import uuid
 from typing import Literal
 
@@ -185,7 +186,9 @@ def setup_coordination_routes():
             # Revocation must work even when the connector is offline or removed.
             if body.active:
                 validate(binding, owner=owner, session_id=session_id, manager=get_mcp_manager())
-            return store.save(binding, expected_revision=body.expected_revision).serialise()
+            rotate_actor = (binding.space_id == "estudio" and actor == "faustus-aprendiz"
+                            and os.environ.get("FAUSTUS_AGORA_STUDIO_WORKER") == actor)
+            return store.save(binding, expected_revision=body.expected_revision, rotate_actor=rotate_actor).serialise()
         try:
             return {"binding": await asyncio.to_thread(save)}
         except CoordinationError as exc:
