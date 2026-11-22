@@ -29,10 +29,33 @@ _CALL_APP = _HUB_PREFIX + "call_app"
 _PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
 _VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
-# These validators read one file and evaluate only local, value-based checks.
+# Every Hub validation profile checks one file with value-based requirements.
+# The Hub never fetches remote links for a scoped worker, and a requirement
+# path (a reference image or frame) must lie in the worker's declared read roots.
 _OUTPUT_CHECKS = {
     "image": {"size_px", "min_size_px", "alpha", "neutral_background", "neutral_ratio", "sheet", "views", "view_boxes"},
     "spreadsheet": {"sheet", "row_count", "columns", "sha256"},
+    "document": {"resolve_remote"},
+    "slides": {"size_emu", "slide_count", "resolve_remote"},
+    "narrative": {"min_words", "max_words", "page_count", "continuity_declarations"},
+    "video": {"size_px", "duration_s", "duration_tolerance_s", "min_similarity", "interval_s",
+              "shots", "references", "region", "identity"},
+    "print-mesh": {"min_wall_mm", "build_volume_mm"},
+    "game-mesh": {"max_triangles", "bones", "pivots", "skinned"},
+    "web": {"viewports", "resolve_remote"},
+}
+# Suffixes a worker may validate by path before the piece is registered. A
+# .gltf can pull buffers from neighbouring files, so only the binary form is listed.
+_OUTPUT_SUFFIXES = {
+    "image": {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"},
+    "spreadsheet": {".xlsx"},
+    "document": {".docx", ".pdf", ".md", ".txt"},
+    "slides": {".pptx"},
+    "narrative": {".pdf"},
+    "video": {".mp4", ".mov", ".webm", ".mkv"},
+    "print-mesh": {".3mf", ".stl"},
+    "game-mesh": {".glb"},
+    "web": {".zip"},
 }
 _TASK_WRITES = {
     _HUB_PREFIX + "agora_task_claim": {"locks"},
@@ -231,13 +254,12 @@ class WorkerFileScope:
         raise ValueError("Use the absolute declared output file. / Usa la ruta absoluta de la salida declarada.")
 
     def direct_output_check(self, fields: dict) -> bool:
-        """Allow local image and workbook checks to read the worker's declared output file."""
+        """Allow local checks of any profile to read the worker's declared output file."""
         profile, value = fields.get("profile"), fields.get("path")
-        if (self.production is None or self.production[2] is None or profile not in ("image", "spreadsheet")
+        if (self.production is None or self.production[2] is None or profile not in _OUTPUT_CHECKS
                 or not isinstance(value, str) or fields.get("piece_id") is not None):
             return False
-        suffix = Path(value).suffix.lower()
-        if (_EYES_FILE_KINDS.get(suffix) != "image" if profile == "image" else suffix != ".xlsx"):
+        if Path(value).suffix.lower() not in _OUTPUT_SUFFIXES[profile]:
             return False
         try:
             self.output_file(value)
