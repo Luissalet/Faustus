@@ -199,7 +199,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             grades = store.rows(db, owner, "grade")
         status, shared = studio_lessons.call() if studio_lessons.applies_to(owner) else (None, None)
         studio = shared.get("lessons") if status == 200 and isinstance(shared, dict) else None
-        return {"exams": exams, "attempts": attempts, "marks": marks, "lessons": lessons,
+        return {"exams": exams, "attempts": attempts, "marks": marks,
+                "lessons": knowledge.lesson_views(owner, lessons),
                 "studio_lessons": studio, "studio_lesson_limit": studio_lessons.CORRECTION_LIMIT,
                 "proposals": proposals, "grades": grades}
 

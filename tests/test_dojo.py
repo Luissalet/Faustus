@@ -11,8 +11,10 @@ from routes import dojo_routes
 from services.memory.skills import SkillsManager
 from src import instincts
 from src.dojo import models, runner, sources, store
+from src.dojo.knowledge import Knowledge
 from src.endpoint_resolver import build_chat_url
 from src.memory import MemoryManager
+from src.owner_identity import DEFAULT_LOCAL_OWNER
 
 EXAM = {
     "title": "Check a workpiece", "station": "Review", "station_id": "review",
@@ -181,6 +183,104 @@ def test_one_native_lesson_serves_multiple_stations_and_undo_withdraws_it(dojo, 
         attempt = post(dojo, "/attempts", {**launch, "exam_id": exams[station]}, 202)
         assert attempt["record"]["lesson_ids"] == []
     assert contexts[-2:] == ["", ""]
+
+
+def test_no_login_dojo_recovers_a_skill_moved_by_an_earlier_owner_repair(dojo, monkeypatch):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    saved = post(dojo, "/lessons", {
+        "station_id": "review", "title": "Clarify the term", "instruction": "Ask which meaning applies.",
+        "reason": "The readings change the result.", "destination": "skill", "evidence": "sample:ambiguity",
+    })
+    lesson = saved["record"]
+    skills = SkillsManager(store.DATA_DIR)
+    # Simulate a native skill already moved by a previous repair.
+    with monkeypatch.context() as migration:
+        migration.setenv("AUTH_ENABLED", "true")
+        assert skills.backfill_owner("example-admin", {"example-admin"}) == 1
+    assert not skills.read_skill_md(lesson["destination_id"], owner=DEFAULT_LOCAL_OWNER)
+    contexts = []
+    monkeypatch.setattr(runner, "start", lambda *args: contexts.append(args[-1]))
+    launch = {"endpoint_id": MODEL["endpoint_id"], "model": MODEL["model"], "exam_id": exam["id"]}
+
+    for selection in ({"lesson_ids": [lesson["id"]]}, {}):
+        result = post(dojo, "/attempts", {**launch, **selection}, 202)
+        assert result["record"]["lesson_ids"] == [lesson["id"]]
+    assert all(context.count(lesson["instruction"]) == 1 for context in contexts)
+    assert dojo.get("/api/dojo").json()["lessons"][0] == {
+        **lesson, "active": True, "inactive_reason": None, "availability_reason": None,
+    }
+    assert skills.read_skill_md(lesson["destination_id"], owner="example-admin")
+    post(dojo, "/undo", {"token": saved["undo"]}, 200)
+    assert not skills.read_skill_md(lesson["destination_id"], owner="example-admin")
+    assert not dojo.get("/api/dojo").json()["lessons"]
+
+
+def test_no_login_owner_repair_keeps_local_dojo_skills_visible(dojo):
+    post(dojo, "/exams", EXAM)
+    saved = post(dojo, "/lessons", {
+        "station_id": "review", "title": "Clarify the term", "instruction": "Ask which meaning applies.",
+        "reason": "The readings change the result.", "destination": "skill", "evidence": "sample:ambiguity",
+    })
+    skills = SkillsManager(store.DATA_DIR)
+    assert skills.backfill_owner("example-admin", {"example-admin"}) == 0
+    assert skills.read_skill_md(saved["record"]["destination_id"], owner=DEFAULT_LOCAL_OWNER)
+
+
+def test_dojo_lists_inactive_native_destinations_without_losing_history(dojo, monkeypatch):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    body = {"station_id": "review", "title": "Check the label", "instruction": "Name the label.",
+            "reason": "Keep the label in evidence.", "evidence": "sample:label"}
+    lessons = {target: post(dojo, "/lessons", {**body, "destination": target})["record"]
+               for target in ("skill", "rule", "memory")}
+    assert all(row["active"] for row in dojo.get("/api/dojo").json()["lessons"])
+    skills = SkillsManager(store.DATA_DIR)
+    memory = MemoryManager(store.DATA_DIR)
+    skill_id = lessons["skill"]["destination_id"]
+    owner = DEFAULT_LOCAL_OWNER
+    skills.update_skill(skill_id, {"status": "draft"}, owner=owner)
+    instincts.retire(owner, lessons["rule"]["destination_id"])
+    memory.save([])
+
+    def snapshot():
+        return {row["destination"]: row for row in dojo.get("/api/dojo").json()["lessons"]}
+
+    for target, reason in {"skill": "skill_unpublished", "rule": "rule_retired",
+                           "memory": "destination_unavailable"}.items():
+        row = snapshot()[target]
+        assert row["active"] is False and row["inactive_reason"] == reason
+        assert set(row["availability_reason"]) == {"es", "en"}
+        assert {key: row[key] for key in lessons[target]} == lessons[target]
+
+    contexts = []
+    monkeypatch.setattr(runner, "start", lambda *args: contexts.append(args[-1]))
+    launch = {"exam_id": exam["id"], "endpoint_id": MODEL["endpoint_id"], "model": MODEL["model"]}
+    for lesson in lessons.values():
+        post(dojo, "/attempts", {**launch, "lesson_ids": [lesson["id"]]}, 422)
+    assert post(dojo, "/attempts", launch, 202)["record"]["lesson_ids"] == []
+    assert contexts == [""]
+
+    skills.update_skill(skill_id, {"status": "published", "procedure": []}, owner=owner)
+    assert snapshot()["skill"]["inactive_reason"] == "empty_instruction"
+    skills.delete_skill(skill_id, owner=owner)
+    assert snapshot()["skill"]["inactive_reason"] == "destination_unavailable"
+
+
+def test_dojo_does_not_read_a_reassigned_skill_without_the_right_scope_and_source(dojo, monkeypatch):
+    post(dojo, "/exams", EXAM)
+    lesson = post(dojo, "/lessons", {
+        "station_id": "review", "title": "Check the label", "instruction": "Name the label.",
+        "reason": "Keep the label in evidence.", "evidence": "sample:label", "destination": "skill",
+    })["record"]
+    owner = DEFAULT_LOCAL_OWNER
+    skills = SkillsManager(store.DATA_DIR)
+    knowledge = Knowledge(skills, None, None)
+    with monkeypatch.context() as migration:
+        migration.setenv("AUTH_ENABLED", "true")
+        assert skills.backfill_owner("example-admin", {"example-admin"}) == 1
+        assert knowledge.read(owner, lesson) == ""
+    assert knowledge.read(owner, lesson) == lesson["instruction"]
+    skills.update_skill(lesson["destination_id"], {"source": "another-source"}, owner="example-admin")
+    assert knowledge.read(owner, lesson) == ""
 
 
 def test_dojo_withdraws_shared_lessons_and_forwards_their_undo(dojo, monkeypatch):

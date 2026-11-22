@@ -45,6 +45,7 @@ export type Mark = Record<Scores, number | null> & {
 export interface Lesson {
   id: string; station_id?: string; station_ids?: string[]; title: string; instruction: string; reason: string;
   destination: 'skill' | 'rule' | 'memory'; destination_id: string; evidence: string;
+  active?: boolean; inactive_reason?: string | null; availability_reason?: Copy | null;
 }
 
 export interface StudioLesson {

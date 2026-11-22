@@ -239,7 +239,7 @@ def _save_raw(owner: Optional[str], data: Mapping[str, Dict[str, Any]]) -> None:
         fields=memory_journal.INSTINCT_FIELDS, owner=owner or "")
 
 
-def _load(owner: Optional[str], *, now: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
+def _load(owner: Optional[str], *, now: Optional[float] = None, persist: bool = True) -> Dict[str, Dict[str, Any]]:
     """Load the store, lazily retiring any active record whose decayed
     (`effective_confidence`) value has fallen to/under `RETIRE_THRESHOLD`,
     and persisting that retirement so it is stable across reads."""
@@ -258,7 +258,7 @@ def _load(owner: Optional[str], *, now: Optional[float] = None) -> Dict[str, Dic
             item["status"] = "retired"
             item["updated"] = now
             changed = True
-    if changed:
+    if changed and persist:
         _save_raw(owner, data)
     return data
 
@@ -441,11 +441,12 @@ def add(owner: Optional[str], *, trigger: str, action: str, domain: str = "other
     })
 
 
-def get(owner: Optional[str], id: str) -> Optional[Dict[str, Any]]:
+def get(owner: Optional[str], id: str, *, read_only: bool = False) -> Optional[Dict[str, Any]]:
+    """Read one rule, optionally evaluating decay without persisting it."""
     if id.startswith("agora-tutor-"):
         rec = next((item for item in _tutor_instincts(owner, time.time()) if item["id"] == id), None)
     else:
-        rec = _load(owner).get(id)
+        rec = _load(owner, persist=not read_only).get(id)
     return None if rec is None else _with_effective(rec)
 
 
