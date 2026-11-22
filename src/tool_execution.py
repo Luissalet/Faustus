@@ -236,7 +236,7 @@ def _tool_path_roots() -> list[str]:
     return out
 
 
-def _resolve_tool_path(raw_path: str) -> str:
+def _resolve_tool_path(raw_path: str, *, write: bool = False) -> str:
     """Resolve and confine a model-supplied path.
 
     Order of checks:
@@ -251,6 +251,9 @@ def _resolve_tool_path(raw_path: str) -> str:
     When a workspace is active for this turn, paths are confined to it instead
     of the default allowlist (see _resolve_tool_path_in_workspace).
     """
+    from src.worker_file_scope import current
+    if scope := current():
+        return scope.resolve(raw_path, write=write)
     roots = get_active_workspace_roots()
     if roots:
         return _resolve_tool_path_in_roots(list(roots), raw_path, get_active_workspace())
@@ -585,6 +588,9 @@ def _resolve_search_root(raw_path: str) -> str:
     global allowlist + sensitive-file policy.
     """
     raw = (raw_path or "").strip()
+    from src.worker_file_scope import current
+    if scope := current():
+        return scope.resolve(raw or ".")
     roots = get_active_workspace_roots()
     ws = get_active_workspace()
     if roots:
@@ -1530,6 +1536,11 @@ async def _execute_tool_block_core(
             "security_context must be a ToolRunSecurityContext or "
             "NO_TOOL_SECURITY_CONTEXT"
         )
+
+    from src.worker_file_scope import call_denial
+    if denial := call_denial(getattr(block, "tool_type", None), getattr(block, "content", None)):
+        return ("Tool blocked", {"error": denial, "exit_code": 1, "blocked": True,
+                                "policy": "worker_file_scope", "approval_required": False})
 
     # Credential locations (src/sensitive_paths.py, Agora #207): refused
     # before anything else -- whatever the security context, approval mode

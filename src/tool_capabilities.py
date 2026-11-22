@@ -1247,7 +1247,10 @@ def desktop_control_mode() -> str:
 
 
 def tool_approval_mode() -> str:
-    """Admin UI preference; full access is the default."""
+    """Dedicated workers use their launch mode; other runtimes use the admin preference."""
+    from src.worker_file_scope import APPROVAL_MODE, current
+    if current() is not None:
+        return APPROVAL_MODE
     try:
         mode = get_setting("tool_approval_mode", "full")
         return mode if mode in ("ask", "auto", "full") else "full"
@@ -2664,6 +2667,9 @@ class ToolRunSecurityContext:
         return True
 
     def decision_for(self, tool_name: Any, content: Any = None) -> ToolGateDecision:
+        from src.worker_file_scope import call_denial, permits_unattended_io
+        if denial := call_denial(tool_name, content):
+            return ToolGateDecision(False, denial, False, policy="worker_file_scope")
         self.revalidate_workspace_grant()
         # Configuration/argument failures cannot be repaired by a broad tool
         # approval. Return a normal tool error so the agent can correct them.
@@ -2700,6 +2706,10 @@ class ToolRunSecurityContext:
         if mode == "full":
             if egress is not None:
                 self._egress_advisory(egress, mode)
+            return ToolGateDecision(True)
+        if mode == "auto" and permits_unattended_io(tool_name):
+            # The console authorized these operations at launch. Native paths
+            # are checked again by the executing tool, even after outside text.
             return ToolGateDecision(True)
         # Per-call approvals for desktop input (desktop_control_mode =
         # ask_each) come before everything but "full": a clean (no external

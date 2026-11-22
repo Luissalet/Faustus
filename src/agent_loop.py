@@ -12315,6 +12315,9 @@ async def _stream_agent_loop_body(
 
     def _filter_route_tool_schemas(schemas):
         schemas = _evaluated_config.tools(_config_edits, schemas)
+        from src.worker_file_scope import allows_tool as _worker_allows_tool
+        schemas = [schema for schema in schemas
+                   if _worker_allows_tool((schema.get("function") or {}).get("name", schema.get("name")))]
         # Keep candidate actions visible after taint so the model can propose
         # the exact call that the server will seal for user approval.  Schema
         # visibility is not authority: both the loop and dispatcher still gate

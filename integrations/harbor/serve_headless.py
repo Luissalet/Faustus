@@ -39,6 +39,7 @@ def _args(argv=None):
     ap.add_argument("--api-key", default=os.environ.get("FAUSTUS_ENDPOINT_KEY") or os.environ.get("OPENAI_API_KEY") or "")
     ap.add_argument("--settings", default=os.environ.get("FAUSTUS_SETTINGS_JSON", ""),
                     help="JSON object merged into settings.json before start")
+    ap.add_argument("--agora-file-scope", default="", help="File scope supplied by the launching Hub")
     ap.add_argument("--hub-url", default="", help="Connect an Agora worker runtime to its owning Hub")
     ap.add_argument("--agora-studio", default="", metavar="AGENT",
                     help="Load the production studio shelf for this Agora worker")
@@ -60,6 +61,8 @@ def main(argv=None) -> int:
                      "rag_enabled": False, "agent_auto_review": False}
     if args.settings:
         base_settings.update(json.loads(args.settings))
+    if args.agora_file_scope:
+        base_settings["tool_approval_mode"] = "auto"
     _write_settings(settings_path, base_settings)
 
     os.environ.update(
@@ -86,6 +89,10 @@ def main(argv=None) -> int:
         raise RuntimeError("the headless agent server has no vector store")
 
     src.chroma_client.get_chroma_client = _no_vector_store
+    if args.agora_file_scope:
+        from src import worker_file_scope
+        worker_file_scope.configure(json.loads(args.agora_file_scope))
+
     import app  # noqa: E402
     from core.database import SessionLocal, ModelEndpoint, McpServer  # noqa: E402
 

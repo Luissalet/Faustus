@@ -394,7 +394,7 @@ class EditFileTool:
         if not raw_path:
             return {"error": "edit_file: path required", "exit_code": 1}
         try:
-            path = _resolve_tool_path(raw_path)
+            path = _resolve_tool_path(raw_path, write=True)
         except ValueError as e:
             return {"error": f"edit_file: {e}", "exit_code": 1}
         if old == "":
@@ -723,7 +723,7 @@ class WriteFileTool:
             except (json.JSONDecodeError, TypeError, ValueError):
                 pass
         try:
-            path = _resolve_tool_path(raw_path)
+            path = _resolve_tool_path(raw_path, write=True)
         except ValueError as e:
             return {"error": f"write_file: {e}", "exit_code": 1}
         # Doubt review (src/doubt_review.py) block mode: preview the diff
@@ -895,7 +895,7 @@ class ApplyPatchTool:
             prepared_identities = {}
             prepared_paths = set()
             for op in ops:
-                path = _resolve_tool_path(op["path"])
+                path = _resolve_tool_path(op["path"], write=True)
                 identity = canonical_path(path)
                 if identity in prepared_paths:
                     return {"error": f"apply_patch: duplicate target path: {op['path']}",
@@ -1226,6 +1226,9 @@ class LsTool:
         except ValueError as e:
             return {"error": f"ls: {e}", "exit_code": 1}
 
+        from src.worker_file_scope import current
+        scope = current()
+
         def _ls():
             if not os.path.isdir(root):
                 return None, f"ls: {root}: not a directory"
@@ -1233,7 +1236,7 @@ class LsTool:
             try:
                 with os.scandir(root) as it:
                     for entry in it:
-                        if entry.name.startswith("."):
+                        if entry.name.startswith(".") or (scope and not scope.readable(entry.path)):
                             continue
                         try:
                             is_dir = entry.is_dir(follow_symlinks=False)
@@ -1284,6 +1287,9 @@ class GlobTool:
         except ValueError as e:
             return {"error": f"glob: {e}", "exit_code": 1}
 
+        from src.worker_file_scope import current
+        scope = current()
+
         def _glob():
             base = os.path.abspath(root)
             if not os.path.isdir(base):
@@ -1311,7 +1317,8 @@ class GlobTool:
                 # .ssh/id_rsa, …) falls through to the walk, which skips it —
                 # otherwise glob would surface secret paths that read_file /
                 # grep already refuse to touch.
-                if inside and os.path.exists(cand) and not _is_sensitive_path(cand):
+                if (inside and (not scope or scope.readable(os.path.join(base, norm_pat)))
+                        and os.path.exists(cand) and not _is_sensitive_path(cand)):
                     return [cand], None
                 # Literal not at exact path — fall through to walk so
                 # e.g. "foo.py" still matches at any depth (like rglob).
@@ -1328,6 +1335,7 @@ class GlobTool:
                     dns[:] = [
                         d for d in dns
                         if d not in _CODENAV_SKIP_DIRS and d not in _SENSITIVE_BASENAMES
+                        and (not scope or scope.readable(os.path.join(dp, d)))
                     ]
                     for name in fns + dns:
                         full = os.path.join(dp, name)
@@ -1335,7 +1343,7 @@ class GlobTool:
                         if regex.fullmatch(rel) or regex.fullmatch(name):
                             # Skip deny-listed sensitive files (.env, id_rsa,
                             # known_hosts, …) the same way grep does.
-                            if _is_sensitive_path(os.path.realpath(full)):
+                            if (scope and not scope.readable(full)) or _is_sensitive_path(os.path.realpath(full)):
                                 continue
                             try:
                                 mtime = os.stat(full).st_mtime
@@ -1392,9 +1400,13 @@ class GrepTool:
         except ValueError as e:
             return {"error": f"grep: {e}", "exit_code": 1}
 
+        from src.worker_file_scope import current
+        scope = current()
+
         def _grep():
             import shutil
-            rg = shutil.which("rg")
+            # The scoped walk verifies every entry before reading, including junctions.
+            rg = None if scope else shutil.which("rg")
             if rg:
                 cmd = [rg, "--line-number", "--no-heading", "--color=never",
                        "--max-count", str(max_hits)]
@@ -1565,7 +1577,8 @@ class GrepTool:
                     if time.monotonic() > deadline:
                         walk_cut.append(True)
                         return
-                    dns[:] = [d for d in dns if d not in _CODENAV_SKIP_DIRS]
+                    dns[:] = [d for d in dns if d not in _CODENAV_SKIP_DIRS
+                              and (not scope or scope.readable(os.path.join(dp, d)))]
                     for fn in fns:
                         if glob_pat and not fnmatch.fnmatch(fn, glob_pat):
                             continue
@@ -1580,7 +1593,7 @@ class GrepTool:
                 if scanned >= GREP_FALLBACK_MAX_FILES:
                     stopped = f"{GREP_FALLBACK_MAX_FILES} files"
                     break
-                if _is_sensitive_path(os.path.realpath(fp)):
+                if (scope and not scope.readable(fp)) or _is_sensitive_path(os.path.realpath(fp)):
                     continue
                 try:
                     with open(fp, "rb") as fb:

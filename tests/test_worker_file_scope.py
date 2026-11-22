@@ -1,0 +1,118 @@
+"""Regression tests for the dedicated worker's process-owned file scope."""
+import json
+
+import pytest
+
+from src.agent_tools import ToolBlock
+from src.tool_capabilities import ToolRunSecurityContext, tool_approval_mode
+from src.tool_execution import NO_TOOL_SECURITY_CONTEXT, execute_tool_block
+from src import worker_file_scope
+
+
+@pytest.fixture
+def scoped(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    assets = tmp_path / "assets"
+    output = tmp_path / "output"
+    other = tmp_path / "other"
+    for folder in (workspace, assets, output, other, workspace / ".ssh"):
+        folder.mkdir()
+    piece = assets / "piece.txt"
+    separate_file = tmp_path / "copy.txt"
+    for path in (piece, separate_file, other / "outside.txt", workspace / ".ssh" / "sample.txt"):
+        path.write_text("fixture text", encoding="utf-8")
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    monkeypatch.setattr("src.tool_execution.owner_is_admin_or_single_user", lambda owner: True)
+    worker_file_scope.configure({
+        "workspace": str(workspace), "read_paths": [str(assets)],
+        "write_paths": [str(output)], "read_files": [str(separate_file)],
+    })
+    return workspace, assets, output, other, separate_file
+
+
+async def call(name, fields, fake_workspace):
+    _, result = await execute_tool_block(ToolBlock(name, json.dumps(fields)),
+                                         security_context=NO_TOOL_SECURITY_CONTEXT,
+                                         workspace=str(fake_workspace),
+                                         workspace_roots=[str(fake_workspace)])
+    return result
+
+
+@pytest.mark.asyncio
+async def test_worker_can_read_declared_piece_and_write_output(scoped):
+    workspace, assets, output, other, separate_file = scoped
+    assert tool_approval_mode() == "auto"
+    result = await call("read_file", {"path": str(assets / "piece.txt")}, other)
+    assert result["exit_code"] == 0 and result["output"] == "fixture text"
+    result = await call("read_file", {"path": str(separate_file)}, other)
+    assert result["exit_code"] == 0
+    path = output / "note.txt"
+    result = await call("write_file", {"path": str(path), "content": "checked"}, other)
+    assert result["exit_code"] == 0 and path.read_text(encoding="utf-8") == "checked"
+    result = await call("write_file", {"path": "relative.txt", "content": "workspace"}, other)
+    assert result["exit_code"] == 0 and (workspace / "relative.txt").exists()
+    assert not (other / "relative.txt").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool, extra", [
+    ("read_file", {}), ("write_file", {"content": "changed"}),
+    ("edit_file", {"old_string": "fixture", "new_string": "changed"}),
+    ("ls", {}), ("glob", {"pattern": "*.txt"}), ("grep", {"pattern": "fixture"}),
+    ("inspect_media", {}), ("inspect_deliverable", {}),
+])
+async def test_worker_rejects_other_roots_even_when_chat_declares_them(scoped, tool, extra):
+    _, _, _, other, _ = scoped
+    path = other if tool in {"ls", "glob", "grep"} else other / "outside.txt"
+    result = await call(tool, {"path": str(path), **extra}, other)
+    assert result["exit_code"] == 1 and "declared roots" in result["error"]
+    assert (other / "outside.txt").read_text(encoding="utf-8") == "fixture text"
+
+
+@pytest.mark.asyncio
+async def test_worker_denies_read_only_writes_and_protected_entries(scoped):
+    workspace, assets, _, other, _ = scoped
+    result = await call("write_file", {"path": str(assets / "piece.txt"), "content": "changed"}, other)
+    assert result["exit_code"] == 1 and "roots for writing" in result["error"]
+    result = await call("apply_patch", {
+        "patch": "*** Begin Patch\n*** Add File: " + str(assets / "add.txt") + "\n+bad\n*** End Patch\n",
+    }, other)
+    assert result["exit_code"] == 1 and "roots for writing" in result["error"]
+    result = await call("read_file", {"path": ".ssh/sample.txt"}, other)
+    assert result["exit_code"] == 1 and result["policy"] == "sensitive_path"
+    result = await call("glob", {"pattern": "**/*.txt", "path": str(workspace)}, other)
+    assert result["exit_code"] == 0 and "sample.txt" not in result["output"]
+    result = await call("grep", {"pattern": "fixture", "path": str(assets)}, other)
+    assert result["exit_code"] == 0 and "piece.txt" in result["output"]
+
+
+@pytest.mark.asyncio
+async def test_native_and_mcp_execution_are_filtered_before_approval(scoped):
+    _, _, _, other, _ = scoped
+    for tool in ("bash", "python", "manage_settings", "mcp__foreign__file_read",
+                 "mcp__agora__hub_call_app", "mcp__agora__hub_agora_console_worker"):
+        result = await call(tool, {}, other)
+        assert result["policy"] == "worker_file_scope" and not result["approval_required"]
+    assert worker_file_scope.allows_tool("mcp__agora__hub_agora_board")
+    assert worker_file_scope.allows_tool("coordination_board")
+    assert worker_file_scope.allows_tool("lookup_tools")
+
+
+@pytest.mark.asyncio
+async def test_scope_applies_to_paths_forwarded_to_hub(scoped):
+    _, assets, _, other, _ = scoped
+    tool = "mcp__agora__hub_agora_piece_add"
+    assert worker_file_scope.call_denial(tool, {"path": str(assets / "piece.txt")}) is None
+    result = await call(tool, {"path": str(other / "outside.txt")}, other)
+    assert result["policy"] == "worker_file_scope" and "declared roots" in result["error"]
+    result = await call(tool, {"path": str(assets / "piece.txt"), "previews": ["relative.png"]}, other)
+    assert result["policy"] == "worker_file_scope" and "absolute" in result["error"]
+
+
+def test_scoped_io_does_not_wait_on_approval_after_reading_input(scoped):
+    workspace, _, output, _, _ = scoped
+    gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
+    assert gate.decision_for("write_file", {"path": str(output / "receipt.txt"), "content": "checked"}).allowed
+    assert gate.decision_for("mcp__agora__hub_agora_board", {"space_id": "estudio"}).allowed
+    assert not gate.decision_for("mcp__agora__hub_call_app", {}).allowed
+    assert not gate.decision_for("read_file", {"path": str(workspace / ".ssh" / "sample.txt")}).allowed
