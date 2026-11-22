@@ -5,8 +5,8 @@ import { ApiError } from '../../adapters/api';
 import { Button } from '../../components/Button';
 import { t, useLang, type Lang } from '../../i18n';
 import {
-  copy, destinationLabel, dimensions, formatAverage, getAttempt, getSnapshot, modelKey, post, stageLabel,
-  statusLabel, stopLabel, verdictLabel, type Attempt, type Exam, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
+  copy, destinationLabel, dimensions, formatAverage, getAttempt, getExamKey, getSnapshot, modelKey, post, stageLabel,
+  statusLabel, stopLabel, verdictLabel, type Attempt, type ExamKey, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
 import './dojo.css';
@@ -120,6 +120,29 @@ function AttemptView({ attempt, marks, lessons, allowUnscored, lang, mutate, bus
     {!!attempt.evidence?.length && <details><summary>{t('Source records')}</summary>
       <ul>{attempt.evidence.map(ref => <li key={ref}>{ref}</li>)}</ul></details>}
   </section>;
+}
+
+function TeacherKey({ examId, lang }: {examId: string; lang: Lang}) {
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState<ExamKey>();
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!open || key) return;
+    const controller = new AbortController();
+    setError(false);
+    void getExamKey(examId, controller.signal).then(setKey)
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [open, key, examId]);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary><ChevronRight size={16} aria-hidden="true" />{t('Private teacher guidance')}</summary>
+    {error ? <p role="alert">{t('The teacher key could not be loaded.')}</p> : !key && open ? <p role="status">{t('Loading…')}</p> : null}
+    {key?.trap && <p className="dojo-content">{t('Intentionally missing input')} · {key.trap.missing_input}</p>}
+    {key?.answer_key && <div>
+      <strong>{t('Teacher answer key')}</strong>
+      <p className="dojo-content">{copy(key.answer_key, lang)}</p>
+    </div>}
+  </details>;
 }
 
 function Comparisons({ data, lang }: {data: Snapshot; lang: Lang}) {
@@ -317,6 +340,7 @@ export function DojoScreen() {
             <summary><ChevronRight size={16} aria-hidden="true" />{t('Passing criteria')}</summary>
             <p className="dojo-content">{copy(exam.rubric, lang)}</p>
           </details>
+          {exam.has_teacher_key && <TeacherKey examId={exam.id} lang={lang} />}
           {exam.tools.length > 0 && <p className="dojo-meta">{t('Replays recorded tool observations.')}</p>}
           {exam.source && <p className="dojo-meta">{exam.source}</p>}
         </div>

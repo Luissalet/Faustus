@@ -15,7 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from mcp_servers.app_dock_server import _headers
 from src.constants import internal_api_base
-from src.dojo.models import AttemptRef, Deposit, Exam, HistoricalAttempt, ImportCase, ImportMark, Launch, Proposal, ReviewMark, RoundImport, Undo
+from src.dojo.models import (
+    AttemptRef, Compare, Deposit, Exam, ExamRef, HistoricalAttempt, ImportCase, ImportMark,
+    Launch, Proposal, ReviewMark, RoundImport, Undo,
+)
 from src.stdio_guard import guard
 
 server = Server("dojo")
@@ -25,7 +28,9 @@ server = Server("dojo")
 OPERATIONS = {
     "dojo_list": ("Read exams, local endpoint status and model availability, grades and lessons.", "GET", "", None),
     "dojo_attempt": ("Read a run and its recorded tool calls.", "GET", "/attempts/{attempt_id}", AttemptRef),
-    "dojo_exam_create": ("Save a fixed exam revision. Returns undo.", "POST", "/exams", Exam),
+    "dojo_compare": ("Compare two finished attempts of one revision: checks, marks and answer diff.", "POST", "/compare", Compare),
+    "dojo_exam_create": ("Save a fixed exam revision with optional private teacher guidance. Returns undo.", "POST", "/exams", Exam),
+    "dojo_exam_key": ("Read the teacher key and deliberately missing input for one exam revision.", "GET", "/exams/{exam_id}/key", ExamRef),
     "dojo_exam_import": ("Import a skill test or a model benchmark case. Returns undo.", "POST", "/benchmarks", ImportCase),
     "dojo_launch": ("Run an exam with a loaded model and optional lesson IDs ([] for none). Returns an attempt and undo.", "POST", "/attempts", Launch),
     "dojo_stop": ("Stop a running attempt and keep its recorded evidence.", "POST", "/attempts/{attempt_id}/stop", AttemptRef),
@@ -54,6 +59,8 @@ async def call_tool(name, arguments):
     args = model.model_validate(arguments).model_dump() if model else {}
     if "{attempt_id}" in path:
         path = path.format(attempt_id=quote(args.pop("attempt_id"), safe=""))
+    elif "{exam_id}" in path:
+        path = path.format(exam_id=quote(args.pop("exam_id"), safe=""))
     base = (os.getenv("FAUSTUS_INTERNAL_API_URL") or os.getenv("FAUSTUS_URL") or internal_api_base()).rstrip("/")
     async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
         response = await client.request(method, base + "/api/dojo" + path, headers=_headers(),

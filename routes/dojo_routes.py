@@ -1,4 +1,5 @@
 """Studio and MCP share the Dojo catalogue and teacher operations."""
+from difflib import unified_diff
 import logging
 from statistics import fmean
 from uuid import uuid4
@@ -55,6 +56,11 @@ def _reliability_average(marks):
 
 def _mark_view(mark):
     return {**mark, "reliability_average": _reliability_average([mark])}
+
+
+def _attempt_view(attempt):
+    return {key: value for key, value in attempt.items()
+            if key not in {"answer", "tool_calls", "usage", "studio_lessons"}}
 
 
 def _mark(db, owner, body, teacher, source=""):
@@ -186,11 +192,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def read_overview(owner):
         with store.transaction() as db:
             exams = [store.public_exam(item) for item in store.rows(db, owner, "exam")]
-            attempts = [
-                {key: value for key, value in attempt.items()
-                 if key not in {"answer", "tool_calls", "usage", "studio_lessons"}}
-                for attempt in store.rows(db, owner, "attempt")
-            ]
+            attempts = [_attempt_view(attempt) for attempt in store.rows(db, owner, "attempt")]
             marks = [_mark_view(mark) for mark in store.rows(db, owner, "mark")]
             lessons = store.rows(db, owner, "lesson")
             proposals = store.rows(db, owner, "proposal")
@@ -211,6 +213,37 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     def detail(attempt_id: str, request: Request):
         with store.transaction() as db:
             return store.require(db, _owner(request), "attempt", attempt_id)
+
+    @router.get("/exams/{exam_id}/key")
+    def exam_key(exam_id: str, request: Request):
+        owner = _owner(request)
+        with store.transaction() as db:
+            exam = store.require(db, owner, "exam", exam_id)
+            return {"exam_id": exam_id, "trap": exam.get("trap"), "answer_key": exam.get("answer_key")}
+
+    @router.post("/compare")
+    def compare(body: models.Compare, request: Request):
+        owner = _owner(request)
+        with store.transaction() as db:
+            store.require(db, owner, "exam", body.exam_id)
+            attempts = []
+            answers = []
+            for ident in body.attempt_ids:
+                attempt = store.require(db, owner, "attempt", ident)
+                if attempt["exam_id"] != body.exam_id:
+                    raise store.Conflict("Both attempts must belong to the selected exam revision")
+                if attempt["status"] == "running":
+                    raise store.Conflict("Wait for both attempts to finish before comparing")
+                marks = [_mark_view(mark) for mark in store.rows(db, owner, "mark", parent=ident)]
+                attempts.append({**_attempt_view(attempt), "marks": marks})
+                answers.append(attempt.get("answer"))
+
+        before, after = answers
+        diff = None
+        if isinstance(before, str) and isinstance(after, str):
+            diff = list(unified_diff(before.splitlines(keepends=True), after.splitlines(keepends=True),
+                                     fromfile=body.attempt_ids[0], tofile=body.attempt_ids[1], lineterm=""))
+        return {"exam_id": body.exam_id, "attempts": attempts, "answer_diff": diff}
 
     @router.post("/exams", status_code=201)
     def create(body: models.Exam, request: Request):

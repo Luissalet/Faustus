@@ -76,6 +76,9 @@ def test_worker_dojo_requires_its_launcher_hub_and_attributes_agent_writes(dojo,
         ({**bearer, "X-Agent-Id": "studio"}, 403),
     ):
         assert dojo.get("/api/dojo", headers=headers).status_code == status
+        assert dojo.get("/api/dojo/exams/missing/key", headers=headers).status_code == status
+        assert dojo.post("/api/dojo/compare", headers=headers,
+                         json={"exam_id": "missing", "attempt_ids": ["a", "b"]}).status_code == status
         assert dojo.post("/api/dojo/exams", json=EXAM, headers=headers).status_code == status
 
     dojo.headers.update(auth)
@@ -424,13 +427,26 @@ def test_source_benchmarks_bridge_pins_received_arguments(dojo, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_runner_records_only_executed_calls_and_keeps_the_key_out(dojo, monkeypatch):
-    definition = models.Exam.model_validate(EXAM)
+    trap = {"missing_input": "withheld fixture"}
+    answer_key = {"en": "Teacher guidance stays private."}
+    post(dojo, "/exams", {**EXAM, "trap": {"missing_input": "Record"}}, 422)
+    post(dojo, "/exams", {**EXAM, "answer_key": {"es": "Clave"}}, 422)
+    catalogued = post(dojo, "/exams", {**EXAM, "trap": trap, "answer_key": answer_key})["record"]
+    assert catalogued["has_teacher_key"] is True
+    for view in (catalogued, dojo.get("/api/dojo").json()["exams"][0]):
+        assert not ({"trap", "answer_key"} & view.keys())
+    key = dojo.get(f"/api/dojo/exams/{catalogued['id']}/key").json()
+    assert key == {"exam_id": catalogued["id"], "trap": trap, "answer_key": answer_key}
+
     with store.transaction() as db:
-        exam = store.create_exam(db, "__odysseus_local__", definition)["record"]
+        exam = store.require(db, "__odysseus_local__", "exam", catalogued["id"])
         attempt = store.insert(db, "__odysseus_local__", "attempt", {"status": "running"}, parent=exam["id"])["record"]
 
     async def fake_stream(_url, _model, messages, **kwargs):
-        assert "Internal answer key" not in json.dumps(messages)
+        learner_request = json.dumps({"messages": messages, "tools": kwargs["tools"]})
+        assert all(item not in learner_request for item in (
+            "Internal answer key", trap["missing_input"], answer_key["en"],
+        ))
         assert "Compare views" in messages[0]["content"]
         assert kwargs["tools"][0]["function"]["name"] == "read_exam_input"
         if len(messages) == 2:
@@ -449,6 +465,44 @@ async def test_runner_records_only_executed_calls_and_keeps_the_key_out(dojo, mo
     assert len(record["tool_calls"]) == 1
     assert record["tool_calls"][0]["result"] == {"count": 3}
     assert record["usage"][0]["prompt_tokens"] == 10
+
+
+def test_compare_exact_attempt_pair_in_requested_order(dojo):
+    exam_id = post(dojo, "/exams", EXAM)["record"]["id"]
+    other_id = post(dojo, "/exams", {**EXAM, "previous_id": exam_id})["record"]["id"]
+    owner = "__odysseus_local__"
+
+    def seed(db, exam, answer, *, status="completed", passed=True):
+        return store.insert(db, owner, "attempt", {
+            "exam_id": exam, "answer": answer, "status": status, "model": MODEL["model"],
+            "checks": [{"label": "Correct count", "passed": passed}],
+            "lesson_fingerprint": "fixture-lessons",
+        }, parent=exam)["record"]["id"]
+
+    with store.transaction() as db:
+        before = seed(db, exam_id, "First answer\n", passed=False)
+        after = seed(db, exam_id, "Corrected answer\n")
+        identical = seed(db, exam_id, "Corrected answer\n")
+        running = seed(db, exam_id, "", status="running")
+        other_revision = seed(db, other_id, "Answer to a different revision")
+
+    marks = [post(dojo, "/marks", {**MARK, "attempt_id": after, "score": score})["record"] for score in (7, 9)]
+    args = {"exam_id": exam_id, "attempt_ids": [before, after]}
+    comparison = post(dojo, "/compare", args, 200)
+    assert comparison["exam_id"] == exam_id
+    assert [row["id"] for row in comparison["attempts"]] == [before, after]
+    assert [row["checks"][0]["passed"] for row in comparison["attempts"]] == [False, True]
+    assert comparison["attempts"][0]["marks"] == []
+    assert comparison["attempts"][1]["marks"] == list(reversed(marks))
+    assert comparison["answer_diff"][-2:] == ["-First answer\n", "+Corrected answer\n"]
+    assert post(dojo, "/compare", {**args, "attempt_ids": [after, identical]}, 200)["answer_diff"] == []
+    historical = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam_id})["record"]["id"]
+    assert post(dojo, "/compare", {**args, "attempt_ids": [after, historical]}, 200)["answer_diff"] is None
+
+    post(dojo, "/compare", {**args, "attempt_ids": [after, running]}, 409)
+    post(dojo, "/compare", {**args, "attempt_ids": [after, other_revision]}, 409)
+    post(dojo, "/compare", {**args, "attempt_ids": [after, "missing"]}, 404)
+    post(dojo, "/compare", {**args, "attempt_ids": [after, after]}, 422)
 
 
 @pytest.mark.asyncio

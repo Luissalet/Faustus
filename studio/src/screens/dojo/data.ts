@@ -9,8 +9,14 @@ export type Stage = 'observe' | 'full_review' | 'sampling' | 'review_others';
 export interface Exam {
   id: string; parent: string; title: Copy; station: Copy; station_id: string;
   assignment: Copy; rubric: Copy; source: string; version: number; language: Lang; runnable: boolean;
+  has_teacher_key?: boolean;
   inputs: { name: string; reference: string; fingerprint: string }[];
   tools: { name: string; input_names: string[] }[];
+}
+
+export interface ExamKey {
+  trap: { missing_input: string } | null;
+  answer_key: Copy | null;
 }
 
 export interface Attempt {
@@ -66,6 +72,7 @@ export interface Snapshot {
 export const root = '/api/dojo';
 export const getSnapshot = (signal?: AbortSignal) => getJson<Snapshot>(root, signal);
 export const getAttempt = (id: string, signal?: AbortSignal) => getJson<Receipt>(`${root}/attempts/${id}`, signal);
+export const getExamKey = (id: string, signal?: AbortSignal) => getJson<ExamKey>(`${root}/exams/${id}/key`, signal);
 
 export async function post(path: string, body?: unknown): Promise<{record?: {id: string}; undo?: string}> {
   const url = root + path;
