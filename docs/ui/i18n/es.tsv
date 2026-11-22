@@ -12210,6 +12210,11 @@ Classes	Clases
 Assessment failed	No superada
 Attempt failed	Intento fallido
 Shared studio lessons	Clases compartidas del estudio
+Does not apply	No aplica
+Mark {dimension} as not applicable	Marcar como no aplicable: {dimension}
+Reason for excluding “{dimension}”	Motivo para excluir «{dimension}»
+Reliability average	Media de fiabilidad
+Evidence reliability average	Media de fiabilidad de las notas citadas
 Lessons received	Clases recibidas
 No lessons received.	No se recibieron clases.
 Shared studio lesson receipt unavailable.	No consta qué clases compartidas del estudio recibió este intento.

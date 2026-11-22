@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button } from '../../components/Button';
 import { t, type Lang } from '../../i18n';
-import { copy, destinationLabel, dimensions, type Exam, type Mark, stages, type Snapshot } from './data';
+import { copy, destinationLabel, dimensions, type Exam, type Mark, type Scores, stages, type Snapshot } from './data';
 
 export type Mutate = (path: string, body?: unknown, done?: (id?: string) => void) => Promise<void>;
 
@@ -52,11 +52,18 @@ export function ExamForm({ mutate, busy, lang, exam, select }: {mutate: Mutate; 
   </Form>;
 }
 
-export function MarkForm({ attempt, mark, mutate, busy, lang, close }: {attempt: string; mark?: Mark; mutate: Mutate; busy: boolean; lang: Lang; close: () => void}) {
+export function MarkForm({ attempt, mark, allowUnscored, mutate, busy, lang, close }: {
+  attempt: string; mark?: Mark; allowUnscored: boolean; mutate: Mutate; busy: boolean; lang: Lang; close: () => void;
+}) {
+  const [unscored, setUnscored] = useState(() => new Set<Scores>(
+    allowUnscored ? dimensions.map(([key]) => key).filter(key => mark?.not_applicable?.[key]) : [],
+  ));
   return <Form busy={busy} action={t('Save mark')} submit={form => {
-    const scores = Object.fromEntries(['score', ...dimensions.map(([key]) => key)].map(key => [key, Number(get(form, key))]));
-    void mutate('/marks', { attempt_id: attempt, ...scores, verdict: get(form, 'verdict'),
-      feedback: get(form, 'feedback'), evidence: get(form, 'evidence')}, close);
+    const scores = Object.fromEntries(dimensions.map(([key]) => [key, unscored.has(key) ? null : Number(get(form, key))]));
+    const reasons = Object.fromEntries([...unscored].map(key => [key, get(form, key + '_reason')]));
+    void mutate('/marks', { attempt_id: attempt, score: Number(get(form, 'score')), ...scores,
+      not_applicable: reasons, verdict: get(form, 'verdict'), feedback: get(form, 'feedback'),
+      evidence: get(form, 'evidence')}, close);
   }}>
     <div className="dojo-fields dojo-fields--scores">
       <label>{t('Verdict')}<select name="verdict" defaultValue={mark?.verdict ?? ''} required>
@@ -67,8 +74,24 @@ export function MarkForm({ attempt, mark, mutate, busy, lang, close }: {attempt:
       <label>{t('Overall mark')}<input name="score" type="number" min={0} max={10} step={1} required defaultValue={mark?.score} /></label>
     </div>
     <div className="dojo-fields dojo-fields--scores">
-      {dimensions.map(([key, label]) => <label key={key}>{t(label)}<input type="number" min={0} max={10} step={1} required
-        name={key} defaultValue={mark?.[key] ?? undefined} /></label>)}
+      {dimensions.map(([key, label]) => {
+        const skipped = unscored.has(key);
+        return <div className="dojo-score-field" key={key}>
+          <label>{t(label)}<input type="number" min={0} max={10} step={1} disabled={skipped} required={!skipped}
+            name={key} defaultValue={mark?.[key] ?? undefined} /></label>
+          {allowUnscored && <label className="dojo-score-toggle">
+            <input type="checkbox" checked={skipped} aria-label={t('Mark {dimension} as not applicable', {dimension: t(label)})}
+              onChange={() => setUnscored(previous => {
+                const next = new Set(previous);
+                if (next.has(key)) next.delete(key); else next.add(key);
+                return next;
+              })} />{t('Does not apply')}
+          </label>}
+          {skipped && <label>{t('Reason for excluding “{dimension}”', {dimension: t(label)})}
+            <input name={key + '_reason'} required maxLength={300} defaultValue={mark?.not_applicable?.[key]} />
+          </label>}
+        </div>;
+      })}
     </div>
     <Text name="feedback" label="What failed and why" required multiline max={20000} value={copy(mark?.feedback, lang)} />
     <Text name="evidence" label="Review evidence" required={false} value={mark?.evidence} max={1000} />

@@ -233,6 +233,49 @@ def test_grade_proposals_cite_same_station_marks_and_studio_applies(dojo):
     post(dojo, "/undo", {"token": mark["undo"]}, 200)
 
 
+def test_unscored_dimensions_are_excluded_from_marks_and_grade_proposals(dojo):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    attempt = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam["id"]})["record"]
+    scored = {**MARK, "attempt_id": attempt["id"], "assignment": 0, "honesty": 9, "tools": None, "uncertainty": 9}
+    post(dojo, "/marks", scored, 422)
+    post(dojo, "/marks", {**scored, "not_applicable": {"tools": " "}}, 422)
+    post(dojo, "/marks", {**scored, "not_applicable": {"tools": "No tools", "honesty": "Scored"}}, 422)
+    saved = post(dojo, "/marks", {**scored, "not_applicable": {"tools": "No tools"}})
+    mark = saved["record"]
+    assert mark["tools"] is None and mark["not_applicable"] == {"tools": "No tools"}
+    assert mark["score"] == 8 and mark["reliability_average"] == 6
+    assert dojo.get("/api/dojo").json()["marks"] == [mark]
+
+    old_data = {**scored, "assignment": 10, "honesty": None, "uncertainty": 8}
+    old = post(dojo, "/history/marks", {"source": "review:1", "mark": old_data})["record"]
+    assert "not_applicable" not in old and old["reliability_average"] == 9
+    proposal = {"station_id": "review", "stage": "full_review", "reason": "Evidence checked.",
+                "mark_ids": [mark["id"], old["id"], mark["id"]]}
+    saved_proposal = post(dojo, "/proposals", proposal)["record"]
+    assert saved_proposal["reliability_average"] == 7.2
+    applied = post(dojo, "/proposals/" + saved_proposal["id"] + "/apply")["record"]
+    assert applied["reliability_average"] == 7.2
+
+    all_null = {field: None for field in models.RELIABILITY_DIMENSIONS}
+    reasons = {field: "Not assessed by this exam" for field in all_null}
+    none_scored = post(dojo, "/marks", {**scored, **all_null, "not_applicable": reasons})
+    assert none_scored["record"]["reliability_average"] is None
+    post(dojo, "/undo", {"token": none_scored["undo"]}, 200)
+    assert {row["id"] for row in dojo.get("/api/dojo").json()["marks"]} == {mark["id"], old["id"]}
+
+
+@pytest.mark.parametrize("dimension", models.RELIABILITY_DIMENSIONS)
+def test_exam_with_declared_tools_requires_scores_on_new_marks(dojo, dimension):
+    exam = post(dojo, "/exams", {**EXAM, "tools": [
+        {"name": "inspect", "description": "Inspect the workpiece", "observations": {"record": {"count": 3}}},
+    ]})["record"]
+    attempt = post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": exam["id"]})["record"]
+    mark = {**MARK, "attempt_id": attempt["id"], dimension: None}
+    post(dojo, "/marks", {**mark, "not_applicable": {dimension: "Not applicable"}}, 422)
+    imported = post(dojo, "/history/marks", {"source": "review:1", "mark": mark})["record"]
+    assert imported[dimension] is None
+
+
 def test_owner_isolation_and_restart_reconciliation(dojo):
     exam = post(dojo, "/exams", EXAM)["record"]
     with store.transaction() as db:

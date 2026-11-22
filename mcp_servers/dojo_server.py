@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from mcp_servers.app_dock_server import _headers
 from src.constants import internal_api_base
-from src.dojo.models import AttemptRef, Deposit, Exam, HistoricalAttempt, ImportCase, ImportMark, Launch, Mark, Proposal, RoundImport, Undo
+from src.dojo.models import AttemptRef, Deposit, Exam, HistoricalAttempt, ImportCase, ImportMark, Launch, Proposal, ReviewMark, RoundImport, Undo
 from src.stdio_guard import guard
 
 server = Server("dojo")
@@ -29,7 +29,7 @@ OPERATIONS = {
     "dojo_exam_import": ("Import a skill test or a model benchmark case. Returns undo.", "POST", "/benchmarks", ImportCase),
     "dojo_launch": ("Run an exam with a loaded model and optional lesson IDs ([] for none). Returns an attempt and undo.", "POST", "/attempts", Launch),
     "dojo_stop": ("Stop a running attempt and keep its recorded evidence.", "POST", "/attempts/{attempt_id}/stop", AttemptRef),
-    "dojo_mark": ("Grade a finished attempt against evidence. Returns undo.", "POST", "/marks", Mark),
+    "dojo_mark": ("Grade an attempt. For an exam without declared tools, null scores need not_applicable reasons. Returns undo.", "POST", "/marks", ReviewMark),
     "dojo_attempt_import": ("Record a sourced historical attempt. Returns undo.", "POST", "/history/attempts", HistoricalAttempt),
     "dojo_round_import": ("Import a sourced round of exams, marks and lessons. Returns undo.", "POST", "/history/rounds", RoundImport),
     "dojo_mark_import": ("Import an existing teacher review and source. Returns undo.", "POST", "/history/marks", ImportMark),

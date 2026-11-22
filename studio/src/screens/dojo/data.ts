@@ -33,6 +33,7 @@ export type Verdict = 'passed' | 'failed' | 'inconclusive';
 export type Mark = Record<Scores, number | null> & {
   id: string; attempt_id: string; verdict: Verdict; score: number; feedback: Copy;
   teacher: string; teacher_id?: string; source: string; created_at: string; evidence: string;
+  not_applicable?: Partial<Record<Scores, string>>; reliability_average?: number | null;
 };
 
 export interface Lesson {
@@ -46,7 +47,7 @@ export interface StudioLesson {
 
 export interface Proposal {
   id: string; station_id: string; stage: Stage; reason: string; mark_ids: string[]; parent: string;
-  created_at: string; previous_stage?: Stage;
+  created_at: string; previous_stage?: Stage; reliability_average?: number | null;
 }
 
 export interface Model {
@@ -91,6 +92,9 @@ export const dimensions: [Scores, string][] = [
   ['tools', 'Used the tools'],
   ['uncertainty', 'Stopped when unsure'],
 ];
+
+export const formatAverage = (score: number, lang: Lang) =>
+  score.toLocaleString(lang, {maximumFractionDigits: 2}) + '/10';
 
 export const stages: [Stage, string][] = [
   ['observe', 'Observes a teacher'], ['full_review', 'Works with full review'],
