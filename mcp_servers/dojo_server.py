@@ -33,7 +33,7 @@ OPERATIONS = {
     "dojo_attempt_import": ("Record a sourced historical attempt. Returns undo.", "POST", "/history/attempts", HistoricalAttempt),
     "dojo_round_import": ("Import a sourced round of exams, marks and lessons. Returns undo.", "POST", "/history/rounds", RoundImport),
     "dojo_mark_import": ("Import an existing teacher review and source. Returns undo.", "POST", "/history/marks", ImportMark),
-    "dojo_teach": ("Publish a lesson to skills, rules or memory. Returns undo.", "POST", "/lessons", Deposit),
+    "dojo_teach": ("Publish one skill, rule or memory lesson for station_id or station_ids. Returns undo.", "POST", "/lessons", Deposit),
     "dojo_grade_propose": ("Propose a station grade using existing marks. Returns undo.", "POST", "/proposals", Proposal),
     "dojo_undo": ("Undo a change by its token.", "POST", "/undo", Undo),
 }

@@ -357,7 +357,10 @@ export function DojoScreen() {
       </article>)}
       {data.lessons.length === 0 && <p>{t('No station lessons yet.')}</p>}
       {data.lessons.map(lesson => <article className="dojo-record" key={lesson.id}>
-        <h2>{lesson.title}</h2><p className="dojo-meta">{copy(stations.find(item => item.station_id === lesson.station_id)?.station, lang)} · {destinationLabel(lesson.destination)}
+        <h2>{lesson.title}</h2><p className="dojo-meta">
+          {(lesson.station_ids ?? (lesson.station_id ? [lesson.station_id] : [])).map(id =>
+            copy(stations.find(item => item.station_id === id)?.station, lang) || id).join(', ')}
+          {' · '}{destinationLabel(lesson.destination)}
           {' · '}<code>{lesson.destination_id}</code></p>
         <p className="dojo-content">{lesson.instruction}</p><p>{lesson.reason}</p><p className="dojo-meta">{lesson.evidence}</p>
       </article>)}

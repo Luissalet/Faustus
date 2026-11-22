@@ -117,6 +117,10 @@ def undo(db, owner, token, *, withdraw_lesson):
     return {"undone": ident, "kind": kind}
 
 
+def lesson_station_ids(lesson):
+    return lesson.get("station_ids") or [lesson["station_id"]]
+
+
 def public_exam(exam):
     """The answer key is for scoring, never part of the learner prompt."""
     return {

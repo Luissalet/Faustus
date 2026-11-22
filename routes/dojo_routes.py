@@ -94,13 +94,15 @@ def _history(db, owner, body, attribution):
 
 def _publish_lesson(db, owner, body, attribution, knowledge, published, *, import_once=False):
     ident, data = uuid4().hex, body.model_dump()
-    if not any(exam["station_id"] == body.station_id for exam in store.rows(db, owner, "exam")):
-        raise store.Missing("The lesson needs an existing station")
+    station_ids = store.lesson_station_ids(data)
+    available = {exam["station_id"] for exam in store.rows(db, owner, "exam")}
+    if missing := sorted(set(station_ids) - available):
+        raise store.Missing("Unknown lesson stations: " + ", ".join(missing))
     if import_once:
-        key = ("station_id", "evidence", "title")
         for row in store.rows(db, owner, "lesson"):
-            if all(row[field] == data[field] for field in key):
-                if any(row[field] != value for field, value in data.items()):
+            if (store.lesson_station_ids(row) == station_ids and row["evidence"] == data["evidence"]
+                    and row["title"] == data["title"]):
+                if any(row[field] != data[field] for field in ("instruction", "reason", "destination")):
                     raise store.Conflict("This lesson source was already imported with different data")
                 return {"record": row, "undo": None}
     data["destination_id"] = knowledge.publish(owner, ident, data)
@@ -244,7 +246,8 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             exam = store.require(db, owner, "exam", body.exam_id)
             if not exam["runnable"]:
                 raise store.Conflict("This revision is a historical record. Create a runnable revision with fixed inputs.")
-            lessons = [item for item in store.rows(db, owner, "lesson") if item["station_id"] == exam["station_id"]]
+            lessons = [item for item in store.rows(db, owner, "lesson")
+                       if exam["station_id"] in store.lesson_station_ids(item)]
             if selected is not None:
                 lessons = [item for item in lessons if item["id"] in selected]
                 shared = [item for item in shared if item["evidence"][0]["message_id"] in selected]

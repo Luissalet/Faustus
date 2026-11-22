@@ -14,7 +14,7 @@ Open **Dojo** in the Studio sidebar, or find it under **More** on a phone. Each 
 
 ## Lessons and station grades
 
-A lesson records the correction, reason and evidence. Publishing it creates a native skill, active instruction or durable memory, with its destination identifier visible in the Dojo. Subsequent attempts for that station read the current contents from those stores. Normal learning retrieval can also use these entries outside the Dojo, independently of the model used when the lesson was taught.
+A lesson records the correction, reason and evidence. Select one or more stations when publishing it in Studio. Each lesson creates one native skill, active instruction or durable memory, with the covered stations and destination identifier visible in the Dojo. Subsequent attempts in those stations read the current contents from that destination. Undo withdraws the lesson from all its stations at once. Normal learning retrieval can also use these entries outside the Dojo, independently of the model used when the lesson was taught.
 
 The station grade starts at **Observes a teacher**. The rest of the ladder is **Works with full review**, **Works with sample review** and **Reviews others**. A proposal cites existing marks from that station and explains the change. Its evidence average uses the scored dimensions of the cited marks, with each cited mark counted once. Applying it in Studio records the previous grade and keeps the evidence. This grade is a record of supervision within the Dojo.
 
@@ -33,11 +33,15 @@ Studio agents can call `hub_dojo` through the Hub's normal MCP or agent CLI conn
 | `dojo_mark` | Record a review of a finished attempt |
 | `dojo_attempt_import`, `dojo_mark_import` | Import sourced historical data and a teacher's assessment |
 | `dojo_round_import` | Import a sourced round of exams, historical attempts, reviews and lessons |
-| `dojo_teach` | Publish a correction into skills, rules or memory |
+| `dojo_teach` | Publish one correction for one or more stations into skills, rules or memory |
 | `dojo_grade_propose` | Propose a station grade with evidence |
 | `dojo_undo` | Undo a write with its returned token, in reverse dependency order |
 
 `dojo_list` includes `available`, `unavailable_reason` and `reason` (English and Spanish) on each configured model. If availability changes before `dojo_launch`, it returns HTTP 409 with the reason and creates no attempt. Omit `lesson_ids` from `dojo_launch` to use all active lessons or pass `[]` for a baseline without station or shared studio lessons. A nonempty list uses only those entries: pass station lesson IDs as strings and shared lesson message IDs as integers, both from `dojo_list`. An inactive or out-of-station selection returns 422. The attempt's `lesson_ids` lists the station lessons sent. Its `studio_lessons` records the shared corrections sent, including their original Agora message IDs. Creation and launch return a record and an undo token. Stop is an interruption of the running attempt. Once stopped, its launch token can withdraw the record. A lesson undo also withdraws its native entry when that entry still matches the published lesson.
+
+For `dojo_teach`, pass `station_id` for a single station or `station_ids` with a nonempty list of distinct existing station IDs, for example `["review", "reporting"]`. Round lesson imports accept the same scope. One lesson ID and one undo token cover the entire selection.
+
+Para publicar con `teach`, usa `station_id` para un puesto o `station_ids` con una lista de puestos existentes sin repetir. Al deshacer, se retira la clase de todos esos puestos y de su destino nativo.
 
 For a fresh review of an exam without declared tools, send a null dimension and a matching reason in `not_applicable`, for example `"tools": null, "not_applicable": {"tools": "The exam declares no tools."}`. `reliability_average` reports the mean of the scored dimensions for marks and new grade proposals. It is null when no dimensions were scored. Historical imports keep accepting null dimensions without reasons.
 
