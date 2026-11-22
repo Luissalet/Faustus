@@ -5219,6 +5219,7 @@ async def llm_call_async(
     _usage_observer: Optional[Callable] = None,
     _spend_purpose: Optional[str] = None,
     _response_observer: Optional[Callable[[Dict], None]] = None,
+    _final_text_only: bool = False,
 ) -> str | tuple[str, str]:
     """Traced wrapper around ``_llm_call_async_impl`` (LLM-TRACE-01).
 
@@ -5283,6 +5284,7 @@ async def llm_call_async(
             on_outcome_unknown=on_outcome_unknown, gen_overrides=gen_overrides,
             _on_observed_usage=_capture_usage,
             **({"_on_observed_response": _response_observer} if _response_observer is not None else {}),
+            **({"_final_text_only": True} if _final_text_only else {}),
         )
         # This transport returns only the complete response, so it cannot
         # observe a first token. Keep the caller's existing HTTP timeout and
@@ -5364,6 +5366,7 @@ async def _llm_call_async_impl(
     gen_overrides: Optional[Dict] = None,
     _on_observed_usage: Optional[Callable[[dict], None]] = None,
     _on_observed_response: Optional[Callable[[Dict], None]] = None,
+    _final_text_only: bool = False,
 ) -> str | tuple[str, str]:
     """Asynchronous LLM call using httpx with connection pooling, timeout, retry logic, and performance logging.
 
@@ -5461,6 +5464,8 @@ async def _llm_call_async_impl(
         response_schema=schema,
         gen_overrides=_all_overrides,
     )
+    if _final_text_only:
+        cache_key += ":final-text"
     cached_response = _get_cached_response(cache_key)
     if cached_response:
         logger.debug(f"Returning cached response for key: {cache_key}")
@@ -5792,16 +5797,14 @@ async def _llm_call_async_impl(
                 else:
                     msg = data["choices"][0]["message"]
                     content = msg.get("content")
+                    response = content or ""
                     if isinstance(content, list):
-                        # Mistral structured content — extract thinking + text
-                        # (same contract as llm_call / stream_llm; see #5435).
-                        text_part, thinking_part = _normalize_mistral_content(content)
-                        if thinking_part:
-                            response = thinking_part + "\n\n" + (text_part or "")
-                        else:
-                            response = text_part or reasoning_as_answer(msg.get("reasoning_content") or msg.get("reasoning"))
-                    else:
-                        response = content or reasoning_as_answer(msg.get("reasoning_content") or msg.get("reasoning"))
+                        # Mistral separates returned text from thinking blocks.
+                        response, thinking = _normalize_mistral_content(content)
+                        if thinking and not _final_text_only:
+                            response = thinking + "\n\n" + (response or "")
+                    if not response and not _final_text_only:
+                        response = reasoning_as_answer(msg.get("reasoning_content") or msg.get("reasoning"))
                 _set_cached_response(
                     cache_key,
                     response,
