@@ -208,9 +208,9 @@ the assertions are in `tests/test_robot_projection.py`:
 
 | Read | plain JSON | envelope only | **lean** | Saved |
 |---|---|---|---|---|
-| `/api/memory-engine/items?limit=5` | 8085 chars | 8513 (1.05×) | **1364** | **83 %** |
+| `/api/memory-engine/items?limit=5` | 8125 chars | 8553 (1.05×) | **1364** | **83 %** |
 | `/api/command-guard/log?limit=25` | 11484 chars | 12553 (1.09×) | **3883** | **66 %** |
-| `/api/dispatch/{id}` | 5676 chars | 6701 (1.18×) | **2186** | **61 %** |
+| `/api/dispatch/{id}` | 5684 chars | 6709 (1.18×) | **2186** | **62 %** |
 | `/api/projects/{id}/objectives` | 5676 chars | 6726 (1.18×) | **2310** | **59 %** |
 | `/api/system/usage` | 3676 chars | 4084 (1.11×) | **1687** | **54 %** |
 | `/api/dispatch/{id}/events` | 3710 chars | 4749 (1.28×) | **1992** | **46 %** |

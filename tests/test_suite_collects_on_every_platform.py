@@ -56,7 +56,7 @@ def test_no_test_module_imports_a_posix_only_module_at_import_time():
     offenders = []
     for path in sorted(TESTS_DIR.rglob("test_*.py")):
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            tree = ast.parse(path.read_bytes(), filename=str(path))
         except SyntaxError as e:  # a broken test file is a different failure
             pytest.fail(f"{path.name} does not parse: {e}")
         for name, line in _top_level_imports(tree):

@@ -668,12 +668,12 @@ def test_the_measured_ratios_are_recorded_for_the_docs():
         "/api/memory-engine/items?limit=5": 0.17,
         "/api/projects/{id}/objectives": 0.41,
         "/api/command-guard/log?limit=25": 0.34,
-        # usage 0.51 → 0.46 and dispatch 0.40 → 0.39 when the health block and
+        # usage 0.51 → 0.46 and dispatch 0.40 → 0.38 when the health block and
         # the proof packet joined the fixtures: both are prose-heavy in the
         # plain body (a `why` sentence per component, a `detail` per doubt) and
         # tabular or scalar in the lean view, so folding them in made the
         # saving bigger rather than smaller.
         "/api/system/usage": 0.46,
-        "/api/dispatch/{id}": 0.39,
+        "/api/dispatch/{id}": 0.38,
         "/api/dispatch/{id}/events": 0.54,
     }, measured
