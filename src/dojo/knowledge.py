@@ -70,9 +70,27 @@ class Knowledge:
             if self.vector and self.vector.healthy:
                 self.vector.remove(ident)
 
-    def for_attempt(self, owner, lessons, language):
+    def for_attempt(self, owner, lessons, shared, language):
         active = [(item["id"], self.read(owner, item)) for item in reversed(lessons)]
         active = [(ident, instruction) for ident, instruction in active if instruction]
-        label = "Clases del puesto" if language == "es" else "Lessons for this station"
-        context = "\n\n" + label + "\n" + "\n".join("- " + instruction for _, instruction in active) if active else ""
-        return context, [ident for ident, _ in active], fingerprint(active)
+        context = []
+        if active:
+            label = "Clases del puesto" if language == "es" else "Lessons for this station"
+            context.extend([label, *("- " + instruction for _, instruction in active)])
+        studio = [
+            {**item["evidence"][0], "trigger": item["trigger"], "action": item["action"]}
+            for item in shared
+        ]
+        if studio:
+            label = (
+                "Clases compartidas del estudio. Aplica las correcciones pertinentes al encargo."
+                if language == "es" else
+                "Shared studio lessons. Apply relevant corrections to the assignment."
+            )
+            context.extend(["", label, *(f"- {item['trigger']}: {item['action']}" for item in studio)])
+        shared_content = [(item["message_id"], item["trigger"], item["action"]) for item in studio]
+        return ("\n\n" + "\n".join(context).lstrip("\n") if context else ""), {
+            "lesson_ids": [ident for ident, _ in active],
+            "studio_lessons": studio,
+            "lesson_fingerprint": fingerprint([active, shared_content] if studio else active),
+        }

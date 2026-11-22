@@ -34,6 +34,7 @@ def dojo(tmp_path, monkeypatch):
     monkeypatch.setenv("AUTH_ENABLED", "false")
     monkeypatch.setattr(store, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(instincts, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(dojo_routes.studio_lessons, "call", lambda: (None, None))
     def upstream(request):
         assert request.url.path == "/v1/models"
         return httpx.Response(200, json={"data": [{"id": MODEL["model"], "status": {"value": "loaded"}}]})
@@ -162,6 +163,47 @@ def test_dojo_withdraws_shared_lessons_and_forwards_their_undo(dojo, monkeypatch
     post(dojo, "/undo", {"token": token}, 200)
     assert dojo.get("/api/dojo").json()["studio_lessons"] == [lesson]
     assert calls[1::2] == [("POST", "/withdraw", {"message_id": 18}), ("POST", "/undo", {"token": token})]
+
+
+def test_attempt_records_and_injects_only_selected_lessons(dojo, monkeypatch):
+    exam = post(dojo, "/exams", EXAM)["record"]
+    post(dojo, "/exams", {**EXAM, "station_id": "elsewhere"})
+    lesson = {"title": "Published rule", "reason": "Check the corner.", "destination": "rule", "evidence": "review:1"}
+    first = post(dojo, "/lessons", {**lesson, "station_id": "review", "title": "Class A", "instruction": "Station A."})
+    second = post(dojo, "/lessons", {**lesson, "station_id": "review", "title": "Class B", "instruction": "Station B."})
+    other = post(dojo, "/lessons", {**lesson, "station_id": "elsewhere", "instruction": "Another station."})
+    studio = [
+        {"message_id": ident, "author": "tutor", "thread_id": 9, "created": 10,
+         "trigger": "On review", "action": action}
+        for ident, action in [(18, "Shared A."), (19, "Shared B.")]
+    ]
+    monkeypatch.setattr(dojo_routes.studio_lessons, "call", lambda: (200, {"lessons": studio}))
+    contexts = []
+    monkeypatch.setattr(runner, "start", lambda _owner, _attempt, _exam, _route, context: contexts.append(context))
+    launch = {"exam_id": exam["id"], "endpoint_id": MODEL["endpoint_id"], "model": MODEL["model"]}
+
+    baseline = post(dojo, "/attempts", {**launch, "lesson_ids": []}, 202)["record"]
+    compare = post(dojo, "/attempts", {**launch, "lesson_ids": [first["record"]["id"], 18]}, 202)["record"]
+    default = post(dojo, "/attempts", launch, 202)["record"]
+
+    assert baseline["lesson_ids"] == baseline["studio_lessons"] == []
+    assert contexts[0] == ""
+    assert compare["lesson_ids"] == [first["record"]["id"]]
+    assert [row["message_id"] for row in compare["studio_lessons"]] == [18]
+    assert "Station A." in contexts[1] and "Shared A." in contexts[1]
+    assert "Station B." not in contexts[1] and "Shared B." not in contexts[1]
+    assert default["lesson_ids"] == [first["record"]["id"], second["record"]["id"]]
+    assert [row["message_id"] for row in default["studio_lessons"]] == [19, 18]
+    assert all(text in contexts[2] for text in ("Station A.", "Station B.", "Shared A.", "Shared B."))
+    assert all("Another station." not in text for text in contexts)
+    assert len({row["lesson_fingerprint"] for row in (baseline, compare, default)}) == 3
+
+    post(dojo, "/undo", {"token": first["undo"]}, 200)
+    studio.clear()
+    assert dojo.get("/api/dojo/attempts/" + compare["id"]).json() == compare
+    for ident in (first["record"]["id"], other["record"]["id"], 18):
+        post(dojo, "/attempts", {**launch, "lesson_ids": [ident]}, 422)
+    assert len(contexts) == 3
 
 
 def test_long_dojo_lesson_can_be_published_in_full_as_a_skill(dojo):

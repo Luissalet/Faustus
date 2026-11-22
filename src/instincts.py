@@ -491,10 +491,17 @@ def _tutor_instincts(owner: Optional[str], now: float) -> List[Dict[str, Any]]:
     return out
 
 
+def tutor_lessons(owner: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return active studio tutor corrections, newest first."""
+    return sorted(
+        _tutor_instincts(owner, time.time()),
+        key=lambda item: item["evidence"][0]["message_id"], reverse=True,
+    )
+
+
 def tutor_rules(owner: Optional[str] = None) -> str:
     """Render the active studio lessons as reference for the current turn."""
-    lessons = _tutor_instincts(owner, time.time())
-    latest = sorted(lessons, key=lambda item: item["evidence"][0]["message_id"], reverse=True)
+    latest = tutor_lessons(owner)
     _, limit = _inject_settings(None, None)
     return "\n".join(f"- {item['trigger']}: {item['action']}" for item in latest[:max(0, limit)])
 

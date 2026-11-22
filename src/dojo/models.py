@@ -80,6 +80,9 @@ class Launch(Record):
     exam_id: Short
     endpoint_id: Short
     model: Short
+    lesson_ids: list[Short | Annotated[int, Field(strict=True, gt=0, lt=2**63)]] | None = Field(
+        default=None, description="Station lesson IDs and numeric shared lesson message IDs. Omit for all; [] for none.",
+    )
 
 
 class Mark(Record):
