@@ -268,6 +268,8 @@ def setup_project_routes() -> APIRouter:
         request: Request,
         _admin: None = Depends(require_admin),
     ) -> Dict[str, Any]:
+        from src.worker_file_scope import current
+
         owner = effective_user(request)
         _get_or_404(project_id, owner)
         updates = payload.model_dump(exclude_none=True)
@@ -279,7 +281,7 @@ def setup_project_routes() -> APIRouter:
         if "connectors" in payload.model_fields_set and payload.connectors is None:
             updates["connectors"] = None
         try:
-            updated = get_store().update(project_id, updates, owner)
+            updated = get_store().update(project_id, updates, owner, preserve_objectives=current() is None)
         except ExecutionDefaultsConflict as e:
             raise HTTPException(409, str(e))
         except ProjectError as e:

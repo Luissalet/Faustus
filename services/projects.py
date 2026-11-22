@@ -526,6 +526,8 @@ class ProjectStore:
         project_id: str,
         updates: Dict[str, Any],
         owner: Optional[str] = None,
+        *,
+        preserve_objectives: bool = True,
     ) -> Optional[Dict[str, Any]]:
         with self._lock:
             rows = list(self._load())
@@ -599,7 +601,7 @@ class ProjectStore:
                     if new_row["pinned"]:
                         new_row["archived"] = False
                 new_row["updated_at"] = _now()
-                if new_row.get('workspace', '') != r.get('workspace', ''):
+                if preserve_objectives and new_row.get('workspace', '') != r.get('workspace', ''):
                     from services.objectives import preserve_for_rebinding
                     try:
                         preserve_for_rebinding(r)
