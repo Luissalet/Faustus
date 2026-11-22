@@ -10,9 +10,11 @@ core never hard-depends on it. Mirrors the optional-dependency pattern in
 
 import logging
 import os
+from threading import Lock
 
 logger = logging.getLogger(__name__)
 MAX_NATIVE_DOCX_XML_BYTES = 16 * 1024 * 1024
+_MARKITDOWN_IMPORT_LOCK = Lock()
 
 MARKITDOWN_MISSING = (
     "Office/EPUB document extraction requires markitdown. Install optional "
@@ -34,10 +36,22 @@ def is_markitdown_format(path: str) -> bool:
 
 def load_markitdown():
     """Return the MarkItDown class, or raise a user-facing setup hint."""
-    try:
-        from markitdown import MarkItDown  # optional dependency
-    except ImportError as exc:
-        raise RuntimeError(MARKITDOWN_MISSING) from exc
+    # The converter's dependencies can discover a .env during import. Keep
+    # configuration loading with the application, and restore the caller's
+    # dotenv setting even if the optional import fails.
+    with _MARKITDOWN_IMPORT_LOCK:
+        key = "PYTHON_DOTENV_DISABLED"
+        previous = os.environ.get(key)
+        os.environ[key] = "1"
+        try:
+            from markitdown import MarkItDown  # optional dependency
+        except ImportError as exc:
+            raise RuntimeError(MARKITDOWN_MISSING) from exc
+        finally:
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
     return MarkItDown
 
 

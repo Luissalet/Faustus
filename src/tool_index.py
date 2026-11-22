@@ -1105,11 +1105,25 @@ class ToolIndex:
     def _strong_lexical_anchor(self, query: str) -> str:
         """One near-literal tool intent that a weak embedding may miss.
 
-        Only the first sentence is considered: descriptions intentionally
-        cross-reference other tools later on, while their opening sentence
-        states what the tool itself does. At least two meaningful query terms
-        must agree, so a generic word such as ``run`` cannot force a tool.
+        An exact usage example or a direct file read can anchor the shortlist.
+        For descriptions, use the opening sentence and require two meaningful
+        terms so a generic word such as "run" cannot force a tool.
         """
+        if (self._FILE_EXT_RE.search(query) and not self._WEB_RE.search(query)
+                and re.match(r"\s*(?:read|leer|lee)\b", query, re.I)):
+            return "read_file"
+
+        def normalized(value):
+            folded = unicodedata.normalize("NFKD", value.casefold())
+            return " ".join(re.findall(r"[^\W_]+", "".join(
+                ch for ch in folded if not unicodedata.combining(ch)
+            )))
+
+        phrase = normalized(query)
+        for name, examples in _TOOL_EXAMPLES.items():
+            if any(normalized(example) == phrase for example in examples):
+                return name
+
         stop = {"a", "an", "the", "to", "on", "in", "of", "for", "and",
                 "my", "this", "that", "with", "please"}
 

@@ -117,6 +117,9 @@ def box(tmp_path, monkeypatch):
             state["workspace_seen"] = te.get_active_workspace()
             await ctx["progress_cb"]({"subagent": {"event": "started", "name": "w1", "session_id": "child-1"}})
             await ctx["progress_cb"]({"subagent": {"event": "tick", "name": "w1", "round": 2, "elapsed_s": 5, "last_tool": "read_file"}})
+            after_progress = state.get("after_progress")
+            if after_progress is not None:
+                await after_progress()
             if state["delay"]:
                 await asyncio.sleep(state["delay"])
             return state["result"]
@@ -134,7 +137,8 @@ def test_start_runs_the_delegation_in_its_own_workers_chat_and_compacts(box):
     async def run():
         job = await dispatch.start("example-user", {"tasks": ["add apply_tax"], "workspace": box["ws"], "model": "qwen3.5:9b"})
         assert job.status in ("queued", "running")
-        assert await dispatch.wait(job, 5)
+        # The real Git checkpoint and evidence collection are part of this job.
+        assert await dispatch.wait(job, 30), (job.status, job.error)
         return job
     job = asyncio.run(run())
     # w2 timed out: the job is honest about it at the top level
@@ -174,25 +178,25 @@ def test_start_runs_the_delegation_in_its_own_workers_chat_and_compacts(box):
 
 
 def test_progress_is_visible_while_running_and_wait_times_out_honestly(box):
-    box["delay"] = 0.5
-
     async def run():
+        progress_published = asyncio.Event()
+        allow_completion = asyncio.Event()
+
+        async def pause_after_progress():
+            progress_published.set()
+            await allow_completion.wait()
+
+        box["after_progress"] = pause_after_progress
         job = await dispatch.start("example-user", {"tasks": ["slow"], "workspace": box["ws"]})
-        # Wait for the CONDITION, not for a clock. A flat `sleep(0.1)` and a
-        # hope that the worker has published by then fails on a machine that
-        # is a little busier than the one the test was written on — which is
-        # what it had been doing here, looking like a real regression every
-        # time somebody ran the suite.
-        c = None
-        for _ in range(100):
+        try:
+            await asyncio.wait_for(progress_published.wait(), timeout=30)
             c = dispatch.compact(job)
-            if (c.get("progress") or {}).get("w1", {}).get("last_event"):
-                break
-            await asyncio.sleep(0.05)
-        assert c["status"] == "running" and c["progress"]["w1"]["last_event"] == "tick"
-        assert c["progress"]["w1"]["round"] == 2 and c["progress"]["w1"]["last_tool"] == "read_file"
-        assert await dispatch.wait(job, 0.05) is False
-        assert await dispatch.wait(job, 5) is True
+            assert c["status"] == "running" and c["progress"]["w1"]["last_event"] == "tick"
+            assert c["progress"]["w1"]["round"] == 2 and c["progress"]["w1"]["last_tool"] == "read_file"
+            assert await dispatch.wait(job, 0.05) is False
+        finally:
+            allow_completion.set()
+        assert await dispatch.wait(job, 30), (job.status, job.error)
         return job
     job = asyncio.run(run())
     assert job.status == "partial"
@@ -290,7 +294,7 @@ def test_route_runs_a_job_for_a_token_with_the_scope_and_hides_other_owners(box,
     r = c.post("/api/dispatch", json={"tasks": ["add apply_tax"], "workspace": box["ws"]})
     assert r.status_code == 200, r.text
     job_id = r.json()["id"]
-    r = c.get(f"/api/dispatch/{job_id}/wait?timeout=5")
+    r = c.get(f"/api/dispatch/{job_id}/wait?timeout=30")
     assert r.status_code == 200 and r.json()["status"] == "partial"
     assert r.json()["result"]["workers"][0]["files_changed"] == ["cart.py", "tests/test_cart.py"]
     assert c.get("/api/dispatch").json()["jobs"][0]["id"] == job_id

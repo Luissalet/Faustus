@@ -519,6 +519,7 @@ EXAMPLES: Dict[str, List[str]] = {
     # ── Desktop control ───────────────────────────────────────────────────
     "desktop_screenshot": [
         "haz una captura de mi pantalla",
+        "hazme una captura de pantalla",
         "take a screenshot of my screen",
         "qué hay en pantalla ahora mismo",
         "look at my desktop and tell me what you see",
@@ -1072,6 +1073,7 @@ EXAMPLES: Dict[str, List[str]] = {
     "inspect_deliverable": [
         "inspect the PowerPoint and tell me what is actually inside",
         "revisa el entregable final y verifica qué texto contiene el PDF",
+        "revisa el entregable final y comprueba este PDF",
         "check this spreadsheet's sheets and formulas",
         "inspecta las notas, imágenes y gráficos de este PPTX",
         "extract the paragraphs and tables from this DOCX",

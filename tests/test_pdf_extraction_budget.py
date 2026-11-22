@@ -1,8 +1,8 @@
 """Bound attachment preprocessing before spending local model time."""
 from types import SimpleNamespace
 from unittest.mock import Mock
-import sys
 
+import pypdf
 import pytest
 
 from src import document_processor as dp
@@ -21,7 +21,7 @@ class Page:
 
 
 def reader(monkeypatch, pages):
-    monkeypatch.setitem(sys.modules, 'pypdf', SimpleNamespace(PdfReader=lambda _: SimpleNamespace(pages=pages)))
+    monkeypatch.setattr(pypdf, 'PdfReader', lambda _: SimpleNamespace(pages=pages))
 
 
 def test_stops_extracting_after_inline_text_budget(monkeypatch):

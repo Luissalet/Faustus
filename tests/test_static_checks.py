@@ -592,7 +592,12 @@ def project(tmp_path, monkeypatch):
     """A tiny green pytest project, so the tests stage is a clean signal."""
     monkeypatch.setenv("ODYSSEUS_DATA_DIR", str(tmp_path / "data"))
     import src.constants as consts
+    from src import workspace_checkpoints
+
     monkeypatch.setattr(consts, "DATA_DIR", str(tmp_path / "data"), raising=False)
+    # Exercise the real checkpoint-based check without using the production
+    # wall-clock budget to judge local Git startup on a loaded test host.
+    monkeypatch.setattr(workspace_checkpoints, "AUTOMATIC_BUDGET_S", 20)
     root = tmp_path / "proj"
     _w(root / "src" / "calc.py", "def add(a, b):\n    return a + b\n")
     _w(root / "tests" / "test_calc.py",
@@ -665,7 +670,9 @@ def test_the_loop_does_not_spend_a_round_on_a_warning_that_was_already_there(pro
     assert statuses[-1] == "verified", statuses
     summary = next(e for e in events if e.get("type") == "harness_summary")["data"]
     assert summary["static_fix_rounds"] == 0
-    assert summary["static_analysis"]["ok"] is True and summary["static_analysis"]["ignored"] >= 1
+    analysis = summary["static_analysis"]
+    assert analysis["ok"] is True, analysis
+    assert analysis["ignored"] >= 1, analysis
     # The file is still chipped as checked in the Verified card.
     assert [c for c in summary["static_checks"] if c["path"] == "src/legacy.py"][0]["ok"] is True
 

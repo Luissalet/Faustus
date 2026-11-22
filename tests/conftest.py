@@ -103,8 +103,7 @@ def _hermetic_dotenv():
     beside it and writes every key into os.environ for the rest of the worker.
     A .env with AUTH_ENABLED=false turned auth off for every later test in that
     worker: owner-scope and 401/403 tests passed alone and failed under xdist as
-    soon as an earlier test on the same worker had imported app. Importing
-    markitdown does the same with an explicit path to that file. A discovery
+    soon as an earlier test on the same worker had imported app. A discovery
     call (no path, no stream) and a call naming the checkout's .env are no-ops
     here; any other path or a stream (a test's own .env, setup.py with a
     patched BASE_DIR) still loads.

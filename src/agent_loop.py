@@ -20229,6 +20229,7 @@ async def _stream_agent_loop_body(
                 timeout=(300 if _cap_needs_answer or _length_needs_answer else 60),
                 gen_overrides=(dict(gen_overrides or {}) if _length_needs_answer else None),
                 _spend_purpose="final_synthesis",
+                _final_text_only=True,
             )
             _raw_text = _raw or ""
             _synth = _strip_think_blocks(strip_tool_blocks(_raw_text)).strip()
@@ -20263,21 +20264,24 @@ async def _stream_agent_loop_body(
                 _lines.append(("Pendiente: " if _es else "Still open: ") + "; ".join(_open[:6]) + ".")
             _synth = ("No he podido redactar un resumen de lo reunido. " if _es else
                       "I could not write up a summary of what was gathered. ") + " ".join(_lines)
-        if _length_needs_answer and not _synth:
+        if _length_needs_answer and not _synth and (tool_events or not round_reasoning.strip()):
             _synth = ("El modelo agotó sus salidas sin redactar una respuesta; este turno quedó incompleto."
                       if _ledger.language == "es" else
                       "The model exhausted its outputs without writing an answer; this turn is incomplete.")
-        _out = _synth or _canned_no_answer(_ledger.language)
-        if _cap_needs_answer:
-            _cap_note = ("(Se alcanzó el límite de pasos de este turno; esto es lo reunido hasta ahora. "
-                         "Di «continúa» para seguir.)" if _ledger.language == "es" else
-                         "(This turn reached its step limit; this is what was gathered so far. "
-                         "Say \"continue\" to go on.)")
-            _out = f"{_out}\n\n{_cap_note}"
-        yield f'data: {json.dumps({"delta": _out})}\n\n'
-        full_response += _out
-        if round_texts:
-            round_texts[-1] = (round_texts[-1] or "") + _out
+        # With only reasoning and no result from synthesis, the chat handler
+        # can save the reasoning as an empty answer and inform the next Auto turn.
+        if _synth or not _length_needs_answer or _cap_needs_answer:
+            _out = _synth or _canned_no_answer(_ledger.language)
+            if _cap_needs_answer:
+                _cap_note = ("(Se alcanzó el límite de pasos de este turno; esto es lo reunido hasta ahora. "
+                             "Di «continúa» para seguir.)" if _ledger.language == "es" else
+                             "(This turn reached its step limit; this is what was gathered so far. "
+                             "Say \"continue\" to go on.)")
+                _out = f"{_out}\n\n{_cap_note}"
+            yield f'data: {json.dumps({"delta": _out})}\n\n'
+            full_response += _out
+            if round_texts:
+                round_texts[-1] = (round_texts[-1] or "") + _out
 
     # An interrupted/empty/failed editorial pass must not erase the completed
     # draft. The existing terminal state still reports cancellation/failure.

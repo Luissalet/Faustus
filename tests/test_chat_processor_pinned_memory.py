@@ -179,7 +179,7 @@ def test_spanish_function_word_alone_does_not_recall_an_unrelated_memory():
 def test_accented_content_words_still_match():
     from src.chat_processor import _content_tokens
 
-    assert _content_tokens("A ExampleUser le gusta el café solo por la mañana.") == ["example-user", "gusta", "café", "mañana"]
+    assert _content_tokens("A ExampleUser le gusta el café solo por la mañana.") == ["exampleuser", "gusta", "café", "mañana"]
     rows = [
         {
             "id": "coffee",

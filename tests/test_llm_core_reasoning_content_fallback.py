@@ -68,6 +68,13 @@ def test_llm_call_async_returns_reasoning_content_when_content_empty(monkeypatch
     ))
     assert result == "async reasoning text"
 
+    final_only = asyncio.run(llm_core.llm_call_async(
+        "http://test-async/v1", "qwen3-8b",
+        [{"role": "user", "content": "think"}],
+        _final_text_only=True,
+    ))
+    assert final_only == ""
+
 
 # ---------------------------------------------------------------------------
 # 3. Normal content takes priority over reasoning_content when both present

@@ -131,7 +131,7 @@ def test_a_job_with_no_runner_is_byte_identical_to_today(box):
     async def run():
         job = await dispatch.start("example-user", {"tasks": ["add apply_tax"], "workspace": box["ws"],
                                             "verify": "none"})
-        assert await dispatch.wait(job, 10)
+        assert await dispatch.wait(job, 30), (job.status, job.error)
         return job
 
     job = asyncio.run(run())
@@ -278,15 +278,16 @@ def test_cancelling_a_job_kills_the_external_agent_and_still_says_it_ran(box):
     async def run():
         job = await dispatch.start("example-user", {"tasks": [{"instruction": "hang", "runner": "hang"}],
                                             "workspace": box["ws"], "verify": "none"})
-        # Wait for the observable start marker instead of assuming a loaded
-        # Windows CI worker launches the process within 400 ms.
-        for _ in range(100):
-            if "hang" in job.runners_used:
-                break
-            await asyncio.sleep(0.02)
-        assert "hang" in job.runners_used, "the external worker never started"
-        assert dispatch.cancel(job) is True
-        assert await dispatch.wait(job, 10)
+        async def wait_for_start():
+            while "hang" not in job.runners_used:
+                await asyncio.sleep(0.02)
+
+        try:
+            await asyncio.wait_for(wait_for_start(), timeout=20)
+        finally:
+            cancelled = dispatch.cancel(job)
+            finished = await dispatch.wait(job, 20)
+        assert cancelled and finished
         return job
 
     job = asyncio.run(run())

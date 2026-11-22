@@ -64,6 +64,8 @@ If a normal turn ends on a thinking-only token-limit exit without a final answer
 the existing tool-free closing synthesis now also uses the gathered information
 for that exit. It preserves the turn's generation overrides and requested output
 format. It does not replace a partial answer or resume a cancelled/budget exit.
-A failed or bare-completion synthesis reports that the turn is incomplete,
-rather than allowing an empty answer to become `Done.` in history. This recovery
-does not establish factual accuracy: multi-domain model tests remain separate.
+If synthesis yields no answer and the turn only produced reasoning, the history
+keeps that reasoning in an empty-answer record. The next Auto turn reads that
+record when choosing its reasoning budget. If tools ran, the response reports
+that the turn is incomplete. Multi-domain model tests measure factual accuracy
+separately.

@@ -21,7 +21,7 @@ def _make_task(prompt="run the digest"):
     return SimpleNamespace(
         crew_member_id=None, endpoint_url="http://ep/v1", model="m",
         session_id="s", owner="admin", prompt=prompt,
-        name="job", max_steps=5, character_id=None,
+        id=1, name="job", max_steps=5, character_id=None,
     )
 
 
@@ -69,7 +69,8 @@ async def test_scheduler_agent_loop_path(monkeypatch):
     assert msgs[2]["content"] == "run the digest"
 
 
-async def test_scheduler_retires_unattended_exact_approval(monkeypatch):
+async def test_scheduler_keeps_the_exact_approval_with_its_task_origin(monkeypatch):
+    from src.approval_inbox import pending as inbox_pending
     from src.task_scheduler import TaskScheduler
     from src.tool_approvals import tool_approval_store
     from src.tool_capabilities import capabilities_for_action
@@ -111,7 +112,9 @@ async def test_scheduler_retires_unattended_exact_approval(monkeypatch):
 
     assert "paused safely" in result
     assert "That action was not executed" in result
-    assert tool_approval_store.peek(pending.approval_id) is None
+    assert tool_approval_store.peek(pending.approval_id) == pending
+    card = next(row for row in inbox_pending("admin") if row["id"] == pending.approval_id)
+    assert card["origin"] == {"kind": "automation", "name": "job", "task_id": 1}
 
 
 # ---------------------------------------------------------------------------
