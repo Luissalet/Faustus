@@ -1,18 +1,22 @@
 """Run the selected local model against an immutable input and tool snapshot."""
 from contextlib import aclosing
+from dataclasses import dataclass, field
 import asyncio
 import json
 import logging
 import time
 from urllib.parse import urlparse
 
+import httpx
+
 from core.database import ModelEndpoint, SessionLocal
 from src.auth_helpers import owner_filter
 from src.contracts.base import now_iso
 from src.endpoint_resolver import (
-    _endpoint_enabled_models, endpoint_cost_tracked, resolve_endpoint_by_id,
+    _endpoint_enabled_models, build_models_url, endpoint_cost_tracked, resolve_endpoint_by_id,
 )
-from src.llm_core import stream_llm
+from src.llm_core import _is_local_ollama_target, _is_ollama_native_url, _ollama_api_root, stream_llm
+from src.tls_overrides import llm_verify
 
 from . import store
 from .models import localized
@@ -21,7 +25,40 @@ logger = logging.getLogger(__name__)
 RUNS = {}
 
 
-def models(owner):
+UNAVAILABLE = {
+    "unreachable": {"en": "The server is not responding.", "es": "El servidor no responde."},
+    "status_unknown": {"en": "The server could not confirm which models are loaded.",
+                       "es": "El servidor no ha podido confirmar qué modelos están cargados."},
+    "not_loaded": {"en": "The model is not loaded on this server.", "es": "El modelo no está cargado en este servidor."},
+    "route_changed": {"en": "The model connection is no longer available.",
+                      "es": "La conexión del modelo ya no está disponible."},
+}
+
+
+class ModelUnavailable(RuntimeError):
+    def __init__(self, reason, language="en"):
+        self.reason = reason
+        super().__init__(UNAVAILABLE[reason][language])
+
+
+@dataclass
+class Inventory:
+    error: str | None = None
+    loaded: set[str] = field(default_factory=set)
+    ollama: bool = False
+    router: bool = False
+
+    def reason(self, model):
+        if self.error:
+            return self.error
+        if model in self.loaded:
+            return None
+        if self.ollama and ":" not in model.rsplit("/", 1)[-1] and model + ":latest" in self.loaded:
+            return None
+        return "not_loaded"
+
+
+def _configured_models(owner):
     with SessionLocal() as db:
         query = owner_filter(db.query(ModelEndpoint), ModelEndpoint, owner)
         endpoints = query.filter(ModelEndpoint.is_enabled.is_(True), ModelEndpoint.provider_auth_id.is_(None))
@@ -34,14 +71,110 @@ def models(owner):
         ]
 
 
-def model_route(owner, endpoint_id, model):
-    if not any(item["endpoint_id"] == endpoint_id and item["model"] == model for item in models(owner)):
-        raise store.Missing("Select a model from the enabled local model catalogue")
-    route = resolve_endpoint_by_id(endpoint_id, model, owner=owner, require_exact_model=True)
-    if not route or route[1] != model:
-        raise store.Conflict("The selected endpoint no longer serves this model")
-    return route
+async def _model_inventory(client, route):
+    url, _, headers = route
+    native = _is_ollama_native_url(url)
+    ollama = native or _is_local_ollama_target(url)
+    root = url.removesuffix("/chat/completions").removesuffix("/v1")
+    ps_url = (_ollama_api_root(url) if native else root + "/api") + "/ps"
 
+    try:
+        models_url = ps_url if ollama else build_models_url(url)
+        if not models_url:
+            return Inventory(error="status_unknown")
+        response = await client.get(models_url, headers=headers)
+        response.raise_for_status()
+        payload = response.json()
+        rows = payload.get("models" if ollama else "data") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            return Inventory(error="status_unknown")
+    except httpx.RequestError:
+        return Inventory(error="unreachable")
+    except (httpx.HTTPStatusError, ValueError):
+        return Inventory(error="status_unknown")
+
+    router = not ollama and any(isinstance(row, dict) and "status" in row for row in rows)
+    # Ollama's compatible model list includes models on disk. Check residency
+    # on custom ports and proxies too, even when they aren't declared as Ollama.
+    if not ollama and not router:
+        try:
+            ps = await client.get(ps_url, headers=headers)
+            if ps.is_success:
+                resident = ps.json()
+                if isinstance(resident, dict) and isinstance(resident.get("models"), list):
+                    rows, ollama = resident["models"], True
+        except (httpx.RequestError, ValueError):
+            pass
+
+        # Single-model llama servers can list a sleeping model as usual. Their
+        # inventory also includes the native model list, and /props reports sleep.
+        if not ollama and isinstance(payload.get("models"), list):
+            try:
+                props = await client.get(root + "/props", params={"autoload": "false"}, headers=headers)
+                props.raise_for_status()
+                state = props.json()
+                if isinstance(state, dict) and state.get("is_sleeping") is True:
+                    return Inventory()
+            except (httpx.HTTPError, ValueError):
+                return Inventory(error="status_unknown")
+
+    inventory = Inventory(ollama=ollama, router=router)
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if ollama:
+            name = row.get("name") or row.get("model")
+        else:
+            status = row.get("status")
+            if isinstance(status, dict):
+                status = status.get("value")
+            if router and status != "loaded":
+                continue
+            name = row.get("id")
+        if isinstance(name, str) and name:
+            inventory.loaded.add(name)
+    return inventory
+
+
+def _probe_client():
+    return httpx.AsyncClient(timeout=2.5, verify=llm_verify(), trust_env=False)
+
+
+async def models(owner):
+    endpoints = {}
+    for item in await asyncio.to_thread(_configured_models, owner):
+        endpoints.setdefault(item["endpoint_id"], []).append(item)
+
+    async with _probe_client() as client:
+        async def probe(items):
+            first = items[0]
+            route = await asyncio.to_thread(
+                resolve_endpoint_by_id, first["endpoint_id"], first["model"], owner=owner, require_exact_model=True,
+            )
+            inventory = await _model_inventory(client, route) if route else Inventory(error="route_changed")
+            for item in items:
+                reason = inventory.reason(item["model"])
+                item.update(available=reason is None, unavailable_reason=reason, reason=UNAVAILABLE.get(reason))
+            return items
+
+        results = await asyncio.gather(*(probe(items) for items in endpoints.values()))
+    return [item for items in results for item in items]
+
+
+async def model_route(owner, endpoint_id, model):
+    configured = await asyncio.to_thread(_configured_models, owner)
+    if not any(item["endpoint_id"] == endpoint_id and item["model"] == model for item in configured):
+        raise store.Missing("Select a model from the enabled local model catalogue")
+    route = await asyncio.to_thread(
+        resolve_endpoint_by_id, endpoint_id, model, owner=owner, require_exact_model=True,
+    )
+    if not route or route[1] != model:
+        raise ModelUnavailable("route_changed")
+    async with _probe_client() as client:
+        inventory = await _model_inventory(client, route)
+    if reason := inventory.reason(model):
+        raise ModelUnavailable(reason)
+    return route
 
 def tool_schema(name, description, inputs):
     return {
@@ -66,10 +199,20 @@ def tools_for(exam):
 
 async def read_round(route, messages, schemas, exam, attempt_id):
     url, model, headers = route
+
+    async def require_resident(target):
+        async with _probe_client() as client:
+            inventory = await _model_inventory(client, (target, model, headers))
+        if reason := inventory.reason(model):
+            raise ModelUnavailable(reason, exam["language"])
+        # Router requests must still refuse to autoload if the model was
+        # unloaded in the interval between the inventory and inference.
+        return target + "?autoload=false" if inventory.router else target
+
     text, reasoning, calls, usage, finish = [], [], [], {}, ""
     async with aclosing(stream_llm(
         url, model, messages, headers=headers, tools=schemas or None, session_id=attempt_id,
-        max_tokens=exam["max_tokens"], max_retries=0, temperature=0,
+        max_tokens=exam["max_tokens"], max_retries=0, temperature=0, resident_preflight=require_resident,
     )) as stream:
         async for chunk in stream:
             for line in chunk.splitlines():

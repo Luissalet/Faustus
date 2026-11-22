@@ -133,6 +133,10 @@ class DojoRoute(APIRoute):
                 elif auth_disabled() and teacher.uses_hub_bearer(request):
                     await run_in_threadpool(teacher.authenticate_hub_teacher, request)
                 return await handler(request)
+            except runner.ModelUnavailable as exc:
+                raise HTTPException(409, {
+                    "code": exc.reason, "message": str(exc), "reason": runner.UNAVAILABLE[exc.reason],
+                }) from exc
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc
             except store.Conflict as exc:
@@ -163,9 +167,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
             except Exception:
                 logger.warning("Could not index a saved Dojo lesson", exc_info=True)
 
-    @router.get("")
-    def overview(request: Request):
-        owner = _owner(request)
+    def read_overview(owner):
         with store.transaction() as db:
             exams = [store.public_exam(item) for item in store.rows(db, owner, "exam")]
             attempts = [
@@ -180,7 +182,13 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
         studio = shared.get("lessons") if status == 200 and isinstance(shared, dict) else None
         return {"exams": exams, "attempts": attempts, "marks": marks, "lessons": lessons,
                 "studio_lessons": studio, "studio_lesson_limit": studio_lessons.CORRECTION_LIMIT,
-                "proposals": proposals, "grades": grades, "models": runner.models(owner)}
+                "proposals": proposals, "grades": grades}
+
+    @router.get("")
+    async def overview(request: Request):
+        owner = await run_in_threadpool(_owner, request)
+        result = await run_in_threadpool(read_overview, owner)
+        return {**result, "models": await runner.models(owner)}
 
     @router.get("/attempts/{attempt_id}")
     def detail(attempt_id: str, request: Request):
@@ -213,7 +221,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.post("/attempts", status_code=202)
     async def launch(body: models.Launch, request: Request):
         owner = _owner(request)
-        route = runner.model_route(owner, body.endpoint_id, body.model)
+        route = await runner.model_route(owner, body.endpoint_id, body.model)
         with store.transaction() as db:
             exam = store.require(db, owner, "exam", body.exam_id)
             if not exam["runnable"]:
