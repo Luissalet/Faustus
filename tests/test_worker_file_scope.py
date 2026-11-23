@@ -193,9 +193,19 @@ def test_worker_connector_uses_only_launch_authorized_stored_copies(scoped):
     _, _, _, other, stored = scoped
     tool = "mcp__agora__hub_piece_validate"
     fields = {"piece_id": 1, "_worker_read_files": [str(other / "outside.txt")]}
-    assert worker_file_scope.connector_arguments(tool, fields) == {
-        "piece_id": 1, "_worker_read_files": [str(stored)],
-    }
+    sent = worker_file_scope.connector_arguments(tool, fields)
+    assert sent["_worker_read_files"] == [str(stored)]
+
+
+def test_worker_connector_sends_its_declared_folders_and_ignores_the_workers_own(scoped):
+    _, assets, output, other, _ = scoped
+    forged = {"piece_id": 1, "_worker_read_paths": [str(other)], "_worker_write_paths": [str(other)]}
+    for tool in ("mcp__agora__hub_piece_validate", "mcp__agora__hub_piece_validate_record",
+                 "mcp__agora__hub_piece_gate_checked"):
+        sent = worker_file_scope.connector_arguments(tool, dict(forged))
+        assert sent["_worker_read_paths"] == [str(assets)] and sent["_worker_write_paths"] == [str(output)], tool
+    # Calls that are not piece checks carry no scope arguments.
+    assert "_worker_read_paths" not in worker_file_scope.connector_arguments("mcp__agora__hub_piece_list", {})
 
 
 def test_scoped_io_does_not_wait_on_approval_after_reading_input(scoped):

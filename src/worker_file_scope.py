@@ -343,7 +343,9 @@ def connector_arguments(name: str, fields: dict) -> dict:
                 fields["agent"] = _scope.production[3]
                 fields.pop("path", None)
             fields.pop("output_path", None)
-        return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))]}
+        return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))],
+                "_worker_read_paths": [str(path) for path in _scope.read_paths],
+                "_worker_write_paths": [str(path) for path in _scope.write_paths]}
     if name == _HUB_PREFIX + "eyes_look" and Path(fields["path"]).suffix.lower() in {".glb", ".blend"}:
         return {"resources": [], **fields}
     return fields
