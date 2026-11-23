@@ -89,12 +89,37 @@ async def test_worker_denies_read_only_writes_and_protected_entries(scoped):
 
 
 @pytest.mark.asyncio
-async def test_worker_rejects_reads_in_write_only_folder(scoped):
-    _, _, output, other, _ = scoped
+async def test_worker_rereads_what_it_wrote_but_nothing_beside_it(scoped):
+    _, assets, output, other, _ = scoped
     path = output / "draft.txt"
     assert (await call("write_file", {"path": str(path), "content": "fixture"}, other))["exit_code"] == 0
     result = await call("read_file", {"path": str(path)}, other)
-    assert result["exit_code"] == 1 and "roots for reading" in result["error"]
+    assert result["exit_code"] == 0 and result["output"] == "fixture"
+    # The write root widens nothing else: a sibling folder, a `..` escape and the read-only input stay as before.
+    (output.parent / "output-sibling").mkdir()
+    (output.parent / "output-sibling" / "x.txt").write_text("sibling", encoding="utf-8")
+    for outside in (output.parent / "output-sibling" / "x.txt", output / ".." / "other" / "outside.txt"):
+        refused = await call("read_file", {"path": str(outside)}, other)
+        assert refused["exit_code"] == 1 and "roots for reading" in refused["error"], outside
+    assert (await call("write_file", {"path": str(assets / "piece.txt"), "content": "x"}, other))["exit_code"] == 1
+    assert worker_file_scope.current().readable(str(path))
+    assert not worker_file_scope.current().readable(str(output.parent / "output-sibling" / "x.txt"))
+
+
+@pytest.mark.asyncio
+async def test_worker_inspects_an_image_it_saved_in_its_write_root(scoped):
+    _, assets, output, other, _ = scoped
+    image = assets / "sample.png"
+    Image.new("RGB", (40, 40), "white").save(image)
+    saved = await call("inspect_image", {"action": "view", "path": str(image), "region": [0, 0, 0.5, 0.5],
+                                         "zoom": 2, "save_to": str(output / "crops")}, other)
+    (crop,) = saved["saved"]
+    again = await call("inspect_image", {"action": "view", "path": crop["path"]}, other)
+    assert again.get("exit_code", 0) == 0, again
+    compare = await call("inspect_image", {"action": "compare", "path": str(image), "path_b": crop["path"]}, other)
+    assert compare.get("exit_code", 0) == 0, compare
+    refused = await call("inspect_image", {"action": "view", "path": str(other / "outside.txt")}, other)
+    assert refused.get("exit_code") == 1 or refused.get("policy")
 
 
 @pytest.mark.asyncio
@@ -356,7 +381,7 @@ async def test_worker_lists_declared_roots_in_native_preflight_and_execution(sco
             assert "service-token.txt" not in result["output"]
         failure = validate_tool_arguments(name, {"path": str(other), **extra}, path_roots=[str(other)])
         assert [error.kind for error in failure] == ["path_scope"]
-    assert (await call("read_file", {"path": str(output / "draft.txt")}, other))["exit_code"] == 1
+    assert (await call("read_file", {"path": str(output / "draft.txt")}, other))["exit_code"] == 0
 
 
 def test_external_context_exception_is_bound_to_launch_action_and_target(production):
@@ -449,12 +474,12 @@ def test_worker_app_contracts_bind_paths_modes_and_owned_receipts(production):
     assert worker_file_scope.call_denial(tool, save)
 
 
-def test_worker_can_check_write_only_workbook_after_external_context(production):
+def test_worker_can_check_its_output_workbook_after_external_context(production):
     workspace, assets, output, other, _ = production
     gate = ToolRunSecurityContext(workspace=str(workspace), external_untrusted_context_seen=True)
     table = output / "table.xlsx"
     table.touch()
-    assert not worker_file_scope.current().readable(str(table))
+    assert worker_file_scope.current().readable(str(table))
     validate = "mcp__agora__hub_piece_validate"
     direct = {"path": str(table), "profile": "spreadsheet", "requirements": {"row_count": 2}}
     assert gate.decision_for(validate, direct).allowed
@@ -610,8 +635,9 @@ def test_worker_reopens_readable_docx_and_undoes_only_its_own_save(production):
         (folder / "draft.docx").touch()
     reopen = args("wh_document_open", path=str(assets / "draft.docx"))
     assert not worker_file_scope.call_denial(tool, reopen)
-    for folder in (output, other):
-        assert worker_file_scope.call_denial(tool, args("wh_document_open", path=str(folder / "draft.docx")))
+    # Its own output folder can be reopened too; a folder it never declared cannot.
+    assert not worker_file_scope.call_denial(tool, args("wh_document_open", path=str(output / "draft.docx")))
+    assert worker_file_scope.call_denial(tool, args("wh_document_open", path=str(other / "draft.docx")))
     read = args("wh_document_text", sessionId="opened")
     assert worker_file_scope.call_denial(tool, read)
     scope.apps.observe(reopen, {"exit_code": 0, "structured_content": {"sessionId": "opened"}})

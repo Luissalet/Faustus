@@ -201,9 +201,8 @@ class WorkerFileScope:
 
     def resolve(self, value: str, *, write: bool = False, list_entries: bool = False) -> str:
         path = Path(os.path.abspath(self.workspace / _local_path(value)))
-        roots = (self.workspace, *(self.write_paths if write else self.read_paths))
-        if list_entries:
-            roots += self.write_paths
+        # What a worker may write it may also read back (its own output folders); nothing else widens.
+        roots = (self.workspace, *self.write_paths, *(() if write else self.read_paths))
         if not any(_contains(path, root) for root in roots) and (write or path not in self.read_files):
             operation = "writing" if write else "reading"
             spanish = "escritura" if write else "lectura"
