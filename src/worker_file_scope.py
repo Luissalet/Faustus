@@ -445,9 +445,13 @@ def call_denial(name: Any, content: Any) -> str | None:
         if name == "inspect_image":
             if fields.get("url") or fields.get("url_b"):
                 raise ValueError("Use a declared local image path. / Usa la ruta declarada de una imagen local.")
+            # A saved crop goes to (and is removed from) the worker's own write roots.
+            undo = str(fields.get("action") or "").strip().lower() == "unsave"
             for key in ("path", "path_b", "text_path"):
                 if fields.get(key):
-                    _scope.resolve(fields[key])
+                    _scope.resolve(fields[key], write=undo and key == "path")
+            if fields.get("save_to"):
+                _scope.resolve(fields["save_to"], write=True)
             return None
         if name == _HUB_PREFIX + "eyes_look":
             source = fields.get("path")
