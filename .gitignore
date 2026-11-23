@@ -189,3 +189,9 @@ sdk/ts/dist/
 sdk/ts/dist-test/
 sdk/ts/*.tgz
 sdk/ts/node_modules/
+# Local agent and tool state (created per user at runtime)
+.faustus/
+.odysseus/
+.agents/
+.codex/
+.hoard-integration.json
