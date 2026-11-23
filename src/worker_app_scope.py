@@ -10,7 +10,7 @@ from pathlib import Path
 _SUPPORTED = {
     "nightingale": {
         "data_ingest": ({"path", "name"}, {"action", "kind"}),
-        "data_export": ({"dataset", "path"}, {"format", "mode"}),
+        "data_export": ({"dataset", "path"}, {"format", "mode", "sheet_name", "totals", "extra_sheets"}),
         "data_export_undo": ({"token"}, set()),
         "data_undo": ({"dataset"}, set()),
     },
@@ -115,17 +115,69 @@ class WorkerApps:
             return {"kind": "file", "path": self._file(scope, args["path"], {".csv", ".tsv"}),
                     "name": self._dataset(args["name"])}
         if tool == "data_export":
-            fmt = args.get("format", "xlsx")
-            if args.get("mode", "flat") != "flat" or fmt not in ("xlsx", "csv", "parquet", "json"):
-                raise ValueError('Use "mode": "flat" and a "format" of xlsx, csv, parquet or json. '
-                                 '/ Usa "flat" en "mode" y xlsx, csv, parquet o json en "format".')
-            return {"dataset": self._dataset(args["dataset"]), "format": fmt, "mode": "flat",
-                    "path": self._file(scope, args["path"], {"." + fmt}, write=True)}
+            fmt, mode = args.get("format", "xlsx"), args.get("mode", "flat")
+            if mode not in ("flat", "sheets") or fmt not in ("xlsx", "csv", "parquet", "json"):
+                raise ValueError('Use "mode": "flat" or "sheets" and a "format" of xlsx, csv, parquet or json. '
+                                 '/ Usa "flat" o "sheets" en "mode" y xlsx, csv, parquet o json en "format".')
+            prepared = {"dataset": self._dataset(args["dataset"]), "format": fmt, "mode": mode,
+                        "path": self._file(scope, args["path"], {"." + fmt}, write=True)}
+            sheet_keys = args.keys() & {"sheet_name", "totals", "extra_sheets"}
+            if mode == "flat":
+                if sheet_keys:
+                    names = ", ".join(json.dumps(key) for key in sorted(sheet_keys))
+                    raise ValueError(f'{names} need "mode": "sheets". / {names} requieren "sheets" en "mode".')
+                return prepared
+            if fmt != "xlsx":
+                raise ValueError('"mode": "sheets" writes a new workbook: use "format": "xlsx". '
+                                 '/ "sheets" escribe un libro nuevo: usa "xlsx" en "format".')
+            return {**prepared, **self._sheets(args)}
         if tool == "data_undo":
             return {"dataset": self._dataset(args["dataset"])}
         if isinstance(args["token"], str) and args["token"] in self.export_undo:
             return args
         raise ValueError(_INVALID)
+
+    def _sheets(self, args):
+        """The sheet options of a "sheets" export; every dataset is one of this worker's own."""
+        out = {}
+        if "sheet_name" in args:
+            out["sheet_name"] = self._sheet_text(args["sheet_name"], "sheet_name")
+        if "totals" in args:
+            out["totals"] = self._flag(args["totals"], "totals")
+        if "extra_sheets" in args:
+            items = args["extra_sheets"]
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+                raise ValueError('Give a list of objects in "extra_sheets". '
+                                 '/ Indica una lista de objetos en "extra_sheets".')
+            extra = []
+            for item in items:
+                check_argument_keys(item, {"dataset"}, {"version", "sheet_name", "totals"})
+                entry = {"dataset": self._dataset(item["dataset"])}
+                if "version" in item:
+                    version = item["version"]
+                    if not isinstance(version, int) or isinstance(version, bool) or version < 0:
+                        raise ValueError('Use a whole number from 0 in "version". '
+                                         '/ Usa un número entero desde 0 en "version".')
+                    entry["version"] = version
+                if "sheet_name" in item:
+                    entry["sheet_name"] = self._sheet_text(item["sheet_name"], "sheet_name")
+                if "totals" in item:
+                    entry["totals"] = self._flag(item["totals"], "totals")
+                extra.append(entry)
+            out["extra_sheets"] = extra
+        return out
+
+    @staticmethod
+    def _sheet_text(value, key):
+        if not isinstance(value, str):
+            raise ValueError(f'Use text in "{key}". / Usa texto en "{key}".')
+        return value
+
+    @staticmethod
+    def _flag(value, key):
+        if not isinstance(value, bool):
+            raise ValueError(f'Use true or false in "{key}". / Usa true o false en "{key}".')
+        return value
 
     def _document(self, scope, tool, args):
         if tool == "wh_document_new":

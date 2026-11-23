@@ -32,6 +32,13 @@ el módulo Datos debe estar activo antes de lanzar el trabajador.
 Si el ámbito señala argumentos que sobran o faltan, corrige las claves que
 nombra el mensaje antes de repetir la llamada.
 
+Para un XLSX con una hoja por tabla, llama a `data_export` con `mode: "sheets"` y
+`format: "xlsx"`: `dataset` es la primera hoja (`sheet_name`, `totals`) y
+`extra_sheets` lleva el resto, cada una con `dataset` y, si quieres, `version`,
+`sheet_name` y `totals`. Todos los conjuntos deben ser de tu encargo. Con
+`mode: "flat"` no se admiten `sheet_name`, `totals` ni `extra_sheets`. El recibo
+de `data_export` sirve para `data_export_undo`.
+
 Para un DOCX, crea una sesión con `wh_document_new` y guarda en una ruta nueva
 con `wh_document_save_new`. Declara también la carpeta para lectura y reabre el
 DOCX con `wh_document_open`. Coteja el texto con `wh_document_text` y cierra las
