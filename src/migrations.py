@@ -148,22 +148,29 @@ def _wal_safe_copy(src: Path, dst: Path) -> None:
                 pass
 
 
-def _pre_migration_dir() -> Path:
-    """Same directory `backup_service.backup_dir()` resolves to, computed
-    independently so this module never has to import that one (see
-    `_wal_safe_copy`)."""
+def _pre_migration_dir(db_path: Path) -> Path:
+    """Where the copy of `db_path` goes: `backups/pre-migration` beside the data
+    folder that database lives in (`<repo>/backups` for the default
+    `<repo>/data/app.db`), or the folder the caller named in
+    `ODYSSEUS_BACKUP_DIR` / `FAUSTUS_BACKUP_DIR`.
+
+    It follows the database being migrated, not the checkout the code runs
+    from: a throwaway database (a test's, another instance's) must never leave
+    its copies among the real one's. Not inside the data folder itself, because
+    the scheduled snapshot (`backup_service`) archives every `.db` under it.
+    Computed here rather than asked of `backup_service` so this module never
+    has to import that one (see `_wal_safe_copy`)."""
     override = os.getenv("ODYSSEUS_BACKUP_DIR") or os.getenv("FAUSTUS_BACKUP_DIR")
     if override:
         root = Path(override)
     else:
-        from src.runtime_paths import get_app_root
-        root = Path(get_app_root()) / "backups"
+        root = Path(os.path.abspath(db_path)).parent.parent / "backups"
     return root / "pre-migration"
 
 
 def _backup_before_migration(db_path: Path) -> Path:
     """A crash-safe copy of the live file, taken before any step runs."""
-    staging = _pre_migration_dir()
+    staging = _pre_migration_dir(db_path)
     staging.mkdir(parents=True, exist_ok=True)
     dest = staging / f"{db_path.stem}.{int(time.time() * 1000)}.pre-migration.db"
     _wal_safe_copy(db_path, dest)
