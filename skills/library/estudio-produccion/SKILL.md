@@ -47,6 +47,13 @@ sesiones con `wh_document_close`. Para retirar el fichero creado, llama a
 mismo trabajador y el motor documental. Conserva el fichero si forma parte de la
 entrega.
 
+Para dar título, encabezados, listas o tablas al DOCX, declara también
+`wh_document_import` y llámalo con `html` (`h1`-`h6`, `p`, `ul`/`ol`/`li`, `table` con
+`thead`/`tbody`/`tr`/`th`/`td`, `strong`, `em`, enlaces `http(s)`). Devuelve una sesión
+nueva, o reemplaza el contenido de una tuya si pasas `sessionId`. No admite imágenes,
+estilos, scripts ni `assets`; el mensaje nombra la etiqueta o el atributo que sobra.
+Después guarda con `wh_document_save_new`.
+
 Registra el XLSX con `hub_agora_piece_add`, indicando también su `order_id`.
 Con el id de pieza devuelto, ejecuta `hub_piece_validate_record` con el perfil
 `spreadsheet`, los requisitos de filas y columnas y el `output_path` absoluto.

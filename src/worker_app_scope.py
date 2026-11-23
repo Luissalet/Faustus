@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from pathlib import Path
 
 _SUPPORTED = {
@@ -17,6 +18,7 @@ _SUPPORTED = {
     "writer": {
         "wh_document_new": ({"text"}, set()),
         "wh_document_open": ({"path"}, set()),
+        "wh_document_import": ({"html"}, {"sessionId"}),
         "wh_document_text": ({"sessionId"}, set()),
         "wh_document_close": ({"sessionId"}, set()),
         "wh_document_save": ({"sessionId", "path"}, set()),
@@ -24,6 +26,13 @@ _SUPPORTED = {
         "wh_document_save_undo": ({"token"}, set()),
     },
 }
+# Markup a worker may give its own document: structure and emphasis, no media, scripts, styles or file references.
+_HTML_TAGS = {
+    "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "blockquote", "pre", "code",
+    "strong", "b", "em", "i", "u", "s", "sub", "sup", "a", "table", "caption", "thead", "tbody", "tfoot",
+    "tr", "th", "td",
+}
+_HTML_ATTRIBUTES = {"th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}, "ol": {"start"}, "a": {"href"}}
 _INVALID = "Use an app and tool declared for this task, with scoped arguments. / Usa una aplicación y una herramienta declaradas para la tarea, con argumentos dentro del ámbito."
 
 
@@ -43,6 +52,40 @@ def check_argument_keys(fields, required, optional=frozenset()):
         errors.append(f"{en} {names}. / {es} {names}.")
     if errors:
         raise ValueError(" ".join(errors))
+
+
+class _Markup(HTMLParser):
+    """Collects what an HTML fragment uses outside the allowed tags and attributes."""
+
+    def __init__(self):
+        super().__init__()
+        self.refused = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in _HTML_TAGS:
+            self.refused.append(f"<{tag}>")
+            return
+        for name, value in attrs:
+            value = (value or "").strip()
+            allowed = name in _HTML_ATTRIBUTES.get(tag, ())
+            if allowed and name == "href":
+                allowed = bool(re.fullmatch(r"(https?://|mailto:|#)[^\s\x00-\x1f]*", value, re.I))
+            elif allowed:
+                allowed = value.isdigit()
+            if not allowed:
+                self.refused.append(f"<{tag} {name}>")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_decl(self, decl):
+        self.refused.append("<!" + decl.split(None, 1)[0] + ">" if decl.split() else "<!>")
+
+    def unknown_decl(self, data):
+        self.refused.append("<![…]]>")
+
+    def handle_pi(self, data):
+        self.refused.append("<?" + data.split(None, 1)[0] + ">" if data.split() else "<?>")
 
 
 @dataclass
@@ -179,6 +222,23 @@ class WorkerApps:
             raise ValueError(f'Use true or false in "{key}". / Usa true o false en "{key}".')
         return value
 
+    def _import(self, args):
+        html = args["html"]
+        if not isinstance(html, str) or not html.strip():
+            raise ValueError('Use HTML text in "html". / Usa texto HTML en "html".')
+        if "sessionId" in args and (not isinstance(args["sessionId"], str) or args["sessionId"] not in self.documents):
+            raise ValueError(_INVALID)
+        markup = _Markup()
+        markup.feed(html)
+        markup.close()
+        if markup.refused:
+            names = ", ".join(dict.fromkeys(markup.refused))
+            raise ValueError(f'The "html" uses {names}, which a worker cannot give its document. Use headings, '
+                             f'paragraphs, lists, tables, emphasis and http(s) links only. / El "html" usa {names}, '
+                             f'que un trabajador no puede dar a su documento. Usa solo títulos, párrafos, listas, '
+                             f'tablas, énfasis y enlaces http(s).')
+        return args
+
     def _document(self, scope, tool, args):
         if tool == "wh_document_new":
             if not isinstance(args["text"], str):
@@ -186,6 +246,8 @@ class WorkerApps:
             return args
         if tool == "wh_document_open":
             return {"path": self._file(scope, args["path"], {".docx"})}
+        if tool == "wh_document_import":
+            return self._import(args)
         if tool == "wh_document_save_undo":
             token = args["token"]
             path = self.document_undo.get(token) if isinstance(token, str) else None
@@ -219,7 +281,7 @@ class WorkerApps:
         if not isinstance(data, dict) or data.get("ok") is False:
             return
         tool = call["tool"]
-        if tool in ("wh_document_new", "wh_document_open") and isinstance(session := data.get("sessionId"), str):
+        if tool in ("wh_document_new", "wh_document_open", "wh_document_import") and isinstance(session := data.get("sessionId"), str):
             self.documents.add(session)
         if tool == "wh_document_close":
             self.documents.discard(call["arguments"]["sessionId"])
