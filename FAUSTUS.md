@@ -74373,3 +74373,7 @@ Reglas del guardado: el `.json` sigue la regla del PNG y una más: solo se susti
 ## Trabajador confinado: relee lo que escribe
 
 Las `write_paths` de un trabajador confinado son también de lectura para él: lo que guarda en su carpeta de salida (por ejemplo un recorte de `inspect_image`) lo puede volver a mirar con `read_file`, `inspect_image`, `ls`/`glob`/`grep` o reabrir en Writer. No se amplía nada más: una carpeta hermana, un `..` o cualquier ruta no declarada siguen fuera del ámbito de lectura, y las `read_paths` siguen sin poder escribirse. Pruebas: `tests/test_worker_file_scope.py`.
+
+## Trabajador confinado: el conector manda sus carpetas declaradas a las comprobaciones de piezas
+
+Al llamar a `hub_piece_validate`, `hub_piece_validate_record` o `hub_piece_gate_checked`, el conector de un trabajador confinado manda al Hub, además de `_worker_read_files`, sus carpetas declaradas como `_worker_read_paths` y `_worker_write_paths`. Con eso un enlace de un DOCX (o de un PDF, una presentación, un Markdown) a un fichero dentro de una carpeta suya se mide; uno fuera sigue como «fuera del ámbito declarado» sin mirar el disco. Los argumentos que empiezan por `_` que ponga el trabajador se descartan: solo cuenta lo que declaró el lanzamiento. Pruebas: `tests/test_worker_file_scope.py`.
