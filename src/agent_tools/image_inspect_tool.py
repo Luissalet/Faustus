@@ -258,12 +258,24 @@ def _save_crop(target: str, name: str, image: Any, meta: Dict[str, Any], overwri
     b64, _mime = ii.image_to_b64(image)
     data = _b64_to_bytes(b64)
     digest = hashlib.sha256(data).hexdigest()
+    # Check both files before writing either. The .json follows the PNG's rule and
+    # one more: only a .json this tool wrote is ever replaced (a package.json
+    # next to package.png is not ours, with or without overwrite).
     if os.path.exists(png) and not overwrite:
         with open(png, "rb") as fh:
             if hashlib.sha256(fh.read()).hexdigest() != digest:
                 raise ii.InspectImageError(
                     f"inspect_image: {png} already exists with other content; give another save_to "
                     "name or pass overwrite=true")
+    if os.path.exists(sidecar):
+        record = _read_sidecar(sidecar)
+        if record is None:
+            raise ii.InspectImageError(
+                f"inspect_image: {sidecar} already exists and was not written by inspect_image; "
+                "give another save_to name (overwrite never replaces it)")
+        if not overwrite and record.get("sha256") != digest:
+            raise ii.InspectImageError(
+                f"inspect_image: {sidecar} describes another crop; give another save_to name or pass overwrite=true")
     os.makedirs(os.path.dirname(png), exist_ok=True)
     record = {"saved_by": _SAVED_BY, "sha256": digest, "size": list(image.size), **meta}
     with open(png, "wb") as fh:
@@ -271,6 +283,16 @@ def _save_crop(target: str, name: str, image: Any, meta: Dict[str, Any], overwri
     with open(sidecar, "w", encoding="utf-8") as fh:
         json.dump(record, fh, ensure_ascii=False, indent=2)
     return {"path": png, "json": sidecar, "sha256": digest, "size": list(image.size)}
+
+
+def _read_sidecar(path: str) -> Optional[Dict[str, Any]]:
+    """The record of a .json this tool wrote, or None for any other file."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) and record.get("saved_by") == _SAVED_BY else None
 
 
 def _crop_meta(loaded: "ii.LoadedImage", proc: "ii.ProcessResult", **extra: Any) -> Dict[str, Any]:
@@ -293,14 +315,13 @@ async def _action_unsave(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str,
         raise ii.InspectImageError("inspect_image unsave: `path` of the saved PNG is required")
     png = _save_target(raw)
     sidecar = os.path.splitext(png)[0] + ".json"
+    record = _read_sidecar(sidecar) or {}
     try:
-        with open(sidecar, encoding="utf-8") as fh:
-            record = json.load(fh)
         with open(png, "rb") as fh:
             digest = hashlib.sha256(fh.read()).hexdigest()
-    except (OSError, ValueError):
-        record, digest = {}, ""
-    if record.get("saved_by") != _SAVED_BY or record.get("sha256") != digest:
+    except OSError:
+        digest = ""
+    if record.get("sha256") != digest or not digest:
         raise ii.InspectImageError(
             f"inspect_image unsave: {raw} is not an unchanged crop saved by inspect_image; nothing deleted")
     os.remove(png)

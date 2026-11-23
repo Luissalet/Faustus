@@ -1059,9 +1059,9 @@ _register(
     # image_inspect_tool.py): reads a workspace/uploads image or PDF page
     # (same class as read_file/pdf_ops) and, optionally, fetches an http(s)
     # `url` through the SSRF-guarded broker (same class as web_fetch) --
-    # writes nothing unless `view`/`compare` is given `save_to` (a new PNG and
-    # .json inside the caller's write roots, undone by `unsave`), so both
-    # effects without WRITE_WORKSPACE. Its `shapes`
+    # writes nothing unless `view`/`compare` is given `save_to` (a PNG and .json)
+    # or `unsave` removes one: capabilities_for_action adds WRITE_WORKSPACE for
+    # those calls only, so the base class has both read effects without it. Its `shapes`
     # action is local/model-free; `ask`/`compare`/`grid_locate` may also call
     # the configured Vision model, gated by assert_outbound("ocr_vision", ...)
     # inside analyze_image_with_vl_prompt exactly like the existing caption
@@ -1927,6 +1927,10 @@ def capabilities_for_action(tool_name: Any, content: Any) -> ToolCapabilities:
     base = capabilities_for_tool(tool_name)
     if not isinstance(tool_name, str):
         return base
+    if tool_name == "inspect_image" and _inspect_image_write_target(content):
+        # Only a call that saves (save_to) or removes a saved crop (unsave) writes.
+        return ToolCapabilities(
+            frozenset(set(base.effects) | {ToolEffect.WRITE_WORKSPACE}), base.result_integrity, known=base.known)
 
     if tool_name.startswith("mcp__") and _mcp_readonly_local_tool_ok(tool_name):
         return _MCP_READONLY_LOCAL_CAPABILITIES
@@ -2160,7 +2164,7 @@ def external_context_labels(messages: Iterable[dict], limit: int = 4) -> list[st
     return labels
 
 
-_TRUSTED_WRITE_TOOLS = frozenset({"write_file", "edit_file", "apply_patch"})
+_TRUSTED_WRITE_TOOLS = frozenset({"write_file", "edit_file", "apply_patch", "inspect_image"})
 _ARTIFACT_ID_RE = re.compile(r"\bocc_[0-9a-f]{32}\b")
 _URL_RE = re.compile(r"https?://[^\s<>\"'`)\]]+")
 _ASKS_TO_LOOK_UP = re.compile(
@@ -2201,11 +2205,31 @@ _OWN_CONTEXT_PREFIXES = ("saved memory",)
 _APPLY_PATCH_DELETE_RE = re.compile(r"^\*\*\*\s+Delete\s+File:", re.MULTILINE)
 
 
+def _inspect_image_write_target(content: Any) -> str:
+    """The path an inspect_image call writes or deletes (`save_to`, or the PNG
+    `unsave` removes); empty for a call that only looks."""
+    data = content
+    if not isinstance(data, Mapping):
+        try:
+            data = json.loads(str(content or "").strip())
+        except (TypeError, ValueError):
+            return ""
+    if not isinstance(data, Mapping):
+        return ""
+    if str(data.get("action") or "").strip().lower() == "unsave":
+        return str(data.get("path") or "unsave")
+    return str(data.get("save_to") or "")
+
+
 def _write_targets(tool_name: str, content: Any) -> list[str] | None:
     """Paths a write tool will touch, or None when they cannot be determined
     (fail closed: an undeterminable target is not inside anything)."""
     raw = content if isinstance(content, str) else ("" if content is None else str(content))
     raw = raw.strip()
+    if tool_name == "inspect_image":
+        # `path` is the image it reads; the write goes to `save_to`.
+        target = _inspect_image_write_target(content)
+        return [target] if target else None
     if tool_name == "apply_patch":
         if _APPLY_PATCH_DELETE_RE.search(raw):
             return None  # deleting is destructive: keep the gate
