@@ -921,13 +921,23 @@ async def _action_count(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, 
 
 async def _action_measure(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
     operation = args.get("measure")
-    if operation not in ("statistics", "difference", "homography"):
-        raise ii.InspectImageError("Set measure to statistics, difference or homography.")
+    if operation not in ("statistics", "difference", "homography", "color_count"):
+        raise ii.InspectImageError('Set "measure" to statistics, difference, homography or color_count. '
+                                   '/ Usa statistics, difference, homography o color_count en "measure".')
+    if operation == "color_count":
+        path = args.get("path")
+        if (not isinstance(path, str) or args.get("url")
+                or os.path.splitext(path.strip())[1].lower() not in ii.SUPPORTED_IMAGE_EXTS):
+            raise ii.InspectImageError("Use a local image file for color_count. "
+                                       "/ Usa un fichero de imagen local para color_count.")
     image = await asyncio.to_thread(_load_image, args)
     units = args.get("units") or "fraction"
     images = []
     if operation == "statistics":
         rows = await asyncio.to_thread(ii.region_statistics, image.image, args.get("regions"), units)
+    elif operation == "color_count":
+        rows = [await asyncio.to_thread(ii.region_color_count, image.image, args.get("region"), units,
+                                        args.get("color"), args.get("tolerance", 0))]
     else:
         reference = await asyncio.to_thread(_load_image, args, suffix="_b")
         threshold = args.get("threshold", 0)

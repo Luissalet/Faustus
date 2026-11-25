@@ -74370,6 +74370,8 @@ Con `action: "diff"`, `path` y `path_b` señalan los dos ficheros. Cada línea n
 
 ## `inspect_image`: guardar el recorte que se mira
 
+Para medir un color, usa `action: "measure"`, `measure: "color_count"`, la ruta declarada de una imagen local, `region: [x0, y0, x1, y1]` y `color: [R, G, B]`. La caja se expresa en fracciones de la imagen o en píxeles con `units: "px"`. `tolerance` (0 por defecto) es la diferencia máxima admitida en cada canal RGB, incluido el límite. Devuelve la caja utilizada, el recuento, el total de píxeles y la fracción medida sobre la imagen original.
+
 `inspect_image` con `action: "view"` o `"compare"` admite `save_to` y guarda lo que enseña como PNG, con un `.json` al lado (fuente, caja en fracciones y en píxeles de la original, zoom, giro, rejilla, tamaño y sha256). Un `save_to` que acaba en `.png` es el nombre exacto (en `compare` se añade `_a` y `_b`); cualquier otra ruta es una carpeta y el fichero se llama por la fuente, la caja y el zoom (`mapa_box0000-0000-0500-0500_z2.png`). El resultado trae `saved` con ruta y hash. No sustituye un fichero distinto salvo con `overwrite: true`; el mismo recorte dos veces no es conflicto. `action: "unsave"` con la ruta del PNG borra el recorte y su `.json` solo si los escribió esta herramienta y no han cambiado.
 
 Un trabajador confinado (sin `bash` ni `python`) escribe ahí por la vía normal: `save_to` y `unsave` se comprueban contra sus `write_paths` declaradas (o su espacio de trabajo) y se rechazan en las carpetas de solo lectura o fuera del encargo. Además, `compare` aplica ahora a B el mismo `zoom` que a A salvo que se dé `zoom_b` (con `zoom_b: 1` B queda sin ampliar). Pruebas: `tests/test_inspect_image_crops_saved.py` y `tests/test_worker_file_scope.py`.

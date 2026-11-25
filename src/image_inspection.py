@@ -32,6 +32,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -278,6 +279,33 @@ def _measurement_region(region, units, size):
     if box[0] >= box[2] or box[1] >= box[3]:
         raise InspectImageError("A measurement region must cover at least one pixel.")
     return box
+
+
+def region_color_count(image: Image.Image, region, units, color, tolerance=0):
+    """Count unmodified pixels within the inclusive RGB tolerance per channel."""
+    import numpy as np
+
+    if (not isinstance(color, list) or len(color) != 3
+            or any(type(channel) is not int or not 0 <= channel <= 255 for channel in color)):
+        raise InspectImageError('Use three RGB integers from 0 to 255 in "color". '
+                                '/ Indica tres enteros RGB de 0 a 255 en "color".')
+    if type(tolerance) is not int or not 0 <= tolerance <= 255:
+        raise InspectImageError('Use an integer from 0 to 255 in "tolerance". '
+                                '/ Indica un entero de 0 a 255 en "tolerance".')
+    if (units not in ("fraction", "px") or not isinstance(region, list) or len(region) != 4
+            or any(type(coord) not in (int, float) or not -math.inf < coord < math.inf for coord in region)):
+        raise InspectImageError('Use four finite coordinates in "region" and "fraction" or "px" in "units". '
+                                '/ Indica cuatro coordenadas finitas en "region" y "fraction" o "px" en "units".')
+    box = _measurement_region(region, units, image.size)
+    x0, y0, x1, y1 = box
+    pixels = _measurement_rgb(image)[y0:y1, x0:x1]
+    rgb = np.asarray(color)
+    lower = np.clip(rgb - tolerance, 0, 255).astype(np.uint8)
+    upper = np.clip(rgb + tolerance, 0, 255).astype(np.uint8)
+    count = int(np.count_nonzero(((pixels >= lower) & (pixels <= upper)).all(axis=-1)))
+    total = (x1 - x0) * (y1 - y0)
+    return {"box_px": list(box), "color": color, "tolerance": tolerance,
+            "count": count, "total": total, "fraction": count / total}
 
 
 def _luma(rgb):
