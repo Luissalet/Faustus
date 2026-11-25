@@ -2,9 +2,9 @@
 
 ## Acceso de las apps al ayudante de correo
 
-En **Ajustes > Correo**, la lista **Apps que pueden leer y enviar** permite activar o retirar el acceso al ayudante para cada app registrada. Los cambios se aplican al instante y conservan los permisos de esfera de las cuentas. En el primer uso se habilitan Kafka, Hermes, Phileas y Tantalus si figuran en el Hub de la instalación. Las apps registradas después se habilitan desde esa lista. Faustus guarda esta configuración en `mail_callers.json` dentro de su carpeta de datos.
+En **Ajustes > Correo**, la lista **Apps que pueden leer y enviar** permite activar o retirar el acceso al ayudante para cada app registrada. Los cambios se aplican al instante y conservan los permisos de esfera de las cuentas. En el primer uso se habilitan Kafka, Hermes, Ledger, Phileas y Tantalus si figuran en el Hub de la instalación. Las apps registradas después se habilitan desde esa lista. Faustus guarda esta configuración en `mail_callers.json` dentro de su carpeta de datos.
 
-El ayudante comprueba el token y el identificador de la app con el Hub de la instalación antes de cargar las cuentas. Usa la declaración de instalación `HOARD_MAIL_REAL_HUB_URLS` (direcciones separadas por comas) o, si está vacía, `http://127.0.0.1:8810`. Si el Hub no responde, el ayudante devuelve un mensaje en español e inglés. La pasarela se identifica con su propio token y la persona sigue usando su correo en Studio.
+El ayudante comprueba el token y el identificador de la app antes de cargar las cuentas. Toma las direcciones de validación de `data/mail_installation.json`, que escribe el Hub en el PC y la colocación en la Spark. Si el enlace al Hub falla antes de responder, la Spark puede comprobar las huellas guardadas de Phileas y Tantalus y aplicar la lista de apps y los permisos de esfera. La pasarela se identifica con su propio token y la persona sigue usando su correo en Studio.
 
 ## Dojo
 
