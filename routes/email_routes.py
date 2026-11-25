@@ -43,6 +43,7 @@ from core.middleware import is_agent_channel
 from src.auth_helpers import require_user as require_browser_user
 from src.constants import DATA_DIR
 from src.hoard_link.mail_helper import CALLERS_UNAVAILABLE, HUB_UNAVAILABLE, mail_callers, registered_mail_apps
+from src.runtime_paths import get_default_data_dir
 
 from src.llm_core import llm_call_async
 from src.upload_limits import read_upload_limited, EMAIL_COMPOSE_UPLOAD_MAX_BYTES
@@ -1609,7 +1610,7 @@ def _require_mail_callers_admin(request: Request, user: str = Depends(require_br
 
 def _mail_callers_view(change: tuple[str, bool] | None = None) -> dict:
     try:
-        apps = registered_mail_apps()
+        apps = registered_mail_apps(get_default_data_dir())
         enabled = mail_callers(DATA_DIR, apps, change=change)
     except OSError as exc:
         detail = HUB_UNAVAILABLE if str(exc) == HUB_UNAVAILABLE else CALLERS_UNAVAILABLE

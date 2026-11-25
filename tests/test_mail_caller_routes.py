@@ -13,7 +13,7 @@ def settings_api(monkeypatch, tmp_path):
     monkeypatch.setenv("FAUSTUS_DIR", str(tmp_path))
     monkeypatch.setattr(email_routes, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(email_routes, "_start_poller", lambda: None)
-    monkeypatch.setattr(email_routes, "registered_mail_apps", lambda: {"kafka": "Kafka", "new": "New app"})
+    monkeypatch.setattr(email_routes, "registered_mail_apps", lambda _data_dir: {"kafka": "Kafka", "new": "New app"})
     app = FastAPI()
     app.state.auth_manager = SimpleNamespace(is_admin=lambda name: name == "admin", is_configured=True)
 
@@ -56,7 +56,7 @@ def test_invalid_changes_and_hub_unavailability_are_reported(settings_api, monke
     assert settings_api.put(path, headers=headers, json={"app": "missing", "enabled": True}).status_code == 404
     assert settings_api.put(path, headers=headers, json={"app": "new", "enabled": "false"}).status_code == 422
 
-    def down():
+    def down(_data_dir):
         raise OSError(HUB_UNAVAILABLE)
 
     monkeypatch.setattr(email_routes, "registered_mail_apps", down)
