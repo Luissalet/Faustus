@@ -39,7 +39,10 @@ from email.mime.multipart import MIMEMultipart
 
 from fastapi import APIRouter, Query, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from core.middleware import is_agent_channel
+from src.auth_helpers import require_user as require_browser_user
 from src.constants import DATA_DIR
+from src.hoard_link.mail_helper import CALLERS_UNAVAILABLE, HUB_UNAVAILABLE, mail_callers, registered_mail_apps
 
 from src.llm_core import llm_call_async
 from src.upload_limits import read_upload_limited, EMAIL_COMPOSE_UPLOAD_MAX_BYTES
@@ -1598,9 +1601,40 @@ def _apply_email_list_window(resp: dict, since_dt, until_dt, unread_only: bool) 
     return out
 
 
+def _require_mail_callers_admin(request: Request, user: str = Depends(require_browser_user)) -> None:
+    auth = getattr(request.app.state, "auth_manager", None)
+    if is_agent_channel(request) or (user and not (auth and auth.is_admin(user))):
+        raise HTTPException(403, "Mail app settings require an administrator")
+
+
+def _mail_callers_view(change: tuple[str, bool] | None = None) -> dict:
+    try:
+        apps = registered_mail_apps()
+        enabled = mail_callers(DATA_DIR, apps, change=change)
+    except OSError as exc:
+        detail = HUB_UNAVAILABLE if str(exc) == HUB_UNAVAILABLE else CALLERS_UNAVAILABLE
+        raise HTTPException(503, detail) from None
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+    return {"apps": [{"id": app, "name": apps[app], "enabled": app in enabled}
+                     for app in sorted(apps, key=lambda item: (apps[item].casefold(), item))]}
+
+
 def setup_email_routes():
     _start_poller()
     router = APIRouter(prefix="/api/email", tags=["email"])
+
+    @router.get("/callers", dependencies=[Depends(_require_mail_callers_admin)])
+    def get_mail_callers():
+        return _mail_callers_view()
+
+    @router.put("/callers", dependencies=[Depends(_require_mail_callers_admin)])
+    def update_mail_caller(body: dict):
+        app = body.get("app")
+        enabled = body.get("enabled")
+        if not isinstance(app, str) or not app or not isinstance(enabled, bool):
+            raise HTTPException(422, "Mail app and enabled state are required")
+        return _mail_callers_view((app, enabled))
 
     # ── In-memory cache + prefetch + IMAP connection pool ──
     # Three layers stacked because every cold click was hitting Dovecot

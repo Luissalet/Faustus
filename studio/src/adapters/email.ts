@@ -127,6 +127,22 @@ function must<T extends { success?: boolean; error?: string }>(data: T, fallback
   return data;
 }
 
+export interface MailCaller {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
+export async function listMailCallers(signal?: AbortSignal): Promise<MailCaller[]> {
+  const data = await getJson<{ apps: MailCaller[] }>('/api/email/callers', signal);
+  return data.apps;
+}
+
+export async function setMailCaller(app: string, enabled: boolean): Promise<MailCaller[]> {
+  const data = await putJson<{ apps: MailCaller[] }>('/api/email/callers', { app, enabled }, 'email/callers');
+  return data.apps;
+}
+
 function strList(v: unknown): string[] {
   return Array.isArray(v) ? v.map((x) => String(x ?? '')).filter(Boolean) : [];
 }

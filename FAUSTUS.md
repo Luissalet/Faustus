@@ -1,5 +1,11 @@
 # Faustus — qué añade este fork sobre Odysseus
 
+## Acceso de las apps al ayudante de correo
+
+En **Ajustes > Correo**, la lista **Apps que pueden leer y enviar** permite activar o retirar el acceso al ayudante para cada app registrada. Los cambios se aplican al instante y conservan los permisos de esfera de las cuentas. En el primer uso se habilitan Kafka, Hermes, Phileas y Tantalus si figuran en el Hub de la instalación. Las apps registradas después se habilitan desde esa lista. Faustus guarda esta configuración en `mail_callers.json` dentro de su carpeta de datos.
+
+El ayudante comprueba el token y el identificador de la app con el Hub de la instalación antes de cargar las cuentas. Usa la declaración de instalación `HOARD_MAIL_REAL_HUB_URLS` (direcciones separadas por comas) o, si está vacía, `http://127.0.0.1:8810`. Si el Hub no responde, el ayudante devuelve un mensaje en español e inglés. La pasarela se identifica con su propio token y la persona sigue usando su correo en Studio.
+
 ## Dojo
 
 La entrada **Dojo** de Studio reúne exámenes por puesto, intentos, notas de maestros, comparación de modelos, clases y grados. El intento fija la revisión del examen, el modelo local, sus entradas y las clases recibidas del puesto y del estudio. El lanzamiento permite elegir un subconjunto de clases o una línea base sin clases. Conserva las llamadas ejecutadas, tiempo, rondas, tokens si el servidor los da, resultado y motivo de parada. Las comprobaciones automáticas se ejecutan del lado del maestro. El examen puede registrar una entrada omitida a propósito y una clave privada, consultables por el maestro en Studio, por MCP o por `hub_dojo`. Los agentes pueden comparar dos intentos terminados de la misma revisión con sus comprobaciones, notas y diferencias de respuesta.
