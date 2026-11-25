@@ -110,8 +110,8 @@ def _reads_as_memory_uri(name: str, query) -> bool:
     `on`, `1` are true; anything it cannot read makes the connection fail, opening
     nothing). Only then does SQLite parse the name as a URI, and only a name that
     starts with exactly `file:`; in it the key `mode` with the value `memory`, both
-    exact (`MODE=memory` and `mode=Memory` do not make a memory database), or the
-    path `:memory:`, does. Repeated keys reach SQLite as a tuple's text, never as
+    exact (`MODE=memory` and `mode=Memory` do not make a memory database), or a path
+    that is exactly `:memory:`, does. Repeated keys reach SQLite as a tuple's text, never as
     `memory`."""
     from sqlalchemy import util
     try:
@@ -122,7 +122,11 @@ def _reads_as_memory_uri(name: str, query) -> bool:
     if not read.get("uri", False) or not name.startswith("file:"):
         return False
     mode = (query or {}).get("mode")
-    return name.startswith("file::memory:") or (isinstance(mode, str) and mode == "memory")
+    # The special name is the whole path `:memory:` (percent-escapes decoded, a `#fragment`
+    # ignored): `file::memory:`, `file::memory:#x`, `file:%3Amemory%3A`. A longer path that
+    # merely starts that way (`file::memory:algo`, `file::memory:/../data/app.db`) is a file.
+    path = unquote(name[len("file:"):].split("#", 1)[0])
+    return path == ":memory:" or (isinstance(mode, str) and mode == "memory")
 
 
 def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> List[str]:

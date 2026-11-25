@@ -201,9 +201,39 @@ def test_a_file_name_read_literally_is_not_taken_for_a_memory_database(url):
     "sqlite:///file:data/app.db?mode=memory&uri=t",
     "sqlite:///file:data/app.db?mode=memory&uri=on",
     "sqlite:///file::memory:?uri=true",
+    "sqlite:///file::memory:?cache=shared&uri=true",
+    "sqlite:///file::memory:#fragment?uri=true",
+    "sqlite:///file:%3Amemory%3A?uri=true",  # the same name, percent-escaped
+    "sqlite:///file::memory%3A?uri=true",
 ])
 def test_read_as_a_uri_mode_memory_opens_no_file(url):
     assert _files(url, CHECKOUT) == []
+
+
+# SQLite treats only the whole name `:memory:` as the special one; a longer path that
+# starts with it is an ordinary file name (and `/../` climbs out of the odd first part).
+LONGER_THAN_THE_SPECIAL_NAME = [
+    "sqlite:///file::memory:/../data/app.db?uri=true",
+    "sqlite:///file::memory:/../data/app.db?uri=true&cache=shared",
+    "sqlite:///file::memory:/../data/app.db?uri=1&mode=rwc",
+]
+
+
+@pytest.mark.parametrize("url", LONGER_THAN_THE_SPECIAL_NAME)
+def test_a_longer_name_that_starts_like_the_memory_one_still_opens_its_file(url):
+    assert os.path.normcase(DATA_APP_DB) in _files(url, CHECKOUT), (url, _files(url, CHECKOUT))
+
+
+@pytest.mark.parametrize("url", [
+    "sqlite:///file::memory:algo?uri=true",
+    "sqlite:///file::memory:.db?uri=true",
+    "sqlite:///file::memory:/y.db?uri=true",
+    "sqlite:///file::memory:%2Fz.db?uri=true",
+    "sqlite:///:memory:algo",
+    "sqlite:///:memory:/../data/app.db",
+])
+def test_a_name_that_only_starts_like_the_memory_one_is_never_taken_for_it(url):
+    assert _files(url, CHECKOUT) != [], url
 
 
 def test_a_database_elsewhere_resolves_elsewhere():
@@ -212,7 +242,7 @@ def test_a_database_elsewhere_resolves_elsewhere():
 
 
 @pytest.mark.parametrize("form", ["pysqlite", "literal_mode_memory", "literal_uri_false",
-                                  "uppercase_uri_key", "uppercase_mode_key"])
+                                  "uppercase_uri_key", "uppercase_mode_key", "memory_prefix_path"])
 def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(form, tmp_path):
     """The regression, end to end: a pytest run given a DATABASE_URL that points at
     the checkout's own data/app.db (the `sqlite+pysqlite` form used to get through)
@@ -227,6 +257,7 @@ def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(f
         "literal_mode_memory": "sqlite:///file:fixture/../data/app.db?mode=memory",
         "literal_uri_false": "sqlite:///file:fixture/../data/app.db?mode=memory&uri=false",
         "uppercase_uri_key": "sqlite:///file:fixture/../data/app.db?mode=memory&URI=true",
+        "memory_prefix_path": "sqlite:///file::memory:/../data/app.db?uri=true",
         "uppercase_mode_key": "sqlite:///file:" + target.replace(os.sep, "/") + "?MODE=memory&uri=true",
     }[form]
     env["FAUSTUS_DIR"] = str(tmp_path)
