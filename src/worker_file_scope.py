@@ -29,6 +29,7 @@ _CALL_APP = _HUB_PREFIX + "call_app"
 _PIECE_ADD = _HUB_PREFIX + "agora_piece_add"
 _VALIDATE = _HUB_PREFIX + "piece_validate"
 _RECORD = _HUB_PREFIX + "piece_validate_record"
+_POST = _HUB_PREFIX + "agora_post"
 # Hub validation profiles that read one file with value-based requirements and
 # reach no resource outside it. Video (ffmpeg detects the format by content, so a
 # playlist can name URLs or host paths), web (a page can open connections the
@@ -173,6 +174,7 @@ class WorkerFileScope:
     read_files: tuple[Path, ...]
     production: tuple[str, int, int | None, str] | None = None
     apps: WorkerApps | None = None
+    task_thread: int | None = None
 
     @classmethod
     def from_launch(cls, fields: dict[str, Any]) -> WorkerFileScope:
@@ -197,7 +199,10 @@ class WorkerFileScope:
         apps = WorkerApps.from_launch(fields.get("apps", {}), workspace)
         if apps and task is None:
             raise ValueError("Studio app tools require a production task. / Las herramientas de aplicaciones requieren una tarea de producción.")
-        return cls(workspace, *(tuple(map(_root, group)) for group in root_groups), task, apps)
+        # The launching Hub resolves the thread from this task in this space.
+        thread = os.environ.get("FAUSTUS_AGORA_WORKER_TASK_THREAD", "")
+        task_thread = (int(thread) or None) if task and 0 < len(thread) <= 19 and thread.isdecimal() else None
+        return cls(workspace, *(tuple(map(_root, group)) for group in root_groups), task, apps, task_thread)
 
     def resolve(self, value: str, *, write: bool = False, list_entries: bool = False) -> str:
         path = Path(os.path.abspath(self.workspace / _local_path(value)))
@@ -217,6 +222,9 @@ class WorkerFileScope:
             return False
         return True
 
+    def with_launch_space(self, fields: dict) -> dict:
+        return {"space_id": self.production[0], **fields} if self.production else fields
+
     def matches_task(self, fields: dict) -> bool:
         return (self.production is not None and type(fields.get("task_id")) is int
                 and (fields.get("space_id"), fields["task_id"], fields.get("agent"))
@@ -225,6 +233,7 @@ class WorkerFileScope:
     def recorded_output(self, fields: dict) -> str | None:
         if self.production is None or self.production[2] is None:
             return None
+        fields = self.with_launch_space(fields)
         identity = {"agent": self.production[3], **fields}
         if not self.matches_task(identity):
             return None
@@ -267,12 +276,39 @@ class WorkerFileScope:
         _check_requirements(profile, fields.get("requirements", {}))
         return True
 
+    def registered_check_path(self, fields: dict) -> str | None:
+        if self.production is None or self.production[2] is None:
+            return None
+        identity = {"task_id": self.production[1], "agent": self.production[3], **fields}
+        profile, piece_id, value = fields.get("profile"), fields.get("piece_id"), fields.get("path")
+        if (not self.matches_task(identity) or not isinstance(profile, str) or profile not in _OUTPUT_CHECKS
+                or type(piece_id) is not int or piece_id < 1 or not isinstance(value, str)):
+            return None
+        try:
+            check_argument_keys(fields, {"space_id", "piece_id", "profile", "path"}, {"requirements", "task_id"})
+            path = _local_path(value)
+            if not path.is_absolute() or value != value.strip() or path.suffix.lower() not in _OUTPUT_SUFFIXES[profile]:
+                return None
+            path = Path(self.resolve(value))
+            _check_requirements(profile, fields.get("requirements", {}))
+            return str(path) if path.is_file() else None
+        except ValueError:
+            return None
+
     def permits_task_write(self, name: str, fields: dict) -> bool:
         if name == _RECORD:
             try:
                 return self.recorded_output(fields) is not None
             except ValueError:
                 return False
+        if name in {_PIECE_ADD, _POST}:
+            fields = self.with_launch_space(fields)
+        if name == _POST:
+            return (self.production is not None and self.task_thread is not None
+                    and type(fields.get("thread_id")) is int and fields["thread_id"] == self.task_thread
+                    and (fields.get("space_id"), fields.get("agent")) == (self.production[0], self.production[3])
+                    and fields.get("kind", "comment") == "comment" and isinstance(fields.get("body"), str)
+                    and fields.keys() <= {"agent", "space_id", "thread_id", "body", "kind"})
         if not self.matches_task(fields):
             return False
         common = {"space_id", "task_id", "agent"}
@@ -333,17 +369,29 @@ def connector_arguments(name: str, fields: dict) -> dict:
         return _scope.apps.arguments(_scope, fields)
     if not name.startswith(_HUB_PREFIX):
         return fields
+    own_write = name in {_PIECE_ADD, _POST} and _scope.permits_task_write(name, fields)
+    check_path = _scope.registered_check_path(fields) if name == _VALIDATE else None
     fields = {key: value for key, value in fields.items() if not key.startswith("_")}
-    if name == _PIECE_ADD and _scope.permits_task_write(name, fields):
-        return {**fields, "_worker_task_id": _scope.production[1]}
+    if own_write:
+        fields = _scope.with_launch_space(fields)
+        if name == _PIECE_ADD:
+            return {**fields, "_worker_task_id": _scope.production[1]}
+        return fields
     if name in _VALIDATION_TOOLS:
+        read_files = [str(path) for path in _scope.read_files if _scope.readable(str(path))]
+        if check_path is not None:
+            fields.pop("path")
+            fields["task_id"] = _scope.production[1]
+            fields["_worker_piece_path"] = check_path
+            read_files.append(check_path)
         if name == _RECORD:
             if output := _scope.recorded_output(fields):
+                fields = _scope.with_launch_space(fields)
                 fields["_worker_output_path"] = output
                 fields["agent"] = _scope.production[3]
                 fields.pop("path", None)
             fields.pop("output_path", None)
-        return {**fields, "_worker_read_files": [str(path) for path in _scope.read_files if _scope.readable(str(path))],
+        return {**fields, "_worker_read_files": read_files,
                 "_worker_read_paths": [str(path) for path in _scope.read_paths],
                 "_worker_write_paths": [str(path) for path in _scope.write_paths]}
     if name == _HUB_PREFIX + "eyes_look" and Path(fields["path"]).suffix.lower() in {".glb", ".blend"}:
@@ -354,7 +402,7 @@ def connector_arguments(name: str, fields: dict) -> dict:
 def permits_unattended_io(name: Any, content: Any = None) -> bool:
     if _scope is None or not isinstance(name, str):
         return False
-    if name in _TASK_WRITES or name in {_PIECE_ADD, _RECORD, _CALL_APP}:
+    if name in _TASK_WRITES or name in {_PIECE_ADD, _RECORD, _CALL_APP, _POST}:
         try:
             fields = json.loads(content) if isinstance(content, str) else content
             if not isinstance(fields, dict) or call_denial(name, fields):
@@ -367,7 +415,7 @@ def permits_unattended_io(name: Any, content: Any = None) -> bool:
             fields = json.loads(content) if isinstance(content, str) else content
             if not isinstance(fields, dict) or call_denial(name, fields):
                 return False
-            if _scope.direct_output_check(fields):
+            if _scope.registered_check_path(fields) or _scope.direct_output_check(fields):
                 return True
             # Keep ordinary image checks on declared read paths available.
             if fields.get("profile") != "image" or fields.get("piece_id") is not None:

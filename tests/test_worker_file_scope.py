@@ -363,6 +363,7 @@ async def test_code_tools_are_listed_but_never_dispatched(scoped, monkeypatch, t
 def production(scoped, monkeypatch):
     workspace, assets, output, other, stored = scoped
     monkeypatch.setattr(worker_file_scope, "_scope", None)
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_TASK_THREAD", "120")
     worker_file_scope.configure({
         "workspace": str(workspace), "read_paths": [str(assets)],
         "write_paths": [str(output)], "read_files": [str(stored)],
@@ -437,6 +438,92 @@ def test_external_context_exception_is_bound_to_launch_action_and_target(product
     assert not gate.decision_for(prefix + "agora_task_claim", {"agent": base["agent"], "task_id": 74}).allowed
 
 
+
+def test_piece_registration_uses_launch_space_when_omitted(production):
+    workspace, _, output, _, _ = production
+    path = output / "report.xlsx"
+    path.touch()
+    tool = "mcp__agora__hub_agora_piece_add"
+    gate = ToolRunSecurityContext(workspace=str(workspace))
+    gate.observe_tool_result("ls", {"exit_code": 0, "output": "report.xlsx"})
+    fields = {"task_id": 74, "order_id": 6, "agent": "worker-fixture",
+              "kind": "data", "title": "Report", "path": str(path)}
+
+    assert gate.decision_for(tool, json.dumps(fields)).allowed
+    args = worker_file_scope.connector_arguments(tool, fields)
+    assert args["space_id"] == "estudio" and args["_worker_task_id"] == 74
+    path_in_workspace = workspace / path.name
+    path_in_workspace.touch()
+    for change in ({"task_id": 75}, {"space_id": "elsewhere"}, {"agent": "another"},
+                   {"order_id": 8}, {"space_id": None}, {"_worker_task_id": 74}):
+        decision = gate.decision_for(tool, {**fields, "path": str(path_in_workspace), **change})
+        assert not decision.allowed and decision.approval_required
+
+
+def test_registered_read_check_binds_piece_to_launch_task(production, monkeypatch):
+    workspace, assets, _, other, _ = production
+    path = assets / "sheet.png"
+    path.touch()
+    (other / path.name).touch()
+    tool = "mcp__agora__hub_piece_validate"
+    monkeypatch.setattr("src.tool_capabilities._mcp_annotated_readonly_tool_ok", lambda name: name == tool)
+    gate = ToolRunSecurityContext(workspace=str(workspace))
+    gate.observe_tool_result("ls", {"exit_code": 0, "output": "sheet.png"})
+    fields = {"piece_id": 19, "space_id": "estudio", "profile": "image", "path": str(path)}
+
+    assert gate.decision_for(tool, json.dumps(fields)).allowed
+    args = worker_file_scope.connector_arguments(tool, fields)
+    assert args["task_id"] == 74 and args["_worker_piece_path"] == str(path)
+    assert "path" not in args and str(path) in args["_worker_read_files"]
+    assert str(workspace) not in args["_worker_read_paths"]
+    assert gate.decision_for(tool, {**fields, "task_id": 74}).allowed
+    wrong_task = {**fields, "task_id": 75}
+    foreign = gate.decision_for(tool, wrong_task)
+    assert foreign.approval_required and "read_private" in foreign.reason
+    assert "_worker_piece_path" not in worker_file_scope.connector_arguments(tool, wrong_task)
+    for change in ({"task_id": True}, {"space_id": "elsewhere"},
+                   {"profile": "web"}, {"path": str(other / path.name)},
+                   {"_worker_piece_path": str(other / path.name)}):
+        decision = gate.decision_for(tool, {**fields, **change})
+        assert not decision.allowed
+
+
+def test_worker_can_post_a_comment_in_its_own_task_thread(production, monkeypatch):
+    workspace, _, _, _, _ = production
+    tool = "mcp__agora__hub_agora_post"
+    gate = ToolRunSecurityContext(workspace=str(workspace))
+    gate.observe_tool_result("ls", {"exit_code": 0, "output": "files"})
+    fields = {"thread_id": 120, "agent": "worker-fixture", "body": "Report registered."}
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_TASK_THREAD", "121")
+
+    assert gate.decision_for(tool, json.dumps(fields)).allowed
+    assert worker_file_scope.connector_arguments(tool, fields) == {**fields, "space_id": "estudio"}
+    for change in ({"thread_id": 121}, {"thread_id": True}, {"space_id": "elsewhere"},
+                   {"agent": "another"}, {"kind": "proposal"}, {"mentions": ["another"]}):
+        decision = gate.decision_for(tool, {**fields, **change})
+        assert not decision.allowed and decision.approval_required
+
+
+def test_hub_piece_exceptions_do_not_apply_in_unconfined_sessions(production, monkeypatch):
+    workspace, assets, _, _, _ = production
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    monkeypatch.setattr("src.tool_capabilities.get_setting", lambda name, default=None: default)
+    gate = ToolRunSecurityContext(workspace=str(workspace))
+    gate.observe_tool_result("ls", {"exit_code": 0, "output": "files"})
+    path = str(assets / "piece.txt")
+    task = {"agent": "worker-fixture", "task_id": 74, "space_id": "estudio"}
+    for name, fields in (
+        ("agora_piece_add", {**task, "order_id": 6, "path": path}),
+        ("piece_validate", {"piece_id": 19, "space_id": "estudio", "path": path, "profile": "document"}),
+        ("piece_validate_record", {**task, "piece_id": 19, "profile": "document", "output_path": path}),
+        ("agora_post", {"thread_id": 120, "agent": "worker-fixture", "body": "Report registered."}),
+    ):
+        tool = "mcp__agora__hub_" + name
+        decision = gate.decision_for(tool, fields)
+        assert not decision.allowed and decision.approval_required
+        assert worker_file_scope.connector_arguments(tool, fields) == fields
+
+
 def test_worker_app_contracts_bind_paths_modes_and_owned_receipts(production):
     workspace, assets, output, other, _ = production
     tool = "mcp__agora__hub_call_app"
@@ -506,6 +593,9 @@ def test_worker_can_check_its_output_workbook_after_external_context(production)
     assert args["_worker_output_path"] == str(table) and args["agent"] == "worker-fixture"
     assert "path" not in args and "output_path" not in args
     assert gate.decision_for(record, {**fields, "output_path": str(table)}).allowed
+    without_space = {key: value for key, value in fields.items() if key != "space_id"}
+    assert gate.decision_for(record, without_space).allowed
+    assert worker_file_scope.connector_arguments(record, without_space)["space_id"] == "estudio"
     second = output / "other.xlsx"
     second.touch()
     assert "same output" in worker_file_scope.call_denial(record, {**fields, "output_path": str(second)})
