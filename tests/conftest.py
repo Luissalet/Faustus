@@ -167,10 +167,15 @@ for _name, _folder in (("ODYSSEUS_DATA_DIR", "data"), ("ODYSSEUS_BACKUP_DIR", "b
                        ("FAUSTUS_BACKUP_DIR", "backups")):
     if os.environ.get(_name) and _inside(os.environ[_name], os.path.join(_CHECKOUT_ROOT, _folder)):
         del os.environ[_name]
-_url = os.environ.get("DATABASE_URL", "")
-if _url.startswith("sqlite:///") and not _url.startswith("sqlite:///:memory:") and _inside(
-        _url[len("sqlite:///"):].split("?", 1)[0], os.path.join(_CHECKOUT_ROOT, "data")):
-    del os.environ["DATABASE_URL"]
+try:
+    from tests._checkout_guard import sqlite_url_files as _sqlite_url_files
+    # Any SQLite URL the application accepts (any driver, `file:` URIs, relative
+    # paths), resolved the way core/database.py reads it.
+    if any(_inside(_file, os.path.join(_CHECKOUT_ROOT, "data"))
+           for _file in _sqlite_url_files(os.environ.get("DATABASE_URL", ""), _CHECKOUT_ROOT)):
+        del os.environ["DATABASE_URL"]
+except ImportError:  # no SQLAlchemy: core.database is stubbed below and opens nothing
+    pass
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 # Everything else under DATA_DIR (run logs, traces, checkpoints, scorecards,

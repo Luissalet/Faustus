@@ -1,37 +1,175 @@
 """A test run must not touch the checkout's own database or its migration copies.
 
-`tests/conftest.py` takes a metadata-only snapshot of `data/app.db` and of
-`backups/pre-migration` when the session starts (`tests/_checkout_guard.py`; the
-database is never opened). This test fails when, by the time it runs, a copy has
-appeared in that folder or the database file has changed; the same conftest
+`tests/conftest.py` takes a metadata-only snapshot of `data/app.db` (and its
+`-wal` and `-shm`) and of `backups/pre-migration` when the session starts
+(`tests/_checkout_guard.py`; the database is never opened). This test fails
+when, by the time it runs, a copy has appeared in that folder, one of those
+files has changed, or this process has opened the database; the same conftest
 repeats the comparison when the session ends and fails the run, so a test that
 runs after this one is caught too.
 
 If it fails while you were also using the Faustus that runs from this checkout,
 that instance writing its own app.db or migrating is the other possible cause.
 """
+import os
+import sqlite3
+import subprocess
+import sys
+
+import pytest
+
 from tests import _checkout_guard
+
+ROOT = _checkout_guard.ROOT
 
 
 def test_the_checkout_database_and_its_migration_copies_are_unchanged():
     assert _checkout_guard.changes() == []
 
 
-def test_the_guard_names_a_new_copy_and_a_changed_database(tmp_path, monkeypatch):
-    """The guard itself: without this, a guard that never fires would pass."""
+@pytest.fixture()
+def watched(tmp_path, monkeypatch):
+    """The guard pointed at a throwaway data folder, with a fresh start state."""
+    data = tmp_path / "data"
+    data.mkdir()
     copies = tmp_path / "backups" / "pre-migration"
     copies.mkdir(parents=True)
-    db = tmp_path / "data" / "app.db"
-    db.parent.mkdir()
-    db.write_bytes(b"one")
+    monkeypatch.setattr(_checkout_guard, "DB_FILE", str(data / "app.db"))
     monkeypatch.setattr(_checkout_guard, "COPIES_DIR", str(copies))
-    monkeypatch.setattr(_checkout_guard, "DB_FILE", str(db))
     monkeypatch.setattr(_checkout_guard, "_start", None)
+    monkeypatch.setattr(_checkout_guard, "_opened", [])
+    return data / "app.db", copies
+
+
+def test_the_guard_names_a_new_copy_and_a_changed_database(watched):
+    """The guard itself: without this, a guard that never fires would pass."""
+    db, copies = watched
+    db.write_bytes(b"one")
+    _checkout_guard._opened.clear()  # the test's own setup, not the code under watch
     _checkout_guard.start()
     assert _checkout_guard.changes() == []
 
     (copies / "app.1.pre-migration.db").write_bytes(b"x")
-    db.write_bytes(b"two!")
+    db.write_bytes(b"two!")  # the guard also reports that this process opened it
     found = _checkout_guard.changes()
     assert any("1 new file(s)" in line and "app.1.pre-migration.db" in line for line in found)
     assert any("app.db changed" in line for line in found)
+
+
+def test_a_committed_write_that_only_reached_the_wal_is_seen(watched):
+    """With WAL on, a committed row sits in `app.db-wal` until a checkpoint: the
+    main file keeps its date and size, so only the sidecar shows the write."""
+    db, _ = watched
+    conn = sqlite3.connect(str(db))  # opened before the guard starts: not an open to report
+    try:
+        _checkout_guard._opened.clear()  # the connect above is the test's own setup
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE t (v TEXT)")
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # WAL emptied, main file complete
+        main_before = os.stat(db)
+        _checkout_guard.start()
+        assert _checkout_guard.changes() == []
+
+        conn.execute("INSERT INTO t VALUES ('committed, not checkpointed')")
+        conn.commit()
+
+        main_after = os.stat(db)
+        assert (main_after.st_mtime_ns, main_after.st_size) == (main_before.st_mtime_ns, main_before.st_size), \
+            "the point of this case: the main file did not change"
+        found = _checkout_guard.changes()
+        assert len(found) == 1 and "app.db-wal changed" in found[0], found
+    finally:
+        conn.close()
+
+
+def test_an_open_that_changes_nothing_on_disk_is_seen(watched):
+    db, _ = watched
+    db.write_bytes(b"")
+    _checkout_guard._opened.clear()  # the test's own setup, not the code under watch
+    _checkout_guard.start()
+    assert _checkout_guard.changes() == []
+
+    sqlite3.connect(str(db)).close()  # reads and writes nothing
+    with open(db, "rb"):
+        pass
+
+    found = _checkout_guard.changes()
+    assert len(found) == 1 and "opened the checkout's database" in found[0], found
+    assert "sqlite3.connect" in found[0] and "open " in found[0]
+
+
+def test_other_files_are_not_mistaken_for_the_database(watched):
+    db, _ = watched
+    _checkout_guard.start()
+    other = db.parent / "other.db"
+    sqlite3.connect(str(other)).close()
+    assert _checkout_guard.changes() == []
+
+
+# ── which files a DATABASE_URL can open ────────────────────────────────────
+
+CHECKOUT = os.path.abspath(os.path.join(os.sep, "checkout"))
+DATA_APP_DB = os.path.join(CHECKOUT, "data", "app.db")
+
+
+def _files(url, cwd=None):
+    return [os.path.normcase(os.path.abspath(p)) for p in
+            _checkout_guard.sqlite_url_files(url, CHECKOUT, cwd or os.path.join(CHECKOUT, "elsewhere"))]
+
+
+@pytest.mark.parametrize("url", [
+    "sqlite:///" + DATA_APP_DB.replace(os.sep, "/"),
+    "sqlite+pysqlite:///" + DATA_APP_DB.replace(os.sep, "/"),  # the case that got through
+    "sqlite+aiosqlite:///" + DATA_APP_DB.replace(os.sep, "/"),
+    "sqlite:///data/app.db",
+    "sqlite:///./data/app.db",
+    "sqlite:///data/../data/app.db?timeout=5",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?uri=true",
+    "sqlite:///file:///" + DATA_APP_DB.replace(os.sep, "/").lstrip("/") + "?uri=true",
+    "sqlite:///file://localhost/" + DATA_APP_DB.replace(os.sep, "/").lstrip("/") + "?uri=true&mode=rwc",
+    "sqlite:///file:data/app.db?uri=true",  # a relative URI path, from the working folder
+])
+def test_every_url_that_opens_the_checkouts_database_is_resolved_to_it(url):
+    cwd = CHECKOUT if "file:data/" in url else None
+    assert os.path.normcase(DATA_APP_DB) in _files(url, cwd), (url, _files(url, cwd))
+
+
+@pytest.mark.parametrize("url", [
+    "sqlite:///:memory:",
+    "sqlite://",
+    "sqlite+pysqlite:///:memory:",
+    "sqlite:///file::memory:?cache=shared&uri=true",
+    "sqlite:///file:app?mode=memory&cache=shared&uri=true",
+    "postgresql://user:pw@localhost/app",
+    "not a url",
+    "",
+])
+def test_urls_that_open_no_file_resolve_to_nothing(url):
+    assert _files(url) == []
+
+
+def test_a_database_elsewhere_resolves_elsewhere():
+    elsewhere = os.path.abspath(os.path.join(os.sep, "tmp", "x", "app.db")).replace(os.sep, "/")
+    assert _files("sqlite+pysqlite:///" + elsewhere) == [os.path.normcase(os.path.abspath(elsewhere))]
+
+
+def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(tmp_path):
+    """The regression, end to end: a pytest run given a DATABASE_URL that points at
+    the checkout's own data/app.db (the `sqlite+pysqlite` form used to get through)
+    must neither create nor open it. conftest imports core.database while loading,
+    which is where a surviving URL opens the file."""
+    target = os.path.join(ROOT, "data", "app.db")
+    existed = os.path.exists(target)
+    env = {k: v for k, v in os.environ.items() if k not in ("ODYSSEUS_DATA_DIR", "FAUSTUS_BACKUP_DIR", "ODYSSEUS_BACKUP_DIR")}
+    env["DATABASE_URL"] = "sqlite+pysqlite:///" + target.replace(os.sep, "/")
+    env["FAUSTUS_DIR"] = str(tmp_path)
+
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests/test_repo_data_untouched.py", "-q", "-p", "no:cacheprovider",
+         "-k", "the_guard_names_a_new_copy"],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=110)
+
+    assert done.returncode == 0, (done.stdout + done.stderr)[-2000:]
+    assert os.path.exists(target) == existed, "the child session created the checkout's own database"
