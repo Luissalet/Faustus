@@ -15,7 +15,7 @@ from src.worker_app_scope import WorkerApps, check_argument_keys
 
 _NATIVE_TOOLS = frozenset({
     "read_file", "write_file", "edit_file", "apply_patch", "ls", "glob", "grep",
-    "get_workspace", "inspect_media", "inspect_deliverable", "inspect_image",
+    "get_workspace", "inspect_media", "inspect_deliverable", "inspect_image", "inspect_text",
     "read_artifact", "artifact_search", "todowrite", "lookup_tools", "plan_status", "plan_done",
 })
 
@@ -407,9 +407,9 @@ def _unavailable_tool(name: Any) -> str:
 
 
 CODE_DENIAL = ("This worker has no execution sandbox limited to its declared files and without network access. "
-               "Use inspect_image for measurements, the file tools for outputs and the Hub connector for coordination. "
+               "Use inspect_text or inspect_image for measurements, the file tools for outputs and the Hub connector for coordination. "
                "/ Este trabajador no dispone de un entorno aislado sin red y limitado a sus archivos declarados. "
-               "Usa inspect_image para medir, las herramientas de ficheros para guardar resultados "
+               "Usa inspect_text o inspect_image para medir, las herramientas de ficheros para guardar resultados "
                "y el conector del Hub para coordinarte.")
 
 
@@ -432,7 +432,7 @@ def call_denial(name: Any, content: Any) -> str | None:
     if _scope is not None and name in _CODE_TOOLS:
         return CODE_DENIAL
     if _scope is None or name not in _VALIDATION_TOOLS | {
-        "inspect_image", _HUB_PREFIX + "eyes_look", _PIECE_ADD, _CALL_APP,
+        "inspect_image", "inspect_text", _HUB_PREFIX + "eyes_look", _PIECE_ADD, _CALL_APP,
     }:
         return None
     try:
@@ -441,6 +441,11 @@ def call_denial(name: Any, content: Any) -> str | None:
             raise ValueError("Expected tool arguments. / Se esperaban argumentos.")
         if name == _CALL_APP:
             _scope.apps.arguments(_scope, fields)
+            return None
+        if name == "inspect_text":
+            _scope.resolve(fields.get("path"))
+            if fields.get("action") == "diff":
+                _scope.resolve(fields.get("path_b"))
             return None
         own_record = name == _RECORD and _scope.recorded_output(fields)
         if name == "inspect_image":

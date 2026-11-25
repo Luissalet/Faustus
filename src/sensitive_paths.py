@@ -51,7 +51,7 @@ from typing import Any, Iterable, List, Mapping, Optional, Sequence
 SENSITIVE_READ_TOOLS = frozenset({
     "read_file", "read_text_file", "read_multiple_files", "read_media_file",
     "grep", "glob",
-    "inspect_image", "inspect_media", "inspect_deliverable", "extract_to_schema",
+    "inspect_image", "inspect_text", "inspect_media", "inspect_deliverable", "extract_to_schema",
 })
 _PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filepath", "filename",
               "image", "image_path", "source", "directory", "dir", "root")
@@ -137,6 +137,8 @@ def read_targets(tool_name: Any, content: Any) -> List[str]:
     out: List[str] = []
     if isinstance(data, Mapping):
         keys = _PATH_KEYS + (("pattern",) if base == "glob" else ())
+        if base == "inspect_text" and data.get("action") == "diff":
+            keys += ("path_b",)
         for key in keys:
             value = data.get(key)
             values = value if isinstance(value, (list, tuple)) else [value]

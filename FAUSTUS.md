@@ -74362,7 +74362,15 @@ Choose directly on the pending decision card in Studio. The space's decision log
 
 **Development** opens the team console for the selected space. The panel and its separate window relay messages and production decisions from the Studio origin, including when Studio reaches the Hub through a link on another machine. With sign-in disabled, the person can write messages and decide on pieces in both views. With sign-in enabled, Development writes require a current administrator session. The relay rejects agent-channel and cross-origin requests for these actions and keeps the Hub credentials on the server. The cards offer **Open order** when Studio can direct the browser to the Hub.
 
+## `inspect_text`: recuentos y diferencias de listas
+
+`inspect_text` lee ficheros UTF-8 del ámbito del encargo, sin ejecutar código. Con `action: "count"` devuelve el número de líneas. Si recibe `character` o `pattern`, devuelve además el número de coincidencias por línea y el total. Con `action: "pytest"` separa las marcas de progreso (`.`, `s`, `F`, `E`, `x` y `X`) de la salida restante y devuelve la última línea de resumen si está presente, o `null` en un registro cortado.
+
+Con `action: "diff"`, `path` y `path_b` señalan los dos ficheros. Cada línea no vacía es un identificador, salvo que se especifique un patrón para extraerlo: `pattern` se aplica a A y `pattern_b` a B. Usa un grupo de captura para extraer solo el contenido delimitado, por ejemplo entre acentos graves. El resultado indica los tamaños de los conjuntos y enumera los identificadores exclusivos de cada fichero y los compartidos. `offset` y `limit` paginan cada lista y `next_offset` indica si quedan entradas. Los totales abarcan el fichero entero.
+
 ## `inspect_image`: guardar el recorte que se mira
+
+Para medir un color, usa `action: "measure"`, `measure: "color_count"`, la ruta declarada de una imagen local, `region: [x0, y0, x1, y1]` y `color: [R, G, B]`. La caja se expresa en fracciones de la imagen o en píxeles con `units: "px"`. `tolerance` (0 por defecto) es la diferencia máxima admitida en cada canal RGB, incluido el límite. Devuelve la caja utilizada, el recuento, el total de píxeles y la fracción medida sobre la imagen original.
 
 `inspect_image` con `action: "view"` o `"compare"` admite `save_to` y guarda lo que enseña como PNG, con un `.json` al lado (fuente, caja en fracciones y en píxeles de la original, zoom, giro, rejilla, tamaño y sha256). Un `save_to` que acaba en `.png` es el nombre exacto (en `compare` se añade `_a` y `_b`); cualquier otra ruta es una carpeta y el fichero se llama por la fuente, la caja y el zoom (`mapa_box0000-0000-0500-0500_z2.png`). El resultado trae `saved` con ruta y hash. No sustituye un fichero distinto salvo con `overwrite: true`; el mismo recorte dos veces no es conflicto. `action: "unsave"` con la ruta del PNG borra el recorte y su `.json` solo si los escribió esta herramienta y no han cambiado.
 

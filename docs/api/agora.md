@@ -92,11 +92,19 @@ authorized threads. In the thread of a linked production task without a
 repository, the worker can claim and submit that task with `coordination_claim`
 and `coordination_submit`. `hub_agora_order` reads a production order.
 
+Use `inspect_text` on declared UTF-8 files. `count` counts lines and optionally
+one character or regex per line. `pytest` tallies progress marks and finds the
+summary. `diff` compares unique identifiers from `path` and `path_b`, with
+optional `pattern` and `pattern_b` extraction. Totals cover the entire input.
+Use `next_offset` to fetch further rows when a result is paginated.
+
 Use `inspect_image` on declared local paths. The `measure` action takes
-`statistics` with named rectangles, `difference` with polygon exclusions, or
-`homography` with four corresponding corners and a reference image. It returns
-structured rows for writing a table with `write_file`. The workspace scope also
-applies to the reference path and to files sent to the Hub connector.
+`statistics` with named rectangles, `difference` with polygon exclusions,
+`homography` with four corresponding corners and a reference image, or
+`color_count` with a region, RGB color and optional inclusive per-channel
+tolerance. It returns structured rows for writing a table with `write_file`.
+The workspace scope also applies to both files of a comparison and to files
+sent to the Hub connector.
 A `hub_piece_validate` call for one declared file with the explicit `image`
 profile can keep running after the worker has read other inputs.
 

@@ -124,6 +124,7 @@ from .page_snapshot_tools import PageFindTool, PageWindowTool
 from .check_score_tool import CheckScoreTool
 from .pdf_tree_tool import PdfOutlineTool, PdfReadSectionTool, PdfFindSectionTool
 from .image_inspect_tool import InspectImageTool
+from .text_inspect_tool import inspect_text
 from .goal_tools import GoalDefineTool, GoalStatusTool, GoalEvaluateTool, GoalEvidenceTool
 from .plan_tools import PlanStatusTool, PlanTaskTool, PlanDoneTool, PlanSkipTool, PlanNextTool
 from .contract_tools import CriteriaCheckTool
@@ -175,6 +176,7 @@ TOOL_HANDLERS = {
     # or compare two images -- src/image_inspection.py + this module's own
     # src/agent_tools/image_inspect_tool.py.
     "inspect_image": InspectImageTool().execute,
+    "inspect_text": inspect_text,
     "plan_media_transform": MediaTransformTool(preview=True).execute,
     "transform_media": MediaTransformTool().execute,
     "write_file": WriteFileTool().execute,
@@ -748,6 +750,7 @@ TOOL_TAGS = {"bash", "python", "powershell", "web_search", "web_fetch", "read_fi
              "loop_card_plan", "loop_arms", "loop_improve", "prompt_mirror",
              # Targeted image inspection -- src/agent_tools/image_inspect_tool.py.
              "inspect_image",
+             "inspect_text",
              # Autonomous bug hunter -- src/agent_tools/bug_hunt_tools.py.
              "bug_hunt",
              # CI failure analyzer -- src/agent_tools/ci_tools.py.

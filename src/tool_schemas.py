@@ -4436,13 +4436,37 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "inspect_text",
+            "description": "Read local task files: count lines, characters or regex matches, tally pytest progress and find its summary, or compare two sets of identifiers. / Lee ficheros del encargo: cuenta líneas, caracteres o coincidencias, mide el progreso de pytest y localiza su resumen o compara dos listas de identificadores.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["count", "pytest", "diff"]},
+                    "path": {"type": "string", "description": "UTF-8 file, up to 4 MiB. / Fichero UTF-8 de hasta 4 MiB."},
+                    "path_b": {"type": "string", "description": "Second file for diff. / Segundo fichero para diff."},
+                    "character": {"type": "string", "description": "One literal character for count. / Un carácter literal para count."},
+                    "pattern": {"type": "string", "description": "Regex for count per line or for diff on A (one capture group or whole match). In diff, omit to use each nonblank line. / Patrón por línea en count o para extraer de A en diff (un grupo o la coincidencia entera). En diff, omítelo para usar cada línea no vacía."},
+                    "pattern_b": {"type": "string", "description": "Regex for B in diff, same rules as A. / Patrón de B en diff, con las mismas reglas que en A."},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Entries to skip in each result list. Totals cover all entries. / Entradas que se omiten en cada lista. Los totales abarcan todas las entradas."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Entries per list (default 100). / Entradas por lista (100 por defecto)."}
+                },
+                "required": ["action", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "inspect_image",
-            "description": "Close look at one image/photo/scan/diagram (imagen, foto, dibujo): crop, zoom, rotate, circle mark, labelled grid (cells like C4), vision Q&A — or attach for a vision-capable main model — instead of read_file's generic caption. Actions: ask (default), count, unlisted (vs transcript), view, shapes, compare, grid_locate and measure (local statistics, masked difference or homography). Use for small details: hand-drawn marks, tilted symbols, faint handwriting.",
+            "description": "Close look at one image/photo/scan/diagram (imagen, foto, dibujo): crop, zoom, rotate, circle mark, labelled grid (cells like C4), vision Q&A — or attach for a vision-capable main model — instead of read_file's generic caption. Actions: ask (default), count, unlisted (vs transcript), view, shapes, compare, grid_locate and measure (local statistics, masked difference, homography or pixel counts by color). Use for small details: hand-drawn marks, tilted symbols, faint handwriting.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "action": {"type": "string", "enum": ["ask", "count", "unlisted", "view", "shapes", "compare", "grid_locate", "measure", "unsave"], "description": "Which action to run. Default 'ask'. 'unsave' = delete a crop saved with `save_to` (`path` = its PNG) together with its .json, only if it is unchanged. 'count' = how many of `what` a region holds, asked tile by tile and once for the whole region (use it for people, figures, objects, marks: one look miscounts crowds). 'unlisted' = give a transcription (`text` or `text_path`) and get back ONLY what the image shows that it leaves out or gets wrong (marks, drawings, symbols, numbers): one question instead of re-transcribing the page"},
-                    "measure": {"type": "string", "enum": ["statistics", "difference", "homography"], "description": "Local pixel measurements / Medidas de p?xeles. statistics: named regions with mean RGB, Rec.601 luma and luma standard deviation. difference: compare two registered images outside exclusions. homography: rectify two corresponding quads and compare; annotate returns both views"},
+                    "measure": {"type": "string", "enum": ["statistics", "difference", "homography", "color_count"], "description": "Local pixel measurements / Medidas de píxeles. statistics: named regions with mean RGB, Rec.601 luma and luma standard deviation. difference: compare two registered images outside exclusions. homography: rectify two corresponding quads and compare; annotate returns both views. color_count: count pixels within an RGB tolerance in a local image region / Cuenta píxeles dentro de una tolerancia RGB en una región de una imagen local."},
+                    "color": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}, "minItems": 3, "maxItems": 3, "description": "color_count: target [R,G,B]. / Color [R,G,B] que se busca."},
+                    "tolerance": {"type": "integer", "minimum": 0, "maximum": 255, "description": "color_count: inclusive maximum difference per RGB channel (default 0). / Diferencia máxima incluida por canal RGB (0 por defecto)."},
                     "regions": {"type": "array", "maxItems": 32, "items": {"type": "object", "properties": {
                         "name": {"type": "string"},
                         "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
