@@ -14,6 +14,7 @@ import {
   Wrench,
   Keyboard,
   LogIn,
+  Mail,
   Palette,
   Mic,
   Plug,
@@ -74,6 +75,7 @@ import { ApprovalAutonomySection } from './settings/ApprovalAutonomy';
 import { SpendCapSection } from './settings/SpendCap';
 import { EffectiveConfigSection } from './settings/EffectiveConfig';
 import { IntegrationsSection } from './settings/Integrations';
+import { MailAppsSection } from './settings/MailApps';
 import { LocalModelsSection } from './settings/LocalModels';
 import { AppearanceSection } from './settings/Appearance';
 import { ThisDeviceSection } from './settings/ThisDevice';
@@ -112,7 +114,7 @@ import { SettingsNavigation } from './settings/SettingsNavigation';
  * there at their tab.
  */
 
-type SectionKey = 'general' | 'device' | 'models' | 'sparks' | 'openrouter' | 'local' | 'model_router' | 'defaults' | 'voice' | 'search' | 'reminders' | 'integrations' | 'agent' | 'repositories' | 'tools' | 'modes' | 'effective_config' | 'shortcuts' | 'account' | 'users' | 'system' | 'health' | 'security' | 'data_destinations';
+type SectionKey = 'general' | 'device' | 'models' | 'sparks' | 'openrouter' | 'local' | 'model_router' | 'defaults' | 'voice' | 'search' | 'reminders' | 'integrations' | 'mail' | 'agent' | 'repositories' | 'tools' | 'modes' | 'effective_config' | 'shortcuts' | 'account' | 'users' | 'system' | 'health' | 'security' | 'data_destinations';
 
 const SECTIONS: { key: SectionKey; label: string; icon: typeof Bot; admin?: boolean }[] = [
   { key: 'general', label: 'Appearance', icon: Palette },
@@ -138,6 +140,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: typeof Bot; admin?: bool
   { key: 'search', label: 'Search', icon: Search },
   { key: 'reminders', label: 'Reminders', icon: Check },
   { key: 'integrations', label: 'Integrations', icon: Plug },
+  { key: 'mail', label: 'Mail', icon: Mail, admin: true },
   { key: 'agent', label: 'Agent', icon: Bot },
   // CONTRATO_MODOS: a conversational stance ("how Faustus argues"), never
   // what it may do — visible (and creatable) to any signed-in user; only
@@ -1785,6 +1788,7 @@ export function SettingsScreen() {
           {section === 'modes' && <BehaviorModesSection say={say} admin={admin} />}
           {section === 'repositories' && <RepositoriesSection say={say} />}
           {section === 'integrations' && <IntegrationsSection say={say} />}
+          {section === 'mail' && admin && <MailAppsSection say={say} />}
           {section === 'tools' && <ToolsSection say={say} />}
           {section === 'effective_config' && <EffectiveConfigSection say={say} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onSave={onSave} say={say} />}

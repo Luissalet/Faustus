@@ -1,5 +1,11 @@
 # Faustus — qué añade este fork sobre Odysseus
 
+## Acceso de las apps al ayudante de correo
+
+En **Ajustes > Correo**, la lista **Apps que pueden leer y enviar** permite activar o retirar el acceso al ayudante para cada app registrada. Los cambios se aplican al instante y conservan los permisos de esfera de las cuentas. En el primer uso se habilitan Kafka, Hermes, Ledger, Phileas y Tantalus si figuran en el Hub de la instalación. Las apps registradas después se habilitan desde esa lista. Faustus guarda esta configuración en `mail_callers.json` dentro de su carpeta de datos.
+
+El ayudante comprueba el token y el identificador de la app antes de cargar las cuentas. Toma las direcciones de validación de `data/mail_installation.json`, que escribe el Hub en el PC y la colocación en la Spark. Si el enlace al Hub falla antes de responder, la Spark puede comprobar las huellas guardadas de Phileas y Tantalus y aplicar la lista de apps y los permisos de esfera. La pasarela se identifica con su propio token y la persona sigue usando su correo en Studio.
+
 ## Pruebas y migraciones del esquema
 
 La copia que se toma antes de migrar el esquema de una base de datos va a `backups/pre-migration` junto a la carpeta de datos de esa base (`<repo>/backups` para el `<repo>/data/app.db` por defecto), o a la carpeta que se indique con `ODYSSEUS_BACKUP_DIR` / `FAUSTUS_BACKUP_DIR`. Antes se calculaba desde la raíz del repo aunque la base fuera otra, y cada prueba que arrancaba una base temporal dejaba su copia entre las de la base real. No va dentro de `data/` porque la copia programada archiva todos los `.db` que haya allí.

@@ -6,7 +6,7 @@ import { ContextualTools } from '../../shell/contextualTools';
 export const SETTINGS_GROUPS = [
   { id: 'personal', label: 'General', sections: ['general', 'device', 'voice', 'reminders', 'shortcuts', 'account', 'users'] },
   { id: 'ai', label: 'AI and models', sections: ['models', 'defaults', 'sparks', 'local', 'openrouter', 'model_router'] },
-  { id: 'connections', label: 'Connections', sections: ['integrations', 'search'] },
+  { id: 'connections', label: 'Connections', sections: ['integrations', 'mail', 'search'] },
   { id: 'behavior', label: 'Agent behaviour', sections: ['agent', 'modes', 'repositories', 'tools'] },
   { id: 'system', label: 'System and diagnostics', sections: ['system', 'health', 'security', 'data_destinations', 'effective_config'] },
 ] as const;
@@ -21,6 +21,7 @@ const TERMS: Record<string, string> = {
   voice: 'speech microphone dictation piper tts stt voz microfono dictado',
   reminders: 'calendar events calendario eventos recordatorios',
   integrations: 'mcp hoards connectors plugins integrations conexiones conectores herramientas',
+  mail: 'email apps read send correo aplicaciones leer enviar esferas',
   search: 'web searx brave search engine buscar buscador',
   agent: 'autonomy budget reasoning rounds timeout permissions autonomia presupuesto razonamiento permisos',
   modes: 'persona tone style character personalidad tono estilo comportamiento',
