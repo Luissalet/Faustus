@@ -158,7 +158,33 @@ LITERAL_READS_THE_FILE = [
     "sqlite:///file:fixture/../data/app.db?mode=memory&uri=false",
     "sqlite:///file:fixture/../data/app.db?uri=false&mode=memory&cache=shared",
     "sqlite:///file:data/app.db?mode=memory&uri=0",
+    # the driver reads the key `uri` exactly: `URI=true` is ignored and the name stays literal
+    "sqlite:///file:fixture/../data/app.db?mode=memory&URI=true",
+    "sqlite:///file:fixture/../data/app.db?mode=memory&Uri=1",
+    # an uppercase scheme is not a SQLite URI, whatever `uri` says
+    "sqlite:///FILE:fixture/../data/app.db?mode=memory&uri=true",
+    # a value the driver cannot read as a bool does not make it a URI
+    "sqlite:///file:fixture/../data/app.db?mode=memory&uri=maybe",
 ]
+
+# Read as a URI, SQLite applies `mode` only with the key and the value exactly
+# `mode` and `memory`; anything else opens the file named by the URI.
+URI_THAT_STILL_OPENS_THE_FILE = [
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?MODE=memory&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?Mode=memory&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?mode=Memory&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?mode=MEMORY&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?mode=memory&mode=rwc&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?mode=rwc&mode=memory&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?mode=rwc&uri=true",
+    "sqlite:///file:" + DATA_APP_DB.replace(os.sep, "/") + "?cache=shared&uri=true",
+    "sqlite:///file:fixture/../data/app.db?MODE=memory&uri=true",
+]
+
+
+@pytest.mark.parametrize("url", URI_THAT_STILL_OPENS_THE_FILE)
+def test_read_as_a_uri_a_mode_that_sqlite_does_not_apply_still_opens_the_file(url):
+    assert os.path.normcase(DATA_APP_DB) in _files(url, CHECKOUT), (url, _files(url, CHECKOUT))
 
 
 @pytest.mark.parametrize("url", LITERAL_READS_THE_FILE)
@@ -170,6 +196,10 @@ def test_a_file_name_read_literally_is_not_taken_for_a_memory_database(url):
     "sqlite:///file:fixture/../data/app.db?mode=memory&uri=true",
     "sqlite:///file:fixture/../data/app.db?uri=true&mode=memory",
     "sqlite:///file:data/app.db?mode=memory&uri=1",
+    "sqlite:///file:data/app.db?mode=memory&uri=TRUE",  # the value is read as a bool whatever its case
+    "sqlite:///file:data/app.db?mode=memory&uri=y",
+    "sqlite:///file:data/app.db?mode=memory&uri=t",
+    "sqlite:///file:data/app.db?mode=memory&uri=on",
     "sqlite:///file::memory:?uri=true",
 ])
 def test_read_as_a_uri_mode_memory_opens_no_file(url):
@@ -181,7 +211,8 @@ def test_a_database_elsewhere_resolves_elsewhere():
     assert _files("sqlite+pysqlite:///" + elsewhere) == [os.path.normcase(os.path.abspath(elsewhere))]
 
 
-@pytest.mark.parametrize("form", ["pysqlite", "literal_mode_memory", "literal_uri_false"])
+@pytest.mark.parametrize("form", ["pysqlite", "literal_mode_memory", "literal_uri_false",
+                                  "uppercase_uri_key", "uppercase_mode_key"])
 def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(form, tmp_path):
     """The regression, end to end: a pytest run given a DATABASE_URL that points at
     the checkout's own data/app.db (the `sqlite+pysqlite` form used to get through)
@@ -195,6 +226,8 @@ def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(f
         # the file name read literally, from the working folder (the checkout)
         "literal_mode_memory": "sqlite:///file:fixture/../data/app.db?mode=memory",
         "literal_uri_false": "sqlite:///file:fixture/../data/app.db?mode=memory&uri=false",
+        "uppercase_uri_key": "sqlite:///file:fixture/../data/app.db?mode=memory&URI=true",
+        "uppercase_mode_key": "sqlite:///file:" + target.replace(os.sep, "/") + "?MODE=memory&uri=true",
     }[form]
     env["FAUSTUS_DIR"] = str(tmp_path)
 

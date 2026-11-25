@@ -101,6 +101,30 @@ def changes() -> List[str]:
     return found
 
 
+def _reads_as_memory_uri(name: str, query) -> bool:
+    """Does this `file:` URL open a memory database, with the exact rules of the
+    driver and of SQLite (which compare names case-sensitively)?
+
+    SQLAlchemy reads the key `uri` exactly (`URI=true` is ignored, so the name is a
+    plain file name) and turns its value into a bool with its own `asbool` (`y`, `t`,
+    `on`, `1` are true; anything it cannot read makes the connection fail, opening
+    nothing). Only then does SQLite parse the name as a URI, and only a name that
+    starts with exactly `file:`; in it the key `mode` with the value `memory`, both
+    exact (`MODE=memory` and `mode=Memory` do not make a memory database), or the
+    path `:memory:`, does. Repeated keys reach SQLite as a tuple's text, never as
+    `memory`."""
+    from sqlalchemy import util
+    try:
+        read: dict = {}
+        util.coerce_kw_type(dict(query or {}), "uri", bool, dest=read)
+    except ValueError:
+        return False
+    if not read.get("uri", False) or not name.startswith("file:"):
+        return False
+    mode = (query or {}).get("mode")
+    return name.startswith("file::memory:") or (isinstance(mode, str) and mode == "memory")
+
+
 def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> List[str]:
     """Every file path a SQLite `DATABASE_URL` could open, the way `core.database`
     reads it, for any driver (`sqlite`, `sqlite+pysqlite`, `sqlite+aiosqlite`, ...).
@@ -110,8 +134,8 @@ def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> L
       file literally called `file:...` (relative to the working folder) unless
       `uri=true` makes SQLite read it as a URI (`_sqlite_db_path`);
     * memory databases, other backends and unparsable URLs open no file: `[]`. That
-      includes `file::memory:` and `mode=memory` only under `uri=true`: without it
-      they are part of a literal file name.
+      includes `file::memory:` and `mode=memory` only where `_reads_as_memory_uri` says
+      the driver and SQLite really make it one; anywhere else the same URL opens a file.
     """
     from sqlalchemy.engine import make_url
     try:
@@ -123,15 +147,11 @@ def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> L
     name = str(parsed.database or "")
     if not name or name == ":memory:":
         return []
-    query = {str(k).lower(): str(v).strip().lower() for k, v in dict(parsed.query or {}).items()}
     cwd = cwd or os.getcwd()
     if not name.lower().startswith("file:"):
         return [name if os.path.isabs(name) else os.path.join(root, name)]
     found = [os.path.join(cwd, name)]
-    uri_on = query.get("uri") in {"1", "true", "yes", "on"}  # as core._sqlite_db_path reads it
-    # `mode=memory` and `file::memory:` mean a memory database only when SQLite reads
-    # the name as a URI; read literally (`uri` absent or false) the same URL opens the file.
-    if uri_on and (name.lower().startswith("file::memory:") or query.get("mode") == "memory"):
+    if _reads_as_memory_uri(name, parsed.query):
         return []
     uri = urlparse(name)
     path = unquote(uri.path or "")
