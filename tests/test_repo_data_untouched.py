@@ -150,12 +150,39 @@ def test_urls_that_open_no_file_resolve_to_nothing(url):
     assert _files(url) == []
 
 
+# `mode=memory` / `file::memory:` mean a memory database only when SQLite reads the
+# name as a URI (`uri=true`); read literally they are part of a file name that opens
+# the file (the application treats `file:` names as literal unless `uri=true`).
+LITERAL_READS_THE_FILE = [
+    "sqlite:///file:fixture/../data/app.db?mode=memory",
+    "sqlite:///file:fixture/../data/app.db?mode=memory&uri=false",
+    "sqlite:///file:fixture/../data/app.db?uri=false&mode=memory&cache=shared",
+    "sqlite:///file:data/app.db?mode=memory&uri=0",
+]
+
+
+@pytest.mark.parametrize("url", LITERAL_READS_THE_FILE)
+def test_a_file_name_read_literally_is_not_taken_for_a_memory_database(url):
+    assert os.path.normcase(DATA_APP_DB) in _files(url, CHECKOUT), (url, _files(url, CHECKOUT))
+
+
+@pytest.mark.parametrize("url", [
+    "sqlite:///file:fixture/../data/app.db?mode=memory&uri=true",
+    "sqlite:///file:fixture/../data/app.db?uri=true&mode=memory",
+    "sqlite:///file:data/app.db?mode=memory&uri=1",
+    "sqlite:///file::memory:?uri=true",
+])
+def test_read_as_a_uri_mode_memory_opens_no_file(url):
+    assert _files(url, CHECKOUT) == []
+
+
 def test_a_database_elsewhere_resolves_elsewhere():
     elsewhere = os.path.abspath(os.path.join(os.sep, "tmp", "x", "app.db")).replace(os.sep, "/")
     assert _files("sqlite+pysqlite:///" + elsewhere) == [os.path.normcase(os.path.abspath(elsewhere))]
 
 
-def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(tmp_path):
+@pytest.mark.parametrize("form", ["pysqlite", "literal_mode_memory", "literal_uri_false"])
+def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(form, tmp_path):
     """The regression, end to end: a pytest run given a DATABASE_URL that points at
     the checkout's own data/app.db (the `sqlite+pysqlite` form used to get through)
     must neither create nor open it. conftest imports core.database while loading,
@@ -163,7 +190,12 @@ def test_a_session_started_with_a_url_into_the_checkouts_data_does_not_open_it(t
     target = os.path.join(ROOT, "data", "app.db")
     existed = os.path.exists(target)
     env = {k: v for k, v in os.environ.items() if k not in ("ODYSSEUS_DATA_DIR", "FAUSTUS_BACKUP_DIR", "ODYSSEUS_BACKUP_DIR")}
-    env["DATABASE_URL"] = "sqlite+pysqlite:///" + target.replace(os.sep, "/")
+    env["DATABASE_URL"] = {
+        "pysqlite": "sqlite+pysqlite:///" + target.replace(os.sep, "/"),
+        # the file name read literally, from the working folder (the checkout)
+        "literal_mode_memory": "sqlite:///file:fixture/../data/app.db?mode=memory",
+        "literal_uri_false": "sqlite:///file:fixture/../data/app.db?mode=memory&uri=false",
+    }[form]
     env["FAUSTUS_DIR"] = str(tmp_path)
 
     done = subprocess.run(

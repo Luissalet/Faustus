@@ -109,7 +109,9 @@ def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> L
     * `file:` names are returned under both readings, because the same URL opens a
       file literally called `file:...` (relative to the working folder) unless
       `uri=true` makes SQLite read it as a URI (`_sqlite_db_path`);
-    * memory databases, other backends and unparsable URLs open no file: `[]`.
+    * memory databases, other backends and unparsable URLs open no file: `[]`. That
+      includes `file::memory:` and `mode=memory` only under `uri=true`: without it
+      they are part of a literal file name.
     """
     from sqlalchemy.engine import make_url
     try:
@@ -126,7 +128,10 @@ def sqlite_url_files(url: str, root: str = ROOT, cwd: Optional[str] = None) -> L
     if not name.lower().startswith("file:"):
         return [name if os.path.isabs(name) else os.path.join(root, name)]
     found = [os.path.join(cwd, name)]
-    if name.lower().startswith("file::memory:") or query.get("mode") == "memory":
+    uri_on = query.get("uri") in {"1", "true", "yes", "on"}  # as core._sqlite_db_path reads it
+    # `mode=memory` and `file::memory:` mean a memory database only when SQLite reads
+    # the name as a URI; read literally (`uri` absent or false) the same URL opens the file.
+    if uri_on and (name.lower().startswith("file::memory:") or query.get("mode") == "memory"):
         return []
     uri = urlparse(name)
     path = unquote(uri.path or "")
