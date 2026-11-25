@@ -474,9 +474,13 @@ def test_registered_read_check_binds_piece_to_launch_task(production, monkeypatc
     assert gate.decision_for(tool, json.dumps(fields)).allowed
     args = worker_file_scope.connector_arguments(tool, fields)
     assert args["task_id"] == 74 and args["_worker_piece_path"] == str(path)
-    assert "path" not in args
-    foreign = gate.decision_for(tool, {**fields, "task_id": 75})
+    assert "path" not in args and str(path) in args["_worker_read_files"]
+    assert str(workspace) not in args["_worker_read_paths"]
+    assert gate.decision_for(tool, {**fields, "task_id": 74}).allowed
+    wrong_task = {**fields, "task_id": 75}
+    foreign = gate.decision_for(tool, wrong_task)
     assert foreign.approval_required and "read_private" in foreign.reason
+    assert "_worker_piece_path" not in worker_file_scope.connector_arguments(tool, wrong_task)
     for change in ({"task_id": True}, {"space_id": "elsewhere"},
                    {"profile": "web"}, {"path": str(other / path.name)},
                    {"_worker_piece_path": str(other / path.name)}):
@@ -484,12 +488,13 @@ def test_registered_read_check_binds_piece_to_launch_task(production, monkeypatc
         assert not decision.allowed
 
 
-def test_worker_can_post_a_comment_in_its_own_task_thread(production):
+def test_worker_can_post_a_comment_in_its_own_task_thread(production, monkeypatch):
     workspace, _, _, _, _ = production
     tool = "mcp__agora__hub_agora_post"
     gate = ToolRunSecurityContext(workspace=str(workspace))
     gate.observe_tool_result("ls", {"exit_code": 0, "output": "files"})
     fields = {"thread_id": 120, "agent": "worker-fixture", "body": "Report registered."}
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_TASK_THREAD", "121")
 
     assert gate.decision_for(tool, json.dumps(fields)).allowed
     assert worker_file_scope.connector_arguments(tool, fields) == {**fields, "space_id": "estudio"}

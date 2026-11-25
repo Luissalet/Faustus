@@ -28,9 +28,7 @@ ruta absoluta y el perfil para comprobar un fichero. Si la pieza ya está
 registrada en la tarea, añade `piece_id` y `space_id`. El Hub coteja la ruta
 declarada con la ficha de la pieza y lee la revisión conservada. `resolve_remote`
 solo admite `false` y una presentación con recursos externos queda sin renderizar.
-Vídeo, web y malla de juego requieren aprobación. Si la tarjeta aparece en un
-trabajador confinado, la consola indica que espera aprobación y muestra la
-herramienta y el motivo.
+Vídeo, web y malla de juego requieren aprobación.
 
 Los errores de ámbito de aplicaciones indican qué argumentos sobran o faltan.
 Si una herramienta del conector no existe, el mensaje sugiere la más parecida
