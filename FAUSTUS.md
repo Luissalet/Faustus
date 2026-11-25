@@ -16,21 +16,24 @@ Las clases se publican en los almacenes nativos de skills, instintos o memoria. 
 
 ## Trabajadores de producción confinados
 
-Un trabajador puede registrar salidas de su trabajo con `hub_agora_piece_add`
-y comprobar su propia salida, de los perfiles del Hub que no salen del
-fichero (imagen, XLSX, documento, presentación, PDF narrativo y malla de
-impresión), en las carpetas declaradas para escritura. El vídeo, la web y la
-malla de juego siguen pidiendo aprobación. La comprobación directa
-usa `hub_piece_validate` con la ruta absoluta y el sufijo propio del perfil. Para
-guardar el resultado en el Ágora, `hub_piece_validate_record` usa la revisión
-almacenada de la pieza y coteja el trabajo, el espacio y la identidad del
-lanzamiento; el Hub no sale a la red por el trabajador: no resuelve enlaces
-remotos (`resolve_remote` solo admite `false`) y una presentación con recursos
-externos no se renderiza. Una pieza de
-otra tarea, otro espacio u otra identidad, o una ruta fuera del ámbito, sigue
-pidiendo aprobación. Los
-errores de ámbito de aplicaciones indican qué argumentos sobran o faltan. Si
-una herramienta del conector no existe, el mensaje sugiere la más parecida
+Un trabajador puede registrar una salida de su tarea con `hub_agora_piece_add`,
+anotar su comprobación con `hub_piece_validate_record` y comentar en el hilo
+asignado con `hub_agora_post` tras leer contenido escrito por otras fuentes.
+Usa el espacio del lanzamiento cuando la llamada lo omite. La tarea, la identidad y
+las carpetas de salida corresponden al encargo.
+
+Los perfiles de comprobación local son imagen, XLSX, documento, presentación,
+PDF narrativo y malla de impresión. Con `hub_piece_validate` se puede indicar la
+ruta absoluta y el perfil para comprobar un fichero. Si la pieza ya está
+registrada en la tarea, añade `piece_id` y `space_id`. El Hub coteja la ruta
+declarada con la ficha de la pieza y lee la revisión conservada. `resolve_remote`
+solo admite `false` y una presentación con recursos externos queda sin renderizar.
+Vídeo, web y malla de juego requieren aprobación. Si la tarjeta aparece en un
+trabajador confinado, la consola indica que espera aprobación y muestra la
+herramienta y el motivo.
+
+Los errores de ámbito de aplicaciones indican qué argumentos sobran o faltan.
+Si una herramienta del conector no existe, el mensaje sugiere la más parecida
 entre las disponibles.
 
 ## Anotar y revisión de código guiada
