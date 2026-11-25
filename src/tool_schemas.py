@@ -4436,6 +4436,28 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "inspect_text",
+            "description": "Read local task files: count lines, characters or regex matches, tally pytest progress and find its summary, or compare two sets of identifiers. / Lee ficheros del encargo: cuenta líneas, caracteres o coincidencias, mide el progreso de pytest y localiza su resumen o compara dos listas de identificadores.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["count", "pytest", "diff"]},
+                    "path": {"type": "string", "description": "UTF-8 file, up to 4 MiB. / Fichero UTF-8 de hasta 4 MiB."},
+                    "path_b": {"type": "string", "description": "Second file for diff. / Segundo fichero para diff."},
+                    "character": {"type": "string", "description": "One literal character for count. / Un carácter literal para count."},
+                    "pattern": {"type": "string", "description": "Regex for count per line or for diff on A (one capture group or whole match). In diff, omit to use each nonblank line. / Patrón por línea en count o para extraer de A en diff (un grupo o la coincidencia entera). En diff, omítelo para usar cada línea no vacía."},
+                    "pattern_b": {"type": "string", "description": "Regex for B in diff, same rules as A. / Patrón de B en diff, con las mismas reglas que en A."},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Entries to skip in each result list. Totals cover all entries. / Entradas que se omiten en cada lista. Los totales abarcan todas las entradas."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Entries per list (default 100). / Entradas por lista (100 por defecto)."}
+                },
+                "required": ["action", "path"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "inspect_image",
             "description": "Close look at one image/photo/scan/diagram (imagen, foto, dibujo): crop, zoom, rotate, circle mark, labelled grid (cells like C4), vision Q&A — or attach for a vision-capable main model — instead of read_file's generic caption. Actions: ask (default), count, unlisted (vs transcript), view, shapes, compare, grid_locate and measure (local statistics, masked difference or homography). Use for small details: hand-drawn marks, tilted symbols, faint handwriting.",
             "parameters": {

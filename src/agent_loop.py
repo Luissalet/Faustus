@@ -748,7 +748,7 @@ _DOMAIN_TOOL_MAP = {
     "notes_calendar_tasks": {"manage_notes", "manage_calendar", "manage_tasks"},
     "ui": {"ui_control"},
     "sessions": {"create_session", "list_sessions", "manage_session", "send_to_session", "search_chats", "search_project_chats"},
-    "files": {"bash", "python", "powershell", "read_file", "inspect_image", "write_file", "edit_file", "apply_patch", "todowrite", "grep", "glob", "ls", "get_workspace", "project_context", "project_objectives", "manage_project_context", "manage_bg_jobs"},
+    "files": {"bash", "python", "powershell", "read_file", "inspect_image", "inspect_text", "write_file", "edit_file", "apply_patch", "todowrite", "grep", "glob", "ls", "get_workspace", "project_context", "project_objectives", "manage_project_context", "manage_bg_jobs"},
     "settings": {"manage_settings", "manage_endpoints", "manage_mcp", "manage_webhooks", "manage_tokens", "app_api"},
     "contacts": {"resolve_contact", "manage_contact"},
     "whatsapp": {"whatsapp_read", "whatsapp_send", "whatsapp_react"},

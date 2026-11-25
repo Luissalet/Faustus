@@ -1072,6 +1072,11 @@ _register(
     result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED,
 )
 _register(
+    {"inspect_text"},
+    ToolEffect.READ_WORKSPACE,
+    result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED,
+)
+_register(
     # Structural PDF navigation (src/pdf_tree.py + src/agent_tools/
     # pdf_tree_tool.py): all three read an input PDF from the workspace/
     # uploads allowlist and never write anything -- same class as
