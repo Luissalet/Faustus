@@ -1,5 +1,11 @@
 # Faustus — qué añade este fork sobre Odysseus
 
+## Pruebas y migraciones del esquema
+
+La copia que se toma antes de migrar el esquema de una base de datos va a `backups/pre-migration` junto a la carpeta de datos de esa base (`<repo>/backups` para el `<repo>/data/app.db` por defecto), o a la carpeta que se indique con `ODYSSEUS_BACKUP_DIR` / `FAUSTUS_BACKUP_DIR`. Antes se calculaba desde la raíz del repo aunque la base fuera otra, y cada prueba que arrancaba una base temporal dejaba su copia entre las de la base real. No va dentro de `data/` porque la copia programada archiva todos los `.db` que haya allí.
+
+El conftest de las pruebas descarta una carpeta de datos, de copias o una `DATABASE_URL` exportadas que apunten al `data/` o `backups/` del repo, y la sesión usa una base y una carpeta de datos temporales. Toma además una instantánea, solo de metadatos y sin abrir la base, de `data/app.db` y de `backups/pre-migration`; `tests/test_repo_data_untouched.py` falla si a esas alturas aparece un fichero nuevo o cambia la fecha o el tamaño de `app.db`, y la sesión termina en fallo si ocurre después. Si falla mientras alguien usa a la vez el Faustus que corre desde ese repo, la causa puede ser ese Faustus escribiendo su propia base. Las copias que ya había no se tocan.
+
 ## Dojo
 
 La entrada **Dojo** de Studio reúne exámenes por puesto, intentos, notas de maestros, comparación de modelos, clases y grados. El intento fija la revisión del examen, el modelo local, sus entradas y las clases recibidas del puesto y del estudio. El lanzamiento permite elegir un subconjunto de clases o una línea base sin clases. Conserva las llamadas ejecutadas, tiempo, rondas, tokens si el servidor los da, resultado y motivo de parada. Las comprobaciones automáticas se ejecutan del lado del maestro. El examen puede registrar una entrada omitida a propósito y una clave privada, consultables por el maestro en Studio, por MCP o por `hub_dojo`. Los agentes pueden comparar dos intentos terminados de la misma revisión con sus comprobaciones, notas y diferencias de respuesta.

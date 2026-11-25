@@ -145,6 +145,37 @@ _hermetic_dotenv()
 # artifacts. An explicit DATABASE_URL (a real test/CI database) is preserved.
 # This only unblocks collection/import-time init; it does not provide a shared
 # file-backed DB across processes - tests needing that must set DATABASE_URL.
+#
+# Whatever the caller exported, the session never works on the checkout's own
+# data/ folder or backups/ folder: that is where the Faustus the person uses
+# runs from, and a test that migrated its app.db left a copy in
+# backups/pre-migration. An exported name that points there is dropped, so the
+# session falls back to a throwaway database and data folder of its own.
+_CHECKOUT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _inside(path, folder):
+    try:
+        path = os.path.normcase(os.path.realpath(os.path.join(_CHECKOUT_ROOT, path)))
+        folder = os.path.normcase(os.path.realpath(folder))
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # another drive
+        return False
+
+
+for _name, _folder in (("ODYSSEUS_DATA_DIR", "data"), ("ODYSSEUS_BACKUP_DIR", "backups"),
+                       ("FAUSTUS_BACKUP_DIR", "backups")):
+    if os.environ.get(_name) and _inside(os.environ[_name], os.path.join(_CHECKOUT_ROOT, _folder)):
+        del os.environ[_name]
+try:
+    from tests._checkout_guard import sqlite_url_files as _sqlite_url_files
+    # Any SQLite URL the application accepts (any driver, `file:` URIs, relative
+    # paths), resolved the way core/database.py reads it.
+    if any(_inside(_file, os.path.join(_CHECKOUT_ROOT, "data"))
+           for _file in _sqlite_url_files(os.environ.get("DATABASE_URL", ""), _CHECKOUT_ROOT)):
+        del os.environ["DATABASE_URL"]
+except ImportError:  # no SQLAlchemy: core.database is stubbed below and opens nothing
+    pass
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 # Everything else under DATA_DIR (run logs, traces, checkpoints, scorecards,
@@ -525,13 +556,26 @@ def pytest_configure(config):
     only registers marker names; it imports no production module.
     """
     import pathlib
+    from tests import _checkout_guard
     from tests._taxonomy import discover_markers
+
+    _checkout_guard.start()
 
     tests_dir = pathlib.Path(__file__).parent
     paths = list(tests_dir.rglob("test_*.py")) + list(tests_dir.rglob("*_test.py"))
     for marker_name in discover_markers(paths):
         if marker_name.startswith("sub_"):
             config.addinivalue_line("markers", f"{marker_name}: taxonomy sub-area marker")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """A run that added a copy to the checkout's backups/pre-migration or changed
+    its data/app.db fails, whichever test did it (tests/_checkout_guard.py)."""
+    from tests import _checkout_guard
+    found = _checkout_guard.changes()
+    if found:
+        sys.stderr.write("\nTHE TEST RUN TOUCHED THE CHECKOUT'S OWN DATA:\n  " + "\n  ".join(found) + "\n")
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 def pytest_collection_modifyitems(config, items):
