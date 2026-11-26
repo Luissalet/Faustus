@@ -136,7 +136,7 @@ def test_desktop_preserves_speech_before_paste_or_when_all_fillers(setup, monkey
         assert dictation_vocabulary.history(OWNER, PROJECT)[0]["id"] == result["id"]
 
 
-@pytest.mark.parametrize("failure", ["offline", "incompatible", "invalid", "unsafe", "english"])
+@pytest.mark.parametrize("failure", ["offline", "incompatible", "invalid", "unsafe"])
 def test_cleanup_falls_back_to_current_editor(setup, monkeypatch, failure):
     client, _, _ = setup
     original = "No borres las notas de freya -12."
@@ -147,8 +147,6 @@ def test_cleanup_falls_back_to_current_editor(setup, monkeypatch, failure):
         result["warnings"] = 1
     elif failure == "unsafe":
         result["text_clean"] = original.replace("-12", "12")
-    elif failure == "english":
-        result["warnings"] = ["unsupported_rules_language"]
     monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {"ok": failure != "offline", "data": result})
     edited = []
 
@@ -159,13 +157,110 @@ def test_cleanup_falls_back_to_current_editor(setup, monkeypatch, failure):
     monkeypatch.setattr(natural_dictation, "_polish", legacy)
     with client:
         response = client.post("/api/stt/polish", json={
-            "text": original, "project": PROJECT, "language": "en-US" if failure == "english" else "es-ES",
+            "text": original, "project": PROJECT, "language": "es-ES",
         })
         assert response.status_code == 200
         assert response.json()["raw_text"] == original
         assert response.json()["text"] == "No borres las notas de Freyja -12."
         assert response.json()["model"] == "configured"
     assert edited == [(original, "clean", "")]
+
+
+@pytest.mark.parametrize("raw,cleaned,expected", [
+    ("Revisa el MCP y la API con la GPU antes del PDF.", "Revisa el mcp y la api con la gpu antes del pdf.",
+     "Revisa el MCP y la API con la GPU antes del PDF."),
+    ("Usa la IA para el SQL y el JSON en el PDF.", "Usa la ia para el sql y el json en el pdf.",
+     "Usa la IA para el SQL y el JSON en el PDF."),
+    ("API key rotada, LLM listo.", "Api key rotada, llm listo.", "API key rotada, LLM listo."),
+    ("OK vale, hablamos por la ONU y la TV.", "Ok vale, hablamos por la onu y la tv.",
+     "OK vale, hablamos por la ONU y la TV."),
+    ("Habla con FREYA sobre NASA.", "Habla con freya sobre nasa.", "Habla con Freyja sobre NASA."),
+    ("Pásame el ARCHIVO de la oficina DE Luis.", "Pásame el archivo de la oficina de Luis.",
+     "Pásame el ARCHIVO de la oficina DE Luis."),
+    ("Usa MCP y MCP.", "Usa mcp y MCP.", "Usa MCP y MCP."),
+    ("Necesito diez, no veinte, de esos tornillos.", "Necesito veinte, de esos tornillos.",
+     "Necesito diez, no veinte, de esos tornillos."),
+    ("Mándalo a Pedro no a Pablo.", "Mándalo a Pablo.", "Mándalo a Pedro no a Pablo."),
+])
+def test_shared_cleanup_rejects_changes_to_uppercase_words_or_exclusions(setup, monkeypatch, raw, cleaned, expected):
+    client, _, _ = setup
+    monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {"ok": True, "data": understood(raw, cleaned)})
+
+    async def legacy(text, mode, draft, **kwargs):
+        assert (text, mode, draft) == (raw, "clean", "")
+        return {"text": text, "raw_text": text, "status": "unchanged", "model": "configured"}
+
+    monkeypatch.setattr(natural_dictation, "_polish", legacy)
+    response = client.post("/api/stt/polish", json={"text": raw, "project": PROJECT, "language": "es"})
+    assert response.status_code == 200
+    data = response.json()
+    assert (data["raw_text"], data["text"], data["model"]) == (raw, expected, "configured")
+    assert "source" not in data
+
+
+@pytest.mark.parametrize("language", [None, "", "auto", "en-US"])
+def test_cleanup_without_confirmed_spanish_uses_the_existing_editor(setup, monkeypatch, language):
+    client, _, _ = setup
+    original = "Check the MCP and the GPU, um, tomorrow."
+    final = "Check the MCP and the GPU tomorrow."
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("No Spanish rules should be called without a Spanish language tag")
+
+    async def legacy(text, mode, draft, **kwargs):
+        assert (text, mode, draft) == (original, "clean", "")
+        return {"text": final, "raw_text": text, "status": "edited"}
+
+    monkeypatch.setattr(_famsvc, "call_tool", unexpected)
+    monkeypatch.setattr(natural_dictation, "_polish", legacy)
+    body = {"text": original}
+    if language is not None:
+        body["language"] = language
+    result = client.post("/api/stt/polish", json=body).json()
+    assert (result["raw_text"], result["text"]) == (original, final)
+
+
+@pytest.mark.parametrize("original,edited", [
+    ("Quiero quiero reservar una mesa.", "Quiero reservar una mesa."),
+    ("Voy a la tienda, a la tienda, a comprar pan.", "Voy a la tienda a comprar pan."),
+    ("Son diez dólares, no, veinte.", "Son veinte."),
+    ("Nos vemos el martes el miércoles.", "Nos vemos el miércoles."),
+])
+def test_unchanged_longer_spanish_dictation_still_uses_the_editor(setup, monkeypatch, original, edited):
+    client, _, _ = setup
+    monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {"ok": True, "data": understood(original, original)})
+
+    async def legacy(text, mode, draft, **kwargs):
+        assert (text, mode, draft) == (original, "clean", "")
+        return {"text": edited, "raw_text": text, "status": "edited", "model": "configured"}
+
+    monkeypatch.setattr(natural_dictation, "_polish", legacy)
+    result = client.post("/api/stt/polish", json={"text": original, "language": "es-ES"}).json()
+    assert (result["raw_text"], result["text"], result["model"]) == (original, edited, "configured")
+
+
+@pytest.mark.parametrize("original,cleaned,expected", [
+    ("Ya está.", "Ya está.", "Ya está."),
+    ("Eh, quiero reservar, em, una mesa para cuatro.", "quiero reservar, una mesa para cuatro.",
+     "Quiero reservar una mesa para cuatro."),
+    ("Compra leche nueva línea pan punto y aparte gracias.", "Compra leche\npan.\n\ngracias.",
+     "Compra leche\npan.\n\nGracias."),
+    ("Eh, la API sigue lista.", "la API sigue lista.", "La API sigue lista."),
+    ("Eh, archivo.py sigue aquí.", "archivo.py sigue aquí.", "archivo.py sigue aquí."),
+    ("Primero prepara el proyecto.\n\nnpm install, eh, y luego compila.",
+     "Primero prepara el proyecto.\n\nnpm install y luego compila.",
+     "Primero prepara el proyecto.\n\nnpm install y luego compila."),
+])
+def test_short_or_meaningfully_cleaned_spanish_keeps_the_rules_result(setup, monkeypatch, original, cleaned, expected):
+    client, _, _ = setup
+    monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {"ok": True, "data": understood(original, cleaned)})
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("The existing editor is unnecessary for this rules result")
+
+    monkeypatch.setattr(natural_dictation, "_polish", unexpected)
+    result = client.post("/api/stt/polish", json={"text": original, "language": "es-ES"}).json()
+    assert (result["raw_text"], result["text"], result["source"]) == (original, expected, "dictation")
 
 
 def test_streaming_dictation_preserves_the_raw_transcript(setup, monkeypatch):
@@ -213,6 +308,20 @@ def test_adapter_tries_the_previous_id_only_for_an_unknown_app(setup, monkeypatc
         assert calls == ["boltagon"] and result is None
 
 
+def test_dictation_works_with_a_catalog_from_before_the_registration(setup, monkeypatch):
+    calls = []
+    monkeypatch.setattr(_famsvc, "owner_of", lambda key: key)
+
+    def shared(app, tool, args, *, timeout_s):
+        calls.append(app)
+        return {"ok": True, "data": understood("Vale.", "Vale.")}
+
+    monkeypatch.setattr(_famsvc, "call_tool", shared)
+    result = family_services.dictation("dictation_understand", {"text": "Vale."}, owner=OWNER, timeout_s=2)
+    assert calls == ["boltagon"]
+    assert result["text_clean"] == "Vale."
+
+
 def test_dictation_agent_token_can_clean_and_recover_with_sessions_scope():
     from core.authz import api_token_allowed
 
@@ -228,11 +337,8 @@ def test_desktop_cleanup_receives_the_configured_language_of_an_endpoint(setup, 
     settings.update(stt_provider="endpoint:fixture", stt_language="en")
     monkeypatch.setattr(service, "_transcribe_api", lambda audio, endpoint, model, language: original)
     monkeypatch.setattr(dictation_paste, "paste_text", lambda *args, **kwargs: {})
-    seen = []
-
     def shared(app, tool, args, *, timeout_s):
-        seen.append((tool, args["language"]))
-        return {"ok": True, "data": understood(original, original, warnings=["unsupported_rules_language"])}
+        pytest.fail("An English endpoint's transcript should skip Spanish rules")
 
     async def legacy(text, mode, draft, **kwargs):
         return {"text": "Visit freya.", "raw_text": text, "status": "edited"}
@@ -244,7 +350,6 @@ def test_desktop_cleanup_receives_the_configured_language_of_an_endpoint(setup, 
         assert response.status_code == 200
         assert response.json()["pasted"] and response.json()["text"] == "Visit Freyja."
         assert response.json()["raw_text"] == original
-    assert seen == [("dictation_understand", "en")]
 
 
 @pytest.mark.parametrize("provider", ["local", "command"])

@@ -142,7 +142,7 @@ export async function capture(config: SpeechCapabilities, options: CaptureOption
     try {
       const response = await fetch('/api/stt/polish', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, mode: 'clean', language: recording.language || options.lang || locale(),
+        body: JSON.stringify({ text, mode: 'clean', language: recording.language || options.lang || '',
           ...(options.project ? { project: options.project } : {}),
           ...(rawText !== text ? { raw_text: rawText } : {}) }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(dictationEditTimeout(text) + 2000)]),
@@ -268,7 +268,7 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
     const finishTranscript = (result: Transcription) => {
       signal.throwIfAborted();
       serverMs = typeof result.server_ms === 'number' ? result.server_ms : undefined;
-      detectedLanguage = result.language || (options.lang !== 'auto' ? options.lang : '') || config.language;
+      detectedLanguage = result.language || (options.lang === 'auto' ? '' : options.lang || config.language);
       rawText = result.raw_text;
       resolve(result.text?.trim() || '');
     };

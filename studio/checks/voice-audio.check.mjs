@@ -148,6 +148,23 @@ assert.equal(await localNatural.done, 'Miércoles.');
 assert.equal(localNatural.rawText, 'eh, martes no miércoles'); assert.equal(localNatural.language, 'es');
 assert.deepEqual(paths, ['/api/stt/transcribe', '/api/stt/polish']);
 console.log('ALL OK: local ASR and natural dictation pipeline');
+
+// An automatic recording without a detected language must not inherit a
+// configured Spanish default when the person explicitly selected Auto.
+const noLanguage = 'Check the MCP and the GPU, um, tomorrow.';
+globalThis.fetch = async (url, options) => {
+  if (url === '/api/stt/transcribe') return new Response(JSON.stringify({ text: noLanguage }));
+  assert.equal(url, '/api/stt/polish');
+  assert.equal(JSON.parse(options.body).language, 'auto');
+  return new Response(JSON.stringify({ status: 'unchanged', text: noLanguage }));
+};
+const undetected = await capture({ ...config, language: 'es' }, {
+  signal: new AbortController().signal, natural: true, lang: 'auto',
+});
+await new Promise(resolve => setTimeout(resolve, 60)); undetected.stop();
+assert.equal(await undetected.done, noLanguage);
+assert.equal(undetected.language, '');
+console.log('ALL OK: automatic dictation does not assume a missing language');
 // An all-filler utterance can legitimately clean to no message at all.
 globalThis.fetch = async () => new Response(JSON.stringify({ status: 'edited', text: '' }));
 const fillerOnly = await capture({ ...config, execution: 'browser' }, { signal: new AbortController().signal, natural: true });

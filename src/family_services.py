@@ -67,6 +67,9 @@ def dictation(tool, arguments, *, owner=None, timeout_s):
     config = configure()
     assert_outbound("stt", config.get("hub_url") or hoard_hub.DEFAULT_URL, owner=owner)
     app = _famsvc.owner_of("dictation")
+    # A vendored catalog predating the service has no owner for this key.
+    if app == "dictation":
+        app = "boltagon"
     result = _famsvc.call_tool(app, tool, arguments, timeout_s=timeout_s)
     # Hubs from before the rename only know the original app id.
     if app == "boltagon" and result.get("kind") == "app_missing":
