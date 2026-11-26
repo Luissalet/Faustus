@@ -14,9 +14,9 @@ This module is the missing piece, generic across every SQLite store:
 1. **A real record.** A `schema_migrations` table (version, applied_at,
    checksum, steps) in the target database itself, so "what did we last
    apply here" is a query, not an assumption.
-2. **Backup before touching anything.** A WAL-safe copy of the live file
-   (`src.backup_service._sqlite_safe_copy` — never a raw byte copy of an
-   open database) is taken before a single step runs.
+2. **Backup before applying steps.** A WAL-safe copy of the live file is
+   taken before the first pending step runs. Empty plans and plans that
+   match the latest recorded checksum skip the copy.
 3. **Restore on failure, not a guess.** If any step raises, every pooled
    connection is released and the file is replaced, byte for byte, with the
    pre-migration backup. The database that comes back is the complete
@@ -198,9 +198,8 @@ def _restore(engine: Engine, db_path: Path, backup_path: Path) -> None:
 def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, Any]:
     """Apply `steps` once per distinct checksum.
 
-    * No-ops (and says so) when the last recorded checksum already matches —
-      restarting the app should not re-back-up a database that has not
-      changed schema.
+    * No-ops for an empty plan or when the last recorded checksum already
+      matches. The empty plan also leaves the migration registry untouched.
     * Otherwise: backs the file up, runs every step in order, and on ANY
       exception restores the backup and raises `MigrationFailed` — the caller
       (typically application startup) decides whether that is fatal.
@@ -212,6 +211,9 @@ def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, An
     adding it), since a restore rewinds the FILE, not the in-process call
     stack that got partway through `steps`.
     """
+    if not steps:
+        return {"ok": True, "applied": False, "name": name, "reason": "no migration steps"}
+
     ensure_table(engine)
     checksum = checksum_of(steps)
     previous = last_applied(engine)
