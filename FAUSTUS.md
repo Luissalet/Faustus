@@ -379,6 +379,17 @@ de índice y ejemplos, y la prueba de paridad de esquemas lee los nombres de las
 
 ## Tareas de terminal y preparación en Windows — 28-10-2026, #1716/#1728/#1733
 
+Los lanzamientos síncronos y asíncronos de `src/`, `services/` y `routes/` y
+los del módulo compartido `core/platform_compat.py` usan `src.hoard_link._process`.
+En Windows fuerza `CREATE_NO_WINDOW` y retira
+`DETACHED_PROCESS` y `CREATE_NEW_CONSOLE`, que anulan esa bandera. Se conservan
+el directorio, el entorno, los flujos, los tiempos de espera, el grupo y la
+prioridad del proceso. En los demás sistemas se reenvían las opciones tal cual.
+Las acciones explícitas de abrir una página o un archivo con su aplicación
+predeterminada conservan el manejador del sistema. Una prueba de análisis
+estático comprueba el límite, incluidos los scripts Python auxiliares enumerados
+en la prueba.
+
 La CLI acepta --input-token-budget entre 4096 y 200000, también mediante
 FAUSTUS_RUN_INPUT_TOKEN_BUDGET; la bandera tiene prioridad. Lo envía en cada
 tramo de aprobación y lo registra en run_start. Es un presupuesto estimado de
