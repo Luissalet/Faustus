@@ -62,7 +62,7 @@ def _record_kills(monkeypatch, windows):
     monkeypatch.setattr(po, "_psutil", lambda: None)
     monkeypatch.setattr(st, "IS_WINDOWS", windows)
     monkeypatch.setattr(po, "IS_WINDOWS", windows)
-    monkeypatch.setattr(st.subprocess, "run", lambda argv, **kw: calls["taskkill"].append(argv))
+    monkeypatch.setattr(po, "run_hidden", lambda argv, **kw: calls["taskkill"].append(argv))
     # raising=False because these two are POSIX-only names: without it the
     # whole file errored out on the Windows host it is meant to cover, so the
     # POSIX branch was never exercised there and the Windows branch never ran
