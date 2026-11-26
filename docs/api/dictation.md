@@ -1,7 +1,9 @@
 # Dictation workspace
 
-Global desktop dictation now uses the same faithful editor as Studio. The raw
-transcript and final text are saved before attempting desktop delivery. A failed
+Studio and desktop dictation use the Hub's common `dictation` service for
+free-text cleanup. Its Spanish rules remove fillers and resolve spoken
+self-corrections. The raw transcript and final text are saved before attempting
+desktop delivery. A failed
 paste returns `pasted:false`, `recoverable:true` and a history `id`, instead of
 discarding the text. No automatic retry types the text a second time.
 
@@ -13,11 +15,18 @@ applying explicitly saved vocabulary. Quoted text, URLs, paths and code are kept
 literal. Vocabulary applies once, so replacements cannot cascade.
 
 The general vocabulary applies to desktop dictation and Studio. Project entries
-override it for Studio voice in that project, or API clients supplying `project`.
-Spoken revision retains its existing draft/undo behavior. Existing Whisper,
-Parakeet, endpoint and command providers are preserved. The model used for
-editorial cleanup is the configured global service; an unavailable editor keeps
-the recognized text. No new text model or cloud speech service is introduced.
+override it in the Studio composer and voice panel, or for API clients supplying
+`project`. Natural dictation with the local provider first tries the common
+recognizer with those spellings as recognition hints. Requests use the
+`dictation` service owner through the Hub without starting a service. The
+existing browser, Parakeet, endpoint and command options still transcribe using
+their chosen providers.
+
+The configured recognizer remains the fallback when shared recognition fails.
+The existing editor handles spoken draft revisions with undo, as well as
+cleanup when the rules are unavailable, unsupported for the detected language
+or fail the fidelity check. If that editor is also unavailable, Faustus preserves
+the recognized text and applies saved spellings.
 
 ## API
 
@@ -33,13 +42,16 @@ not audio. Desktop input routes keep their existing host-local restriction.
 | GET | `/api/dictation/history?project=&before=&limit=30` | Recent text records in that scope |
 | PATCH | `/api/dictation/history/{id}` | `{text,learn:true}` corrects text, returns learned spellings |
 | DELETE | `/api/dictation/history/{id}` | Deletes a text record, not its learned vocabulary |
-| POST | `/api/stt/polish` | Existing editor, with optional `project`; clean dictations return history `id` |
-| POST | `/api/dictation/transcribe-and-paste` | Existing multipart route adds optional `project` and history `id` |
+| POST | `/api/stt/transcribe` | Multipart audio with optional `natural=true` and `project`; common recognition returns `raw_text` and detected `language` |
+| POST | `/api/stt/polish` | `{text, mode?, draft?, project?, language?, raw_text?}`. Clean returns `text`, `raw_text` and history `id`. Supply the original as `raw_text` if STT returned it separately |
+| POST | `/api/dictation/transcribe-and-paste` | Multipart audio, optional `project`, both versions and history `id` when speech was recognized |
 
-The built-in `voice` MCP server adds `dictation_workspace`, with actions
-`vocabulary`, `put`, `delete_vocabulary`, `history`, `correct`, `delete_history`.
-Workspace API tokens use the existing `sessions` scope. These actions never type
-into an application. Copying recovered text is an explicit user action.
+The built-in `voice` MCP server exposes `dictation_workspace`. Call `clean` with
+`text` and optionally `project` and `language` to get both versions and a history
+id. The returned `undo` arguments delete that entry through `delete_history`.
+The other actions are `vocabulary`, `put`, `delete_vocabulary`, `history` and
+`correct`. Workspace API tokens use the existing `sessions` scope. Copying
+recovered text or pasting it into an application stays an explicit user action.
 
 ## Verification and limits
 
