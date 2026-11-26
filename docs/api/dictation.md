@@ -3,8 +3,7 @@
 Studio and desktop dictation use the Hub's common `dictation` service for
 free-text cleanup. Its Spanish rules remove fillers and resolve spoken
 self-corrections. The raw transcript and final text are saved before attempting
-desktop delivery. A failed
-paste returns `pasted:false`, `recoverable:true` and a history `id`, instead of
+desktop delivery. A failed paste returns `pasted:false`, `recoverable:true` and a history `id`, instead of
 discarding the text. No automatic retry types the text a second time.
 
 Voice settings contains vocabulary and history: copy, correct, inspect the
@@ -23,10 +22,17 @@ existing browser, Parakeet, endpoint and command options still transcribe using
 their chosen providers.
 
 The configured recognizer remains the fallback when shared recognition fails.
-The existing editor handles spoken draft revisions with undo, as well as
-cleanup when the rules are unavailable, unsupported for the detected language
-or fail the fidelity check. If that editor is also unavailable, Faustus preserves
-the recognized text and applies saved spellings.
+For free-text cleanup, only a Spanish language tag selects the rules. The existing
+editor handles spoken draft revisions with undo and cleans text when the language
+is unknown or the rules are unavailable. It also handles unchanged rules results
+of five or more words and candidates that would lose uppercase spelling or fail
+the fidelity check. If the editor is unavailable, Faustus keeps the recognized
+text and applies saved spellings.
+
+The vendored family catalog includes `speech_transcribe` for dictation. Refresh
+the snapshot from the Hub's canonical catalog when updating Hoard Link. The
+client also resolves dictation with older snapshots that lack the service key
+and retries the legacy app ID if the Hub does not recognize the current ID.
 
 ## API
 
@@ -48,7 +54,8 @@ not audio. Desktop input routes keep their existing host-local restriction.
 
 The built-in `voice` MCP server exposes `dictation_workspace`. Call `clean` with
 `text` and optionally `project` and `language` to get both versions and a history
-id. The returned `undo` arguments delete that entry through `delete_history`.
+id. Omit `language` to use the existing editor. The returned `undo` arguments
+delete that entry through `delete_history`.
 The other actions are `vocabulary`, `put`, `delete_vocabulary`, `history` and
 `correct`. Workspace API tokens use the existing `sessions` scope. Copying
 recovered text or pasting it into an application stays an explicit user action.

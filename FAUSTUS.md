@@ -12,9 +12,13 @@ proyecto prevalece sobre el general cuando se dicta dentro de un proyecto. El
 atajo global de Windows usa el vocabulario general y su API admite un proyecto.
 
 Si el servicio no responde, Faustus recurre al transcriptor configurado y al
-editor que ya usaba. La revisión hablada de un borrador sigue usando ese editor y
-permite deshacer la corrección. Los agentes pueden limpiar texto y recuperar o
-borrar la entrada con `dictation_workspace`. Véase [dictado](docs/api/dictation.md).
+editor que ya usaba. Las reglas se aplican cuando el idioma del dictado es
+castellano. El editor también interviene si las reglas cambian siglas, si
+la comprobación de fidelidad rechaza su propuesta o si devuelven intacto un
+dictado de cinco o más palabras. La revisión hablada de un borrador sigue usando
+ese editor y permite deshacer la corrección. Los agentes pueden limpiar texto y
+recuperar o borrar la entrada con `dictation_workspace`.
+Véase [dictado](docs/api/dictation.md).
 
 ## Acceso de las apps al ayudante de correo
 
