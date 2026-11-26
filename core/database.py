@@ -3487,16 +3487,17 @@ def init_db():
     # releases them when the holder dies, so we never rename a successor's lock
     # aside to decide ownership (the O_EXCL takeover TOCTOU in FileLock).
     with KernelFileLock(_schema_init_lock_path(), timeout=120.0):
+        db_path = _sqlite_db_path(engine.url)
+        # Check before the first connection can create the file, under the
+        # same lock that protects create_all and the formal migration run.
+        new_database = db_path is not None and not os.path.exists(db_path)
         _migrate_model_endpoints()
         Base.metadata.create_all(bind=engine)
         # Lock the DB file (and any SQLite sidecars) to 0o600 — it holds bearer-token
         # + bcrypt hashes and encrypted provider keys. POSIX only; safe_chmod no-ops
         # on Windows (ACL-restricted profile dir) and the path helper returns None for
         # Postgres / in-memory. Must stay AFTER create_all: the file is born here at
-        # the umask default, and nothing below resets the mode. The path comes from
-        # engine.url (SQLAlchemy's parsed URL), so a driver-qualified or query-tagged
-        # DATABASE_URL still resolves to the real file instead of slipping through.
-        db_path = _sqlite_db_path(engine.url)
+        # the umask default, and nothing below resets the mode.
         if db_path is not None:
             # Fail closed-loud on the main file: this is the only access control on
             # it, so if the chmod genuinely fails (read-only FS, foreign owner) an
@@ -3524,21 +3525,17 @@ def init_db():
                         "Could not restrict %s to 0o600; it may expose DB pages.",
                         sidecar,
                     )
-        _run_formal_migrations()
+        _run_formal_migrations(new_database=new_database)
 
 
 # OPS-02 / QA-45: the sequence below used to run as bare calls, each one on
 # its own connection/commit, with nothing recording what had been applied and
 # nothing to fall back on if one of them raised partway through — a crash or
 # a bug in step 23 of 51 left the schema exactly there, forever, with no
-# record of it. `src.migrations.run` wraps the same sequence: a WAL-safe
-# backup of app.db is taken first, every step below still runs exactly as it
-# always did (each is independently idempotent — this does not change one of
-# them), and if any step raises, the file is restored to the pre-migration
-# backup before the exception propagates, so the database that comes back is
-# the complete previous schema, never a half-applied or empty one. A
-# `schema_migrations` row records the checksum of this exact step sequence,
-# so an unchanged app skips the backup+wrap on every subsequent boot.
+# record of it. `src.migrations.run` takes a WAL-safe backup for an existing
+# app.db and restores it if a formal step fails. A new app.db still runs the
+# steps and records their checksum, so an unchanged app skips the migration
+# on subsequent boots.
 def _formal_migration_steps() -> "list[tuple[str, object]]":
     return [
         ("add_hidden_models_column", _migrate_add_hidden_models_column),
@@ -3610,17 +3607,14 @@ def _formal_migration_steps() -> "list[tuple[str, object]]":
     ]
 
 
-def _run_formal_migrations() -> None:
+def _run_formal_migrations(*, new_database: bool) -> None:
     from src.migrations import MigrationFailed, run as run_migrations  # local: avoid a load-time cycle
 
     steps = _formal_migration_steps()
     try:
-        result = run_migrations(engine, steps, name="app")
+        result = run_migrations(engine, steps, name="app", new_database=new_database)
     except MigrationFailed as e:
-        # The file has already been restored to its pre-migration state (see
-        # src.migrations.run) — informing loudly and refusing to start on a
-        # schema we cannot vouch for beats starting quietly on one that is.
-        logger.critical("[migrations] app.db migration failed and was rolled back: %s", e)
+        logger.critical("[migrations] app.db migration failed: %s", e)
         raise
     if result.get("applied"):
         logger.info("[migrations] app.db: applied %s step(s), version=%s",
