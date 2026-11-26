@@ -39,7 +39,7 @@ class TestResolveUrlTailscale:
             "TailscaleIPs": ["100.64.0.5"],
         }}}
         monkeypatch.setattr(
-            er.subprocess, "run",
+            er, "run_hidden",
             lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=json.dumps(peers)),
         )
         # Port is preserved, host swapped for the Tailscale IP.
@@ -50,7 +50,7 @@ class TestResolveUrlTailscale:
             raise socket.gaierror("no DNS")
         monkeypatch.setattr(er.socket, "getaddrinfo", _fail)
         monkeypatch.setattr(
-            er.subprocess, "run",
+            er, "run_hidden",
             lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=json.dumps({"Peer": {}})),
         )
         assert er.resolve_url("http://myhost:7000/api") == "http://myhost:7000/api"

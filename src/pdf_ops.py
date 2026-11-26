@@ -37,6 +37,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -512,7 +513,7 @@ def ocr(input_path: str, output: Optional[str] = None, *, language: str = "eng",
     out_path = _resolve_output(output, default_input=path, suffix="ocr",
                                overwrite=overwrite, inputs=[path])
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, "--language", language, "--skip-text", path, out_path],
             capture_output=True, text=True, timeout=timeout_s,
         )

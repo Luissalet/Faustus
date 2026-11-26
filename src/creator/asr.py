@@ -66,6 +66,7 @@ from typing import Any, Dict, List, Optional
 
 from .adapter_port import Staging
 from .errors import CreatorError
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ def _adapter():
 
 # ── ffmpeg normalization (bounded, degrades without ffmpeg) ─────────────
 
-def _probe_duration(path: str, *, which=_family_media_which, run=subprocess.run) -> Optional[float]:
+def _probe_duration(path: str, *, which=_family_media_which, run=run_hidden) -> Optional[float]:
     ffprobe = which("ffprobe")
     if not ffprobe:
         return None
@@ -125,7 +126,7 @@ def _probe_duration(path: str, *, which=_family_media_which, run=subprocess.run)
 
 
 def _normalize_audio(source_path: str, workdir: str, *,
-                     which=_family_media_which, run=subprocess.run) -> str:
+                     which=_family_media_which, run=run_hidden) -> str:
     """Best-effort 16 kHz mono WAV of `source_path`, written under
     `workdir`. Returns `source_path` unchanged (never raises) when ffmpeg
     is not on PATH — a documented degrade (CONTRATO.md rule 6): the ASR

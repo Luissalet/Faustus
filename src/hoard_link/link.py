@@ -15,7 +15,6 @@ import logging
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -34,6 +33,7 @@ from .lease import Lease, LeaseError, LeaseTimeout
 from . import reasoning as _reasoning
 from . import routes as _routes
 from .types import CAPABILITIES, ChatResult, Resolution, Usage
+from ._process import run_hidden
 
 _THINK_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 _THINK_OPEN_RE = re.compile(r"<think>", re.IGNORECASE)
@@ -1287,16 +1287,14 @@ class Link:
                 return part.replace("{out}", str(out_path)) if out_path else part
 
             argv = [fill(p) for p in command]
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
             def run() -> subprocess.CompletedProcess:
-                return subprocess.run(
+                return run_hidden(
                     argv,
                     input=None if uses_text_arg else text.encode("utf-8"),
                     stdin=subprocess.DEVNULL if uses_text_arg else None,
                     capture_output=True,
                     timeout=TTS_COMMAND_TIMEOUT_S,
-                    creationflags=creationflags,
                 )
 
             try:

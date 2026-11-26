@@ -16,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 PROBE_TIMEOUT_S = 10
 MAX_MEDIA_BYTES = 8 * 1024**3
@@ -49,7 +50,7 @@ async def _read_bounded(stream, limit):
 
 async def _run_probe(command):
     # stdin is closed and shell=False is inherent in create_subprocess_exec.
-    spawn = asyncio.create_task(asyncio.create_subprocess_exec(
+    spawn = asyncio.create_task(create_subprocess_exec_hidden(
         *command, stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,

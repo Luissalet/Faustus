@@ -49,6 +49,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from core.atomic_io import atomic_write_json
 from src.native_env import native_host_environment
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -380,7 +381,7 @@ _LOGIN_RE = re.compile(r"Hi\s+([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)!\s
 def _probe_subprocess(argv: List[str], env: Dict[str, str], timeout: float) -> subprocess.CompletedProcess:
     """The one seam that actually shells out to `ssh`. Its own function so
     tests can monkeypatch it instead of mocking `subprocess.run` globally."""
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout + 2, env=env)
+    return run_hidden(argv, capture_output=True, text=True, timeout=timeout + 2, env=env)
 
 
 def probe_identity(identity: Dict[str, Any], *, force: bool = False,

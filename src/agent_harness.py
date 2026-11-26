@@ -38,6 +38,7 @@ import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.research_citations import detect_language as _detect_language
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -1748,17 +1749,17 @@ def git_change_summary(workspace: Optional[str], timeout: float = 8.0) -> Option
     if not workspace or not os.path.isdir(workspace):
         return None
     try:
-        probe = subprocess.run(
+        probe = run_hidden(
             ["git", "rev-parse", "--is-inside-work-tree"],
             cwd=workspace, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
         if probe.returncode != 0 or "true" not in (probe.stdout or ""):
             return None
-        status = subprocess.run(
+        status = run_hidden(
             ["git", "status", "--porcelain", "--untracked-files=normal"],
             cwd=workspace, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
-        stat = subprocess.run(
+        stat = run_hidden(
             ["git", "diff", "--shortstat"],
             cwd=workspace, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
@@ -3286,7 +3287,7 @@ def _check_python(path: str) -> Optional[str]:
     if not py:
         return None  # frozen build: no real interpreter — not checkable, not an error
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [py, "-m", "py_compile", path],
             capture_output=True, text=True, timeout=_CHECK_TIMEOUT,
         )
@@ -3322,7 +3323,7 @@ def _check_javascript(path: str) -> Optional[str]:
             os.close(fd)
             shutil.copyfile(path, tmp)   # byte-exact, no re-encoding
             target = tmp
-        proc = subprocess.run([node, "--check", target], capture_output=True, text=True, timeout=_CHECK_TIMEOUT)
+        proc = run_hidden([node, "--check", target], capture_output=True, text=True, timeout=_CHECK_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
     finally:

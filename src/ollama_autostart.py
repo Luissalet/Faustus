@@ -21,6 +21,7 @@ import sys
 import time
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -130,14 +131,10 @@ def _spawn(binary: str) -> None:
         "stderr": subprocess.DEVNULL, "close_fds": True, "env": _spawn_env(),
     }
     if sys.platform == "win32":
-        kwargs["creationflags"] = (
-            getattr(subprocess, "DETACHED_PROCESS", 0x8)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x8000000)
-        )
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
     else:
         kwargs["start_new_session"] = True
-    subprocess.Popen([binary, "serve"], **kwargs)  # noqa: S603 - fixed argv, local binary
+    popen_hidden([binary, "serve"], **kwargs)  # noqa: S603 - fixed argv, local binary
 
 
 async def ensure(url: str, *, timeout_s: float = 20.0) -> Dict[str, Any]:

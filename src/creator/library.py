@@ -42,6 +42,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 from src.contracts.base import now_iso
 
 from .errors import CreatorError
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +192,7 @@ def _probe_ffprobe(path: str, *, ffprobe: str,
 def extract_metadata(*, sha256: str, path: str, kind: str,
                      db_path: Optional[str] = None,
                      which: Callable[[str], Optional[str]] = _family_media_which,
-                     run: Callable[..., Any] = subprocess.run) -> Dict[str, Any]:
+                     run: Callable[..., Any] = run_hidden) -> Dict[str, Any]:
     """Duration/dimensions/codec/sample_rate for one blob, cached by sha256 so
     two owners of identical bytes (or two occurrences of one re-used render)
     probe it once. Images use PIL; video/audio use ffprobe when
@@ -239,7 +240,7 @@ def _public_row(row) -> Dict[str, Any]:
 def list_items(owner: str, project_id: str, *, kind: str = "", tag: str = "",
                q: str = "", db_path: Optional[str] = None,
                which: Callable[[str], Optional[str]] = _family_media_which,
-               run: Callable[..., Any] = subprocess.run) -> List[Dict[str, Any]]:
+               run: Callable[..., Any] = run_hidden) -> List[Dict[str, Any]]:
     """This owner's occurrences in one project, optionally narrowed by
     ``kind``, a ``tag`` (matched against ``recipe`` or ``skill_id`` — no
     separate tag column exists in the identity schema today, see the report)
@@ -328,7 +329,7 @@ def _public_occurrence(occ) -> Dict[str, Any]:
 def generate_proxy(owner: str, occurrence_id: str, *,
                    store_dir: Optional[str] = None,
                    which: Optional[Callable[[str], Optional[str]]] = None,
-                   run: Callable[..., Any] = subprocess.run) -> Dict[str, Any]:
+                   run: Callable[..., Any] = run_hidden) -> Dict[str, Any]:
     """Build (or return, if already built) one owner-scoped proxy occurrence
     derived from ``occurrence_id``. Image proxies use PIL and always
     succeed for a readable image; video/audio proxies need ``ffmpeg`` and

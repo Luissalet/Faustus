@@ -50,6 +50,7 @@ import subprocess
 import sys
 import difflib
 from typing import Any, Dict, List, Optional, Tuple
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ def available() -> Dict[str, Any]:
         _cached_binary = _find_binary()
         if _cached_binary:
             try:
-                proc = subprocess.run(
+                proc = run_hidden(
                     [_cached_binary, "--version"], capture_output=True, text=True,
                     timeout=10, shell=False)
                 _cached_version = (proc.stdout or proc.stderr or "").strip() or None
@@ -149,7 +150,7 @@ def _run_json(binary: str, args: List[str], *, cwd: str, timeout: int) -> Tuple[
     other exit code (parse error, bad pattern/lang, missing path) is.
     """
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [binary, "run", *args], cwd=cwd, capture_output=True, text=True,
             timeout=timeout, shell=False)
     except subprocess.TimeoutExpired:

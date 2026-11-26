@@ -22,6 +22,8 @@ import sys
 from typing import List, Optional
 import platform
 
+from src.hoard_link._process import run_hidden
+
 IS_WINDOWS = os.name == "nt"
 IS_POSIX = not IS_WINDOWS
 # Allows APFEL support and ARM-native binary recommendations on Apple Silicon Macs.
@@ -183,10 +185,9 @@ def _current_user_sid() -> Optional[str]:
         _WINDOWS_USER_SID = sid
         return sid
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["whoami", "/user", "/fo", "csv", "/nh"],
             capture_output=True, text=True, timeout=10,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         last = [ln for ln in proc.stdout.splitlines() if ln.strip()][-1]
         sid = last.split(",")[-1].strip().strip('"')
@@ -224,10 +225,9 @@ def restrict_to_owner(path) -> bool:
     if native is not None:
         return native
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:(F)"],
             capture_output=True, text=True, timeout=20,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return proc.returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -584,7 +584,7 @@ def run_ssh_command(
     text: bool = True,
 ) -> subprocess.CompletedProcess:
     """Run an ssh command with centralized timeout and stderr/stdout capture."""
-    return subprocess.run(
+    return run_hidden(
         _ssh_exec_argv(
             remote,
             ssh_port,
@@ -625,7 +625,7 @@ def run_wsl_windows_powershell(
 
     if not is_wsl():
         raise RuntimeError("run_wsl_windows_powershell is only supported in WSL")
-    return subprocess.run(
+    return run_hidden(
         _windows_powershell_argv(command),
         capture_output=True,
         text=True,

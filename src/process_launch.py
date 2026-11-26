@@ -29,6 +29,7 @@ from typing import Dict, List, Optional
 
 from core.platform_compat import detached_popen_kwargs
 from src import process_ownership
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ def spawn_detached(
     os.makedirs(os.path.dirname(log_path) or ".", exist_ok=True)
     log_handle = open(log_path, "ab")
     try:
-        proc = subprocess.Popen(
+        proc = popen_hidden(
             argv,
             cwd=cwd,
             env=env,

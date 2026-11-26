@@ -52,6 +52,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.native_env import native_host_environment
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ def run_git(repo_dir: str, *args: str, timeout: float = GIT_TIMEOUT_DEFAULT) -> 
     if not git_available():
         raise GitNotFoundError()
     try:
-        return subprocess.run(
+        return run_hidden(
             _argv(args), cwd=repo_dir, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout, env=_git_env(),
         )
@@ -258,7 +259,7 @@ def git_version() -> Optional[str]:
     if not git_available():
         return None
     try:
-        proc = subprocess.run(["git", "--version"], capture_output=True, text=True,
+        proc = run_hidden(["git", "--version"], capture_output=True, text=True,
                               timeout=5, env=_git_env())
     except (OSError, subprocess.SubprocessError):
         return None

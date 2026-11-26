@@ -66,6 +66,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src import container_mounts
 from src.contracts import ExecutionResult, ExecutionSpec
 from src.contracts.base import now_iso
+from src.hoard_link._process import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -237,7 +238,7 @@ class DockerWorkspaceBackend:
 
     def _docker(self, args: Sequence[str], *, timeout: float = 60) -> subprocess.CompletedProcess:
         from src.native_env import native_host_environment
-        return subprocess.run([self.docker, *args], capture_output=True, timeout=timeout,
+        return run_hidden([self.docker, *args], capture_output=True, timeout=timeout,
                               env=native_host_environment())
 
 
@@ -337,7 +338,7 @@ class DockerWorkspaceBackend:
                 captured = Capture(b"", b"", False, False, True)
                 stopped["container"] = True  # created, but never started
             else:
-                proc = subprocess.Popen(command_line,
+                proc = popen_hidden(command_line,
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                     env=native_host_environment())
                 captured = capture(proc, timeout=timeout, stop=stop, limit=OUTPUT_TAIL_BYTES,
@@ -498,7 +499,7 @@ class LocalAttendedBackend:
         from src.agent_tools.subprocess_tools import _kill_tree
         proc = None
         try:
-            proc = subprocess.Popen(argv, cwd=spec.workspace or None, env=env,
+            proc = popen_hidden(argv, cwd=spec.workspace or None, env=env,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     stdin=subprocess.DEVNULL, start_new_session=os.name != "nt")
             process_ownership.note_started(proc)

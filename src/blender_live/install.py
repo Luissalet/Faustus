@@ -2,11 +2,15 @@
 import argparse
 import hashlib
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import urllib.request
 import zipfile
+# The installer also runs this file directly.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.hoard_link._process import run_hidden
 
 PACKAGES = {
     "mcp-1.0.3.zip": "a7a9da816192502e5a0a202a396444e266b47d8fc4f74ad4698048bd43040707",
@@ -42,9 +46,9 @@ def main():
                 if not target.is_relative_to(root.resolve()):
                     raise ValueError("Invalid package member")
             archive.extractall(root)
-        subprocess.run([sys.executable, "-m", "pip", "install", "--no-input", str(root)], check=True)
+        run_hidden([sys.executable, "-m", "pip", "install", "--no-input", str(root)], check=True)
     source = Path(__file__).resolve().parents[2] / "blender_addon"
-    subprocess.run([args.blender, "--background", "--python-exit-code", "3", "--python",
+    run_hidden([args.blender, "--background", "--python-exit-code", "3", "--python",
                     str(source / "install.py"), "--", str(source / "faustus_bridge.py"), str(addon)], check=True)
 
 

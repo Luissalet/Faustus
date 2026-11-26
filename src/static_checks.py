@@ -61,6 +61,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 # The project's own interpreter (its venv holds its tools) and the kill-the-
 # whole-tree timeout are already solved in project_tests — reused, not rewritten.
 from src.project_tests import _clean_env, _kill_tree, _python_for
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -543,7 +544,7 @@ def _run_tool(argv: Sequence[str], cwd: str, timeout: float) -> Tuple[Optional[i
     else:
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     try:
-        proc = subprocess.Popen(list(argv), **kwargs)
+        proc = popen_hidden(list(argv), **kwargs)
     except (OSError, subprocess.SubprocessError) as e:
         return None, "", "", f"could not run: {e}"[:200]
     try:

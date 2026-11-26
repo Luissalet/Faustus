@@ -20,6 +20,7 @@ import tempfile
 import time
 
 from src.media_inspection import DEMUXERS, IMAGE_EXTENSIONS, MediaInspectionError, _read_bounded, inspect_media
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 MAX_INPUT_BYTES = 256 * 1024**2
 MAX_OUTPUT_BYTES = 128 * 1024**2
@@ -163,7 +164,7 @@ def _audio_command(executable, source, destination, fmt):
 
 
 async def _run(command, output, callback, began):
-    spawn = asyncio.create_task(asyncio.create_subprocess_exec(*command,
+    spawn = asyncio.create_task(create_subprocess_exec_hidden(*command,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0))
     try:

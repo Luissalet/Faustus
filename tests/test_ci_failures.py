@@ -367,7 +367,7 @@ def test_rest_failure_falls_back_to_gh_cli(tmp_path, monkeypatch):
                                      "headSha": "abc", "event": "push", "url": "https://x"}])
         return P()
 
-    monkeypatch.setattr(ci_failures.subprocess, "run", fake_run)
+    monkeypatch.setattr(ci_failures, "run_hidden", fake_run)
     runs = asyncio.run(ci_failures.list_runs("acme", "widgets"))
     assert runs[0]["id"] == 42
 

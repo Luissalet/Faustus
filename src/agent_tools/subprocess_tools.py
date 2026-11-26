@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import signal
-import subprocess
 import sys
 import time
 from typing import Any, Optional, Callable, Awaitable, Tuple, Dict, List, Mapping
@@ -13,6 +12,7 @@ from core.platform_compat import IS_WINDOWS, find_bash
 from src import process_ownership, sandbox_exec
 from src.constants import MAX_OUTPUT_CHARS
 from src.native_env import VENV_MARKERS, is_private_name, native_host_environment, host_kind, TARGET_CONTAINER, TARGET_REMOTE
+from src.hoard_link._process import create_subprocess_exec_hidden, create_subprocess_shell_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -304,10 +304,10 @@ async def _create_bash_subprocess(command: str, **kwargs):
                 "Git Bash is required for the Bash tool on Windows; "
                 "install Git for Windows and restart Faustus"
             )
-        return await asyncio.create_subprocess_exec(bash, "-c", command, **kwargs)
+        return await create_subprocess_exec_hidden(bash, "-c", command, **kwargs)
     # Own session/process group so a stuck command's whole tree can be killed.
     kwargs.setdefault("start_new_session", True)
-    return await asyncio.create_subprocess_shell(command, **kwargs)
+    return await create_subprocess_shell_hidden(command, **kwargs)
 
 
 def _tmux_session_name(session_id: Optional[str]) -> str:
@@ -316,7 +316,7 @@ def _tmux_session_name(session_id: Optional[str]) -> str:
 
 
 async def _run_exec(*args: str, timeout: float = 10) -> Tuple[str, str, int]:
-    proc = await asyncio.create_subprocess_exec(
+    proc = await create_subprocess_exec_hidden(
         *args,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -1059,7 +1059,7 @@ class PythonTool:
         # already scrubbed of Faustus's PYTHONPATH by native_host_environment.
         from src import process_survivors
         scope = process_survivors.CommandScope.create()
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             _python, "-c", content,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -1215,7 +1215,7 @@ class PowerShellTool:
             "if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n"
         )
         try:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 exe, "-NoProfile", "-NonInteractive", "-NoLogo", "-ExecutionPolicy", "Bypass",
                 "-Command", "-",
                 stdin=asyncio.subprocess.PIPE,

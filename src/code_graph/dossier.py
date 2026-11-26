@@ -41,6 +41,7 @@ from src.context_engine import store as ce_store
 
 from .query import (DEFAULT_OUTPUT_CHARS, _clip, _is_test_path, _resolve_symbol, _root,
                     get_architecture)
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def _fact(key: str, fact: str, evidence: str, certainty: str, **extra: Any) -> D
 
 def _git(root: str, *args: str) -> Optional[str]:
     try:
-        proc = subprocess.run(["git", *args], cwd=root, stdin=subprocess.DEVNULL,
+        proc = run_hidden(["git", *args], cwd=root, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None

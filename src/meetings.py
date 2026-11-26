@@ -44,7 +44,6 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import threading
 import time
@@ -57,6 +56,7 @@ from typing import Any, Dict, List, Optional
 from core.atomic_io import atomic_write_json
 from src.constants import DATA_DIR
 from src import stt_cleanup
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ def _probe_duration(path: str) -> Optional[float]:
     if not ffprobe:
         return None
     try:
-        out = subprocess.run(
+        out = run_hidden(
             [ffprobe, "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", path],
             capture_output=True, text=True, timeout=30,
@@ -168,7 +168,7 @@ def _split_chunks(src_path: str, work_dir: str, chunk_seconds: int) -> List[Dict
         cmd = [ffmpeg, "-y", "-ss", str(start), "-t", str(chunk_seconds),
                "-i", src_path, "-ar", "16000", "-ac", "1", "-f", "wav", out_path]
         try:
-            subprocess.run(cmd, capture_output=True, timeout=180, check=True)
+            run_hidden(cmd, capture_output=True, timeout=180, check=True)
             if os.path.exists(out_path) and os.path.getsize(out_path) > 44:  # header-only WAV = empty
                 chunks.append({"path": out_path, "offset": start})
         except Exception as e:  # noqa: BLE001

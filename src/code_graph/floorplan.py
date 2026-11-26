@@ -34,6 +34,7 @@ import re
 import subprocess
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +265,7 @@ def list_code_files(root: str, limit: int = MAX_FILES) -> Tuple[List[str], bool]
     """Tracked code files (git ls-files), else a pruned walk."""
     files: List[str] = []
     try:
-        proc = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True,
+        proc = run_hidden(["git", "-C", root, "ls-files", "-z"], capture_output=True,
                               timeout=30, check=False)
         if proc.returncode == 0 and proc.stdout:
             for raw in proc.stdout.decode("utf-8", errors="replace").split("\0"):

@@ -17,6 +17,7 @@ from core.platform_compat import IS_WINDOWS, find_bash
 from core.constants import internal_api_base
 from src.constants import DATA_DIR, DEEP_RESEARCH_DIR, TIDY_CALENDAR_STATE_FILE, EMAIL_URGENCY_CACHE_DIR, COOKBOOK_STATE_FILE
 from src.interactive_gate import wait_for_interactive_quiet
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -800,7 +801,7 @@ async def _run_subprocess(argv, *, shell: bool = False, timeout: int = 120, labe
     from src.native_env import native_host_environment
     try:
         result = await asyncio.to_thread(
-            subprocess.run, argv, shell=shell, capture_output=True, text=True, timeout=timeout,
+            run_hidden, argv, shell=shell, capture_output=True, text=True, timeout=timeout,
             env=native_host_environment(),
         )
         output = (result.stdout or "").strip()

@@ -81,6 +81,7 @@ import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -825,7 +826,7 @@ def _spawn(runner: Any, key: str, task: str, *, argv: List[str], shown: str,
     try:
         # The resolved absolute path, so the child is the binary this module
         # checked for and not whatever a different PATH would have found.
-        proc = subprocess.Popen([exe] + list(argv[1:]), **popen_kwargs)   # noqa: S603 - argv from the table
+        proc = popen_hidden([exe] + list(argv[1:]), **popen_kwargs)   # noqa: S603 - argv from the table
     except Exception as e:  # noqa: BLE001
         if log_fh is not None:
             log_fh.close()

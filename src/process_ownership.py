@@ -63,6 +63,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.platform_compat import IS_WINDOWS
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -331,7 +332,7 @@ def _unverified_tree_kill(pid: int) -> TreeKill:
 
     if IS_WINDOWS:
         try:
-            subprocess.run(
+            run_hidden(
                 ["taskkill", "/T", "/F", "/PID", str(pid)],
                 capture_output=True, timeout=15,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

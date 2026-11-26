@@ -33,6 +33,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .errors import HoardLinkError
 from .launch import hoard_home
+from ._process import CREATE_NO_WINDOW, popen_hidden, run_hidden
 
 __all__ = [
     "Cancelled", "IS_WIN", "no_window_kwargs", "build_env", "popen", "run", "run_streaming", "kill_tree", "request_stop",
@@ -42,7 +43,6 @@ __all__ = [
 log = logging.getLogger("hoard_link.proc")
 
 IS_WIN = sys.platform.startswith("win")
-_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 _CREATE_NEW_PROCESS_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
 _BELOW_NORMAL = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
 _BREAKAWAY = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
@@ -61,7 +61,7 @@ class Cancelled(HoardLinkError):
 
 def no_window_kwargs() -> dict[str, Any]:
     """``{"creationflags": CREATE_NO_WINDOW}`` on Windows, ``{}`` elsewhere."""
-    return {"creationflags": _CREATE_NO_WINDOW} if IS_WIN else {}
+    return {"creationflags": CREATE_NO_WINDOW} if IS_WIN else {}
 
 
 def _argv(args: Sequence[Any]) -> list[str]:
@@ -118,22 +118,22 @@ def popen(args: Sequence[Any], *, detached: bool = False, low_priority: bool = F
         kw.setdefault("close_fds", True)
     if not IS_WIN:
         kw.setdefault("start_new_session", True)
-        proc = subprocess.Popen(argv, **kw)
+        proc = popen_hidden(argv, **kw)
         if low_priority:
             try:
                 os.setpriority(os.PRIO_PROCESS, proc.pid, 10)
             except (OSError, AttributeError):
                 pass
         return proc
-    flags = int(kw.pop("creationflags", 0)) | _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP
+    flags = int(kw.pop("creationflags", 0)) | _CREATE_NEW_PROCESS_GROUP
     if low_priority:
         flags |= _BELOW_NORMAL
     if detached:
         try:
-            return subprocess.Popen(argv, creationflags=flags | _BREAKAWAY, **kw)
+            return popen_hidden(argv, creationflags=flags | _BREAKAWAY, **kw)
         except OSError:
             pass  # the parent's job does not allow breakaway
-    return subprocess.Popen(argv, creationflags=flags, **kw)
+    return popen_hidden(argv, creationflags=flags, **kw)
 
 
 # ---------------------------------------------------------------- killing --
@@ -174,7 +174,7 @@ def pid_alive(pid: int) -> bool:
 def _taskkill(pid: int, force: bool) -> None:
     cmd = ["taskkill", "/PID", str(pid), "/T"] + (["/F"] if force else [])
     try:
-        subprocess.run(cmd, capture_output=True, timeout=20, stdin=subprocess.DEVNULL, **no_window_kwargs())
+        run_hidden(cmd, capture_output=True, timeout=20, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         pass
 

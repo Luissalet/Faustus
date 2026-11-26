@@ -22,6 +22,7 @@ import sys
 
 from core.platform_compat import IS_WINDOWS, which_tool
 from src.runtime_paths import get_app_root
+from src.hoard_link._process import run_hidden, create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -954,14 +955,14 @@ async def _is_npx_package_cached(npx_path, package_spec, timeout_s=5):
         return True
 
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             npx_path, "--no-install", package_spec, "--version",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
     except NotImplementedError:
         try:
-            result = subprocess.run(
+            result = run_hidden(
                 [npx_path, "--no-install", package_spec, "--version"],
                 capture_output=True,
                 timeout=timeout_s,

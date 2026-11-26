@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import uuid
+from src.hoard_link._process import popen_hidden
 
 OPERATIONS = ("scene", "execute", "api", "nodes", "animation", "asset_check", "views", "save", "load", "export",
               "recipe_save", "recipe_list", "recipe_run", "snapshot", "diff", "impact",
@@ -75,9 +76,9 @@ class BridgeClient:
         root = Path(__file__).resolve().parents[2]
         try:
             with path.with_suffix(".log").open("wb") as log:
-                process = subprocess.Popen([sys.executable, "-m", "src.blender_live.worker", str(path)],
+                process = popen_hidden([sys.executable, "-m", "src.blender_live.worker", str(path)],
                     cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
+                    start_new_session=os.name != "nt")
             write_json(path.with_suffix(".pid"), {"pid": process.pid, "job": str(path)})
         except OSError as exc:
             job.update(state="failed", error=str(exc), updated_at=time.time())

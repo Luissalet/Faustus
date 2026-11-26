@@ -57,6 +57,7 @@ from src.tool_capabilities import (
     desktop_control_mode,
 )
 from src.tool_images import encode_image, image_is_blank, image_max_px
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -637,7 +638,7 @@ class LinuxBackend(DesktopBackend):
 
     def _run(self, *args: str, timeout: float = 10.0) -> str:
         try:
-            proc = subprocess.run(list(args), capture_output=True, text=True, timeout=timeout, check=False)
+            proc = run_hidden(list(args), capture_output=True, text=True, timeout=timeout, check=False)
         except (OSError, subprocess.SubprocessError) as exc:
             raise DesktopError(f"{args[0]} failed: {exc}") from exc
         if proc.returncode != 0:

@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from src import constants
+from src.hoard_link._process import run_hidden
 
 DEFAULT_REPEATS = 5
 MAX_REPEATS = 50
@@ -62,7 +63,7 @@ class LoopError(Exception):
 def default_runner(command: str, cwd: Optional[str], timeout_s: float) -> Tuple[int, str, float]:
     started = time.perf_counter()
     try:
-        proc = subprocess.run(command, shell=True, cwd=cwd or None, capture_output=True, timeout=timeout_s,
+        proc = run_hidden(command, shell=True, cwd=cwd or None, capture_output=True, timeout=timeout_s,
                               stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
     except subprocess.TimeoutExpired:
         raise LoopError(f"the measuring command did not finish in {int(timeout_s)} s", "loop.timeout")

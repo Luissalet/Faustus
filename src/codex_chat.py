@@ -18,6 +18,7 @@ import threading
 import time
 
 from src.cli_model import ClientModelError
+from src.hoard_link._process import popen_hidden
 
 MAX_FRAME = 2_000_000
 MAX_ANSWER = 2_000_000
@@ -38,8 +39,7 @@ INSTRUCTIONS = ('Continue the Faustus conversation supplied in the user message.
 
 
 def _process_options():
-    return ({'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
-            if os.name == 'nt' else {'start_new_session': True})
+    return {} if os.name == 'nt' else {'start_new_session': True}
 
 
 def _stop(proc):
@@ -59,7 +59,7 @@ def _schema_support(executable, stamp):
     # installed binary's own schema before entrusting it with a conversation.
     from src.bounded_process_output import capture
     with tempfile.TemporaryDirectory(prefix='faustus-codex-schema-') as folder:
-        proc = subprocess.Popen([executable, 'app-server', 'generate-json-schema',
+        proc = popen_hidden([executable, 'app-server', 'generate-json-schema',
             '--experimental', '--out', folder], stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_process_options())
         result = capture(proc, timeout=15, stop=lambda: _stop(proc))
@@ -111,7 +111,7 @@ class _Rpc:
         self.failed = threading.Event()
         self.closed = threading.Event()
         self.sequence = 0
-        self.proc = subprocess.Popen(command, cwd=workspace, env=env, stdin=subprocess.PIPE,
+        self.proc = popen_hidden(command, cwd=workspace, env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_process_options())
         self.threads = [threading.Thread(target=f, daemon=True, name='faustus-codex-chat')
                         for f in (self._read, self._write, self._drain_errors)]

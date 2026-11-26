@@ -79,6 +79,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from core.atomic_io import atomic_write_json
 from src import git_panel, worker_caches
 from src.native_env import native_host_environment
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -506,7 +507,7 @@ def run_tests(owner: str, exp_id: str, alt_id: str, command: str, *,
 
     started = time.time()
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             to_run, cwd=alt["path"], capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=max(1.0, min(float(timeout or DEFAULT_TEST_TIMEOUT), 600.0)),
             # #405: the alternative's own pip/npm/uv/... caches and temp
@@ -1093,7 +1094,7 @@ def _merge_text(base_text: str, mine_text: str, theirs_text: str) -> Tuple[str, 
         for p, text in ((mine_p, mine_text), (base_p, base_text), (theirs_p, theirs_text)):
             with open(p, "w", encoding="utf-8", newline="") as fh:
                 fh.write(text)
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "merge-file", "-p", "--diff3", mine_p, base_p, theirs_p],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=30, env=native_host_environment(),

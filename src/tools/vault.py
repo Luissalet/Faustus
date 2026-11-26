@@ -11,6 +11,7 @@ from typing import Dict, Optional
 from src.constants import VAULT_FILE
 from src.tools._common import _parse_tool_args
 from src import vault_storage
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 
 def _load_vault_config() -> Dict:
@@ -29,7 +30,7 @@ async def _run_bw(args: list, session: Optional[str] = None, input_text: Optiona
     if session:
         env["BW_SESSION"] = session
 
-    proc = await asyncio.create_subprocess_exec(
+    proc = await create_subprocess_exec_hidden(
         "bw", *args,
         stdin=asyncio.subprocess.PIPE if input_text else None,
         stdout=asyncio.subprocess.PIPE,

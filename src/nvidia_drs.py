@@ -30,9 +30,9 @@ right now. Measuring the symptom beats reading a flag we cannot see.
 from __future__ import annotations
 
 import logging
-import subprocess
 import sys
 from typing import Any, Dict, Optional
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +203,7 @@ def open_control_panel() -> Dict[str, Any]:
         ["control.exe", "nvcpl.cpl"],
     ):
         try:
-            subprocess.Popen(cmd, close_fds=True)
+            popen_hidden(cmd, close_fds=True)
             return {"ok": True, "launched": cmd[0], "steps": CONTROL_PANEL_STEPS}
         except OSError:
             continue

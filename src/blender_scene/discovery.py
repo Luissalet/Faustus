@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from . import scene_common as common
+from src.hoard_link._process import is_native_runner, run_hidden
 
 #: Versions the project knows how to look for when a folder cannot be listed.
 KNOWN_WINDOWS_VERSIONS = ("5.0", "4.5", "4.3", "4.0", "3.6")
@@ -183,15 +184,18 @@ _VERSION_CACHE: Dict[Tuple[str, float], Optional[str]] = {}
 
 
 def read_version(path: str, timeout: float = 30.0,
-                 runner: Callable[..., "subprocess.CompletedProcess"] = subprocess.run) -> Optional[str]:
+                 runner: Callable[..., "subprocess.CompletedProcess"] = run_hidden) -> Optional[str]:
     """Run ``blender --version`` and return e.g. ``"4.3.2"`` (cached per file)."""
     try:
         stamp = os.path.getmtime(path)
     except OSError:
         stamp = 0.0
     key = (path, stamp)
-    if runner is subprocess.run and key in _VERSION_CACHE:
+    native = is_native_runner(runner)
+    if native and key in _VERSION_CACHE:
         return _VERSION_CACHE[key]
+    if native:
+        runner = run_hidden
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
     try:
         proc = runner([path, "--version"], capture_output=True, text=True, timeout=timeout,
@@ -201,14 +205,14 @@ def read_version(path: str, timeout: float = 30.0,
         return None
     match = re.search(r"Blender\s+(\d+\.\d+(?:\.\d+)?)", text)
     version = match.group(1) if match else None
-    if runner is subprocess.run:
+    if native:
         _VERSION_CACHE[key] = version
     return version
 
 
 def probe(**kwargs) -> dict:
     """Where Blender is and which version; never raises."""
-    runner = kwargs.pop("runner", subprocess.run)
+    runner = kwargs.pop("runner", run_hidden)
     found, tried = find_blender(**kwargs)
     notes: List[str] = []
     setting = kwargs.get("setting")

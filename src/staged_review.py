@@ -40,6 +40,7 @@ from src import auto_review
 from src import git_panel
 from src import project_tests
 from src import static_checks
+from src.hoard_link._process import run_hidden
 
 _GIT_TIMEOUT_S = 60.0
 
@@ -52,7 +53,7 @@ def _run_git(workspace: str, *args: str, timeout: float = _GIT_TIMEOUT_S) -> "su
     exec an empty command ("external diff died")."""
     if not git_panel.git_available():
         raise git_panel.GitNotFoundError()
-    return subprocess.run(
+    return run_hidden(
         ["git", *git_panel._HARDENING, *args], cwd=workspace, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=timeout, env=git_panel._git_env(),
     )

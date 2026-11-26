@@ -53,6 +53,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from . import family as _f
 from ._hubclient import fetch
+from ._process import is_native_runner, run_hidden
 
 CACHE_S = 30.0
 _cache: dict[str, Any] = {"at": 0.0, "key": "", "ok": False}
@@ -362,7 +363,7 @@ class FaustusHelper:
     def __init__(self, setting: Any = None, *, owner: Any = None, python: Any = None, runner: Optional[Callable[..., Any]] = None,
                  env_drop_prefixes: Iterable[str] = (), ask_hub: bool = True, clock: Callable[[], float] = time.time):
         self.setting, self.owner, self.python_setting = setting, owner, python
-        self.runner = runner or subprocess.run
+        self.runner = run_hidden if not runner or is_native_runner(runner) else runner
         self.env_drop_prefixes = tuple(env_drop_prefixes)
         self.ask_hub = ask_hub
         self.clock = clock

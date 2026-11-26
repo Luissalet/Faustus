@@ -59,6 +59,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src import git_panel
 from src.git_github import GhNotAvailableError, _gh_env
 from src.github_pr import _parse_remote_url
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +148,7 @@ def run_gh(args: Sequence[str], cwd: Optional[str] = None, *,
         raise GhNotAvailableError()
     argv = [exe, *args]
     try:
-        return subprocess.run(
+        return run_hidden(
             argv, cwd=cwd or None, capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=timeout, env=_gh_env(), stdin=subprocess.DEVNULL,
         )

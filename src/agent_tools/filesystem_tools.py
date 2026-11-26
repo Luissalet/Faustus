@@ -13,6 +13,7 @@ from typing import Optional, Dict, Any, Tuple, List
 from src import read_plan
 from src.file_mutation_locks import canonical_path, mutation_lock, mutation_locks
 from src.constants import MAX_READ_CHARS, MAX_DIFF_LINES, MAX_OUTPUT_CHARS
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -1429,7 +1430,7 @@ class GrepTool:
                 try:
                     import subprocess
                     import threading
-                    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    p = popen_hidden(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          text=True, encoding="utf-8", errors="replace")
                     got: List[str] = []
                     enough = threading.Event()

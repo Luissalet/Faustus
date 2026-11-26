@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import threading
 from urllib.parse import urlsplit
+from src.hoard_link._process import run_hidden
 
 _LOCK = threading.RLock()
 _ID = re.compile(r"^[a-z][a-z0-9_-]*$")
@@ -130,7 +131,7 @@ def _git(args):
                    "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
             env.pop(key)
     try:
-        result = subprocess.run(["git", "-c", "core.hooksPath=" + os.devnull,
+        result = run_hidden(["git", "-c", "core.hooksPath=" + os.devnull,
                                  "-c", "protocol.file.allow=never", "-c", "protocol.ext.allow=never", *args],
                                 shell=False, timeout=GIT_TIMEOUT_S, capture_output=True, text=True, env=env,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

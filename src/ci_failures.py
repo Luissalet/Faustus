@@ -35,13 +35,13 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.reach import credentials
 from src.reach.http_client import make_client
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def repo_from_workspace(workspace: str) -> Optional[Tuple[str, str]]:
     if not ws or not os.path.isdir(ws):
         return None
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "remote", "get-url", "origin"], cwd=ws,
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
         )
@@ -117,7 +117,7 @@ def _gh_json(cmd: List[str]) -> Optional[Any]:
     if not path:
         return None
     try:
-        proc = subprocess.run([path, *cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_GH_TIMEOUT_S)
+        proc = run_hidden([path, *cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_GH_TIMEOUT_S)
     except Exception as exc:  # noqa: BLE001
         logger.debug("ci_failures: gh CLI call failed: %s", exc)
         return None
@@ -244,7 +244,7 @@ async def job_log(owner: str, repo: str, job_id: Any, *, token: Optional[str] = 
     path = _gh_path()
     if path:
         try:
-            proc = subprocess.run(
+            proc = run_hidden(
                 [path, "run", "view", "-R", f"{owner}/{repo}", "--log", "--job", str(job_id)],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_GH_TIMEOUT_S,
             )
@@ -439,7 +439,7 @@ def dedupe_dicts(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _last_touched(workspace: str, rel_path: str) -> Optional[Dict[str, str]]:
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "log", "-1", "--format=%an|%ad", "--", rel_path],
             cwd=workspace, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
         )

@@ -42,6 +42,7 @@ from src.skills_runtime import bridge
 from src import skill_governance
 
 from .models import CHANGE_TYPES, CandidatePatch, HarnessRevision
+from src.hoard_link._process import run_hidden
 
 #: Real interpreters a bundled fixture script may be run with. Anything else
 #: is a validation failure, not a silent skip — the same closed set
@@ -101,7 +102,7 @@ def _run_fixture_script(markdown: str, script: Mapping[str, Any]) -> Dict[str, A
             fh.write(content)
         os.chmod(script_path, os.stat(script_path).st_mode | stat.S_IXUSR)
         try:
-            proc = subprocess.run(
+            proc = run_hidden(
                 [interpreter, script_path, *args], cwd=tmp, capture_output=True,
                 text=True, timeout=_SCRIPT_TIMEOUT_S, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:

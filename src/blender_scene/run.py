@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import discovery
 from . import scene_common as common
 from .validate import validate_scene
+from src.hoard_link._process import is_native_runner, run_hidden
 
 RUNNER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender_runner.py")
 DEFAULT_TIMEOUT = 300
@@ -80,7 +81,7 @@ def run_scene(
     *,
     timeout: Optional[float] = None,
     blender_path: Optional[str] = None,
-    runner: Callable[..., "subprocess.CompletedProcess"] = subprocess.run,
+    runner: Callable[..., "subprocess.CompletedProcess"] = run_hidden,
     probe_result: Optional[dict] = None,
 ) -> dict:
     """Validate ``scene`` against ``root``, run it in Blender and report.
@@ -125,6 +126,8 @@ def run_scene(
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
     cmd = build_command(info["path"], scene_json, root)
     result["timeout_s"] = limit
+    if is_native_runner(runner):
+        runner = run_hidden
     try:
         proc = runner(cmd, cwd=root, capture_output=True, text=True, timeout=limit, env=_clean_env(),
                       stdin=subprocess.DEVNULL, creationflags=flags, errors="replace")

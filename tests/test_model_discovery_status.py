@@ -12,7 +12,7 @@ def test_discovery_ignores_invalid_peer_rows(monkeypatch):
         returncode = 0
         stdout = '{"Self":{"TailscaleIPs":["100.1.1.1"]},"Peer":{"bad":"row","ok":{"Online":true,"HostName":"box","OS":"linux","TailscaleIPs":["100.1.1.2"]}}}'
 
-    monkeypatch.setattr(model_discovery.subprocess, "run", lambda *a, **k: Result())
+    monkeypatch.setattr(model_discovery, "run_hidden", lambda *a, **k: Result())
     model_discovery._hosts_cache = []
     model_discovery._hosts_cache_time = 0
 
@@ -30,7 +30,7 @@ def test_discovery_ignores_invalid_tailscale_ip_shapes(monkeypatch):
             '}}'
         )
 
-    monkeypatch.setattr(model_discovery.subprocess, "run", lambda *a, **k: Result())
+    monkeypatch.setattr(model_discovery, "run_hidden", lambda *a, **k: Result())
     model_discovery._hosts_cache = []
     model_discovery._hosts_cache_time = 0
 

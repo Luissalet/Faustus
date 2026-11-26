@@ -37,6 +37,7 @@ from core.atomic_io import atomic_write_json
 from core.platform_compat import IS_WINDOWS, safe_chmod
 from src.constants import BASE_DIR, DATA_DIR as _DEFAULT_DATA_DIR
 from src.process_launch import LaunchResult, spawn_detached
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -749,11 +750,10 @@ async def _wait_until_not_running(profile: Dict[str, Any], timeout_s: float) -> 
 
 
 def _run_stop_cmd_sync(stop_cmd: Dict[str, Any]) -> bool:
-    import subprocess
     argv = [stop_cmd["executable"], *stop_cmd.get("argv", [])]
     cwd = stop_cmd.get("cwd") or None
     try:
-        proc = subprocess.run(argv, cwd=cwd, shell=False, timeout=30, capture_output=True)
+        proc = run_hidden(argv, cwd=cwd, shell=False, timeout=30, capture_output=True)
         return proc.returncode == 0
     except Exception as exc:  # noqa: BLE001
         logger.warning("[launch_profiles] stop_cmd failed: %s", exc)

@@ -71,6 +71,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from .errors import CreatorError
+from src.hoard_link._process import run_hidden
 
 __all__ = [
     "SCHEMA_VERSION", "CRITERION_KINDS", "STATES", "DEFAULT_NO_PROGRESS_LIMIT",
@@ -760,7 +761,7 @@ def _run_test_passes(spec: Dict[str, Any], workspace: Optional[str]) -> Tuple[bo
     if not argv:
         return False, cmd, "empty cmd"
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             argv, cwd=cwd, timeout=timeout, capture_output=True, text=True,
         )
     except subprocess.TimeoutExpired:

@@ -14,7 +14,6 @@ import asyncio
 import json
 import logging
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -24,6 +23,7 @@ from typing import Any, Optional
 from core.platform_compat import IS_WINDOWS
 from src.code_mode import bridge, confined, net_allowlist
 from src.code_mode.outcomes import CallOutcomes
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -437,8 +437,6 @@ async def _run_code_mode_impl(
         )
         if not IS_WINDOWS:
             popen_kwargs["preexec_fn"] = _preexec_fn(max_memory_bytes, timeout_s + 5)
-        else:
-            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     else:
         # The docker client gets the host's ordinary environment (it needs
         # DOCKER_HOST and friends); nothing of it is forwarded INTO the
@@ -451,24 +449,22 @@ async def _run_code_mode_impl(
             env=native_host_environment(),
             limit=frame_limit,
         )
-        if IS_WINDOWS:
-            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
     t0 = time.monotonic()
     try:
         if _confined is not None:
-            proc = await asyncio.create_subprocess_exec(*_confined.argv, **popen_kwargs)
+            proc = await create_subprocess_exec_hidden(*_confined.argv, **popen_kwargs)
         else:
             command = [sys.executable, "-I", _GUEST_PATH, user_code_path]
             if _process_scope is not None:
                 command = [sys.executable, "-I", _WINDOWS_BOOTSTRAP_PATH, _process_scope.job.name,
                            _GUEST_PATH, user_code_path]
                 _process_scope.spawn_task = asyncio.create_task(
-                    asyncio.create_subprocess_exec(*command, **popen_kwargs))
+                    create_subprocess_exec_hidden(*command, **popen_kwargs))
                 proc = await asyncio.shield(_process_scope.spawn_task)
                 _process_scope.proc = proc
             else:
-                proc = await asyncio.create_subprocess_exec(*command, **popen_kwargs)
+                proc = await create_subprocess_exec_hidden(*command, **popen_kwargs)
     except Exception as e:  # noqa: BLE001
         logger.exception("code_mode: failed to spawn guest process")
         return {"error": f"Code Mode failed to start: {e}", "exit_code": 1,

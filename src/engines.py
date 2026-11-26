@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
 from src import launch_profiles
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -654,11 +655,10 @@ async def verify_engine(engine_id: str) -> Dict[str, Any]:
     if not os.path.isfile(executable):
         return {"ok": False, "mode": "version", "error": f"executable not found: {executable}"}
     import asyncio
-    import subprocess
 
     def _run() -> Dict[str, Any]:
         try:
-            proc = subprocess.run(
+            proc = run_hidden(
                 [executable, "--version"], capture_output=True, text=True, timeout=8,
             )
             output = ((proc.stdout or "") + (proc.stderr or "")).strip()[:2000]

@@ -60,6 +60,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from src.hoard_link._process import run_hidden
 
 __all__ = [
     "PLUGIN_KINDS", "PLUGIN_STATUSES", "LICENSE_REVIEW_STATES", "PERMISSION_KEYS",
@@ -355,7 +356,7 @@ _GIT_TIMEOUT_S = 60
 
 def _run_git(args: List[str], cwd: Optional[str] = None) -> str:
     try:
-        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True,
+        result = run_hidden(["git", *args], cwd=cwd, capture_output=True,
                                 text=True, timeout=_GIT_TIMEOUT_S)
     except FileNotFoundError as e:
         raise TransportError("git is not available on this host") from e

@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.platform_compat import IS_WINDOWS, detached_popen_kwargs, find_bash
 from src import process_ownership
+from src.hoard_link._process import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -401,7 +402,7 @@ class ProcessManager:
             "tail": "",
         }
         try:
-            proc = subprocess.Popen(
+            proc = popen_hidden(
                 full_argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 cwd=cwd or None, env=child_env, **detached_popen_kwargs())
         except (OSError, ValueError) as exc:

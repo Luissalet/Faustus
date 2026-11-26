@@ -25,13 +25,13 @@ import asyncio
 import logging
 import os
 import re
-import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
 from src.connectors import PRESETS, ConnectorPreset, default_token_files, read_token_file
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +184,7 @@ async def _listening_ports_off_loop() -> List[ListeningPort]:
 def _netstat_ports() -> List[ListeningPort]:
     args = ["netstat", "-ano" if sys.platform == "win32" else "-tln"]
     try:
-        out = subprocess.run(args, capture_output=True, text=True, timeout=5, check=False).stdout
+        out = run_hidden(args, capture_output=True, text=True, timeout=5, check=False).stdout
     except Exception:  # noqa: BLE001
         return []
     ports: Dict[int, ListeningPort] = {}

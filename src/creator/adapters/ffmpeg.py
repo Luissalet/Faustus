@@ -38,6 +38,7 @@ from src.creator.adapter_port import (
     StatusResult, Staging, SubmitResult, new_job_id,
 )
 from src.creator.adapters.base import BaseAdapter
+from src.hoard_link._process import run_hidden, popen_hidden
 
 NAME = "ffmpeg"
 #: `graph` — WP14: a precompiled, deterministic `filter_complex` (built ONLY
@@ -70,7 +71,7 @@ def _ffprobe_path() -> str:
 
 def _ffmpeg_version(exe: str) -> str:
     try:
-        out = subprocess.run([exe, "-version"], capture_output=True, timeout=5, text=True)
+        out = run_hidden([exe, "-version"], capture_output=True, timeout=5, text=True)
         first_line = (out.stdout or "").splitlines()
         return first_line[0] if first_line else ""
     except Exception:  # noqa: BLE001 — a version probe must never crash describe()
@@ -289,7 +290,7 @@ def _ffprobe_inspect(path: str) -> Tuple[bool, str, str]:
     if not exe:
         return False, "", "ffprobe not found on PATH; cannot validate output"
     try:
-        out = subprocess.run(
+        out = run_hidden(
             [exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path],
             capture_output=True, timeout=30, text=True)
     except subprocess.TimeoutExpired:
@@ -420,7 +421,7 @@ class FfmpegAdapter(BaseAdapter):
     def _submit_simple(self, job_id: str, argv: List[str], out_dir: str,
                         out_path: str) -> SubmitResult:
         try:
-            proc = subprocess.run(argv, capture_output=True, timeout=DEFAULT_TIMEOUT_S,
+            proc = run_hidden(argv, capture_output=True, timeout=DEFAULT_TIMEOUT_S,
                                    cwd=out_dir, shell=False)
         except subprocess.TimeoutExpired:
             with _JOBS_LOCK:
@@ -472,7 +473,7 @@ class FfmpegAdapter(BaseAdapter):
             return SubmitResult(job_id=job_id, state="rejected_before_queue",
                                  reason="spawn_failed", detail=str(exc))
         try:
-            proc = subprocess.Popen(argv, cwd=out_dir, stdout=subprocess.PIPE,
+            proc = popen_hidden(argv, cwd=out_dir, stdout=subprocess.PIPE,
                                      stderr=stderr_fh, text=True, bufsize=1, shell=False)
         except OSError as exc:
             stderr_fh.close()

@@ -42,6 +42,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from src.git_invariants import check_preconditions
 from src.native_env import native_host_environment
+from src.hoard_link._process import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -168,7 +169,7 @@ def _run(root: str, args: List[str], *, timeout: float = _GIT_TIMEOUT, binary: b
         # even after killing the launcher. Files need no EOF from descendants.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             _time_left()
-            child = subprocess.Popen(cmd, cwd=root, stdout=out, stderr=err, env=_git_env())
+            child = popen_hidden(cmd, cwd=root, stdout=out, stderr=err, env=_git_env())
             process_ownership.note_started(child, "checkpoint git")
             try:
                 try:
@@ -950,7 +951,7 @@ def user_repo_root(workspace: str) -> Optional[str]:
         return None
     root = _norm_root(workspace)
     try:
-        proc = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True,
+        proc = run_hidden(["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", timeout=10,
                               env=native_host_environment(extra={"GIT_TERMINAL_PROMPT": "0"}))
     except (OSError, subprocess.SubprocessError):
@@ -996,11 +997,11 @@ def user_git_commit(workspace: str, paths: Iterable[str], message: str) -> Dict[
     # interpreter and our site-packages instead of their project's.
     env = native_host_environment(extra={"GIT_TERMINAL_PROMPT": "0"})
     try:
-        add = subprocess.run(["git", "add", "-A", "--", *rels], cwd=top, capture_output=True, text=True,
+        add = run_hidden(["git", "add", "-A", "--", *rels], cwd=top, capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=30, env=env)
         if add.returncode != 0:
             return {"ok": False, "error": (add.stderr or "git add failed")[:400]}
-        commit = subprocess.run(["git", "commit", "-q", "-m", message, "--", *rels], cwd=top,
+        commit = run_hidden(["git", "commit", "-q", "-m", message, "--", *rels], cwd=top,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 timeout=60, env=env)
     except (OSError, subprocess.SubprocessError) as e:
@@ -1013,7 +1014,7 @@ def user_git_commit(workspace: str, paths: Iterable[str], message: str) -> Dict[
             return {"ok": False, "error": "git identity not configured (git config user.name / user.email)"}
         return {"ok": False, "error": err[:400]}
     try:
-        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=top, capture_output=True, text=True,
+        sha = run_hidden(["git", "rev-parse", "--short", "HEAD"], cwd=top, capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=10, env=env).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         sha = ""

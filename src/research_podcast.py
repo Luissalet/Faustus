@@ -50,6 +50,7 @@ import uuid
 import wave
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -665,7 +666,7 @@ def convert_wav(data: bytes, channels: int, sampwidth: int, rate: int) -> bytes:
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src,
                "-ac", str(channels), "-ar", str(rate),
                "-c:a", {1: "pcm_u8", 2: "pcm_s16le", 4: "pcm_s32le"}.get(sampwidth, "pcm_s16le"), dst]
-        proc = subprocess.run(cmd, capture_output=True, timeout=120)
+        proc = run_hidden(cmd, capture_output=True, timeout=120)
         if proc.returncode != 0 or not os.path.isfile(dst):
             raise PodcastError(f"ffmpeg could not convert a clip: {proc.stderr.decode('utf-8', 'replace')[:300]}")
         return Path(dst).read_bytes()
@@ -720,7 +721,7 @@ def wav_to_mp3(data: bytes) -> Optional[bytes]:
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src,
                "-codec:a", "libmp3lame", "-b:a", "96k", dst]
         try:
-            proc = subprocess.run(cmd, capture_output=True, timeout=300)
+            proc = run_hidden(cmd, capture_output=True, timeout=300)
         except (OSError, subprocess.TimeoutExpired):
             return None
         if proc.returncode != 0 or not os.path.isfile(dst):

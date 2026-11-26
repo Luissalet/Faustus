@@ -34,6 +34,7 @@ from PIL import Image
 
 from .embedder import (DEFAULT_MODEL, DeviceChoice, EmbedderUnavailable, _setting, allowed_gpus, choose_device, model_downloaded,
                        models_dir, release_choice)
+from src.hoard_link._process import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -90,10 +91,6 @@ def worker_env(gpu: Optional[int], extra: Optional[Dict[str, str]] = None) -> Di
     return env
 
 
-def _creationflags() -> int:
-    return int(getattr(subprocess, "CREATE_NO_WINDOW", 0)) if os.name == "nt" else 0
-
-
 def probe_python(python: str, *, script: str = WORKER_SCRIPT, timeout: float = PROBE_TIMEOUT_S, force: bool = False,
                  extra_env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Ask ``python`` what it has (torch, CUDA, how many cards, transformers). Cached per interpreter file; raises
@@ -113,8 +110,7 @@ def probe_python(python: str, *, script: str = WORKER_SCRIPT, timeout: float = P
     env = worker_env(None, extra_env)                       # a probe opens no card: nothing visible
     env.pop("CUDA_VISIBLE_DEVICES", None)                   # ...but it must COUNT them all
     try:
-        done = subprocess.run([python, "-u", script, "--probe"], capture_output=True, timeout=timeout, env=env,
-                              creationflags=_creationflags())
+        done = run_hidden([python, "-u", script, "--probe"], capture_output=True, timeout=timeout, env=env)
     except FileNotFoundError as exc:
         raise EmbedderUnavailable(f"visual_index_python {python!r} cannot be started ({exc})", code="python_not_found") from exc
     except PermissionError as exc:
@@ -294,8 +290,8 @@ class SubprocessEmbedder:
             cmd += ["--batch", str(int(self._batch))]
         logger.info("Starting the visual embedding worker: %s (host device %s, %s)", self.python, choice.device, choice.reason or "ok")
         try:
-            popen = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     env=worker_env(choice.gpu, self._extra_env), creationflags=_creationflags())
+            popen = popen_hidden(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     env=worker_env(choice.gpu, self._extra_env))
         except OSError as exc:
             raise EmbedderUnavailable(f"the visual embedding worker could not be started with {self.python!r} ({exc})",
                                       code="python_not_found") from exc

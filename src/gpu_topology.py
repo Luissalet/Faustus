@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional
 from src import gpu_shared_memory as gsm
 from src.contracts.base import ContractError, now_iso
 from src.contracts.inference import GpuInfo, HardwareSnapshot, LinkInfo, TransportInfo
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +188,7 @@ def _snapshot_uncached(host: str, ssh_port: str) -> HardwareSnapshot:
         return HardwareSnapshot(host=label, gpus=(), topology="unknown",
                                 provenance="nvidia-smi: not found")
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, f"--query-gpu={TOPOLOGY_QUERY}", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=_TIMEOUT_S,
         )

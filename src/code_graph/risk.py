@@ -51,6 +51,7 @@ from .query import (
     _resolve_symbol,
     _root,
 )
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +177,7 @@ def _diff_numstat(root: str, base_ref: str) -> int:
     if not git:
         return 0
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [git, "diff", "--numstat", "--no-color", str(base_ref or "HEAD")],
             cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, shell=False)
     except (OSError, subprocess.TimeoutExpired):

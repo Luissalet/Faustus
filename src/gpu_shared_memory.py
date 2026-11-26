@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 from typing import Any, Dict, List, Optional
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -468,7 +469,7 @@ def _vram_uncached() -> Dict[str, Any]:
     if not exe:
         return {"supported": False, "reason": "nvidia-smi: not found"}
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, f"--query-gpu={','.join(_VRAM_FIELDS)}",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=4,
@@ -588,7 +589,7 @@ def _compute_apps_uncached() -> List[Dict[str, Any]]:
     if not exe:
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, f"--query-compute-apps={','.join(_COMPUTE_APPS_FIELDS)}",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=4,
