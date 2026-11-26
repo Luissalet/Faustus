@@ -11,6 +11,7 @@ from pathlib import Path
 _SUPPORTED = {
     "nightingale": {
         "data_ingest": ({"path", "name"}, {"action", "kind"}),
+        "data_query": ({"dataset", "sql"}, {"limit"}),
         "data_export": ({"dataset", "path"}, {"format", "mode", "sheet_name", "totals", "extra_sheets"}),
         "data_export_undo": ({"token"}, set()),
         "data_undo": ({"dataset"}, set()),
@@ -34,6 +35,8 @@ _HTML_TAGS = {
 }
 _HTML_ATTRIBUTES = {"th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}, "ol": {"start"}, "a": {"href"}}
 _INVALID = "Use an app and tool declared for this task, with scoped arguments. / Usa una aplicación y una herramienta declaradas para la tarea, con argumentos dentro del ámbito."
+_QUERY_DATASET_DENIAL = ("Query a dataset you ingested in this task. "
+                         "/ Consulta un conjunto de datos que hayas ingerido en esta tarea.")
 
 
 def check_argument_keys(fields, required, optional=frozenset()):
@@ -95,6 +98,7 @@ class WorkerApps:
     documents: set[str] = field(default_factory=set)
     export_undo: set[str] = field(default_factory=set)
     document_undo: dict[str, str] = field(default_factory=dict)
+    ingested_datasets: dict[str, int] = field(default_factory=dict)
 
     @classmethod
     def from_launch(cls, raw, workspace):
@@ -157,6 +161,8 @@ class WorkerApps:
                                  '/ Usa "ingest" en "action" y "file" en "kind".')
             return {"kind": "file", "path": self._file(scope, args["path"], {".csv", ".tsv"}),
                     "name": self._dataset(args["name"])}
+        if tool == "data_query":
+            return self._query(args)
         if tool == "data_export":
             fmt, mode = args.get("format", "xlsx"), args.get("mode", "flat")
             if mode not in ("flat", "sheets") or fmt not in ("xlsx", "csv", "parquet", "json"):
@@ -179,6 +185,24 @@ class WorkerApps:
         if isinstance(args["token"], str) and args["token"] in self.export_undo:
             return args
         raise ValueError(_INVALID)
+
+    def _query(self, args):
+        dataset, sql = args["dataset"], args["sql"]
+        if type(dataset) not in (str, int):
+            raise ValueError(_QUERY_DATASET_DENIAL)
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError('Give a SQL statement in "sql". / Indica una consulta SQL en "sql".')
+        limit = args.get("limit", 200)
+        if type(limit) is not int or not 1 <= limit <= 5000:
+            raise ValueError('Use a whole number from 1 to 5000 in "limit". '
+                             '/ Usa un número entero del 1 al 5000 en "limit".')
+        for name, dataset_id in self.ingested_datasets.items():
+            selectors = (name, name.removeprefix(self.namespace), str(dataset_id))
+            if str(dataset) in selectors:
+                # An older app expects a string and rejects the object. The
+                # worker's SQL must never reach the app in unscoped form.
+                return {"sql": {"dataset_id": dataset_id, "name": name, "statement": sql}, "limit": limit}
+        raise ValueError(_QUERY_DATASET_DENIAL)
 
     def _sheets(self, args):
         """The sheet options of a "sheets" export; every dataset is one of this worker's own."""
@@ -281,6 +305,11 @@ class WorkerApps:
         if not isinstance(data, dict) or data.get("ok") is False:
             return
         tool = call["tool"]
+        if tool == "data_ingest":
+            name = call["arguments"]["name"]
+            dataset_id = data.get("id")
+            if data.get("name") == name and type(dataset_id) is int and dataset_id > 0:
+                self.ingested_datasets[name] = dataset_id
         if tool in ("wh_document_new", "wh_document_open", "wh_document_import") and isinstance(session := data.get("sessionId"), str):
             self.documents.add(session)
         if tool == "wh_document_close":
