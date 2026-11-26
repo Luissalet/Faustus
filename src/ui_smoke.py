@@ -54,6 +54,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from core.platform_compat import IS_WINDOWS
 from src.native_env import native_host_environment
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -1260,7 +1261,7 @@ def run_smoke(workspace: str, spec: Dict[str, Any], *, timeout_s: float = DEFAUL
     proc: Optional["subprocess.Popen"] = None
     try:
         try:
-            proc = subprocess.Popen(
+            proc = popen_hidden(
                 argv, cwd=cwd, env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 **_popen_kwargs(),

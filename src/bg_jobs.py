@@ -44,6 +44,7 @@ from core.platform_compat import (
 from src import process_ownership
 from src.constants import BG_JOBS_DIR, BG_JOBS_FILE
 from src.native_env import native_host_environment
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ def _spawn_process(job_id: str, command: str, cwd: Optional[str],
             )
             argv = [os.environ.get("ComSpec", "cmd.exe"), "/c", str(script_path)]
 
-    proc = subprocess.Popen(
+    proc = popen_hidden(
         argv,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

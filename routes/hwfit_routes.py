@@ -2,13 +2,13 @@ import json
 import os
 import re
 import shlex
-import subprocess
 from copy import deepcopy
 
 from fastapi import APIRouter, HTTPException, Request
 
 from core.platform_compat import run_ssh_command
 from routes._validators import validate_remote_host, validate_ssh_port
+from src.process_hidden import run_hidden
 
 
 # Backends the manual hardware simulator accepts. Must stay a subset of what
@@ -124,7 +124,7 @@ def _run_model_probe(host: str, ssh_port: str, cmd: str) -> str:
                 text=True,
             )
         else:
-            r = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=15)
+            r = run_hidden(["bash", "-lc", cmd], capture_output=True, text=True, timeout=15)
         if r.returncode == 0:
             return (r.stdout or "").strip()
     except Exception:

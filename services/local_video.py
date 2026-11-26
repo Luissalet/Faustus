@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import wave
+from src.process_hidden import run_hidden
 
 MAX_DURATION = 180
 MAX_SEGMENTS = 80
@@ -21,8 +22,7 @@ DEMUXERS = {".mp4": "mov", ".mov": "mov", ".webm": "matroska", ".mkv": "matroska
 
 
 def command(args: list[str], timeout: int = 90) -> bytes:
-    result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
-                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    result = run_hidden(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
     if result.returncode:
         raise ValueError("Local media processing failed. Check the video format and installed FFmpeg.")
     return result.stdout
@@ -61,11 +61,10 @@ def reference_shot_map(path: Path) -> dict:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg on the server PATH first")
-    proc = subprocess.run(
+    proc = run_hidden(
         [ffmpeg, "-hide_banner", "-nostdin", *input_args(path), "-an", "-sn",
          "-vf", "select=gt(scene\\,0.32),showinfo", "-f", "null", "-"],
         stdin=subprocess.DEVNULL, capture_output=True, timeout=90,
-        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
     if proc.returncode:
         raise ValueError("Could not analyze scene changes in the reference video")

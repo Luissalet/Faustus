@@ -57,12 +57,12 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.native_env import PROFILE_AGENT, profile_environment
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -420,9 +420,8 @@ def help_text(*, refresh: bool = False) -> str:
     try:
         exe = shutil.which("ollama")
         if exe:
-            proc = subprocess.run([exe, "launch", "--help"], capture_output=True, text=True,
-                                  timeout=HELP_TIMEOUT_S,
-                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0)
+            proc = run_hidden([exe, "launch", "--help"], capture_output=True, text=True,
+                                  timeout=HELP_TIMEOUT_S)
             text = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
     except Exception as e:  # noqa: BLE001 - the catalogue never fails over this
         logger.debug("agent_runners: `ollama launch --help` unavailable: %s", e)
@@ -511,9 +510,8 @@ def version_of(runner: Runner, *, which: Any = None) -> str:
     if not exe:
         return ""
     try:
-        proc = subprocess.run([exe, "--version"], capture_output=True, text=True,
-                              timeout=VERSION_TIMEOUT_S,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0)
+        proc = run_hidden([exe, "--version"], capture_output=True, text=True,
+                              timeout=VERSION_TIMEOUT_S)
         out = ((proc.stdout or "") + " " + (proc.stderr or "")).strip()
         return " ".join(out.split())[:_VERSION_CHARS]
     except Exception as e:  # noqa: BLE001 - a version probe never fails a read

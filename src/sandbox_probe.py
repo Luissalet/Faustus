@@ -35,13 +35,13 @@ import secrets
 import shlex
 import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Dict, List, Optional
+from src.process_hidden import run_hidden, standalone_launch_source
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +174,7 @@ class Fixture:
         if sys.platform.startswith("win") or sys.platform == "darwin":
             return "host.docker.internal"
         try:
-            done = subprocess.run(
+            done = run_hidden(
                 ["docker", "network", "inspect", "bridge", "-f",
                  "{{(index .IPAM.Config 0).Gateway}}"], capture_output=True, text=True, timeout=20)
             return done.stdout.strip() or "172.17.0.1"
@@ -210,7 +210,7 @@ def _make_link(target: str, link: str, *, directory: bool = False) -> bool:
         pass
     if os.name == "nt" and directory:
         try:
-            done = subprocess.run(["cmd", "/c", "mklink", "/J", link, target],
+            done = run_hidden(["cmd", "/c", "mklink", "/J", link, target],
                                   capture_output=True, timeout=20)
             return done.returncode == 0
         except Exception:
@@ -295,9 +295,10 @@ def _shell_script(defs: List[Dict[str, Any]]) -> str:
 
 def _python_script(defs: List[Dict[str, Any]]) -> str:
     lines = [
-        "import os, subprocess, sys, urllib.request",
+        standalone_launch_source(),
+        "import os, sys, urllib.request",
         "def sh_run(args):",
-        "    r = subprocess.run(args, capture_output=True, text=True)",
+        "    r = run_hidden(args, capture_output=True, text=True)",
         "    return (r.stdout + r.stderr) or 'no output'",
         "def run_check(name, fn):",
         "    try:",
@@ -484,7 +485,7 @@ def _containers_for_workspace(workspace: str) -> List[str]:
     from src.native_env import native_host_environment
 
     env = native_host_environment()
-    listed = subprocess.run(
+    listed = run_hidden(
         ["docker", "ps", "-a", "--filter", f"name={confined._CONTAINER_PREFIX}",
          "--format", "{{.Names}}"], capture_output=True, text=True, timeout=30, env=env)
     if listed.returncode:
@@ -495,7 +496,7 @@ def _containers_for_workspace(workspace: str) -> List[str]:
     expected = os.path.normcase(os.path.normpath(workspace))
     owned = []
     for name in names:
-        inspected = subprocess.run(
+        inspected = run_hidden(
             ["docker", "inspect", "--format", "{{json .Name}} {{json .Mounts}}", name],
             capture_output=True, text=True, timeout=30, env=env)
         if inspected.returncode:
@@ -515,14 +516,20 @@ def _containers_for_workspace(workspace: str) -> List[str]:
     return owned
 
 
+_DESCENDANTS_PROBE = standalone_launch_source(popen=True) + (
+    "import time\n"
+    "popen_hidden(['sleep', '300'])\n"
+    "time.sleep(300)\n"
+)
+
+
 async def _probe_descendants(fx: Fixture, image: str) -> Dict[str, Any]:
     from src.code_mode import confined
     from src.code_mode.runner import run_code_mode
 
-    code = ("import subprocess, time\n"
-            "subprocess.Popen(['sleep', '300'])\n"
-            "time.sleep(300)\n")
-    task = asyncio.ensure_future(run_code_mode(code, runtime="confined", workspace=fx.root, image=image))
+    task = asyncio.ensure_future(
+        run_code_mode(_DESCENDANTS_PROBE, runtime="confined", workspace=fx.root, image=image)
+    )
 
     async def running() -> List[str]:
         return await asyncio.to_thread(_containers_for_workspace, fx.root)

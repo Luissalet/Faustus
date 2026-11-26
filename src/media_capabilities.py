@@ -32,6 +32,7 @@ from importlib.util import find_spec
 from typing import Any, Dict, Optional, Tuple
 
 from src.contracts.base import now_iso
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def _run_version(binary: str, *args: str, timeout: float = 3.0
     if not path:
         return False, "", f"{binary!r} not found on PATH"
     try:
-        proc = subprocess.run([path, *args], capture_output=True, text=True,
+        proc = run_hidden([path, *args], capture_output=True, text=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
         return False, "", f"{binary!r} on PATH but did not answer within {timeout}s"

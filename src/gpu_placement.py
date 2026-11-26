@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import httpx
 
 from src import gpu_shared_memory as gsm
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -384,7 +385,7 @@ def _compute_apps() -> List[Dict[str, Any]]:
     if not exe:
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, f"--query-compute-apps={','.join(_COMPUTE_APPS_FIELDS)}",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=4,

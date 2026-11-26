@@ -296,7 +296,7 @@ def test_help_text_survives_a_process_that_fails(monkeypatch):
     def boom(*a, **k):
         raise OSError("no such thing")
 
-    monkeypatch.setattr(reg.subprocess, "run", boom)
+    monkeypatch.setattr(reg, "run_hidden", boom)
     reg.reset_cache()
     assert reg.help_text() == ""
 
@@ -313,7 +313,7 @@ def test_help_text_is_cached(monkeypatch):
         calls.append(a)
         return Done()
 
-    monkeypatch.setattr(reg.subprocess, "run", run)
+    monkeypatch.setattr(reg, "run_hidden", run)
     reg.reset_cache()
     assert "claude" in reg.help_text() and "claude" in reg.help_text()
     assert len(calls) == 1

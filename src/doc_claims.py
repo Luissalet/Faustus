@@ -89,6 +89,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from src.process_hidden import run_hidden
 
 DEFAULT_DOCS = ("FAUSTUS.md", "README.md")
 DEFAULT_SINCE_DAYS = 14
@@ -450,7 +451,7 @@ def _gitignored_set(workspace: str, paths: Sequence[str]) -> Set[str]:
     if not paths:
         return set()
     try:
-        out = subprocess.run(
+        out = run_hidden(
             ["git", "check-ignore", "--stdin"], cwd=workspace,
             input="\n".join(paths), capture_output=True, text=True, timeout=10,
         )
@@ -486,7 +487,7 @@ def _skippable_paths(workspace: str, path_claims: Sequence[Claim]) -> Set[str]:
 def _tracked_files(workspace: str) -> List[str]:
     """Repo-relative tracked files (forward slashes); empty when not a git repo."""
     try:
-        out = subprocess.run(
+        out = run_hidden(
             ["git", "ls-files"], cwd=workspace, capture_output=True,
             text=True, timeout=30,
         )
@@ -575,7 +576,7 @@ def check(claims: Sequence[Claim], workspace: str) -> List[Finding]:
 
 def _git(workspace: str, *args: str, timeout: int = 10) -> Optional[str]:
     try:
-        out = subprocess.run(
+        out = run_hidden(
             ["git", *args], cwd=workspace, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout, check=False,
         )

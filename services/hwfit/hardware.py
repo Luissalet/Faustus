@@ -3,7 +3,6 @@ import os
 import platform
 import re
 import shutil
-import subprocess
 import time
 import shlex
 
@@ -12,6 +11,7 @@ from core.platform_compat import (
     SSH_PATH_OVERRIDE,
     run_ssh_command,
 )
+from src.process_hidden import run_hidden
 
 CACHE_TTL = 24 * 3600  # 24 h — hardware probes are user-initiated via the Rescan button; bumped
                        # from 30 min so changing filters doesn't keep re-probing the rig every
@@ -41,7 +41,7 @@ def _run(cmd):
                 text=True,
             )
         else:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            r = run_hidden(cmd, capture_output=True, text=True, timeout=10)
         if r.returncode == 0:
             return r.stdout.strip()
     except Exception:

@@ -35,7 +35,6 @@ import json
 import logging
 import os
 import shutil
-import subprocess
 import time
 from typing import Any, AsyncIterator, Dict, Optional
 
@@ -44,6 +43,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from core.middleware import require_admin, require_human
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -81,9 +81,8 @@ async def _launch_stream(argv: list, key: str) -> AsyncIterator[str]:
     code: Optional[int] = None
     deadline = time.monotonic() + LAUNCH_TIMEOUT_S
     try:
-        process_options = ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
-                           if os.name == "nt" else {"start_new_session": True})
-        spawn = asyncio.create_task(asyncio.create_subprocess_exec(
+        process_options = {} if os.name == "nt" else {"start_new_session": True}
+        spawn = asyncio.create_task(create_subprocess_exec_hidden(
             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             **process_options))
         try:

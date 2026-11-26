@@ -30,7 +30,7 @@ def test_descendant_observation_ignores_other_workspaces(monkeypatch, tmp_path):
             json.dumps('/faustus-codemode-' + name) + ' ' + json.dumps([
                 {'Type':'bind', 'Source':path, 'Destination':'/workspace'}]), "")
             for name, path in [('own',root),('other',foreign)])])
-    monkeypatch.setattr(probe.subprocess, "run", lambda *a, **kw: next(replies))
+    monkeypatch.setattr(probe, "run_hidden", lambda *a, **kw: next(replies))
     assert probe._containers_for_workspace(root) == ['faustus-codemode-own']
 
 
@@ -40,7 +40,7 @@ def test_descendant_observation_tolerates_a_disappearing_foreign_guest(monkeypat
         subprocess.CompletedProcess([], 1, '', 'Error: No such object: faustus-codemode-gone\n'),
         subprocess.CompletedProcess([], 0, '"/faustus-codemode-own" ' + json.dumps([
             {'Type': 'bind', 'Source': '/own', 'Destination': '/workspace'}]), '')])
-    monkeypatch.setattr(probe.subprocess, 'run', lambda *a, **kw: next(replies))
+    monkeypatch.setattr(probe, 'run_hidden', lambda *a, **kw: next(replies))
     assert probe._containers_for_workspace('/own') == ['faustus-codemode-own']
 
 
@@ -49,7 +49,7 @@ def test_descendant_observation_docker_failure_is_not_clean(monkeypatch, failed_
     replies = iter([
         subprocess.CompletedProcess([], 1 if failed_step == 'list' else 0, 'faustus-codemode-own\n', ''),
         subprocess.CompletedProcess([], 1, '', 'daemon unavailable')])
-    monkeypatch.setattr(probe.subprocess, "run", lambda *a, **kw: next(replies))
+    monkeypatch.setattr(probe, "run_hidden", lambda *a, **kw: next(replies))
     with pytest.raises(RuntimeError, match='Docker could not'):
         probe._containers_for_workspace('/own')
 

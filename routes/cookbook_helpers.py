@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from routes._validators import validate_remote_host, validate_ssh_port
 from core.platform_compat import _ssh_exec_argv
+from src.process_hidden import create_subprocess_exec_hidden, standalone_launch_source
 
 logger = logging.getLogger(__name__)
 
@@ -402,7 +403,8 @@ def _cached_model_scan_script(model_dirs: list[str] | None = None, add_hf_cache:
     Allows for an additional HuggingFace cache path to be scanned (i.e. Windows HF cache for local WSL envs.)
     """
     lines = [
-        "import json, os, re, shutil, subprocess, urllib.request",
+        standalone_launch_source(),
+        "import json, os, re, shutil, urllib.request",
         "models = []",
         "seen = set()",
         "BLOCKED_ROOTS = ('/sys', '/proc', '/dev', '/run', '/var/run')",
@@ -569,7 +571,7 @@ def _cached_model_scan_script(model_dirs: list[str] | None = None, add_hf_cache:
         "    if os.name == 'nt' and not os.environ.get('ODYSSEUS_ALLOW_OLLAMA_CLI_SCAN'): return",
         "    if not shutil.which('ollama'): return",
         "    try:",
-        "        p = subprocess.run(['ollama', 'list'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=6)",
+        "        p = run_hidden(['ollama', 'list'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=6)",
         "    except Exception:",
         "        return",
         "    if p.returncode != 0: return",
@@ -1511,7 +1513,7 @@ async def run_ssh_command_async(
     Async version of core.platform_compat.run_ssh_command_sync.
     """
     import asyncio
-    proc = await asyncio.create_subprocess_exec(
+    proc = await create_subprocess_exec_hidden(
         *_ssh_exec_argv(
             remote,
             ssh_port,

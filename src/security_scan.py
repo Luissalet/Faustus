@@ -33,6 +33,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from src.process_hidden import run_hidden
 
 __all__ = [
     "Finding", "ScanResult", "SEVERITY_WEIGHT", "SEVERITY_ORDER",
@@ -598,7 +599,7 @@ def _known_blobs(checkout: str, ids: Sequence[str]) -> set:
     if not git or not ids:
         return set()
     try:
-        out = subprocess.run(
+        out = run_hidden(
             [git, "-C", checkout, "cat-file", "--batch-check"], input="\n".join(ids) + "\n",
             capture_output=True, text=True, timeout=15,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

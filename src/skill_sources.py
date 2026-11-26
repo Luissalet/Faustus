@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from src.constants import DATA_DIR
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ def _utcnow_iso() -> str:
 
 def _run_git(args: list[str], cwd: Optional[str] = None) -> str:
     try:
-        result = subprocess.run(
+        result = run_hidden(
             ["git", *args], cwd=cwd, capture_output=True, text=True,
             timeout=GIT_TIMEOUT_SECONDS,
         )

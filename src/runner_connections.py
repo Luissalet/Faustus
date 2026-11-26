@@ -10,7 +10,7 @@ import asyncio
 import json
 import os
 import shutil
-import subprocess
+from src.process_hidden import create_subprocess_exec_hidden
 
 STATUS_TIMEOUT_S = 8
 MAX_STATUS_BYTES = 16384
@@ -59,10 +59,9 @@ def parse_status(key, returncode, text):
 async def _capture(command, env):
     """Bound both pipes while reading, and reap on timeout/cancellation/overflow."""
     from src.media_inspection import _read_bounded
-    spawn = asyncio.create_task(asyncio.create_subprocess_exec(*command, env=env,
+    spawn = asyncio.create_task(create_subprocess_exec_hidden(*command, env=env,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt'
-           else {'start_new_session': True})))
+        **({'start_new_session': True} if os.name != 'nt' else {})))
     try:
         proc = await asyncio.shield(spawn)
     except asyncio.CancelledError:

@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from src.constants import DATA_DIR
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -309,7 +310,7 @@ def _run_python_check(python_exe: str, names: Sequence[str], *, cwd: str,
             handle.write(_CHECK_SCRIPT)
             script_path = handle.name
         try:
-            proc = subprocess.run(
+            proc = run_hidden(
                 [python_exe, script_path, json.dumps(list(names))],
                 cwd=cwd or None,
                 env=dict(env) if env else None,

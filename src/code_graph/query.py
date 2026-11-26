@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.context_engine import code_index
 from src.context_engine import store as ce_store
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -278,7 +279,7 @@ def detect_changes(root: str = "", *, base_ref: str = "HEAD", project_id: str = 
     if not git:
         return {"output": "git is not available on PATH", "exit_code": 1, "changed_symbols": []}
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [git, "diff", "--unified=0", "--no-color", str(base_ref or "HEAD")],
             cwd=resolved, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, shell=False)
     except (OSError, subprocess.TimeoutExpired) as exc:

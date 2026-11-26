@@ -56,6 +56,7 @@ import time
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -324,11 +325,9 @@ async def _restart_live_llama(spec: Dict[str, Any], port: int) -> bool:
         with open(log_path, "ab") as log:
             kwargs = {"cwd": spec["cwd"], "env": spec["env"], "stdin": subprocess.DEVNULL,
                       "stdout": log, "stderr": log}
-            if sys.platform == "win32":
-                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            else:
+            if sys.platform != "win32":
                 kwargs["start_new_session"] = True
-            subprocess.Popen(spec["argv"], **kwargs)
+            popen_hidden(spec["argv"], **kwargs)
         logger.info("[model-heal] runner reload log: %s", log_path)
         return True
     except Exception as exc:
@@ -376,11 +375,10 @@ def _run_command(command: str) -> bool:
         kwargs: Dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                                   "stderr": subprocess.DEVNULL, "shell": True}
         if sys.platform == "win32":
-            kwargs["creationflags"] = (getattr(subprocess, "DETACHED_PROCESS", 0)
-                                       | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         else:
             kwargs["start_new_session"] = True
-        subprocess.Popen(command, **kwargs)  # noqa: S602 - the admin's own configured command
+        popen_hidden(command, **kwargs)  # noqa: S602 - the admin's own configured command
         return True
     except Exception as exc:  # noqa: BLE001
         logger.warning("[model-heal] restart command failed to start: %s", exc)

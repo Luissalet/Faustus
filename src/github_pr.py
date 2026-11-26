@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import httpx
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ def _origin_owner_repo(workspace: Optional[str]) -> Optional[tuple]:
         # server process happens to be running from, not the caller's).
         return None
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "remote", "get-url", "origin"],
             cwd=workspace, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
         )
@@ -189,7 +190,7 @@ async def _fetch_issue_gh(owner: str, repo: str, number: int) -> Dict[str, Any]:
         )
     cmd = [path, "issue", "view", str(number), "--repo", f"{owner}/{repo}",
            "--json", "title,body,labels,state,comments,url"]
-    proc = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
+    proc = await asyncio.to_thread(run_hidden, cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
     if proc.returncode != 0:
         raise GithubPRError(f"gh issue view failed: {(proc.stderr or proc.stdout or '').strip()[:300]}")
     try:
@@ -386,13 +387,13 @@ async def _open_pull_request_gh(workspace: Optional[str], *, base: str, head: st
     cmd = [path, "pr", "create", "--base", base, "--head", head, "--title", title, "--body", body]
     if draft:
         cmd.append("--draft")
-    proc = await asyncio.to_thread(subprocess.run, cmd, cwd=workspace or None,
+    proc = await asyncio.to_thread(run_hidden, cmd, cwd=workspace or None,
                                     capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or "").strip()
         if "already exists" in err.lower():
             view = await asyncio.to_thread(
-                subprocess.run, [path, "pr", "view", head, "--json", "url,number"],
+                run_hidden, [path, "pr", "view", head, "--json", "url,number"],
                 cwd=workspace or None, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
             )
             if view.returncode == 0:

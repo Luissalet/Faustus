@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .dossier import _Files, dossier as _dossier
 from .query import _is_test_path, _root
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def _run(cmd: Sequence[str] | str, cwd: str, env: Dict[str, str], timeout: float
     """(exit code, combined output, seconds, timed_out)."""
     t0 = time.time()
     try:
-        proc = subprocess.Popen(cmd, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        proc = popen_hidden(cmd, cwd=cwd, env=env, shell=shell, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace",
                                 start_new_session=(os.name != "nt"))
     except OSError as exc:
@@ -91,7 +92,7 @@ def _kill(proc: "subprocess.Popen[str]") -> None:
         else:
             # A shell=True child is cmd.exe; terminate() would leave the app it
             # started running and holding the output pipe open.
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
+            run_hidden(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
                            capture_output=True, timeout=15)
         try:
             proc.wait(timeout=3)
@@ -478,7 +479,7 @@ def _exec_run(step: Dict[str, Any], ctx: _Ctx, install_failed: bool) -> None:
         probe_port = step["port"]
     t0 = time.time()
     try:
-        proc = subprocess.Popen(cmd, cwd=ctx.work, env=env, shell=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        proc = popen_hidden(cmd, cwd=ctx.work, env=env, shell=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace",
                                 start_new_session=(os.name != "nt"))
     except OSError as exc:

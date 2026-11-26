@@ -27,6 +27,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -108,11 +109,8 @@ def synthesize_command_detailed(text: str, template: str, voice: str = "", speed
             rendered = rendered.replace(placeholder, value)
 
         cmd = _split_template(rendered)
-        kwargs = {}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         try:
-            result = subprocess.run(cmd, capture_output=True, timeout=COMMAND_TIMEOUT_S, **kwargs)
+            result = run_hidden(cmd, capture_output=True, timeout=COMMAND_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             logger.error("Command TTS: command timed out after %ss", COMMAND_TIMEOUT_S)
             return None, None

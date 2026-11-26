@@ -8,12 +8,12 @@ import json
 import ipaddress
 import logging
 import socket
-import subprocess
 from typing import Optional, Tuple, Dict
 from urllib.parse import urlparse, urlunparse
 
 from core.database import SessionLocal, ModelEndpoint
 from src.llm_core import _detect_provider, _host_match, _is_kimi_code_url, KIMI_CODE_USER_AGENT, _ollama_api_root
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -228,7 +228,7 @@ def _resolve_tailscale_host(hostname: str) -> Optional[str]:
 
     # DNS failed — try tailscale
     try:
-        result = subprocess.run(
+        result = run_hidden(
             ["tailscale", "status", "--json"],
             capture_output=True, text=True, timeout=5
         )

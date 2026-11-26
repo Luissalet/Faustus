@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -73,11 +74,8 @@ def transcribe_command(audio_bytes: bytes, template: str, language: str = "") ->
         )
 
         cmd = _split_template(rendered)
-        kwargs = {}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         try:
-            result = subprocess.run(cmd, capture_output=True, timeout=COMMAND_TIMEOUT_S, **kwargs)
+            result = run_hidden(cmd, capture_output=True, timeout=COMMAND_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             logger.error("Command STT: command timed out after %ss", COMMAND_TIMEOUT_S)
             return None

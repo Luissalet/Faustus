@@ -28,7 +28,6 @@ import logging
 import os
 import secrets
 import shutil
-import subprocess
 import threading
 import time
 from typing import Any, Dict, List, Optional
@@ -37,6 +36,7 @@ import httpx
 
 from src import process_ownership
 from src.process_launch import poll_readiness, spawn_detached
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +205,7 @@ def install(timeout_s: float = 240.0) -> Dict[str, Any]:
         if node:   # npm's own launcher looks for `node` on PATH (a Node unpacked in the user's folder is not there)
             env["PATH"] = os.path.dirname(node) + os.pathsep + env.get("PATH", "")
         try:
-            proc = subprocess.run([npm, "install", "--omit=dev", "--no-audit", "--no-fund"], cwd=bridge_dir(),
+            proc = run_hidden([npm, "install", "--omit=dev", "--no-audit", "--no-fund"], cwd=bridge_dir(),
                                   capture_output=True, text=True, timeout=timeout_s, shell=False, env=env)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
@@ -533,7 +533,7 @@ def _to_ogg_opus(data: bytes) -> Optional[bytes]:
     if not ffmpeg:
         return None
     try:
-        proc = subprocess.run([ffmpeg, "-loglevel", "error", "-i", "pipe:0", "-vn", "-c:a", "libopus", "-b:a", "32k",
+        proc = run_hidden([ffmpeg, "-loglevel", "error", "-i", "pipe:0", "-vn", "-c:a", "libopus", "-b:a", "32k",
                                "-ac", "1", "-ar", "48000", "-f", "ogg", "pipe:1"], input=data, capture_output=True,
                               timeout=60)
         return proc.stdout if proc.returncode == 0 and proc.stdout else None

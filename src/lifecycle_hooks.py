@@ -80,6 +80,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
+from src.process_hidden import create_subprocess_exec_hidden, create_subprocess_shell_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -483,12 +484,12 @@ async def _spawn(command: str, *, cwd: Optional[str]):
         except Exception:  # noqa: BLE001 - never let discovery break a hook
             bash = None
         if bash:
-            return await asyncio.create_subprocess_exec(
+            return await create_subprocess_exec_hidden(
                 bash, "-c", command,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 cwd=cwd or None,
             )
-    return await asyncio.create_subprocess_shell(
+    return await create_subprocess_shell_hidden(
         command,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         cwd=cwd or None,

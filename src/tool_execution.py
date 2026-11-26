@@ -43,6 +43,7 @@ from src.tool_approvals import ExactToolApproval
 from src.tool_policy import ToolPolicy
 from src.constants import MAX_OUTPUT_CHARS, MAX_READ_CHARS, MAX_DIFF_LINES, DATA_DIR
 from src.tool_utils import _truncate, get_mcp_manager
+from src.process_hidden import create_subprocess_exec_hidden
 
 
 class _MissingToolSecurityContext:
@@ -3241,7 +3242,7 @@ RunnerFn = Callable[[Tuple[str, ...], str], Awaitable[Tuple[int, str, str]]]
 
 
 async def _default_runner(command: Tuple[str, ...], cwd: str) -> Tuple[int, str, str]:
-    proc = await asyncio.create_subprocess_exec(
+    proc = await create_subprocess_exec_hidden(
         *command, cwd=cwd or None,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )

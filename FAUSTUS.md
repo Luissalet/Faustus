@@ -379,6 +379,17 @@ de índice y ejemplos, y la prueba de paridad de esquemas lee los nombres de las
 
 ## Tareas de terminal y preparación en Windows — 28-10-2026, #1716/#1728/#1733
 
+El código propio de `src/`, `services/`, `routes/`, `core/` y `evals/`
+usa `src.process_hidden` para los lanzamientos síncronos y asíncronos.
+En Windows el ayudante añade `CREATE_NO_WINDOW` y retira `DETACHED_PROCESS`
+y `CREATE_NEW_CONSOLE`, que anulan esa bandera. Se conservan
+el directorio, el entorno, los flujos, los tiempos de espera, el grupo y la
+prioridad del proceso. En los demás sistemas se reenvían las opciones tal cual.
+El lanzador de escritorio y la apertura explícita de archivos conservan el
+manejador del sistema. La prueba de análisis estático incluye `launcher.py` y
+los programas Python auxiliares propios. La copia de `src/hoard_link/` se
+actualiza por sincronización y tiene su propio guardarraíl en el Hub.
+
 La CLI acepta --input-token-budget entre 4096 y 200000, también mediante
 FAUSTUS_RUN_INPUT_TOKEN_BUDGET; la bandera tiene prioridad. Lo envía en cada
 tramo de aprobación y lo registra en run_start. Es un presupuesto estimado de

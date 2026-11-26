@@ -9,6 +9,7 @@ import pkgutil
 import subprocess
 from types import SimpleNamespace
 from functools import lru_cache
+from src.process_hidden import run_hidden
 
 
 @lru_cache(maxsize=1)
@@ -38,8 +39,7 @@ def engine():
         # A child Blender must not inherit the MCP JSON-RPC stdin pipe. Keep
         # this adaptation local to the official CLI helper, not subprocess globally.
         kwargs.setdefault("stdin", subprocess.DEVNULL)
-        kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return subprocess.run(*args, **kwargs)
+        return run_hidden(*args, **kwargs)
 
     blender_cli.subprocess = SimpleNamespace(run=run_process, TimeoutExpired=subprocess.TimeoutExpired)
     server = FastMCP("Faustus Blender")

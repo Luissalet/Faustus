@@ -37,6 +37,7 @@ import re
 import shutil
 import subprocess
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ def _is_noise_path(path: str) -> bool:
 
 def _head_sha(root: str, git: str) -> str:
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [git, "rev-parse", "HEAD"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
             timeout=10, shell=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -84,7 +85,7 @@ def _fetch_history(root: str, *, max_commits: int) -> List[Tuple[str, str, froze
     if not git:
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [git, "log", "--no-merges", "--name-only", "--date=short",
              f"--pretty=format:{_COMMIT_MARK}%h{_RECORD_SEP}%ad",
              "-n", str(max_commits)],

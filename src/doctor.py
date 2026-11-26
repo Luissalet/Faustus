@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.contracts.base import now_iso
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -605,14 +606,13 @@ def _environment_lockfiles() -> Finding:
 
 
 def _environment_node() -> Finding:
-    import subprocess
 
     node = shutil.which("node")
     if not node:
         return Finding("environment", "node", "fail", "no node on PATH",
                        fix="install Node.js — the Studio build needs it")
     try:
-        out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=5)
+        out = run_hidden([node, "--version"], capture_output=True, text=True, timeout=5)
         version = out.stdout.strip() or out.stderr.strip()
     except Exception as e:
         return Finding("environment", "node", "unknown",
@@ -855,7 +855,7 @@ def repair(name: str, *, timeout: float = 300.0) -> Dict[str, Any]:
         argv = [npm, *argv[1:]]
     started = time.time()
     try:
-        proc = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True,
+        proc = run_hidden(argv, cwd=str(cwd), capture_output=True, text=True,
                               timeout=timeout)
         ok = proc.returncode == 0
         return {"ok": ok, "repair": name, "returncode": proc.returncode,

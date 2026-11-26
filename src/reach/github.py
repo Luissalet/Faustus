@@ -8,7 +8,6 @@ import binascii
 import json
 import re
 import shutil
-import subprocess
 from typing import Any, Optional
 from urllib.parse import quote, unquote, urlparse
 
@@ -18,6 +17,7 @@ from src.reach import credentials
 from src.reach.base import Availability, Backend, Channel, ReachBackendError, ReachResult
 from src.reach.http_client import make_client
 from src.reach.web import JinaReaderBackend, _normalize_url
+from src.process_hidden import run_hidden
 
 _REPO_RE = re.compile(r"^(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?/?$")
 _ISSUE_RE = re.compile(r"github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/(?:issues|pull)/(?P<num>\d+)")
@@ -208,7 +208,7 @@ class GhCliBackend(Backend):
             return Availability(status="ready", reason=path, checked_live=live)
         try:
             proc = await asyncio.to_thread(
-                subprocess.run, [path, "auth", "status"], capture_output=True, timeout=5, text=True,
+                run_hidden, [path, "auth", "status"], capture_output=True, timeout=5, text=True,
             )
             status = "ready" if proc.returncode == 0 else "needs_config"
             reason = (proc.stdout or proc.stderr or "").strip()[:200]
@@ -225,7 +225,7 @@ class GhCliBackend(Backend):
             raise ReachBackendError("gh CLI backend only handles repo reads")
         cmd = [path, "repo", "view", f"{target['owner']}/{target['repo']}", "--json",
                "name,description,url,owner,createdAt"]
-        proc = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=15, text=True)
+        proc = await asyncio.to_thread(run_hidden, cmd, capture_output=True, timeout=15, text=True)
         if proc.returncode != 0:
             raise ReachBackendError((proc.stderr or "gh repo view failed")[:300])
         import json as _json

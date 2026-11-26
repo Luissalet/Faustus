@@ -15,6 +15,8 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from src.process_hidden import run_hidden
+
 from . import runner
 
 _JOBS: Dict[str, Dict[str, Any]] = {}
@@ -82,8 +84,9 @@ def _run_deterministic_isolated(case_ids: Optional[List[str]], posture: str = "b
                "--posture", posture]
         for cid in case_ids or []:
             cmd += ["--case", cid]
-        done = subprocess.run(cmd, cwd=_REPO_ROOT, env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=_DETERMINISTIC_TIMEOUT_S)
+        done = run_hidden(cmd, cwd=_REPO_ROOT, env=dict(os.environ), stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=_DETERMINISTIC_TIMEOUT_S)
         try:
             with open(out, encoding="utf-8") as fh:
                 return json.load(fh)

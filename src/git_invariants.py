@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
 from src.native_env import native_host_environment
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ def _git(repo_dir: str, args: Sequence[str], *, timeout: float = _GIT_TIMEOUT):
     pre-commit hook silently resolves against our interpreter.
     """
     try:
-        return subprocess.run(
+        return run_hidden(
             ["git", *args], cwd=repo_dir, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout,
             env=native_host_environment(extra={"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}),

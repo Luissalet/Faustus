@@ -6,7 +6,7 @@ bounded lifetime also keeps a stuck Windows speech engine out of the server.
 import base64
 import json
 import os
-import subprocess
+from src.process_hidden import run_hidden
 
 _SCRIPT = r'''
 $ErrorActionPreference = 'Stop'
@@ -39,10 +39,9 @@ def synthesize_system(text: str, voice: str = "", language: str = "", speed: flo
     from pathlib import Path
     executable = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     request = json.dumps({"text": text, "voice": voice, "language": language, "rate": round((speed - 1) * 5)}, ensure_ascii=False)
-    result = subprocess.run(
+    result = run_hidden(
         [str(executable), "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(_SCRIPT.encode("utf-16-le")).decode("ascii")],
         input=request.encode("utf-8"), capture_output=True, timeout=90,
-        creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode:
         raise RuntimeError("System speech unavailable. Install a Windows voice for this language in Windows Settings.")

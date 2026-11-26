@@ -32,6 +32,7 @@ import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -99,10 +100,9 @@ def _default_probe(host: str, ssh_port: Optional[str]) -> bool:
     """A trivial SSH round-trip (`true`) — the same `ssh_argv` wiring every
     other SSH call in this codebase goes through, not a second one."""
     from src import ssh_trust
-    import subprocess
     try:
         argv = ssh_trust.ssh_argv(host, ssh_port, "true", connect_timeout=_PROBE_TIMEOUT_SECONDS)
-        r = subprocess.run(argv, capture_output=True, timeout=_PROBE_TIMEOUT_SECONDS + 5)
+        r = run_hidden(argv, capture_output=True, timeout=_PROBE_TIMEOUT_SECONDS + 5)
         return r.returncode == 0
     except Exception as e:  # noqa: BLE001 - a probe never raises, it answers "not healthy"
         logger.debug("remote_worker_registry: probe failed for %s: %s", host, e)

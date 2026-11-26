@@ -11,6 +11,7 @@ import shutil
 import tempfile
 
 import anyio
+from src.process_hidden import create_subprocess_exec_hidden
 
 
 def encoder() -> str:
@@ -57,7 +58,7 @@ async def save_video(video: dict, filename: str) -> dict:
         (root / "frames.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         # Encode to a private temp file, then publish exclusively. Failed encodes
         # leave no misleading final video; another writer's destination is retained.
-        process = await asyncio.create_subprocess_exec(executable, "-hide_banner", "-loglevel", "error", "-nostdin",
+        process = await create_subprocess_exec_hidden(executable, "-hide_banner", "-loglevel", "error", "-nostdin",
             "-f", "concat", "-safe", "1", "-i", str(root / "frames.txt"), "-an", "-vf",
             "scale=1280:720:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2",
             "-fps_mode", "vfr", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "6", "-f", "webm", str(root / "encoded.webm"),

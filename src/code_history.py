@@ -31,6 +31,7 @@ import re
 import subprocess
 from collections import OrderedDict, Counter
 from typing import Any, Dict, List, Optional, Tuple
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def _run_git(workspace: str, args: List[str], *, timeout: float = _TIMEOUT_S) ->
     missing `git`, or any other subprocess failure — callers never see an
     exception."""
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", *args],
             cwd=workspace,
             capture_output=True,

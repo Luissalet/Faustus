@@ -103,7 +103,7 @@ class DeclaredBackendTests(unittest.TestCase):
             trace.append(('remove',path))
             if cleanup_error:raise OSError('directory busy')
         ns.update(tempfile=SimpleNamespace(mkdtemp=temporary),
-            subprocess=SimpleNamespace(Popen=spawn,PIPE=-1,STDOUT=-2),
+            popen_hidden=spawn,subprocess=SimpleNamespace(PIPE=-1,STDOUT=-2),
             native_host_environment=lambda **kwargs:{},_free_port=lambda:3210,_project_python=lambda _: 'PYTHON-MARKER',
             _popen_kwargs=lambda:{},_wait_ready=lambda *args:(ready,'not ready'),
             _crawl=lambda *args:([dict(url='http://127.0.0.1:3210/',status=200,ok=True)],[],[]),

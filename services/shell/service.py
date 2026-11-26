@@ -7,6 +7,7 @@ import asyncio
 from pathlib import Path
 
 from src.native_env import native_host_environment
+from src.process_hidden import create_subprocess_shell_hidden
 
 
 @dataclass
@@ -55,7 +56,7 @@ class ShellService:
 
         proc = None
         try:
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -108,7 +109,7 @@ class ShellService:
         proc = None
         reader_tasks = []
         try:
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,

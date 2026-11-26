@@ -38,6 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from src import output_oracle
 from src.native_env import native_host_environment
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -540,9 +541,9 @@ def run_tests(
     try:
         try:
             if shell_cmd is not None:
-                proc = subprocess.Popen(shell_cmd, shell=True, **kwargs)
+                proc = popen_hidden(shell_cmd, shell=True, **kwargs)
             else:
-                proc = subprocess.Popen(argv, **kwargs)
+                proc = popen_hidden(argv, **kwargs)
         except (OSError, subprocess.SubprocessError) as e:
             result.update(ran=False, summary=f"could not run: {e}"[:300], inconclusive=True)
             result["duration_s"] = round(time.time() - t0, 1)
@@ -590,7 +591,7 @@ def _kill_tree(proc: "subprocess.Popen") -> None:
     """Best-effort kill of `proc` and everything it spawned."""
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=20,
+            run_hidden(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=20,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
             import signal

@@ -50,6 +50,7 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.native_env import native_host_environment
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ def _run_gh(args: Sequence[str], *, env: Optional[Dict[str, str]] = None,
         raise GhNotAvailableError()
     argv = [exe, *args]
     try:
-        return subprocess.run(
+        return run_hidden(
             argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=timeout, env=env if env is not None else _gh_env(), stdin=subprocess.DEVNULL,
         )

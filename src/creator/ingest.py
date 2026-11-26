@@ -63,6 +63,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from src.contracts.base import now_iso
 
 from .errors import CreatorError
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -556,7 +557,7 @@ def ingest_file(owner: str, project_id: str, source_path: str, filename: str, *,
                 max_bytes: Optional[int] = None, max_duration_s: Optional[float] = None,
                 db_path: Optional[str] = None, store_dir: Optional[str] = None,
                 which: Callable[[str], Optional[str]] = _family_media_which,
-                run: Callable[..., Any] = subprocess.run) -> Dict[str, Any]:
+                run: Callable[..., Any] = run_hidden) -> Dict[str, Any]:
     """Validate, then durably ingest, one local file already on disk
     (an upload's own temp file, or any caller-resolved local path).
 
@@ -752,7 +753,7 @@ async def _store_url_text(owner: str, project_id: str, url: str, title: str, tex
 def resume_job(owner: str, job_id: str, *, db_path: Optional[str] = None,
                store_dir: Optional[str] = None,
                which: Callable[[str], Optional[str]] = _family_media_which,
-               run: Callable[..., Any] = subprocess.run) -> Dict[str, Any]:
+               run: Callable[..., Any] = run_hidden) -> Dict[str, Any]:
     """Finish a job left at ``proxying`` after a crash/restart. The source
     occurrence is already durable (bytes on disk, owned) by the time a job
     reaches this state, so this never re-reads the original upload — only
@@ -787,7 +788,7 @@ def resume_job(owner: str, job_id: str, *, db_path: Optional[str] = None,
 def resume_pending(*, owner: Optional[str] = None, db_path: Optional[str] = None,
                    store_dir: Optional[str] = None,
                    which: Callable[[str], Optional[str]] = _family_media_which,
-                   run: Callable[..., Any] = subprocess.run) -> List[Dict[str, Any]]:
+                   run: Callable[..., Any] = run_hidden) -> List[Dict[str, Any]]:
     """Sweep every job left at ``proxying`` (optionally scoped to one
     owner) and resume each. Meant to run once at process startup so a crash
     mid-proxy is repaired without a human re-triggering every job by hand;

@@ -40,6 +40,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +224,7 @@ class DockerSandboxProvider:
 
     def _run_docker(self, args: List[str], *, timeout: float = 30) -> subprocess.CompletedProcess:
         from src.native_env import native_host_environment
-        return subprocess.run([self.docker, *args], capture_output=True,
+        return run_hidden([self.docker, *args], capture_output=True,
                                timeout=timeout, env=native_host_environment())
 
     # ── availability ────────────────────────────────────────────────────

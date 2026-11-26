@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
 from src.native_env import native_host_environment
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -673,7 +674,7 @@ def run_suite(workspace: str, suite: GeneratedSuite, *, timeout_s: int = 120,
 
     t0 = time.time()
     try:
-        proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding="utf-8",
+        proc = run_hidden(argv, cwd=root, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=max(5, int(timeout_s)), env=env)
     except subprocess.TimeoutExpired:
         return RunResult(ran=True, ok=False, inconclusive=True, exit_code=None, tests=[],

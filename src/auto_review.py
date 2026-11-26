@@ -43,6 +43,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ def _user_git_diff(workspace: str, paths: List[str], max_chars: int) -> str:
     """Fallback without a checkpoint: the user's own git diff for the paths
     (untracked files rendered as additions)."""
     try:
-        probe = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=workspace, capture_output=True,
+        probe = run_hidden(["git", "rev-parse", "--show-toplevel"], cwd=workspace, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=8)
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -202,15 +203,15 @@ def _user_git_diff(workspace: str, paths: List[str], max_chars: int) -> str:
         if rel.startswith("../"):
             continue
         try:
-            st = subprocess.run(["git", "status", "--porcelain", "--", rel], cwd=top, capture_output=True,
+            st = run_hidden(["git", "status", "--porcelain", "--", rel], cwd=top, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=8)
             code = (st.stdout or "")[:2].strip()
             if code.startswith("?"):
                 null = "NUL" if os.name == "nt" else "/dev/null"
-                d = subprocess.run(["git", "diff", "--no-index", "--no-color", "--", null, rel], cwd=top,
+                d = run_hidden(["git", "diff", "--no-index", "--no-color", "--", null, rel], cwd=top,
                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
             else:
-                d = subprocess.run(["git", "diff", "--no-color", "HEAD", "--", rel], cwd=top, capture_output=True,
+                d = run_hidden(["git", "diff", "--no-color", "HEAD", "--", rel], cwd=top, capture_output=True,
                                    text=True, encoding="utf-8", errors="replace", timeout=15)
             if d.stdout:
                 parts.append(d.stdout)

@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional
 
 from src import container_mounts
 from src.code_mode import net_allowlist
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ async def docker_cmd(docker: str, *args: str, timeout: float = 30) -> tuple:
     """``(returncode, stdout, stderr)`` of one docker CLI call; never raises."""
     from src.native_env import native_host_environment
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             docker, *args,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,

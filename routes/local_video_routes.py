@@ -16,6 +16,7 @@ from core.middleware import require_admin
 from src.upload_limits import read_upload_limited
 from services.local_video import DEMUXERS, validate_segments, MAX_DURATION, reference_shot_map
 from src import media_subtitles
+from src.process_hidden import run_hidden, popen_hidden
 
 
 def _process(data: bytes, suffix: str, payload: dict):
@@ -24,15 +25,13 @@ def _process(data: bytes, suffix: str, payload: dict):
         source.write_bytes(data)
         config = {**payload, "path": str(source)}
         env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "PYTHONIOENCODING": "utf-8"}
-        proc = subprocess.Popen([sys.executable, "-m", "services.local_video"], cwd=str(Path(__file__).resolve().parents[1]),
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        proc = popen_hidden([sys.executable, "-m", "services.local_video"], cwd=str(Path(__file__).resolve().parents[1]),
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         try:
             output, _ = proc.communicate(json.dumps(config).encode(), timeout=600)
         except subprocess.TimeoutExpired:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
-                               creationflags=subprocess.CREATE_NO_WINDOW, timeout=15)
+                run_hidden(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=15)
             else:
                 proc.kill()
             proc.wait()

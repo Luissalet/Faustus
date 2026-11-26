@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from .bindings import CoordinationError
+from src.process_hidden import run_hidden
 
 
 def origin_slug(value):
@@ -30,8 +31,8 @@ def roots(project):
 def git_info(path):
     directory = path if os.path.isdir(path) else os.path.dirname(path)
     def read(*args, at=None):
-        proc = subprocess.run(["git", "-C", at or directory, *args], capture_output=True, text=True,
-                              timeout=4, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        proc = run_hidden(["git", "-C", at or directory, *args], capture_output=True, text=True,
+                              timeout=4)
         return proc.stdout.strip() if proc.returncode == 0 else ""
     try:
         top = read("rev-parse", "--show-toplevel")

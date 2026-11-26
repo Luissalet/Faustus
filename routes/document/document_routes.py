@@ -12,6 +12,7 @@ from core.database import SessionLocal, Document, DocumentVersion
 from core.database import Session as DbSession
 from src.auth_helpers import get_current_user, _auth_disabled
 from src.upload_handler import reserve_upload_references
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -513,7 +514,6 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
         the user gets to «where is it» in one click."""
         import os as _os
         import re as _re
-        import subprocess as _subprocess
         from src.tool_security import owner_is_admin_or_single_user
         from src.tool_execution import vet_workspace
         from src.constants import DATA_DIR
@@ -550,11 +550,11 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
             fh.write(content)
         try:
             if _os.name == "nt":
-                _subprocess.Popen(["explorer", "/select,", target])
+                popen_hidden(["explorer", "/select,", target])
             elif __import__("sys").platform == "darwin":
-                _subprocess.Popen(["open", "-R", target])
+                popen_hidden(["open", "-R", target])
             else:
-                _subprocess.Popen(["xdg-open", folder])
+                popen_hidden(["xdg-open", folder])
         except OSError as exc:
             return {"ok": True, "path": target, "opened": False, "error": str(exc)}
         return {"ok": True, "path": target, "opened": True}

@@ -3,6 +3,7 @@
 import pytest
 
 from src.agent_tools import subprocess_tools
+from src import process_hidden
 
 
 @pytest.mark.asyncio
@@ -13,6 +14,7 @@ async def test_windows_bash_uses_git_bash_with_structural_cwd(monkeypatch):
     process = object()
 
     monkeypatch.setattr(subprocess_tools, "IS_WINDOWS", True)
+    monkeypatch.setattr(process_hidden, "IS_WINDOWS", True)
     monkeypatch.setattr(subprocess_tools, "find_bash", lambda: bash)
 
     async def fake_exec(*argv, **kwargs):
@@ -35,6 +37,7 @@ async def test_windows_bash_uses_git_bash_with_structural_cwd(monkeypatch):
     assert result is process
     assert captured["argv"] == (bash, "-c", "pwd; cat package.json")
     assert captured["kwargs"]["cwd"] == workspace
+    assert captured["kwargs"]["creationflags"] == process_hidden.CREATE_NO_WINDOW
 
 
 @pytest.mark.asyncio
@@ -129,6 +132,7 @@ async def test_posix_bash_keeps_existing_shell_path(monkeypatch):
     process = object()
 
     monkeypatch.setattr(subprocess_tools, "IS_WINDOWS", False)
+    monkeypatch.setattr(process_hidden, "IS_WINDOWS", False)
 
     async def fake_shell(command, **kwargs):
         captured["command"] = command

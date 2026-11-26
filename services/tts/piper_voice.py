@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.constants import DATA_DIR
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -306,13 +307,10 @@ def _run_worker(engine: str, payload: Dict[str, Any], timeout: Optional[float] =
     out_path = Path(out_name)
     try:
         stdin_bytes = json.dumps(payload).encode("utf-8")
-        kwargs: Dict[str, Any] = {}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         try:
-            result = subprocess.run(
+            result = run_hidden(
                 [sys.executable, str(WORKER_PATH), engine, str(out_path)],
-                input=stdin_bytes, capture_output=True, timeout=timeout, **kwargs,
+                input=stdin_bytes, capture_output=True, timeout=timeout,
             )
         except subprocess.TimeoutExpired as exc:
             # subprocess.run already killed the child before raising this.
@@ -350,10 +348,7 @@ def _synthesize_binary(text: str, onnx_path: Path, length_scale: float) -> bytes
             str(binary_path()), "--model", str(onnx_path),
             "--output_file", str(out_path), "--length_scale", str(length_scale),
         ]
-        kwargs: Dict[str, Any] = {}
-        if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        result = subprocess.run(cmd, input=text.encode("utf-8"), capture_output=True, timeout=120, **kwargs)
+        result = run_hidden(cmd, input=text.encode("utf-8"), capture_output=True, timeout=120)
         if result.returncode != 0:
             raise RuntimeError(f"piper binary failed: {result.stderr.decode('utf-8', 'replace')[:500]}")
         return out_path.read_bytes()

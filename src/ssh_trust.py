@@ -50,6 +50,7 @@ import shlex
 import subprocess
 from pathlib import Path
 from typing import Iterable, Sequence
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -364,7 +365,7 @@ def scan_host_keys(remote: str, ssh_port=None, *, timeout: int = 10) -> list[dic
         argv.extend(["-p", port])
     argv.append(host)
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             argv, capture_output=True, text=True, timeout=int(timeout) + 5
         )
     except FileNotFoundError as e:
