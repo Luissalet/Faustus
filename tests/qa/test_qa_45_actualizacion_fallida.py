@@ -131,7 +131,7 @@ def test_this_repos_real_app_db_migration_wiring_uses_the_same_wrapper():
     import inspect
 
     init_source = inspect.getsource(db.init_db)
-    assert "_run_formal_migrations()" in init_source, (
+    assert "_run_formal_migrations(" in init_source, (
         "init_db() must call _run_formal_migrations() itself — a wrapper "
         "that exists but is never invoked from startup protects nothing"
     )

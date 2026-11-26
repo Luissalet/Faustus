@@ -14,14 +14,11 @@ This module is the missing piece, generic across every SQLite store:
 1. **A real record.** A `schema_migrations` table (version, applied_at,
    checksum, steps) in the target database itself, so "what did we last
    apply here" is a query, not an assumption.
-2. **Backup before touching anything.** A WAL-safe copy of the live file
-   (`src.backup_service._sqlite_safe_copy` — never a raw byte copy of an
-   open database) is taken before a single step runs.
-3. **Restore on failure, not a guess.** If any step raises, every pooled
-   connection is released and the file is replaced, byte for byte, with the
-   pre-migration backup. The database that comes back is the complete
-   previous schema — never empty, never half-applied, never a mix of the
-   two — which is the literal acceptance bar for QA-45.
+2. **Backup before applying steps.** A WAL-safe copy of a pre-existing file
+   is taken before the first pending step runs. Empty or already applied
+   plans and databases created during this startup skip the copy.
+3. **Restore on failure.** If any step raises and a backup was taken, every
+   pooled connection is released and the file is restored from that backup.
 
 Steps themselves are still whatever `core/database.py` (or any other store)
 already does — this does not rewrite forty existing migrations, it wraps
@@ -49,9 +46,7 @@ Step = Tuple[str, Callable[[], None]]
 
 
 class MigrationFailed(RuntimeError):
-    """A migration step raised. The database was restored to its pre-migration
-    state (or, if no backup could be taken, left exactly as the failure did —
-    see `backup_error` on the raising call's logs)."""
+    """A migration step failed. The message reports whether it was rolled back."""
 
 
 def _now_iso() -> str:
@@ -195,15 +190,18 @@ def _restore(engine: Engine, db_path: Path, backup_path: Path) -> None:
             pass
 
 
-def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, Any]:
+def run(
+    engine: Engine, steps: List[Step], *, name: str = "app", new_database: bool = False,
+) -> Dict[str, Any]:
     """Apply `steps` once per distinct checksum.
 
-    * No-ops (and says so) when the last recorded checksum already matches —
-      restarting the app should not re-back-up a database that has not
-      changed schema.
-    * Otherwise: backs the file up, runs every step in order, and on ANY
-      exception restores the backup and raises `MigrationFailed` — the caller
-      (typically application startup) decides whether that is fatal.
+    * No-ops for an empty plan or when the last recorded checksum already
+      matches. The empty plan also leaves the migration registry untouched.
+    * Otherwise: backs up the existing SQLite file and runs every step in
+      order. Pass `new_database=True` only when initialization established
+      that no file existed before it opened the database.
+    * If a step raises, restores the backup when available and raises
+      `MigrationFailed`.
     * On success, records a new `schema_migrations` row so the next boot
       recognizes this checksum as already applied.
 
@@ -212,6 +210,9 @@ def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, An
     adding it), since a restore rewinds the FILE, not the in-process call
     stack that got partway through `steps`.
     """
+    if not steps:
+        return {"ok": True, "applied": False, "name": name, "reason": "no migration steps"}
+
     ensure_table(engine)
     checksum = checksum_of(steps)
     previous = last_applied(engine)
@@ -219,17 +220,19 @@ def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, An
         return {"ok": True, "applied": False, "name": name,
                 "version": previous["version"], "reason": "schema unchanged since last boot"}
 
-    db_path = sqlite_file_path(engine)
+    db_path = None if new_database else sqlite_file_path(engine)
     backup_path: Optional[Path] = None
-    backup_error: Optional[str] = None
+    backup_unavailable = (
+        "database created during startup" if new_database else "no existing SQLite file"
+    )
     if db_path is not None and db_path.is_file():
         try:
             backup_path = _backup_before_migration(db_path)
         except Exception as e:
             # Do not refuse to migrate just because the safety net could not
             # be woven — but the caller's log makes very clear it is missing.
-            backup_error = f"{type(e).__name__}: {e}"
-            logger.warning("[migrations:%s] pre-migration backup failed: %s", name, backup_error)
+            backup_unavailable = f"{type(e).__name__}: {e}"
+            logger.warning("[migrations:%s] pre-migration backup failed: %s", name, backup_unavailable)
 
     applied: List[str] = []
     for step_name, fn in steps:
@@ -250,7 +253,7 @@ def run(engine: Engine, steps: List[Step], *, name: str = "app") -> Dict[str, An
                 f"{name}: migration step {step_name!r} failed after {len(applied)}/{len(steps)} "
                 f"prior steps succeeded ({e}); database "
                 + ("restored from the pre-migration backup" if restored else
-                   f"was NOT restored — no backup was taken ({backup_error})")
+                   f"was NOT restored — no backup was taken ({backup_unavailable})")
             ) from e
         else:
             applied.append(step_name)

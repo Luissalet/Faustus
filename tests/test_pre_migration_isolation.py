@@ -9,8 +9,10 @@ real database. Nothing in a test run may add a file there.
 from __future__ import annotations
 
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -64,19 +66,38 @@ def test_a_migration_of_a_database_outside_the_checkout_leaves_the_checkout_alon
         engine.dispose()
 
 
-def test_starting_the_app_database_in_another_process_leaves_the_checkout_alone(tmp_path):
-    """The path that actually leaked: `import core.database` runs init_db() and
-    its migrations against whatever DATABASE_URL the process was given."""
+@pytest.mark.parametrize("initial_state", ["new", "legacy-no-history", "pending-with-history"])
+def test_starting_the_app_database_in_another_process_leaves_the_checkout_alone(
+        tmp_path, no_backup_override, initial_state):
+    """Importing core.database exercises init_db without starting a server."""
     data = tmp_path / "data"
     data.mkdir()
     db_path = data / "app.db"
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("ODYSSEUS_BACKUP_DIR", "FAUSTUS_BACKUP_DIR")}
-    env.update({
-        "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
+    url = f"sqlite:///{db_path.as_posix()}"
+    previous_versions = [("old",)] if initial_state == "pending-with-history" else []
+    if initial_state != "new":
+        seed = create_engine(url)
+        try:
+            with seed.begin() as conn:
+                conn.execute(text("CREATE TABLE widgets (id INTEGER PRIMARY KEY, name TEXT)"))
+                conn.execute(text("INSERT INTO widgets VALUES (1, 'legacy data')"))
+            if previous_versions:
+                migrations.ensure_table(seed)
+                with seed.begin() as conn:
+                    conn.execute(text(
+                        "INSERT INTO schema_migrations (version, checksum, applied_at, steps) VALUES "
+                        "('old', :checksum, '2000-01-01T00:00:00+00:00', 1)"
+                    ), {"checksum": migrations.checksum_of([("old_step", lambda: None)])})
+        finally:
+            seed.dispose()
+
+    env = {
+        **os.environ,
+        "DATABASE_URL": url,
+        "FAUSTUS_DIR": str(data),
         "ODYSSEUS_DATA_DIR": str(data),
         "PYTHONPATH": str(REPO_ROOT),
-    })
+    }
     before = _names(REPO_PRE_MIGRATION)
 
     done = subprocess.run(
@@ -86,5 +107,21 @@ def test_starting_the_app_database_in_another_process_leaves_the_checkout_alone(
 
     assert done.returncode == 0, done.stderr[-2000:]
     assert _names(REPO_PRE_MIGRATION) == before
-    assert _names(tmp_path / "backups" / "pre-migration"), \
-        "the process migrated its database, so its copy belongs beside that database"
+    backup_dir = tmp_path / "backups" / "pre-migration"
+    if initial_state == "new":
+        assert not backup_dir.exists()
+    else:
+        backup, = backup_dir.glob("app.*.pre-migration.db")
+        with closing(sqlite3.connect(backup)) as saved:
+            assert saved.execute("SELECT name FROM widgets").fetchall() == [("legacy data",)]
+            assert saved.execute("SELECT version FROM schema_migrations").fetchall() == previous_versions
+
+    assert db_path.is_file()
+    with closing(sqlite3.connect(db_path)) as live:
+        applied = live.execute(
+            "SELECT steps FROM schema_migrations ORDER BY applied_at DESC"
+        ).fetchall()
+        assert len(applied) == len(previous_versions) + 1
+        assert applied[0][0] > 1
+        if initial_state != "new":
+            assert live.execute("SELECT name FROM widgets").fetchall() == [("legacy data",)]
