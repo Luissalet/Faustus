@@ -50,6 +50,12 @@ from routes.cookbook_output import (
     error_aware_output_tail, classify_dead_download,
     HF_CACHE_COMPLETE_PROBE, HF_CACHE_INCOMPLETE_PROBE,
 )
+from src.hoard_link._process import (
+    run_hidden,
+    popen_hidden,
+    create_subprocess_exec_hidden,
+    create_subprocess_shell_hidden,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -272,7 +278,7 @@ async def _revoke_remote_hf_grant(remote: str, remote_grant: str, ssh_port=None)
         remote, f'rm -f "$HOME/{remote_grant}"', ssh_port=ssh_port, connect_timeout=8
     )
     try:
-        proc = await asyncio.create_subprocess_shell(
+        proc = await create_subprocess_shell_hidden(
             cmd,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
@@ -463,7 +469,7 @@ async def _remote_binary_available(
     else:
         check = f'PATH="$HOME/.local/bin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; command -v {shlex.quote(binary)} >/dev/null 2>&1'
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             *ssh_trust.ssh_argv(remote, port, check, connect_timeout=6),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -1082,7 +1088,7 @@ def setup_cookbook_routes() -> APIRouter:
         ssh_keyscan = which_tool("ssh-keyscan") or "ssh-keyscan"
         removed_chunks: list[str] = []
         for target in _known_hosts_targets(host, ssh_port):
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 ssh_keygen,
                 "-f",
                 str(known_hosts),
@@ -1098,7 +1104,7 @@ def setup_cookbook_routes() -> APIRouter:
         if ssh_port and ssh_port != "22":
             scan_args.extend(["-p", ssh_port])
         scan_args.append(_ssh_known_host_name(host))
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             *scan_args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -1184,7 +1190,7 @@ def setup_cookbook_routes() -> APIRouter:
             # ssh-keygen ships with the OpenSSH client on Win10+; resolve it via
             # which_tool so the .exe is found even when PATHEXT is unusual.
             ssh_keygen = which_tool("ssh-keygen") or "ssh-keygen"
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 ssh_keygen, "-t", "ed25519", "-N", "", "-C", "odysseus-cookbook", "-f", str(key_path),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -1214,11 +1220,11 @@ def setup_cookbook_routes() -> APIRouter:
             # an operator runs right after pairing -- it has to prove the SAME
             # argv the background paths will use, or "test-ssh says OK" means
             # nothing about whether a download will connect.
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 *ssh_trust.ssh_argv(host, ssh_port, "echo ok", connect_timeout=5),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                **({'creationflags': subprocess.CREATE_NO_WINDOW} if IS_WINDOWS else {'start_new_session': True}),
+                **({'start_new_session': True} if not IS_WINDOWS else {}),
             )
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=8)
             code = proc.returncode
@@ -1400,7 +1406,7 @@ def setup_cookbook_routes() -> APIRouter:
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         env.update({k: v for k, v in (env_extra or {}).items() if v})
-        proc = subprocess.Popen(
+        proc = popen_hidden(
             argv,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -1796,7 +1802,7 @@ def setup_cookbook_routes() -> APIRouter:
                     logger.error(f"Local detached download launch failed: {e}")
                     return {"ok": False, "error": str(e), "session_id": session_id}
             else:
-                proc = await asyncio.create_subprocess_shell(
+                proc = await create_subprocess_shell_hidden(
                     setup_cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -1880,7 +1886,7 @@ def setup_cookbook_routes() -> APIRouter:
                     cmd = f'ssh {_ssh_opts}{_pf}{host} "python -" < \'{scan_py}\''
                 else:
                     cmd = f"ssh {_ssh_opts}{_pf}{host} 'python3 -' < '{scan_py}'"
-                proc = await asyncio.create_subprocess_shell(
+                proc = await create_subprocess_shell_hidden(
                     cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -1898,7 +1904,7 @@ def setup_cookbook_routes() -> APIRouter:
                     which_tool("python3") or which_tool("python")
                     or which_tool("py") or "python"
                 )
-                proc = await asyncio.create_subprocess_exec(
+                proc = await create_subprocess_exec_hidden(
                     local_py, str(scan_py),
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -2072,8 +2078,7 @@ def setup_cookbook_routes() -> APIRouter:
                 "echo $p; exit 0; fi; exec 3<&-; exec 3>&-; done; exit 1"
             )
             try:
-                import subprocess
-                r = subprocess.run(
+                r = run_hidden(
                     ssh_trust.ssh_argv(host_arg, ssh_port, script, connect_timeout=4),
                     capture_output=True, text=True, timeout=8,
                 )
@@ -2142,7 +2147,7 @@ def setup_cookbook_routes() -> APIRouter:
         for wait_s in _waits:
             await asyncio.sleep(wait_s)
             try:
-                proc = await asyncio.create_subprocess_exec(
+                proc = await create_subprocess_exec_hidden(
                     *capture_cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
@@ -3403,7 +3408,7 @@ def setup_cookbook_routes() -> APIRouter:
                     logger.error(f"Local detached serve launch failed: {e}")
                     return {"ok": False, "error": str(e), "session_id": session_id}
             else:
-                proc = await asyncio.create_subprocess_shell(
+                proc = await create_subprocess_shell_hidden(
                     setup_cmd,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -3547,7 +3552,7 @@ def setup_cookbook_routes() -> APIRouter:
         detect_cmd = f'ssh {pf}{host} "echo %OS%"'
         platform = "linux"
         try:
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 detect_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
             stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
@@ -3557,7 +3562,7 @@ def setup_cookbook_routes() -> APIRouter:
             else:
                 # Check for Termux
                 detect_cmd2 = f"ssh {pf}{host} 'test -d /data/data/com.termux && echo termux || echo linux'"
-                proc2 = await asyncio.create_subprocess_shell(
+                proc2 = await create_subprocess_shell_hidden(
                     detect_cmd2, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
                 )
                 stdout2, _ = await asyncio.wait_for(proc2.communicate(), timeout=10)
@@ -3609,7 +3614,7 @@ def setup_cookbook_routes() -> APIRouter:
             cmd = f"ssh {pf}{host} '{setup_script}'"
 
         try:
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
@@ -3629,11 +3634,11 @@ def setup_cookbook_routes() -> APIRouter:
             cmd = ssh_trust.ssh_command(
                 host, query, ssh_port=ssh_port, connect_timeout=5
             )
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
         else:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 *shlex.split(query),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
@@ -3660,11 +3665,11 @@ def setup_cookbook_routes() -> APIRouter:
             cmd = ssh_trust.ssh_command(
                 host, remote_cmd, ssh_port=ssh_port, connect_timeout=5
             )
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
         else:
-            proc = await asyncio.create_subprocess_shell(
+            proc = await create_subprocess_shell_hidden(
                 cmd_text, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
         try:
@@ -4035,7 +4040,7 @@ def setup_cookbook_routes() -> APIRouter:
                 cmd = ssh_trust.ssh_command(
                     host, kill_cmd, ssh_port=req.ssh_port, connect_timeout=5
                 )
-                proc = await asyncio.create_subprocess_shell(
+                proc = await create_subprocess_shell_hidden(
                     cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
                 )
             elif IS_WINDOWS:
@@ -4049,7 +4054,7 @@ def setup_cookbook_routes() -> APIRouter:
                 await asyncio.to_thread(kill_process_tree, req.pid)
                 return {"ok": True, "pid": req.pid, "signal": sig}
             else:
-                proc = await asyncio.create_subprocess_exec(
+                proc = await create_subprocess_exec_hidden(
                     "kill", f"-{sig}", str(req.pid),
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 )
@@ -4384,7 +4389,6 @@ def setup_cookbook_routes() -> APIRouter:
 
     def _sync_sweep_orphans(tasks: list, state: dict) -> None:
         """The actual sync sweep — never call this on the event loop."""
-        import subprocess
         env = state.get("env") if isinstance(state, dict) else {}
         servers = env.get("servers") if isinstance(env, dict) else []
         logger.info(f"orphan sweep starting: {len(servers) if isinstance(servers, list) else 0} server(s), known_sids={len([t for t in tasks if isinstance(t, dict) and t.get('sessionId')])}")
@@ -4415,7 +4419,7 @@ def setup_cookbook_routes() -> APIRouter:
                     continue
 
             try:
-                ls = subprocess.run(
+                ls = run_hidden(
                     ssh_trust.ssh_argv(
                         host, sport, _remote_tmux_command("ls"), connect_timeout=4
                     ),
@@ -4430,7 +4434,7 @@ def setup_cookbook_routes() -> APIRouter:
                 if sid in known_sids:
                     continue
                 try:
-                    cap = subprocess.run(
+                    cap = run_hidden(
                         ssh_base + [host, _remote_tmux_command("capture-pane", "-t", sid, "-p", "-S", "-300")],
                         timeout=6, capture_output=True, text=True,
                     )
@@ -4441,7 +4445,7 @@ def setup_cookbook_routes() -> APIRouter:
                 if sid.startswith("cookbook-"):
                     repo_id = ""
                     try:
-                        script = subprocess.run(
+                        script = run_hidden(
                             ssh_base + [host, "cat", f".{sid}_run.sh"],
                             timeout=6, capture_output=True, text=True,
                         )
@@ -4502,7 +4506,7 @@ def setup_cookbook_routes() -> APIRouter:
                 # is the foreground process in the pane right now; only
                 # real model serves leave a python/vllm/etc. process there.
                 try:
-                    pc = subprocess.run(
+                    pc = run_hidden(
                         ssh_base + [host, "tmux", "list-panes", "-t", sid,
                                     "-F", "#{pane_current_command}"],
                         timeout=4, capture_output=True, text=True,
@@ -4938,7 +4942,6 @@ def setup_cookbook_routes() -> APIRouter:
                 _tasks_status_inflight["task"] = None
 
     def _cookbook_tasks_status_sync():
-        import subprocess
 
         def _pick_download_progress(lines: list[str]) -> str:
             """Pick the most useful live HF progress line from a tmux pane."""
@@ -4979,13 +4982,13 @@ def setup_cookbook_routes() -> APIRouter:
             try:
                 if remote_host:
                     shell_cmd = " ".join(shlex.quote(x) for x in cmd)
-                    proc = subprocess.run(
+                    proc = run_hidden(
                         ssh_trust.ssh_argv(remote_host, ssh_port, shell_cmd),
                         timeout=12,
                         capture_output=True,
                     )
                 else:
-                    proc = subprocess.run(cmd, timeout=12, capture_output=True)
+                    proc = run_hidden(cmd, timeout=12, capture_output=True)
                 return proc.returncode == 0
             except Exception:
                 return False
@@ -5003,13 +5006,13 @@ def setup_cookbook_routes() -> APIRouter:
             try:
                 if remote_host:
                     shell_cmd = " ".join(shlex.quote(x) for x in cmd)
-                    proc = subprocess.run(
+                    proc = run_hidden(
                         ssh_trust.ssh_argv(remote_host, ssh_port, shell_cmd),
                         timeout=12,
                         capture_output=True,
                     )
                 else:
-                    proc = subprocess.run(cmd, timeout=12, capture_output=True)
+                    proc = run_hidden(cmd, timeout=12, capture_output=True)
                 return proc.returncode == 0
             except Exception:
                 return False
@@ -5164,7 +5167,7 @@ def setup_cookbook_routes() -> APIRouter:
                     full_snapshot = (task.get("output") or "")[-12000:]
                 else:
                     try:
-                        alive = subprocess.run(check_cmd, timeout=4, capture_output=True)
+                        alive = run_hidden(check_cmd, timeout=4, capture_output=True)
                         is_alive = alive.returncode == 0
                     except Exception:
                         is_alive = False
@@ -5174,7 +5177,7 @@ def setup_cookbook_routes() -> APIRouter:
                     # lags with hf_transfer). Falls back to the true last line otherwise.
                     if is_alive:
                         try:
-                            cap = subprocess.run(capture_cmd, timeout=4, capture_output=True, text=True)
+                            cap = run_hidden(capture_cmd, timeout=4, capture_output=True, text=True)
                             if cap.returncode == 0:
                                 full_snapshot = cap.stdout.strip()
                                 lines = [l.strip() for l in full_snapshot.split('\n') if l.strip()]

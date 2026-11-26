@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request, HTTPException, Query
 
 from src.auth_helpers import get_current_user
 from src.tool_security import owner_is_admin_or_single_user
+from src.hoard_link._process import run_hidden, popen_hidden
 
 # Cap entries returned per directory (mirrors filesystem_tools._CODENAV_MAX_HITS).
 # A huge directory shouldn't dump thousands of rows into the picker; the user can
@@ -157,7 +158,7 @@ async def _native_pick(request: Request, kind: str, initial: str) -> dict:
     proc = None
     try:
         try:
-            proc = subprocess.Popen(
+            proc = popen_hidden(
                 [sys.executable, "-c", _PICK_SCRIPT, kind, initial],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
@@ -654,7 +655,7 @@ def setup_workspace_routes():
         # this process is concerned. See _git_argv / _git_env above.
         env = _git_env()
         try:
-            probe = subprocess.run(_git_argv("rev-parse", "--show-toplevel"), cwd=root,
+            probe = run_hidden(_git_argv("rev-parse", "--show-toplevel"), cwd=root,
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    timeout=8, env=env)
         except (OSError, subprocess.SubprocessError):
@@ -664,17 +665,17 @@ def setup_workspace_routes():
         top = os.path.realpath(probe.stdout.strip())
         rel = os.path.relpath(target, top).replace(os.sep, "/")
         try:
-            st = subprocess.run(_git_argv("status", "--porcelain", "--", rel), cwd=top,
+            st = run_hidden(_git_argv("status", "--porcelain", "--", rel), cwd=top,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 timeout=8, env=env)
             code = (st.stdout or "")[:2].strip() or None
             if code and code.startswith("?"):
-                diff = subprocess.run(_git_argv("diff", "--no-color", "--no-ext-diff", "--no-index", "--",
+                diff = run_hidden(_git_argv("diff", "--no-color", "--no-ext-diff", "--no-index", "--",
                                                 "/dev/null" if os.name != "nt" else "NUL", rel),
                                       cwd=top, capture_output=True, text=True, encoding="utf-8",
                                       errors="replace", timeout=8, env=env)
             else:
-                diff = subprocess.run(_git_argv("diff", "--no-color", "--no-ext-diff", "--", rel),
+                diff = run_hidden(_git_argv("diff", "--no-color", "--no-ext-diff", "--", rel),
                                       cwd=top, capture_output=True, text=True,
                                       encoding="utf-8", errors="replace", timeout=8, env=env)
             text = diff.stdout or ""
@@ -699,18 +700,18 @@ def setup_workspace_routes():
         target = _confine(workspace, path)
         if not os.path.exists(target):
             raise HTTPException(status_code=404, detail="not found")
-        import subprocess, sys as _sys
+        import sys as _sys
         try:
             if os.name == "nt":
                 # No `shell=` here (and there never was): explorer/open/xdg-open
                 # are real executables, so Popen hands CreateProcess/execve the
                 # argv and nothing re-parses `target`. A file called
                 # `x&calc.exe` is one argument, not two commands.
-                subprocess.Popen(["explorer", "/select,", target])
+                popen_hidden(["explorer", "/select,", target])
             elif _sys.platform == "darwin":
-                subprocess.Popen(["open", "-R", target])
+                popen_hidden(["open", "-R", target])
             else:
-                subprocess.Popen(["xdg-open", os.path.dirname(target)])
+                popen_hidden(["xdg-open", os.path.dirname(target)])
         except OSError as e:
             raise HTTPException(status_code=500, detail=str(e))
         return {"ok": True}
@@ -731,7 +732,7 @@ def setup_workspace_routes():
         target = _confine(workspace, path)
         if not os.path.isfile(target):
             raise HTTPException(status_code=404, detail="not found")
-        import shutil, subprocess, sys as _sys
+        import shutil, sys as _sys
         # Look for a real executable BEFORE the .cmd wrapper: an .exe runs
         # through CreateProcess with no interpreter in the way, which is the
         # only launch path where a `&` in the filename can never be syntax.
@@ -743,14 +744,14 @@ def setup_workspace_routes():
             if launch is not None:
                 # shell=False always — see _editor_launch_args for why the .cmd
                 # case is a pre-quoted command-line string instead of a list.
-                subprocess.Popen(launch, shell=False)
+                popen_hidden(launch, shell=False)
                 return {"ok": True, "editor": os.path.basename(code)}
             if os.name == "nt":
                 os.startfile(target)  # type: ignore[attr-defined]
             elif _sys.platform == "darwin":
-                subprocess.Popen(["open", target])
+                popen_hidden(["open", target])
             else:
-                subprocess.Popen(["xdg-open", target])
+                popen_hidden(["xdg-open", target])
         except OSError as e:
             raise HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "editor": "default"}
@@ -791,7 +792,7 @@ def setup_workspace_routes():
         import subprocess
         env = _git_env()
         try:
-            probe = subprocess.run(_git_argv("rev-parse", "--show-toplevel"), cwd=root, capture_output=True,
+            probe = run_hidden(_git_argv("rev-parse", "--show-toplevel"), cwd=root, capture_output=True,
                                    text=True, encoding="utf-8", errors="replace", timeout=8, env=env)
         except (OSError, subprocess.SubprocessError):
             probe = None
@@ -799,7 +800,7 @@ def setup_workspace_routes():
             raise HTTPException(status_code=400, detail="not a git repository — nothing to revert to (turns started after the checkpoints update can be restored from their checkpoint)")
         top = os.path.realpath(probe.stdout.strip())
         rel = os.path.relpath(target, top).replace(os.sep, "/")
-        st = subprocess.run(_git_argv("status", "--porcelain", "--", rel), cwd=top, capture_output=True,
+        st = run_hidden(_git_argv("status", "--porcelain", "--", rel), cwd=top, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", timeout=8, env=env)
         code = (st.stdout or "")[:2].strip()
         if not code:
@@ -810,7 +811,7 @@ def setup_workspace_routes():
             except OSError as e:
                 raise HTTPException(status_code=500, detail=str(e))
             return {"ok": True, "action": "deleted_untracked"}
-        r = subprocess.run(_git_argv("checkout", "--", rel), cwd=top, capture_output=True,
+        r = run_hidden(_git_argv("checkout", "--", rel), cwd=top, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=15, env=env)
         if r.returncode != 0:
             raise HTTPException(status_code=500, detail=(r.stderr or "git checkout failed")[:300])
@@ -1081,10 +1082,9 @@ def setup_workspace_routes():
                 top = wc.user_repo_root(root)
                 if not top:
                     raise HTTPException(status_code=400, detail="no checkpoint and not a git repository — cannot restore")
-                import subprocess
                 rel_top = os.path.relpath(target, top).replace(os.sep, "/")
                 env = _git_env()
-                st = subprocess.run(_git_argv("status", "--porcelain", "--", rel_top), cwd=top,
+                st = run_hidden(_git_argv("status", "--porcelain", "--", rel_top), cwd=top,
                                     capture_output=True, text=True, encoding="utf-8",
                                     errors="replace", timeout=8, env=env)
                 code = (st.stdout or "")[:2].strip()
@@ -1092,7 +1092,7 @@ def setup_workspace_routes():
                     os.remove(target)
                     action = "deleted_new_file"
                 elif code:
-                    subprocess.run(_git_argv("checkout", "--", rel_top), cwd=top,
+                    run_hidden(_git_argv("checkout", "--", rel_top), cwd=top,
                                    capture_output=True, timeout=15, env=env)
                     action = "restored"
                 else:

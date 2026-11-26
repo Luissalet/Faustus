@@ -23,6 +23,11 @@ from src.host_docker_access import (
 )
 from src.optional_deps import prepare_optional_dependency_import
 from src import ssh_trust
+from src.hoard_link._process import (
+    popen_hidden,
+    create_subprocess_exec_hidden,
+    create_subprocess_shell_hidden,
+)
 
 # POSIX-only: `pty`/`fcntl` transitively import `termios`, which does NOT exist
 # on Windows, so importing them unconditionally crashed app startup there
@@ -577,11 +582,11 @@ async def _create_shell(command: str, **kwargs):
         # bash -c mangles $env:VAR syntax and breaks the command.
         cmd_trim = command.strip()
         if cmd_trim.startswith("powershell") or cmd_trim.startswith("cmd "):
-            return await asyncio.create_subprocess_shell(command, **kwargs)
+            return await create_subprocess_shell_hidden(command, **kwargs)
         bash = find_bash()
         if bash:
-            return await asyncio.create_subprocess_exec(bash, "-c", command, **kwargs)
-    return await asyncio.create_subprocess_shell(command, **kwargs)
+            return await create_subprocess_exec_hidden(bash, "-c", command, **kwargs)
+    return await create_subprocess_shell_hidden(command, **kwargs)
 
 
 async def _exec_shell(command: str, timeout: int = EXEC_TIMEOUT) -> Dict[str, Any]:
@@ -638,7 +643,7 @@ async def _generate_pty(cmd: str, timeout: int, request: Request):
     # find the CUDA wheels that /api/cookbook/install-package pip-installed into
     # OUR site-packages. native_host_environment here would strand a local vLLM
     # or SGLang serve without libnvrtc. Not a foreign child; do not "fix" it.
-    proc = await asyncio.create_subprocess_shell(
+    proc = await create_subprocess_shell_hidden(
         cmd,
         stdin=slave_fd,
         stdout=slave_fd,
@@ -796,7 +801,7 @@ async def _generate_tmux(cmd: str, request: Request):
 
     # Inherits our environment for the same reason as _generate_pty above: the
     # script this starts is a Cookbook runner that depends on Faustus's venv.
-    proc = await asyncio.create_subprocess_shell(
+    proc = await create_subprocess_shell_hidden(
         tmux_cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -844,7 +849,7 @@ async def _generate_tmux(cmd: str, request: Request):
             break
 
         # Check if tmux session is still alive
-        check = await asyncio.create_subprocess_shell(
+        check = await create_subprocess_shell_hidden(
             f"tmux has-session -t {session_id} 2>/dev/null",
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
@@ -915,7 +920,7 @@ async def _generate_win_detached(cmd: str, request: Request):
         argv = [os.environ.get("ComSpec", "cmd.exe"), "/c", str(script_path)]
 
     try:
-        subprocess.Popen(
+        popen_hidden(
             argv,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -1471,7 +1476,7 @@ def setup_shell_routes() -> APIRouter:
                 src = _venv_activate_prefix(venv)
                 inner = f"{src}python3 -c {shlex.quote(py)}"
                 argv = _ssh_base_argv(host, ssh_port) + [inner]
-                proc = await asyncio.create_subprocess_exec(
+                proc = await create_subprocess_exec_hidden(
                     *argv,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -1502,7 +1507,7 @@ def setup_shell_routes() -> APIRouter:
                         "command -v llama-server 2>/dev/null || true"
                     )
                     argv = _ssh_base_argv(host, ssh_port) + [inner]
-                    proc = await asyncio.create_subprocess_exec(
+                    proc = await create_subprocess_exec_hidden(
                         *argv,
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.PIPE,
@@ -1543,7 +1548,7 @@ def setup_shell_routes() -> APIRouter:
                 checks.append("echo '---OSREL---'; cat /etc/os-release 2>/dev/null || { [ \"$(uname -s 2>/dev/null)\" = \"Darwin\" ] && echo ID=macos; } || true")
                 inner = " ; ".join(checks)
                 argv = _ssh_base_argv(host, ssh_port) + [inner]
-                proc = await asyncio.create_subprocess_exec(
+                proc = await create_subprocess_exec_hidden(
                     *argv,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
@@ -1702,7 +1707,7 @@ def setup_shell_routes() -> APIRouter:
                             '&& echo nvidia=1 || echo nvidia=0'
                         )
                         argv = _ssh_base_argv(host, ssh_port) + [probe]
-                        proc = await asyncio.create_subprocess_exec(
+                        proc = await create_subprocess_exec_hidden(
                             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                         )
                         out, _ = await asyncio.wait_for(proc.communicate(), timeout=8)
@@ -1824,7 +1829,7 @@ def setup_shell_routes() -> APIRouter:
         # runners later look for the engine. Never hand this a native
         # environment: it is not a foreign child.
         cmd = [_sys.executable, "-m", "pip", "install", pip_name]
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
         stdout, stderr = await proc.communicate()
@@ -1927,7 +1932,7 @@ def setup_shell_routes() -> APIRouter:
         except ValueError as e:
             raise HTTPException(400, str(e))
         try:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
             out, err = await asyncio.wait_for(proc.communicate(), timeout=180)
@@ -1984,7 +1989,7 @@ def setup_shell_routes() -> APIRouter:
         except ValueError as e:
             raise HTTPException(400, str(e))
         try:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await create_subprocess_exec_hidden(
                 *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
             out, err = await asyncio.wait_for(proc.communicate(), timeout=30)

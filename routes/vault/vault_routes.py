@@ -17,6 +17,7 @@ from core.middleware import require_admin
 from core.platform_compat import IS_WINDOWS, which_tool
 from src.constants import VAULT_FILE as _VAULT_FILE
 from src import vault_storage
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +83,7 @@ async def _run_bw(args: list, session: str = None, input_text: str = None,
         env["BW_PASSWORD"] = bw_password
     bw_path = _find_bw()
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             bw_path, *args,
             stdin=asyncio.subprocess.PIPE if input_text else None,
             stdout=asyncio.subprocess.PIPE,
@@ -225,7 +226,7 @@ def setup_vault_routes():
 
 async def _check_bw_installed() -> bool:
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             _find_bw(), "--version",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

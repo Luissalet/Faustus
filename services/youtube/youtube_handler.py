@@ -11,6 +11,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 from typing import Dict, Any, Optional
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +225,7 @@ async def fetch_youtube_comments(
             f"https://www.youtube.com/watch?v={video_id}",
         ]
 
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

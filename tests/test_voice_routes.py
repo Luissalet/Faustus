@@ -125,7 +125,7 @@ def test_windows_speech_sends_text_as_data_not_code(monkeypatch):
     def run(command, **kwargs):
         seen.append((command, kwargs))
         return SimpleNamespace(returncode=0, stdout=base64.b64encode(b"RIFFaudio"))
-    monkeypatch.setattr(system_voice.subprocess, "run", run)
+    monkeypatch.setattr(system_voice, "run_hidden", run)
     text = 'Hola "; Remove-Item X; $(malicious) áé'
     assert system_voice.synthesize_system(text, language="es-ES") == b"RIFFaudio"
     command, kwargs = seen[0]

@@ -21,6 +21,7 @@ import sys
 import time
 from typing import Callable, Optional, Tuple
 from urllib.parse import urlparse
+from src.hoard_link._process import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ async def _reachable(url: str, timeout: float = 3.0) -> bool:
 async def _run(*argv: str, timeout: float = 120.0) -> Tuple[int, str]:
     """Run a fixed argv (never a shell string, never user input) and collect it."""
     try:
-        proc = await asyncio.create_subprocess_exec(
+        proc = await create_subprocess_exec_hidden(
             *argv, cwd=ROOT,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         )
@@ -126,7 +127,7 @@ async def _start_engine(deadline: float, say: Callable[[str], None]) -> bool:
             await _run("open", "-a", app, timeout=30)
         else:
             # Detached: Docker Desktop outlives this call by design.
-            await asyncio.create_subprocess_exec(
+            await create_subprocess_exec_hidden(
                 app, "-Autostart",
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             )

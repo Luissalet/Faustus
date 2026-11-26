@@ -103,6 +103,7 @@ from src import robot_envelope as robot
 from src import robot_projection as lean
 from core.middleware import require_admin
 from src.auth_helpers import require_user
+from src.hoard_link._process import run_hidden
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +233,7 @@ def _collect_gpu() -> tuple[List[Dict[str, Any]], Optional[str]]:
     if not exe:
         return [], "nvidia-smi: not found"
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             [exe, f"--query-gpu={','.join(_NVSMI_FIELDS)}", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=4,
         )
