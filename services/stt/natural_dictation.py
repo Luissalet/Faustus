@@ -65,8 +65,45 @@ def faithful_deletions(source: str, candidate: str) -> bool:
     return all(any(word == previous for previous in iterator) for word in edited)
 
 
-async def polish(text: str, mode: str = "clean", draft: str = "", *, owner=None, project="", complete=None, resolve=None) -> dict:
-    result = await _polish(text, mode, draft, owner=owner, complete=complete, resolve=resolve)
+async def _shared_cleanup(text: str, *, language: str, owner, project: str) -> dict | None:
+    from src import family_services
+    from src.dictation_vocabulary import recognition_vocabulary
+
+    version = "cyrano.dictation/v0"
+    try:
+        arguments = {"version": version, "text": text, "vocabulary": recognition_vocabulary(owner, project)}
+        if language:
+            arguments["language"] = language
+        async with asyncio.timeout(2):
+            result = await asyncio.to_thread(
+                family_services.dictation, "dictation_understand", arguments, owner=owner, timeout_s=2,
+            )
+    except Exception:
+        return None
+
+    if not result or result.get("version") != version or result.get("is_final") is not True:
+        return None
+    warnings = result.get("warnings", [])
+    if result.get("raw_transcript") != text or not isinstance(warnings, list) or "unsupported_rules_language" in warnings:
+        return None
+    candidate = result.get("text_clean")
+    if not isinstance(candidate, str) or len(candidate) > 16_000:
+        return None
+    candidate = candidate.strip()
+    if not faithful_deletions(text, candidate):
+        return None
+    return {"text": candidate, "raw_text": text, "status": "edited" if candidate != text else "unchanged",
+            "source": "dictation"}
+
+
+async def polish(text: str, mode: str = "clean", draft: str = "", *, owner=None, project="", language="",
+                 complete=None, resolve=None) -> dict:
+    result = None
+    original = text.strip()
+    if mode == "clean" and 0 < len(original) <= 20_000 and complete is None and resolve is None:
+        result = await _shared_cleanup(original, owner=owner, project=project, language=language)
+    if result is None:
+        result = await _polish(text, mode, draft, owner=owner, complete=complete, resolve=resolve)
     if mode == "clean":
         from src.dictation_vocabulary import apply_vocabulary
         corrected = apply_vocabulary(result["text"], owner, project)

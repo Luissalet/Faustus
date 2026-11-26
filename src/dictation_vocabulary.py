@@ -42,6 +42,14 @@ def vocabulary(owner=None, project=""):
             (owner or "", project))]
 
 
+def recognition_vocabulary(owner=None, project=""):
+    # The selected project's spelling wins for a heard phrase. Give those
+    # terms priority when the wire contract cannot take the whole vocabulary.
+    entries = {entry["heard"].casefold(): entry for entry in vocabulary(owner, project)}
+    ordered = sorted(entries.values(), key=lambda entry: not entry["project"])
+    return list(dict.fromkeys(entry["replacement"] for entry in ordered))[:128]
+
+
 def put_vocabulary(heard, replacement, *, owner=None, project=""):
     heard, replacement = heard.strip(), replacement.strip()
     if not heard or not replacement or len(heard) > 120 or len(replacement) > 120:

@@ -27,12 +27,12 @@ server = Server("voice")
 ACTIONS = ["start", "status", "events", "utterance", "say", "interrupt", "cancel_turn", "stop", "list"]
 TOOLS = [
     Tool(name="dictation_workspace",
-         description="Manage Faustus dictation vocabulary and recoverable text history. Corrections can learn name spellings. Same data and API as Voice settings. Does not type into another app.",
+         description="Clean free dictation and manage vocabulary and recoverable text history. Corrections can learn name spellings. Clean returns both versions and an id for undo via delete_history. Does not type into another app.",
          inputSchema={"type": "object", "required": ["action"], "properties": {
-             "action": {"type": "string", "enum": ["vocabulary", "put", "delete_vocabulary", "history", "correct", "delete_history"]},
+             "action": {"type": "string", "enum": ["clean", "vocabulary", "put", "delete_vocabulary", "history", "correct", "delete_history"]},
              "project": {"type": "string"}, "id": {"type": "string"},
              "heard": {"type": "string"}, "replacement": {"type": "string"},
-             "text": {"type": "string"}, "learn": {"type": "boolean"},
+             "text": {"type": "string"}, "language": {"type": "string"}, "learn": {"type": "boolean"},
              "before": {"type": "number"}, "limit": {"type": "integer"}}},
          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)),
     Tool(name="voice_capabilities",
@@ -232,6 +232,12 @@ async def _dictation_workspace(client, a):
     from urllib.parse import quote
     action = a.get("action")
     base = {"api": "/api/dictation"}
+    if action == "clean":
+        body = {key: a[key] for key in ("text", "project", "language") if key in a}
+        result = await _request(client, "POST", "/polish", json=body, api="/api/stt")
+        if result.get("id"):
+            result["undo"] = {"action": "delete_history", "id": result["id"]}
+        return result
     if action in ("vocabulary", "history"):
         params = {k: a[k] for k in ("project", "before", "limit") if k in a}
         return await _request(client, "GET", "/" + action, params=params, **base)

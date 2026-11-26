@@ -72,7 +72,9 @@ def api(monkeypatch, text="Eh visita fausto"):
     async def identity(request: Request, call_next):
         request.state.current_user = "example-user"
         return await call_next(request)
-    app.include_router(routes.setup_dictation_routes(SimpleNamespace(available=True, transcribe=lambda *a, **k: text)))
+    app.include_router(routes.setup_dictation_routes(SimpleNamespace(
+        available=True, transcribe=lambda *a, **k: text, try_shared_dictation=lambda *a, **k: None,
+    )))
     return TestClient(app, base_url="http://testclient")
 
 
