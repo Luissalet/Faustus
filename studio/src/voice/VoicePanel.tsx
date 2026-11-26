@@ -4,7 +4,7 @@ import { Mic, Square, VolumeX, X, Send, Settings2 } from 'lucide-react';
 import { locale, t } from '../i18n';
 import type { Turn } from '../screens/studio/model';
 import { capabilities, capture, openMic, playSpeech, watchForSpeech, type Capture, type CaptureOptions, type OpenMic, type SpeechCapabilities } from './audio';
-import { SentenceBuffer, isEcho, isHallucination, isStopPhrase, speechLanguage, stripWakeWord, dictationEditTimeout, type VoicePhase } from './engine';
+import { SentenceBuffer, isEcho, isHallucination, isStopPhrase, speechLanguage, stripWakeWord, dictationEditTimeout, canCaptureSpeech, type VoicePhase } from './engine';
 import { VoiceOrb } from './VoiceOrb';
 import { VoiceSubtitle } from './VoiceSubtitle';
 import { VoiceBrain } from './VoiceBrain';
@@ -169,7 +169,7 @@ export default function VoicePanel(props: Props) {
         setReadAloud(speakable && (prefs.current.readAloud ?? true));
         // Hands-free from the first second: the person opened voice mode
         // to talk, so start listening unless a task is already running.
-        if (stt.configured && stt.dependency_installed && !latest.current.busy && prefs.current.continuous) autoStart.current = true;
+        if (canCaptureSpeech(stt, prefs.current.natural) && !latest.current.busy && prefs.current.continuous) autoStart.current = true;
       })
       .catch(e => { if (!controller.signal.aborted) { setError(e.message); setPhase('error'); } });
     const hidden = () => { if (document.hidden) pause(); };
@@ -528,14 +528,14 @@ export default function VoicePanel(props: Props) {
       {phase === 'thinking' && <p className="fs-voice__hint">{tool ? `${t('Using tool')}: ${tool.label || tool.tool}` : t('The model may need time to load. You can keep using the app.')}</p>}
       {phase === 'approval' && <p>{t('Review the approval in the chat. Spoken answers cannot approve sensitive actions.')}</p>}
       {error && <p className="fs-voice__error" role="alert">{error}</p>}
-      {configs && (!configs.stt.configured || !configs.stt.dependency_installed) && <p className="fs-voice__hint">{t('Enable a speech recognition provider in Settings → Voice.')} <Link to="/settings?s=voice">{t('Open speech settings')}</Link></p>}
+      {configs && !canCaptureSpeech(configs.stt, natural) && <p className="fs-voice__hint">{t('Enable a speech recognition provider in Settings → Voice.')} <Link to="/settings?s=voice">{t('Open speech settings')}</Link></p>}
       {(transcript || phase === 'review') && <label className="fs-voice__transcript">{t('Your message')}<textarea value={transcript} onChange={e => setTranscript(e.target.value)} readOnly={phase !== 'review'} rows={2} /></label>}
       <div className="fs-voice__actions">
         {phase === 'review' && <button type="button" disabled={!configs?.stt.configured || !configs.stt.dependency_installed || !transcript.trim()} onClick={() => void revise()}><Mic size={16} />{t('Correct by voice')}</button>}
         {phase === 'review' && previousDraft !== null && previousDraft !== transcript && <button type="button" onClick={() => { setTranscript(previousDraft); setPreviousDraft(null); }}>{t('Undo voice correction')}</button>}
         {phase === 'review' && original && original !== transcript && <button type="button" onClick={() => setTranscript(original)}>{t('Use original transcription')}</button>}
         {phase === 'review' ? <button type="button" className="fs-voice__primary" disabled={props.busy || !transcript.trim()} onClick={() => commit(transcript, true)}><Send size={16} />{t(props.busy ? 'Waiting for the current task' : 'Send message')}</button>
-        : <button type="button" className="fs-voice__primary" disabled={!configs || !configs.stt.configured || !configs.stt.dependency_installed || phase === 'starting' || phase === 'transcribing'} onClick={() => recording.current ? recording.current.stop() : void listen()}><Mic size={16} />{t(phase === 'listening' ? 'Finish speaking' : phase === 'speaking' ? 'Interrupt and speak' : 'Start speaking')}</button>}
+        : <button type="button" className="fs-voice__primary" disabled={!configs || !canCaptureSpeech(configs.stt, natural) || phase === 'starting' || phase === 'transcribing'} onClick={() => recording.current ? recording.current.stop() : void listen()}><Mic size={16} />{t(phase === 'listening' ? 'Finish speaking' : phase === 'speaking' ? 'Interrupt and speak' : 'Start speaking')}</button>}
         {phase === 'speaking' && <button type="button" onClick={() => { silence(); setPhase(props.busy ? 'thinking' : 'idle'); }}><VolumeX size={16} />{t('Silence voice')}</button>}
         <button type="button" onClick={pause}><Square size={14} />{t('Mute microphone')}</button>
         {props.busy && <button type="button" onClick={() => { pause(); props.onStop(); }}>{t('Cancel task')}</button>}

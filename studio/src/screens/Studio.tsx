@@ -4356,6 +4356,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               tool_approval_decision: decision}).catch((error: Error) => say(error.message, 'danger'))} />
         </div>}
         <Composer
+          projectId={project?.id}
           draft={draft}
           setDraft={setDraft}
           busy={busy}

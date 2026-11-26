@@ -72,7 +72,7 @@ console.log('ALL OK: audio permission, late grant, cancel, one upload, late TTS 
 let polishRequests = 0;
 globalThis.fetch = async (url, options) => {
   assert.equal(url, '/api/stt/polish'); polishRequests++;
-  assert.deepEqual(JSON.parse(options.body), { text: 'um book Friday no Saturday', mode: 'clean' });
+  assert.deepEqual(JSON.parse(options.body), { text: 'um book Friday no Saturday', mode: 'clean', language: 'en-US' });
   return new Response(JSON.stringify({ status: 'edited', text: 'Book Saturday.' }));
 };
 // Review 182 r1 P2: browser recognition without the dictation clean-up still reports the end of speech
@@ -87,7 +87,7 @@ let silent = 0;
 const quiet = await capture({ ...config, provider: 'browser', execution: 'browser' }, { signal: new AbortController().signal, onTranscribing: () => { silent++; } });
 quiet.stop(); assert.equal(await quiet.done, ''); assert.equal(silent, 0);
 
-const natural = await capture({ ...config, execution: 'browser' }, { signal: new AbortController().signal, natural: true });
+const natural = await capture({ ...config, execution: 'browser' }, { signal: new AbortController().signal, lang: 'en-US', natural: true });
 rec.onresult({ results: [[{ transcript: 'um book Friday no Saturday' }]] }); natural.stop();
 assert.equal(await natural.done, 'Book Saturday.'); assert.equal(natural.rawText, 'um book Friday no Saturday');
 assert.equal(polishRequests, 1);
@@ -130,16 +130,22 @@ await assert.rejects(cancelledPolish.done, { name: 'AbortError' });
 console.log('ALL OK: natural dictation, original, stop command, fallback and cancelled polish');
 // Server ASR uses the same editor after releasing the microphone.
 const paths = [];
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, options) => {
   paths.push(url);
-  return new Response(JSON.stringify(url === '/api/stt/transcribe'
-    ? { text: 'eh martes no miércoles', language: 'es' }
-    : { status: 'edited', text: 'Miércoles.' }));
+  if (url === '/api/stt/transcribe') {
+    assert.equal(options.body.get('natural'), 'true');
+    assert.equal(options.body.get('project'), 'p1');
+    return new Response(JSON.stringify({ text: 'eh martes no miércoles', raw_text: 'eh, martes no miércoles', language: 'es' }));
+  }
+  assert.deepEqual(JSON.parse(options.body), {
+    text: 'eh martes no miércoles', raw_text: 'eh, martes no miércoles', mode: 'clean', language: 'es', project: 'p1',
+  });
+  return new Response(JSON.stringify({ status: 'edited', text: 'Miércoles.' }));
 };
-const localNatural = await capture(config, { signal: new AbortController().signal, natural: true });
+const localNatural = await capture(config, { signal: new AbortController().signal, natural: true, project: 'p1' });
 await new Promise(resolve => setTimeout(resolve, 60)); localNatural.stop();
 assert.equal(await localNatural.done, 'Miércoles.');
-assert.equal(localNatural.rawText, 'eh martes no miércoles'); assert.equal(localNatural.language, 'es');
+assert.equal(localNatural.rawText, 'eh, martes no miércoles'); assert.equal(localNatural.language, 'es');
 assert.deepEqual(paths, ['/api/stt/transcribe', '/api/stt/polish']);
 console.log('ALL OK: local ASR and natural dictation pipeline');
 // An all-filler utterance can legitimately clean to no message at all.
