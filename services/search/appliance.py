@@ -21,7 +21,7 @@ import sys
 import time
 from typing import Callable, Optional, Tuple
 from urllib.parse import urlparse
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

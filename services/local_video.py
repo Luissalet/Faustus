@@ -14,7 +14,7 @@ import re
 import shutil
 import subprocess
 import wave
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 MAX_DURATION = 180
 MAX_SEGMENTS = 80

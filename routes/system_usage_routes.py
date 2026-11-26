@@ -103,7 +103,7 @@ from src import robot_envelope as robot
 from src import robot_projection as lean
 from core.middleware import require_admin
 from src.auth_helpers import require_user
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ bounded lifetime also keeps a stuck Windows speech engine out of the server.
 import base64
 import json
 import os
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 _SCRIPT = r'''
 $ErrorActionPreference = 'Stop'

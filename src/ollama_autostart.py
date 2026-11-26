@@ -21,7 +21,7 @@ import sys
 import time
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

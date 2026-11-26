@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import discovery
 from . import scene_common as common
 from .validate import validate_scene
-from src.hoard_link._process import is_native_runner, run_hidden
+from src.process_hidden import is_native_runner, run_hidden
 
 RUNNER_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender_runner.py")
 DEFAULT_TIMEOUT = 300

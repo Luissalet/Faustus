@@ -11,7 +11,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 from typing import Dict, Any, Optional
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

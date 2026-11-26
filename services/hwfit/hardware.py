@@ -11,7 +11,7 @@ from core.platform_compat import (
     SSH_PATH_OVERRIDE,
     run_ssh_command,
 )
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 CACHE_TTL = 24 * 3600  # 24 h — hardware probes are user-initiated via the Rescan button; bumped
                        # from 30 min so changing filters doesn't keep re-probing the rig every

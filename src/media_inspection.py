@@ -16,7 +16,7 @@ import shutil
 import stat
 import subprocess
 import sys
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 PROBE_TIMEOUT_S = 10
 MAX_MEDIA_BYTES = 8 * 1024**3

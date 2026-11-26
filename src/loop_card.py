@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from src import constants
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 DEFAULT_REPEATS = 5
 MAX_REPEATS = 50

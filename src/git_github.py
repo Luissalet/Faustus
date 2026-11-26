@@ -50,7 +50,7 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.native_env import native_host_environment
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

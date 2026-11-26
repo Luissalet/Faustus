@@ -20,7 +20,7 @@ import tempfile
 import time
 
 from src.media_inspection import DEMUXERS, IMAGE_EXTENSIONS, MediaInspectionError, _read_bounded, inspect_media
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 MAX_INPUT_BYTES = 256 * 1024**2
 MAX_OUTPUT_BYTES = 128 * 1024**2

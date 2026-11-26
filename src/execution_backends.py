@@ -66,7 +66,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src import container_mounts
 from src.contracts import ExecutionResult, ExecutionSpec
 from src.contracts.base import now_iso
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 

@@ -39,7 +39,7 @@ import sys
 import threading
 import time
 from typing import Any, Dict, List, Optional
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

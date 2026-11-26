@@ -31,7 +31,7 @@ import re
 import subprocess
 from collections import OrderedDict, Counter
 from typing import Any, Dict, List, Optional, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

@@ -17,7 +17,7 @@ from core.middleware import require_admin
 from core.platform_compat import IS_WINDOWS, which_tool
 from src.constants import VAULT_FILE as _VAULT_FILE
 from src import vault_storage
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

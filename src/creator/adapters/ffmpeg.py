@@ -38,7 +38,7 @@ from src.creator.adapter_port import (
     StatusResult, Staging, SubmitResult, new_job_id,
 )
 from src.creator.adapters.base import BaseAdapter
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 NAME = "ffmpeg"
 #: `graph` — WP14: a precompiled, deterministic `filter_complex` (built ONLY

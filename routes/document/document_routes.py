@@ -12,7 +12,7 @@ from core.database import SessionLocal, Document, DocumentVersion
 from core.database import Session as DbSession
 from src.auth_helpers import get_current_user, _auth_disabled
 from src.upload_handler import reserve_upload_references
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

@@ -10,7 +10,7 @@ import zipfile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 PACKAGES = {
     "mcp-1.0.3.zip": "a7a9da816192502e5a0a202a396444e266b47d8fc4f74ad4698048bd43040707",

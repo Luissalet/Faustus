@@ -17,7 +17,7 @@ from src.reach import credentials
 from src.reach.base import Availability, Backend, Channel, ReachBackendError, ReachResult
 from src.reach.http_client import make_client
 from src.reach.web import JinaReaderBackend, _normalize_url
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 _REPO_RE = re.compile(r"^(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?/?$")
 _ISSUE_RE = re.compile(r"github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/(?:issues|pull)/(?P<num>\d+)")

@@ -31,7 +31,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
 from src.connectors import PRESETS, ConnectorPreset, default_token_files, read_token_file
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

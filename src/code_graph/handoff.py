@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .dossier import _Files, dossier as _dossier
 from .query import _is_test_path, _root
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 

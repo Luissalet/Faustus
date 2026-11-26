@@ -10,7 +10,7 @@ import asyncio
 import json
 import os
 import shutil
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 STATUS_TIMEOUT_S = 8
 MAX_STATUS_BYTES = 16384

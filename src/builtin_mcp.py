@@ -22,7 +22,7 @@ import sys
 
 from core.platform_compat import IS_WINDOWS, which_tool
 from src.runtime_paths import get_app_root
-from src.hoard_link._process import run_hidden, create_subprocess_exec_hidden
+from src.process_hidden import run_hidden, create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

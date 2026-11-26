@@ -9,7 +9,7 @@ import pkgutil
 import subprocess
 from types import SimpleNamespace
 from functools import lru_cache
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 
 @lru_cache(maxsize=1)

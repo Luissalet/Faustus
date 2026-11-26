@@ -37,7 +37,7 @@ import re
 import shutil
 import subprocess
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

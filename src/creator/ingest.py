@@ -63,7 +63,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from src.contracts.base import now_iso
 
 from .errors import CreatorError
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

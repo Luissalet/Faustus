@@ -36,7 +36,7 @@ import httpx
 
 from src import process_ownership
 from src.process_launch import poll_readiness, spawn_detached
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

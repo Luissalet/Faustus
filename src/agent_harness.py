@@ -38,7 +38,7 @@ import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.research_citations import detect_language as _detect_language
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

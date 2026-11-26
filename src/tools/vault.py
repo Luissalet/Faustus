@@ -11,7 +11,7 @@ from typing import Dict, Optional
 from src.constants import VAULT_FILE
 from src.tools._common import _parse_tool_args
 from src import vault_storage
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 
 def _load_vault_config() -> Dict:

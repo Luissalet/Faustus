@@ -7,7 +7,7 @@ import asyncio
 from pathlib import Path
 
 from src.native_env import native_host_environment
-from src.hoard_link._process import create_subprocess_shell_hidden
+from src.process_hidden import create_subprocess_shell_hidden
 
 
 @dataclass

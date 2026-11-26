@@ -51,7 +51,7 @@ from .query import (
     _resolve_symbol,
     _root,
 )
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

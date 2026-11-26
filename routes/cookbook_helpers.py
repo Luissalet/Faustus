@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from routes._validators import validate_remote_host, validate_ssh_port
 from core.platform_compat import _ssh_exec_argv
-from src.hoard_link._process import create_subprocess_exec_hidden, standalone_launch_source
+from src.process_hidden import create_subprocess_exec_hidden, standalone_launch_source
 
 logger = logging.getLogger(__name__)
 

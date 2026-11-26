@@ -34,7 +34,7 @@ from PIL import Image
 
 from .embedder import (DEFAULT_MODEL, DeviceChoice, EmbedderUnavailable, _setting, allowed_gpus, choose_device, model_downloaded,
                        models_dir, release_choice)
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 

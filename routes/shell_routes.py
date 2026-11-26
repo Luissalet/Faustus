@@ -23,7 +23,7 @@ from src.host_docker_access import (
 )
 from src.optional_deps import prepare_optional_dependency_import
 from src import ssh_trust
-from src.hoard_link._process import (
+from src.process_hidden import (
     popen_hidden,
     create_subprocess_exec_hidden,
     create_subprocess_shell_hidden,

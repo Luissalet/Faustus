@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request, HTTPException, Query
 
 from src.auth_helpers import get_current_user
 from src.tool_security import owner_is_admin_or_single_user
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 # Cap entries returned per directory (mirrors filesystem_tools._CODENAV_MAX_HITS).
 # A huge directory shouldn't dump thousands of rows into the picker; the user can

@@ -50,7 +50,7 @@ from routes.cookbook_output import (
     error_aware_output_tail, classify_dead_download,
     HF_CACHE_COMPLETE_PROBE, HF_CACHE_INCOMPLETE_PROBE,
 )
-from src.hoard_link._process import (
+from src.process_hidden import (
     run_hidden,
     popen_hidden,
     create_subprocess_exec_hidden,

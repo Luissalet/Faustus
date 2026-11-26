@@ -12,7 +12,7 @@ from core.platform_compat import IS_WINDOWS, find_bash
 from src import process_ownership, sandbox_exec
 from src.constants import MAX_OUTPUT_CHARS
 from src.native_env import VENV_MARKERS, is_private_name, native_host_environment, host_kind, TARGET_CONTAINER, TARGET_REMOTE
-from src.hoard_link._process import create_subprocess_exec_hidden, create_subprocess_shell_hidden
+from src.process_hidden import create_subprocess_exec_hidden, create_subprocess_shell_hidden
 
 logger = logging.getLogger(__name__)
 

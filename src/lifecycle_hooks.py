@@ -80,7 +80,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
-from src.hoard_link._process import create_subprocess_exec_hidden, create_subprocess_shell_hidden
+from src.process_hidden import create_subprocess_exec_hidden, create_subprocess_shell_hidden
 
 logger = logging.getLogger(__name__)
 

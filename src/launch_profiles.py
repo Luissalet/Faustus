@@ -37,7 +37,7 @@ from core.atomic_io import atomic_write_json
 from core.platform_compat import IS_WINDOWS, safe_chmod
 from src.constants import BASE_DIR, DATA_DIR as _DEFAULT_DATA_DIR
 from src.process_launch import LaunchResult, spawn_detached
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

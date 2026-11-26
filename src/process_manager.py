@@ -57,7 +57,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.platform_compat import IS_WINDOWS, detached_popen_kwargs, find_bash
 from src import process_ownership
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

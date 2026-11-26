@@ -41,7 +41,7 @@ from typing import Any, Dict, List, Optional
 from src import gpu_shared_memory as gsm
 from src.contracts.base import ContractError, now_iso
 from src.contracts.inference import GpuInfo, HardwareSnapshot, LinkInfo, TransportInfo
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

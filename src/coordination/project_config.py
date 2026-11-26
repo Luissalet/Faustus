@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from .bindings import CoordinationError
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 
 def origin_slug(value):

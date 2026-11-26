@@ -38,7 +38,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from src import output_oracle
 from src.native_env import native_host_environment
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 

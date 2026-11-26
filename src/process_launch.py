@@ -29,7 +29,7 @@ from typing import Dict, List, Optional
 
 from core.platform_compat import detached_popen_kwargs
 from src import process_ownership
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

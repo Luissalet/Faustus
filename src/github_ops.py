@@ -59,7 +59,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src import git_panel
 from src.git_github import GhNotAvailableError, _gh_env
 from src.github_pr import _parse_remote_url
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

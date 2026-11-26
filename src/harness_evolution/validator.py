@@ -42,7 +42,7 @@ from src.skills_runtime import bridge
 from src import skill_governance
 
 from .models import CHANGE_TYPES, CandidatePatch, HarnessRevision
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 #: Real interpreters a bundled fixture script may be run with. Anything else
 #: is a validation failure, not a silent skip — the same closed set

@@ -13,7 +13,7 @@ from typing import Optional, Dict, Any, Tuple, List
 from src import read_plan
 from src.file_mutation_locks import canonical_path, mutation_lock, mutation_locks
 from src.constants import MAX_READ_CHARS, MAX_DIFF_LINES, MAX_OUTPUT_CHARS
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

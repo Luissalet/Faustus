@@ -13,7 +13,6 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from ._process import run_hidden
 
 
 @dataclass(frozen=True)
@@ -57,8 +56,11 @@ def _nvidia_smi() -> str:
 
 def probe_gpu_memory(timeout_s: float = 2.0) -> GpuProbe:
     """Blocking query with diagnostics; from async code use asyncio.to_thread."""
+    creationflags = 0
+    if sys.platform == "win32":
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        proc = run_hidden(
+        proc = subprocess.run(
             [
                 _nvidia_smi(),
                 "--query-gpu=index,memory.total,memory.used",
@@ -70,6 +72,7 @@ def probe_gpu_memory(timeout_s: float = 2.0) -> GpuProbe:
             errors="replace",
             stdin=subprocess.DEVNULL,
             timeout=timeout_s,
+            creationflags=creationflags,
         )
     except subprocess.TimeoutExpired:
         return GpuProbe(error=f"nvidia-smi timed out after {timeout_s:g}s", error_type="timeout")

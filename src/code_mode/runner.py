@@ -23,7 +23,7 @@ from typing import Any, Optional
 from core.platform_compat import IS_WINDOWS
 from src.code_mode import bridge, confined, net_allowlist
 from src.code_mode.outcomes import CallOutcomes
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

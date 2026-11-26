@@ -57,7 +57,7 @@ from src.tool_capabilities import (
     desktop_control_mode,
 )
 from src.tool_images import encode_image, image_is_blank, image_max_px
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

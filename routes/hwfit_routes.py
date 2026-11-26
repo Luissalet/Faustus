@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from core.platform_compat import run_ssh_command
 from routes._validators import validate_remote_host, validate_ssh_port
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 
 # Backends the manual hardware simulator accepts. Must stay a subset of what

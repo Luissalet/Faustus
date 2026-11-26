@@ -16,7 +16,7 @@ from core.middleware import require_admin
 from src.upload_limits import read_upload_limited
 from services.local_video import DEMUXERS, validate_segments, MAX_DURATION, reference_shot_map
 from src import media_subtitles
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 
 def _process(data: bytes, suffix: str, payload: dict):

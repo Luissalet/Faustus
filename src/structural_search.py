@@ -50,7 +50,7 @@ import subprocess
 import sys
 import difflib
 from typing import Any, Dict, List, Optional, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

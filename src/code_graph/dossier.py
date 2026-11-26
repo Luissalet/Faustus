@@ -41,7 +41,7 @@ from src.context_engine import store as ce_store
 
 from .query import (DEFAULT_OUTPUT_CHARS, _clip, _is_test_path, _resolve_symbol, _root,
                     get_architecture)
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

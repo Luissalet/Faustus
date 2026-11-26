@@ -56,7 +56,7 @@ from typing import Any, Dict, List, Optional
 from core.atomic_io import atomic_write_json
 from src.constants import DATA_DIR
 from src import stt_cleanup
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

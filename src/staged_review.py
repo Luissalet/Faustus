@@ -40,7 +40,7 @@ from src import auto_review
 from src import git_panel
 from src import project_tests
 from src import static_checks
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 _GIT_TIMEOUT_S = 60.0
 

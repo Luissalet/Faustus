@@ -54,7 +54,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from core.platform_compat import IS_WINDOWS
 from src.native_env import native_host_environment
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

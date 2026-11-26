@@ -61,7 +61,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 # The project's own interpreter (its venv holds its tools) and the kill-the-
 # whole-tree timeout are already solved in project_tests — reused, not rewritten.
 from src.project_tests import _clean_env, _kill_tree, _python_for
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

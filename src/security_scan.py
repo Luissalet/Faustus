@@ -33,7 +33,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 __all__ = [
     "Finding", "ScanResult", "SEVERITY_WEIGHT", "SEVERITY_ORDER",

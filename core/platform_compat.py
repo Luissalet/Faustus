@@ -22,7 +22,7 @@ import sys
 from typing import List, Optional
 import platform
 
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 IS_WINDOWS = os.name == "nt"
 IS_POSIX = not IS_WINDOWS

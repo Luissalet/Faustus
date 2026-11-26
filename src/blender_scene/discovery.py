@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from . import scene_common as common
-from src.hoard_link._process import is_native_runner, run_hidden
+from src.process_hidden import is_native_runner, run_hidden
 
 #: Versions the project knows how to look for when a folder cannot be listed.
 KNOWN_WINDOWS_VERSIONS = ("5.0", "4.5", "4.3", "4.0", "3.6")

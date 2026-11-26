@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import uuid
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 OPERATIONS = ("scene", "execute", "api", "nodes", "animation", "asset_check", "views", "save", "load", "export",
               "recipe_save", "recipe_list", "recipe_run", "snapshot", "diff", "impact",

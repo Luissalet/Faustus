@@ -32,7 +32,7 @@ from importlib.util import find_spec
 from typing import Any, Dict, Optional, Tuple
 
 from src.contracts.base import now_iso
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

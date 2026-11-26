@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.hoard_link import _process
+from src import process_hidden
 
 ROOT = Path(__file__).resolve().parents[1]
-BOUNDARY = "src/hoard_link/_process.py"
+BOUNDARY = "src/process_hidden.py"
+VENDORED = ROOT / "src/hoard_link"
 LAUNCHERS = {
     "subprocess.run", "subprocess.Popen", "subprocess.call", "subprocess.check_call",
     "subprocess.check_output", "subprocess.getoutput", "subprocess.getstatusoutput",
@@ -30,8 +31,9 @@ ATTRIBUTE_READERS = {"getattr", "builtins.getattr"}
 # The system handler is the feature in each of these explicit open actions.
 # Match path, containing function, launcher and argument so additional calls fail.
 USER_OPEN = {
-    ("src/hoard_link/net.py", "open_in_browser", "os.startfile", "url"),
-    ("src/hoard_link/net.py", "open_in_browser", "webbrowser.open", "url"),
+    # The desktop launcher opens the UI at startup and from its tray menu.
+    ("launcher.py", "open_browser", "webbrowser.open", "url"),
+    ("launcher.py", "on_open_browser", "webbrowser.open", "url"),
     ("routes/workspace_routes.py", "open_in_editor", "os.startfile", "target"),
 }
 
@@ -72,7 +74,7 @@ def _resolve_names(tree):
         if isinstance(node, ast.Attribute):
             qualified = {f"{base}.{node.attr}" for base in names(node.value)}
             if node.attr == "subprocess":
-                # Also catch re-exports such as _process.subprocess.run.
+                # Also catch re-exports such as process_hidden.subprocess.run.
                 qualified.add("subprocess")
             return qualified
         if isinstance(node, ast.Call) and node.args:
@@ -148,9 +150,11 @@ def _direct_launches(source, path):
 def test_process_launches_use_the_shared_boundary():
     permitted = USER_OPEN.copy()
     violations = []
-    files = [ROOT / "core/platform_compat.py"]  # shared by the routes and services
-    for directory in ("src", "services", "routes"):
-        files.extend(sorted((ROOT / directory).rglob("*.py")))
+    files = [ROOT / "launcher.py"]
+    for directory in ("core", "evals", "routes", "services", "src"):
+        # The vendored library is checked and updated in its upstream repository.
+        files.extend(sorted(file for file in (ROOT / directory).rglob("*.py")
+                            if not file.is_relative_to(VENDORED)))
     for file in files:
         path = file.relative_to(ROOT).as_posix()
         if path == BOUNDARY:
@@ -160,25 +164,42 @@ def test_process_launches_use_the_shared_boundary():
                 permitted.remove(site)
             else:
                 violations.append(f"{path}:{line}: {site[2]}")
-    assert not violations, "Launch through src.hoard_link._process:\n" + "\n".join(violations)
+    assert not violations, "Launch through src.process_hidden:\n" + "\n".join(violations)
     assert not permitted, f"Remove unused explicit-open exceptions: {permitted}"
 
 
 def test_embedded_python_uses_the_shared_boundary():
     from routes.cookbook_helpers import _cached_model_scan_script
     from src import sandbox_probe
-    from src.hoard_link.launch import _SPAWNER
 
     scripts = [
-        ("hoard_link orphan spawner", _SPAWNER, ""),
-        ("cached model scanner", _cached_model_scan_script(), _process.standalone_launch_source()),
-        ("sandbox probe", sandbox_probe._python_script([]), _process.standalone_launch_source()),
-        ("sandbox descendants probe", sandbox_probe._DESCENDANTS_PROBE, _process.standalone_launch_source(popen=True)),
+        ("cached model scanner", _cached_model_scan_script(), process_hidden.standalone_launch_source()),
+        ("sandbox probe", sandbox_probe._python_script([]), process_hidden.standalone_launch_source()),
+        ("sandbox descendants probe", sandbox_probe._DESCENDANTS_PROBE, process_hidden.standalone_launch_source(popen=True)),
     ]
     for label, script, prelude in scripts:
         assert script.startswith(prelude), label
         ast.parse(script, filename=label)
         assert not list(_direct_launches(script.removeprefix(prelude), label)), label
+
+
+def test_deterministic_evaluation_launch_preserves_its_options(monkeypatch):
+    from evals.injection import service
+
+    def simulate_child(argv, **options):
+        assert argv[1:3] == ["-m", "evals.injection.runner"]
+        assert options["cwd"] == service._REPO_ROOT
+        assert options["stdin"] == subprocess.DEVNULL
+        assert options["capture_output"] is True
+        assert options["timeout"] == service._DETERMINISTIC_TIMEOUT_S
+        assert options["creationflags"] == process_hidden.CREATE_NO_WINDOW
+        summary = Path(argv[argv.index("--summary-json") + 1])
+        summary.write_text('{"cases": 0}', encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(process_hidden, "IS_WINDOWS", True)
+    monkeypatch.setattr(subprocess, "run", simulate_child)
+    assert service._run_deterministic_isolated([]) == {"cases": 0}
 
 
 @pytest.mark.parametrize(("snippet", "launcher"), [
@@ -192,8 +213,8 @@ def test_embedded_python_uses_the_shared_boundary():
     ("load = __import__; mod = load('subprocess'); mod.Popen(['helper'])", "subprocess.Popen"),
     ("import importlib as lib; lib.import_module('subprocess').run(['helper'])", "subprocess.run"),
     ("from importlib import import_module as load; mod = load('os'); mod.popen('helper')", "os.popen"),
-    ("from src.hoard_link import _process as helper; helper.subprocess.run(['helper'])", "subprocess.run"),
-    ("from src.hoard_link._process import subprocess as sp; sp.Popen(['helper'])", "subprocess.Popen"),
+    ("from src import process_hidden as helper; helper.subprocess.run(['helper'])", "subprocess.run"),
+    ("from src.process_hidden import subprocess as sp; sp.Popen(['helper'])", "subprocess.Popen"),
     ("import subprocess; getattr(subprocess, 'run')(['helper'])", "subprocess.run"),
     ("import asyncio as loop; loop.create_subprocess_exec('helper')", "asyncio.create_subprocess_exec"),
     ("from asyncio.subprocess import create_subprocess_shell as start; start('helper')", "asyncio.subprocess.create_subprocess_shell"),
@@ -209,7 +230,7 @@ def test_guard_permits_process_types_constants_and_wrappers():
     script = """\
 import asyncio
 import subprocess as sp
-from src.hoard_link._process import popen_hidden, run_hidden
+from src.process_hidden import popen_hidden, run_hidden
 
 def consume(child: sp.Popen) -> asyncio.subprocess.Process:
     assert isinstance(child, (asyncio.subprocess.Process, sp.Popen))
@@ -231,7 +252,7 @@ def test_sync_options_are_forwarded(wrapper, launcher, flags, windows, monkeypat
         calls.append((argv, kwargs))
         return expected
 
-    monkeypatch.setattr(_process, "IS_WINDOWS", windows)
+    monkeypatch.setattr(process_hidden, "IS_WINDOWS", windows)
     monkeypatch.setattr(subprocess, launcher, spy)
     args = (["helper", "space in argument"],)
     options = dict(cwd="work dir", env={"A": "B"}, stdin=subprocess.DEVNULL,
@@ -240,7 +261,7 @@ def test_sync_options_are_forwarded(wrapper, launcher, flags, windows, monkeypat
         options.update(timeout=12, text=True, check=True)
     if flags is not None:
         options["creationflags"] = flags
-    assert getattr(_process, wrapper)(*args, **options) is expected
+    assert getattr(process_hidden, wrapper)(*args, **options) is expected
     intended = dict(options)
     if windows:
         intended["creationflags"] = ((flags or 0) & ~(0x08 | 0x10)) | 0x08000000
@@ -261,12 +282,12 @@ async def test_async_options_are_forwarded(wrapper, launcher, argv, windows, mon
         calls.append((args, kwargs))
         return expected
 
-    monkeypatch.setattr(_process, "IS_WINDOWS", windows)
+    monkeypatch.setattr(process_hidden, "IS_WINDOWS", windows)
     monkeypatch.setattr(asyncio, launcher, spy)
     flags = 0x08 | 0x10 | 0x200 | 0x4000
     options = dict(cwd="work dir", env={"A": "B"}, stdout=asyncio.subprocess.PIPE,
                    stderr=asyncio.subprocess.STDOUT, creationflags=flags)
-    assert await getattr(_process, wrapper)(*argv, **options) is expected
+    assert await getattr(process_hidden, wrapper)(*argv, **options) is expected
     intended = dict(options)
     if windows:
         intended["creationflags"] = 0x08000000 | 0x200 | 0x4000
@@ -282,7 +303,7 @@ def test_standalone_launch_uses_the_target_platform(windows, popen):
     argv = ["helper"]
     spy = SimpleNamespace(**{launcher: lambda args, **options: calls.append((args, options))})
     scope = {}
-    exec(_process.standalone_launch_source(popen=popen), scope)
+    exec(process_hidden.standalone_launch_source(popen=popen), scope)
     scope.update(os=SimpleNamespace(name="nt" if windows else "posix"), subprocess=spy)
     flags = 0x08 | 0x10 | 0x200 | 0x4000
     options = dict(cwd="work dir", stderr=subprocess.STDOUT, creationflags=flags)

@@ -34,7 +34,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
-from ._process import popen_hidden
 
 DEFAULT_URL = "http://127.0.0.1:8810"
 
@@ -201,12 +200,12 @@ def start_headless(url: str = DEFAULT_URL, repo: Optional[Path] = None) -> bool:
     if port and port != urlsplit(DEFAULT_URL).port:
         cmd += ["--port", str(port)]
     if sys.platform.startswith("win"):
-        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
         kwargs: dict[str, Any] = {"creationflags": flags}
     else:
         kwargs = {"start_new_session": True}
     try:
-        popen_hidden(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, close_fds=True, **kwargs)
     except Exception:  # noqa: BLE001
         return False

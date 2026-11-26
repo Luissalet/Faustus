@@ -18,7 +18,7 @@ import threading
 import time
 
 from src.cli_model import ClientModelError
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 MAX_FRAME = 2_000_000
 MAX_ANSWER = 2_000_000

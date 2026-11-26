@@ -41,7 +41,7 @@ from typing import Any, Dict, List, Optional
 
 from src import container_mounts
 from src.code_mode import net_allowlist
-from src.hoard_link._process import create_subprocess_exec_hidden
+from src.process_hidden import create_subprocess_exec_hidden
 
 logger = logging.getLogger(__name__)
 

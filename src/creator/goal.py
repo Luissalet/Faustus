@@ -71,7 +71,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from .errors import CreatorError
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 __all__ = [
     "SCHEMA_VERSION", "CRITERION_KINDS", "STATES", "DEFAULT_NO_PROGRESS_LIMIT",

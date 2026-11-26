@@ -44,7 +44,7 @@ from core.platform_compat import (
 from src import process_ownership
 from src.constants import BG_JOBS_DIR, BG_JOBS_FILE
 from src.native_env import native_host_environment
-from src.hoard_link._process import popen_hidden
+from src.process_hidden import popen_hidden
 
 logger = logging.getLogger(__name__)
 

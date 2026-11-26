@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 from urllib.parse import urlsplit
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 _LOCK = threading.RLock()
 _ID = re.compile(r"^[a-z][a-z0-9_-]*$")

@@ -60,7 +60,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 __all__ = [
     "PLUGIN_KINDS", "PLUGIN_STATUSES", "LICENSE_REVIEW_STATES", "PERMISSION_KEYS",

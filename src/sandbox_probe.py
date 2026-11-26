@@ -41,7 +41,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Dict, List, Optional
-from src.hoard_link._process import run_hidden, standalone_launch_source
+from src.process_hidden import run_hidden, standalone_launch_source
 
 logger = logging.getLogger(__name__)
 

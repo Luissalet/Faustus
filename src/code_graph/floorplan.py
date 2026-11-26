@@ -34,7 +34,7 @@ import re
 import subprocess
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 logger = logging.getLogger(__name__)
 

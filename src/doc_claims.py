@@ -89,7 +89,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
-from src.hoard_link._process import run_hidden
+from src.process_hidden import run_hidden
 
 DEFAULT_DOCS = ("FAUSTUS.md", "README.md")
 DEFAULT_SINCE_DAYS = 14

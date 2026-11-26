@@ -42,7 +42,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from src.git_invariants import check_preconditions
 from src.native_env import native_host_environment
-from src.hoard_link._process import run_hidden, popen_hidden
+from src.process_hidden import run_hidden, popen_hidden
 
 logger = logging.getLogger(__name__)
 
