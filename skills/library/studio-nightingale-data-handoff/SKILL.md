@@ -28,6 +28,19 @@ The data station of a presentation or report order, before the report (`studio-w
 6. **Chart or table.** `data_chart {action:"create", dataset, kind, x, y, agg, title}` for a chart; a table is a dataset (or a selection of its columns).
 7. **Hand over.** `data_handoff {chart_id}` or `{dataset, columns, filter}` returns columns, rows and `provenance` (dataset, version, query, source, fingerprint). Give the next stations the chart id or dataset, not the numbers: Cicero takes them with `dataset_connect {kind:"nightingale", chart_id}` and `dataset_bind`; Writer with `wh_import_evidence {nightingale:{chart_id}}` and `insertDataTable`.
 
+## Confined production workers
+
+Declare `data_ingest` and `data_query` for Nightingale. Ingest the task's
+declared CSV or TSV. Pass its returned name or ID in `dataset` with `sql`
+such as `SELECT status, count(*) AS n FROM dataset GROUP BY status`.
+The table `dataset` holds the ingested version for this worker and task.
+Transform and profile are outside this scope.
+
+Declara `data_ingest` y `data_query` para Nightingale. Ingiere el CSV o
+TSV declarado para la tarea. Pasa su nombre o ID en `dataset` y usa
+`FROM dataset` en `sql` para consultar la versión ingerida por este
+trabajador en esta tarea. El ámbito excluye la transformación y el perfilado.
+
 ## Pitfalls
 
 - A classification that is the agent's own reading (why a task came back) is not data from a source: put it in its own dataset, say so in the report, and keep it out of totals that claim to be measured.

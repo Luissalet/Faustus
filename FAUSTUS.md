@@ -40,6 +40,14 @@ Los errores de ámbito de aplicaciones indican qué argumentos sobran o faltan.
 Si una herramienta del conector no existe, el mensaje sugiere la más parecida
 entre las disponibles.
 
+Para contar, agrupar o calcular medias, declara `data_ingest` y `data_query`
+en el ámbito de aplicaciones de Nightingale. Llama a `data_query` con
+`dataset` (el nombre o ID devuelto al ingerir), `sql` y, si procede, `limit`.
+En el SQL usa `FROM dataset`. Solo se consulta la versión de ingestión de un
+conjunto que el mismo trabajador haya cargado durante su ejecución para esa
+tarea. El ámbito de los trabajadores confinados excluye `data_transform` y
+`data_profile`.
+
 ## Anotar y revisión de código guiada
 
 La pestaña **Anotar** del panel lateral sirve para comentar lo que el agente ha producido y devolvérselo en un solo mensaje.
