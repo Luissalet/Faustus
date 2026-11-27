@@ -4435,7 +4435,11 @@ def setup_cookbook_routes() -> APIRouter:
                     continue
                 try:
                     cap = run_hidden(
-                        ssh_base + [host, _remote_tmux_command("capture-pane", "-t", sid, "-p", "-S", "-300")],
+                        ssh_trust.ssh_argv(
+                            host, sport,
+                            _remote_tmux_command("capture-pane", "-t", sid, "-p", "-S", "-300"),
+                            connect_timeout=4,
+                        ),
                         timeout=6, capture_output=True, text=True,
                     )
                     pane = cap.stdout or ""
@@ -4446,7 +4450,11 @@ def setup_cookbook_routes() -> APIRouter:
                     repo_id = ""
                     try:
                         script = run_hidden(
-                            ssh_base + [host, "cat", f".{sid}_run.sh"],
+                            ssh_trust.ssh_argv(
+                                host, sport,
+                                f"cat {shlex.quote(f'.{sid}_run.sh')}",
+                                connect_timeout=4,
+                            ),
                             timeout=6, capture_output=True, text=True,
                         )
                         script_text = script.stdout or ""
@@ -4507,8 +4515,12 @@ def setup_cookbook_routes() -> APIRouter:
                 # real model serves leave a python/vllm/etc. process there.
                 try:
                     pc = run_hidden(
-                        ssh_base + [host, "tmux", "list-panes", "-t", sid,
-                                    "-F", "#{pane_current_command}"],
+                        ssh_trust.ssh_argv(
+                            host, sport,
+                            _remote_tmux_command("list-panes", "-t", sid,
+                                                 "-F", "#{pane_current_command}"),
+                            connect_timeout=4,
+                        ),
                         timeout=4, capture_output=True, text=True,
                     )
                     cur = (pc.stdout or "").strip().splitlines()
