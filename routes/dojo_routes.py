@@ -192,7 +192,7 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
                 logger.warning("Could not index a saved Dojo lesson", exc_info=True)
 
     def read_overview(owner):
-        with store.transaction() as db:
+        with store.read_transaction() as db:
             exams = [store.public_exam(item) for item in store.rows(db, owner, "exam")]
             attempts = [_attempt_view(attempt) for attempt in store.rows(db, owner, "attempt")]
             marks = [_mark_view(mark) for mark in store.rows(db, owner, "mark")]
@@ -212,15 +212,19 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
         result = await run_in_threadpool(read_overview, owner)
         return {**result, "models": await runner.models(owner)}
 
+    @router.get("/summary")
+    def summary(request: Request):
+        return {"exams": store.exam_count(_owner(request))}
+
     @router.get("/attempts/{attempt_id}")
     def detail(attempt_id: str, request: Request):
-        with store.transaction() as db:
+        with store.read_transaction() as db:
             return store.require(db, _owner(request), "attempt", attempt_id)
 
     @router.get("/images/{digest}")
     def exam_image(digest: str, request: Request):
         owner = _owner(request)
-        with store.transaction() as db:
+        with store.read_transaction() as db:
             if not any(store.has_image(exam, digest) for exam in store.rows(db, owner, "exam")):
                 raise store.Missing("Dojo image does not exist")
         data, mime = images.load(store.images_dir(), digest)
@@ -231,14 +235,14 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
     @router.get("/exams/{exam_id}/key")
     def exam_key(exam_id: str, request: Request):
         owner = _owner(request)
-        with store.transaction() as db:
+        with store.read_transaction() as db:
             exam = store.require(db, owner, "exam", exam_id)
             return {"exam_id": exam_id, "trap": exam.get("trap"), "answer_key": exam.get("answer_key")}
 
     @router.post("/compare")
     def compare(body: models.Compare, request: Request):
         owner = _owner(request)
-        with store.transaction() as db:
+        with store.read_transaction() as db:
             store.require(db, owner, "exam", body.exam_id)
             attempts = []
             answers = []

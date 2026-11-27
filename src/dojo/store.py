@@ -1,7 +1,7 @@
 """Owner-scoped Dojo records with serialised changes and reversible writes."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -26,6 +26,15 @@ class Conflict(ValueError):
     pass
 
 
+def _create_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS entries (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+        parent TEXT NOT NULL, undo TEXT NOT NULL UNIQUE,
+        data TEXT NOT NULL, created TEXT NOT NULL, removed INTEGER DEFAULT 0
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS dojo_owner_kind ON entries(owner, kind, removed)")
+
+
 @contextmanager
 def transaction():
     path = Path(DATA_DIR) / "dojo.sqlite3"
@@ -33,17 +42,38 @@ def transaction():
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     try:
-        db.execute("""CREATE TABLE IF NOT EXISTS entries (
-            id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
-            parent TEXT NOT NULL, undo TEXT NOT NULL UNIQUE,
-            data TEXT NOT NULL, created TEXT NOT NULL, removed INTEGER DEFAULT 0
-        )""")
-        db.execute("CREATE INDEX IF NOT EXISTS dojo_owner_kind ON entries(owner, kind, removed)")
+        _create_schema(db)
         db.execute("BEGIN IMMEDIATE")
         yield db
         db.commit()
     finally:
         db.close()
+
+
+@contextmanager
+def read_transaction():
+    """Read one snapshot without initializing or locking the catalogue for writing."""
+    path = Path(DATA_DIR) / "dojo.sqlite3"
+    if path.exists():
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entries'")
+            if table.fetchone() is not None:
+                yield db
+                return
+    # Reads before the first save see an empty catalogue without creating a file.
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.row_factory = sqlite3.Row
+        _create_schema(db)
+        yield db
+
+
+def exam_count(owner):
+    with read_transaction() as db:
+        return db.execute(
+            "SELECT count(*) FROM entries WHERE owner = ? AND kind = 'exam' AND removed = 0", (owner,),
+        ).fetchone()[0]
 
 
 def _decode(row):

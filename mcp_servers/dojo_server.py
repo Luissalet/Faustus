@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -26,6 +26,7 @@ server = Server("dojo")
 
 
 OPERATIONS = {
+    "dojo_summary": ("Count saved exam revisions without contacting models or creating data.", "GET", "/summary", None),
     "dojo_list": ("Read exams, model availability, grades and lessons with active state and reasons.", "GET", "", None),
     "dojo_attempt": ("Read a run, its recorded tool calls and which exam images it sent to the model.", "GET", "/attempts/{attempt_id}", AttemptRef),
     "dojo_compare": ("Compare two finished attempts of one revision: checks, marks and answer diff.", "POST", "/compare", Compare),
@@ -44,11 +45,15 @@ OPERATIONS = {
 }
 
 
+READ_OPERATIONS = frozenset({"dojo_summary", "dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key"})
+
+
 @server.list_tools()
 async def list_tools():
     return [
         Tool(name=name, description=description,
-             inputSchema=schema.model_json_schema() if schema else {"type": "object", "additionalProperties": False})
+             inputSchema=schema.model_json_schema() if schema else {"type": "object", "additionalProperties": False},
+             annotations=ToolAnnotations(readOnlyHint=True) if name in READ_OPERATIONS else None)
         for name, (description, _, _, schema) in OPERATIONS.items()
     ]
 

@@ -80,6 +80,7 @@ def test_worker_dojo_requires_its_launcher_hub_and_attributes_agent_writes(dojo,
         ({**bearer, "X-Agent-Id": "studio"}, 403),
     ):
         assert dojo.get("/api/dojo", headers=headers).status_code == status
+        assert dojo.get("/api/dojo/summary", headers=headers).status_code == status
         assert dojo.get("/api/dojo/exams/missing/key", headers=headers).status_code == status
         assert dojo.post("/api/dojo/compare", headers=headers,
                          json={"exam_id": "missing", "attempt_ids": ["a", "b"]}).status_code == status
@@ -100,6 +101,48 @@ def test_worker_dojo_requires_its_launcher_hub_and_attributes_agent_writes(dojo,
     dojo.app.state.dojo_worker_token_file = ""
     assert dojo.get("/api/dojo").status_code == 401
     assert dojo.get("/api/dojo", headers={"Authorization": "Bearer other-token"}).status_code == 401
+
+
+def test_catalogue_reads_do_not_initialize_an_empty_store(dojo, tmp_path):
+    ident, other = "1" * 32, "2" * 32
+    assert dojo.get("/api/dojo").json()["exams"] == []
+    assert dojo.get(f"/api/dojo/attempts/{ident}").status_code == 404
+    assert dojo.get(f"/api/dojo/exams/{ident}/key").status_code == 404
+    post(dojo, "/compare", {"exam_id": ident, "attempt_ids": [ident, other]}, 404)
+    assert not (tmp_path / "dojo.sqlite3").exists()
+
+
+def test_summary_counts_visible_exams_without_touching_models_or_creating_data(dojo, tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("The summary consulted another service")
+
+    monkeypatch.setattr(runner, "models", unexpected)
+    monkeypatch.setattr(dojo_routes.studio_lessons, "call", unexpected)
+    db_path = tmp_path / "dojo.sqlite3"
+    response = dojo.get("/api/dojo/summary")
+    assert response.status_code == 200 and response.json() == {"exams": 0}
+    assert not db_path.exists()
+
+    first = post(dojo, "/exams", EXAM)
+    second = post(dojo, "/exams", {**EXAM, "previous_id": first["record"]["id"]})
+    post(dojo, "/undo", {"token": second["undo"]}, 200)
+    post(dojo, "/history/attempts", {**HISTORICAL, "exam_id": first["record"]["id"]})
+    with store.transaction() as db:
+        store.create_exam(db, "other-owner", models.Exam.model_validate(EXAM))
+
+    saved = db_path.read_bytes()
+    response = dojo.get("/api/dojo/summary")
+    assert response.status_code == 200 and response.json() == {"exams": 1}
+    assert db_path.read_bytes() == saved
+
+
+@pytest.mark.asyncio
+async def test_native_mcp_offers_summary_and_only_read_operations_to_read_only_clients():
+    from mcp_servers import dojo_server
+
+    catalogue = await dojo_server.list_tools()
+    reads = {tool.name for tool in catalogue if tool.annotations and tool.annotations.readOnlyHint}
+    assert reads == {"dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key", "dojo_summary"}
 
 
 def test_versioning_and_history_are_immutable(dojo):
