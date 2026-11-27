@@ -51,12 +51,17 @@ def create():
     return sent
 
 
-def test_launch_exposes_project_tools_and_builtin_design_resources_only(launch):
+def test_launch_exposes_the_exact_sixteen_requested_tools(launch):
     supported = worker_file_scope.current().apps.tools["vitruvius"]
-    assert {"app_templates", "design_patterns", "design_pattern", "design_brief", "tokens_generate",
-            "tokens_get", "tokens_preview", "design_lint", "design_critique"} <= supported
+    assert supported == {
+        "app_project_create", "app_project_get", "app_project_canvas_view", "app_project_canvas_act",
+        "app_project_canvas_edit", "app_project_selection", "app_project_comments", "app_project_undo",
+        "app_project_edit_source", "app_project_preview", "app_project_render", "app_project_archive",
+        "design_lint", "design_critique", "design_brief", "tokens_get",
+    }
     for tool in ("app_project_list", "app_project_delete", "app_project_export", "app_project_call",
-                 "tokens_delete", "tokens_list", "render_preview"):
+                 "tokens_delete", "tokens_list", "render_preview", "tokens_generate",
+                 "app_project_update", "app_project_comment_reply"):
         assert 'declared "tool"' in worker_file_scope.call_denial(TOOL, call(tool))
     for tool in supported:
         if tool.startswith("app_project_") and tool != "app_project_create":
@@ -86,9 +91,9 @@ def test_preflight_does_not_reserve_creation_and_names_the_invalid_argument(laun
     ("app_project_canvas_edit", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
                                  "change": {"kind": "text", "value": "Next", "original": "Before", "index": 0}}),
     ("app_project_comments", {}),
-    ("app_project_comment_reply", {"comment_id": "foreign", "text": "Synthetic"}),
     ("app_project_selection", {}),
-    ("app_project_update", {"files": {"pages/index.html": "new"}, "expected_revision": "r1"}),
+    ("app_project_edit_source", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
+                                 "change": {"kind": "text", "value": "New text"}}),
     ("app_project_render", {}),
     ("app_project_preview", {}),
     ("app_project_undo", {"expected_revision": "r1", "expected_updated_ts": 1.0}),
@@ -100,7 +105,9 @@ def test_project_operations_only_accept_the_receipted_id(launch, tool, arguments
     assert worker_file_scope.call_denial(TOOL, call(tool, id=OTHER, **arguments)).code == "worker_project_not_owned"
     sent = dispatch(call(tool, id=OWN, **arguments))
     assert sent["arguments"]["id"] == OWN
-    if tool in {"app_project_update", "app_project_canvas_view", "app_project_canvas_act", "app_project_canvas_edit"}:
+    if tool in {
+        "app_project_edit_source", "app_project_canvas_view", "app_project_canvas_act", "app_project_canvas_edit",
+    }:
         assert sent["arguments"]["actor"] == {"id": "fixture-worker"}
 
 
@@ -146,12 +153,12 @@ def test_create_reservation_is_exclusive_and_survives_reopening(launch, monkeypa
 def test_source_edits_keep_the_project_runtime_and_canvas_local(launch):
     custom_server = call("app_project_create", name=TITLE, files={"server.py": "fixture"})
     assert worker_file_scope.call_denial(TOOL, custom_server).code == "worker_project_source_files"
+    source = {"pages/index.html": "<p>Fixture</p>", "assets/app.css": "p { color: navy }"}
+    safe_create = call("app_project_create", name=TITLE, files=source)
+    assert worker_file_scope.call_denial(TOOL, safe_create) is None
+    escaped = call("app_project_create", name=TITLE, files={"assets/../server.py": "fixture"})
+    assert worker_file_scope.call_denial(TOOL, escaped).code == "worker_project_source_files"
     create()
-    update = call("app_project_update", id=OWN, expected_revision="r1",
-                  files={"pages/index.html": "<h1>Fixture</h1>", "assets/app.css": "h1 { color: navy }"})
-    assert dispatch(update)["arguments"]["files"] == update["arguments"]["files"]
-    update["arguments"]["files"] = {"assets/../server.py": "fixture"}
-    assert worker_file_scope.call_denial(TOOL, update).code == "worker_project_source_files"
     edit = call("app_project_edit_source", id=OWN, vsrc="server.py:1:1", tag="p", expected_revision="r1",
                 change={"kind": "text", "value": "Fixture"})
     assert worker_file_scope.call_denial(TOOL, edit).code == "worker_project_source_position"
@@ -164,7 +171,7 @@ def test_source_edits_keep_the_project_runtime_and_canvas_local(launch):
                                                   actor={"id": "other"})).startswith("Unexpected argument")
 
 
-def test_lint_and_critique_only_receive_project_capture_and_own_tokens(launch):
+def test_lint_and_critique_only_receive_project_captures_and_read_tokens(launch):
     create()
     lint = call("design_lint", render_id="render-fixture", tokens_id="tokens-fixture")
     assert worker_file_scope.call_denial(TOOL, lint).code == "worker_project_render_not_owned"
@@ -173,8 +180,13 @@ def test_lint_and_critique_only_receive_project_capture_and_own_tokens(launch):
     assert worker_file_scope.call_denial(TOOL, lint).code == "worker_project_render_not_owned"
     observe(capture, {"id": "render-fixture", "app_project": {"id": OWN}})
     assert worker_file_scope.call_denial(TOOL, lint).code == "worker_project_tokens_not_owned"
-    assert worker_file_scope.call_denial(TOOL, call("tokens_get", id="tokens-fixture")).code == "worker_project_tokens_not_owned"
-    observe(dispatch(call("tokens_generate", name="Fixture tokens")), {"id": "tokens-fixture"})
+    assert worker_file_scope.call_denial(TOOL, call("tokens_get", id=" ")).code == "worker_project_tokens_id"
+    get_tokens = dispatch(call("tokens_get", id="tokens-fixture", format="css"))
+    assert get_tokens["arguments"] == {"id": "tokens-fixture", "format": "css"}
+    observe(get_tokens, {"id": "other-tokens"})
+    observe(get_tokens, {"id": "tokens-fixture"}, exit_code=1)
+    assert worker_file_scope.call_denial(TOOL, lint).code == "worker_project_tokens_not_owned"
+    observe(get_tokens, {"id": "tokens-fixture", "content": ":root { --accent: navy }"})
     assert dispatch(lint)["arguments"] == lint["arguments"]
     assert dispatch(call("design_critique", render_id="render-fixture", use_vision=False))["arguments"]["use_vision"] is False
     external = call("design_critique", render_id="render-fixture", url="https://example.invalid/")

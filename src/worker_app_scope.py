@@ -33,32 +33,19 @@ _SUPPORTED = {
         "app_project_create": ({"name"},
                                {"template", "description", "accent", "fields", "items", "lang", "description_es", "files"}),
         "app_project_get": ({"id"}, {"revision"}),
-        "app_project_update": ({"id", "files", "expected_revision"}, {"target"}),
         "app_project_edit_source": ({"id", "vsrc", "tag", "expected_revision", "change"}, {"lang", "target"}),
         "app_project_canvas_edit": ({"id", "vsrc", "tag", "expected_revision", "change"},
                                     {"path", "operation", "expected_count", "root_font_px", "lang"}),
-        "app_project_source_count": ({"id", "vsrc"}, {"path"}),
         "app_project_preview": ({"id"}, {"revision", "operation"}),
         "app_project_selection": ({"id"}, {"revision", "clips"}),
         "app_project_canvas_view": ({"id"}, {"scope", "max_chars"}),
         "app_project_canvas_act": ({"id", "action"}, {"args", "target"}),
         "app_project_comments": ({"id"}, {"status"}),
-        "app_project_comment_ack": ({"id", "comment_ids"}, set()),
-        "app_project_comment_resolve": ({"id", "comment_id", "summary"}, {"revision"}),
-        "app_project_comment_reply": ({"id", "comment_id", "text"}, set()),
-        "app_project_comment_dismiss": ({"id", "comment_id"}, {"reason"}),
-        "app_project_comment_undo": ({"id", "comment_id"}, set()),
         "app_project_undo": ({"id", "expected_revision", "expected_updated_ts"}, {"revision"}),
         "app_project_render": ({"id"}, {"revision", "widths"}),
         "app_project_archive": ({"id", "expected_revision", "confirm"}, {"expected_updated_ts", "operation", "lang"}),
-        "app_templates": (set(), set()),
-        "design_patterns": (set(), set()),
-        "design_pattern": ({"id"}, {"text", "accent"}),
         "design_brief": ({"subject"}, {"vibe", "product_type", "platform", "mode", "knobs", "use_model"}),
-        "tokens_generate": ({"name"}, {"base_color", "hue", "style", "vibe", "mode", "knobs", "fonts", "radius",
-                                     "density", "theme", "deal", "genre", "seed", "reroll", "force_theme", "preset"}),
         "tokens_get": ({"id"}, {"format"}),
-        "tokens_preview": ({"id"}, {"dark"}),
         "design_lint": ({"render_id"}, {"tokens_id", "packs", "engines"}),
         "design_critique": ({"render_id"}, {"focus", "use_vision", "tokens_id", "waivers", "clean_review"}),
     },
@@ -72,8 +59,8 @@ _HTML_TAGS = {
 _HTML_ATTRIBUTES = {"th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}, "ol": {"start"}, "a": {"href"}}
 _DOCUMENT_SESSION_DENIAL = ('Use an active document session belonging to this worker in "sessionId". '
                             '/ Indica en "sessionId" una sesión de documento activa de este trabajador.')
-_QUERY_DATASET_DENIAL = ("Query a dataset you ingested in this task. "
-                         "/ Consulta un conjunto de datos que hayas ingerido en esta tarea.")
+_QUERY_DATASET_DENIAL = ('Use a dataset you ingested in this task in "dataset". '
+                         '/ Indica en "dataset" un conjunto de datos que hayas ingerido en esta tarea.')
 
 
 def check_argument_keys(fields, required, optional=frozenset()):
@@ -141,7 +128,8 @@ class WorkerApps:
     @classmethod
     def from_launch(cls, raw, workspace):
         if not isinstance(raw, dict):
-            raise ValueError("Declare app tools as an object. / Declara las herramientas por aplicación en un objeto.")
+            raise ValueError('Declare app tools as an object in "apps". '
+                             '/ Declara en "apps" un objeto con las herramientas por aplicación.')
         for app, tools in raw.items():
             if app not in _SUPPORTED:
                 supported = ", ".join(sorted(_SUPPORTED))

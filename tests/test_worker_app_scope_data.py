@@ -83,6 +83,13 @@ def test_launch_reports_unknown_app_and_supported_apps():
                for text in ("other", "some_tool", "nightingale", "writer"))
 
 
+def test_launch_reports_apps_when_the_scope_is_not_an_object():
+    with pytest.raises(ValueError) as rejected:
+        worker_app_scope.WorkerApps.from_launch([], "workspace")
+    english, spanish = str(rejected.value).split(" / ")
+    assert '"apps"' in english and '"apps"' in spanish
+
+
 def test_catalog_can_be_read_without_importing_the_application():
     source = Path(worker_app_scope.__file__).read_text(encoding="utf-8")
     declaration = next(node.value for node in ast.parse(source).body
@@ -114,7 +121,9 @@ def test_query_requires_this_workers_successful_ingest_receipt(launch, monkeypat
 
     def denied(dataset):
         error = worker_file_scope.call_denial(TOOL, query(dataset))
-        assert "you ingested in this task" in error and "hayas ingerido en esta tarea" in error
+        english, spanish = error.split(" / ")
+        assert '"dataset"' in english and "you ingested in this task" in english
+        assert '"dataset"' in spanish and "hayas ingerido en esta tarea" in spanish
 
     denied("status")
     for exit_code, reply in ((1, receipt), (0, {"ok": False, "result": receipt}),
