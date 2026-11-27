@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 
+from src.worker_vitruvius_scope import WorkerVitruvius
+
 # Keep this a literal: the Hub reads the catalog without importing the application.
 _SUPPORTED = {
     "nightingale": {
@@ -26,6 +28,39 @@ _SUPPORTED = {
         "wh_document_save": ({"sessionId", "path"}, set()),
         "wh_document_save_new": ({"sessionId", "path"}, set()),
         "wh_document_save_undo": ({"token"}, set()),
+    },
+    "vitruvius": {
+        "app_project_create": ({"name"},
+                               {"template", "description", "accent", "fields", "items", "lang", "description_es", "files"}),
+        "app_project_get": ({"id"}, {"revision"}),
+        "app_project_update": ({"id", "files", "expected_revision"}, {"target"}),
+        "app_project_edit_source": ({"id", "vsrc", "tag", "expected_revision", "change"}, {"lang", "target"}),
+        "app_project_canvas_edit": ({"id", "vsrc", "tag", "expected_revision", "change"},
+                                    {"path", "operation", "expected_count", "root_font_px", "lang"}),
+        "app_project_source_count": ({"id", "vsrc"}, {"path"}),
+        "app_project_preview": ({"id"}, {"revision", "operation"}),
+        "app_project_selection": ({"id"}, {"revision", "clips"}),
+        "app_project_canvas_view": ({"id"}, {"scope", "max_chars"}),
+        "app_project_canvas_act": ({"id", "action"}, {"args", "target"}),
+        "app_project_comments": ({"id"}, {"status"}),
+        "app_project_comment_ack": ({"id", "comment_ids"}, set()),
+        "app_project_comment_resolve": ({"id", "comment_id", "summary"}, {"revision"}),
+        "app_project_comment_reply": ({"id", "comment_id", "text"}, set()),
+        "app_project_comment_dismiss": ({"id", "comment_id"}, {"reason"}),
+        "app_project_comment_undo": ({"id", "comment_id"}, set()),
+        "app_project_undo": ({"id", "expected_revision", "expected_updated_ts"}, {"revision"}),
+        "app_project_render": ({"id"}, {"revision", "widths"}),
+        "app_project_archive": ({"id", "expected_revision", "confirm"}, {"expected_updated_ts", "operation", "lang"}),
+        "app_templates": (set(), set()),
+        "design_patterns": (set(), set()),
+        "design_pattern": ({"id"}, {"text", "accent"}),
+        "design_brief": ({"subject"}, {"vibe", "product_type", "platform", "mode", "knobs", "use_model"}),
+        "tokens_generate": ({"name"}, {"base_color", "hue", "style", "vibe", "mode", "knobs", "fonts", "radius",
+                                     "density", "theme", "deal", "genre", "seed", "reroll", "force_theme", "preset"}),
+        "tokens_get": ({"id"}, {"format"}),
+        "tokens_preview": ({"id"}, {"dark"}),
+        "design_lint": ({"render_id"}, {"tokens_id", "packs", "engines"}),
+        "design_critique": ({"render_id"}, {"focus", "use_vision", "tokens_id", "waivers", "clean_review"}),
     },
 }
 # Markup a worker may give its own document: structure and emphasis, no media, scripts, styles or file references.
@@ -101,6 +136,7 @@ class WorkerApps:
     export_undo: set[str] = field(default_factory=set)
     document_undo: dict[str, str] = field(default_factory=dict)
     ingested_datasets: dict[str, int] = field(default_factory=dict)
+    vitruvius: WorkerVitruvius = field(default_factory=WorkerVitruvius)
 
     @classmethod
     def from_launch(cls, raw, workspace):
@@ -165,7 +201,7 @@ class WorkerApps:
                              f'/ Indica un nombre de conjunto de datos válido en "{argument}", como "mis_datos".')
         return self.namespace + alias
 
-    def arguments(self, scope, fields):
+    def arguments(self, scope, fields, *, dispatch=False):
         check_argument_keys(fields, {"app", "tool", "arguments"}, {"reason"})
         app, tool, args = (fields[key] for key in ("app", "tool", "arguments"))
         reason = fields.get("reason", "")
@@ -177,11 +213,13 @@ class WorkerApps:
             raise ValueError('Give an object in "arguments" and optional text in "reason". '
                              '/ Indica un objeto en "arguments" y, si procede, texto en "reason".')
         check_argument_keys(args, *_SUPPORTED[app][tool])
+        space, task, _, agent = scope.production
         if app == "nightingale":
             prepared = self._table(scope, tool, args)
-        else:
+        elif app == "writer":
             prepared = self._document(scope, tool, args)
-        space, task, _, agent = scope.production
+        else:
+            prepared = self.vitruvius.prepare(tool, args, agent, dispatch=dispatch)
         attribution = f"Agora {space} #{task}: {agent} / Ágora {space} #{task}: {agent}"
         return {"app": app, "tool": tool, "arguments": prepared,
                 "reason": (attribution + (" - " + reason.strip() if reason.strip() else ""))[:300]}
@@ -340,6 +378,9 @@ class WorkerApps:
         if not isinstance(data, dict) or data.get("ok") is False:
             return
         tool = call["tool"]
+        if call.get("app") == "vitruvius":
+            self.vitruvius.observe(tool, call["arguments"], data)
+            return
         if tool == "data_ingest":
             name = call["arguments"]["name"]
             dataset_id = data.get("id")

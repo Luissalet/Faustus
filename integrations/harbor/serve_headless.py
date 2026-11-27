@@ -91,7 +91,7 @@ def main(argv=None) -> int:
     src.chroma_client.get_chroma_client = _no_vector_store
     if args.agora_file_scope:
         from src import worker_file_scope
-        worker_file_scope.configure(json.loads(args.agora_file_scope))
+        worker_file_scope.configure(json.loads(args.agora_file_scope), app_state_dir=data)
 
     import app  # noqa: E402
     from core.database import SessionLocal, ModelEndpoint, McpServer  # noqa: E402

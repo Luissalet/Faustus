@@ -18321,6 +18321,8 @@ async def _stream_agent_loop_body(
                 result = {"error": security_decision.reason, "exit_code": 1, "blocked": True,
                           "policy": getattr(security_decision, "policy", None) or "coordination_authority",
                           "approval_required": False}
+                if code := getattr(security_decision.reason, "code", None):
+                    result["error_code"] = code
             elif not security_decision.allowed and i not in _prefetched:
                 # (A call the keyed dispatch already ran was admitted only if
                 # the gate would pass it even after untrusted content; its

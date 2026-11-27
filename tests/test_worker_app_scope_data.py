@@ -91,7 +91,9 @@ def test_catalog_can_be_read_without_importing_the_application():
     catalog = ast.literal_eval(declaration)
     apps = {app: list(tools) for app, tools in catalog.items()}
     assert catalog == worker_app_scope._SUPPORTED
-    assert worker_app_scope.WorkerApps.from_launch(apps, "workspace").tools == {
+    accepted = worker_app_scope.WorkerApps.from_launch(apps, "workspace").tools
+    assert accepted.keys() == {"nightingale", "writer", "vitruvius"}
+    assert {app: accepted[app] for app in ("nightingale", "writer")} == {
         "nightingale": {"data_ingest", "data_query", "data_export", "data_export_undo", "data_undo"},
         "writer": {"wh_document_new", "wh_document_open", "wh_document_import", "wh_document_text",
                    "wh_document_close", "wh_document_save", "wh_document_save_new", "wh_document_save_undo"},

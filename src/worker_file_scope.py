@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from src.worker_app_scope import WorkerApps, check_argument_keys
+from src.worker_vitruvius_scope import PROJECT_STATE_DIR, WorkerAppScopeError
 
 _NATIVE_TOOLS = frozenset({
     "read_file", "write_file", "edit_file", "apply_patch", "ls", "glob", "grep",
@@ -83,7 +84,7 @@ _EYES_FILE_KINDS = {
 
 APPROVAL_MODE = "auto"
 
-_SECRET_DIRECTORIES = frozenset({"credentials", ".credentials", "secrets", ".secrets"})
+_SECRET_DIRECTORIES = frozenset({"credentials", ".credentials", "secrets", ".secrets", PROJECT_STATE_DIR})
 _SECRET_FILE = re.compile(r"(?:^|[._-])(?:credentials?|secrets?|tokens?)(?:[._-]|$)")
 _SECRET_SUFFIXES = frozenset({"", ".json", ".txt", ".db", ".sqlite", ".sqlite3", ".yaml", ".yml",
                               ".toml", ".ini", ".cfg", ".conf", ".dat"})
@@ -334,11 +335,14 @@ class WorkerFileScope:
 _scope: WorkerFileScope | None = None
 
 
-def configure(fields: dict[str, Any]) -> None:
+def configure(fields: dict[str, Any], *, app_state_dir: Path | None = None) -> None:
     global _scope
     if _scope is not None:
         raise RuntimeError("The worker file scope is already configured.")
-    _scope = WorkerFileScope.from_launch(fields)
+    scope = WorkerFileScope.from_launch(fields)
+    if app_state_dir is not None and "vitruvius" in scope.apps.tools:
+        scope.apps.vitruvius.bind(app_state_dir, scope.production)
+    _scope = scope
 
 
 def current() -> WorkerFileScope | None:
@@ -366,7 +370,7 @@ def connector_arguments(name: str, fields: dict) -> dict:
     if _scope is None:
         return fields
     if name == _CALL_APP:
-        return _scope.apps.arguments(_scope, fields)
+        return _scope.apps.arguments(_scope, fields, dispatch=True)
     if not name.startswith(_HUB_PREFIX):
         return fields
     own_write = name in {_PIECE_ADD, _POST} and _scope.permits_task_write(name, fields)
@@ -545,6 +549,8 @@ def call_denial(name: Any, content: Any) -> str | None:
                 raise ValueError("Use a declared file. / Usa un fichero declarado.")
             if name == _PIECE_ADD and Path(value).suffix.lower() in {".html", ".htm"}:
                 raise ValueError("Register hosted web pieces by URL. / Registra las piezas web alojadas por su URL.")
+    except WorkerAppScopeError as exc:
+        return exc.denial
     except (ValueError, TypeError) as exc:
         return str(exc)
     return None
