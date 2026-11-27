@@ -8,7 +8,7 @@ GET  /api/effects                         effects that leave the machine (mail, 
 GET  /api/effects/{id}                    one effect with its transition history
 POST /api/effects/{id}/reconcile          ask the destination (never sends again)
 POST /api/effects/{id}/resolve            a person records what they found at the destination
-GET  /api/runs/{session_id}/ledger        the causal ledger of a session's runs, or one run replayed
+GET  /api/runs/{session_id}/ledger        the session's runs, one run replayed, or recent tool failures
 GET  /api/runs/{session_id}/turn-cost     where one turn's time and tokens went, by cause
 GET  /api/agent/orphans                   workers whose parent run is gone
 POST /api/agent/orphans/{key}/kill        stop one of them
@@ -98,9 +98,12 @@ def setup_run_report_routes() -> APIRouter:
     # ------------------------------------------------------------- ledger
     @router.get("/api/runs/{session_id}/ledger")
     async def run_ledger(request: Request, session_id: str, run_id: Optional[str] = None, events: bool = False,
-                         limit: int = 30, _u: str = Depends(require_user)) -> Dict[str, Any]:
+                         limit: int = 30, failure_limit: Optional[int] = None,
+                         _u: str = Depends(require_user)) -> Dict[str, Any]:
         from src import exec_ledger
         _verify_session_owner(request, session_id)
+        if failure_limit is not None:
+            return {"session_id": session_id, "failures": exec_ledger.recent_failures(session_id, limit=failure_limit)}
         if not run_id:
             runs = exec_ledger.list_runs(session_id=session_id, limit=limit)
             return {"session_id": session_id, "runs": runs, "summary": exec_ledger.summary(),

@@ -24,7 +24,7 @@ All routes need a user and are scoped to the caller (a session you do not own is
 | `GET /api/effects/{id}` | One effect and its transition history. |
 | `POST /api/effects/{id}/reconcile` | Ask the destination by identifier. Never sends again. Absence proves nothing unless the finder says it is authoritative. |
 | `POST /api/effects/{id}/resolve` | `{"landed": bool, "note": str}`: a person records what they found. |
-| `GET /api/runs/{session_id}/ledger` | The session's runs; with `run_id`, that run replayed call by call (`events=true` adds the raw rows). |
+| `GET /api/runs/{session_id}/ledger` | The session's runs. Use `run_id` for one run's replay (`events=true` includes raw rows) or `failure_limit=N` for the session's latest failed attempts. |
 | `GET /api/runs/{session_id}/turn-cost` | Where one turn's time and tokens went, by cause. `run_id` picks the turn, else `turn=0` is the latest with work, `1` the one before. |
 | `GET /api/agent/orphans` | Workers whose parent run is gone (`finished`, `replaced`, `gone`), with why. |
 | `POST /api/agent/orphans/{key}/kill` | Stop one listed orphan. Refuses anything that is not currently an orphan. |
@@ -36,6 +36,19 @@ All routes need a user and are scoped to the caller (a session you do not own is
 Agents reach the same four views through the built-in tool `run_report`
 (`view` = `effects`, `ledger`, `cost`, `orphans`) and the workers MCP server's
 `run_report`.
+
+## Recent tool failures / Fallos recientes de herramientas
+
+`GET /api/runs/{session_id}/ledger?failure_limit=20` returns `failures` newest
+first, with `tool`, UTC `ts`, `status` and `error`. The limit is clamped to
+1–500. Failed attempts store a redacted UTF-8 preview of up to 2 KiB in
+`attempt_result.payload_json.error`. Older attempts may have an empty error
+when the ledger only recorded a result hash and size.
+
+La consulta devuelve primero los fallos más recientes, con la herramienta,
+la hora UTC, el estado y el texto. El registro filtra las credenciales antes
+de recortar el texto a 2 KiB. Los fallos anteriores a este cambio pueden
+tener el texto vacío.
 
 ## Effect states
 

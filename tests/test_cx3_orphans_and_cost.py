@@ -299,6 +299,44 @@ def client(monkeypatch, tmp_path):
     eo.set_db_path(None)
 
 
+def test_session_ledger_diagnoses_the_latest_failures_only(client, monkeypatch):
+    from fastapi import HTTPException
+    from routes import run_report_routes
+
+    def verify_owner(_request, session_id):
+        if session_id != "session-owned":
+            raise HTTPException(404, "Missing session")
+
+    monkeypatch.setattr(run_report_routes, "_verify_session_owner", verify_owner)
+    monkeypatch.setattr(xl, "_now", lambda: "2026-11-27T01:00:00.000Z")
+
+    def attempt(run, session, tool, status, result=None):
+        xl.call_requested(run, session, "same-call", tool=tool, args_sha256="fixture")
+        xl.attempt_result(run, session, "same-call", "attempt-1", status=status, effect_certainty="none", result=result)
+
+    attempt("r-old", "session-owned", "old_connector", "failed")
+    attempt("r-middle", "session-owned", "read_file", "timeout", {"stderr": "Deadline expired"})
+    attempt("r-latest", "session-owned", "hub_call_app", "failed", {"stderr": "App rejected the path"})
+    attempt("r-success", "session-owned", "search_files", "succeeded", {"stdout": "fixture output"})
+    attempt("r-other", "session-foreign", "other_connector", "failed", {"stderr": "private fixture"})
+
+    path = "/api/runs/session-owned/ledger"
+    reply = client.get(path, params={"failure_limit": 2})
+    assert reply.status_code == 200
+    assert reply.json() == {
+        "session_id": "session-owned",
+        "failures": [
+            {"tool": "hub_call_app", "ts": "2026-11-27T01:00:00.000Z", "status": "failed",
+             "error": "App rejected the path"},
+            {"tool": "read_file", "ts": "2026-11-27T01:00:00.000Z", "status": "timeout",
+             "error": "Deadline expired"},
+        ],
+    }
+    assert client.get(path, params={"failure_limit": 3}).json()["failures"][-1]["error"] == ""
+    assert "failures" not in client.get(path).json()
+    assert client.get("/api/runs/session-foreign/ledger", params={"failure_limit": 2}).status_code == 404
+
+
 def test_routes_turn_cost_ledger_effects_and_orphans(client):
     from src import effect_outbox as eo
     _seed_turn("rt", "s-http")

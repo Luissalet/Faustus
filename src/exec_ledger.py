@@ -29,8 +29,8 @@ Properties:
   (``src/effect_outbox.py``) is the gate, this is the record;
 * ``replay(run_id)`` folds the rows back into the run's state, call by call.
 
-Result *references* (a SHA-256 and a length), never the result body: the
-ledger proves which result a call produced without keeping its content.
+Every result has a reference (a SHA-256 and a length). Failed attempts also
+keep up to 2 KiB of redacted diagnostic text.
 """
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ import time
 import uuid
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
+from core.log_safety import redact_secrets
+
 logger = logging.getLogger(__name__)
 
 #: Identifies this process. A row written under another boot id belongs to a
@@ -57,6 +59,12 @@ KINDS = (
     "steer_queued", "steer_drained", "steer_applied", "steer_dropped", "steer_redelivered",
     "model_call", "child_result",
 )
+
+_FAILURE_STATUSES = (
+    "blocked", "conflict", "denied", "error", "failed", "failed_before_effect",
+    "interrupted", "outcome_unknown", "partial", "timed_out", "timeout",
+)
+_FAILURE_TEXT_BYTES = 2048
 
 _db_override: Optional[str] = None
 _lost_writes = 0
@@ -215,6 +223,31 @@ def run_ids_for_session(session_id: str, *, limit: int = 50) -> List[str]:
     return [r["run_id"] for r in rows]
 
 
+def recent_failures(session_id: str, *, limit: int = 30) -> List[Dict[str, Any]]:
+    """Read recent failed attempts of a session already authorized by the caller."""
+    try:
+        with _db() as conn:
+            rows = conn.execute(
+                """SELECT a.ts, json_extract(a.payload_json, '$.status') AS status,
+                          json_extract(a.payload_json, '$.error') AS error,
+                          (SELECT json_extract(c.payload_json, '$.tool')
+                           FROM exec_events AS c
+                           WHERE c.run_id = a.run_id AND c.session_id = a.session_id
+                             AND c.call_id = a.call_id AND c.seq < a.seq
+                             AND c.kind IN ('call_requested', 'approval_requested')
+                           ORDER BY c.seq DESC LIMIT 1) AS tool
+                   FROM exec_events AS a
+                   WHERE a.session_id = ? AND a.kind = 'attempt_result'
+                     AND json_extract(a.payload_json, '$.status') IN (SELECT value FROM json_each(?))
+                   ORDER BY a.seq DESC LIMIT ?""",
+                (str(session_id), json.dumps(_FAILURE_STATUSES), max(1, min(int(limit), 500))),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"tool": row["tool"] or "", "ts": row["ts"], "status": row["status"],
+             "error": _redacted_failure_text(row["error"])} for row in rows]
+
+
 def purge_session(session_id: str) -> int:
     """The only way rows leave: the session they belong to was deleted."""
     try:
@@ -288,6 +321,43 @@ def attempt_started(run_id: Any, session_id: Any, call_id: Any, attempt_id: Any,
                   attempt_id=attempt_id)
 
 
+def _redacted_failure_text(value: Any, code: str = "") -> str:
+    """Apply the trace and log redactors before clipping the UTF-8 text."""
+    try:
+        from src.llm_trace import redact
+
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", "replace")
+        if isinstance(value, str):
+            text = value
+            # The MCP adapter puts JSON error envelopes in stderr as text.
+            if text.lstrip().startswith(("{", "[")):
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    pass
+                else:
+                    safe = redact(data)
+                    if safe != data:
+                        text = json.dumps(safe, ensure_ascii=False, default=str)
+        else:
+            text = json.dumps(redact(value), ensure_ascii=False, default=str) if value else ""
+        if code and code not in text:
+            text = f"[{code}] {text}".rstrip()
+        safe_text = redact_secrets(redact(text))
+        return safe_text.encode("utf-8", "replace")[:_FAILURE_TEXT_BYTES].decode("utf-8", "ignore")
+    except Exception:  # noqa: BLE001 - withhold the preview if redaction fails
+        return ""
+
+
+def _failure_preview(result: Any, error: str) -> str:
+    if not isinstance(result, Mapping):
+        return _redacted_failure_text(result or error)
+    text_fields = ("stderr", "error", "output", "stdout", "structured_content")
+    value = next((result[key] for key in text_fields if result.get(key)), error)
+    return _redacted_failure_text(value, str(result.get("error_code") or ""))
+
+
 def attempt_result(run_id: Any, session_id: Any, call_id: Any, attempt_id: Any, *, status: str,
                    effect_certainty: str, result: Any = None, exit_code: Any = None,
                    duration_ms: Optional[int] = None, effect_id: Any = "", owner: Any = "",
@@ -296,11 +366,12 @@ def attempt_result(run_id: Any, session_id: Any, call_id: Any, attempt_id: Any, 
         body = result
     else:
         body = json.dumps(result, default=str, sort_keys=True) if result is not None else ""
+    error_text = _failure_preview(result, error) if status in _FAILURE_STATUSES else str(error or "")[:300]
     return record("attempt_result", run_id=run_id, session_id=session_id, owner=owner, call_id=call_id,
                   attempt_id=attempt_id, effect_id=effect_id,
                   payload={"status": str(status), "effect_certainty": str(effect_certainty),
                            "result_sha256": sha256_of(body) if body else "", "result_bytes": len(body or ""),
-                           "exit_code": exit_code, "duration_ms": duration_ms, "error": str(error or "")[:300]})
+                           "exit_code": exit_code, "duration_ms": duration_ms, "error": error_text})
 
 
 def current_identity(session_id: Any = None) -> tuple:
@@ -568,6 +639,7 @@ def summary() -> Dict[str, Any]:
 __all__ = [
     "BOOT_ID", "KINDS", "approval_decided", "approval_requested", "attempt_result", "attempt_started",
     "call_requested", "call_resumed", "child_result", "current_identity", "db_path", "enabled", "events", "list_runs", "pending_calls",
-    "model_call", "purge_session", "record", "recover_after_restart", "replay", "resume_target", "run_ids_for_session",
+    "model_call", "purge_session", "recent_failures", "record", "recover_after_restart", "replay",
+    "resume_target", "run_ids_for_session",
     "run_started", "run_state", "set_db_path", "sha256_of", "summary",
 ]
