@@ -624,3 +624,108 @@ def test_list_apps_asks_twice_and_keeps_the_last_list_when_the_hub_misses(monkey
     later = _REAL_LIST_APPS()  # the hub misses both questions now
     assert later["available"] and later.get("stale") is True and later["apps"] == first["apps"]
     assert "did not answer" in later["error"]
+
+
+def test_vitruvius_docks_the_project_and_runs_native_tools_in_that_chat(monkeypatch):
+    from src import app_dock_vitruvius as vitruvius
+
+    actions = []
+    project = "garden-123"
+    undo = {"tool": "app_project_undo", "arguments": {"id": project, "expected_revision": "new",
+                                                      "expected_updated_ts": 3.0, "revision": "old"}}
+    monkeypatch.setattr(vitruvius, "configured", lambda: vitruvius.Canvas("vitruvius", "http://127.0.0.1:64102", "unused"))
+    monkeypatch.setattr(vitruvius.Canvas, "catalog", lambda _: [
+        {"name": name, "inputSchema": {"type": "object"}} for name in
+        ("app_project_canvas_edit", "app_project_selection", "app_project_comments", "app_project_undo")
+    ])
+    monkeypatch.setattr(vitruvius.Canvas, "check_design", lambda _: None)
+
+    def native(_, tool, arguments, actor=None):
+        actions.append((tool, arguments, actor))
+        return {"changed": True, "undo": undo} if tool == "app_project_canvas_edit" else {"ok": True}
+
+    monkeypatch.setattr(vitruvius.Canvas, "call", native)
+
+    async def exercise():
+        sub = app_dock.subscribe("garden-chat")
+        opened = await app_dock.open_app("garden-chat", "Vitruvius", project=project, wait=0)
+        assert opened["url"] == f"http://127.0.0.1:64102/design/#/canvas/{project}"
+        assert "app_project_canvas_edit" in {tool["name"] for tool in opened["tools"]}
+        assert "app_project_canvas_edit" in app_dock_tools._render_view(opened, {"text": "Canvas"})
+        assert actions[0] == ("app_project_preview", {"id": project, "operation": "start"}, None)
+
+        app_dock.report("garden-chat", ready=True, context={"view": "canvas", "focus": {"kind": "app_project", "id": project}})
+        action = app_dock_tools.AppActTool()
+        good = await action.execute({"action": "app_project_canvas_edit", "args": {"expected_revision": "old"}},
+                                    {"session_id": "garden-chat"})
+        assert good["result"]["undo"] == undo
+        assert actions[1] == ("app_project_canvas_edit", {"expected_revision": "old", "id": project},
+                              app_dock.actor_for("garden-chat"))
+        assert actions[1][2]["name"] == "Faustus"
+        assert app_dock.get("garden-chat")["can_undo"]
+
+        mismatch = await action.execute({"action": "app_project_comments", "args": {"id": "elsewhere"}},
+                                        {"session_id": "garden-chat"})
+        assert mismatch["error_class"] == "app_dock.vitruvius_wrong_project"
+        assert len(actions) == 2
+        assert not app_dock.get("other-chat").get("can_undo")
+        assert (await app_dock.undo_canvas("other-chat"))["error"]["code"] == "vitruvius_no_undo"
+
+        assert await app_dock.undo_canvas("garden-chat") == {"ok": True}
+        assert actions[-1] == ("app_project_undo", undo["arguments"], None)
+        assert not app_dock.get("garden-chat")["can_undo"]
+        app_dock.unsubscribe(sub)
+
+    run(exercise())
+
+
+def test_vitruvius_open_failure_reaches_the_app_tab_and_keeps_previous_app(monkeypatch):
+    from src import app_dock_vitruvius as vitruvius
+
+    def down(_):
+        raise app_dock.DockError("vitruvius_unavailable", "Vitruvius did not answer.")
+
+    monkeypatch.setattr(vitruvius, "configured", lambda: vitruvius.Canvas("vitruvius", "http://127.0.0.1:64102", "unused"))
+    monkeypatch.setattr(vitruvius.Canvas, "catalog", down)
+
+    async def exercise():
+        existing = app_dock.dock("chat", "darwin", "Darwin", "http://127.0.0.1:9")
+        sub = app_dock.subscribe("chat")
+        with pytest.raises(app_dock.DockError, match="did not answer"):
+            await app_dock.open_app("chat", "vitruvius")
+        assert await sub.queue.get() == {
+            "event": "canvas-error", "data": {"code": "vitruvius_unavailable", "message": "Vitruvius did not answer."},
+        }
+        assert app_dock.get("chat") == existing
+        app_dock.unsubscribe(sub)
+
+    run(exercise())
+
+
+def test_vitruvius_uses_the_connector_token_only_as_an_agent_header(monkeypatch, tmp_path):
+    import httpx
+    from src import app_dock_vitruvius as vitruvius
+
+    requests = []
+    token = "qa-canvas-secret-token"
+    token_file = tmp_path / "mcp-token"
+    token_file.write_text(token, encoding="utf-8")
+    actor = {"id": "chat", "name": "Faustus", "color": "#3e63dd"}
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"changed": True})
+
+    client = httpx.Client
+    monkeypatch.setattr(vitruvius.httpx, "Client", lambda **opts: client(transport=httpx.MockTransport(respond), **opts))
+    dock = vitruvius.Canvas("vitruvius", "http://127.0.0.1:64102", str(token_file))
+
+    assert dock.call("app_project_canvas_edit", {"id": "garden"}, actor) == {"changed": True}
+    [request] = requests
+    assert request.headers["Authorization"] == "Bearer " + token
+    assert request.url.path == "/api/agent/call"
+    assert json.loads(request.content) == {"name": "app_project_canvas_edit", "arguments": {"id": "garden", "actor": actor}}
+    assert token not in str(request.url)
+    assert token not in dock.page_url("garden")
+    with pytest.raises(app_dock.DockError, match="valid Vitruvius project ID"):
+        dock.page_url("../../")

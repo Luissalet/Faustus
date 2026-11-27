@@ -104,7 +104,24 @@ def _public(rec: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     out = {k: rec.get(k) for k in ("app_id", "name", "url", "tools", "context", "ready", "updated")}
     if rec.get("viewport"):
         out["viewport"] = dict(rec["viewport"])
+    if rec.get("canvas"):
+        project = _canvas_project(rec)
+        out["project"] = project
+        out["can_undo"] = bool(project and project in rec["undo"])
+        tools = rec["canvas_tools"]
+        native_names = {item["name"] for item in tools}
+        out["tools"] = [*tools, *(item for item in out["tools"] if item["name"] not in native_names)]
     return out
+
+
+def _canvas_project(rec: dict) -> str | None:
+    context = rec.get("context") or {}
+    focus = context.get("focus") or {}
+    if context.get("view") == "canvas" and focus.get("kind") == "app_project":
+        return focus.get("id")
+    if not context:
+        return rec.get("project")
+    return None
 
 
 def get(session: str) -> Dict[str, Any]:
@@ -133,14 +150,17 @@ def reset_for_tests() -> None:
         _pending.clear()
 
 
-def dock(session: str, app_id: str, name: str, url: str) -> Dict[str, Any]:
+def dock(session: str, app_id: str, name: str, url: str, *, canvas=None,
+         project: str | None = None, canvas_tools: list | None = None) -> Dict[str, Any]:
     """Record that ``app_id`` is docked in the session and tell the host. Resets what the page reported."""
     sid = _clean_session(session)
     with _lock:
         _state[sid] = {"app_id": str(app_id), "name": str(name or app_id), "url": str(url or ""),
                        "tools": [], "context": {}, "ready": False, "updated": _now()}
+        if canvas:
+            _state[sid].update(canvas=canvas, project=project, canvas_tools=_clean_tools(canvas_tools), undo={})
         snap = _public(_state[sid])
-    emit(sid, "open", {"app": snap["app_id"], "name": snap["name"], "url": snap["url"]})
+    emit(sid, "open", {"app": snap["app_id"], "name": snap["name"], "url": snap["url"], "project": project})
     return snap
 
 
@@ -176,6 +196,7 @@ def report(session: str, *, ready: Optional[bool] = None, tools: Any = None, con
                 rec["name"] = nm[:80]
         if tools is not None:
             rec["tools"] = _clean_tools(tools)
+        previous_project = _canvas_project(rec) if rec.get("canvas") else None
         if context is not None:
             rec["context"] = _clean_context(context)
         if ready is not None:
@@ -188,7 +209,10 @@ def report(session: str, *, ready: Optional[bool] = None, tools: Any = None, con
             except (TypeError, ValueError):
                 pass
         rec["updated"] = _now()
-        return _public(rec)
+        snap = _public(rec)
+    if rec.get("canvas") and previous_project != snap["project"]:
+        emit(sid, "canvas", {"can_undo": snap["can_undo"]})
+    return snap
 
 
 def _clean_tools(tools: Any) -> List[Dict[str, Any]]:
@@ -381,6 +405,13 @@ async def call(session: str, tool: str, args: Optional[Dict[str, Any]] = None,
     if not get(sid).get("ready") and not await wait_ready(sid):
         return _err("not_ready", "The app is open but its page has not answered (it may still be loading, or it "
                     "has no agent bridge yet). Try app_view again in a moment.")
+    with _lock:
+        rec = _state.get(sid)
+    if rec and rec.get("canvas"):
+        from src.app_dock_vitruvius import TOOLS
+
+        if tool in TOOLS:
+            return await _canvas_call(sid, rec, tool, args or {}, actor or actor_for(None))
     call_id = "c_" + secrets.token_hex(6)
     loop = asyncio.get_running_loop()
     pending = _Pending(sid, loop)
@@ -400,6 +431,54 @@ async def call(session: str, tool: str, args: Optional[Dict[str, Any]] = None,
         with _lock:
             _pending.pop(call_id, None)
         raise
+
+
+async def _canvas_call(sid: str, rec: dict, tool: str, args: dict, actor: dict | None) -> dict:
+    from src.app_dock_vitruvius import project_id
+
+    with _lock:
+        project = _canvas_project(rec)
+        names = {item["name"] for item in rec["canvas_tools"]}
+    try:
+        if tool not in names:
+            raise DockError("vitruvius_tool_unavailable", "This version of Vitruvius does not offer that canvas action.")
+        if tool != "app_project_list":
+            if not project:
+                raise DockError("vitruvius_project_required", "Choose a project on the Vitruvius canvas first.")
+            project_id(project)
+            if args.get("id") not in (None, project):
+                raise DockError("vitruvius_wrong_project", "This action belongs to a different Vitruvius project.")
+            args = {**args, "id": project}
+        result = await asyncio.to_thread(rec["canvas"].call, tool, args, actor)
+    except DockError as exc:
+        if exc.code in {"vitruvius_unavailable", "vitruvius_token"}:
+            emit(sid, "canvas-error", {"code": exc.code, "message": exc.message})
+        return _err(exc.code, exc.message)
+
+    receipt = result.get("undo")
+    with _lock:
+        if _state.get(sid) is rec and project:
+            if (isinstance(receipt, dict) and receipt.get("tool") == "app_project_undo"
+                    and isinstance(receipt.get("arguments"), dict) and receipt["arguments"].get("id") == project):
+                rec["undo"][project] = dict(receipt["arguments"])
+            elif tool == "app_project_undo" and rec["undo"].get(project) == args:
+                rec["undo"].pop(project)
+            emit(sid, "canvas", {"can_undo": bool(rec["undo"].get(_canvas_project(rec)))})
+    return {"ok": True, "result": result}
+
+
+async def undo_canvas(session: str) -> dict:
+    sid = _clean_session(session)
+    with _lock:
+        rec = _state.get(sid)
+        args = rec["undo"].get(_canvas_project(rec)) if rec and rec.get("canvas") else None
+    if not args:
+        return _err("vitruvius_no_undo", "There is no canvas edit to undo here.")
+    result = await _canvas_call(sid, rec, "app_project_undo", args, None)
+    if result.get("ok"):
+        # The native tool can return files; the host only needs the result of the undo.
+        return {"ok": True}
+    return result
 
 
 def resolve(session: str, call_id: str, ok: bool, result: Any = None, error: Any = None) -> bool:
@@ -488,7 +567,15 @@ _last_listing: Optional[Dict[str, Any]] = None
 
 def list_apps() -> Dict[str, Any]:
     """The family's apps as the Hub lists them. Blocking: call it from a thread."""
-    from src import hoard_hub, hub_link
+    from src import app_dock_vitruvius, hoard_hub, hub_link
+
+    direct = app_dock_vitruvius.configured()
+    try:
+        direct_url = direct.page_url(None) if direct else ""
+    except DockError:
+        direct_url = ""
+    direct_rows = ([{"id": "vitruvius", "name": "Vitruvius", "url": direct.url, "state": "unknown", "icon": False,
+                    "purpose": "", "launchable": False, "bridge": True}] if direct_url else [])
     # On another machine the hub is the PC's, reached through the link; the apps it lists run on the PC, where the
     # person's browser is, so their loopback addresses are the right ones to frame.
     global _last_listing
@@ -507,6 +594,10 @@ def list_apps() -> Dict[str, Any]:
         if kept:
             # A hub that misses one question has not lost its apps: show the last list it gave, said to be stale.
             return {**kept, "stale": True, "error": error}
+        if direct_rows:
+            with _lock:
+                _listed_origins.update(filter(None, [_origin_of(direct_url)]))
+            return {"apps": direct_rows, "hub": where.get("url"), "available": True, "stale": True, "error": error}
         return {"apps": [], "hub": where.get("url"), "available": False, "error": error}
     # Absorbed identities ("foreign") have no server of their own; an app that is down and cannot be launched cannot be shown.
     rows = [_slim_app(a) for a in apps if isinstance(a, dict) and a.get("id") and a.get("url")
@@ -520,6 +611,8 @@ def list_apps() -> Dict[str, Any]:
             {"id": "plain", "name": "Plain app", "url": base + "/app_dock_plain.html", "state": "running", "icon": False,
              "purpose": "Test page without the bridge", "launchable": True, "bridge": False},
         ]
+    if direct_rows:
+        rows = [row for row in rows if _app_key(row["id"]) not in app_dock_vitruvius.APP_KEYS] + direct_rows
     # Running apps first, then alphabetical.
     rows.sort(key=lambda r: (r["state"] != "running", r["name"].lower()))
     with _lock:
@@ -573,28 +666,63 @@ def app_icon(app_id: str) -> Optional[tuple]:
         return None
 
 
-async def open_app(session: str, app: str, *, wait: float = READY_WAIT_S) -> Dict[str, Any]:
-    """Dock ``app`` (id or name) beside the conversation, starting it through the Hub when it is down.
-    Returns the docked state plus ``started``; ``ready`` tells whether the page answered the handshake."""
+async def open_app(session: str, app: str, *, wait: float = READY_WAIT_S,
+                   project: str | None = None) -> Dict[str, Any]:
+    """Dock an app beside the conversation; a Vitruvius project opens its live canvas."""
+    from src import app_dock_vitruvius as vitruvius
+
     sid = _clean_session(session)
-    listing = await asyncio.to_thread(list_apps)
-    if not listing.get("available"):
-        raise DockError("hub_unavailable", f"{listing.get('error')}. Start the Hoard Hub to open apps beside the chat.")
-    row = find_app(app, listing["apps"])
-    if not row:
-        names = ", ".join(r["name"] for r in listing["apps"][:30])
-        raise DockError("app_not_found", f"No app called {app!r}. Available: {names}")
-    started = False
-    if row["state"] != "running":
-        if not row.get("launchable", True):
-            raise DockError("app_down", f"{row['name']} is not running and the Hub cannot start it.")
-        ok = await asyncio.to_thread(start_through_hub, row["id"])
-        if not ok:
-            raise DockError("app_down", f"{row['name']} did not start through the Hub.")
-        started = True
-        again = await asyncio.to_thread(list_apps)
-        row = find_app(row["id"], again.get("apps") or [row]) or row
-    snap = dock(sid, row["id"], row["name"], row["url"])
+    is_canvas = _app_key(app) in vitruvius.APP_KEYS
+    try:
+        if project is not None:
+            if not is_canvas:
+                raise DockError("bad_args", "The project argument is for Vitruvius.")
+            project = vitruvius.project_id(project)
+        direct = vitruvius.configured() if is_canvas else None
+        if direct:
+            row = {"id": direct.app_id, "name": "Vitruvius", "url": direct.url, "state": "running"}
+        else:
+            listing = await asyncio.to_thread(list_apps)
+            if not listing.get("available"):
+                if is_canvas:
+                    raise DockError("vitruvius_not_found", "Connect Vitruvius or check that Hoard Hub is available.")
+                raise DockError("hub_unavailable", f"{listing.get('error')}. Start the Hoard Hub to open apps beside the chat.")
+            row = find_app(app, listing["apps"])
+            if not row:
+                if is_canvas:
+                    raise DockError("vitruvius_not_found", "Vitruvius is not registered in Hoard Hub.")
+                names = ", ".join(r["name"] for r in listing["apps"][:30])
+                raise DockError("app_not_found", f"No app called {app!r}. Available: {names}")
+
+        is_canvas = _app_key(row["id"]) in vitruvius.APP_KEYS
+        started = False
+        if row["state"] != "running":
+            if not row.get("launchable", True):
+                raise DockError("app_down", f"{row['name']} is not running and the Hub cannot start it.")
+            if not await asyncio.to_thread(start_through_hub, row["id"]):
+                raise DockError("app_down", f"{row['name']} did not start through the Hub.")
+            started = True
+            again = await asyncio.to_thread(list_apps)
+            row = find_app(row["id"], again.get("apps") or [row]) or row
+        if is_canvas:
+            canvas = direct or vitruvius.Canvas(row["id"], row["url"])
+            url = canvas.page_url(project)
+            tools = await asyncio.to_thread(canvas.catalog)
+            await asyncio.to_thread(canvas.check_design)
+            if project is not None:
+                await asyncio.to_thread(canvas.call, "app_project_preview", {"id": project, "operation": "start"})
+            with _lock:
+                origin = _origin_of(url)
+                if origin:
+                    _listed_origins.add(origin)
+            dock(sid, row["id"], row["name"], url, canvas=canvas, project=project, canvas_tools=tools)
+        else:
+            dock(sid, row["id"], row["name"], row["url"])
+    except DockError as exc:
+        if is_canvas:
+            emit(sid, "canvas-error", {"code": exc.code, "message": exc.message})
+        raise
+
     ready = await wait_ready(sid, wait) if wait and has_host(sid) else False
     snap = get(sid)
     return {**snap, "started": started, "ready": ready}
@@ -627,7 +755,10 @@ def context_block(session: Optional[str]) -> str:
     own = [t["name"] for t in rec.get("tools") or []][:12]
     if own:
         lines.append("Its own tools (app_act action=name): " + ", ".join(own))
-    lines.append("app_view shows the screen; app_act acts on it. Prefer the app's own MCP tools for data work.")
+    if ctx.get("view") == "canvas":
+        lines.append("Use app_act with the app_project_* tools to act on the open Vitruvius preview with your named cursor.")
+    else:
+        lines.append("app_view shows the screen; app_act acts on it. Prefer the app's own MCP tools for data work.")
     return "\n".join(lines)
 
 

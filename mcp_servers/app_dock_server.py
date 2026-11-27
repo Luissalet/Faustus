@@ -88,7 +88,8 @@ async def call_tool(name: str, arguments: dict):
         async with httpx.AsyncClient(timeout=70, trust_env=False) as client:
             if name == "app_open":
                 r = await client.post(base + "/api/app-dock/open", headers=_headers(),
-                                      json={"session": session, "app": args.get("app", ""), "wait": 4})
+                                      json={"session": session, "app": args.get("app", ""), "wait": 4,
+                                            "project": args.get("project")})
                 payload, error = r.json(), not r.is_success
             else:
                 state = (await client.get(base + "/api/app-dock/state", headers=_headers(), params={"session": session})).json()

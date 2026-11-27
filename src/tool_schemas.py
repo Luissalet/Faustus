@@ -3363,7 +3363,8 @@ FUNCTION_TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "app": {"type": "string", "description": "App id or name, e.g. links, darwin, \"Darwin's Hoard\""}
+                    "app": {"type": "string", "description": "App id or name, e.g. links, darwin, vitruvius"},
+                    "project": {"type": "string", "description": "Vitruvius project ID. Opens its live Canvas in this chat."}
                 },
                 "required": ["app"]
             }

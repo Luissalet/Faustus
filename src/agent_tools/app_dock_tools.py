@@ -21,6 +21,10 @@ _GENERIC = {
 _SCROLL_BY = {"down", "up", "top", "bottom"}
 
 
+def _own_tools(snap: dict) -> list[dict]:
+    return [tool for tool in snap.get("tools") or [] if tool.get("name") not in _GENERIC.values()]
+
+
 def _args(content: Any) -> Dict[str, Any]:
     if isinstance(content, dict):
         return dict(content)
@@ -123,8 +127,7 @@ def _render_view(snap: Dict[str, Any], outline: Any, note: str = "") -> str:
         lines += ["", "Screen:", str(text)]
     if note:
         lines += ["", note]
-    tools = snap.get("tools") or []
-    own = [t for t in tools if not str(t.get("name", "")).startswith("app_")]
+    own = _own_tools(snap)
     if own:
         lines += ["", "The app's own tools (app_act action=<name>, args={...}):"]
         lines += [f"- {t['name']}: {t.get('description', '')[:120]}" for t in own[:40]]
@@ -141,10 +144,10 @@ class AppOpenTool:
         if not sid:
             return _fail("app_open", "bad_args", "this call has no conversation to dock the app in")
         try:
-            snap = await app_dock.open_app(sid, name)
+            snap = await app_dock.open_app(sid, name, project=a.get("project"))
         except app_dock.DockError as exc:
             return _fail("app_open", exc.code, exc.message)
-        names = [t["name"] for t in snap.get("tools") or [] if not t["name"].startswith("app_")]
+        names = [tool["name"] for tool in _own_tools(snap)]
         out = [f"{snap['name']} is open beside the chat" + (" (started through the Hub)" if snap.get("started") else "") + "."]
         if not snap.get("ready"):
             out.append("Its page has not answered the handshake yet (loading, no Studio window showing this chat, or no bridge): "
