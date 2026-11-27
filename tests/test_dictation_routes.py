@@ -29,7 +29,8 @@ def make_app(*, admin: bool = True, user: str | None = "admin"):
 
 
 def fake_stt(available=True, text="hola mundo"):
-    return SimpleNamespace(available=available, transcribe=lambda *a, **kw: text)
+    return SimpleNamespace(available=available, transcribe=lambda *a, **kw: text,
+                           try_shared_dictation=lambda *a, **kw: None)
 
 
 @pytest.fixture(autouse=True)

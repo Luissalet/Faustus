@@ -1,6 +1,6 @@
 """Use Hoard service owners through Faustus's configured local Hub."""
 from src import hoard_hub
-from src.hoard_link import family, fam_web, fam_media, fam_docs
+from src.hoard_link import _famsvc, family, fam_web, fam_media, fam_docs
 from pathlib import Path
 import tempfile
 import json
@@ -58,6 +58,24 @@ def download(url, **kwargs):
 def transcribe(path, **kwargs):
     configure()
     return fam_media.transcribe(path, **kwargs)
+
+
+def dictation(tool, arguments, *, owner=None, timeout_s):
+    """Call the owner of the common dictation service through the configured Hub."""
+    from src.privacy_policy import assert_outbound
+
+    config = configure()
+    assert_outbound("stt", config.get("hub_url") or hoard_hub.DEFAULT_URL, owner=owner)
+    app = _famsvc.owner_of("dictation")
+    # A vendored catalog predating the service has no owner for this key.
+    if app == "dictation":
+        app = "boltagon"
+    result = _famsvc.call_tool(app, tool, arguments, timeout_s=timeout_s)
+    # Hubs from before the rename only know the original app id.
+    if app == "boltagon" and result.get("kind") == "app_missing":
+        result = _famsvc.call_tool("cyrano", tool, arguments, timeout_s=timeout_s)
+    data = result.get("data")
+    return data if result.get("ok") and isinstance(data, dict) else None
 
 
 def extract(path, **kwargs):

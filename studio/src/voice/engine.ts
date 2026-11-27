@@ -177,8 +177,8 @@ export class SentenceBuffer {
  * transcript is ever speculative — nothing is sent to the model before the
  * turn is confirmed, so a wrong guess has no effect beyond one STT call.
  */
-export class SpeculativeTranscript {
-  private pending: { at: number; result: Promise<string>; cancel: () => void } | null = null;
+export class SpeculativeTranscript<T = string> {
+  private pending: { at: number; result: Promise<T>; cancel: () => void } | null = null;
   private wanted = 0;
   /** Guesses started this turn, and how many the person withdrew by speaking again. */
   started = 0;
@@ -195,7 +195,7 @@ export class SpeculativeTranscript {
   want(now: number): void { this.wanted = now; }
   get wantedAt(): number { return this.wanted; }
   /** The snapshot is on its way to STT. */
-  start(result: Promise<string>, cancel: () => void): void {
+  start(result: Promise<T>, cancel: () => void): void {
     if (!this.wanted) { cancel(); return; }
     this.pending = { at: this.wanted, result, cancel };
     this.wanted = 0;
@@ -212,7 +212,7 @@ export class SpeculativeTranscript {
     }
   }
   /** The turn ended: the speculative transcript if it still covers it, else null. */
-  take(): Promise<string> | null {
+  take(): Promise<T> | null {
     const p = this.pending;
     this.pending = null;
     this.wanted = 0;
@@ -224,6 +224,11 @@ export class SpeculativeTranscript {
     this.pending = null;
     this.wanted = 0;
   }
+}
+
+/** The shared recognizer can serve natural dictation without a local engine installed. */
+export function canCaptureSpeech(config: { configured: boolean; dependency_installed: boolean; provider?: string }, natural?: boolean): boolean {
+  return config.configured && (config.dependency_installed || (natural === true && config.provider === 'local'));
 }
 
 /** Match the editor's length-based budget, with room for network/route overhead. */

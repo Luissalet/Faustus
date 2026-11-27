@@ -390,6 +390,7 @@ class VoiceSession:
         self._utt_rate = PCM_SAMPLE_RATE
         self._utt_seq = 0
         self._utt_language_hint = ""
+        self._utt_dictation_project: Optional[str] = None
         self._partial_task: Optional[asyncio.Task] = None
         self._spec: Optional[Dict[str, Any]] = None
         self._partial_at = 0.0
@@ -489,11 +490,12 @@ class VoiceSession:
     # ── input ──
 
     def begin_utterance(self, sample_rate: int = PCM_SAMPLE_RATE, preroll_ms: int = 0,
-                        language_hint: str = "") -> int:
+                        language_hint: str = "", *, dictation_project: Optional[str] = None) -> int:
         self._utt = bytearray()
         self._utt_rate = int(sample_rate) if 8000 <= int(sample_rate) <= 48000 else PCM_SAMPLE_RATE
         self._utt_seq += 1
         self._utt_language_hint = language_hint if language_hint in ("es", "en") else ""
+        self._utt_dictation_project = dictation_project if self.send_mode == "client" else None
         self._spec = None
         self._partial_at = time.monotonic()
         self._partial_bytes = 0
@@ -528,7 +530,7 @@ class VoiceSession:
         if stt_lock.locked():
             return  # a final transcription is running; never delay it for a guess
         try:
-            text, meta = await self._transcribe(snapshot, "pcm16", self._utt_rate)
+            text, meta = await self._transcribe(snapshot, "pcm16", self._utt_rate, preview=True)
         except Exception:  # noqa: BLE001 - a failed partial is just a missing preview
             logger.debug("voice partial failed", exc_info=True)
             return
@@ -584,7 +586,7 @@ class VoiceSession:
         fmt = "container" if sniff_container(audio) else "pcm16"
         return await self._finish(audio, fmt, sample_rate)
 
-    async def _transcribe(self, audio: bytes, fmt: str, rate: int) -> Tuple[str, Dict[str, Any]]:
+    async def _transcribe(self, audio: bytes, fmt: str, rate: int, *, preview: bool = False) -> Tuple[str, Dict[str, Any]]:
         if fmt == "pcm16":
             if len(audio) < int(rate * 2 * 0.15):
                 return "", {}
@@ -593,6 +595,8 @@ class VoiceSession:
             data = audio
         language = "" if self.language in ("", "auto") else self.language
         meta: Dict[str, Any] = {"language_hint": self._utt_language_hint or self.heard_language or self.language_hint}
+        if not preview and fmt == "pcm16" and self._utt_dictation_project is not None:
+            meta.update(dictation_project=self._utt_dictation_project, dictation_owner=self.owner)
         stt_lock, _ = _locks()
         async with stt_lock:
             started = time.perf_counter()
@@ -640,6 +644,8 @@ class VoiceSession:
             self.heard_language = str(meta["language"])
         result: Dict[str, Any] = {"verdict": verdict, "text": text, "raw": raw, "utterance": seq,
                                   "language": self.heard_language, "stt_ms": meta.get("server_ms")}
+        if "raw_text" in meta:
+            result["raw_text"] = meta["raw_text"]
         record = dict(self.metrics)
         if verdict == "ok" and self.send_mode != "server":
             # The client sends this transcript itself as soon as it hears it, so the timings must be waiting
@@ -955,6 +961,13 @@ class VoiceSessionManager:
         return [p for p in phrases if isinstance(p, str) and p.strip()]
 
     def transcribe(self, audio: bytes, language: str, metadata: Dict[str, Any]) -> str:
+        if "dictation_project" in metadata:
+            text = self.stt.try_shared_dictation(
+                audio, mime_type="audio/wav", language=language or "auto",
+                owner=metadata["dictation_owner"], project=metadata["dictation_project"], metadata=metadata,
+            )
+            if text is not None:
+                return text
         if not self.stt.available:
             raise RuntimeError("Speech recognition is not available")
         return self.stt.transcribe(audio, language_override=language or "auto", metadata=metadata) or ""

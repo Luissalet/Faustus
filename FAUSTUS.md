@@ -1,5 +1,28 @@
 # Faustus — qué añade este fork sobre Odysseus
 
+## Dictado libre
+
+El compositor y el panel de voz de Studio, y el dictado global de Windows, usan
+el servicio común `dictation` de Boltagon a través del Hub. En dictado natural,
+el proveedor local puede reconocer el audio con las grafías guardadas como
+vocabulario de contexto. Después, las reglas de dictado libre limpian muletillas y
+autocorrecciones en castellano. Se conservan la transcripción original y el texto
+final en el historial de Voz, también si falla el pegado. El vocabulario del
+proyecto prevalece sobre el general cuando se dicta dentro de un proyecto. El
+atajo global de Windows usa el vocabulario general y su API admite un proyecto.
+
+Si el servicio no responde, Faustus recurre al transcriptor configurado y al
+editor que ya usaba. Las reglas se aplican cuando el idioma del dictado es
+castellano. El editor también interviene si las reglas cambian siglas, si
+la comprobación de fidelidad rechaza su propuesta o si devuelven intacto un
+dictado de cinco o más palabras. En **Corregir con la voz**, las órdenes de edición
+en castellano se prueban primero con el servicio común. Si el destino es ambiguo,
+falta o el borrado de frases está desactivado, se muestra el aviso y se conserva el
+borrador. Las correcciones se pueden deshacer. La revisión conserva el editor de
+reserva. Los agentes pueden limpiar texto, previsualizar correcciones y recuperar
+o borrar entradas con `dictation_workspace`.
+Véase [dictado](docs/api/dictation.md).
+
 ## Acceso de las apps al ayudante de correo
 
 En **Ajustes > Correo**, la lista **Apps que pueden leer y enviar** permite activar o retirar el acceso al ayudante para cada app registrada. Los cambios se aplican al instante y conservan los permisos de esfera de las cuentas. En el primer uso se habilitan Kafka, Hermes, Ledger, Phileas y Tantalus si figuran en el Hub de la instalación. Las apps registradas después se habilitan desde esa lista. Faustus guarda esta configuración en `mail_callers.json` dentro de su carpeta de datos.

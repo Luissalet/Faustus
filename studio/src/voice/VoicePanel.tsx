@@ -4,7 +4,7 @@ import { Mic, Square, VolumeX, X, Send, Settings2 } from 'lucide-react';
 import { locale, t } from '../i18n';
 import type { Turn } from '../screens/studio/model';
 import { capabilities, capture, openMic, playSpeech, watchForSpeech, type Capture, type CaptureOptions, type OpenMic, type SpeechCapabilities } from './audio';
-import { SentenceBuffer, isEcho, isHallucination, isStopPhrase, speechLanguage, stripWakeWord, dictationEditTimeout, type VoicePhase } from './engine';
+import { SentenceBuffer, isEcho, isHallucination, isStopPhrase, speechLanguage, stripWakeWord, dictationEditTimeout, canCaptureSpeech, type VoicePhase } from './engine';
 import { VoiceOrb } from './VoiceOrb';
 import { VoiceSubtitle } from './VoiceSubtitle';
 import { VoiceBrain } from './VoiceBrain';
@@ -18,6 +18,15 @@ const labels: Record<VoicePhase, string> = {
   transcribing: 'Turning your voice into text…', review: 'Is this what you meant?',
   thinking: 'Faustus is working', speaking: 'Faustus is speaking', approval: 'Your approval is needed', error: 'Let’s reconnect',
 };
+const revisionWarnings = new Map([
+  ['edit_sentence_delete_disabled', 'Deleting a sentence by voice is disabled. Your draft is unchanged.'],
+  ['edit_target_ambiguous', 'The correction target is ambiguous. Your draft is unchanged.'],
+  ['edit_target_missing', 'The correction target was not found. Your draft is unchanged.'],
+  ['edit_no_change', 'The draft already has the requested text.'],
+  ['edit_history_missing', 'The previous voice change is unavailable for this draft.'],
+  ['edit_history_invalid', 'The previous voice change is unavailable for this draft.'],
+  ['edit_history_stale', 'The previous voice change is unavailable for this draft.'],
+]);
 interface Props { busy: boolean; turn?: Turn; sessionName: string; sessionId?: string | null; projectId?: string; onSend(text: string): void; onStop(): void; onClose(): void;
   /** Darwin #992: voice turns use the Second Brain (the composer's memory knob, inverted). */
   brain?: boolean; onBrain?(on: boolean): void }
@@ -169,7 +178,7 @@ export default function VoicePanel(props: Props) {
         setReadAloud(speakable && (prefs.current.readAloud ?? true));
         // Hands-free from the first second: the person opened voice mode
         // to talk, so start listening unless a task is already running.
-        if (stt.configured && stt.dependency_installed && !latest.current.busy && prefs.current.continuous) autoStart.current = true;
+        if (canCaptureSpeech(stt, prefs.current.natural) && !latest.current.busy && prefs.current.continuous) autoStart.current = true;
       })
       .catch(e => { if (!controller.signal.aborted) { setError(e.message); setPhase('error'); } });
     const hidden = () => { if (document.hidden) pause(); };
@@ -354,15 +363,23 @@ export default function VoicePanel(props: Props) {
       setPhase('transcribing');
       const response = await fetch('/api/stt/polish', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: instruction, mode: 'revise', draft }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(dictationEditTimeout(instruction, draft))]),
+        body: JSON.stringify({ text: instruction, mode: 'revise', draft, project: props.projectId || '',
+          language: cap.language || (language === 'auto' ? '' : language) }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(dictationEditTimeout(instruction, draft) + 2000)]),
       });
       if (!response.ok) throw new Error('revision failed');
-      const result = await response.json() as { text?: string; status?: string };
+      const result = await response.json() as { text?: string; status?: string; source?: string; warnings?: string[] };
       controller.signal.throwIfAborted();
-      if (alive.current && ['edited', 'unchanged'].includes(result.status || '') && typeof result.text === 'string' && result.text.trim()) {
-        if (result.text.trim() !== draft) setPreviousDraft(draft);
-        setTranscript(result.text.trim());
+      if (!alive.current) return;
+      if (result.warnings?.length) {
+        const message = result.warnings.map(code => revisionWarnings.get(code)).find(Boolean);
+        if (!message) throw new Error('revision unavailable');
+        setError(t(message));
+      } else if (['edited', 'unchanged'].includes(result.status || '')
+          && typeof result.text === 'string' && (result.source === 'dictation' || result.text.trim())) {
+        const candidate = result.source === 'dictation' ? result.text : result.text.trim();
+        if (candidate !== draft) setPreviousDraft(draft);
+        setTranscript(candidate);
       } else throw new Error('revision unavailable');
     } catch {
       if (!controller.signal.aborted && alive.current) setError(t('Could not apply the correction. Your draft is unchanged.'));
@@ -371,7 +388,7 @@ export default function VoicePanel(props: Props) {
         recording.current = null; setAnalyser(null); revising.current = false; setRevisionInstruction(''); setPhase('review');
       }
     }
-  }, [configs, transcript, silence, ensureMic, deviceId, language, silenceMs]);
+  }, [configs, transcript, silence, ensureMic, deviceId, language, silenceMs, props.projectId]);
   nextListen.current = () => void listen();
   // `listen` closes over `configs`, so the first listen waits for the
   // render that has them.
@@ -528,14 +545,14 @@ export default function VoicePanel(props: Props) {
       {phase === 'thinking' && <p className="fs-voice__hint">{tool ? `${t('Using tool')}: ${tool.label || tool.tool}` : t('The model may need time to load. You can keep using the app.')}</p>}
       {phase === 'approval' && <p>{t('Review the approval in the chat. Spoken answers cannot approve sensitive actions.')}</p>}
       {error && <p className="fs-voice__error" role="alert">{error}</p>}
-      {configs && (!configs.stt.configured || !configs.stt.dependency_installed) && <p className="fs-voice__hint">{t('Enable a speech recognition provider in Settings → Voice.')} <Link to="/settings?s=voice">{t('Open speech settings')}</Link></p>}
+      {configs && !canCaptureSpeech(configs.stt, natural) && <p className="fs-voice__hint">{t('Enable a speech recognition provider in Settings → Voice.')} <Link to="/settings?s=voice">{t('Open speech settings')}</Link></p>}
       {(transcript || phase === 'review') && <label className="fs-voice__transcript">{t('Your message')}<textarea value={transcript} onChange={e => setTranscript(e.target.value)} readOnly={phase !== 'review'} rows={2} /></label>}
       <div className="fs-voice__actions">
         {phase === 'review' && <button type="button" disabled={!configs?.stt.configured || !configs.stt.dependency_installed || !transcript.trim()} onClick={() => void revise()}><Mic size={16} />{t('Correct by voice')}</button>}
         {phase === 'review' && previousDraft !== null && previousDraft !== transcript && <button type="button" onClick={() => { setTranscript(previousDraft); setPreviousDraft(null); }}>{t('Undo voice correction')}</button>}
         {phase === 'review' && original && original !== transcript && <button type="button" onClick={() => setTranscript(original)}>{t('Use original transcription')}</button>}
         {phase === 'review' ? <button type="button" className="fs-voice__primary" disabled={props.busy || !transcript.trim()} onClick={() => commit(transcript, true)}><Send size={16} />{t(props.busy ? 'Waiting for the current task' : 'Send message')}</button>
-        : <button type="button" className="fs-voice__primary" disabled={!configs || !configs.stt.configured || !configs.stt.dependency_installed || phase === 'starting' || phase === 'transcribing'} onClick={() => recording.current ? recording.current.stop() : void listen()}><Mic size={16} />{t(phase === 'listening' ? 'Finish speaking' : phase === 'speaking' ? 'Interrupt and speak' : 'Start speaking')}</button>}
+        : <button type="button" className="fs-voice__primary" disabled={!configs || !canCaptureSpeech(configs.stt, natural) || phase === 'starting' || phase === 'transcribing'} onClick={() => recording.current ? recording.current.stop() : void listen()}><Mic size={16} />{t(phase === 'listening' ? 'Finish speaking' : phase === 'speaking' ? 'Interrupt and speak' : 'Start speaking')}</button>}
         {phase === 'speaking' && <button type="button" onClick={() => { silence(); setPhase(props.busy ? 'thinking' : 'idle'); }}><VolumeX size={16} />{t('Silence voice')}</button>}
         <button type="button" onClick={pause}><Square size={14} />{t('Mute microphone')}</button>
         {props.busy && <button type="button" onClick={() => { pause(); props.onStop(); }}>{t('Cancel task')}</button>}

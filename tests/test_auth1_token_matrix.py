@@ -78,6 +78,7 @@ def test_the_reachable_surface_is_exactly_this():
         # Owned dictation vocabulary and recoverable text (574cbad0), no desktop input.
         "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/dictation/vocabulary*": ("sessions",),
         "DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT /api/dictation/history*": ("sessions",),
+        "POST /api/stt/polish": ("sessions",),
         "GET|HEAD|OPTIONS /api/chat/resume/{session_id}": ("sessions",),
         "GET|HEAD|OPTIONS /api/chat/stream_status/{session_id}": ("sessions",),
         "GET|HEAD|OPTIONS /api/chat/activity": ("sessions",),

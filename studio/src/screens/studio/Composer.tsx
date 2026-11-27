@@ -183,6 +183,7 @@ export interface ComposerProps {
   attachments: Attachment[];
   setAttachments: (update: (list: Attachment[]) => Attachment[]) => void;
   sessionId: string | null;
+  projectId?: string;
   /** Group addresses share the regular @ file picker. */
   participants?: { handle: string; label: string }[];
   onSend: (text: string) => void;
@@ -340,6 +341,7 @@ export function Composer({
   attachments,
   setAttachments,
   sessionId,
+  projectId,
   participants = [],
   onSend,
   onStop,
@@ -573,7 +575,7 @@ export function Composer({
       const { startDictation } = await import('../../adapters/speech');
       const controller = new AbortController();
       dictationController.current?.abort(); dictationController.current = controller;
-      const d = await startDictation(undefined, controller.signal);
+      const d = await startDictation(undefined, controller.signal, projectId);
       if (controller.signal.aborted) { d.cancel(); return; }
       setDictation(d);
       d.done

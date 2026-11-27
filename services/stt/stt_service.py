@@ -248,6 +248,37 @@ class STTService:
 
     # ── Public interface ──
 
+    def try_shared_dictation(
+        self, audio_bytes: bytes, *, mime_type: str, language: str, owner, project: str, metadata: dict
+    ) -> Optional[str]:
+        """Try the dictation owner's recognizer for the local provider. None asks the caller to use its usual STT."""
+        settings = self._load_settings()
+        if settings.get("stt_enabled") is False or settings.get("stt_provider") != "local":
+            return None
+        if not 0 < len(audio_bytes) <= 12 * 1024 * 1024 or not mime_type:
+            return None
+
+        import base64
+        from src import family_services
+        from src.dictation_vocabulary import recognition_vocabulary
+
+        try:
+            result = family_services.dictation("speech_transcribe", {
+                "audio": {"mime_type": mime_type, "data_base64": base64.b64encode(audio_bytes).decode("ascii")},
+                "language": language or settings.get("stt_language") or "auto",
+                "vocabulary": recognition_vocabulary(owner, project),
+                "fallback": False,
+                "timeout_s": 6,
+            }, owner=owner, timeout_s=8)
+        except Exception:
+            return None
+        if not result or not isinstance(result.get("text"), str) or not isinstance(result.get("language"), str):
+            return None
+
+        raw = result["text"]
+        metadata.update(language=result["language"], stt_source="dictation", raw_text=raw)
+        return self._clean_flat_text(raw, metadata)
+
     def transcribe(self, audio_bytes: bytes, *, expected_provider: str = "", language_override: str = "", metadata: Optional[dict] = None) -> Optional[str]:
         settings = self._load_settings()
         if expected_provider and settings.get("stt_provider") != expected_provider:
@@ -259,6 +290,8 @@ class STTService:
         language = settings.get("stt_language", "")
         if language_override:
             language = "" if language_override == "auto" else language_override.split("-")[0]
+        if language and metadata is not None:
+            metadata.setdefault("language", language)
 
         if provider in ("disabled", "browser"):
             return None

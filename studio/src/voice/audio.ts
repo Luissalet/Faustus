@@ -1,6 +1,6 @@
 import { locale, t } from '../i18n';
 import { heardMs, parseMarks, type Playback } from './visemes';
-import { BARGE_IN_MS, BARGE_IN_THRESHOLD, SpeculativeTranscript, TurnDetector, spokenText, isStopPhrase, isHallucination, dictationEditTimeout } from './engine';
+import { BARGE_IN_MS, BARGE_IN_THRESHOLD, SpeculativeTranscript, TurnDetector, spokenText, isStopPhrase, isHallucination, dictationEditTimeout, canCaptureSpeech } from './engine';
 
 export interface SpeechCapabilities {
   provider: string;
@@ -123,6 +123,8 @@ export interface CaptureOptions {
 }
 const aborted = () => new DOMException('Cancelled', 'AbortError');
 
+type Transcription = { text?: string; language?: string; raw_text?: string; server_ms?: number };
+
 export async function capture(config: SpeechCapabilities, options: CaptureOptions): Promise<Capture> {
   const controller = new AbortController();
   const signal = AbortSignal.any([options.signal, controller.signal]);
@@ -134,14 +136,16 @@ export async function capture(config: SpeechCapabilities, options: CaptureOption
   let rawText = '';
   const done = recording.done.then(async text => {
     signal.throwIfAborted();
-    rawText = text;
+    rawText = recording.rawText || text;
     if (!options.natural || !text || isStopPhrase(text, config.stop_phrases) || isHallucination(text)) return text;
     onTranscribing();
     try {
       const response = await fetch('/api/stt/polish', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, mode: 'clean', ...(options.project ? { project: options.project } : {}) }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(dictationEditTimeout(text))]),
+        body: JSON.stringify({ text, mode: 'clean', language: recording.language || options.lang || '',
+          ...(options.project ? { project: options.project } : {}),
+          ...(rawText !== text ? { raw_text: rawText } : {}) }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(dictationEditTimeout(text) + 2000)]),
       });
       signal.throwIfAborted();
       if (!response.ok) return text;
@@ -164,7 +168,7 @@ export async function capture(config: SpeechCapabilities, options: CaptureOption
 async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): Promise<Capture> {
   const { signal } = options;
   signal.throwIfAborted();
-  if (!config.configured || !config.dependency_installed) throw new Error(t('Enable a speech recognition provider in Settings → Voice.'));
+  if (!canCaptureSpeech(config, options.natural)) throw new Error(t('Enable a speech recognition provider in Settings → Voice.'));
   if (config.execution === 'browser') {
     const Ctor = recognitionConstructor();
     if (!Ctor) throw new Error(t('This browser cannot transcribe speech. Choose local Whisper in Settings → Voice.'));
@@ -223,7 +227,7 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
     const done = new Promise<string>((yes, no) => { resolve = yes; reject = no; });
     done.catch(() => undefined);
     const detector = new TurnDetector(options.silenceMs);
-    const speculation = new SpeculativeTranscript(options.autoStop ? options.eagerMs ?? 350 : 0);
+    const speculation = new SpeculativeTranscript<Transcription>(options.autoStop ? options.eagerMs ?? 350 : 0);
     const start = performance.now();
     let voiced = false, cancelled = false, detectedLanguage = '';
     const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
@@ -245,19 +249,28 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
     // One STT request for the recording so far; its own controller so a
     // withdrawn guess stops costing anything.
     let serverMs: number | undefined;
-    const transcribe = async (blob: Blob, extra: AbortSignal): Promise<string> => {
+    let rawText: string | undefined;
+    const transcribe = async (blob: Blob, extra: AbortSignal): Promise<Transcription> => {
       const fd = new FormData();
       fd.append('file', blob, recorder.mimeType.includes('mp4') ? 'voice.mp4' : 'voice.webm');
       fd.append('expected_provider', config.provider);
+      if (options.natural) {
+        fd.append('natural', 'true');
+        if (options.project) fd.append('project', options.project);
+      }
       if (options.lang) fd.append('language', options.lang);
       const hint = options.languageHint?.split('-')[0];
       if (hint === 'es' || hint === 'en') fd.append('language_hint', hint);
       const response = await fetch('/api/stt/transcribe', { method: 'POST', body: fd, credentials: 'same-origin', signal: AbortSignal.any([signal, extra, AbortSignal.timeout(120000)]) });
       if (!response.ok) throw new Error(t('Transcription failed. Check Settings → Voice and try again.'));
-      const result = await response.json() as { text?: string; language?: string; server_ms?: number };
+      return await response.json() as Transcription;
+    };
+    const finishTranscript = (result: Transcription) => {
+      signal.throwIfAborted();
       serverMs = typeof result.server_ms === 'number' ? result.server_ms : undefined;
-      detectedLanguage = result.language || (options.lang !== 'auto' ? options.lang : '') || config.language;
-      return result.text?.trim() || '';
+      detectedLanguage = result.language || (options.lang === 'auto' ? '' : options.lang || config.language);
+      rawText = result.raw_text;
+      resolve(result.text?.trim() || '');
     };
     recorder.ondataavailable = e => {
       bytes += e.data.size;
@@ -279,10 +292,8 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
       if (early) {
         // Nothing was said after the snapshot: its transcript is the turn's.
         try {
-          const text = await early;
-          signal.throwIfAborted();
+          finishTranscript(await early);
           console.debug('[voice] speculative transcript used');
-          resolve(text);
           return;
         } catch (e) {
           if (signal.aborted) { reject(e as Error); return; }
@@ -290,13 +301,13 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
         }
       }
       try {
-        const text = await transcribe(new Blob(chunks, { type: recorder.mimeType }), new AbortController().signal);
-        signal.throwIfAborted(); resolve(text);
+        finishTranscript(await transcribe(new Blob(chunks, { type: recorder.mimeType }), new AbortController().signal));
       } catch (e) { reject(e as Error); }
     };
     signal.addEventListener('abort', cancel, { once: true });
     recorder.start(250);
-    return { done, stop, cancel, analyser, get language() { return detectedLanguage; }, get sttServerMs() { return serverMs; } };
+    return { done, stop, cancel, analyser, get language() { return detectedLanguage; },
+      get rawText() { return rawText; }, get sttServerMs() { return serverMs; } };
   } catch (e) {
     if (!reused) stream.getTracks().forEach(t => t.stop());
     if (ctx?.state !== 'closed') void ctx?.close();

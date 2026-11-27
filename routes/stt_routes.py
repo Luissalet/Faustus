@@ -20,6 +20,8 @@ class DictationEdit(BaseModel):
     mode: Literal["clean", "revise"] = "clean"
     draft: str = Field(default="", max_length=8000)
     project: str = Field(default="", max_length=200)
+    language: str = Field(default="", max_length=35, pattern=r"^[a-zA-Z0-9-]*$")
+    raw_text: str | None = Field(default=None, max_length=20_000)
 
 
 def setup_stt_routes(stt_service):
@@ -34,10 +36,12 @@ def setup_stt_routes(stt_service):
         if body.mode == "revise" and not body.draft.strip():
             raise HTTPException(422, "A draft is required for spoken revision.")
         identity = effective_user(request)
-        result = await polish(body.text, body.mode, body.draft, owner=identity, project=body.project)
+        result = await polish(body.text, body.mode, body.draft, owner=identity, project=body.project,
+                              language=body.language)
         if body.mode == "clean" and body.text.strip():
             from src.dictation_vocabulary import remember
-            result["id"] = remember(body.text, result["text"], owner=identity, project=body.project)
+            result["raw_text"] = body.raw_text if body.raw_text is not None else body.text
+            result["id"] = remember(result["raw_text"], result["text"], owner=identity, project=body.project)
         return result
 
     @router.get("/capabilities")
@@ -54,15 +58,21 @@ def setup_stt_routes(stt_service):
             raise HTTPException(status_code=500, detail=str(e))
 
     @router.post("/transcribe")
-    async def transcribe_audio(file: UploadFile = File(...), expected_provider: str = Form(""), language: str = Form("", max_length=20, pattern=r"^[a-zA-Z-]*$"),
-                               language_hint: Literal["", "es", "en"] = Form("")):
+    async def transcribe_audio(request: Request, file: UploadFile = File(...), expected_provider: str = Form(""),
+                               language: str = Form("", max_length=20, pattern=r"^[a-zA-Z-]*$"),
+                               language_hint: Literal["", "es", "en"] = Form(""),
+                               natural: bool = Form(False), project: str = Form("", max_length=200)):
         """Transcribe uploaded audio file to text"""
         try:
             audio_bytes = await read_upload_limited(file, STT_MAX_AUDIO_BYTES, "Audio file")
             if not audio_bytes:
                 raise HTTPException(status_code=400, detail={"message": "Empty audio file"})
 
+            from src.auth_helpers import effective_user
+
             metadata = {"language_hint": language_hint} if language_hint else {}
+            identity = effective_user(request) if natural else None
+
             def transcribe():
                 if expected_provider:
                     config = stt_service._load_settings()
@@ -70,11 +80,18 @@ def setup_stt_routes(stt_service):
                         raise HTTPException(409, "Speech provider changed. Review voice settings and try again.")
                     if expected_provider in ("browser", "disabled"):
                         raise HTTPException(503, "Configure a local or endpoint transcription provider.")
+                if natural and expected_provider in ("", "local"):
+                    text = stt_service.try_shared_dictation(
+                        audio_bytes, mime_type=file.content_type or "", language=language, owner=identity,
+                        project=project, metadata=metadata,
+                    )
+                    if text is not None:
+                        return text
                 if not stt_service.available:
                     raise HTTPException(503, "STT unavailable. Check the configured provider.")
                 kwargs = {"expected_provider": expected_provider} if expected_provider else {}
-                if language or language_hint:
-                    kwargs.update(language_override=language or "auto", metadata=metadata)
+                if language or language_hint or natural:
+                    kwargs.update(language_override=language or ("auto" if language_hint else ""), metadata=metadata)
                 return stt_service.transcribe(audio_bytes, **kwargs)
 
             started = time.perf_counter()

@@ -225,9 +225,6 @@ def setup_dictation_routes(stt_service) -> APIRouter:
         _require_local_admin(request)
         if not dictation_paste.IS_WINDOWS:
             raise _unsupported(dictation_paste.DictationUnsupported())
-        if not stt_service.available:
-            raise HTTPException(status_code=503, detail="STT unavailable. Configure a voice provider first.")
-
         audio_bytes = await read_upload_limited(file, STT_MAX_AUDIO_BYTES, "Audio file")
         if not audio_bytes:
             raise HTTPException(status_code=400, detail="Empty audio file")
@@ -239,19 +236,33 @@ def setup_dictation_routes(stt_service) -> APIRouter:
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail="target_handle must be an integer") from exc
 
+        identity = effective_user(request)
+        metadata = {}
+
         def transcribe():
-            kwargs = {"language_override": language} if language else {}
-            return stt_service.transcribe(audio_bytes, **kwargs)
+            recognized = stt_service.try_shared_dictation(
+                audio_bytes, mime_type=file.content_type or "", language=language, owner=identity,
+                project=project, metadata=metadata,
+            )
+            if recognized is not None:
+                return recognized
+            if not stt_service.available:
+                raise HTTPException(status_code=503, detail="STT unavailable. Configure a voice provider first.")
+            return stt_service.transcribe(audio_bytes, language_override=language, metadata=metadata)
 
         try:
-            raw = await run_in_threadpool(transcribe)
-            if not raw or not raw.strip():
+            recognized = await run_in_threadpool(transcribe)
+            if not recognized or not recognized.strip():
                 return {"text": "", "pasted": False}
             from services.stt.natural_dictation import polish
-            identity = effective_user(request)
-            edited = await polish(raw, owner=identity, project=project)
+            edited = await polish(recognized, owner=identity, project=project,
+                                  language=metadata.get("language") or language or "auto")
             text = edited["text"]
+            raw = metadata.get("raw_text", recognized)
+            edited["raw_text"] = raw
             entry_id = dictations.remember(raw, text, owner=identity, project=project, target=target_title)
+            if not text:
+                return {**edited, "id": entry_id, "pasted": False}
             try:
                 result = await run_in_threadpool(dictation_paste.paste_text, text, target=target, method=method)
             except Exception as exc:
@@ -259,6 +270,8 @@ def setup_dictation_routes(stt_service) -> APIRouter:
                 return {**edited, "id": entry_id, "pasted": False, "error": str(exc), "recoverable": True}
             dictations.delivery(entry_id, "pasted", owner=identity)
             return {**edited, "id": entry_id, "pasted": True, **result}
+        except HTTPException:
+            raise
         except dictation_paste.DictationUnsupported as exc:
             raise _unsupported(exc) from exc
         except dictation_paste.DictationError as exc:

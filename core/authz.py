@@ -247,6 +247,8 @@ API_TOKEN_RULES: Tuple[Rule, ...] = (
          note="owned dictation vocabulary; no desktop input"),
     _any("/api/dictation/history", "sessions", prefix=True, effect="reversible",
          note="owned recoverable dictation text; no desktop input"),
+    Rule(frozenset({"POST"}), "/api/stt/polish", ("sessions",), effect="reversible",
+         note="polish supplied speech text and keep its owned history entry; no desktop input"),
     _read("/api/chat/resume/{session_id}", "sessions",
           note="reattach to an owned session's in-flight turn"),
     _read("/api/chat/stream_status/{session_id}", "sessions",

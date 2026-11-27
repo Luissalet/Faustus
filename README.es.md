@@ -110,7 +110,7 @@ Compón disparadores, condiciones, esperas, aprobaciones humanas, pasos de medio
 
 ### Voz
 
-Una sesión de voz con reconocimiento en inglés y español, respuestas habladas, interrupción y una esfera reactiva, con motores de voz del navegador, del sistema o locales. La entrada por voz pasa por el mismo flujo de conversación y de permisos que la escrita. En la aplicación de escritorio de Windows, un atajo global dicta en cualquier programa. Consulta la [guía de voz](docs/design/voice-jarvis.md).
+Una sesión de voz con reconocimiento en inglés y español, respuestas habladas, interrupción y una esfera reactiva, con motores de voz del navegador, del sistema o locales. La entrada por voz pasa por el mismo flujo de conversación y de permisos que la escrita. El dictado natural limpia muletillas y autocorrecciones, usa el vocabulario del proyecto y conserva el texto original y el final en Ajustes de voz. En la aplicación de escritorio de Windows, un atajo global dicta en cualquier programa. Consulta la [guía de voz](docs/design/voice-jarvis.md).
 
 ### Ágora
 

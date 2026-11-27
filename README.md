@@ -113,7 +113,7 @@ Compose triggers, conditions, waits, human approvals, media steps, script steps 
 
 ### Voice
 
-A voice session with English and Spanish recognition, spoken replies, interruption and a reactive sphere, using browser, system or local speech engines. Voice input goes through the same conversation and tool-permission flow as typed input. On the Windows desktop app, a global hotkey dictates into any program. See the [voice guide](docs/design/voice-jarvis.md).
+A voice session with English and Spanish recognition, spoken replies, interruption and a reactive sphere, using browser, system or local speech engines. Voice input goes through the same conversation and tool-permission flow as typed input. Natural dictation cleans fillers and spoken self-corrections, uses project vocabulary and keeps the original and final text in Voice settings. On the Windows desktop app, a global hotkey dictates into any program. See the [voice guide](docs/design/voice-jarvis.md).
 
 ### Agora
 

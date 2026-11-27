@@ -217,7 +217,8 @@ export function streamCapture(stream: VoiceStream, tap: PcmTap, options: Capture
   let ended = false, finished = false, voiced = false;
   const start = performance.now();
   stream.send({ type: 'utterance_start', sample_rate: TARGET_RATE, preroll_ms: tap.bufferedMs,
-    language_hint: options.languageHint?.split('-')[0] || '' });
+    language_hint: options.languageHint?.split('-')[0] || '',
+    ...(options.natural ? { dictation_project: options.project || '' } : {}) });
   tap.begin(samples => stream.sendPcm(samples));
   const off = stream.onEvent(event => {
     if (event.type !== 'transcript') return;
@@ -225,9 +226,10 @@ export function streamCapture(stream: VoiceStream, tap: PcmTap, options: Capture
     if (!ended || finished) return;
     finished = true; cleanup();
     language = String(event.language || '');
-    rawText = String(event.raw ?? event.text ?? '');
+    const recognized = String(event.raw ?? event.text ?? '');
+    rawText = typeof event.raw_text === 'string' ? event.raw_text : recognized;
     sttServerMs = typeof event.stt_ms === 'number' ? event.stt_ms : undefined;
-    resolve(event.verdict === 'empty' ? '' : rawText.trim());
+    resolve(event.verdict === 'empty' ? '' : recognized.trim());
   });
   const finish = () => {
     if (ended) return;

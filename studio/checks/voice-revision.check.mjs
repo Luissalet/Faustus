@@ -18,7 +18,7 @@ globalThis.voiceFixture = {
   capture: async (_, options) => {
     options.signal.throwIfAborted(); captureOptions = options;
     const done = new Promise((resolve, reject) => { finishCapture = resolve; options.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }); });
-    return { done, analyser: null, stop: () => finishCapture('change Friday to Saturday'), cancel() {} };
+    return { done, analyser: null, language: 'en-US', stop: () => finishCapture('change Friday to Saturday'), cancel() {} };
   },
 };
 const result = await build({ entryPoints: ['studio/src/voice/VoicePanel.tsx'], bundle: true, format: 'esm', platform: 'node', packages: 'external', write: false, loader: { '.css': 'empty' }, plugins: [{ name: 'voice-fixture', setup(b) {
@@ -33,7 +33,7 @@ try {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const flush = async fn => act(async () => { await fn?.(); await new Promise(resolve => setTimeout(resolve, 0)); });
   const button = label => [...host.querySelectorAll('button')].find(b => b.textContent === label);
-  await flush(() => root.render(React.createElement(MemoryRouter, null, React.createElement(VoicePanel, { busy: false, sessionName: 'Test', onSend: text => sent.push(text), onStop() {}, onClose() {} }))));
+  await flush(() => root.render(React.createElement(MemoryRouter, null, React.createElement(VoicePanel, { busy: false, sessionName: 'Test', projectId: 'voice-qa', onSend: text => sent.push(text), onStop() {}, onClose() {} }))));
   await flush(() => button('Start speaking').click());
   await flush(() => finishCapture('Meet Friday.'));
   assert.equal(host.querySelector('textarea').value, 'Meet Friday.');
@@ -43,7 +43,7 @@ try {
   assert.equal(host.querySelector('textarea').value, 'Meet Friday.');
   assert.ok(button('Finish speaking'));
   await flush(() => button('Finish speaking').click());
-  assert.deepEqual(calls, [{ text: 'change Friday to Saturday', mode: 'revise', draft: 'Meet Friday.' }]);
+  assert.deepEqual(calls, [{ text: 'change Friday to Saturday', mode: 'revise', draft: 'Meet Friday.', project: 'voice-qa', language: 'en-US' }]);
   assert.equal(host.querySelector('textarea').value, 'Meet Saturday.'); assert.equal(sent.length, 0);
   assert.ok(button('Send message'));
   await flush(() => button('Correct by voice').click());
@@ -58,6 +58,19 @@ try {
   globalThis.fetch = async () => { throw Error('offline'); };
   await flush(() => button('Correct by voice').click()); await flush(() => button('Finish speaking').click());
   assert.equal(host.querySelector('textarea').value, 'Meet Saturday.'); assert.ok(host.querySelector('[role="alert"]'));
+  for (const [warning, message] of [
+    ['edit_sentence_delete_disabled', 'Deleting a sentence by voice is disabled. Your draft is unchanged.'],
+    ['edit_target_ambiguous', 'The correction target is ambiguous. Your draft is unchanged.'],
+    ['edit_history_missing', 'The previous voice change is unavailable for this draft.'],
+    ['edit_no_change', 'The draft already has the requested text.'],
+  ]) {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      source: 'dictation', status: 'unchanged', text: 'Do not replace the draft.', warnings: [warning],
+    }));
+    await flush(() => button('Correct by voice').click()); await flush(() => button('Finish speaking').click());
+    assert.equal(host.querySelector('textarea').value, 'Meet Saturday.');
+    assert.equal(host.querySelector('[role="alert"]').textContent, message);
+  }
   assert.equal(sent.length, 0);
   // Undo restores the exact draft before the successful revision.
   await flush(() => button('Undo voice correction').click());
