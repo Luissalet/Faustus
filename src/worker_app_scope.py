@@ -350,8 +350,11 @@ class WorkerApps:
         return {**args, "path": path}
 
     def observe(self, call, result):
-        """Only grant identifiers returned by a successful native app call."""
-        if result.get("exit_code") != 0:
+        """Update app scope from the outcome of a dispatched native call."""
+        exit_code = result.get("exit_code")
+        if exit_code != 0:
+            if exit_code == 1 and call.get("app") == "vitruvius" and call.get("tool") == "app_project_create":
+                self._observe_project_create_error(result)
             return
         data = result.get("structured_content")
         if data is None:
@@ -390,3 +393,19 @@ class WorkerApps:
                     self.export_undo.add(token)
         if tool == "data_export_undo":
             self.export_undo.discard(call["arguments"]["token"])
+
+    def _observe_project_create_error(self, result):
+        if result.get("outcome_unknown") or result.get("submission_unknown"):
+            return
+        data = result.get("structured_content")
+        if data is None:
+            try:
+                data = json.loads(result.get("stderr", ""))
+            except (TypeError, ValueError):
+                return
+        if isinstance(data, dict) and "reply" in data:
+            if data.get("outcome_unknown") or data.get("submission_unknown"):
+                return
+            data = data["reply"]
+        if isinstance(data, dict):
+            self.vitruvius.observe_create_error(data)

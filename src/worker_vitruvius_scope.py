@@ -102,6 +102,7 @@ class WorkerVitruvius:
     render_ids: set[str] = field(default_factory=set)
     tokens_ids: set[str] = field(default_factory=set)
     _attempted: bool = False
+    _create_pending: bool = False
     _state_path: Path | None = None
     _lock: Lock = field(default_factory=Lock, repr=False, compare=False)
 
@@ -142,7 +143,7 @@ class WorkerVitruvius:
             if self._state_path is not None:
                 try:
                     self._state_path.parent.mkdir(parents=True, exist_ok=True)
-                    # An empty receipt consumes the launch even when the app's reply is lost.
+                    # An empty receipt blocks another dispatch while the outcome is unknown.
                     self._state_path.touch(exist_ok=False)
                 except FileExistsError as exc:
                     self._attempted = True
@@ -150,6 +151,41 @@ class WorkerVitruvius:
                 except OSError as exc:
                     raise self._state_error() from exc
             self._attempted = True
+            self._create_pending = True
+
+    def observe_create_error(self, reply):
+        """Release a reservation only after the native app confirms a rejection."""
+        status = reply.get("status")
+        # A timeout or client disconnect can leave the result of a write unknown.
+        if (reply.get("ok") is not False or reply.get("app") != "vitruvius"
+                or reply.get("tool") != "app_project_create"
+                or type(status) is not int or not 400 <= status < 500 or status in (408, 499)):
+            return
+        body = reply.get("result", reply)
+        if not isinstance(body, dict):
+            return
+        code, error = body.get("code"), body.get("error")
+        if not (isinstance(code, str) and code.strip() and isinstance(error, str) and error.strip()):
+            return
+        for data in (reply, body, reply.get("details"), body.get("details")):
+            if isinstance(data, dict) and any(
+                data.get(key) for key in ("id", "project_id", "outcome_unknown", "submission_unknown")
+            ):
+                return
+
+        with self._lock:
+            if not self._create_pending or self.project_id is not None:
+                return
+            if self._state_path is not None:
+                try:
+                    if self._state_path.stat().st_size != 0:
+                        return
+                    self._state_path.unlink()
+                except OSError:
+                    # Keep the reservation and let the original app error reach the worker.
+                    return
+            self._attempted = False
+            self._create_pending = False
 
     def prepare(self, tool, args, agent, *, dispatch=False):
         if tool == "app_project_create":
@@ -230,6 +266,7 @@ class WorkerVitruvius:
                     except OSError as exc:
                         raise self._state_error() from exc
                 self.project_id = identifier
+                self._create_pending = False
         elif tool == "app_project_render" and arguments["id"] == self.project_id:
             receipt = data.get("app_project")
             if isinstance(receipt, dict) and receipt.get("id") == self.project_id:

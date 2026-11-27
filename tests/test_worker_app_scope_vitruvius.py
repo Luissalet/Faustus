@@ -2,6 +2,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,10 @@ TOOL = "mcp__agora__hub_call_app"
 OWN = "a" * 16
 OTHER = "b" * 16
 TITLE = "Encargo del aprendiz · Prueba sintética"
+REJECTED_CREATE = {
+    "ok": False, "app": "vitruvius", "tool": "app_project_create", "status": 400, "contract": "shared",
+    "code": "invalid", "error": "Project needs project.json, server.py, layout.html and pages/index.html",
+}
 
 
 def call(tool, **arguments):
@@ -49,6 +54,42 @@ def create():
     sent = dispatch(fields)
     observe(sent, {"id": OWN, "revision": "r1"})
     return sent
+
+
+@pytest.fixture
+def execute_create(launch, monkeypatch):
+    from src import tool_execution
+    from src.mcp_manager import McpManager
+
+    replies = []
+    calls = []
+
+    async def native_call(name, arguments, **_options):
+        assert name == "hub_call_app"
+        calls.append({key: arguments[key] for key in ("app", "tool", "arguments")})
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    manager = McpManager()
+    manager._sessions["agora"] = SimpleNamespace(call_tool=native_call)
+    manager._tools["agora"] = [{"name": "hub_call_app", "annotations": {"readOnlyHint": False}}]
+    monkeypatch.setattr(manager, "_stdio_owner_alive", lambda _server: True)
+    monkeypatch.setattr(manager, "_record_call_outcome", lambda *_args: None)
+    monkeypatch.setattr(tool_execution, "get_mcp_manager", lambda: manager)
+    owner = launch[0]["production"]["agent"]
+    monkeypatch.setattr(tool_execution, "owner_is_admin_or_single_user", lambda candidate: candidate == owner)
+
+    async def execute(**arguments):
+        block = SimpleNamespace(tool_type=TOOL, content=json.dumps(call("app_project_create", name=TITLE, **arguments)))
+        _, result = await tool_execution.execute_tool_block(
+            block, workspace=launch[0]["workspace"], owner=owner,
+            security_context=tool_execution.NO_TOOL_SECURITY_CONTEXT,
+        )
+        return result
+
+    return execute, replies, calls
 
 
 def test_launch_exposes_the_exact_sixteen_requested_tools(launch):
@@ -111,19 +152,79 @@ def test_project_operations_only_accept_the_receipted_id(launch, tool, arguments
         assert sent["arguments"]["actor"] == {"id": "fixture-worker"}
 
 
-@pytest.mark.parametrize("exit_code, result", [(1, {"id": OWN}), (0, {"id": "bad-id"})])
-def test_uncertain_or_malformed_creation_does_not_allow_another_project(launch, exit_code, result):
+@pytest.mark.parametrize("result", [
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "status": 503}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "status": 408}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "status": 499}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "status": None}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "code": ""}},
+    {"exit_code": 1, "structured_content": {"ok": False, "status": 400, "code": "invalid", "error": "Hub refused"}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "id": OWN}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "result": {**REJECTED_CREATE, "id": OWN}}},
+    {"exit_code": 1, "structured_content": {**REJECTED_CREATE, "details": {"outcome_unknown": True}}},
+    {"exit_code": 1, "structured_content": REJECTED_CREATE, "outcome_unknown": True},
+    {"exit_code": 1, "stderr": '{"status":400,'},
+    {"structured_content": REJECTED_CREATE},
+    {"exit_code": 0, "structured_content": {"ok": True, "result": {"id": "bad-id"}}},
+])
+def test_uncertain_or_malformed_creation_does_not_allow_another_project(launch, result):
     sent = dispatch(call("app_project_create", name=TITLE))
-    observe(sent, result, exit_code)
+    worker_file_scope.current().apps.observe(sent, result)
+    record, = (launch[1] / PROJECT_STATE_DIR).iterdir()
+    assert record.read_bytes() == b""
     assert worker_file_scope.call_denial(TOOL, call("app_project_get", id=OWN)).code == "worker_project_not_owned"
     assert worker_file_scope.call_denial(TOOL, call("app_project_create", name=TITLE)).code == "worker_project_already_dispatched"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wrapped", [False, True])
+async def test_executor_preserves_native_400_and_allows_corrected_creation(launch, execute_create, wrapped):
+    execute, replies, calls = execute_create
+    failure = {"reply": REJECTED_CREATE, "receipt_error": "No write receipt"} if wrapped else REJECTED_CREATE
+    error_text = json.dumps(failure)
+    replies.append(SimpleNamespace(content=[SimpleNamespace(text=error_text)], isError=True))
+    success = {"ok": True, "app": "vitruvius", "tool": "app_project_create", "status": 200,
+               "result": {"id": OWN, "revision": "r1"}}
+    replies.append(SimpleNamespace(content=[SimpleNamespace(text=json.dumps(success))], isError=False))
+
+    incomplete = {"pages/index.html": "<p>Fixture</p>"}
+    first = await execute(files=incomplete)
+    assert first["exit_code"] == 1
+    assert first["stderr"] == error_text
+    assert list((launch[1] / PROJECT_STATE_DIR).iterdir()) == []
+    assert worker_file_scope.call_denial(TOOL, call("app_project_get", id=OWN)).code == "worker_project_not_owned"
+
+    second = await execute()
+    assert second["exit_code"] == 0
+    assert json.loads(second["stdout"]) == success
+    assert calls == [call("app_project_create", name=TITLE, files=incomplete),
+                     call("app_project_create", name=TITLE)]
+    record, = (launch[1] / PROJECT_STATE_DIR).iterdir()
+    assert record.read_bytes() == OWN.encode("ascii")
+    assert dispatch(call("app_project_get", id=OWN))["arguments"]["id"] == OWN
+    assert (await execute())["error_code"] == "worker_project_already_dispatched"
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [TimeoutError("fixture deadline"), ConnectionError("fixture stream closed")])
+async def test_executor_keeps_reservation_when_transport_loses_reply(launch, execute_create, error):
+    execute, replies, calls = execute_create
+    replies.append(error)
+    assert (await execute())["outcome_unknown"] is True
+    record, = (launch[1] / PROJECT_STATE_DIR).iterdir()
+    assert record.read_bytes() == b""
+    assert (await execute())["error_code"] == "worker_project_already_dispatched"
+    assert calls == [call("app_project_create", name=TITLE)]
 
 
 def test_create_reservation_is_exclusive_and_survives_reopening(launch, monkeypatch):
     fields, workspace = launch
     action = call("app_project_create", name=TITLE)
+    concurrent = Barrier(2, timeout=5)
 
     def attempt(_):
+        concurrent.wait()
         try:
             return dispatch(action)
         except WorkerAppScopeError as exc:
@@ -135,6 +236,7 @@ def test_create_reservation_is_exclusive_and_survives_reopening(launch, monkeypa
     sent = next(reply for reply in outcomes if isinstance(reply, dict))
     observe(sent, {"id": OWN})
     record, = (workspace / PROJECT_STATE_DIR).iterdir()
+    assert record.read_bytes() == OWN.encode("ascii")
     with pytest.raises(ValueError, match="Sensitive path"):
         worker_file_scope.current().resolve(str(record), write=True)
 

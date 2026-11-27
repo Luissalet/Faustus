@@ -65,6 +65,8 @@ Los errores de ámbito de aplicaciones indican qué argumentos sobran o faltan.
 Si una herramienta del conector no existe, el mensaje sugiere la más parecida
 entre las disponibles.
 
+Si Vitruvius rechaza el alta con un error 4xx tipado y sin ID de proyecto, el trabajador recibe ese error y puede corregir los argumentos y reintentar. Si el resultado del alta es incierto, la reserva se mantiene.
+
 Para contar, agrupar o calcular medias, declara `data_ingest` y `data_query`
 en el ámbito de aplicaciones de Nightingale. Llama a `data_query` con
 `dataset` (el nombre o ID devuelto al ingerir), `sql` y, si procede, `limit`.

@@ -23,6 +23,8 @@ worker for a production order job. Calls use `hub_call_app` with
 `design_brief` provides design guidance. The worker's project ID is stored
 for that task in its private runtime data. If the creation reply is lost, a
 second creation is refused because the first may already have succeeded.
+A definite app rejection with a typed 4xx error and no project ID lets the
+worker correct the arguments and retry.
 Capture and token receipts belong to the current runtime. Capture the page
 and read the design system again when resuming with a new runtime.
 
@@ -57,9 +59,11 @@ argumentos nativos.
 `design_brief` ofrece orientación de diseño. El identificador del proyecto
 se guarda para esa tarea en los datos privados del trabajador. Si se pierde
 la respuesta del alta, el ámbito rechaza una segunda creación porque la primera
-puede haber surtido efecto. Las capturas y los tokens se autorizan con recibos
-de la ejecución actual. Captura la página y vuelve a leer el sistema de diseño
-si reanudas el trabajo con una ejecución nueva.
+puede haber surtido efecto. Un rechazo definitivo de la app con un error 4xx
+tipado y sin ID de proyecto permite corregir los argumentos y reintentar.
+Las capturas y los tokens se autorizan con recibos de la ejecución actual.
+Captura la página y vuelve a leer el sistema de diseño si reanudas el trabajo
+con una ejecución nueva.
 
 Un `id` ajeno se rechaza con `worker_project_not_owned`. La lista, el borrado,
 la exportación y la herramienta general de ejecución de proyectos quedan fuera
