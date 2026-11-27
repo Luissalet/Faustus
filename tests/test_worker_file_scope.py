@@ -7,12 +7,12 @@ from PIL import Image
 
 from src.agent_tools import ToolBlock
 from src.tool_capabilities import ToolRunSecurityContext, tool_approval_mode
-from src.tool_execution import NO_TOOL_SECURITY_CONTEXT, execute_tool_block
+from src.tool_execution import NO_TOOL_SECURITY_CONTEXT, execute_tool_block, format_tool_result
 from src import worker_file_scope
 
 
 @pytest.fixture
-def scoped(tmp_path, monkeypatch):
+def scoped(tmp_path, monkeypatch, request):
     workspace = tmp_path / "workspace"
     assets = tmp_path / "assets"
     output = tmp_path / "output"
@@ -28,6 +28,7 @@ def scoped(tmp_path, monkeypatch):
     worker_file_scope.configure({
         "workspace": str(workspace), "read_paths": [str(assets)],
         "write_paths": [str(output)], "read_files": [str(separate_file)],
+        **({"read_budget": request.param} if hasattr(request, "param") else {}),
     })
     return workspace, assets, output, other, separate_file
 
@@ -54,6 +55,103 @@ async def test_worker_can_read_declared_piece_and_write_output(scoped):
     result = await call("write_file", {"path": "relative.txt", "content": "workspace"}, other)
     assert result["exit_code"] == 0 and (workspace / "relative.txt").exists()
     assert not (other / "relative.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_read_budget_warns_after_default_budget_and_keeps_the_read_result(scoped):
+    _, assets, _, other, _ = scoped
+    read = {"path": str(assets / "piece.txt")}
+    first = await call("read_file", read, other)
+    notice = worker_file_scope.READ_NOTICE
+    for count in range(2, 32):
+        result = await call("read_file", read, other)
+        assert result["output"] == first["output"] == "fixture text"
+        assert result["revision"] == first["revision"]
+        assert result.get(notice) == (count if count in (16, 31) else None)
+    formatted = format_tool_result("read_file", result)
+    assert formatted.index("Llevas 31 lecturas") < formatted.index("31 reads") < formatted.index("fixture text")
+    assert notice not in formatted
+    assert (assets / "piece.txt").read_text(encoding="utf-8") == "fixture text"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scoped", [2], indirect=True)
+async def test_read_budget_counts_mixed_reads_and_ignores_non_output_writes(scoped):
+    _, assets, _, other, _ = scoped
+    notice = worker_file_scope.READ_NOTICE
+    read = {"path": str(assets / "piece.txt")}
+    listing = await call("ls", {"path": str(assets)}, other)
+    search = await call("grep", {"path": str(assets), "pattern": "fixture"}, other)
+    assert listing["exit_code"] == search["exit_code"] == 0
+    assert notice not in listing and notice not in search
+    refused = await call("write_file", {**read, "content": "attempt"}, other)
+    assert refused["exit_code"] == 1
+    failed_read = await call("read_file", {"path": str(other / "outside.txt")}, other)
+    assert failed_read["exit_code"] == 1 and notice not in failed_read
+    scratch = await call("write_file", {"path": "scratch.txt", "content": "scratch"}, other)
+    assert scratch["exit_code"] == 0
+    result = await call("inspect_text", {**read, "action": "count"}, other)
+    assert result.get("exit_code", 0) == 0 and result[notice] == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scoped", [2], indirect=True)
+@pytest.mark.parametrize("writer", ["write_file", "edit_file", "apply_patch", "inspect_image"])
+async def test_read_budget_restarts_after_a_successful_output_write(scoped, writer):
+    _, assets, output, other, _ = scoped
+    notice = worker_file_scope.READ_NOTICE
+    read = {"path": str(assets / "piece.txt")}
+    target = output / "draft.txt"
+    target.write_text("Start", encoding="utf-8")
+    image = assets / "source.png"
+    Image.new("RGB", (20, 20), "white").save(image)
+    fields = {
+        "write_file": {"path": str(target), "content": "Draft"},
+        "edit_file": {"path": str(target), "old_string": "Start", "new_string": "Draft"},
+        "apply_patch": {"patch": f"*** Begin Patch\n*** Add File: {output / 'new.txt'}\n+Draft\n*** End Patch\n"},
+        "inspect_image": {"path": str(image), "action": "view", "save_to": str(output / "draft.png")},
+    }
+    assert notice not in await call("read_file", read, other)
+    assert notice not in await call("read_file", read, other)
+    result = await call(writer, fields[writer], other)
+    assert result.get("exit_code", 0) == 0 and not result.get("error"), result
+    assert notice not in result
+    assert notice not in await call("read_file", read, other)
+    assert notice not in await call("read_file", read, other)
+    assert (await call("read_file", read, other))[notice] == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scoped", [1], indirect=True)
+async def test_read_budget_counts_artifact_reads_without_changing_the_selected_text(scoped, monkeypatch):
+    _, assets, _, other, _ = scoped
+    artifact = {"text": "Selected passage", "total_chars": 16}
+    monkeypatch.setattr("src.owner_identity.effective_storage_owner", lambda *_a, **_kw: "fixture")
+    monkeypatch.setattr("src.tool_result_offload.read_artifact_range", lambda *_a, **_kw: artifact.copy())
+    assert (await call("read_file", {"path": str(assets / "piece.txt")}, other))["exit_code"] == 0
+    result = await call("read_artifact", {"artifact_id": "synthetic"}, other)
+    assert result[worker_file_scope.READ_NOTICE] == 2
+    assert result["text"] == artifact["text"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scoped", [0], indirect=True)
+async def test_zero_read_budget_disables_the_notice(scoped):
+    _, assets, _, other, _ = scoped
+    for _ in range(16):
+        result = await call("read_file", {"path": str(assets / "piece.txt")}, other)
+        assert result["output"] == "fixture text"
+        assert worker_file_scope.READ_NOTICE not in result
+
+
+@pytest.mark.parametrize("value", [-1, False, "15", None])
+def test_invalid_read_budget_is_rejected(scoped, value):
+    workspace, _, _, _, _ = scoped
+    with pytest.raises(ValueError, match="read_budget"):
+        worker_file_scope.WorkerFileScope.from_launch({
+            "workspace": str(workspace), "read_paths": [], "write_paths": [], "read_files": [],
+            "read_budget": value,
+        })
 
 
 @pytest.mark.asyncio

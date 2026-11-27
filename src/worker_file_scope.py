@@ -5,7 +5,7 @@ import json
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import get_close_matches
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +19,18 @@ _NATIVE_TOOLS = frozenset({
     "get_workspace", "inspect_media", "inspect_deliverable", "inspect_image", "inspect_text",
     "read_artifact", "artifact_search", "todowrite", "lookup_tools", "plan_status", "plan_done",
 })
+
+_READ_TOOLS = frozenset({
+    "read_file", "ls", "glob", "grep", "inspect_text", "inspect_image", "inspect_media",
+    "inspect_deliverable", "read_artifact", "artifact_search",
+    # Inspection and queries through the scoped app connector.
+    "data_ingest", "data_query", "wh_document_open", "wh_document_text",
+    "app_project_get", "app_project_selection", "app_project_canvas_view",
+    "app_project_comments", "app_project_render", "page_check", "tokens_get",
+    "design_lint", "design_critique",
+})
+DEFAULT_READ_BUDGET = 15
+READ_NOTICE = "worker_reads_since_write"
 
 _CODE_TOOLS = frozenset({"bash", "python"})
 
@@ -167,6 +179,11 @@ def _root(value: str) -> Path:
     return _checked_path(Path(os.path.abspath(path)))
 
 
+@dataclass
+class _ReadStreak:
+    count: int = 0
+
+
 @dataclass(frozen=True)
 class WorkerFileScope:
     workspace: Path
@@ -176,12 +193,18 @@ class WorkerFileScope:
     production: tuple[str, int, int | None, str] | None = None
     apps: WorkerApps | None = None
     task_thread: int | None = None
+    read_budget: int = DEFAULT_READ_BUDGET
+    _read_streak: _ReadStreak = field(default_factory=_ReadStreak, init=False, compare=False, repr=False)
 
     @classmethod
     def from_launch(cls, fields: dict[str, Any]) -> WorkerFileScope:
         keys = {"workspace", "read_paths", "write_paths", "read_files"}
-        if not isinstance(fields, dict) or not keys <= fields.keys() <= keys | {"production", "apps"}:
+        if not isinstance(fields, dict) or not keys <= fields.keys() <= keys | {"production", "apps", "read_budget"}:
             raise ValueError("Invalid Agora worker file scope.")
+        read_budget = fields.get("read_budget", DEFAULT_READ_BUDGET)
+        if type(read_budget) is not int or read_budget < 0:
+            raise ValueError("read_budget must be a non-negative integer. "
+                             "/ read_budget debe ser un número entero igual o mayor que cero.")
         root_groups = [fields[key] for key in ("read_paths", "write_paths", "read_files")]
         if any(not isinstance(group, list) for group in root_groups):
             raise ValueError("Invalid Agora worker file roots.")
@@ -203,7 +226,32 @@ class WorkerFileScope:
         # The launching Hub resolves the thread from this task in this space.
         thread = os.environ.get("FAUSTUS_AGORA_WORKER_TASK_THREAD", "")
         task_thread = (int(thread) or None) if task and 0 < len(thread) <= 19 and thread.isdecimal() else None
-        return cls(workspace, *(tuple(map(_root, group)) for group in root_groups), task, apps, task_thread)
+        return cls(workspace, *(tuple(map(_root, group)) for group in root_groups),
+                   task, apps, task_thread, read_budget)
+
+    def note_output_write(self, path: str) -> bool:
+        if not self.read_budget:
+            return False
+        target = Path(path)
+        if any(_contains(target, root) for root in self.write_paths):
+            self._read_streak.count = 0
+            return True
+        return False
+
+    def note_read(self, name: str, result: dict) -> None:
+        if not self.read_budget:
+            return
+        if name == "inspect_image":
+            if result.get("removed"):
+                return
+            if any(self.note_output_write(crop["path"]) for crop in result.get("saved", ())):
+                return
+        if name not in _READ_TOOLS and name not in {_VALIDATE, _HUB_PREFIX + "eyes_look"}:
+            return
+        self._read_streak.count += 1
+        count = self._read_streak.count
+        if count > self.read_budget and (count - 1) % self.read_budget == 0:
+            result[READ_NOTICE] = count
 
     def resolve(self, value: str, *, write: bool = False, list_entries: bool = False) -> str:
         path = Path(os.path.abspath(self.workspace / _local_path(value)))
@@ -347,6 +395,11 @@ def configure(fields: dict[str, Any], *, app_state_dir: Path | None = None) -> N
 
 def current() -> WorkerFileScope | None:
     return _scope
+
+
+def note_output_write(path: str) -> None:
+    if _scope is not None:
+        _scope.note_output_write(path)
 
 
 def allows_tool(name: Any) -> bool:
