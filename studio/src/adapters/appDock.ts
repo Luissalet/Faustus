@@ -214,8 +214,13 @@ export function useAppDockEvents(session: string | null, openPanel: () => void):
       setDockNotice(sid, null);
     });
     source.addEventListener('canvas', event => {
+      const data = parse(event);
       const current = readSel(sid);
-      if (current) setSel(sid, { ...current, canUndo: parse(event).can_undo === true });
+      if (current) setSel(sid, { ...current, canUndo: data.can_undo === true });
+      const code = notices.get(sid)?.code;
+      if (data.connection_ok === true && (code === 'vitruvius_token' || code === 'vitruvius_unavailable')) {
+        setDockNotice(sid, null);
+      }
     });
     source.addEventListener('canvas-error', event => {
       const data = parse(event);

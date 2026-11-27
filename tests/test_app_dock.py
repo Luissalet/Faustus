@@ -679,6 +679,97 @@ def test_vitruvius_docks_the_project_and_runs_native_tools_in_that_chat(monkeypa
     run(exercise())
 
 
+def test_vitruvius_first_native_action_uses_the_ready_opening_before_focus(monkeypatch):
+    from src import app_dock_vitruvius as vitruvius
+
+    canvas = vitruvius.Canvas("vitruvius", "http://127.0.0.1:64102", "unused")
+    monkeypatch.setattr(vitruvius, "configured", lambda: canvas)
+    monkeypatch.setattr(vitruvius.Canvas, "catalog", lambda _: [{"name": "app_project_canvas_view"}])
+    monkeypatch.setattr(vitruvius.Canvas, "check_design", lambda _: None)
+
+    calls = []
+
+    def native(_, tool, arguments, actor=None):
+        calls.append((tool, arguments))
+        return {"id": arguments["id"]}
+
+    monkeypatch.setattr(vitruvius.Canvas, "call", native)
+
+    async def exercise():
+        sid, project = "garden-chat", "garden-123"
+        sub = app_dock.subscribe(sid)
+        action = "app_project_canvas_view"
+
+        async def announce_ready():
+            assert (await asyncio.wait_for(sub.queue.get(), 1))["event"] == "open"
+            url = f"/design/#/canvas/{project}"
+            app_dock.report(sid, ready=True, context={"title": "Vitruvius", "url": url})
+            app_dock.report(sid, context={"view": "canvas", "url": url})
+
+        host = asyncio.create_task(announce_ready())
+        opened = await app_dock.open_app(sid, "vitruvius", project=project, wait=1)
+        await host
+        assert opened["ready"] and opened["project"] == project
+        assert "focus" not in opened["context"]
+        assert await app_dock.call(sid, action) == {"ok": True, "result": {"id": project}}
+        assert (await app_dock.call(sid, action, {"id": "outside"}))["error"]["code"] == "vitruvius_wrong_project"
+        assert calls == [("app_project_preview", {"id": project, "operation": "start"}), (action, {"id": project})]
+
+        app_dock.report(sid, context={"view": "canvas", "url": "/design/#/canvas/other"})
+        assert (await app_dock.call(sid, action))["error"]["code"] == "vitruvius_project_required"
+        app_dock.report(sid, context={"view": "canvas", "focus": {"kind": "app_project", "id": "other"}})
+        assert await app_dock.call(sid, action) == {"ok": True, "result": {"id": "other"}}
+        app_dock.report(sid, context={"view": "canvas"})
+        assert app_dock.get(sid)["project"] is None
+        app_dock.unsubscribe(sub)
+
+    run(exercise())
+
+
+def test_vitruvius_only_native_success_signals_connection_recovery_in_that_chat(monkeypatch, tmp_path):
+    import httpx
+    from src import app_dock_vitruvius as vitruvius
+
+    token_file = tmp_path / "test-token"
+    token_file.write_text("rejected", encoding="utf-8")
+
+    def respond(request):
+        if request.headers["Authorization"] != "Bearer accepted":
+            return httpx.Response(401, json={"error": "Rejected test credential"})
+        return httpx.Response(200, json={"project": json.loads(request.content)["arguments"]["id"]})
+
+    client = httpx.Client
+    monkeypatch.setattr(vitruvius.httpx, "Client", lambda **opts: client(transport=httpx.MockTransport(respond), **opts))
+
+    async def exercise():
+        sid = "garden-chat"
+        sub = app_dock.subscribe(sid)
+        other = app_dock.subscribe("other-chat")
+        canvas = vitruvius.Canvas("vitruvius", "http://127.0.0.1:64102", str(token_file))
+        action = "app_project_canvas_view"
+        app_dock.dock(sid, "vitruvius", "Vitruvius", canvas.page_url("garden"), canvas=canvas,
+                      project="garden", canvas_tools=[{"name": action}])
+        assert (await asyncio.wait_for(sub.queue.get(), 1))["event"] == "open"
+        app_dock.report(sid, ready=True, context={"view": "canvas"})
+        assert (await app_dock.call(sid, action))["error"]["code"] == "vitruvius_token"
+        notice = await asyncio.wait_for(sub.queue.get(), 1)
+        assert notice["event"] == "canvas-error" and notice["data"]["code"] == "vitruvius_token"
+
+        app_dock.report(sid, context={"view": "canvas", "focus": {"kind": "app_project", "id": "orchard"}})
+        assert await asyncio.wait_for(sub.queue.get(), 1) == {"event": "canvas", "data": {"can_undo": False}}
+
+        token_file.write_text("accepted", encoding="utf-8")
+        assert await app_dock.call(sid, action) == {"ok": True, "result": {"project": "orchard"}}
+        assert await asyncio.wait_for(sub.queue.get(), 1) == {
+            "event": "canvas", "data": {"can_undo": False, "connection_ok": True},
+        }
+        assert other.queue.empty()
+        app_dock.unsubscribe(other)
+        app_dock.unsubscribe(sub)
+
+    run(exercise())
+
+
 def test_vitruvius_open_failure_reaches_the_app_tab_and_keeps_previous_app(monkeypatch):
     from src import app_dock_vitruvius as vitruvius
 

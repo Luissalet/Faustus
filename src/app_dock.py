@@ -120,9 +120,7 @@ def _canvas_project(rec: dict) -> str | None:
     focus = context.get("focus") or {}
     if context.get("view") == "canvas" and focus.get("kind") == "app_project":
         return focus.get("id")
-    if not context:
-        return rec.get("project")
-    return None
+    return rec.get("opening_project")
 
 
 def get(session: str) -> Dict[str, Any]:
@@ -159,7 +157,7 @@ def dock(session: str, app_id: str, name: str, url: str, *, canvas=None,
         _state[sid] = {"app_id": str(app_id), "name": str(name or app_id), "url": str(url or ""),
                        "tools": [], "context": {}, "ready": False, "updated": _now()}
         if canvas:
-            _state[sid].update(canvas=canvas, project=project, canvas_tools=_clean_tools(canvas_tools),
+            _state[sid].update(canvas=canvas, opening_project=project, canvas_tools=_clean_tools(canvas_tools),
                                undo={}, open_id=secrets.token_hex(8))
         snap = _public(_state[sid])
     emit(sid, "open", {"app": snap["app_id"], "name": snap["name"], "url": snap["url"],
@@ -201,7 +199,15 @@ def report(session: str, *, ready: Optional[bool] = None, tools: Any = None, con
             rec["tools"] = _clean_tools(tools)
         previous_project = _canvas_project(rec) if rec.get("canvas") else None
         if context is not None:
-            rec["context"] = _clean_context(context)
+            current_context = rec["context"] = _clean_context(context)
+            opening_project = rec.get("opening_project")
+            if opening_project:
+                # The bridge can report ready before the Canvas page has fetched the project.
+                # Once the page reports focus or navigates away, its context is authoritative.
+                context_url = current_context.get("url")
+                if (current_context.get("focus") or current_context.get("view") not in (None, "canvas")
+                        or (context_url and not context_url.endswith(f"#/canvas/{opening_project}"))):
+                    rec["opening_project"] = None
         if ready is not None:
             rec["ready"] = bool(ready)
         if isinstance(viewport, dict):
@@ -454,19 +460,20 @@ async def _canvas_call(sid: str, rec: dict, tool: str, args: dict, actor: dict |
             args = {**args, "id": project}
         result = await asyncio.to_thread(rec["canvas"].call, tool, args, actor)
     except DockError as exc:
-        if exc.code in {"vitruvius_unavailable", "vitruvius_token"}:
-            emit(sid, "canvas-error", {"code": exc.code, "message": exc.message})
+        with _lock:
+            if _state.get(sid) is rec and exc.code in {"vitruvius_unavailable", "vitruvius_token"}:
+                emit(sid, "canvas-error", {"code": exc.code, "message": exc.message})
         return _err(exc.code, exc.message)
 
     receipt = result.get("undo")
     with _lock:
-        if _state.get(sid) is rec and project:
-            if (isinstance(receipt, dict) and receipt.get("tool") == "app_project_undo"
+        if _state.get(sid) is rec:
+            if (project and isinstance(receipt, dict) and receipt.get("tool") == "app_project_undo"
                     and isinstance(receipt.get("arguments"), dict) and receipt["arguments"].get("id") == project):
                 rec["undo"][project] = dict(receipt["arguments"])
             elif tool == "app_project_undo" and rec["undo"].get(project) == args:
                 rec["undo"].pop(project)
-            emit(sid, "canvas", {"can_undo": bool(rec["undo"].get(_canvas_project(rec)))})
+            emit(sid, "canvas", {"can_undo": bool(rec["undo"].get(_canvas_project(rec))), "connection_ok": True})
     return {"ok": True, "result": result}
 
 
