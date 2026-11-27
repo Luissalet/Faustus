@@ -27,12 +27,12 @@ server = Server("voice")
 ACTIONS = ["start", "status", "events", "utterance", "say", "interrupt", "cancel_turn", "stop", "list"]
 TOOLS = [
     Tool(name="dictation_workspace",
-         description="Clean free dictation and manage vocabulary and recoverable text history. Corrections can learn name spellings. Clean returns both versions and an id for undo via delete_history. Does not type into another app.",
+         description="Clean dictation, preview a draft revision or manage vocabulary and recoverable history. Clean returns both versions and an id for undo via delete_history. Revise returns the proposed draft and any warnings.",
          inputSchema={"type": "object", "required": ["action"], "properties": {
-             "action": {"type": "string", "enum": ["clean", "vocabulary", "put", "delete_vocabulary", "history", "correct", "delete_history"]},
+             "action": {"type": "string", "enum": ["clean", "revise", "vocabulary", "put", "delete_vocabulary", "history", "correct", "delete_history"]},
              "project": {"type": "string"}, "id": {"type": "string"},
              "heard": {"type": "string"}, "replacement": {"type": "string"},
-             "text": {"type": "string"}, "language": {"type": "string"}, "learn": {"type": "boolean"},
+             "text": {"type": "string"}, "draft": {"type": "string"}, "language": {"type": "string"}, "learn": {"type": "boolean"},
              "before": {"type": "number"}, "limit": {"type": "integer"}}},
          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)),
     Tool(name="voice_capabilities",
@@ -232,8 +232,10 @@ async def _dictation_workspace(client, a):
     from urllib.parse import quote
     action = a.get("action")
     base = {"api": "/api/dictation"}
-    if action == "clean":
+    if action in ("clean", "revise"):
         body = {key: a[key] for key in ("text", "project", "language") if key in a}
+        if action == "revise":
+            body.update(mode="revise", draft=a.get("draft", ""))
         result = await _request(client, "POST", "/polish", json=body, api="/api/stt")
         if result.get("id"):
             result["undo"] = {"action": "delete_history", "id": result["id"]}

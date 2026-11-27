@@ -23,11 +23,19 @@ their chosen providers.
 
 The configured recognizer remains the fallback when shared recognition fails.
 For free-text cleanup, only a Spanish language tag selects the rules. The existing
-editor handles spoken draft revisions with undo and cleans text when the language
-is unknown or the rules are unavailable. It also handles unchanged rules results
+editor cleans text when the language is unknown or the rules are unavailable.
+It also handles unchanged rules results
 of five or more words and candidates that would lose uppercase spelling or fail
 the fidelity check. If the editor is unavailable, Faustus keeps the recognized
 text and applies saved spellings.
+
+In Studio, **Correct by voice** sends Spanish instructions and the current draft
+to the same service in command mode. Faustus applies a final `replace` patch to
+the exact draft snapshot using Unicode code-point offsets. The panel previews
+the result and keeps **Undo voice correction**. If the target is ambiguous or
+missing, or sentence deletion is disabled, the response carries the corresponding
+`warnings` code and the draft stays intact. Studio displays the explanation.
+Unsupported commands and unavailable services can use the existing editor.
 
 The vendored family catalog includes `speech_transcribe` for dictation. Refresh
 the snapshot from the Hub's canonical catalog when updating Hoard Link. The
@@ -49,13 +57,16 @@ not audio. Desktop input routes keep their existing host-local restriction.
 | PATCH | `/api/dictation/history/{id}` | `{text,learn:true}` corrects text, returns learned spellings |
 | DELETE | `/api/dictation/history/{id}` | Deletes a text record, not its learned vocabulary |
 | POST | `/api/stt/transcribe` | Multipart audio with optional `natural=true` and `project`; common recognition returns `raw_text` and detected `language` |
-| POST | `/api/stt/polish` | `{text, mode?, draft?, project?, language?, raw_text?}`. Clean returns `text`, `raw_text` and history `id`. Supply the original as `raw_text` if STT returned it separately |
+| POST | `/api/stt/polish` | `{text, mode?, draft?, project?, language?, raw_text?}`. Clean returns `text`, `raw_text` and history `id`. Supply the original as `raw_text` if STT returned it separately. Revise previews a draft without adding to history and may return typed `warnings` |
 | POST | `/api/dictation/transcribe-and-paste` | Multipart audio, optional `project`, both versions and history `id` when speech was recognized |
 
 The built-in `voice` MCP server exposes `dictation_workspace`. Call `clean` with
 `text` and optionally `project` and `language` to get both versions and a history
 id. Omit `language` to use the existing editor. The returned `undo` arguments
 delete that entry through `delete_history`.
+`revise` accepts the instruction in `text`, the current `draft` and optional
+`language` and `project`. It returns the proposed draft or the unchanged draft
+with diagnostics. The caller decides whether to apply the result.
 The other actions are `vocabulary`, `put`, `delete_vocabulary`, `history` and
 `correct`. Workspace API tokens use the existing `sessions` scope. Copying
 recovered text or pasting it into an application stays an explicit user action.

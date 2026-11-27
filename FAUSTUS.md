@@ -15,9 +15,12 @@ Si el servicio no responde, Faustus recurre al transcriptor configurado y al
 editor que ya usaba. Las reglas se aplican cuando el idioma del dictado es
 castellano. El editor también interviene si las reglas cambian siglas, si
 la comprobación de fidelidad rechaza su propuesta o si devuelven intacto un
-dictado de cinco o más palabras. La revisión hablada de un borrador sigue usando
-ese editor y permite deshacer la corrección. Los agentes pueden limpiar texto y
-recuperar o borrar la entrada con `dictation_workspace`.
+dictado de cinco o más palabras. En **Corregir con la voz**, las órdenes de edición
+en castellano se prueban primero con el servicio común. Si el destino es ambiguo,
+falta o el borrado de frases está desactivado, se muestra el aviso y se conserva el
+borrador. Las correcciones se pueden deshacer. La revisión conserva el editor de
+reserva. Los agentes pueden limpiar texto, previsualizar correcciones y recuperar
+o borrar entradas con `dictation_workspace`.
 Véase [dictado](docs/api/dictation.md).
 
 ## Acceso de las apps al ayudante de correo

@@ -18,6 +18,15 @@ const labels: Record<VoicePhase, string> = {
   transcribing: 'Turning your voice into text…', review: 'Is this what you meant?',
   thinking: 'Faustus is working', speaking: 'Faustus is speaking', approval: 'Your approval is needed', error: 'Let’s reconnect',
 };
+const revisionWarnings = new Map([
+  ['edit_sentence_delete_disabled', 'Deleting a sentence by voice is disabled. Your draft is unchanged.'],
+  ['edit_target_ambiguous', 'The correction target is ambiguous. Your draft is unchanged.'],
+  ['edit_target_missing', 'The correction target was not found. Your draft is unchanged.'],
+  ['edit_no_change', 'The draft already has the requested text.'],
+  ['edit_history_missing', 'The previous voice change is unavailable for this draft.'],
+  ['edit_history_invalid', 'The previous voice change is unavailable for this draft.'],
+  ['edit_history_stale', 'The previous voice change is unavailable for this draft.'],
+]);
 interface Props { busy: boolean; turn?: Turn; sessionName: string; sessionId?: string | null; projectId?: string; onSend(text: string): void; onStop(): void; onClose(): void;
   /** Darwin #992: voice turns use the Second Brain (the composer's memory knob, inverted). */
   brain?: boolean; onBrain?(on: boolean): void }
@@ -354,15 +363,23 @@ export default function VoicePanel(props: Props) {
       setPhase('transcribing');
       const response = await fetch('/api/stt/polish', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: instruction, mode: 'revise', draft }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(dictationEditTimeout(instruction, draft))]),
+        body: JSON.stringify({ text: instruction, mode: 'revise', draft, project: props.projectId || '',
+          language: cap.language || (language === 'auto' ? '' : language) }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(dictationEditTimeout(instruction, draft) + 2000)]),
       });
       if (!response.ok) throw new Error('revision failed');
-      const result = await response.json() as { text?: string; status?: string };
+      const result = await response.json() as { text?: string; status?: string; source?: string; warnings?: string[] };
       controller.signal.throwIfAborted();
-      if (alive.current && ['edited', 'unchanged'].includes(result.status || '') && typeof result.text === 'string' && result.text.trim()) {
-        if (result.text.trim() !== draft) setPreviousDraft(draft);
-        setTranscript(result.text.trim());
+      if (!alive.current) return;
+      if (result.warnings?.length) {
+        const message = result.warnings.map(code => revisionWarnings.get(code)).find(Boolean);
+        if (!message) throw new Error('revision unavailable');
+        setError(t(message));
+      } else if (['edited', 'unchanged'].includes(result.status || '')
+          && typeof result.text === 'string' && (result.source === 'dictation' || result.text.trim())) {
+        const candidate = result.source === 'dictation' ? result.text : result.text.trim();
+        if (candidate !== draft) setPreviousDraft(draft);
+        setTranscript(candidate);
       } else throw new Error('revision unavailable');
     } catch {
       if (!controller.signal.aborted && alive.current) setError(t('Could not apply the correction. Your draft is unchanged.'));
@@ -371,7 +388,7 @@ export default function VoicePanel(props: Props) {
         recording.current = null; setAnalyser(null); revising.current = false; setRevisionInstruction(''); setPhase('review');
       }
     }
-  }, [configs, transcript, silence, ensureMic, deviceId, language, silenceMs]);
+  }, [configs, transcript, silence, ensureMic, deviceId, language, silenceMs, props.projectId]);
   nextListen.current = () => void listen();
   // `listen` closes over `configs`, so the first listen waits for the
   // render that has them.

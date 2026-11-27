@@ -71,3 +71,27 @@ async def test_dictation_workspace_clean_and_returned_undo(monkeypatch):
         ("POST", "/api/stt/polish"), ("DELETE", "/api/dictation/history/dictation-1"),
     ]
     assert json.loads(requests[0][2]) == {"text": raw, "project": "voice-fixture"}
+
+
+@pytest.mark.asyncio
+async def test_dictation_workspace_revise_returns_warnings_without_history(monkeypatch):
+    response = {"text": "La sala está lista.", "status": "unchanged", "warnings": ["edit_sentence_delete_disabled"]}
+    real_client = httpx.AsyncClient
+    monkeypatch.setenv("FAUSTUS_INTERNAL_API_URL", "http://voice-mcp.test")
+
+    def handle(request):
+        assert request.method == "POST" and request.url.path == "/api/stt/polish"
+        assert json.loads(request.content) == {
+            "mode": "revise", "text": "Borra la última frase", "draft": response["text"], "language": "es-ES",
+        }
+        return httpx.Response(200, json=response)
+
+    monkeypatch.setattr(voice.httpx, "AsyncClient", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(handle), **kwargs,
+    ))
+    async with create_connected_server_and_client_session(voice.server) as client:
+        reply = await client.call_tool("dictation_workspace", {
+            "action": "revise", "text": "Borra la última frase", "draft": response["text"], "language": "es-ES",
+        })
+        assert not reply.isError
+        assert json.loads(reply.content[0].text) == response

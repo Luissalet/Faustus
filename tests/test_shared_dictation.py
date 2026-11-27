@@ -104,6 +104,75 @@ def test_studio_uses_recognition_hints_and_saves_both_versions(setup, monkeypatc
     ]
 
 
+@pytest.mark.parametrize("warning", ["edit_sentence_delete_disabled", "edit_target_ambiguous", "edit_target_missing"])
+def test_spoken_revision_preserves_draft_and_typed_warning(setup, monkeypatch, warning):
+    client, _, _ = setup
+    draft = "🧭 El martes.\nLa reunión queda confirmada. "
+    instruction = "Borra la última frase"
+
+    def shared(owner, tool, args, *, timeout_s):
+        assert tool == "dictation_understand"
+        assert args["context"] == {"draft": draft, "edit_mode": "command"}
+        return {"ok": True, "data": understood(instruction, "", warnings=[warning])}
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("An edit warning must stop revision without reaching the reserve editor")
+
+    monkeypatch.setattr(_famsvc, "call_tool", shared)
+    monkeypatch.setattr(natural_dictation, "_polish", unexpected)
+    response = client.post("/api/stt/polish", json={
+        "mode": "revise", "draft": draft, "text": instruction, "language": "es-ES",
+    })
+    assert response.status_code == 200
+    assert response.json() == {
+        "text": draft, "raw_text": instruction, "status": "unchanged", "source": "dictation",
+        "warnings": [warning],
+    }
+    assert client.get("/api/dictation/history").json()["entries"] == []
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_spoken_revision_checks_offsets_against_draft_snapshot(setup, monkeypatch, invalid):
+    client, _, _ = setup
+    draft = " 🧭 El martes.\n"
+    instruction = "Cambia martes por jueves"
+    start = draft.index("martes")
+    edits = [{"op": "replace", "start": start, "end": start + len("martes"), "text": "jueves"}]
+    if invalid:
+        edits.append({"op": "replace", "start": start + 1, "end": start + 3, "text": ""})
+    monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {
+        "ok": True, "data": understood(instruction, "", edits=edits),
+    })
+    response = client.post("/api/stt/polish", json={
+        "mode": "revise", "draft": draft, "text": instruction, "language": "es-ES",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["text"] == (draft if invalid else " 🧭 El jueves.\n")
+    assert result["status"] == ("fallback" if invalid else "edited")
+    assert result["source"] == "dictation"
+
+
+@pytest.mark.parametrize("warning", [None, "edit_unrecognized"])
+def test_spoken_revision_keeps_the_existing_editor_as_reserve(setup, monkeypatch, warning):
+    client, _, _ = setup
+    draft = "La sala está lista."
+    instruction = "Hazlo más natural"
+    monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: {
+        "ok": warning is not None, "data": understood(instruction, "", warnings=[warning]),
+    })
+
+    async def legacy(text, mode, snapshot, **kwargs):
+        assert (text, mode, snapshot) == (instruction, "revise", draft)
+        return {"text": "La sala ya está lista.", "status": "edited"}
+
+    monkeypatch.setattr(natural_dictation, "_polish", legacy)
+    response = client.post("/api/stt/polish", json={
+        "mode": "revise", "draft": draft, "text": instruction, "language": "es-ES",
+    })
+    assert response.json() == {"text": "La sala ya está lista.", "status": "edited"}
+
+
 @pytest.mark.parametrize("cleaned,attempted", [(CLEAN, True), ("", False)])
 def test_desktop_preserves_speech_before_paste_or_when_all_fillers(setup, monkeypatch, cleaned, attempted):
     client, _, _ = setup
