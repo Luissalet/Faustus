@@ -23,8 +23,16 @@ Studio plays the stream on a person's read-aloud request. A connection failure, 
 
 ## Service wire protocol
 
-Faustus submits a job by POST /api/voice/speak with a Bearer token and the cyrano.voice/v0 fields version, text, wait=false and lang when specified. The resident prepares the original text and splits the utterance. Faustus follows the same-origin GET /api/voice/jobs/{job_id}/stream and uses DELETE /api/voice/jobs/{job_id} to cancel unfinished work. The job receipt's filesystem path is unused.
+In direct mode, Faustus submits a job by POST /api/voice/speak with a Bearer token and the cyrano.voice/v0 fields version, text, wait=false and lang when specified. The resident prepares the original text and splits the utterance. Faustus follows the same-origin GET /api/voice/jobs/{job_id}/stream and uses DELETE /api/voice/jobs/{job_id} to cancel unfinished work. The job receipt's filesystem path is unused.
 
-With the Hub transport, each request goes through /api/apps/boltagon/stream followed by the resident path. The POST, GET and optional DELETE share an X-Hoard-Trace value and use the family Bearer token. An unknown-app 404 when creating a job retries under the cyrano app ID and uses that app for the whole job. A missing gateway route, a different 404 or a timeout leaves the reply in text. Direct mode calls the same resident paths at the configured base URL.
+The default Hub transport uses the family Bearer token and shares one `X-Hoard-Trace` value across the job's requests.
+
+| Route | Body |
+| --- | --- |
+| `POST /api/apps/boltagon/stream/voice/speak` | JSON with version, text, wait=false and optional lang |
+| `POST /api/apps/boltagon/stream/voice/jobs/{job_id}/stream` | Empty |
+| `POST /api/apps/boltagon/stream/voice/jobs/{job_id}/cancel` | Empty |
+
+The Hub URLs for streaming and cancellation come from the returned `job_id`. When job creation returns HTTP 404 with `"code": "unknown_app"` at the JSON root, Faustus retries under the `cyrano` app ID and uses that ID for the rest of the job. Other gateway errors leave the reply in text.
 
 If the stream start includes voice_reference, Faustus pins it for that chat in the current server process and declines a different reference before playback. The resident v0 deployment may omit this field. In that case the fixed voice depends on the reference configured on the resident throughout the conversation. The service URL and token come from the deployment operator.

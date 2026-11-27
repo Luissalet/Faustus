@@ -303,7 +303,7 @@ async def test_shared_voice_uses_chat_project_privacy(speech, monkeypatch, entry
     assert not calls
 
 
-@pytest.mark.parametrize("scenario", ["stream", "unknown-app", "ordinary-404", "missing-flow"])
+@pytest.mark.parametrize("scenario", ["stream", "cancel", "unknown-app", "nested-code", "ordinary-404", "missing-flow"])
 async def test_shared_voice_uses_family_gateway(speech, monkeypatch, scenario):
     _, service, settings = speech
     settings.pop("tts_shared_transport")
@@ -311,35 +311,42 @@ async def test_shared_voice_uses_family_gateway(speech, monkeypatch, scenario):
     assert config.transport == "hub"
     calls = []
     job = "b" * 32
-    job_path = f"/api/voice/jobs/{job}"
-    paths = {app: f"/api/apps/{app}/stream" for app in ("boltagon", "cyrano")}
+    routes = {app: f"/api/apps/{app}/stream/voice" for app in ("boltagon", "cyrano")}
     app = "cyrano" if scenario == "unknown-app" else "boltagon"
+    job_url = routes[app] + f"/jobs/{job}"
+    errors = {
+        "unknown-app": {"ok": False, "code": "unknown_app", "error": "unknown app"},
+        "nested-code": {"detail": {"code": "unknown_app"}},
+        "ordinary-404": {"code": "voice_job_not_found"},
+        "missing-flow": {"detail": "Not Found"},
+    }
 
     def wire(request):
+        assert request.method == "POST"
         assert request.headers["Authorization"] == f"Bearer {VOICE_TOKEN}"
         trace = request.headers["X-Hoard-Trace"]
         assert re.fullmatch(r"[a-f0-9]{32}", trace)
-        method, path = request.method, request.url.path
-        calls.append((method, path, trace))
+        path = request.url.path
+        calls.append((path, trace))
         headers = {"X-Hoard-Trace": trace}
-        if method == "POST":
-            assert json.loads(request.content) == {"version": VERSION, "text": MESSAGE, "lang": "es", "wait": False}
-            if path == paths["boltagon"] + "/api/voice/speak":
-                if scenario == "unknown-app":
-                    return httpx.Response(404, json={"detail": {"code": "unknown_app"}}, headers=headers)
-                if scenario == "ordinary-404":
-                    return httpx.Response(404, json={"detail": {"code": "voice_job_not_found"}}, headers=headers)
-                if scenario == "missing-flow":
-                    return httpx.Response(404, json={"detail": "Not Found"}, headers=headers)
-            assert path == paths[app] + "/api/voice/speak"
-            return httpx.Response(200, json={
-                "version": VERSION, "job_id": job, "state": "queued", "stream_url": job_path + "/stream",
-            }, headers=headers)
-        if method == "DELETE":
-            assert path == paths[app] + job_path
+        if path.endswith("/speak"):
+            assert request.headers["Content-Type"] == "application/json"
+            assert json.loads(request.content) == {
+                "version": VERSION, "text": MESSAGE, "lang": "es-ES", "wait": False,
+            }
+            if path == routes["boltagon"] + "/speak" and scenario in errors:
+                return httpx.Response(404, json=errors[scenario], headers=headers)
+            assert path == routes[app] + "/speak"
+            receipt = {"version": VERSION, "job_id": job, "state": "queued"}
+            if scenario != "cancel":
+                receipt["stream_url"] = f"/api/voice/jobs/{job}/stream"
+            return httpx.Response(200, json=receipt, headers=headers)
+
+        assert request.content == b"" and "content-type" not in request.headers
+        if path == job_url + "/cancel":
             return httpx.Response(200, json={"state": "cancelled"}, headers=headers)
 
-        assert method == "GET" and path == paths[app] + job_path + "/stream"
+        assert path == job_url + "/stream"
         start = {"type": "start", "version": VERSION, "job_id": job, "encoding": "pcm_s16le",
                  "sample_rate": 24000, "channels": 1, "buffer_frames": 2}
         frame = {"type": "audio", "offset_frames": 0, "frames": 2, "data_base64": base64.b64encode(SAMPLE_A).decode("ascii")}
@@ -349,10 +356,10 @@ async def test_shared_voice_uses_family_gateway(speech, monkeypatch, scenario):
 
     real_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(wire), **kw))
-    async with aclosing(service.shared_voice.stream(config, MESSAGE, "es")) as stream:
-        if scenario in {"ordinary-404", "missing-flow"}:
-            code = "voice_job_not_found" if scenario == "ordinary-404" else "http_404"
-            with pytest.raises(SharedVoiceUnavailable, match=code):
+    failure = {"nested-code": "unknown_app", "ordinary-404": "voice_job_not_found", "missing-flow": "http_404"}
+    async with aclosing(service.shared_voice.stream(config, MESSAGE, "es-ES")) as stream:
+        if scenario in failure:
+            with pytest.raises(SharedVoiceUnavailable, match=failure[scenario]):
                 await anext(stream)
         else:
             assert (await anext(stream))["type"] == "start"
@@ -360,15 +367,15 @@ async def test_shared_voice_uses_family_gateway(speech, monkeypatch, scenario):
             if scenario == "stream":
                 assert await anext(stream) == {"type": "end", "state": "succeeded"}
 
+    expected = [routes["boltagon"] + "/speak"]
     if scenario == "unknown-app":
-        expected = ["POST", "POST", "GET", "DELETE"]
-        assert all(path.startswith(paths["cyrano"]) for _, path, _ in calls[1:])
-    elif scenario == "stream":
-        expected = ["POST", "GET"]
-    else:
-        expected = ["POST"]
-    assert [method for method, _, _ in calls] == expected
-    assert len({trace for _, _, trace in calls}) == 1
+        expected.append(routes["cyrano"] + "/speak")
+    if scenario not in failure:
+        expected.append(job_url + "/stream")
+    if scenario in {"cancel", "unknown-app"}:
+        expected.append(job_url + "/cancel")
+    assert [path for path, _ in calls] == expected
+    assert len({trace for _, trace in calls}) == 1
 
     monkeypatch.setenv("FAUSTUS_SHARED_VOICE_TRANSPORT", "direct")
     assert SharedVoiceConfig.from_settings(settings).transport == "direct"
