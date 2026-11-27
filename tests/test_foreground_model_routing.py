@@ -45,6 +45,41 @@ def no_real_tool_index(monkeypatch):
     monkeypatch.setattr(tool_index, "get_tool_index", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def no_background_threads(monkeypatch):
+    """No test in this file may leave a daemon thread running behind it.
+
+    `stream_agent_loop` asks for the context window once per round
+    (`src/agent_loop.py:11359-11361`). From the second round on the answer is
+    already in `model_context._last_seen`, so `_get_context_length_cached`
+    serves it and starts a `context-length-refresh` thread
+    (`src/model_context.py:353-355`, thread at :296) to re-probe in the
+    background. That thread reaches `_configured_endpoint_kind`
+    (`src/model_context.py:72`) and queries the endpoint table through
+    SQLAlchemy. `asyncio.run` does not wait for this daemon thread, which can
+    still be in the query during test teardown and the start of later tests.
+    The access violation occurred mid-suite (-1073741819, task #4280).
+
+    The date block also asks the Hub for its active sphere
+    (`src/user_time.py:235`); a stale answer starts a `hoard-hub-sphere`
+    thread (`src/hoard_hub.py:303-319`) that opens a real HTTP connection to
+    the family Hub, which no test here may do.
+
+    Routing is the subject of this file, so the re-probe is dropped: the
+    window the first (awaited) probe reports is kept, and no sphere line is
+    added. Both are the answers a machine with no network and no Hub gives.
+    """
+    import src.hoard_hub as hoard_hub
+    import src.model_context as model_context
+
+    # The only place that starts the `context-length-refresh` thread. Its
+    # callers (`warm_context_length` at :305 and `budget_context_for_model`
+    # at :390, both reached from `_build_route_request_state`) keep returning
+    # the same window; only the unawaited re-probe disappears.
+    monkeypatch.setattr(model_context, "_refresh_in_background", lambda *args, **kwargs: None)
+    monkeypatch.setattr(hoard_hub, "context_line", lambda: "")
+
+
 def _collect(gen):
     async def _run():
         return [chunk async for chunk in gen]
