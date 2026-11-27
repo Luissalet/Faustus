@@ -29,6 +29,7 @@ import pytest
 from starlette.requests import Request
 
 import routes.cookbook_routes as cookbook_routes
+import src.process_hidden as process_hidden
 from core.platform_compat import IS_WINDOWS
 from routes.cookbook_helpers import ModelDownloadRequest, ServeRequest
 
@@ -302,23 +303,22 @@ async def test_local_windows_download_passes_the_token_by_inheritance(
     assert list(staging.glob("*.hfenv")) == []
 
 
-class _ShimSubprocess:
-    """`subprocess` with only Popen swapped out.
-
-    Patching the stdlib attribute itself would also hijack `subprocess.run`,
-    which `restrict_to_owner` uses for icacls on Windows -- the staging
-    lockdown would then break before the code under test ever ran.
-    """
-
-    def __init__(self, real, popen):
-        self._real = real
-        self.Popen = popen
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
 def _stub_popen(monkeypatch) -> dict:
+    """Stand in for the launch the route really performs.
+
+    The route no longer calls ``subprocess.Popen``: it calls ``popen_hidden``
+    (imported into ``routes.cookbook_routes`` from ``src.process_hidden``),
+    which adds the Windows console flags and only then calls
+    ``subprocess.Popen``. Patching the stdlib attribute alone left the real
+    launcher in place, so the synthetic wrapper scripts ran for real. Both
+    names are replaced here: the route's own reference, which is the one it
+    calls, and the module attribute in ``src.process_hidden``, so a caller
+    that imports the module instead of the function is covered too.
+
+    ``subprocess`` itself is deliberately left alone: ``restrict_to_owner``
+    uses ``subprocess.run`` for icacls on Windows, and hijacking it would
+    break the staging lockdown before the code under test ever ran.
+    """
     captured: dict = {}
 
     class _FakePopen:
@@ -327,9 +327,8 @@ def _stub_popen(monkeypatch) -> dict:
             captured["env"] = kwargs.get("env") or {}
             self.pid = 4242
 
-    monkeypatch.setattr(
-        cookbook_routes, "subprocess", _ShimSubprocess(subprocess, _FakePopen)
-    )
+    monkeypatch.setattr(cookbook_routes, "popen_hidden", _FakePopen)
+    monkeypatch.setattr(process_hidden, "popen_hidden", _FakePopen)
     return captured
 
 
