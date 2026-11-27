@@ -90,7 +90,8 @@ function useFrameBatched<T>(value: T, active: boolean): T {
 }
 
 /** Loaded on the first click: the speech adapter is not part of the eager bundle. */
-const speak = (text: string) => import('../../adapters/speech').then((m) => m.speak(text));
+const readSpeech = (text: string, options: import('../../adapters/speech').ReadSpeechOptions) =>
+  import('../../adapters/speech').then((m) => m.readSpeech(text, options));
 
 /* The harness card carries diff, revert and commit: a chunk that arrives
    with the first agent turn that has something to show, not on page load.
@@ -170,31 +171,46 @@ export interface TranscriptProps {
   onOpenBoardIssue?: (id: string) => void;
 }
 
-/** Read a reply aloud; the button flips to stop while it plays. */
-function SpeakButton({ text }: { text: string }) {
-  const [stop, setStop] = useState<(() => void) | null>(null);
+/** Keep manual speech interruptible while the first audio is being prepared. */
+function SpeakButton({ text, sessionId }: { text: string; sessionId: string | null }) {
+  const pending = useRef<AbortController | null>(null);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState(false);
-  useEffect(() => () => stop?.(), [stop]);
+  const [notice, setNotice] = useState('');
+  useEffect(() => () => pending.current?.abort(), []);
   return (
-    <IconButton
-      icon={stop ? VolumeX : Volume2}
-      label={stop ? t('Stop reading') : error ? t('No voice available') : t('Read aloud')}
-      size="sm"
-      onClick={() => {
-        if (stop) {
-          stop();
-          setStop(null);
-          return;
-        }
-        speak(text)
-          .then((fn) => setStop(() => () => {
-            fn();
-            setStop(null);
-          }))
-          .catch(() => setError(true));
-      }}
-      testId="turn-speak"
-    />
+    <>
+      <IconButton
+        icon={reading ? VolumeX : Volume2}
+        label={reading ? t('Stop reading') : error ? t('No voice available') : t('Read aloud')}
+        size="sm"
+        onClick={() => {
+          if (pending.current) {
+            pending.current.abort();
+            pending.current = null;
+            setReading(false);
+            return;
+          }
+          const controller = new AbortController();
+          pending.current = controller;
+          setNotice('');
+          setError(false);
+          setReading(true);
+          void readSpeech(text, {
+            sessionId, signal: controller.signal,
+            onUnavailable: (message) => { if (!controller.signal.aborted) setNotice(message); },
+          }).catch(() => {
+            if (!controller.signal.aborted) setError(true);
+          }).finally(() => {
+            if (pending.current !== controller) return;
+            pending.current = null;
+            setReading(false);
+          });
+        }}
+        testId="turn-speak"
+      />
+      {notice && <small role="status">{notice}</small>}
+    </>
   );
 }
 
@@ -2398,7 +2414,7 @@ function AssistantTurn({
             </span>
             <span className="fs-turn__actions" data-testid="turn-actions">
               {turn.text && <CopyButton text={turn.text} label={t('Copy reply')} />}
-              {turn.text && <SpeakButton text={turn.text} />}
+              {turn.text && <SpeakButton text={turn.text} sessionId={sessionId} />}
               {turn.dbId && !busy && (
                 <>
                   <IconButton icon={RefreshCw} label={t('Regenerate')} size="sm" onClick={onRegenerate} />
