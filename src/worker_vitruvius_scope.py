@@ -13,6 +13,10 @@ PROJECT_STATE_DIR = ".worker-apps"
 PROJECT_NAME_PREFIX = "Encargo del aprendiz · "
 _PROJECT_ID = re.compile(r"[0-9a-f]{16}")
 _EDITABLE_ASSETS = {".css", ".js", ".mjs", ".ts", ".json", ".svg", ".txt"}
+_UPDATE_ASSETS = {".css", ".js", ".svg"}
+_WINDOWS_DEVICE = re.compile(r"con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]", re.IGNORECASE)
+_UPDATE_FILE_BYTES = 256 * 1024
+_UPDATE_TOTAL_BYTES = 1024 * 1024
 _CURSOR_TOOLS = {"app_project_edit_source", "app_project_canvas_edit",
                  "app_project_canvas_view", "app_project_canvas_act"}
 _TARGET_FIELDS = {"ref", "text", "label"}
@@ -46,29 +50,55 @@ class WorkerAppScopeError(ValueError):
                 "blocked": True, "policy": "worker_file_scope", "approval_required": False}
 
 
-def _editable_source(value: str) -> bool:
+def _editable_source(value: str, *, update=False) -> bool:
     path = PurePosixPath(value)
     if (value != path.as_posix() or path.is_absolute() or ".." in path.parts
-            or any(part != part.rstrip(" .") for part in path.parts)
-            or any(ord(char) < 32 or char in "\\:" for char in value)):
+            or any(ord(char) < 32 or char in '\\:<>"|?*' for char in value)
+            or any(part != part.rstrip(" .") or _WINDOWS_DEVICE.fullmatch(part.partition(".")[0].rstrip(" "))
+                   for part in path.parts)):
         return False
-    if value in {"project.json", "layout.html"}:
+    if value == "layout.html" or (not update and value == "project.json"):
         return True
     if len(path.parts) < 2:
         return False
+    asset_extensions = _UPDATE_ASSETS if update else _EDITABLE_ASSETS
     return ((path.parts[0] == "pages" and path.suffix == ".html")
-            or (path.parts[0] == "assets" and path.suffix in _EDITABLE_ASSETS))
+            or (path.parts[0] == "assets" and path.suffix in asset_extensions))
 
 
-def _check_source_files(files):
+def _check_source_files(files, *, update=False):
     if (not isinstance(files, dict)
-            or any(not isinstance(name, str) or not _editable_source(name) or not isinstance(source, str)
+            or any(not isinstance(name, str) or not _editable_source(name, update=update)
+                   or not isinstance(source, str)
                    for name, source in files.items())):
+        metadata = "" if update else "project.json, "
+        assets = "CSS, JS or SVG assets" if update else "front-end assets"
+        assets_es = "recursos CSS, JS o SVG" if update else "recursos de la interfaz"
         raise WorkerAppScopeError(
             "worker_project_source_files",
-            'Use project.json, layout.html, HTML pages or front-end assets in "files".',
-            'Indica en "files" project.json, layout.html, páginas HTML o recursos de la interfaz.',
+            f'Use {metadata}layout.html, HTML pages or {assets} in "files".',
+            f'Indica en "files" {metadata}layout.html, páginas HTML o {assets_es}.',
         )
+    if not update:
+        return
+
+    total = 0
+    for source in files.values():
+        try:
+            size = len(source.encode("utf-8"))
+        except UnicodeEncodeError as exc:
+            raise WorkerAppScopeError(
+                "worker_project_source_encoding",
+                'Use UTF-8 text in "files".',
+                'Usa texto UTF-8 en "files".',
+            ) from exc
+        total += size
+        if size > _UPDATE_FILE_BYTES or total > _UPDATE_TOTAL_BYTES:
+            raise WorkerAppScopeError(
+                "worker_project_source_size",
+                'Use at most 256 KiB per file and 1 MiB in total in "files".',
+                'Usa como máximo 256 KiB por fichero y 1 MiB en total en "files".',
+            )
 
 
 def _check_preview_path(value, argument="path"):
@@ -99,6 +129,7 @@ def _check_canvas_action(action, fields):
 @dataclass
 class WorkerVitruvius:
     project_id: str | None = None
+    project_revision: str | None = None
     render_ids: set[str] = field(default_factory=set)
     tokens_ids: set[str] = field(default_factory=set)
     _attempted: bool = False
@@ -213,6 +244,15 @@ class WorkerVitruvius:
                     'Indica en "id" el proyecto que ha creado este trabajador.',
                 )
 
+            if tool == "app_project_update":
+                revision = args.get("expected_revision")
+                if not isinstance(revision, str) or not revision.strip():
+                    raise WorkerAppScopeError(
+                        "worker_project_expected_revision",
+                        'Give a non-empty project revision in "expected_revision".',
+                        'Indica una revisión del proyecto en "expected_revision".',
+                    )
+                _check_source_files(args["files"], update=True)
             if "vsrc" in args:
                 position = args["vsrc"]
                 source = position.rsplit(":", 2)[0] if isinstance(position, str) else ""
@@ -267,9 +307,21 @@ class WorkerVitruvius:
                         raise self._state_error() from exc
                 self.project_id = identifier
                 self._create_pending = False
+                self._observe_revision(data)
+        elif tool in ("app_project_edit_source", "app_project_update", "app_project_undo"):
+            if identifier == arguments["id"] == self.project_id:
+                with self._lock:
+                    self._observe_revision(data)
         elif tool == "app_project_render" and arguments["id"] == self.project_id:
             receipt = data.get("app_project")
-            if isinstance(receipt, dict) and receipt.get("id") == self.project_id:
+            requested = arguments.get("revision")
+            if (isinstance(receipt, dict) and receipt.get("id") == self.project_id
+                    and (not requested or receipt.get("revision") == requested)):
                 self.render_ids.add(identifier)
         elif tool == "tokens_get" and arguments["id"] == identifier:
             self.tokens_ids.add(identifier)
+
+    def _observe_revision(self, data):
+        revision = data.get("revision")
+        if isinstance(revision, str) and revision.strip():
+            self.project_revision = revision

@@ -34,6 +34,7 @@ _SUPPORTED = {
                                {"template", "description", "accent", "fields", "items", "lang", "description_es", "files",
                                 "include_files"}),
         "app_project_get": ({"id"}, {"revision", "include_files"}),
+        "app_project_update": ({"id", "files", "expected_revision"}, set()),
         "app_project_edit_source": ({"id", "vsrc", "tag", "expected_revision", "change"},
                                     {"lang", "target", "include_files"}),
         "app_project_canvas_edit": ({"id", "vsrc", "tag", "expected_revision", "change"},

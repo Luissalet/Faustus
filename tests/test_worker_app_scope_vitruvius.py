@@ -57,7 +57,7 @@ def create():
 
 
 @pytest.fixture
-def execute_create(launch, monkeypatch):
+def execute_app(launch, monkeypatch):
     from src import tool_execution
     from src.mcp_manager import McpManager
 
@@ -81,8 +81,8 @@ def execute_create(launch, monkeypatch):
     owner = launch[0]["production"]["agent"]
     monkeypatch.setattr(tool_execution, "owner_is_admin_or_single_user", lambda candidate: candidate == owner)
 
-    async def execute(**arguments):
-        block = SimpleNamespace(tool_type=TOOL, content=json.dumps(call("app_project_create", name=TITLE, **arguments)))
+    async def execute(action):
+        block = SimpleNamespace(tool_type=TOOL, content=json.dumps(action))
         _, result = await tool_execution.execute_tool_block(
             block, workspace=launch[0]["workspace"], owner=owner,
             security_context=tool_execution.NO_TOOL_SECURITY_CONTEXT,
@@ -92,17 +92,27 @@ def execute_create(launch, monkeypatch):
     return execute, replies, calls
 
 
+@pytest.fixture
+def execute_create(execute_app):
+    execute, replies, calls = execute_app
+
+    async def create_project(**arguments):
+        return await execute(call("app_project_create", name=TITLE, **arguments))
+
+    return create_project, replies, calls
+
+
 def test_launch_exposes_the_exact_scoped_tools(launch):
     supported = worker_file_scope.current().apps.tools["vitruvius"]
     assert supported == {
         "app_project_create", "app_project_get", "app_project_canvas_view", "app_project_canvas_act",
         "app_project_canvas_edit", "app_project_selection", "app_project_comments", "app_project_undo",
-        "app_project_edit_source", "app_project_preview", "app_project_render", "app_project_archive",
+        "app_project_edit_source", "app_project_update", "app_project_preview", "app_project_render", "app_project_archive",
         "design_lint", "design_critique", "design_brief", "tokens_get", "page_check",
     }
     for tool in ("app_project_list", "app_project_delete", "app_project_export", "app_project_call",
                  "tokens_delete", "tokens_list", "render_preview", "tokens_generate",
-                 "app_project_update", "app_project_comment_reply"):
+                 "app_project_comment_reply"):
         assert 'declared "tool"' in worker_file_scope.call_denial(TOOL, call(tool))
     for tool in supported:
         if tool.startswith("app_project_") and tool != "app_project_create":
@@ -113,6 +123,8 @@ def test_launch_exposes_the_exact_scoped_tools(launch):
     ("app_project_create", "name template description accent fields items lang description_es files include_files", ()),
     ("app_project_get", "id revision include_files", ()),
     ("app_project_edit_source", "id vsrc tag expected_revision change lang target actor include_files", ("actor",)),
+    ("app_project_update", "id files expected_revision actor target examples tokens_id",
+     ("actor", "target", "examples", "tokens_id")),
     ("app_project_render", "id revision widths detail", ()),
     ("page_check", "render_id timeout_s label criteria before kept snapshot_only html url path", ("html", "url", "path")),
 ])
@@ -182,6 +194,7 @@ def test_preflight_does_not_reserve_creation_and_names_the_invalid_argument(laun
 @pytest.mark.parametrize("tool, arguments", [
     ("app_project_get", {}),
     ("app_project_get", {"include_files": True}),
+    ("app_project_update", {"files": {"assets/app.css": "p { color: navy }"}, "expected_revision": "r1"}),
     ("app_project_canvas_view", {}),
     ("app_project_canvas_act", {"action": "click"}),
     ("app_project_canvas_edit", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
@@ -329,6 +342,128 @@ def test_source_edits_keep_the_project_runtime_and_canvas_local(launch):
     assert worker_file_scope.call_denial(TOOL, actions("//example.invalid/")).code == "worker_project_preview_path"
     assert worker_file_scope.call_denial(TOOL, call("app_project_canvas_view", id=OWN,
                                                   actor={"id": "other"})).startswith("Unexpected argument")
+
+
+@pytest.mark.parametrize("path", [
+    "server.py", "Server.PY", "PROJECT.JSON", "assets/worker.py", "pages/worker.PY",
+    "assets/../app.css", "assets\\app.css", "/assets/app.css", "//server/assets/app.css",
+    "C:/assets/app.css", "C:assets/app.css", "assets/app.css:stream",
+    "assets//app.css", "assets/tool?/app.css", "assets/folder./app.css",
+    "pages/folder /index.html", "assets/app.css.", "assets/app.css ",
+    "assets/CON.css", "assets/PRN/palette.css", "assets/aux.svg", "assets/NuL/app.js",
+    "assets/COM1.svg", "assets/cOm9/app.css", "pages/LPT1.html", "assets/lpt9/app.js",
+    "assets/CON .css", "assets/COM².css",
+    "app.css", "private/app.css", "pages/app.css", "layout/part.html",
+])
+def test_create_and_update_reject_unsafe_source_paths(launch, path):
+    files = {path: "fixture"}
+    assert worker_file_scope.call_denial(
+        TOOL, call("app_project_create", name=TITLE, files=files),
+    ).code == "worker_project_source_files"
+    create()
+    update = call("app_project_update", id=OWN, expected_revision="r1", files=files)
+    with pytest.raises(WorkerAppScopeError) as refused:
+        dispatch(update)
+    assert refused.value.denial.code == "worker_project_source_files"
+
+
+@pytest.mark.parametrize("path", ["project.json", "assets/theme.json", "assets/theme.mjs",
+                                  "assets/theme.ts", "assets/theme.txt"])
+def test_update_allowlist_excludes_metadata_and_other_text_assets(launch, path):
+    files = {path: "{}"}
+    assert worker_file_scope.call_denial(TOOL, call("app_project_create", name=TITLE, files=files)) is None
+    create()
+    denial = worker_file_scope.call_denial(
+        TOOL, call("app_project_update", id=OWN, expected_revision="r1", files=files),
+    )
+    assert denial.code == "worker_project_source_files"
+    assert ' / Indica en "files"' in denial and "CSS, JS o SVG" in denial
+
+
+@pytest.mark.parametrize("files", [{"pages/index.html": 42}, ["assets/app.css"]])
+def test_update_requires_a_file_to_text_mapping(launch, files):
+    create()
+    update = call("app_project_update", id=OWN, expected_revision="r1", files=files)
+    assert worker_file_scope.call_denial(TOOL, update).code == "worker_project_source_files"
+
+
+@pytest.mark.parametrize("argument", ["actor", "target", "examples", "tokens_id"])
+def test_update_accepts_no_optional_arguments(launch, argument):
+    create()
+    update = call("app_project_update", id=OWN, expected_revision="r1", files={}, **{argument: "fixture"})
+    assert f'Unexpected argument "{argument}"' in worker_file_scope.call_denial(TOOL, update)
+
+
+@pytest.mark.parametrize("revision", [{}, {"expected_revision": ""}, {"expected_revision": "  "},
+                                      {"expected_revision": None}, {"expected_revision": 42}])
+def test_update_requires_a_nonblank_revision(launch, revision):
+    create()
+    update = call("app_project_update", id=OWN, files={"assets/app.css": "p { color: navy }"}, **revision)
+    denial = worker_file_scope.call_denial(TOOL, update)
+    if revision:
+        assert denial.code == "worker_project_expected_revision"
+    else:
+        assert 'Missing argument "expected_revision"' in denial
+
+
+def test_update_counts_utf8_bytes_per_file_and_across_the_patch(launch):
+    create()
+    full_file = "é" * (128 * 1024)
+    files = {f"assets/sample{i}.css": full_file for i in range(4)}
+    assert dispatch(call("app_project_update", id=OWN, expected_revision="r1", files=files))["arguments"]["files"] == files
+
+    for oversized in ({"assets/app.css": full_file + "a"}, {**files, "assets/extra.css": "a"}):
+        update = call("app_project_update", id=OWN, expected_revision="r1", files=oversized)
+        denial = worker_file_scope.call_denial(TOOL, update)
+        assert denial.code == "worker_project_source_size"
+        assert "256 KiB" in denial and "1 MiB" in denial and " / Usa como máximo" in denial
+
+    invalid = call("app_project_update", id=OWN, expected_revision="r1", files={"assets/app.css": "\ud800"})
+    assert worker_file_scope.call_denial(TOOL, invalid).code == "worker_project_source_encoding"
+
+
+@pytest.mark.asyncio
+async def test_executor_forwards_update_and_native_conflict_and_observes_revision(launch, execute_app):
+    create()
+    execute, replies, calls = execute_app
+    state = worker_file_scope.current().apps.vitruvius
+    update = call("app_project_update", id=OWN, expected_revision="r1",
+                  files={"layout.html": "<main>Fixture</main>", "pages/index.html": "<p>Fixture</p>",
+                         "assets/app.css": "p { color: navy; line-height: 1.6; max-width: 60ch }",
+                         "assets/app.js": "export const value = 1;", "assets/icon.svg": "<svg/>"})
+    undo = {"tool": "app_project_undo", "arguments": {"id": OWN, "expected_revision": "r2",
+                                                     "expected_updated_ts": 2.0, "revision": "r1"}}
+    success = {"ok": True, "app": "vitruvius", "tool": "app_project_update", "status": 200,
+               "result": {"id": OWN, "revision": "r2", "undo": undo}}
+    conflict = {"ok": False, "app": "vitruvius", "tool": "app_project_update",
+                "status": 400, "code": "invalid",
+                "error": "Project files changed: assets/app.css; read their current source before applying edits"}
+    for reply in (success, conflict):
+        replies.append(SimpleNamespace(content=[SimpleNamespace(text=json.dumps(reply))], isError=not reply["ok"]))
+
+    blocked = await execute(call("app_project_update", **{**update["arguments"], "files": {"project.json": "{}"}}))
+    assert blocked["error_code"] == "worker_project_source_files"
+    assert calls == []
+    accepted = await execute(update)
+    assert json.loads(accepted["stdout"]) == success
+    assert state.project_revision == "r2"
+    assert dispatch(call(undo["tool"], **undo["arguments"]))["arguments"] == undo["arguments"]
+    stale = call("app_project_update", id=OWN, expected_revision="r1", files={"assets/app.css": "p { color: red }"})
+    rejected = await execute(stale)
+    assert rejected["exit_code"] == 1
+    assert json.loads(rejected["stderr"]) == conflict
+    assert calls == [update, stale]
+    assert state.project_revision == "r2"
+
+    capture = dispatch(call("app_project_render", id=OWN, revision=success["result"]["revision"]))
+    render_id = "updated-capture"
+    lint = call("design_lint", render_id=render_id)
+    critique = call("design_critique", render_id=render_id, use_vision=False)
+    observe(capture, {"id": render_id, "app_project": {"id": OWN, "revision": "r1"}})
+    assert worker_file_scope.call_denial(TOOL, lint).code == "worker_project_render_not_owned"
+    observe(capture, {"id": render_id, "app_project": {"id": OWN, "revision": "r2"}})
+    assert dispatch(lint)["arguments"] == lint["arguments"]
+    assert dispatch(critique)["arguments"] == critique["arguments"]
 
 
 def test_lint_and_critique_only_receive_project_captures_and_read_tokens(launch):

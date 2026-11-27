@@ -7,15 +7,27 @@ worker for a production order job. Calls use `hub_call_app` with
 1. Call `app_project_create` with a `name` beginning with
    `Encargo del aprendiz · ` and a title. Use the returned project `id` in later calls.
 2. Read the source with `app_project_get` and edit HTML elements with
-   `app_project_edit_source` or `app_project_canvas_edit`. Custom initial files
-   can include `project.json`, `layout.html`, HTML pages and front-end assets.
+   `app_project_edit_source` or `app_project_canvas_edit`. To replace whole
+   source files, including CSS, declare `app_project_update` and pass your
+   project's `id`, a non-empty `expected_revision` read with `app_project_get`,
+   and `files` as a map from paths to replacement text. Updates accept
+   `layout.html`, HTML under `pages/` and `.css`, `.js` and `.svg` files
+   under `assets/`. Each file may use up to 256 KiB of UTF-8 text, with 1 MiB
+   in total per call. Use relative paths with forward slashes and ordinary
+   file names that also work on Windows.
+   Custom initial files can also include `project.json`. Server code stays
+   outside both operations. The update accepts only these three arguments.
    Pass `include_files: true` to `app_project_create`, `app_project_get` or
    `app_project_edit_source` to receive project files, including the tokens
-   in `project.json`. Undo an edit with the returned `app_project_undo` call.
+   in `project.json`. Vitruvius checks for conflicts with the expected revision.
+   If a file changed in the meantime and conflicts with your edit, read the
+   current source before retrying. Undo an edit with the returned
+   `app_project_undo` call.
 3. Start the preview with `app_project_preview`. Use the same `id` to act on
    the canvas, read selections and read comments. The cursor uses the worker's
    assigned identity.
-4. Capture the project with `app_project_render` and request `detail: true`
+4. Capture the project with `app_project_render`. Pass the `revision` returned
+   by the edit to capture that exact version, and request `detail: true`
    for the complete receipt. Pass a capture ID from this project as
    `render_id` to `page_check`, `design_lint` or `design_critique` during the
    same run. Read an existing design system by its exact ID with `tokens_get`.
@@ -51,17 +63,28 @@ argumentos nativos.
    `Encargo del aprendiz · ` seguido de un título. Usa el `id` devuelto en las
    llamadas siguientes.
 2. Lee la fuente con `app_project_get` y edita elementos HTML con
-   `app_project_edit_source` o `app_project_canvas_edit`. Los ficheros de
-   inicio pueden incluir `project.json`, `layout.html`, las páginas HTML y los
-   recursos de la interfaz. Pide `include_files: true` en `app_project_create`,
+   `app_project_edit_source` o `app_project_canvas_edit`. Para reemplazar
+   ficheros completos, incluido el CSS, declara `app_project_update` y pasa
+   el `id` de tu proyecto, un `expected_revision` no vacío leído con
+   `app_project_get` y `files` con el texto nuevo por ruta. La actualización
+   admite `layout.html`, HTML bajo `pages/` y ficheros `.css`, `.js` y `.svg`
+   bajo `assets/`. El límite es de 256 KiB de texto UTF-8 por fichero y 1 MiB
+   por llamada. Usa rutas relativas con barras hacia delante y nombres de
+   fichero que también funcionen en Windows.
+   Los ficheros de inicio también pueden incluir `project.json`. El código
+   de servidor queda fuera de ambas operaciones. La actualización solo admite
+   esos tres argumentos. Pide `include_files: true` en `app_project_create`,
    `app_project_get` o `app_project_edit_source` para recibir los ficheros del
-   proyecto, incluidos los tokens de `project.json`. Deshaz con la llamada
-   `app_project_undo` devuelta.
+   proyecto, incluidos los tokens de `project.json`. Vitruvius comprueba si
+   hay conflictos con la revisión esperada. Si un fichero ha cambiado y
+   entra en conflicto con tu edición, lee la fuente actual antes de
+   reintentar. Deshaz con la llamada `app_project_undo` devuelta.
 3. Abre la vista previa con `app_project_preview`. Usa el mismo `id` para
    actuar en el lienzo, consultar la selección y leer comentarios. El cursor
    lleva la identidad del trabajador.
-4. Captura el proyecto con `app_project_render` y pide el recibo completo con
-   `detail: true`. Usa el `id` de una captura del proyecto como `render_id` en
+4. Captura el proyecto con `app_project_render`. Pasa la `revision` devuelta
+   por la edición para capturar esa versión exacta y pide el recibo completo
+   con `detail: true`. Usa el `id` de una captura del proyecto como `render_id` en
    `page_check`, `design_lint` o `design_critique` durante la misma ejecución.
    Lee un sistema de diseño por su identificador exacto con `tokens_get`.
    Tras una lectura correcta, usa ese identificador en `tokens_id` para el
