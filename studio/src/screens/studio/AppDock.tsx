@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, LayoutGrid, Maximize2, Minimize2, RotateCw, X } from 'lucide-react';
+import { ExternalLink, LayoutGrid, Maximize2, Minimize2, RotateCw, Undo2, X } from 'lucide-react';
 import { Button, IconButton } from '../../components';
 import {
-  closeApp, iconUrl, listApps, openApp, postDockResult, postDockState, registerFrame, setSel, useDockSel,
+  closeApp, dockErrorNotice, iconUrl, listApps, openApp, postDockResult, postDockState, registerFrame,
+  setDockNotice, setSel, undoCanvas, useDockNotice, useDockSel,
   type DockApp,
 } from '../../adapters/appDock';
 import { getLang, t } from '../../i18n';
@@ -18,6 +19,25 @@ import './app-dock.css';
 
 type Bridge = 'pending' | 'ready' | 'none';
 const HANDSHAKE_MS = 3000;
+const CANVAS_HANDSHAKE_MS = 10000;
+
+function canvasText(english: string, spanish: string): string {
+  return getLang() === 'es' ? spanish : english;
+}
+
+function canvasError(code: string, message: string): string {
+  switch (code) {
+    case 'vitruvius_not_found': return canvasText('Vitruvius is unavailable. Check the connector and Hoard Hub.', 'Vitruvius no está disponible. Comprueba el conector y Hoard Hub.');
+    case 'vitruvius_unavailable': return canvasText('Vitruvius did not answer.', 'Vitruvius no responde.');
+    case 'vitruvius_design_off': return canvasText('The Design module is off. Enable it in Vitruvius.', 'El módulo Diseño está apagado. Actívalo en Vitruvius.');
+    case 'vitruvius_canvas_unavailable': return canvasText('This version of Vitruvius does not provide the live canvas.', 'Esta versión de Vitruvius no tiene el lienzo en directo.');
+    case 'vitruvius_token': return canvasText('Check the Vitruvius connector credentials.', 'Comprueba las credenciales del conector de Vitruvius.');
+    case 'vitruvius_no_undo': return canvasText('There is no canvas edit to undo here.', 'No hay ninguna edición del lienzo que deshacer aquí.');
+    default: return message;
+  }
+}
+
+const isVitruvius = (id?: string) => /^vitruvius(?:s?hoard)?$/.test((id || '').toLowerCase().replace(/[^a-z]/g, ''));
 
 function currentTheme(): 'light' | 'dark' {
   const explicit = document.documentElement.getAttribute('data-theme');
@@ -68,10 +88,12 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
     setFailure('');
     try {
       const snap = await openApp(sessionId, app.id);
-      setSel(sessionId, { appId: snap.app_id || app.id, name: snap.name || app.name, url: snap.url || app.url });
+      setSel(sessionId, { appId: snap.app_id || app.id, name: snap.name || app.name, url: snap.url || app.url,
+        project: snap.project || undefined, canUndo: snap.can_undo, openId: snap.open_id });
       onPicked();
     } catch (e) {
-      setFailure(t('Could not open {name}: {reason}', { name: app.name, reason: (e as Error).message }));
+      if (isVitruvius(app.id)) setDockNotice(sessionId, dockErrorNotice(e));
+      else setFailure(t('Could not open {name}: {reason}', { name: app.name, reason: (e as Error).message }));
     } finally {
       setBusyId(null);
     }
@@ -135,6 +157,10 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
   onMessage: (text: string, send: boolean) => void;
 }) {
   const sel = useDockSel(sessionId);
+  const notice = useDockNotice(sessionId);
+  const canvas = isVitruvius(sel?.appId);
+  const connected = !canvas || notice?.code !== 'vitruvius_unavailable';
+  const [undoing, setUndoing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [bridge, setBridge] = useState<Bridge>('pending');
   const [loaded, setLoaded] = useState(false);
@@ -217,10 +243,20 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     window.clearTimeout(timer.current);
     if (sessionId) void postDockState({ session: sessionId, ready: false });
     post({ type: 'dock/hello', host: 'faustus', theme: currentTheme(), locale: getLang(), session: sessionId });
-    timer.current = window.setTimeout(() => { if (!readyRef.current) { setBridge('none'); settle(false); } }, HANDSHAKE_MS);
+    timer.current = window.setTimeout(() => { if (!readyRef.current) { setBridge('none'); settle(false); } },
+      canvas ? CANVAS_HANDSHAKE_MS : HANDSHAKE_MS);
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  useEffect(() => { setLoaded(false); setBridge('pending'); readyRef.current = false; }, [sel?.appId, sel?.url, reloads]);
+  useEffect(() => {
+    setLoaded(false);
+    setBridge('pending');
+    readyRef.current = false;
+    if (!canvas) return;
+    const loadTimer = window.setTimeout(() => {
+      if (!readyRef.current) { setLoaded(true); setBridge('none'); settle(false); }
+    }, CANVAS_HANDSHAKE_MS);
+    return () => window.clearTimeout(loadTimer);
+  }, [canvas, sel?.appId, sel?.url, sel?.openId, reloads, settle]);
 
   // How much room the page has, so app_view can say when a narrow panel hides parts of the app.
   useEffect(() => {
@@ -247,21 +283,36 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     return () => { observer.disconnect(); media?.removeEventListener?.('change', send); };
   }, [post]);
 
+  const undo = async () => {
+    if (!sessionId || undoing) return;
+    setUndoing(true);
+    setDockNotice(sessionId, null);
+    try {
+      await undoCanvas(sessionId);
+    } catch (error) {
+      setDockNotice(sessionId, dockErrorNotice(error));
+    } finally {
+      setUndoing(false);
+    }
+  };
+
   const close = async () => {
     if (!sessionId) return;
     setSel(sessionId, null);
+    setDockNotice(sessionId, null);
     setPicking(false);
     await closeApp(sessionId).catch(() => null);
   };
 
   return (
     <div className="fs-appdock" hidden={hidden} data-testid="app-dock" data-bridge={sel ? bridge : undefined}>
+      {notice && <p className="fs-appdock__note" role="alert">{canvasError(notice.code, notice.message)}</p>}
       {sel && (
         <>
           <div className="fs-appdock__bar" hidden={showPicker}>
             <AppIcon key={sel.appId} app={{ id: sel.appId, name: sel.name, icon: true }} />
             <span className="fs-appdock__bartitle" title={sel.name}>{sel.name}</span>
-            {bridge === 'ready' && <span className="fs-appdock__chip" data-state="agent" data-testid="app-dock-agent-chip">{t('Agent connected')}</span>}
+            {bridge === 'ready' && connected && <span className="fs-appdock__chip" data-state="agent" data-testid="app-dock-agent-chip">{t('Agent connected')}</span>}
             <span className="fs-appdock__grow" />
             {onToggleMaximize && (
               <span className="fs-appdock__max">
@@ -269,17 +320,23 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
                   onClick={onToggleMaximize} testId="app-dock-maximize" />
               </span>
             )}
+            {canvas && sel.canUndo && (
+              <IconButton icon={Undo2} label={canvasText('Undo the canvas edit', 'Deshacer la edición del lienzo')} size="sm" onClick={() => void undo()}
+                disabled={undoing} testId="app-dock-canvas-undo" />
+            )}
             <IconButton icon={LayoutGrid} label={t('Switch app')} size="sm" onClick={() => setPicking(true)} testId="app-dock-switch" />
             <IconButton icon={RotateCw} label={t('Reload the app')} size="sm" onClick={() => setReloads(n => n + 1)} testId="app-dock-reload" />
             <IconButton icon={ExternalLink} label={t('Open in its own window')} size="sm" onClick={() => window.open(sel.url, '_blank', 'noopener')} testId="app-dock-external" />
             <IconButton icon={X} label={t('Close the app')} size="sm" onClick={() => void close()} testId="app-dock-close" />
           </div>
           {bridge === 'none' && !showPicker && (
-            <p className="fs-appdock__note" role="status" data-testid="app-dock-nobridge">{t('The agent cannot act in this app yet. You can still use it here.')}</p>
+            <p className="fs-appdock__note" role="status" data-testid="app-dock-nobridge">{canvas
+              ? canvasText('The Vitruvius canvas did not connect. Reload the app to try again.', 'El lienzo de Vitruvius no se ha conectado. Recarga la app para volver a intentarlo.')
+              : t('The agent cannot act in this app yet. You can still use it here.')}</p>
           )}
           <div className="fs-appdock__stage" hidden={showPicker}>
             <iframe
-              key={sel.appId + ':' + sel.url + ':' + reloads}
+              key={sel.appId + ':' + sel.url + ':' + (sel.openId || '') + ':' + reloads}
               ref={frameRef}
               className="fs-appdock__frame"
               src={sel.url}

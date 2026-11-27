@@ -2,7 +2,7 @@
 
 GET  /api/app-dock/apps               the family's apps from the Hub: id, name, url, state, icon
 GET  /api/app-dock/icon/{app}         the app's icon (proxied from the Hub, so the page needs no Hub access)
-POST /api/app-dock/open               {session, app}  dock an app (starts it through the Hub when down); emits `open`
+POST /api/app-dock/open               {session, app, project?}  dock an app (starts it through the Hub when down); emits `open`
 POST /api/app-dock/close              {session}
 GET  /api/app-dock/state?session=     the docked app, its tools and context
 POST /api/app-dock/state              {session, ready?, tools?, context?, app?}  from the host: what the page reported
@@ -34,7 +34,11 @@ async def _json(request: Request) -> Dict[str, Any]:
 
 
 def _fail(exc: app_dock.DockError):
-    status = {"bad_args": 400, "no_app": 404, "app_not_found": 404, "hub_unavailable": 503, "app_down": 502}.get(exc.code, 400)
+    status = {
+        "bad_args": 400, "no_app": 404, "app_not_found": 404, "hub_unavailable": 503, "app_down": 502,
+        "vitruvius_not_found": 404, "vitruvius_unavailable": 503, "vitruvius_design_off": 409,
+        "vitruvius_token": 502, "vitruvius_no_undo": 409, "vitruvius_forbidden": 403,
+    }.get(exc.code, 400)
     return JSONResponse(status_code=status, content={"error": exc.message, "error_class": "app_dock." + exc.code})
 
 
@@ -67,7 +71,19 @@ def setup_app_dock_routes() -> APIRouter:
         body = await _json(request)
         try:
             return await app_dock.open_app(body.get("session"), str(body.get("app") or ""),
-                                           wait=float(body.get("wait") or 0))
+                                           wait=float(body.get("wait") or 0), project=body.get("project"))
+        except app_dock.DockError as exc:
+            return _fail(exc)
+
+    @router.post("/api/app-dock/undo")
+    async def undo(request: Request):
+        guard(request)
+        body = await _json(request)
+        try:
+            result = await app_dock.undo_canvas(body.get("session"))
+            if not result.get("ok"):
+                return _fail(app_dock.DockError(result["error"]["code"], result["error"]["message"]))
+            return result
         except app_dock.DockError as exc:
             return _fail(exc)
 

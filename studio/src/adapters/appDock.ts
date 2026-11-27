@@ -16,8 +16,25 @@ export interface DockTool { name: string; description?: string; inputSchema?: un
 export interface DockServerState {
   app_id: string | null; name: string | null; url: string | null; tools: DockTool[];
   context: Record<string, unknown>; ready: boolean; updated: number | null; host?: boolean;
+  project?: string | null; can_undo?: boolean; open_id?: string;
 }
-export interface DockSel { appId: string; name: string; url: string }
+export interface DockSel {
+  appId: string; name: string; url: string; project?: string; canUndo?: boolean; openId?: string;
+}
+interface DockNotice { code: string; message: string }
+
+class DockApiError extends ApiError {
+  constructor(message: string, status: number, readonly code: string) {
+    super(message, status);
+  }
+}
+
+export function dockErrorNotice(error: unknown): DockNotice {
+  return {
+    code: error instanceof DockApiError ? error.code : '',
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
 export interface DockActor { id: string; name: string; color: string }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -34,7 +51,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try { body = await response.json(); } catch { /* not JSON */ }
   if (!response.ok) {
     const o = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-    throw new ApiError(String(o.error || o.detail || `${path} ${t('responded')} ${response.status}`), response.status);
+    throw new DockApiError(String(o.error || o.detail || `${path} ${t('responded')} ${response.status}`), response.status,
+      String(o.error_class || '').replace(/^app_dock\./, ''));
   }
   return body as T;
 }
@@ -44,8 +62,9 @@ const post = <T,>(path: string, body: unknown) => request<T>(path, { method: 'PO
 export const listApps = () => request<{ apps: DockApp[]; hub?: string; available: boolean; error?: string }>('/api/app-dock/apps');
 export const iconUrl = (id: string) => `/api/app-dock/icon/${encodeURIComponent(id)}`;
 /** Dock an app in the chat. The server starts it through the Hub when it is down, so this can take a while. */
-export const openApp = (session: string, app: string) =>
-  post<DockServerState & { started?: boolean }>('/api/app-dock/open', { session, app });
+export const openApp = (session: string, app: string, project?: string) =>
+  post<DockServerState & { started?: boolean }>('/api/app-dock/open', { session, app, project });
+export const undoCanvas = (session: string) => post<{ ok: boolean }>('/api/app-dock/undo', { session });
 export const closeApp = (session: string) => post<{ closed: boolean }>('/api/app-dock/close', { session });
 export const getDockState = (session: string) => request<DockServerState>('/api/app-dock/state?session=' + encodeURIComponent(session));
 export const postDockState = (body: { session: string; ready?: boolean; tools?: unknown; context?: unknown; app?: unknown; viewport?: { w: number; h: number } }) =>
@@ -57,6 +76,7 @@ export const postDockResult = (body: { session: string; id: string; ok: boolean;
 
 const SEL_PREFIX = 'faustus.appdock.';
 const sels = new Map<string, DockSel | null>();
+const notices = new Map<string, DockNotice>();
 const selListeners = new Set<() => void>();
 
 export function readSel(session: string): DockSel | null {
@@ -65,7 +85,8 @@ export function readSel(session: string): DockSel | null {
   try {
     const raw = JSON.parse(localStorage.getItem(SEL_PREFIX + session) || 'null');
     if (raw && typeof raw.appId === 'string' && typeof raw.url === 'string') {
-      value = { appId: raw.appId, name: String(raw.name || raw.appId), url: raw.url };
+      value = { appId: raw.appId, name: String(raw.name || raw.appId), url: raw.url,
+        project: typeof raw.project === 'string' ? raw.project : undefined };
     }
   } catch { /* storage unavailable: the choice lives in memory */ }
   sels.set(session, value);
@@ -74,10 +95,14 @@ export function readSel(session: string): DockSel | null {
 
 export function setSel(session: string, value: DockSel | null): void {
   const current = sels.get(session) ?? null;
-  if (current && value && current.appId === value.appId && current.url === value.url && current.name === value.name) return;
+  if (current && value && current.appId === value.appId && current.url === value.url && current.name === value.name
+    && current.project === value.project && current.canUndo === value.canUndo && current.openId === value.openId) return;
   sels.set(session, value);
   try {
-    if (value) localStorage.setItem(SEL_PREFIX + session, JSON.stringify(value));
+    if (value) {
+      const { appId, name, url, project } = value;
+      localStorage.setItem(SEL_PREFIX + session, JSON.stringify({ appId, name, url, project }));
+    }
     else localStorage.removeItem(SEL_PREFIX + session);
   } catch { /* private mode */ }
   selListeners.forEach(fn => fn());
@@ -90,6 +115,16 @@ function subscribeSel(fn: () => void): () => void {
 
 export function useDockSel(session: string | null): DockSel | null {
   return useSyncExternalStore(subscribeSel, () => (session ? readSel(session) : null), () => null);
+}
+
+export function setDockNotice(session: string, value: DockNotice | null): void {
+  if (value) notices.set(session, value);
+  else if (!notices.delete(session)) return;
+  selListeners.forEach(fn => fn());
+}
+
+export function useDockNotice(session: string | null): DockNotice | null {
+  return useSyncExternalStore(subscribeSel, () => session ? notices.get(session) ?? null : null, () => null);
 }
 
 /* ── the frame the App tab mounted, per chat ── */
@@ -154,21 +189,45 @@ export function useAppDockEvents(session: string | null, openPanel: () => void):
     source.addEventListener('hello', event => {
       const docked = (parse(event).docked ?? {}) as Partial<DockServerState>;
       if (docked.app_id) {
-        setSel(sid, { appId: docked.app_id, name: docked.name || docked.app_id, url: docked.url || readSel(sid)?.url || '' });
+        setSel(sid, { appId: docked.app_id, name: docked.name || docked.app_id, url: docked.url || readSel(sid)?.url || '',
+          project: docked.project || undefined, canUndo: docked.can_undo, openId: docked.open_id });
       } else {
         const local = readSel(sid);
-        if (local) { quiet = true; void openApp(sid, local.appId).catch(() => { quiet = false; }); }
+        if (local) { quiet = true; void openApp(sid, local.appId, local.project).catch(() => { quiet = false; }); }
       }
     });
     source.addEventListener('open', event => {
       // The browser also fires a bare open when the stream connects; only the server's message is a request.
       if (!(event instanceof MessageEvent)) return;
       const d = parse(event);
-      if (d.app) setSel(sid, { appId: String(d.app), name: String(d.name || d.app), url: String(d.url || '') });
+      if (d.app) {
+        setDockNotice(sid, null);
+        setSel(sid, { appId: String(d.app), name: String(d.name || d.app), url: String(d.url || ''),
+          project: typeof d.project === 'string' ? d.project : undefined,
+          openId: typeof d.open_id === 'string' ? d.open_id : undefined });
+      }
       if (quiet) { quiet = false; return; }
       openRef.current();
     });
-    source.addEventListener('close', () => setSel(sid, null));
+    source.addEventListener('close', () => {
+      setSel(sid, null);
+      setDockNotice(sid, null);
+    });
+    source.addEventListener('canvas', event => {
+      const data = parse(event);
+      const current = readSel(sid);
+      if (current) setSel(sid, { ...current, canUndo: data.can_undo === true });
+      const code = notices.get(sid)?.code;
+      if (data.connection_ok === true && (code === 'vitruvius_token' || code === 'vitruvius_unavailable')) {
+        setDockNotice(sid, null);
+      }
+    });
+    source.addEventListener('canvas-error', event => {
+      const data = parse(event);
+      setDockNotice(sid, { code: String(data.code || ''), message: String(data.message || '') });
+      if (!quiet) openRef.current();
+      quiet = false;
+    });
     source.addEventListener('call', event => { void relayCall(sid, parse(event) as CallEvent, () => openRef.current()); });
     source.addEventListener('changed', event => {
       const d = parse(event);

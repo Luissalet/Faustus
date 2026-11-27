@@ -25,6 +25,7 @@ from mcp.types import CallToolResult, TextContent, Tool
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.app_dock_contract import APP_DOCK_SCHEMAS, _GENERIC, _page_args, _render_view
 from src.constants import internal_api_base
 from src.stdio_guard import guard
 
@@ -34,9 +35,8 @@ _SESSION = {"type": "string", "description": "Chat session id whose side panel h
 
 
 def _schemas() -> dict:
-    from src.tool_schemas import FUNCTION_TOOL_SCHEMAS
     out = {}
-    for s in FUNCTION_TOOL_SCHEMAS:
+    for s in APP_DOCK_SCHEMAS:
         fn = s["function"]
         if fn["name"] in _NAMES:
             params = json.loads(json.dumps(fn["parameters"]))
@@ -70,8 +70,6 @@ def _headers() -> dict:
 
 def _render(name: str, payload: dict) -> str:
     if name == "app_view" and payload.get("ok"):
-        from src.agent_tools.app_dock_tools import _render_view
-        from src import app_dock
         return _render_view(payload.get("state") or {}, payload.get("result"))
     return json.dumps(payload, ensure_ascii=False, indent=2, default=str)
 
@@ -88,7 +86,8 @@ async def call_tool(name: str, arguments: dict):
         async with httpx.AsyncClient(timeout=70, trust_env=False) as client:
             if name == "app_open":
                 r = await client.post(base + "/api/app-dock/open", headers=_headers(),
-                                      json={"session": session, "app": args.get("app", ""), "wait": 4})
+                                      json={"session": session, "app": args.get("app", ""), "wait": 4,
+                                            "project": args.get("project")})
                 payload, error = r.json(), not r.is_success
             else:
                 state = (await client.get(base + "/api/app-dock/state", headers=_headers(), params={"session": session})).json()
@@ -98,7 +97,6 @@ async def call_tool(name: str, arguments: dict):
                     if name == "app_view":
                         tool, targs = "app_read", {"scope": "page" if args.get("scope") == "page" else "screen"}
                     else:
-                        from src.agent_tools.app_dock_tools import _GENERIC, _page_args
                         action = str(args.get("action") or "").strip()
                         low = action.lower()
                         tool, targs = (_GENERIC[low], _page_args(low, args)) if low in _GENERIC else (action, args.get("args") or {})
