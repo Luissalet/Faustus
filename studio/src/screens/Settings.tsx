@@ -38,6 +38,7 @@ import { useSearchParams } from 'react-router';
 import { Button, EmptyState, IconButton, Skeleton, Toast } from '../components';
 import { getJson } from '../adapters/api';
 import { DictationWorkspace } from './settings/DictationWorkspace';
+import { sharedVoiceText } from '../adapters/sharedVoice';
 import {
   addEndpoint,
   comboFromEvent,
@@ -585,7 +586,7 @@ function useSaver(onSave: (patch: Settings) => Promise<void>, say: (t: string) =
   return { saving, save };
 }
 
-const VOICE_KEYS = ['tts_enabled', 'tts_provider', 'tts_model', 'tts_voice', 'tts_speed', 'tts_command_template', 'tts_prospero_engine', 'tts_prospero_url', 'stt_enabled', 'stt_provider', 'stt_model', 'stt_language', 'stt_device', 'stt_command_template', 'voice_stop_phrases', 'dictation_anywhere_enabled', 'dictation_global_hotkey', 'dictation_paste_method'];
+const VOICE_KEYS = ['tts_enabled', 'tts_provider', 'tts_shared_enabled', 'tts_shared_transport', 'tts_shared_url', 'tts_shared_token', 'tts_model', 'tts_voice', 'tts_speed', 'tts_command_template', 'tts_prospero_engine', 'tts_prospero_url', 'stt_enabled', 'stt_provider', 'stt_model', 'stt_language', 'stt_device', 'stt_command_template', 'voice_stop_phrases', 'dictation_anywhere_enabled', 'dictation_global_hotkey', 'dictation_paste_method'];
 
 function VoiceSection({ settings, endpoints, onSave, say }: { settings: Settings | null; endpoints: ModelEndpoint[]; onSave: (patch: Settings) => Promise<void>; say: (t: string) => void }) {
   const { draft, set, changed, dirty } = useDraft(settings, VOICE_KEYS);
@@ -611,6 +612,26 @@ function VoiceSection({ settings, endpoints, onSave, say }: { settings: Settings
           <Select id="tts-prov" value={str(draft.tts_provider, 'disabled')} onChange={(v) => set('tts_provider', v)} options={[{ value: 'disabled', label: t('Off') }, { value: 'browser', label: t('Browser') }, { value: 'system', label: t('Windows · installed voices (offline)') }, { value: 'local', label: 'Local (Kokoro)' }, { value: 'piper', label: t('Local (Piper)') }, { value: 'prospero', label: t('Prospero\'s Hoard (KittenTTS and more)') }, { value: 'command', label: t('Command (advanced)') }, ...apiOpts]} />
         </div>
       </Field>
+      <Field label={sharedVoiceText('title')}>
+        <Toggle id="tts-shared-on" checked={bool(draft.tts_shared_enabled)} onChange={(v) => set('tts_shared_enabled', v)} label={sharedVoiceText('title')} />
+      </Field>
+      {bool(draft.tts_shared_enabled) && (
+        <>
+          <Field label={sharedVoiceText('connection')} htmlFor="tts-shared-transport">
+            <Select id="tts-shared-transport" value={str(draft.tts_shared_transport, 'hub')}
+              onChange={(v) => set('tts_shared_transport', v)}
+              options={[{ value: 'hub', label: sharedVoiceText('gateway') }, { value: 'direct', label: sharedVoiceText('direct') }]} />
+          </Field>
+          <div className="fs-set__grid2">
+            <Field label={sharedVoiceText('url')} htmlFor="tts-shared-url">
+              <Text id="tts-shared-url" type="url" value={str(draft.tts_shared_url)} onChange={(v) => set('tts_shared_url', v)} />
+            </Field>
+            <Field label={sharedVoiceText('token')} htmlFor="tts-shared-token">
+              <Text id="tts-shared-token" secret value={str(draft.tts_shared_token)} onChange={(v) => set('tts_shared_token', v)} />
+            </Field>
+          </div>
+        </>
+      )}
       {str(draft.tts_provider) === 'prospero' && (
         <Field label={t('Prospero voice engine')}>
           <ProsperoVoice engine={str(draft.tts_prospero_engine)} onSelectEngine={(id) => set('tts_prospero_engine', id)} />
