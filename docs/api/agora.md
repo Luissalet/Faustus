@@ -92,6 +92,13 @@ authorized threads. In the thread of a linked production task without a
 repository, the worker can claim and submit that task with `coordination_claim`
 and `coordination_submit`. `hub_agora_order` reads a production order.
 
+The console provisions its own thread and the linked task's thread in the
+coordination binding's `thread_ids`. Faustus can consume multiple authorized
+task threads for production work without a repository. Task references in the
+brief and membership in the same order do not add threads to this binding.
+The launcher must explicitly authorize any additional task thread. The
+worker's file and application scope stays tied to the original production task.
+
 The dedicated runtime's launch scope accepts an optional `read_budget` integer.
 Omit it to use 15 successful reads. Set it to `0` to disable the reminders, or
 use a positive integer for a different interval. The first reminder precedes

@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from src import worker_file_scope
 from src.coordination import runtime
 from src.coordination.bindings import Binding, CoordinationError, OPERATIONS, StaleBinding, UnknownOutcome
 from src.coordination.client import Client, compact_board
@@ -208,6 +209,53 @@ async def test_post_to_delivered_task_thread_resolves_task_without_model_task_id
     store.confirm_task_delivery(binding, receipt)
     await client.execute('post', {'thread_id': 90, 'body': 'A synthetic task reply'})
     assert manager.calls[-1][1] == {'thread_id': 90, 'body': 'A synthetic task reply', 'agent': binding.actor, 'space_id':binding.space_id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("thread_ids", "task_id", "allowed"), [
+    pytest.param((32, 40), 10, True, id="initial-task"),
+    pytest.param((32, 40), 11, False, id="second-task-with-original-launch-scope"),
+    pytest.param((32, 40, 41), 11, True, id="second-task-with-explicit-thread"),
+    pytest.param((32, 40, 41), 12, False, id="unlisted-task-in-same-order"),
+    pytest.param((32, 40, 41), 13, False, id="unlisted-task-in-other-order"),
+])
+async def test_confined_worker_claim_and_post_follow_launch_threads(native, monkeypatch, tmp_path, thread_ids,
+                                                                    task_id, allowed):
+    store, binding, manager, _ = native
+    binding = store.save(replace(binding, repos=(), resources=(), thread_ids=thread_ids, space_id="estudio"),
+                         expected_revision=1)
+    client = Client(store, binding, manager, revalidate=lambda _: None)
+    # Tasks 10–12 are jobs in order 6. Task 13 is a job in another order.
+    thread_id = {10: 40, 11: 41, 12: 42, 13: 43}[task_id]
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    monkeypatch.setenv("FAUSTUS_AGORA_WORKER_TASK_THREAD", "40")
+    worker_file_scope.configure({
+        "workspace": str(tmp_path), "read_paths": [], "write_paths": [], "read_files": [],
+        "production": {"space_id": "estudio", "task_id": 10, "order_id": 6, "agent": binding.actor},
+    })
+    manager.responses["task"] = {"ok": True, "messages": [], "task": {
+        "id": task_id, "thread_id": thread_id, "repo": "", "paths": [], "status": "open", "owner": "",
+    }}
+
+    read = await client.execute("task", {"task_id": task_id})
+    assert ("claim" in read["task"]["action_scope"]["allowed"]) is allowed
+    store.confirm_task_delivery(binding, read["_coordination_delivery"]["task_receipt"])
+
+    post = {"thread_id": thread_id, "body": "A synthetic task reply"}
+    if allowed:
+        assert (await client.execute("claim", {"task_id": task_id}))["ok"]
+        assert (await client.execute("post", post))["ok"]
+        identity = {"agent": binding.actor, "space_id": "estudio"}
+        assert manager.calls[-2:] == [
+            ("mcp__hub-a__hub_agora_task_claim", {"task_id": task_id, "locks": [], **identity}),
+            ("mcp__hub-a__hub_agora_post", {**post, **identity}),
+        ]
+    else:
+        with pytest.raises(CoordinationError, match="repository is outside the coordination scope"):
+            await client.execute("claim", {"task_id": task_id})
+        with pytest.raises(CoordinationError, match="repository is outside the coordination scope"):
+            await client.execute("post", post)
+        assert manager.calls == [("mcp__hub-a__hub_agora_task", {"task_id": task_id, "space_id": "estudio"})]
 
 
 def recent_contract(manager, messages):
