@@ -167,7 +167,8 @@ import LocalVideo from './studio/LocalVideo';
 const VoicePanel = lazyChunk(() => import('../voice/VoicePanel'));
 
 /* The speech adapter (TTS/STT with browser fallbacks) loads on first use. */
-const speak = (text: string) => import('../adapters/speech').then((m) => m.speak(text));
+const speak = (text: string, options: import('../adapters/speech').ReadSpeechOptions) =>
+  import('../adapters/speech').then((m) => m.speak(text, options));
 const stopSpeaking = () => void import('../adapters/speech').then((m) => m.stopSpeaking());
 
 const ROUTE_KEY = 'faustus_studio_route';
@@ -3879,7 +3880,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     },
     tts: () => {
       const last = [...(turns ?? [])].reverse().find((t) => t.role === 'assistant' && t.text);
-      if (last) void speak(last.text).catch(() => say(t('No voice available.'), 'warning'));
+      if (last) void speak(last.text, { sessionId, onUnavailable: (message) => say(message, 'info') })
+        .catch(() => say(t('No voice available.'), 'warning'));
       else say(t('There is no reply to read.'), 'warning');
     },
   };
@@ -3947,7 +3949,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     },
     tts: () => {
       const last = [...(turns ?? [])].reverse().find((t) => t.role === 'assistant' && t.text);
-      if (last) void speak(last.text).catch(() => say(t('No voice available.'), 'warning'));
+      if (last) void speak(last.text, { sessionId, onUnavailable: (message) => say(message, 'info') })
+        .catch(() => say(t('No voice available.'), 'warning'));
     },
     incognito: () => setKnobs((k) => ({ ...k, incognito: !k.incognito })),
     settings: () => navigate('/settings'),

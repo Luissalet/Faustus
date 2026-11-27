@@ -140,9 +140,9 @@ export class SentenceBuffer {
   private cursor = 0;
   private spent = 0;
   truncated = false;
-  constructor(readonly budget = 4000) {}
+  constructor(readonly budget = 4000, private readonly raw = false) {}
   take(text: string, final = false): string[] {
-    const clean = spokenText(text);
+    const clean = this.raw ? text : spokenText(text);
     const out: string[] = [];
     while (this.cursor < clean.length && !this.truncated) {
       const remaining = clean.slice(this.cursor).trimStart();

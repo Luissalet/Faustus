@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import aclosing
 import io
 import json
 import logging
@@ -41,6 +42,8 @@ import uuid
 import wave
 import weakref
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+
+from services.tts.shared_voice import PROVIDER, SharedVoiceConfig, SharedVoiceUnavailable, effective_provider, wav_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +87,9 @@ class SentenceBuffer:
     complete answer is always in the chat.
     """
 
-    def __init__(self, budget: int = 4000, first_clause: int = 0) -> None:
+    def __init__(self, budget: int = 4000, first_clause: int = 0, *, raw: bool = False) -> None:
         self.budget = budget
+        self.raw = raw
         self.cursor = 0
         self.spent = 0
         self.truncated = False
@@ -95,7 +99,7 @@ class SentenceBuffer:
         self.first_clause = first_clause
 
     def take(self, text: str, final: bool = False) -> List[str]:
-        clean = spoken_text(text)
+        clean = text if self.raw else spoken_text(text)
         out: List[str] = []
         while self.cursor < len(clean) and not self.truncated:
             remaining = clean[self.cursor:].lstrip()
@@ -414,6 +418,8 @@ class VoiceSession:
         self._finished_runs: set = set()
         self._tts_queue: "asyncio.Queue[Tuple[int, str, str, str]]" = asyncio.Queue()
         self._tts_busy = False
+        self._shared_runs: Dict[str, SharedVoiceConfig] = {}
+        self._shared_task: Optional[asyncio.Task] = None
         self._tasks: List[asyncio.Task] = []
         baseline = manager.runs.get_active_run(sid) if manager.runs else None
         self._baseline_run = "" if follow_current else str(getattr(baseline, "run_id", "") or "")
@@ -481,7 +487,7 @@ class VoiceSession:
         await self.emit("closed", {"reason": reason})
         self.closed = True
         self.state = "closed"
-        for task in [*self._tasks, self._speak_task, self._partial_task]:
+        for task in [*self._tasks, self._speak_task, self._partial_task, self._shared_task]:
             if task and not task.done():
                 task.cancel()
         async with self._cond:
@@ -705,6 +711,8 @@ class VoiceSession:
         """Stop speaking now: drop queued sentences and the rest of this reply. The agent keeps working."""
         self.generation += 1
         self._drain_queue()
+        if self._shared_task and not self._shared_task.done():
+            self._shared_task.cancel()
         run_id = self._speaking_run
         if run_id:
             self._skip_runs.add(run_id)
@@ -785,7 +793,10 @@ class VoiceSession:
 
     async def _speak_run(self, run: Any, run_id: str) -> None:
         reply = ReplyText()
-        state = {"buffer": SentenceBuffer(first_clause=FIRST_CLAUSE_CHARS), "spoken": set()}
+        shared = self.manager.shared_voice_config()
+        if shared is not None:
+            self._shared_runs[run_id] = shared
+        state = {"buffer": SentenceBuffer(first_clause=FIRST_CLAUSE_CHARS, raw=shared is not None), "spoken": set()}
         record = self._run_metrics.get(run_id, {})
         self._speaking_run = run_id
         self._run_done[run_id] = False
@@ -826,7 +837,8 @@ class VoiceSession:
             # The visible answer was rewritten (editorial pass, recovery): start
             # over on the new text, but never say the same sentence twice.
             reply.replaced = False
-            state["buffer"] = SentenceBuffer(budget=max(0, 4000 - state["buffer"].spent))
+            state["buffer"] = SentenceBuffer(budget=max(0, 4000 - state["buffer"].spent),
+                                             raw=state["buffer"].raw)
         record = self._run_metrics.get(run_id, {})
         for sentence in state["buffer"].take(reply.text, final=final):
             key = normalize_utterance(sentence)
@@ -842,6 +854,26 @@ class VoiceSession:
         while not self.closed:
             generation, run_id, text, language = await self._tts_queue.get()
             if generation != self.generation or run_id in self._skip_runs:
+                if run_id in self._shared_runs and self._tts_queue.empty() and self._run_done.get(run_id):
+                    await self._speech_finished(run_id)
+                continue
+            shared = self._shared_runs.get(run_id)
+            if shared is not None:
+                self._tts_busy = True
+                try:
+                    self._shared_task = asyncio.create_task(
+                        self._emit_shared_speech(shared, generation, run_id, text, language))
+                    await self._shared_task
+                except SharedVoiceUnavailable:
+                    self._skip_runs.add(run_id)
+                except asyncio.CancelledError:
+                    if self.closed or asyncio.current_task().cancelling():
+                        raise
+                finally:
+                    self._shared_task = None
+                    self._tts_busy = False
+                if self._run_done.get(run_id) and (run_id in self._skip_runs or self._tts_queue.empty()):
+                    await self._speech_finished(run_id)
                 continue
             self._tts_busy = True
             try:
@@ -873,7 +905,40 @@ class VoiceSession:
             if self._tts_queue.empty() and self._run_done.get(run_id):
                 await self._speech_finished(run_id)
 
+    async def _emit_shared_speech(self, config: SharedVoiceConfig, generation: int, run_id: str,
+                                  text: str, language: str) -> None:
+        sample_rate = target = 0
+        pcm = bytearray()
+        started = time.perf_counter()
+        record = self._run_metrics.get(run_id, {})
+        provider = self.manager.tts.shared_voice
+        async with aclosing(provider.stream(config, text, language, (self.owner or "", self.sid))) as events:
+            async for event in events:
+                if generation != self.generation or run_id in self._skip_runs:
+                    return
+                if event["type"] == "start":
+                    sample_rate = event["sample_rate"]
+                    target = event["buffer_frames"]
+                    continue
+                if event["type"] == "audio":
+                    pcm.extend(base64.b64decode(event["data_base64"]))
+                    if len(pcm) < target * 2:
+                        continue
+                if not pcm:
+                    continue
+                synth_ms = int((time.perf_counter() - started) * 1000)
+                if "first_audio_ready" not in record:
+                    record["first_audio_ready"] = time.time()
+                    record["first_synth_ms"] = synth_ms
+                self._set_state("speaking")
+                await self.emit("audio", {"run_id": run_id, "text": text, "language": language,
+                                          "mime": "audio/wav", "synth_ms": synth_ms},
+                                audio=wav_bytes(pcm, sample_rate))
+                pcm.clear()
+                target = 0
+
     async def _speech_finished(self, run_id: str) -> None:
+        self._shared_runs.pop(run_id, None)
         if run_id in self._finished_runs:
             return
         self._finished_runs.add(run_id)
@@ -986,6 +1051,12 @@ class VoiceSessionManager:
             # positional arguments keeps working for every ordinary turn.
             return await self._start_turn(owner, sid, text, client_message_id, no_memory=True)
         return await self._start_turn(owner, sid, text, client_message_id)
+
+    def shared_voice_config(self) -> Optional[SharedVoiceConfig]:
+        if not getattr(self.tts, "shared_voice", None):
+            return None
+        settings = self.tts._load_settings()
+        return SharedVoiceConfig.from_settings(settings) if effective_provider(settings) == PROVIDER else None
 
     # discovery
 

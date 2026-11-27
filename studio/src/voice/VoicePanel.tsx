@@ -4,6 +4,7 @@ import { Mic, Square, VolumeX, X, Send, Settings2 } from 'lucide-react';
 import { locale, t } from '../i18n';
 import type { Turn } from '../screens/studio/model';
 import { capabilities, capture, openMic, playSpeech, watchForSpeech, type Capture, type CaptureOptions, type OpenMic, type SpeechCapabilities } from './audio';
+import { playSharedVoice, SHARED_VOICE_PROVIDER, SharedVoiceFallback } from '../adapters/sharedVoice';
 import { SentenceBuffer, isEcho, isHallucination, isStopPhrase, speechLanguage, stripWakeWord, dictationEditTimeout, canCaptureSpeech, type VoicePhase } from './engine';
 import { VoiceOrb } from './VoiceOrb';
 import { VoiceSubtitle } from './VoiceSubtitle';
@@ -409,12 +410,18 @@ export default function VoicePanel(props: Props) {
     if (run.draining || run.muted || !configs) return;
     run.draining = true;
     try {
+      const play: typeof playSpeech = configs.tts.provider === SHARED_VOICE_PROVIDER
+        ? (text, config, signal, onAudio, onSynth, onPlayback) =>
+          playSharedVoice(text, config.language, latest.current.sessionId ?? '', signal, {
+            onAudio, onFirstAudio: () => onSynth?.({ serverMs: null }), onPlayback,
+          })
+        : playSpeech;
       while (run.queue.length && !run.controller.signal.aborted) {
         const text = run.queue.shift()!;
         setPhase('thinking');
         lastSpoken.current = { text, at: performance.now() };
         const responseLanguage = speechLanguage(latest.current.turn?.text || text, heardLanguage.current);
-        await playSpeech(text, { ...configs.tts, language: responseLanguage }, run.controller.signal, (node, playing) => {
+        await play(text, { ...configs.tts, language: responseLanguage }, run.controller.signal, (node, playing) => {
           if (alive.current && !run.controller.signal.aborted) {
             setAnalyser(node);
             if (playing) {
@@ -438,7 +445,12 @@ export default function VoicePanel(props: Props) {
         }, pb => { if (alive.current && (pb === null || !run.controller.signal.aborted)) setPlayback(pb); });
       }
     } catch (e) {
-      if (!run.controller.signal.aborted && alive.current) { setError((e as Error).message); setReadAloud(false); setContinuous(false); run.queue = []; }
+      if (e instanceof SharedVoiceFallback) {
+        run.muted = true;
+        run.queue = [];
+      } else if (!run.controller.signal.aborted && alive.current) {
+        setError((e as Error).message); setReadAloud(false); setContinuous(false); run.queue = [];
+      }
     } finally {
       run.draining = false;
       if (alive.current && reply.current === run && !run.controller.signal.aborted) {
@@ -464,7 +476,8 @@ export default function VoicePanel(props: Props) {
       reply.current.controller.abort();
       const timingForTurn = pendingTiming.current; pendingTiming.current = null;
       reply.current = {
-        id: turn.id, controller: new AbortController(), buffer: new SentenceBuffer(), queue: [], draining: false, muted: false,
+        id: turn.id, controller: new AbortController(),
+        buffer: new SentenceBuffer(undefined, configs?.tts.provider === SHARED_VOICE_PROVIDER), queue: [], draining: false, muted: false,
         speechEndAt: timingForTurn?.speechEndAt ?? 0, heardMs: timingForTurn?.heardMs ?? 0, firstAudioLogged: false,
         marks: timingForTurn?.marks ?? null, posted: false,
       };
@@ -489,7 +502,7 @@ export default function VoicePanel(props: Props) {
       setPhase(props.busy ? 'thinking' : 'idle');
       if (!props.busy && continuous && engaged.current && !document.hidden) nextListen.current();
     }
-  }, [props.turn, props.busy, drain, readAloud, continuous, silence, finishTimeline]);
+  }, [props.turn, props.busy, drain, readAloud, continuous, silence, finishTimeline, configs]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
