@@ -31,6 +31,11 @@ worker correct the arguments and retry.
 Capture and token receipts belong to the current runtime. Capture the page
 and read the design system again when resuming with a new runtime.
 
+For a scoped worker, `page_check` accepts only the ID of a capture from that
+worker's project. The scope rejects `html`, `path` and `url` before dispatch.
+The app still has to open the capture. If it reports `not_found` because the
+render has no saved source, the checker has returned no verdict.
+
 An `id` from another project is refused with `worker_project_not_owned`.
 Project listing, deletion, export and the general project runtime tool are
 outside this scope.
@@ -72,6 +77,11 @@ tipado y sin ID de proyecto permite corregir los argumentos y reintentar.
 Las capturas y los tokens se autorizan con recibos de la ejecución actual.
 Captura la página y vuelve a leer el sistema de diseño si reanudas el trabajo
 con una ejecución nueva.
+
+Para un trabajador confinado, `page_check` solo admite el ID de una captura
+de su proyecto. El ámbito rechaza `html`, `path` y `url` antes de enviar la llamada.
+La aplicación tiene que poder abrir la captura. Si devuelve `not_found` porque
+el render no conserva el código fuente, la comprobación queda sin veredicto.
 
 Un `id` ajeno se rechaza con `worker_project_not_owned`. La lista, el borrado,
 la exportación y la herramienta general de ejecución de proyectos quedan fuera
