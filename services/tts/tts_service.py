@@ -61,6 +61,7 @@ class TTSService:
             "tts_enabled": saved.get("tts_enabled", True),
             "tts_provider": saved.get("tts_provider", "disabled"),
             "tts_shared_enabled": saved.get("tts_shared_enabled", False),
+            "tts_shared_transport": saved.get("tts_shared_transport", "hub"),
             "tts_shared_url": saved.get("tts_shared_url", ""),
             "tts_shared_token": saved.get("tts_shared_token", ""),
             "tts_model": saved.get("tts_model", "tts-1"),

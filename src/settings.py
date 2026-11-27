@@ -419,6 +419,7 @@ DEFAULT_SETTINGS = {
     "tts_enabled": True,
     "tts_provider": "disabled",
     "tts_shared_enabled": False,
+    "tts_shared_transport": "hub",
     "tts_shared_url": "",
     "tts_shared_token": "",
     "tts_model": "tts-1",

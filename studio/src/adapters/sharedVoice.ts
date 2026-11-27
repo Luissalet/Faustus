@@ -5,6 +5,9 @@ export const SHARED_VOICE_PROVIDER = 'shared';
 
 const copy = {
   title: { en: 'Shared service voice', es: 'Voz del servicio común' },
+  connection: { en: 'Voice connection', es: 'Conexión de voz' },
+  gateway: { en: 'Through the Hub', es: 'A través del Hub' },
+  direct: { en: 'Direct connection', es: 'Conexión directa' },
   url: { en: 'Voice service URL', es: 'URL del servicio de voz' },
   token: { en: 'Voice service token', es: 'Token del servicio de voz' },
   unavailable: { en: 'Voice unavailable. The reply is in the chat.', es: 'Voz no disponible. La respuesta está en el chat.' },

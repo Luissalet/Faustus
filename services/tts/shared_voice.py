@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+from uuid import uuid4
 import wave
 from collections.abc import AsyncIterator
 from contextlib import aclosing
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 PROVIDER = "shared"
 SPEAK_PATH = "/api/voice/speak"
+HUB_STREAM_PATH = "/api/apps/{app_id}/stream"
 VERSION = "cyrano.voice/v0"
 MAX_TEXT = 20_000
 _JOB_ID = re.compile(r"[0-9a-f]{32}")
@@ -58,6 +60,7 @@ class SharedVoiceConfig:
     token: str
     first_pcm_s: float = 8.0
     idle_s: float = 12.0
+    transport: str = "hub"
 
     @classmethod
     def from_settings(cls, settings: dict) -> SharedVoiceConfig:
@@ -69,16 +72,18 @@ class SharedVoiceConfig:
                 url = ""
         except httpx.InvalidURL:
             url = ""
+        transport = os.getenv("FAUSTUS_SHARED_VOICE_TRANSPORT", settings.get("tts_shared_transport", "hub"))
         return cls(
             url,
             _setting(settings, "tts_shared_token", "FAUSTUS_SHARED_VOICE_TOKEN"),
             _deadline(_setting(settings, "", "FAUSTUS_SHARED_VOICE_FIRST_PCM_S"), 8.0),
             _deadline(_setting(settings, "", "FAUSTUS_SHARED_VOICE_IDLE_S"), 12.0),
+            transport.strip().lower() if isinstance(transport, str) else "",
         )
 
     @property
     def configured(self) -> bool:
-        return bool(self.url and self.token)
+        return bool(self.url and self.token and self.transport in {"hub", "direct"})
 
 
 class SharedVoiceUnavailable(Exception):
@@ -107,6 +112,24 @@ def _check_status(response: httpx.Response) -> None:
     except (ValueError, httpx.ResponseNotRead):
         body = None
     raise SharedVoiceUnavailable(_error_code(body, fallback))
+
+
+def _unknown_gateway_app(response: httpx.Response, app_id: str) -> bool:
+    if response.status_code != 404:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    if not isinstance(body, dict):
+        return False
+    if _error_code(body, "") in {"unknown_app", "app_not_found", "app_missing"}:
+        return True
+    detail = body.get("detail")
+    if not isinstance(detail, str):
+        detail = body.get("error")
+    # Older family routes used a literal app lookup error instead of a code.
+    return isinstance(detail, str) and detail.strip().lower() in {"unknown app", f"unknown app: {app_id}"}
 
 
 def wav_bytes(pcm: bytes, sample_rate: int) -> bytes:
@@ -183,13 +206,21 @@ class SharedVoice:
         deadline = time.monotonic() + config.first_pcm_s
         job_path = ""
         finished = False
+        use_gateway = config.transport == "hub"
+        job_base = config.url
+        headers = {"Authorization": f"Bearer {config.token}"}
+        if use_gateway:
+            job_base += HUB_STREAM_PATH.format(app_id="boltagon")
+            headers["X-Hoard-Trace"] = uuid4().hex
         async with httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {config.token}"}, timeout=config.idle_s,
-            follow_redirects=False, trust_env=False,
+            headers=headers, timeout=config.idle_s, follow_redirects=False, trust_env=False,
         ) as client:
             try:
                 with anyio.fail_after(config.first_pcm_s):
-                    reply = await client.post(config.url + SPEAK_PATH, json=payload)
+                    reply = await client.post(job_base + SPEAK_PATH, json=payload)
+                    if use_gateway and _unknown_gateway_app(reply, "boltagon"):
+                        job_base = config.url + HUB_STREAM_PATH.format(app_id="cyrano")
+                        reply = await client.post(job_base + SPEAK_PATH, json=payload)
                 _check_status(reply)
                 job = reply.json()
                 job_id = job.get("job_id") if isinstance(job, dict) else None
@@ -204,7 +235,7 @@ class SharedVoice:
                     raise SharedVoiceUnavailable(_error_code(job.get("error"), "voice_job_failed"))
 
                 with anyio.fail_after(max(0, deadline - time.monotonic())):
-                    request = client.build_request("GET", config.url + stream_path)
+                    request = client.build_request("GET", job_base + stream_path)
                     response = await client.send(request, stream=True)
                 try:
                     _check_status(response)
@@ -260,7 +291,7 @@ class SharedVoice:
                 if job_path and not finished:
                     with anyio.move_on_after(1, shield=True):
                         try:
-                            await client.delete(config.url + job_path)
+                            await client.delete(job_base + job_path)
                         except httpx.HTTPError:
                             pass
 

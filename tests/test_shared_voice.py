@@ -6,6 +6,7 @@ from contextlib import aclosing
 import io
 import json
 import logging
+import re
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
@@ -120,13 +121,13 @@ def resident():
 
 @pytest.fixture
 def speech(tmp_path, resident, monkeypatch):
-    for suffix in ("URL", "TOKEN", "FIRST_PCM_S", "IDLE_S"):
+    for suffix in ("URL", "TOKEN", "TRANSPORT", "FIRST_PCM_S", "IDLE_S"):
         monkeypatch.delenv(f"FAUSTUS_SHARED_VOICE_{suffix}", raising=False)
     monkeypatch.setenv("FAUSTUS_SHARED_VOICE_FIRST_PCM_S", "0.8")
     monkeypatch.setenv("FAUSTUS_SHARED_VOICE_IDLE_S", "0.55")
     settings = {
         "tts_enabled": True, "tts_provider": "browser", "tts_shared_enabled": True,
-        "tts_shared_url": resident.url, "tts_shared_token": VOICE_TOKEN,
+        "tts_shared_transport": "direct", "tts_shared_url": resident.url, "tts_shared_token": VOICE_TOKEN,
         "tts_model": "ignored-model", "tts_voice": "ignored-voice", "tts_speed": "2",
     }
     service = TTSService(str(tmp_path / "tts"))
@@ -300,6 +301,77 @@ async def test_shared_voice_uses_chat_project_privacy(speech, monkeypatch, entry
                 pass
     assert resolved == [("qa-chat", "qa")]
     assert not calls
+
+
+@pytest.mark.parametrize("scenario", ["stream", "unknown-app", "ordinary-404", "missing-flow"])
+async def test_shared_voice_uses_family_gateway(speech, monkeypatch, scenario):
+    _, service, settings = speech
+    settings.pop("tts_shared_transport")
+    config = SharedVoiceConfig.from_settings(settings)
+    assert config.transport == "hub"
+    calls = []
+    job = "b" * 32
+    job_path = f"/api/voice/jobs/{job}"
+    paths = {app: f"/api/apps/{app}/stream" for app in ("boltagon", "cyrano")}
+    app = "cyrano" if scenario == "unknown-app" else "boltagon"
+
+    def wire(request):
+        assert request.headers["Authorization"] == f"Bearer {VOICE_TOKEN}"
+        trace = request.headers["X-Hoard-Trace"]
+        assert re.fullmatch(r"[a-f0-9]{32}", trace)
+        method, path = request.method, request.url.path
+        calls.append((method, path, trace))
+        headers = {"X-Hoard-Trace": trace}
+        if method == "POST":
+            assert json.loads(request.content) == {"version": VERSION, "text": MESSAGE, "lang": "es", "wait": False}
+            if path == paths["boltagon"] + "/api/voice/speak":
+                if scenario == "unknown-app":
+                    return httpx.Response(404, json={"detail": {"code": "unknown_app"}}, headers=headers)
+                if scenario == "ordinary-404":
+                    return httpx.Response(404, json={"detail": {"code": "voice_job_not_found"}}, headers=headers)
+                if scenario == "missing-flow":
+                    return httpx.Response(404, json={"detail": "Not Found"}, headers=headers)
+            assert path == paths[app] + "/api/voice/speak"
+            return httpx.Response(200, json={
+                "version": VERSION, "job_id": job, "state": "queued", "stream_url": job_path + "/stream",
+            }, headers=headers)
+        if method == "DELETE":
+            assert path == paths[app] + job_path
+            return httpx.Response(200, json={"state": "cancelled"}, headers=headers)
+
+        assert method == "GET" and path == paths[app] + job_path + "/stream"
+        start = {"type": "start", "version": VERSION, "job_id": job, "encoding": "pcm_s16le",
+                 "sample_rate": 24000, "channels": 1, "buffer_frames": 2}
+        frame = {"type": "audio", "offset_frames": 0, "frames": 2, "data_base64": base64.b64encode(SAMPLE_A).decode("ascii")}
+        end = {"type": "end", "version": VERSION, "job_id": job, "state": "succeeded"}
+        return httpx.Response(200, text="".join(json.dumps(event) + "\n" for event in [start, frame, end]),
+                              headers={**headers, "Content-Type": "application/x-ndjson"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(wire), **kw))
+    async with aclosing(service.shared_voice.stream(config, MESSAGE, "es")) as stream:
+        if scenario in {"ordinary-404", "missing-flow"}:
+            code = "voice_job_not_found" if scenario == "ordinary-404" else "http_404"
+            with pytest.raises(SharedVoiceUnavailable, match=code):
+                await anext(stream)
+        else:
+            assert (await anext(stream))["type"] == "start"
+            assert base64.b64decode((await anext(stream))["data_base64"]) == SAMPLE_A
+            if scenario == "stream":
+                assert await anext(stream) == {"type": "end", "state": "succeeded"}
+
+    if scenario == "unknown-app":
+        expected = ["POST", "POST", "GET", "DELETE"]
+        assert all(path.startswith(paths["cyrano"]) for _, path, _ in calls[1:])
+    elif scenario == "stream":
+        expected = ["POST", "GET"]
+    else:
+        expected = ["POST"]
+    assert [method for method, _, _ in calls] == expected
+    assert len({trace for _, _, trace in calls}) == 1
+
+    monkeypatch.setenv("FAUSTUS_SHARED_VOICE_TRANSPORT", "direct")
+    assert SharedVoiceConfig.from_settings(settings).transport == "direct"
 
 
 async def test_unsupported_locale_never_uses_another_renderer(speech, resident):
