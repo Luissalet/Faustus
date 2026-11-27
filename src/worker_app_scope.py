@@ -35,7 +35,8 @@ _HTML_TAGS = {
     "tr", "th", "td",
 }
 _HTML_ATTRIBUTES = {"th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}, "ol": {"start"}, "a": {"href"}}
-_INVALID = "Use an app and tool declared for this task, with scoped arguments. / Usa una aplicación y una herramienta declaradas para la tarea, con argumentos dentro del ámbito."
+_DOCUMENT_SESSION_DENIAL = ('Use an active document session belonging to this worker in "sessionId". '
+                            '/ Indica en "sessionId" una sesión de documento activa de este trabajador.')
 _QUERY_DATASET_DENIAL = ("Query a dataset you ingested in this task. "
                          "/ Consulta un conjunto de datos que hayas ingerido en esta tarea.")
 
@@ -137,18 +138,31 @@ class WorkerApps:
         # literal canonical paths with no syntax another process may reinterpret.
         if (not isinstance(raw, str) or raw.strip() != raw or any(char in raw for char in "$%")
                 or not Path(raw).is_absolute()):
-            raise ValueError(_INVALID)
-        path = Path(scope.resolve(raw, write=write))
-        if path.suffix.lower() not in suffixes or (path.is_dir() if write else not path.is_file()):
-            raise ValueError(_INVALID)
+            raise ValueError('Use an absolute file path in "path" without environment variables or surrounding spaces. '
+                             '/ Indica en "path" una ruta absoluta sin variables de entorno ni espacios en los extremos.')
+        try:
+            path = Path(scope.resolve(raw, write=write))
+        except ValueError as exc:
+            reason = str(exc).replace(' / ', ' / "path": ', 1)
+            raise ValueError(f'"path": {reason}') from exc
+        if path.suffix.lower() not in suffixes:
+            extensions = ", ".join(sorted(suffixes))
+            raise ValueError(f'Use one of these file extensions in "path": {extensions}. '
+                             f'/ Usa en "path" una de estas extensiones: {extensions}.')
+        if write and path.is_dir():
+            raise ValueError('"path" points to a directory. Use a file path. '
+                             '/ "path" apunta a una carpeta. Indica la ruta de un fichero.')
+        if not write and not path.is_file():
+            raise ValueError('"path" must point to an existing file. / "path" debe apuntar a un fichero existente.')
         return str(path)
 
-    def _dataset(self, value):
+    def _dataset(self, value, argument="dataset"):
         if not isinstance(value, str):
-            raise ValueError(_INVALID)
+            raise ValueError(f'Use a dataset name in "{argument}". / Indica un nombre de conjunto de datos en "{argument}".')
         alias = value.removeprefix(self.namespace)
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,30}", alias) or "__" in alias or alias.endswith("_"):
-            raise ValueError(_INVALID)
+            raise ValueError(f'Use a valid dataset name in "{argument}", such as "my_data". '
+                             f'/ Indica un nombre de conjunto de datos válido en "{argument}", como "mis_datos".')
         return self.namespace + alias
 
     def arguments(self, scope, fields):
@@ -178,7 +192,7 @@ class WorkerApps:
                 raise ValueError('Use "action": "ingest" and "kind": "file". '
                                  '/ Usa "ingest" en "action" y "file" en "kind".')
             return {"kind": "file", "path": self._file(scope, args["path"], {".csv", ".tsv"}),
-                    "name": self._dataset(args["name"])}
+                    "name": self._dataset(args["name"], "name")}
         if tool == "data_query":
             return self._query(args)
         if tool == "data_export":
@@ -202,7 +216,8 @@ class WorkerApps:
             return {"dataset": self._dataset(args["dataset"])}
         if isinstance(args["token"], str) and args["token"] in self.export_undo:
             return args
-        raise ValueError(_INVALID)
+        raise ValueError('Use the undo "token" returned to this worker by the data export. '
+                         '/ Indica en "token" el identificador de deshacer que recibió este trabajador al exportar.')
 
     def _query(self, args):
         dataset, sql = args["dataset"], args["sql"]
@@ -269,7 +284,7 @@ class WorkerApps:
         if not isinstance(html, str) or not html.strip():
             raise ValueError('Use HTML text in "html". / Usa texto HTML en "html".')
         if "sessionId" in args and (not isinstance(args["sessionId"], str) or args["sessionId"] not in self.documents):
-            raise ValueError(_INVALID)
+            raise ValueError(_DOCUMENT_SESSION_DENIAL)
         markup = _Markup()
         markup.feed(html)
         markup.close()
@@ -295,16 +310,18 @@ class WorkerApps:
             path = self.document_undo.get(token) if isinstance(token, str) else None
             if path is not None and self._file(scope, path, {".docx"}, write=True) == path:
                 return args
-            raise ValueError(_INVALID)
+            raise ValueError('Use the undo "token" returned to this worker when it saved a new document. '
+                             '/ Indica en "token" el identificador de deshacer que recibió al guardar un documento nuevo.')
         session = args["sessionId"]
         if not isinstance(session, str) or session not in self.documents:
-            raise ValueError(_INVALID)
+            raise ValueError(_DOCUMENT_SESSION_DENIAL)
         if tool in ("wh_document_text", "wh_document_close"):
             return args
         path = self._file(scope, args["path"], {".docx"}, write=True)
-        if not Path(path).exists():
-            return {**args, "path": path}
-        raise ValueError(_INVALID)
+        if Path(path).exists():
+            raise ValueError('The file in "path" already exists. Use a different filename. '
+                             '/ El fichero de "path" ya existe. Usa otro nombre.')
+        return {**args, "path": path}
 
     def observe(self, call, result):
         """Only grant identifiers returned by a successful native app call."""

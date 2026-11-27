@@ -22,7 +22,7 @@ def scope(tmp_path, monkeypatch):
         "workspace": str(folders["workspace"]), "read_paths": [],
         "write_paths": [str(folders["output"])], "read_files": [],
         "production": {"space_id": "estudio", "task_id": 74, "order_id": 6, "agent": "worker-fixture"},
-        "apps": {"writer": ["wh_document_new", "wh_document_import", "wh_document_save_new", "wh_document_close"]},
+        "apps": {"writer": ["wh_document_new", "wh_document_import", "wh_document_save", "wh_document_save_new", "wh_document_close"]},
     })
     return folders
 
@@ -55,6 +55,24 @@ def test_an_imported_session_can_be_saved_and_a_foreign_one_cannot(scope):
     assert not worker_file_scope.call_denial(TOOL, save)
     apps.observe(importing(html=REPORT), {"exit_code": 1, "stdout": json.dumps({"result": {"sessionId": "failed"}})})
     assert "failed" not in apps.documents
+
+
+@pytest.mark.parametrize("save_tool", ["wh_document_save", "wh_document_save_new"])
+def test_existing_docx_names_the_path_and_preserves_the_file(scope, save_tool):
+    apps = worker_file_scope.current().apps
+    apps.observe(importing(html=REPORT), {"exit_code": 0, "structured_content": {"sessionId": "own"}})
+    target = scope["output"] / "existing.docx"
+    target.write_bytes(b"existing document")
+    call = {"app": "writer", "tool": save_tool, "arguments": {"sessionId": "own", "path": str(target)}}
+
+    denial = worker_file_scope.call_denial(TOOL, call)
+    assert '"path" already exists' in denial and '"path" ya existe' in denial
+    assert "different filename" in denial and "otro nombre" in denial
+    assert target.read_bytes() == b"existing document"
+
+    call["arguments"]["path"] = str(scope["output"] / "new.docx")
+    assert worker_file_scope.call_denial(TOOL, call) is None
+    assert worker_file_scope.connector_arguments(TOOL, call)["arguments"] == call["arguments"]
 
 
 @pytest.mark.parametrize("html, named", [
