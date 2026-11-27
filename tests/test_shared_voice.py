@@ -11,7 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 import wave
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+import httpx
 from fastapi.testclient import TestClient
 import pytest
 
@@ -131,6 +132,12 @@ def speech(tmp_path, resident, monkeypatch):
     service = TTSService(str(tmp_path / "tts"))
     monkeypatch.setattr(service, "_load_settings", lambda: dict(settings))
     app = FastAPI()
+
+    @app.middleware("http")
+    async def qa_owner(request: Request, call_next):
+        request.state.current_user = "qa"
+        return await call_next(request)
+
     app.include_router(setup_tts_routes(service))
     with TestClient(app) as client:
         yield client, service, settings
@@ -256,6 +263,43 @@ async def test_reference_is_optional_in_current_wire(speech, resident):
     for _ in range(2):
         frames = [event async for event in service.shared_voice.stream(config, MESSAGE, "en", ("qa", "old-resident"))]
         assert frames[-1] == {"type": "end", "state": "succeeded"}
+
+
+@pytest.mark.parametrize("entry", ["read-aloud", "spoken-reply"])
+async def test_shared_voice_uses_chat_project_privacy(speech, monkeypatch, entry):
+    from services import projects
+    from src import settings as settings_module
+
+    client, service, settings = speech
+    settings["tts_shared_url"] = "https://voice.fixture.invalid"
+    resolved = []
+    calls = []
+
+    def resolve_project(session_id, owner):
+        resolved.append((session_id, owner))
+        return {"id": "qa-project", "privacy_profile": "local_only"}
+
+    def unexpected_request(request):
+        calls.append(request)
+        raise AssertionError("A project-blocked request must stop before HTTP")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(projects, "project_for_session", resolve_project)
+    monkeypatch.setattr(settings_module, "get_user_setting", lambda *_: "cloud_allowed")
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(
+        transport=httpx.MockTransport(unexpected_request), **kw,
+    ))
+
+    if entry == "read-aloud":
+        result = events(client.post("/api/tts/stream", json={"text": MESSAGE, "session_id": "qa-chat"}))
+        assert result == [{"type": "end", "state": "unavailable", "reason": "privacy.blocked_outbound"}]
+    else:
+        config = SharedVoiceConfig.from_settings(settings)
+        with pytest.raises(SharedVoiceUnavailable, match="privacy.blocked_outbound"):
+            async for _ in service.shared_voice.stream(config, MESSAGE, "es", ("qa", "qa-chat")):
+                pass
+    assert resolved == [("qa-chat", "qa")]
+    assert not calls
 
 
 async def test_unsupported_locale_never_uses_another_renderer(speech, resident):

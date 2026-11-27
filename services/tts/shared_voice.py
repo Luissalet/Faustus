@@ -15,6 +15,7 @@ import wave
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
+from functools import partial
 
 import anyio
 import httpx
@@ -122,7 +123,7 @@ class SharedVoice:
         self._reference_lock = threading.Lock()
 
     def _pin_reference(self, conversation: tuple[str, str] | None, reference: object) -> None:
-        if conversation is None or reference is None:
+        if conversation is None or not conversation[1] or reference is None:
             return
         if not isinstance(reference, str) or not reference or len(reference) > 256:
             raise SharedVoiceUnavailable("invalid_voice_reference")
@@ -160,8 +161,13 @@ class SharedVoice:
         if not text.strip() or len(text) > MAX_TEXT:
             raise SharedVoiceUnavailable("invalid_voice_text")
         from src.privacy_policy import PrivacyPolicyError, assert_outbound
+        owner, session_id = conversation or ("", "")
+        project = None
+        if session_id:
+            from services.projects import project_for_session
+            project = await anyio.to_thread.run_sync(project_for_session, session_id, owner or None)
         try:
-            assert_outbound("tts", config.url, owner=conversation[0] if conversation else None)
+            await anyio.to_thread.run_sync(partial(assert_outbound, "tts", config.url, project=project, owner=owner or None))
         except PrivacyPolicyError:
             raise SharedVoiceUnavailable("privacy.blocked_outbound") from None
 

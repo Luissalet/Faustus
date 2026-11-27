@@ -60,7 +60,7 @@ def setup_tts_routes(tts_service):
         """Stream the common provider's PCM or report an ordinary text fallback."""
         settings = tts_service._load_settings()
         config = SharedVoiceConfig.from_settings(settings)
-        conversation = (effective_user(request) or "", body.session_id) if body.session_id else None
+        conversation = (effective_user(request) or "", body.session_id)
 
         async def frames():
             if effective_provider(settings) != PROVIDER:

@@ -10,7 +10,7 @@ In **Settings → Voice**, turn on **Shared service voice** and save the service
 | First PCM deadline | FAUSTUS_SHARED_VOICE_FIRST_PCM_S | 8 seconds |
 | Deadline between stream events | FAUSTUS_SHARED_VOICE_IDLE_S | 12 seconds |
 
-The environment overrides the saved URL and token when set, including an empty value. The base URL accepts HTTP or HTTPS and can include a reverse-proxy prefix. The token stays on the server and uses the existing write-only credential field in Settings. Discovery never contacts the voice service.
+The environment overrides the saved URL and token when set, including an empty value. The base URL accepts HTTP or HTTPS and can include a reverse-proxy prefix. The token stays on the server and uses the existing write-only credential field in Settings. Discovery never contacts the voice service. With a chat identifier, read-aloud and spoken replies use the chat project's privacy profile for the outbound call. A blocked call leaves the reply in text.
 
 ## Faustus HTTP API
 
