@@ -89,7 +89,7 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
     try {
       const snap = await openApp(sessionId, app.id);
       setSel(sessionId, { appId: snap.app_id || app.id, name: snap.name || app.name, url: snap.url || app.url,
-        project: snap.project || undefined, canUndo: snap.can_undo });
+        project: snap.project || undefined, canUndo: snap.can_undo, openId: snap.open_id });
       onPicked();
     } catch (e) {
       if (isVitruvius(app.id)) setDockNotice(sessionId, dockErrorNotice(e));
@@ -159,6 +159,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
   const sel = useDockSel(sessionId);
   const notice = useDockNotice(sessionId);
   const canvas = isVitruvius(sel?.appId);
+  const connected = !canvas || notice?.code !== 'vitruvius_unavailable';
   const [undoing, setUndoing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [bridge, setBridge] = useState<Bridge>('pending');
@@ -255,7 +256,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
       if (!readyRef.current) { setLoaded(true); setBridge('none'); settle(false); }
     }, CANVAS_HANDSHAKE_MS);
     return () => window.clearTimeout(loadTimer);
-  }, [canvas, sel?.appId, sel?.url, reloads, settle]);
+  }, [canvas, sel?.appId, sel?.url, sel?.openId, reloads, settle]);
 
   // How much room the page has, so app_view can say when a narrow panel hides parts of the app.
   useEffect(() => {
@@ -311,7 +312,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
           <div className="fs-appdock__bar" hidden={showPicker}>
             <AppIcon key={sel.appId} app={{ id: sel.appId, name: sel.name, icon: true }} />
             <span className="fs-appdock__bartitle" title={sel.name}>{sel.name}</span>
-            {bridge === 'ready' && <span className="fs-appdock__chip" data-state="agent" data-testid="app-dock-agent-chip">{t('Agent connected')}</span>}
+            {bridge === 'ready' && connected && <span className="fs-appdock__chip" data-state="agent" data-testid="app-dock-agent-chip">{t('Agent connected')}</span>}
             <span className="fs-appdock__grow" />
             {onToggleMaximize && (
               <span className="fs-appdock__max">
@@ -335,7 +336,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
           )}
           <div className="fs-appdock__stage" hidden={showPicker}>
             <iframe
-              key={sel.appId + ':' + sel.url + ':' + reloads}
+              key={sel.appId + ':' + sel.url + ':' + (sel.openId || '') + ':' + reloads}
               ref={frameRef}
               className="fs-appdock__frame"
               src={sel.url}

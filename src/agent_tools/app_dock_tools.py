@@ -13,17 +13,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from src import app_dock
-
-_GENERIC = {
-    "click": "app_click", "fill": "app_fill", "select": "app_select", "navigate": "app_navigate",
-    "scroll": "app_scroll", "highlight": "app_highlight", "wait": "app_wait", "read": "app_read",
-}
-_SCROLL_BY = {"down", "up", "top", "bottom"}
-
-
-def _own_tools(snap: dict) -> list[dict]:
-    return [tool for tool in snap.get("tools") or [] if tool.get("name") not in _GENERIC.values()]
-
+from src.app_dock_contract import _GENERIC, _own_tools, _page_args, _render_view
 
 def _args(content: Any) -> Dict[str, Any]:
     if isinstance(content, dict):
@@ -40,50 +30,6 @@ def _args(content: Any) -> Dict[str, Any]:
 
 def _fail(tool: str, code: str, message: str) -> Dict[str, Any]:
     return {"error": f"{tool}: {message}", "error_class": "app_dock." + code, "exit_code": 1}
-
-
-def _page_args(action: str, a: Dict[str, Any]) -> Dict[str, Any]:
-    """Arguments for the bridge's generic tool from the flat `target` / `value` the model gives."""
-    target = a.get("target")
-    value = a.get("value")
-    out: Dict[str, Any] = {}
-    t = "" if target is None else str(target)
-    if action in ("click", "highlight"):
-        if t:
-            out.update(ref=t, text=t)
-        if action == "highlight" and value:
-            out["note"] = str(value)
-    elif action == "fill":
-        if t:
-            out.update(ref=t, label=t)
-        if value is not None:
-            out["value"] = str(value)
-    elif action == "select":
-        if t:
-            out.update(ref=t, label=t)
-        if value is not None:
-            out["option"] = str(value)
-    elif action == "navigate":
-        out["to"] = t or str(value or "")
-    elif action == "scroll":
-        if str(value or "").lower() in _SCROLL_BY:
-            out["by"] = str(value).lower()
-        elif t.lower() in _SCROLL_BY:
-            out["by"] = t.lower()
-        if t and "by" not in out:
-            out.update(ref=t, text=t)
-    elif action == "wait":
-        if value is not None and str(value).isdigit():
-            out["ms"] = int(value)
-        elif t or value:
-            out["text"] = t or str(value)
-    elif action == "read":
-        if t in ("screen", "page"):
-            out["scope"] = t
-    extra = a.get("args")
-    if isinstance(extra, dict):
-        out.update(extra)
-    return out
 
 
 _OUTLINE_CAP = 6000   # the bridge's default `max_chars` for app_read
@@ -112,26 +58,6 @@ def _view_note(scope: str, text: str, page_text: Optional[str], viewport: Any) -
     if isinstance(w, int) and w < _NARROW_PX:
         bits.append(f"the panel is only {w}px wide, so the app may be hiding parts of its layout (ask the person to widen or maximise it)")
     return ("Note: " + "; ".join(bits) + ".") if bits else ""
-
-
-def _render_view(snap: Dict[str, Any], outline: Any, note: str = "") -> str:
-    ctx = snap.get("context") or {}
-    lines = [f"App docked: {snap.get('name')} ({snap.get('app_id')})"]
-    for key in ("title", "view", "url", "selection", "summary"):
-        if ctx.get(key):
-            lines.append(f"{key}: {ctx[key]}")
-    if isinstance(ctx.get("focus"), dict) and ctx["focus"]:
-        lines.append("focus: " + json.dumps(ctx["focus"], ensure_ascii=False))
-    text = outline if isinstance(outline, str) else (outline.get("text") or outline.get("outline") or json.dumps(outline, ensure_ascii=False)) if isinstance(outline, dict) else ""
-    if text:
-        lines += ["", "Screen:", str(text)]
-    if note:
-        lines += ["", note]
-    own = _own_tools(snap)
-    if own:
-        lines += ["", "The app's own tools (app_act action=<name>, args={...}):"]
-        lines += [f"- {t['name']}: {t.get('description', '')[:120]}" for t in own[:40]]
-    return "\n".join(lines)
 
 
 class AppOpenTool:

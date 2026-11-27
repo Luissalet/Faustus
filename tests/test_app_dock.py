@@ -714,6 +714,8 @@ def test_vitruvius_uses_the_connector_token_only_as_an_agent_header(monkeypatch,
 
     def respond(request):
         requests.append(request)
+        if json.loads(request.content)["name"] == "app_project_preview":
+            return httpx.Response(403, json={"code": "forbidden", "error": "Preview readiness could not be read"})
         return httpx.Response(200, json={"changed": True})
 
     client = httpx.Client
@@ -729,3 +731,6 @@ def test_vitruvius_uses_the_connector_token_only_as_an_agent_header(monkeypatch,
     assert token not in dock.page_url("garden")
     with pytest.raises(app_dock.DockError, match="valid Vitruvius project ID"):
         dock.page_url("../../")
+    with pytest.raises(app_dock.DockError, match="Preview readiness could not be read") as forbidden:
+        dock.call("app_project_preview", {"id": "garden"})
+    assert forbidden.value.code == "vitruvius_forbidden"

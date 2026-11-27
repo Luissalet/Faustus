@@ -16,9 +16,11 @@ export interface DockTool { name: string; description?: string; inputSchema?: un
 export interface DockServerState {
   app_id: string | null; name: string | null; url: string | null; tools: DockTool[];
   context: Record<string, unknown>; ready: boolean; updated: number | null; host?: boolean;
-  project?: string | null; can_undo?: boolean;
+  project?: string | null; can_undo?: boolean; open_id?: string;
 }
-export interface DockSel { appId: string; name: string; url: string; project?: string; canUndo?: boolean }
+export interface DockSel {
+  appId: string; name: string; url: string; project?: string; canUndo?: boolean; openId?: string;
+}
 interface DockNotice { code: string; message: string }
 
 class DockApiError extends ApiError {
@@ -94,7 +96,7 @@ export function readSel(session: string): DockSel | null {
 export function setSel(session: string, value: DockSel | null): void {
   const current = sels.get(session) ?? null;
   if (current && value && current.appId === value.appId && current.url === value.url && current.name === value.name
-    && current.project === value.project && current.canUndo === value.canUndo) return;
+    && current.project === value.project && current.canUndo === value.canUndo && current.openId === value.openId) return;
   sels.set(session, value);
   try {
     if (value) {
@@ -188,7 +190,7 @@ export function useAppDockEvents(session: string | null, openPanel: () => void):
       const docked = (parse(event).docked ?? {}) as Partial<DockServerState>;
       if (docked.app_id) {
         setSel(sid, { appId: docked.app_id, name: docked.name || docked.app_id, url: docked.url || readSel(sid)?.url || '',
-          project: docked.project || undefined, canUndo: docked.can_undo });
+          project: docked.project || undefined, canUndo: docked.can_undo, openId: docked.open_id });
       } else {
         const local = readSel(sid);
         if (local) { quiet = true; void openApp(sid, local.appId, local.project).catch(() => { quiet = false; }); }
@@ -201,7 +203,8 @@ export function useAppDockEvents(session: string | null, openPanel: () => void):
       if (d.app) {
         setDockNotice(sid, null);
         setSel(sid, { appId: String(d.app), name: String(d.name || d.app), url: String(d.url || ''),
-          project: typeof d.project === 'string' ? d.project : undefined });
+          project: typeof d.project === 'string' ? d.project : undefined,
+          openId: typeof d.open_id === 'string' ? d.open_id : undefined });
       }
       if (quiet) { quiet = false; return; }
       openRef.current();

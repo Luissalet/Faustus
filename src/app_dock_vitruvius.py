@@ -74,7 +74,7 @@ class Canvas:
             route = "/api/apps/" + quote(self.app_id, safe="") + hub_path
             status, data, _ = hoard_hub._call(method, route, body, timeout=40.0 if method == "POST" else 8.0,
                                              where=hub_link.location())
-        if status in (401, 403):
+        if status == 401:
             raise DockError("vitruvius_token", "Vitruvius rejected the connector's credentials.")
         if status is None or status in (502, 503, 504):
             raise DockError("vitruvius_unavailable", "Vitruvius did not answer.")
@@ -83,7 +83,8 @@ class Canvas:
         if status >= 400 or data.get("ok") is False or data.get("error"):
             err = data.get("error") or data.get("detail") or f"HTTP {status}"
             message = str(err.get("message") or err) if isinstance(err, dict) else str(err)
-            code = str(err.get("code") or "vitruvius_tool") if isinstance(err, dict) else "vitruvius_tool"
+            default = "vitruvius_forbidden" if status == 403 else "vitruvius_tool"
+            code = str(err.get("code") or default) if isinstance(err, dict) else default
             raise DockError(code, message)
         result = data.get("result", data) if self.token_file is None else data
         if not isinstance(result, dict):
@@ -92,15 +93,20 @@ class Canvas:
 
     def catalog(self) -> list[dict]:
         payload = self._request("GET", "/api/agent/tools", "/tools")
-        tools = [item for item in (payload.get("tools") or [])
-                 if isinstance(item, dict) and item.get("name") in TOOLS]
+        native_tools = payload.get("tools")
+        if not isinstance(native_tools, list):
+            raise DockError("vitruvius_canvas_unavailable", "Vitruvius did not provide a canvas tool catalogue.")
+        tools = [item for item in native_tools if isinstance(item, dict) and item.get("name") in TOOLS]
         if not any(item["name"] == "app_project_canvas_edit" for item in tools):
             raise DockError("vitruvius_canvas_unavailable", "This version of Vitruvius does not provide the live canvas.")
         return tools
 
     def check_design(self) -> None:
         data = self.call("software_modules", {})
-        design = next((item for item in data.get("modules", []) if item.get("module") == "design"), {})
+        modules = data.get("modules")
+        if not isinstance(modules, list):
+            raise DockError("vitruvius_canvas_unavailable", "Vitruvius did not provide the Design module status.")
+        design = next((item for item in modules if isinstance(item, dict) and item.get("module") == "design"), {})
         if design.get("state") != "on":
             raise DockError("vitruvius_design_off", "Vitruvius's Design module is off. Enable it in Vitruvius.")
 

@@ -37,7 +37,7 @@ def _fail(exc: app_dock.DockError):
     status = {
         "bad_args": 400, "no_app": 404, "app_not_found": 404, "hub_unavailable": 503, "app_down": 502,
         "vitruvius_not_found": 404, "vitruvius_unavailable": 503, "vitruvius_design_off": 409,
-        "vitruvius_token": 502, "vitruvius_no_undo": 409,
+        "vitruvius_token": 502, "vitruvius_no_undo": 409, "vitruvius_forbidden": 403,
     }.get(exc.code, 400)
     return JSONResponse(status_code=status, content={"error": exc.message, "error_class": "app_dock." + exc.code})
 

@@ -107,6 +107,7 @@ def _public(rec: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if rec.get("canvas"):
         project = _canvas_project(rec)
         out["project"] = project
+        out["open_id"] = rec["open_id"]
         out["can_undo"] = bool(project and project in rec["undo"])
         tools = rec["canvas_tools"]
         native_names = {item["name"] for item in tools}
@@ -158,9 +159,11 @@ def dock(session: str, app_id: str, name: str, url: str, *, canvas=None,
         _state[sid] = {"app_id": str(app_id), "name": str(name or app_id), "url": str(url or ""),
                        "tools": [], "context": {}, "ready": False, "updated": _now()}
         if canvas:
-            _state[sid].update(canvas=canvas, project=project, canvas_tools=_clean_tools(canvas_tools), undo={})
+            _state[sid].update(canvas=canvas, project=project, canvas_tools=_clean_tools(canvas_tools),
+                               undo={}, open_id=secrets.token_hex(8))
         snap = _public(_state[sid])
-    emit(sid, "open", {"app": snap["app_id"], "name": snap["name"], "url": snap["url"], "project": project})
+    emit(sid, "open", {"app": snap["app_id"], "name": snap["name"], "url": snap["url"],
+                       "project": project, "open_id": snap.get("open_id")})
     return snap
 
 
