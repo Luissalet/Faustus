@@ -67,6 +67,10 @@ In `dojo_exam_create` (or the Hub's `exam_create`) an input takes `image` instea
 
 Las entradas fijas de un examen pueden ser imágenes. Pásalas en `image` con una sola de estas claves: `path`, `data_base64` o `sha256`. El modelo las recibe como imagen adjunta al encargo, no como ruta o huella en texto. Si el modelo elegido no ve imágenes, el intento queda fallido con el motivo «Modelo sin visión» y no se le llama. `dojo_attempt` indica qué imágenes envió.
 
+For the number of saved exam revisions for the current owner, call `dojo_summary` or use `hub_dojo_read` with operation `summary`. Both use `GET /api/dojo/summary`, which reads only the count. The Hub tool also accepts `list`, `attempt`, `compare` and `exam_key`.
+
+Para consultar cuántas revisiones de exámenes tiene guardadas el propietario actual, llama a `dojo_summary` o usa `hub_dojo_read` con la operación `summary`. Ambas usan `GET /api/dojo/summary`, que solo devuelve el recuento. La herramienta del Hub también admite `list`, `attempt`, `compare` y `exam_key`.
+
 ## Existing banks and installation data
 
 The skill-bank import reads the finished test and its baseline receipt, freezes its arguments and skill revision, and carries the receipt reference into the exam. The model-benchmark import uses the existing case reader and answer checker. Configure `FAUSTUS_DOJO_BENCHMARK_URL` and the existing evaluation token for a running benchmark service. Imported cases retain the benchmark's original messages and use its checker when available.
