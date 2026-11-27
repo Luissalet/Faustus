@@ -212,6 +212,48 @@ def _no_checkpoints(monkeypatch):
     monkeypatch.setattr(dispatch, "_checkpoint", lambda workspace, label: None)
 
 
+def _job_finished(job) -> bool:
+    """The job left every live state (done, partial, error, cancelled...)."""
+    return job.status not in dispatch._LIVE
+
+
+def _changes_ready(job) -> bool:
+    """The checkpoint diff has been written, or the job ended without one."""
+    return job.changes is not None or _job_finished(job)
+
+
+async def _wait_for_job(job, predicate, *, timeout_s: float = 60.0, what: str = "the job"):
+    """Wait until `predicate(job)` holds, on the job's own progress path.
+
+    No fixed sleep: `DispatchJob._wake` (src/dispatch.py:464) sets an
+    asyncio.Event on every update, so this resolves on the update that made
+    the condition true. The deadline is measured, and a timeout fails naming
+    what was missing instead of leaving a None for the next assert to trip
+    over. Returns how long it waited, in seconds.
+    """
+    started = time.monotonic()
+    deadline = started + timeout_s
+    while True:
+        # Subscribe BEFORE testing: an update between the test and the wait
+        # then wakes us instead of being lost.
+        ev = job.subscribe()
+        try:
+            if predicate(job):
+                return time.monotonic() - started
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                pytest.fail(
+                    f"{what} did not happen within {timeout_s:.0f}s "
+                    f"(status={job.status!r}, error={job.error!r}, "
+                    f"checkpoint={job.checkpoint!r}, changes={job.changes!r})")
+            try:
+                await asyncio.wait_for(ev.wait(), timeout=remaining)
+            except asyncio.TimeoutError:
+                pass
+        finally:
+            job.unsubscribe(ev)
+
+
 # ── 1. concurrency / lifecycle ──────────────────────────────────────────────
 
 async def test_the_gpu_semaphore_is_shared_by_every_delegation_on_the_endpoint(real_tool, monkeypatch):
@@ -474,9 +516,19 @@ async def test_changes_come_from_a_checkpoint_diff_when_the_shadow_repo_is_avail
 
     fake_tool["before"] = hook
     job = await dispatch.start("example-user", {"tasks": ["x"], "workspace": str(ws), "verify": "none"})
-    await dispatch.wait(job, 5)
+    # The point of control is `job.changes` being filled by the checkpoint diff
+    # (src/dispatch.py:2007), not the job being finished: a fixed 5 s wait lost
+    # that race on a slow shadow repo and left `job.changes` as None for the
+    # assert below (`None["source"]` -> TypeError). Wait on the job's own update
+    # event with a measured deadline instead.
+    waited = await _wait_for_job(job, _changes_ready, timeout_s=60.0,
+                                 what="the checkpoint diff (job.changes)")
+    assert job.changes is not None, (
+        f"no checkpoint diff after {waited:.1f}s: status={job.status!r} "
+        f"error={job.error!r} checkpoint={job.checkpoint!r}")
     assert job.checkpoint and job.changes["source"] == "checkpoint"
     assert job.changes["modified"] == ["a.py"] and job.changes["added"] == ["new.py"] and job.changes["count"] == 2
+    await _wait_for_job(job, _job_finished, timeout_s=60.0, what="the job to finish")
 
 
 def test_the_compact_result_is_bounded_whatever_the_workers_report():
