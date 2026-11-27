@@ -73,6 +73,20 @@ conjunto que el mismo trabajador haya cargado durante su ejecución para esa
 tarea. El ámbito de los trabajadores confinados excluye `data_transform` y
 `data_profile`.
 
+Un trabajador confinado no tiene a nadie delante que apruebe nada, así que no
+para el turno a pedir permiso. Lo que está en su encargo (registrar piezas
+propias, anotar sus comprobaciones, comentar en su hilo, las aplicaciones
+declaradas) no pide aprobación. Una herramienta que sí la pediría (por ejemplo
+tras leer contenido de fuera) se rechaza en el acto con el error tipado
+`worker_needs_person`, en español e inglés («esta acción necesita a la persona;
+usa una herramienta declarada para la tarea o dilo en tu entrega»), sin tarjeta
+ni `awaiting_user`, y el turno sigue. `hub_agora_order_undo` no se ofrece a los
+confinados: un token de deshacer revierte lo que cambió una escritura cualquiera
+y el trabajador no puede saber de quién era. Para sustituir una pieza propia se
+registra la nueva con `hub_agora_piece_add` (la misma ruta con contenido
+cambiado es su revisión siguiente, o se pasa `supersedes` con el id de la
+anterior), y la descripción de esa herramienta lo dice al trabajador.
+
 ## Anotar y revisión de código guiada
 
 La pestaña **Anotar** del panel lateral sirve para comentar lo que el agente ha producido y devolvérselo en un solo mensaje.
