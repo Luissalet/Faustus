@@ -62,7 +62,7 @@ _HUB_TOOLS = frozenset({
     "agora_task_update", "agora_task_submit", "agora_task_review", "agora_task_done",
     "agora_checkpoint", "agora_checkpoints", "agora_heartbeat", "agora_lock", "agora_unlock",
     "agora_job", "agora_order", "agora_orders", "agora_piece_add", "agora_piece_check",
-    "agora_piece_defect", "agora_defect_close", "agora_gate_open", "agora_order_undo",
+    "agora_piece_defect", "agora_defect_close", "agora_gate_open",
     "agora_thread", "agora_thread_recent", "agora_post", "agora_channel_read",
     "agora_channel_post", "agora_file_add", "agora_ranks", "agora_pending_decisions",
     "piece_validate", "piece_validate_record", "piece_gate_checked", "eyes_look",
@@ -432,7 +432,44 @@ TOOL_DENIAL = ("This tool is unavailable in the scoped worker. Use the file tool
                "o el conector del Hub.")
 
 
+# Undo is the person's tool: an undo token reverses whatever one write changed, and a worker has no way to
+# tell whose write that was. A worker replaces its own piece by registering the next one.
+_ORDER_UNDO = _HUB_PREFIX + "agora_order_undo"
+UNDO_DENIAL = ("Undo is not available in this task, and nobody is here to approve it. To replace one of your own pieces, register the "
+               "new one with hub_agora_piece_add: the same path with changed content is its next revision, or pass supersedes with "
+               "the old piece id; no undo is needed. If something else must be undone, say so in your delivery. "
+               "/ Deshacer no está disponible en esta tarea y no hay nadie que lo apruebe. Para sustituir una pieza tuya, registra la "
+               "nueva con hub_agora_piece_add: la misma ruta con contenido cambiado es su revisión siguiente, o pasa supersedes con "
+               "el id de la pieza anterior; no hace falta deshacer. Si hay que deshacer otra cosa, dilo en tu entrega.")
+PIECE_ADD_HINT = (" In a scoped task, to replace a piece of your own register the new one: the same path with changed content is its next "
+                  "revision, or pass supersedes with the old piece id. Do not undo. / En una tarea acotada, para sustituir una pieza tuya "
+                  "registra la nueva: la misma ruta con contenido cambiado es su revisión siguiente, o pasa supersedes con el id de la "
+                  "pieza anterior. No deshagas.")
+
+
+def scoped_description(name: Any, description: str) -> str:
+    """What a confined worker reads about a tool: the same text, plus how to replace a piece it made."""
+    if _scope is not None and name == _PIECE_ADD and PIECE_ADD_HINT not in (description or ""):
+        return (description or "") + PIECE_ADD_HINT
+    return description
+
+
+def needs_person_denial(name: Any, reason: Any = None) -> str | None:
+    """The answer a confined worker gets when a call would need a person's approval, or None outside a worker.
+
+    The worker has nobody to click a card, so the call is refused on the spot and the turn goes on."""
+    if _scope is None:
+        return None
+    tool = name if isinstance(name, str) and name else "this tool"
+    return (f"This action needs the person, and nobody is here to approve it: '{tool}' was not run. Use a tool declared for this task, "
+            "or say in your delivery that this step needs the person. "
+            f"/ Esta acción necesita a la persona y aquí no hay nadie que la apruebe: «{tool}» no se ha ejecutado. Usa una herramienta "
+            "declarada para esta tarea o di en tu entrega que este paso necesita a la persona.")
+
+
 def _unavailable_tool(name: Any) -> str:
+    if name == _ORDER_UNDO:
+        return UNDO_DENIAL
     if not isinstance(name, str) or not name.startswith(_HUB_PREFIX):
         return TOOL_DENIAL
     from src.tool_utils import get_mcp_manager

@@ -822,6 +822,24 @@ def _media_job_key(tool_type: str, content: str) -> Optional[str]:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+def _worker_needs_person(tool_type: str, reason: str = ""):
+    """The refusal a confined worker gets in place of an approval card (None outside a worker)."""
+    from src.worker_file_scope import needs_person_denial
+    return needs_person_denial(tool_type, reason)
+
+
+def _describe_for_worker(schema: dict, describe) -> dict:
+    """A copy of a tool schema whose description is what a confined worker should read."""
+    function = schema.get("function")
+    holder = function if isinstance(function, dict) else schema
+    text = holder.get("description")
+    changed = describe(holder.get("name"), text) if isinstance(text, str) else text
+    if changed == text:
+        return schema
+    patched = {**holder, "description": changed}
+    return {**schema, "function": patched} if isinstance(function, dict) else patched
+
+
 def _repeated_media_result(tool_type: str, content: str, tool_events, round_num: int):
     """The earlier result of a byte-identical image call from a previous round.
 
@@ -12319,6 +12337,9 @@ async def _stream_agent_loop_body(
         from src.worker_file_scope import allows_tool as _worker_allows_tool
         schemas = [schema for schema in schemas
                    if _worker_allows_tool((schema.get("function") or {}).get("name", schema.get("name")))]
+        from src.worker_file_scope import current as _scope_now, scoped_description as _scoped_description
+        if _scope_now() is not None:
+            schemas = [_describe_for_worker(schema, _scoped_description) for schema in schemas]
         # Keep candidate actions visible after taint so the model can propose
         # the exact call that the server will seal for user approval.  Schema
         # visibility is not authority: both the loop and dispatcher still gate
@@ -18321,6 +18342,14 @@ async def _stream_agent_loop_body(
                 result = {"error": security_decision.reason, "exit_code": 1, "blocked": True,
                           "policy": getattr(security_decision, "policy", None) or "coordination_authority",
                           "approval_required": False}
+            elif (not security_decision.allowed and i not in _prefetched
+                  and (_worker_denial := _worker_needs_person(block.tool_type, security_decision.reason))):
+                # A confined worker has nobody to click an approval card: the call
+                # is refused on the spot with a typed error and the turn goes on.
+                desc = f"{block.tool_type}: BLOCKED"
+                result = {"error": _worker_denial, "exit_code": 1, "blocked": True,
+                          "policy": "worker_needs_person", "approval_required": False}
+                logger.info("Confined worker call refused without a card: %s", block.tool_type)
             elif not security_decision.allowed and i not in _prefetched:
                 # (A call the keyed dispatch already ran was admitted only if
                 # the gate would pass it even after untrusted content; its
