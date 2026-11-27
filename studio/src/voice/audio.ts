@@ -256,6 +256,8 @@ async function captureRaw(config: SpeechCapabilities, options: CaptureOptions): 
       fd.append('expected_provider', config.provider);
       if (options.natural) {
         fd.append('natural', 'true');
+        // Check stop phrases before polishing the final capture and saving it to history.
+        fd.append('defer_cleanup', 'true');
         if (options.project) fd.append('project', options.project);
       }
       if (options.lang) fd.append('language', options.lang);

@@ -61,7 +61,8 @@ def setup_stt_routes(stt_service):
     async def transcribe_audio(request: Request, file: UploadFile = File(...), expected_provider: str = Form(""),
                                language: str = Form("", max_length=20, pattern=r"^[a-zA-Z-]*$"),
                                language_hint: Literal["", "es", "en"] = Form(""),
-                               natural: bool = Form(False), project: str = Form("", max_length=200)):
+                               natural: bool = Form(False), project: str = Form("", max_length=200),
+                               defer_cleanup: bool = Form(False)):
         """Transcribe uploaded audio file to text"""
         try:
             audio_bytes = await read_upload_limited(file, STT_MAX_AUDIO_BYTES, "Audio file")
@@ -96,13 +97,19 @@ def setup_stt_routes(stt_service):
 
             started = time.perf_counter()
             text = await anyio.to_thread.run_sync(transcribe, limiter=limiter)
-            metadata["server_ms"] = int((time.perf_counter() - started) * 1000)
             if text is None:
                 raise HTTPException(
                     status_code=500,
                     detail={"message": "Transcription failed"}
                 )
 
+            if text and natural and not defer_cleanup and metadata.get("stt_source") == "dictation":
+                from services.stt.natural_dictation import polish
+
+                edited = await polish(text, owner=identity, project=project,
+                                      language=metadata.get("language") or language)
+                text = edited["text"]
+            metadata["server_ms"] = int((time.perf_counter() - started) * 1000)
             return {"text": text, **metadata}
 
         except HTTPException:

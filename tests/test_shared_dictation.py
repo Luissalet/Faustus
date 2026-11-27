@@ -58,6 +58,47 @@ def setup(monkeypatch, tmp_path):
     return TestClient(app, base_url="http://testclient"), service, settings
 
 
+@pytest.mark.parametrize("natural", [True, False])
+def test_audio_transcribe_cleans_spoken_corrections_only_in_natural_mode(setup, monkeypatch, natural):
+    client, service, _ = setup
+    raw = "Nos vemos el martes, no, el miércoles a las cinco."
+    clean = "Nos vemos el miércoles a las cinco."
+    calls = []
+
+    def shared(owner, tool, args, *, timeout_s):
+        calls.append(tool)
+        if tool == "speech_transcribe":
+            return {"ok": True, "data": {"text": raw, "language": "es"}}
+        assert tool == "dictation_understand"
+        assert args["text"] == raw
+        assert args["language"] == "es"
+        assert args["vocabulary"] == ["Freyja"]
+        return {"ok": True, "data": understood(raw, clean)}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("The transcript must come from the fixture")
+
+    monkeypatch.setattr(_famsvc, "call_tool", shared)
+    monkeypatch.setattr(natural_dictation, "_polish", unexpected)
+    monkeypatch.setattr(STTService, "available", property(lambda _: True))
+    monkeypatch.setattr(service, "_transcribe_local", lambda *args: raw)
+
+    response = client.post("/api/stt/transcribe", files=AUDIO, data={
+        "natural": natural, "expected_provider": "local", "language": "es-ES", "project": PROJECT,
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["text"] == (clean if natural else raw)
+    if natural:
+        assert result["raw_text"] == raw
+        assert result["language"] == "es"
+        assert result["stt_source"] == "dictation"
+    else:
+        assert "raw_text" not in result
+    assert calls == (["speech_transcribe", "dictation_understand"] if natural else [])
+    assert dictation_vocabulary.history(OWNER, PROJECT) == []
+
+
 def test_studio_uses_recognition_hints_and_saves_both_versions(setup, monkeypatch):
     client, service, _ = setup
     calls = []
@@ -78,10 +119,12 @@ def test_studio_uses_recognition_hints_and_saves_both_versions(setup, monkeypatc
 
     with client:
         capture = client.post("/api/stt/transcribe", files=AUDIO, data={
-            "natural": True, "project": PROJECT, "expected_provider": "local", "language": "auto",
+            "natural": True, "defer_cleanup": True, "project": PROJECT, "expected_provider": "local",
+            "language": "auto",
         }).json()
         assert capture["raw_text"] == RAW
         assert capture["language"] == "es"
+        assert [tool for tool, _ in calls] == ["speech_transcribe"]
         response = client.post("/api/stt/polish", json={
             "text": capture["text"], "raw_text": capture["raw_text"], "language": capture["language"], "project": PROJECT,
         })
