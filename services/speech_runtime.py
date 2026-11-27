@@ -5,13 +5,16 @@ import os
 
 def capabilities(settings: dict, kind: str) -> dict:
     provider = settings.get(f"{kind}_provider", "disabled")
+    if kind == "tts":
+        from services.tts.shared_voice import effective_provider
+        provider = effective_provider(settings)
     if not isinstance(provider, str) or not settings.get(f"{kind}_enabled", kind == "tts"):
         provider = "disabled"
-    if provider not in ("disabled", "browser", "local", "system", "piper", "command", "parakeet", "prospero") and not provider.startswith("endpoint:"):
+    if provider not in ("disabled", "browser", "local", "system", "piper", "command", "parakeet", "prospero", "shared") and not provider.startswith("endpoint:"):
         provider = "disabled"
     if provider == "parakeet" and kind != "stt":
         provider = "disabled"
-    if provider == "prospero" and kind != "tts":
+    if provider in ("prospero", "shared") and kind != "tts":
         provider = "disabled"
     dependency = "faster_whisper" if kind == "stt" else "kokoro"
     installed = provider != "local" or find_spec(dependency) is not None
@@ -40,6 +43,11 @@ def capabilities(settings: dict, kind: str) -> dict:
         "streaming": False,
         "audio_retention": "temporary-input" if kind == "stt" else "request-controlled-cache",
     }
+    if provider == "shared":
+        from services.tts.shared_voice import SharedVoiceConfig
+        result.update(execution="endpoint", model="", voice="", streaming=True,
+                      dependency_installed=SharedVoiceConfig.from_settings(settings).configured,
+                      audio_retention="provider-managed")
     if kind == "stt":
         if provider == "parakeet":
             from services.stt.parakeet_stt import MODEL

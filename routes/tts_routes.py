@@ -4,11 +4,16 @@ TTS API routes — multi-provider (local Kokoro, API endpoint, browser).
 """
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from contextlib import aclosing
+import json
+
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 from starlette.concurrency import run_in_threadpool
 from services.speech_runtime import capabilities
+from services.tts.shared_voice import MAX_TEXT, PROVIDER, SharedVoiceConfig, SharedVoiceUnavailable, effective_provider
+from src.auth_helpers import effective_user
 from core.middleware import require_admin
 import anyio
 import logging
@@ -32,6 +37,12 @@ class TTSRequest(BaseModel):
         return self
 
 
+class SharedSpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+    language: str = Field(default="", max_length=20, pattern=r"^[a-zA-Z-]*$")
+    session_id: str = Field(default="", max_length=200)
+
+
 class PiperVoiceDownloadRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -43,6 +54,27 @@ def setup_tts_routes(tts_service):
     @router.get("/capabilities")
     async def get_capabilities():
         return capabilities(tts_service._load_settings(), "tts")
+
+    @router.post("/stream")
+    async def stream_speech(body: SharedSpeechRequest, request: Request):
+        """Stream the common provider's PCM or report an ordinary text fallback."""
+        settings = tts_service._load_settings()
+        config = SharedVoiceConfig.from_settings(settings)
+        conversation = (effective_user(request) or "", body.session_id) if body.session_id else None
+
+        async def frames():
+            if effective_provider(settings) != PROVIDER:
+                yield b'{"type":"end","state":"unavailable","reason":"speech_provider_changed"}\n'
+                return
+            try:
+                async with aclosing(tts_service.shared_voice.stream(config, body.text, body.language, conversation)) as events:
+                    async for event in events:
+                        yield (json.dumps(event, separators=(",", ":")) + "\n").encode("ascii")
+            except SharedVoiceUnavailable as exc:
+                yield (json.dumps({"type": "end", "state": "unavailable", "reason": exc.code}) + "\n").encode("ascii")
+
+        return StreamingResponse(frames(), media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     @router.get("/stats")
     async def get_tts_stats():
@@ -58,7 +90,7 @@ def setup_tts_routes(tts_service):
         """Synthesize speech from text"""
         try:
             def synthesize():
-                if request.expected_provider and tts_service._load_settings().get("tts_provider") != request.expected_provider:
+                if request.expected_provider and effective_provider(tts_service._load_settings()) != request.expected_provider:
                     raise HTTPException(409, "Speech provider changed. Review voice settings and try again.")
                 if not tts_service.available:
                     raise HTTPException(503, "TTS unavailable. Check the configured provider.")

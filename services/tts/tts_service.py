@@ -7,11 +7,13 @@ import os
 import wave
 import logging
 import hashlib
+import anyio
 import httpx
 from pathlib import Path
 from typing import Optional, Dict, Any, Tuple
 
 from src.constants import TTS_CACHE_DIR
+from .shared_voice import PROVIDER, SharedVoice, SharedVoiceConfig, SharedVoiceUnavailable, effective_provider
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +45,7 @@ class TTSService:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self._kokoro = None  # lazy-init
+        self.shared_voice = SharedVoice()
         
         try:
             self.max_cache_bytes = int(os.getenv("ODYSSEUS_TTS_CACHE_MAX_BYTES", 500 * 1024 * 1024))
@@ -57,6 +60,9 @@ class TTSService:
         return {
             "tts_enabled": saved.get("tts_enabled", True),
             "tts_provider": saved.get("tts_provider", "disabled"),
+            "tts_shared_enabled": saved.get("tts_shared_enabled", False),
+            "tts_shared_url": saved.get("tts_shared_url", ""),
+            "tts_shared_token": saved.get("tts_shared_token", ""),
             "tts_model": saved.get("tts_model", "tts-1"),
             "tts_voice": saved.get("tts_voice", "alloy"),
             "tts_speed": saved.get("tts_speed", "1"),
@@ -70,9 +76,11 @@ class TTSService:
         settings = self._load_settings()
         if settings.get("tts_enabled") is False:
             return False
-        provider = settings["tts_provider"]
+        provider = effective_provider(settings)
         if provider == "disabled":
             return False
+        if provider == PROVIDER:
+            return SharedVoiceConfig.from_settings(settings).configured
         if provider == "browser":
             return True  # handled client-side
         if provider == "system":
@@ -251,17 +259,23 @@ class TTSService:
         """(audio, hints): `hints` is what the engine itself reported about the speech (word timings, phonemes), for
         `marks.build_marks`; None when the engine reports nothing (then the timings are estimated from the audio)."""
         settings = self._load_settings()
-        if expected_provider and settings.get("tts_provider") != expected_provider:
+        if expected_provider and effective_provider(settings) != expected_provider:
             raise ValueError("Speech provider changed before synthesis")
         if settings.get("tts_enabled") is False:
             return None, None
-        provider = settings["tts_provider"]
+        provider = effective_provider(settings)
         model = settings["tts_model"]
         voice = settings["tts_voice"]
         speed = _safe_speed(settings.get("tts_speed", "1"))
 
         if provider in ("disabled", "browser"):
             return None, None
+
+        if provider == PROVIDER:
+            try:
+                return anyio.run(self.shared_voice.wav, SharedVoiceConfig.from_settings(settings), text, language), None
+            except SharedVoiceUnavailable:
+                return None, None
 
         if len(text) > 5000:
             text = text[:5000]
@@ -343,7 +357,7 @@ class TTSService:
 
     def get_stats(self) -> Dict[str, Any]:
         settings = self._load_settings()
-        provider = settings["tts_provider"]
+        provider = effective_provider(settings)
         tts_enabled = settings.get("tts_enabled", True)
 
         cache_files = list(self.cache_dir.glob("*.wav")) + list(self.cache_dir.glob("*.mp3"))
@@ -361,6 +375,8 @@ class TTSService:
             "cache_size_mb": round(cache_size / (1024 * 1024), 2),
         }
 
+        if provider == PROVIDER:
+            stats.update(model="", voice="", speed=1.0)
         if provider == "local":
             kokoro = self._get_kokoro()
             stats["model"] = "Kokoro-82M (GPU)" if (kokoro and kokoro.available) else "Kokoro (not loaded)"
