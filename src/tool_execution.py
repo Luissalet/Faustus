@@ -1540,8 +1540,11 @@ async def _execute_tool_block_core(
 
     from src.worker_file_scope import call_denial
     if denial := call_denial(getattr(block, "tool_type", None), getattr(block, "content", None)):
-        return ("Tool blocked", {"error": denial, "exit_code": 1, "blocked": True,
-                                "policy": "worker_file_scope", "approval_required": False})
+        result = {"error": denial, "exit_code": 1, "blocked": True,
+                  "policy": "worker_file_scope", "approval_required": False}
+        if code := getattr(denial, "code", None):
+            result["error_code"] = code
+        return "Tool blocked", result
 
     # Credential locations (src/sensitive_paths.py, Agora #207): refused
     # before anything else -- whatever the security context, approval mode
@@ -2782,7 +2785,12 @@ async def _execute_tool_block_impl(
                 result = {"error": parse_error, "exit_code": 1}
             else:
                 from src.worker_file_scope import connector_arguments
-                args = connector_arguments(tool, args)
+                from src.worker_vitruvius_scope import WorkerAppScopeError
+
+                try:
+                    args = connector_arguments(tool, args)
+                except WorkerAppScopeError as exc:
+                    return desc, exc.reply()
                 if tool.startswith("mcp__email__") and owner:
                     args = dict(args)
                     args[_EMAIL_MCP_OWNER_ARG] = owner
@@ -2803,7 +2811,10 @@ async def _execute_tool_block_impl(
                     result = await mcp.call_tool(tool, args)
                     from src.worker_file_scope import current
                     if (scope := current()) and scope.apps and tool == "mcp__agora__hub_call_app":
-                        scope.apps.observe(args, result)
+                        try:
+                            scope.apps.observe(args, result)
+                        except WorkerAppScopeError as exc:
+                            return desc, exc.reply()
                     # The docked app's data may have changed under the person's eyes: tell its window (src/app_dock.py).
                     try:
                         from src.app_dock import note_mcp_call as _app_dock_changed

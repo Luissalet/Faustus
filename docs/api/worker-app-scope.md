@@ -1,0 +1,66 @@
+# Vitruvius app scope for production workers
+
+Declare up to 16 tools under `file_scope.apps.vitruvius` when launching a
+worker for a production order job. Calls use `hub_call_app` with
+`app: "vitruvius"`, the exact tool ID and its native arguments.
+
+1. Call `app_project_create` with a `name` beginning with
+   `Encargo del aprendiz · ` and a title. Use the returned project `id` in later calls.
+2. Read the source with `app_project_get` and edit HTML elements with
+   `app_project_edit_source` or `app_project_canvas_edit`. Custom initial files
+   can include `project.json`, `layout.html`, HTML pages and front-end assets.
+   Undo an edit with the returned `app_project_undo` call.
+3. Start the preview with `app_project_preview`. Use the same `id` to act on
+   the canvas, read selections and read comments. The cursor uses the worker's
+   assigned identity.
+4. Capture the project with `app_project_render`. Pass the capture's `id` as
+   `render_id` to `design_lint` or `design_critique`. Read an existing design
+   system by its exact ID with `tokens_get`. After a successful read, pass that
+   ID as `tokens_id` in the lint or critique when needed.
+5. Finish with `app_project_archive`, the current `expected_revision` and `confirm: true`.
+   The returned undo restores the same project.
+
+`design_brief` provides design guidance. The worker's project ID is stored
+for that task in its private runtime data. If the creation reply is lost, a
+second creation is refused because the first may already have succeeded.
+Capture and token receipts belong to the current runtime. Capture the page
+and read the design system again when resuming with a new runtime.
+
+An `id` from another project is refused with `worker_project_not_owned`.
+Project listing, deletion, export and the general project runtime tool are
+outside this scope.
+
+## Ámbito de aplicaciones para trabajadores de producción
+
+Declara hasta 16 herramientas en `file_scope.apps.vitruvius` al lanzar el
+trabajador para un trabajo de una orden. Llama a `hub_call_app` con
+`app: "vitruvius"`, el identificador exacto de la herramienta y sus
+argumentos nativos.
+
+1. Crea el proyecto con `app_project_create` y un `name` que empiece por
+   `Encargo del aprendiz · ` seguido de un título. Usa el `id` devuelto en las
+   llamadas siguientes.
+2. Lee la fuente con `app_project_get` y edita elementos HTML con
+   `app_project_edit_source` o `app_project_canvas_edit`. Los ficheros de
+   inicio pueden incluir `project.json`, `layout.html`, las páginas HTML y los
+   recursos de la interfaz. Deshaz con la llamada `app_project_undo` devuelta.
+3. Abre la vista previa con `app_project_preview`. Usa el mismo `id` para
+   actuar en el lienzo, consultar la selección y leer comentarios. El cursor
+   lleva la identidad del trabajador.
+4. Captura el proyecto con `app_project_render`. Usa el `id` de la captura
+   como `render_id` en `design_lint` o `design_critique`. Lee un sistema de diseño
+   existente por su identificador exacto con `tokens_get`. Tras una lectura
+   correcta, usa ese identificador en `tokens_id` si quieres hacer la comparación.
+5. Archiva con `app_project_archive`, `confirm: true` y la revisión actual en
+   `expected_revision`. El deshacer devuelto restaura el mismo proyecto.
+
+`design_brief` ofrece orientación de diseño. El identificador del proyecto
+se guarda para esa tarea en los datos privados del trabajador. Si se pierde
+la respuesta del alta, el ámbito rechaza una segunda creación porque la primera
+puede haber surtido efecto. Las capturas y los tokens se autorizan con recibos
+de la ejecución actual. Captura la página y vuelve a leer el sistema de diseño
+si reanudas el trabajo con una ejecución nueva.
+
+Un `id` ajeno se rechaza con `worker_project_not_owned`. La lista, el borrado,
+la exportación y la herramienta general de ejecución de proyectos quedan fuera
+de este ámbito.

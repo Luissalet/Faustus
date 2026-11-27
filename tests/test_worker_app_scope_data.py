@@ -83,6 +83,13 @@ def test_launch_reports_unknown_app_and_supported_apps():
                for text in ("other", "some_tool", "nightingale", "writer"))
 
 
+def test_launch_reports_apps_when_the_scope_is_not_an_object():
+    with pytest.raises(ValueError) as rejected:
+        worker_app_scope.WorkerApps.from_launch([], "workspace")
+    english, spanish = str(rejected.value).split(" / ")
+    assert '"apps"' in english and '"apps"' in spanish
+
+
 def test_catalog_can_be_read_without_importing_the_application():
     source = Path(worker_app_scope.__file__).read_text(encoding="utf-8")
     declaration = next(node.value for node in ast.parse(source).body
@@ -91,7 +98,9 @@ def test_catalog_can_be_read_without_importing_the_application():
     catalog = ast.literal_eval(declaration)
     apps = {app: list(tools) for app, tools in catalog.items()}
     assert catalog == worker_app_scope._SUPPORTED
-    assert worker_app_scope.WorkerApps.from_launch(apps, "workspace").tools == {
+    accepted = worker_app_scope.WorkerApps.from_launch(apps, "workspace").tools
+    assert accepted.keys() == {"nightingale", "writer", "vitruvius"}
+    assert {app: accepted[app] for app in ("nightingale", "writer")} == {
         "nightingale": {"data_ingest", "data_query", "data_export", "data_export_undo", "data_undo"},
         "writer": {"wh_document_new", "wh_document_open", "wh_document_import", "wh_document_text",
                    "wh_document_close", "wh_document_save", "wh_document_save_new", "wh_document_save_undo"},
@@ -112,7 +121,9 @@ def test_query_requires_this_workers_successful_ingest_receipt(launch, monkeypat
 
     def denied(dataset):
         error = worker_file_scope.call_denial(TOOL, query(dataset))
-        assert "you ingested in this task" in error and "hayas ingerido en esta tarea" in error
+        english, spanish = error.split(" / ")
+        assert '"dataset"' in english and "you ingested in this task" in english
+        assert '"dataset"' in spanish and "hayas ingerido en esta tarea" in spanish
 
     denied("status")
     for exit_code, reply in ((1, receipt), (0, {"ok": False, "result": receipt}),
