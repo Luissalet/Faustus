@@ -1,6 +1,6 @@
 # Vitruvius app scope for production workers
 
-Declare up to 16 tools under `file_scope.apps.vitruvius` when launching a
+Declare the tools you need under `file_scope.apps.vitruvius` when launching a
 worker for a production order job. Calls use `hub_call_app` with
 `app: "vitruvius"`, the exact tool ID and its native arguments.
 
@@ -9,14 +9,17 @@ worker for a production order job. Calls use `hub_call_app` with
 2. Read the source with `app_project_get` and edit HTML elements with
    `app_project_edit_source` or `app_project_canvas_edit`. Custom initial files
    can include `project.json`, `layout.html`, HTML pages and front-end assets.
-   Undo an edit with the returned `app_project_undo` call.
+   Pass `include_files: true` to `app_project_create`, `app_project_get` or
+   `app_project_edit_source` to receive project files, including the tokens
+   in `project.json`. Undo an edit with the returned `app_project_undo` call.
 3. Start the preview with `app_project_preview`. Use the same `id` to act on
    the canvas, read selections and read comments. The cursor uses the worker's
    assigned identity.
-4. Capture the project with `app_project_render`. Pass the capture's `id` as
-   `render_id` to `design_lint` or `design_critique`. Read an existing design
-   system by its exact ID with `tokens_get`. After a successful read, pass that
-   ID as `tokens_id` in the lint or critique when needed.
+4. Capture the project with `app_project_render` and request `detail: true`
+   for the complete receipt. Pass a capture ID from this project as
+   `render_id` to `page_check`, `design_lint` or `design_critique` during the
+   same run. Read an existing design system by its exact ID with `tokens_get`.
+   After a successful read, pass that ID as `tokens_id` in the lint or critique.
 5. Finish with `app_project_archive`, the current `expected_revision` and `confirm: true`.
    The returned undo restores the same project.
 
@@ -34,7 +37,7 @@ outside this scope.
 
 ## Ámbito de aplicaciones para trabajadores de producción
 
-Declara hasta 16 herramientas en `file_scope.apps.vitruvius` al lanzar el
+Declara las herramientas que necesites en `file_scope.apps.vitruvius` al lanzar el
 trabajador para un trabajo de una orden. Llama a `hub_call_app` con
 `app: "vitruvius"`, el identificador exacto de la herramienta y sus
 argumentos nativos.
@@ -45,14 +48,19 @@ argumentos nativos.
 2. Lee la fuente con `app_project_get` y edita elementos HTML con
    `app_project_edit_source` o `app_project_canvas_edit`. Los ficheros de
    inicio pueden incluir `project.json`, `layout.html`, las páginas HTML y los
-   recursos de la interfaz. Deshaz con la llamada `app_project_undo` devuelta.
+   recursos de la interfaz. Pide `include_files: true` en `app_project_create`,
+   `app_project_get` o `app_project_edit_source` para recibir los ficheros del
+   proyecto, incluidos los tokens de `project.json`. Deshaz con la llamada
+   `app_project_undo` devuelta.
 3. Abre la vista previa con `app_project_preview`. Usa el mismo `id` para
    actuar en el lienzo, consultar la selección y leer comentarios. El cursor
    lleva la identidad del trabajador.
-4. Captura el proyecto con `app_project_render`. Usa el `id` de la captura
-   como `render_id` en `design_lint` o `design_critique`. Lee un sistema de diseño
-   existente por su identificador exacto con `tokens_get`. Tras una lectura
-   correcta, usa ese identificador en `tokens_id` si quieres hacer la comparación.
+4. Captura el proyecto con `app_project_render` y pide el recibo completo con
+   `detail: true`. Usa el `id` de una captura del proyecto como `render_id` en
+   `page_check`, `design_lint` o `design_critique` durante la misma ejecución.
+   Lee un sistema de diseño por su identificador exacto con `tokens_get`.
+   Tras una lectura correcta, usa ese identificador en `tokens_id` para el
+   análisis o la crítica.
 5. Archiva con `app_project_archive`, `confirm: true` y la revisión actual en
    `expected_revision`. El deshacer devuelto restaura el mismo proyecto.
 

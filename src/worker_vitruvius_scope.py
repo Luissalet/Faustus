@@ -228,7 +228,7 @@ class WorkerVitruvius:
                 _check_canvas_action(args["action"], args.get("args", {}))
             return {**args, "actor": {"id": agent}} if tool in _CURSOR_TOOLS else args
 
-        if tool in ("design_lint", "design_critique"):
+        if tool in ("design_lint", "design_critique", "page_check"):
             render_id = args["render_id"]
             if not isinstance(render_id, str) or render_id not in self.render_ids:
                 raise WorkerAppScopeError(

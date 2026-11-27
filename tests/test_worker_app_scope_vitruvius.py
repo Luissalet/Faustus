@@ -92,13 +92,13 @@ def execute_create(launch, monkeypatch):
     return execute, replies, calls
 
 
-def test_launch_exposes_the_exact_sixteen_requested_tools(launch):
+def test_launch_exposes_the_exact_scoped_tools(launch):
     supported = worker_file_scope.current().apps.tools["vitruvius"]
     assert supported == {
         "app_project_create", "app_project_get", "app_project_canvas_view", "app_project_canvas_act",
         "app_project_canvas_edit", "app_project_selection", "app_project_comments", "app_project_undo",
         "app_project_edit_source", "app_project_preview", "app_project_render", "app_project_archive",
-        "design_lint", "design_critique", "design_brief", "tokens_get",
+        "design_lint", "design_critique", "design_brief", "tokens_get", "page_check",
     }
     for tool in ("app_project_list", "app_project_delete", "app_project_export", "app_project_call",
                  "tokens_delete", "tokens_list", "render_preview", "tokens_generate",
@@ -107,6 +107,60 @@ def test_launch_exposes_the_exact_sixteen_requested_tools(launch):
     for tool in supported:
         if tool.startswith("app_project_") and tool != "app_project_create":
             assert "id" in worker_app_scope._SUPPORTED["vitruvius"][tool][0]
+
+
+@pytest.mark.parametrize("tool, properties, withheld", [
+    ("app_project_create", "name template description accent fields items lang description_es files include_files", ()),
+    ("app_project_get", "id revision include_files", ()),
+    ("app_project_edit_source", "id vsrc tag expected_revision change lang target actor include_files", ("actor",)),
+    ("app_project_render", "id revision widths detail", ()),
+    ("page_check", "render_id timeout_s label criteria before kept snapshot_only html url path", ("html", "url", "path")),
+])
+def test_scope_accepts_catalog_arguments_for_project_reads_and_checks(tool, properties, withheld):
+    # Synthetic MCP schema for the tools whose response controls are covered here.
+    # Keep it independent of the worker allowlist so missing arguments fail CI.
+    catalog = {"name": tool, "inputSchema": {
+        "type": "object", "properties": dict.fromkeys(properties.split(), {}),
+    }}
+    required, optional = worker_app_scope._SUPPORTED["vitruvius"][catalog["name"]]
+    published = catalog["inputSchema"]["properties"].keys()
+    assert published - set(withheld) <= required | optional
+    assert not (set(withheld) & (required | optional))
+
+
+@pytest.mark.parametrize("include_files", [False, True])
+def test_create_forwards_include_files_and_keeps_project_receipt(launch, include_files):
+    fields = call("app_project_create", name=TITLE, include_files=include_files)
+    sent = dispatch(fields)
+    assert sent["arguments"] == fields["arguments"]
+    observe(sent, {"id": OWN})
+    assert worker_file_scope.call_denial(TOOL, fields).code == "worker_project_already_dispatched"
+
+
+def test_page_check_needs_a_successful_capture_receipt_for_this_project(launch):
+    create()
+    check = call("page_check", render_id="render-fixture", timeout_s=10, label="Fixture",
+                 criteria=[], before=[], kept=[], snapshot_only=True)
+    denial_code = "worker_project_render_not_owned"
+    assert worker_file_scope.call_denial(TOOL, check).code == denial_code
+    assert worker_file_scope.call_denial(TOOL, call("page_check", render_id=[])).code == denial_code
+    capture = dispatch(call("app_project_render", id=OWN, detail=True))
+    observe(capture, {"id": "render-fixture"})
+    observe(capture, {"id": "render-fixture", "app_project": {"id": OTHER}})
+    observe(capture, {"id": "render-fixture", "app_project": {"id": OWN}}, exit_code=1)
+    assert worker_file_scope.call_denial(TOOL, check).code == denial_code
+    observe(capture, {"id": "render-fixture", "app_project": {"id": OWN}})
+    assert dispatch(check)["arguments"] == check["arguments"]
+
+
+@pytest.mark.parametrize("field", ["html", "url", "path"])
+def test_page_check_denies_other_sources_even_with_an_owned_capture(launch, field):
+    create()
+    capture = dispatch(call("app_project_render", id=OWN, detail=True))
+    observe(capture, {"id": "render-fixture", "app_project": {"id": OWN}})
+    assert f'Unexpected argument "{field}"' in worker_file_scope.call_denial(
+        TOOL, call("page_check", render_id="render-fixture", **{field: "fixture"}),
+    )
 
 
 def test_preflight_does_not_reserve_creation_and_names_the_invalid_argument(launch):
@@ -127,6 +181,7 @@ def test_preflight_does_not_reserve_creation_and_names_the_invalid_argument(laun
 
 @pytest.mark.parametrize("tool, arguments", [
     ("app_project_get", {}),
+    ("app_project_get", {"include_files": True}),
     ("app_project_canvas_view", {}),
     ("app_project_canvas_act", {"action": "click"}),
     ("app_project_canvas_edit", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
@@ -135,7 +190,10 @@ def test_preflight_does_not_reserve_creation_and_names_the_invalid_argument(laun
     ("app_project_selection", {}),
     ("app_project_edit_source", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
                                  "change": {"kind": "text", "value": "New text"}}),
+    ("app_project_edit_source", {"vsrc": "pages/index.html:1:1", "tag": "p", "expected_revision": "r1",
+                                 "change": {"kind": "text", "value": "New text"}, "include_files": True}),
     ("app_project_render", {}),
+    ("app_project_render", {"detail": True}),
     ("app_project_preview", {}),
     ("app_project_undo", {"expected_revision": "r1", "expected_updated_ts": 1.0}),
     ("app_project_archive", {"expected_revision": "r1", "confirm": True}),
@@ -145,7 +203,7 @@ def test_project_operations_only_accept_the_receipted_id(launch, tool, arguments
     create()
     assert worker_file_scope.call_denial(TOOL, call(tool, id=OTHER, **arguments)).code == "worker_project_not_owned"
     sent = dispatch(call(tool, id=OWN, **arguments))
-    assert sent["arguments"]["id"] == OWN
+    assert {key: value for key, value in sent["arguments"].items() if key != "actor"} == {"id": OWN, **arguments}
     if tool in {
         "app_project_edit_source", "app_project_canvas_view", "app_project_canvas_act", "app_project_canvas_edit",
     }:
