@@ -12,7 +12,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 from src.constants import CONTEXT_OVERFLOW_DIR
 from src.contracts.base import now_iso

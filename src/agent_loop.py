@@ -21,7 +21,7 @@ import re
 import time
 import logging
 import os
-from typing import Any, AsyncGenerator, Callable, Iterable, List, Dict, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Any, AsyncGenerator, Callable, Iterable, List, Dict, NamedTuple, Optional, Sequence, Set, Tuple, TYPE_CHECKING
 from urllib.parse import urlparse
 
 from src.llm_core import (
@@ -109,6 +109,9 @@ from src.resource_claims import (  # noqa: E402 - H18: claims before parallel ca
     run_with_claims,
     scope_setting as _claims_scope_setting,
 )
+
+if TYPE_CHECKING:  # typing only: the annotation below is a string, never evaluated
+    from src.contracts.inference import EngineIdentity
 
 logger = logging.getLogger(__name__)
 

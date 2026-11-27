@@ -27,13 +27,16 @@ import os
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from src import artifact_store
 from src import capability_registry as registry
 from src import execution_backends
 from src.contracts import ExecutionResult, ExecutionSpec, SkillManifest
 from src.contracts.base import now_iso
+
+if TYPE_CHECKING:  # typing only: plan_for imports ApprovalPlan locally at call time
+    from src.contracts import ApprovalPlan
 
 
 @dataclass(frozen=True)

@@ -78,7 +78,7 @@ MAX_SKILL_MD_BYTES = 60_000
 
 __all__ = [
     "PROPOSALS_ROOT", "PROPOSALS_FILE", "SNAPSHOT_DIR", "VERSIONS_FILE",
-    "EvidenceItem", "Proposal", "SleepPassError",
+    "EvidenceItem", "SleepPassError",
     "classify_reaction", "collect_evidence", "propose",
     "load_proposals", "get_proposal", "save_proposal",
     "list_proposals_for", "approve_proposal", "reject_proposal",
