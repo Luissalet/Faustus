@@ -800,6 +800,27 @@ def test_vitruvius_explicit_url_requires_token_file_without_breaking_app_listing
     assert [app["id"] for app in listing["apps"]] == ["darwin", "links"]
 
 
+def test_vitruvius_explicit_url_with_token_file_returns_a_canvas_without_network(monkeypatch, tmp_path):
+    from src import app_dock_vitruvius
+
+    token_file = tmp_path / "mcp-token"
+    token_file.write_text("qa-canvas-secret-token", encoding="utf-8")
+    monkeypatch.setenv("FAUSTUS_VITRUVIUS_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("VITRUVIUS_TOKEN_FILE", str(token_file))
+    monkeypatch.delenv("FAUSTUS_APP_DOCK_FIXTURES", raising=False)
+
+    def unexpected_transport(*args, **kwargs):
+        pytest.fail("configured() must not call Vitruvius")
+
+    monkeypatch.setattr(app_dock_vitruvius.Canvas, "catalog", unexpected_transport)
+
+    canvas = app_dock_vitruvius.configured()
+    assert isinstance(canvas, app_dock_vitruvius.Canvas)
+    assert canvas.app_id == "vitruvius"
+    assert canvas.url == "http://127.0.0.1:9"
+    assert canvas.token_file == str(token_file)
+
+
 def test_vitruvius_open_failure_reaches_the_app_tab_and_keeps_previous_app(monkeypatch):
     from src import app_dock_vitruvius as vitruvius
 
