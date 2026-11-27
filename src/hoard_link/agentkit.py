@@ -30,10 +30,13 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union, TYPE_CHECKING
 
 from . import agent_journal, family
 from .tokens import bearer_of, check_bearer, list_agent_tokens, lookup_agent_token, mint_agent_token, revoke_agent_tokens, PROFILES
+
+if TYPE_CHECKING:  # typing only: ``Empty`` is built on first access by ``__getattr__`` below
+    Empty: Any
 
 __all__ = ["Tool", "ann", "Empty", "tool_catalog", "call_tool", "cap_result", "uncapped", "is_uncapped", "confirm", "AppError",
            "UnknownTool", "validate_arguments", "format_issues", "issues_of", "make_agent_router", "MAX_RESULT_BYTES", "REASON_MIN", "REASON_MAX"]
