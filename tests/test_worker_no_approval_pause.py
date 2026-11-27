@@ -135,3 +135,61 @@ def test_order_undo_call_gets_the_replace_hint_not_a_generic_error(worker):
 def test_outside_a_worker_the_card_is_still_raised(monkeypatch):
     monkeypatch.setattr(worker_file_scope, "_scope", None)
     assert worker_file_scope.needs_person_denial("anything", "reason") is None
+
+
+# ---- the first-greeting fast path opens its own ask_user card: same rule there -------------------------------------------------
+
+FENCE = '```ask_user\n{"question": "Which greeting?", "options": [{"label": "Hello"}, {"label": "Hi"}]}\n```'
+
+
+def run_greeting(monkeypatch, tmp_path):
+    from src.foreground_model_routing import FOREGROUND_AVAILABILITY_STATUSES
+    from src import question_store
+
+    path = tmp_path / "questions.sqlite3"
+    monkeypatch.setattr(question_store, "default_path", lambda: path)
+    monkeypatch.setattr(agent_loop, "get_setting", lambda key, default=None: default)
+    monkeypatch.setattr(agent_loop, "get_mcp_manager", lambda: None)
+    monkeypatch.setattr(agent_loop, "estimate_tokens", lambda *a, **k: 10)
+    monkeypatch.setattr(agent_loop, "_classify_agent_request", lambda messages, latest, **_kw: {
+        "low_signal": True, "continuation": False, "domains": [], "retrieval_query": latest})
+    monkeypatch.setattr(agent_loop, "_is_casual_low_signal", lambda latest: True)
+
+    async def fake_stream(candidates, messages, **kw):
+        yield "data: " + json.dumps({"delta": FENCE}) + "\n\n"
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(agent_loop, "stream_llm_with_fallback", fake_stream)
+
+    async def drive():
+        stream = agent_loop.stream_agent_loop(
+            "https://selected.example/v1", "selected-model", [{"role": "user", "content": "Hola"}],
+            session_id="greeting", owner="tester", relevant_tools=set(),
+            fallback_statuses=FOREGROUND_AVAILABILITY_STATUSES, fallback_on_empty=False)
+        return [chunk async for chunk in stream]
+
+    chunks = asyncio.run(drive())
+    events = []
+    for chunk in chunks:
+        if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
+            try:
+                events.append(json.loads(chunk[6:]))
+            except json.JSONDecodeError:
+                pass
+    return events, question_store.list_open(owner="tester")
+
+
+def test_the_person_still_gets_the_card_on_the_first_greeting(monkeypatch, tmp_path):
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    events, open_questions = run_greeting(monkeypatch, tmp_path)
+    cards = [e for e in events if e.get("type") == "ask_user"]
+    assert len(cards) == 1 and cards[0]["data"]["question_id"].startswith("qst_")
+    assert any(q["question_id"] == cards[0]["data"]["question_id"] for q in open_questions)
+
+
+def test_a_confined_worker_gets_no_card_and_no_stored_question_on_the_first_greeting(worker, monkeypatch, tmp_path):
+    events, open_questions = run_greeting(monkeypatch, tmp_path)
+    assert not [e for e in events if e.get("type") == "ask_user"]
+    assert open_questions == []
+    metrics = next(e["data"] for e in events if e.get("type") == "metrics")
+    assert metrics["direct_low_signal"] is True and metrics["tool_calls"] == 0

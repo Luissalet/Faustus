@@ -9680,6 +9680,12 @@ async def _stream_agent_loop_body(
         for _di, _dblock in enumerate(parse_tool_blocks(direct_response)):
             if _dblock.tool_type not in ("ask_user", "update_plan"):
                 continue
+            # A confined worker has nobody to answer a card: the same scope check
+            # the tool loop applies refuses it here, so the fence stays inert text
+            # and no question is opened.
+            from src.worker_file_scope import call_denial as _worker_call_denial
+            if _worker_call_denial(_dblock.tool_type, _dblock.content):
+                continue
             from src.agent_tools.interaction_tools import AskUserTool, UpdatePlanTool
             _dtool = AskUserTool() if _dblock.tool_type == "ask_user" else UpdatePlanTool()
             _ddesc, _dresult = await _dtool.execute(_dblock.content, None)
