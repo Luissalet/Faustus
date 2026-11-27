@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 
+# Keep this a literal: the Hub reads the catalog without importing the application.
 _SUPPORTED = {
     "nightingale": {
         "data_ingest": ({"path", "name"}, {"action", "kind"}),
@@ -102,11 +103,28 @@ class WorkerApps:
 
     @classmethod
     def from_launch(cls, raw, workspace):
-        if (not isinstance(raw, dict) or any(
-                app not in _SUPPORTED or not isinstance(tools, list) or not tools
-                or any(not isinstance(tool, str) or tool not in _SUPPORTED[app] for tool in tools)
-                for app, tools in raw.items())):
-            raise ValueError(_INVALID)
+        if not isinstance(raw, dict):
+            raise ValueError("Declare app tools as an object. / Declara las herramientas por aplicación en un objeto.")
+        for app, tools in raw.items():
+            if app not in _SUPPORTED:
+                supported = ", ".join(sorted(_SUPPORTED))
+                raise ValueError(
+                    f"Unsupported app {app!r} with tools {tools!r}. Supported apps: {supported}. / "
+                    f"Aplicación {app!r} no admitida con las herramientas {tools!r}. "
+                    f"Aplicaciones admitidas: {supported}."
+                )
+            supported = ", ".join(sorted(_SUPPORTED[app]))
+            if not isinstance(tools, list) or not tools:
+                raise ValueError(
+                    f"Declare a non-empty list of tools for {app!r}. Supported tools: {supported}. / "
+                    f"Declara una lista de herramientas no vacía para {app!r}. Herramientas admitidas: {supported}."
+                )
+            rejected = ", ".join(repr(tool) for tool in tools if not isinstance(tool, str) or tool not in _SUPPORTED[app])
+            if rejected:
+                raise ValueError(
+                    f"Unsupported tools for {app!r}: {rejected}. Supported tools: {supported}. / "
+                    f"Herramientas no admitidas para {app!r}: {rejected}. Herramientas admitidas: {supported}."
+                )
         namespace = "job_" + hashlib.sha256(str(workspace).encode()).hexdigest()[:16] + "_"
         return cls({app: frozenset(tools) for app, tools in raw.items()}, namespace)
 

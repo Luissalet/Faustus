@@ -1,12 +1,14 @@
 """The production connector grants only datasets ingested by this worker."""
+import ast
 import json
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from src import worker_file_scope
+from src import worker_app_scope, worker_file_scope
 from src.tool_capabilities import ToolRunSecurityContext
 
 TOOL = "mcp__agora__hub_call_app"
@@ -51,10 +53,49 @@ def test_headless_launcher_accepts_the_query_scope(launch, monkeypatch, tmp_path
 @pytest.mark.parametrize("tool", ["data_transform", "data_profile", "unknown"])
 def test_other_data_tools_are_rejected_at_startup_and_dispatch(launch, tool):
     fields, _ = launch
-    with pytest.raises(ValueError, match="declared"):
+    with pytest.raises(ValueError, match="Unsupported tools") as rejected:
         worker_file_scope.configure({**fields, "apps": {"nightingale": [tool]}})
+    english, spanish = str(rejected.value).split(" / ")
+    for message in (english, spanish):
+        assert all(word in message for word in ("nightingale", tool, "data_ingest", "data_query", "data_export"))
     worker_file_scope.configure(fields)
     assert 'Use a declared "tool"' in worker_file_scope.call_denial(TOOL, nightingale(tool))
+
+
+def test_launch_reports_all_unknown_tools_for_the_app(launch):
+    fields, _ = launch
+    apps = {"nightingale": ["data_ingest", "data_profile", "data_query", "data_transform", "data_export"],
+            "writer": ["wh_document_import", "wh_document_save", "wh_document_close"]}
+    with pytest.raises(ValueError) as rejected:
+        worker_file_scope.configure({**fields, "apps": apps})
+    english, spanish = str(rejected.value).split(" / ")
+    assert "Supported tools" in english and "Herramientas admitidas" in spanish
+    assert all(text in message for message in (english, spanish)
+               for text in ("nightingale", "data_profile", "data_transform", "data_export_undo", "data_undo"))
+
+
+def test_launch_reports_unknown_app_and_supported_apps():
+    with pytest.raises(ValueError) as rejected:
+        worker_app_scope.WorkerApps.from_launch({"other": ["some_tool"]}, "workspace")
+    english, spanish = str(rejected.value).split(" / ")
+    assert "Supported apps" in english and "Aplicaciones admitidas" in spanish
+    assert all(text in message for message in (english, spanish)
+               for text in ("other", "some_tool", "nightingale", "writer"))
+
+
+def test_catalog_can_be_read_without_importing_the_application():
+    source = Path(worker_app_scope.__file__).read_text(encoding="utf-8")
+    declaration = next(node.value for node in ast.parse(source).body
+                       if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                       and node.targets[0].id == "_SUPPORTED")
+    catalog = ast.literal_eval(declaration)
+    apps = {app: list(tools) for app, tools in catalog.items()}
+    assert catalog == worker_app_scope._SUPPORTED
+    assert worker_app_scope.WorkerApps.from_launch(apps, "workspace").tools == {
+        "nightingale": {"data_ingest", "data_query", "data_export", "data_export_undo", "data_undo"},
+        "writer": {"wh_document_new", "wh_document_open", "wh_document_import", "wh_document_text",
+                   "wh_document_close", "wh_document_save", "wh_document_save_new", "wh_document_save_undo"},
+    }
 
 
 def test_query_requires_this_workers_successful_ingest_receipt(launch, monkeypatch):
