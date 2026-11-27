@@ -58,6 +58,45 @@ async def test_a_tool_call_leaves_call_attempt_and_result_reference(monkeypatch)
     assert "attempt_id" not in res  # a read's result is returned as the tool gave it
     assert attempt["result_sha256"] and "done" not in json.dumps(state)  # a reference, not the body
     assert [e["kind"] for e in xl.events("run-a")] == ["call_requested", "attempt_started", "attempt_result"]
+    assert xl.events("run-a")[-1]["payload"]["error"] == ""
+    assert xl.recent_failures("s1") == []
+
+
+@pytest.mark.asyncio
+async def test_failed_mcp_stderr_is_redacted_and_byte_bounded_in_the_ledger(monkeypatch):
+    secret = "synthetic-fixture-credential"
+    stderr = json.dumps({
+        "ok": False, "status": 400, "code": "invalid",
+        "token": secret, "error": "Project needs project.json. " + "ñ" * 1700,
+    }, ensure_ascii=False)
+
+    async def invalid(block, **kwargs):
+        return "MCP failure", {"exit_code": 1, "stderr": stderr, "stdout": ""}
+
+    _impl(monkeypatch, invalid)
+    token = bind_run("s1", "run-mcp")
+    try:
+        _, result = await tool_execution.execute_tool_block(
+            ToolBlock("mcp__agora__hub_call_app", "{}"), session_id="s1", owner="fixture-owner", call_id="c1",
+            security_context=NO_TOOL_SECURITY_CONTEXT)
+    finally:
+        reset_run(token)
+    assert result["stderr"] == stderr
+
+    with sqlite3.connect(xl.db_path()) as conn:
+        raw, = conn.execute("SELECT payload_json FROM exec_events WHERE kind = 'attempt_result'").fetchone()
+    payload = json.loads(raw)
+    assert payload["status"] == "failed"
+    assert '"code": "invalid"' in payload["error"] and "Project needs project.json." in payload["error"]
+    assert "[REDACTED]" in payload["error"] and secret not in raw
+    assert 2047 <= len(payload["error"].encode("utf-8")) <= 2048 and payload["error"].endswith("ñ")
+    assert payload["result_sha256"] == xl.sha256_of(json.dumps(result, default=str, sort_keys=True))
+
+
+def test_failed_attempt_keeps_a_separate_typed_code_and_filters_plain_credentials():
+    result = {"error_code": "bad_argument", "error": "Fix path (password=synthetic-password)"}
+    xl.attempt_result("r1", "s1", "c1", "a1", status="failed", effect_certainty="none", result=result)
+    assert xl.events("r1")[0]["payload"]["error"] == "[bad_argument] Fix path (password=***)"
 
 
 @pytest.mark.asyncio

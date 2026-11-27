@@ -61,6 +61,10 @@ declarada con la ficha de la pieza y lee la revisión conservada. `resolve_remot
 solo admite `false` y una presentación con recursos externos queda sin renderizar.
 Vídeo, web y malla de juego requieren aprobación.
 
+El registro de ejecución de los trabajadores conserva hasta 2 KiB de texto redactado por fallo.
+La lectura del registro admite `failure_limit` para consultar los últimos fallos de una sesión.
+Véase [Registro de ejecución](docs/api/run_report.md).
+
 Los errores de ámbito de aplicaciones indican qué argumentos sobran o faltan.
 Si una herramienta del conector no existe, el mensaje sugiere la más parecida
 entre las disponibles.
