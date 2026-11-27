@@ -775,6 +775,7 @@ def test_vitruvius_explicit_url_requires_token_file_without_breaking_app_listing
     from src import app_dock_vitruvius, hoard_hub, hub_link
 
     monkeypatch.setenv("FAUSTUS_VITRUVIUS_URL", "http://127.0.0.1:9")
+    monkeypatch.delenv("FAUSTUS_APP_DOCK_FIXTURES", raising=False)
     if token_file is None:
         monkeypatch.delenv("VITRUVIUS_TOKEN_FILE", raising=False)
     else:
