@@ -56,6 +56,17 @@ def create():
     return sent
 
 
+def model_project_notice():
+    from src import agent_loop
+
+    messages, _ = agent_loop._build_system_prompt(
+        [{"role": "user", "content": "Continue the assigned task."}],
+        "fixture", None, None, compact=True, suppress_local_context=True, suppress_skills=True,
+        suppress_personal_memory=True,
+    )
+    return "\n".join(message["content"] for message in messages if message["role"] == "system")
+
+
 @pytest.fixture
 def execute_app(launch, monkeypatch):
     from src import tool_execution
@@ -271,7 +282,9 @@ async def test_executor_preserves_native_400_and_allows_corrected_creation(launc
     assert calls == [call("app_project_create", name=TITLE, files=incomplete),
                      call("app_project_create", name=TITLE)]
     record, = (launch[1] / PROJECT_STATE_DIR).iterdir()
-    assert record.read_bytes() == OWN.encode("ascii")
+    assert json.loads(record.read_bytes()) == {
+        "id": OWN, "revision": "r1", "render_ids": [], "tokens_ids": [],
+    }
     assert dispatch(call("app_project_get", id=OWN))["arguments"]["id"] == OWN
     assert (await execute())["error_code"] == "worker_project_already_dispatched"
     assert len(calls) == 2
@@ -307,7 +320,7 @@ def test_create_reservation_is_exclusive_and_survives_reopening(launch, monkeypa
     sent = next(reply for reply in outcomes if isinstance(reply, dict))
     observe(sent, {"id": OWN})
     record, = (workspace / PROJECT_STATE_DIR).iterdir()
-    assert record.read_bytes() == OWN.encode("ascii")
+    assert json.loads(record.read_bytes())["id"] == OWN
     with pytest.raises(ValueError, match="Sensitive path"):
         worker_file_scope.current().resolve(str(record), write=True)
 
@@ -321,6 +334,99 @@ def test_create_reservation_is_exclusive_and_survives_reopening(launch, monkeypa
     worker_file_scope.configure(another, app_state_dir=workspace)
     assert worker_file_scope.call_denial(TOOL, call("app_project_get", id=OWN)).code == "worker_project_not_owned"
     assert worker_file_scope.call_denial(TOOL, action) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace_worker", [False, True], ids=["continue", "replace"])
+async def test_worker_can_get_its_project_from_the_model_notice_after_restart(
+        launch, execute_app, monkeypatch, tmp_path, replace_worker):
+    fields, _ = launch
+    data = tmp_path / fields["production"]["agent"]
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    worker_file_scope.configure(fields, app_state_dir=data)
+    execute, replies, calls = execute_app
+    assert "Your Vitruvius project:" not in model_project_notice()
+
+    async def call_app(action, result):
+        envelope = {"receipt_id": "fixture", "reply": {
+            "ok": True, "app": "vitruvius", "tool": action["tool"], "status": 200, "result": result,
+        }}
+        replies.append(SimpleNamespace(content=[SimpleNamespace(text=json.dumps(envelope))], isError=False))
+        assert (await execute(action))["exit_code"] == 0
+
+    create_call = call("app_project_create", name=TITLE)
+    await call_app(create_call, {"id": OWN, "revision": "r1"})
+    await call_app(call("app_project_update", id=OWN, files={}, expected_revision="r1"),
+                   {"id": OWN, "revision": "r2"})
+    await call_app(call("app_project_render", id=OWN, revision="r2"),
+                   {"id": "capture", "app_project": {"id": OWN, "revision": "r2"}})
+    await call_app(call("tokens_get", id="tokens"), {"id": "tokens"})
+
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    if replace_worker:
+        replacement = {**fields, "production": {**fields["production"], "agent": "fixture-relief"}}
+        data = data.with_name("fixture-relief")
+        worker_file_scope.configure(replacement, app_state_dir=data)
+        assert "Your Vitruvius project:" not in model_project_notice()
+        assert worker_file_scope.call_denial(TOOL, call("app_project_get", id=OWN)).code == "worker_project_not_owned"
+        monkeypatch.setattr(worker_file_scope, "_scope", None)
+        fields = {**replacement, "vitruvius_receipt_agent": fields["production"]["agent"]}
+    worker_file_scope.configure(fields, app_state_dir=data)
+    prompt = model_project_notice()
+    label = "Tu proyecto de Vitruvius: "
+    identifier = prompt.split(label, 1)[1].split(",", 1)[0]
+    assert f"{label}{identifier}, revisión r2." in prompt
+    assert f"Your Vitruvius project: {identifier}, revision r2." in prompt
+    assert identifier == OWN
+
+    rejected = await execute(call("app_project_get", id=OTHER))
+    assert rejected["error_code"] == "worker_project_not_owned"
+    assert calls[-1]["tool"] == "tokens_get"
+    await call_app(call("app_project_get", id=identifier), {"id": OWN, "revision": "r2"})
+    assert calls[-1] == call("app_project_get", id=OWN)
+    duplicate = await execute(create_call)
+    assert duplicate["error_code"] == "worker_project_already_dispatched"
+    assert f"{label}{identifier}, revisión r2." in duplicate["error"]
+    for tool in ("design_lint", "design_critique"):
+        assert dispatch(call(tool, render_id="capture", tokens_id="tokens"))["arguments"]["render_id"] == "capture"
+        assert worker_file_scope.call_denial(
+            TOOL, call(tool, render_id="foreign"),
+        ).code == "worker_project_render_not_owned"
+
+
+@pytest.mark.parametrize("known_id", [False, True])
+def test_legacy_receipts_keep_the_reservation_and_only_show_a_known_id(launch, monkeypatch, known_id):
+    fields, data = launch
+    action = call("app_project_create", name=TITLE)
+    dispatch(action)
+    record, = (data / PROJECT_STATE_DIR).iterdir()
+    if known_id:
+        record.write_text(OWN, encoding="ascii")
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    worker_file_scope.configure(fields, app_state_dir=data)
+    state = worker_file_scope.current().apps.vitruvius
+    denial = worker_file_scope.call_denial(TOOL, action)
+    assert denial.code == "worker_project_already_dispatched"
+    if known_id:
+        assert f"Tu proyecto de Vitruvius: {OWN}, revisión desconocida." in state.project_notice()
+        assert OWN in denial
+        observe(dispatch(call("app_project_get", id=OWN)), {"id": OWN, "revision": "r1"})
+        assert json.loads(record.read_bytes())["revision"] == "r1"
+    else:
+        assert not state.project_notice()
+        assert "Aún se desconoce el identificador del proyecto." in denial
+
+
+def test_changed_canvas_revision_survives_restart(launch, monkeypatch):
+    fields, data = launch
+    create()
+    edit = dispatch(call("app_project_canvas_edit", id=OWN, vsrc="pages/index.html:1:1", tag="p",
+                         expected_revision="r1", change={"kind": "text", "value": "Fixture"}))
+    observe(edit, {"revision": "r2", "changed": True})
+    observe(edit, {"revision": "r1", "changed": False})
+    monkeypatch.setattr(worker_file_scope, "_scope", None)
+    worker_file_scope.configure(fields, app_state_dir=data)
+    assert worker_file_scope.current().apps.vitruvius.project_revision == "r2"
 
 
 def test_source_edits_keep_the_project_runtime_and_canvas_local(launch):

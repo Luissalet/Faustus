@@ -6694,6 +6694,10 @@ def _build_system_prompt(
     if _language_message:
         merged.insert(last_user_idx, _language_message)
 
+    from src.worker_file_scope import current as worker_scope
+    if (scope := worker_scope()) and scope.apps and (notice := scope.apps.vitruvius.project_notice()):
+        _prepend_agent_directive(merged, notice)
+
     return merged, mcp_schemas
 
 

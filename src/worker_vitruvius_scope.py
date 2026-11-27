@@ -12,6 +12,8 @@ from urllib.parse import unquote, urlsplit
 PROJECT_STATE_DIR = ".worker-apps"
 PROJECT_NAME_PREFIX = "Encargo del aprendiz · "
 _PROJECT_ID = re.compile(r"[0-9a-f]{16}")
+_REVISION = re.compile(r"[a-zA-Z0-9._-]{1,128}")
+_RECEIPT_AGENT = re.compile(r"[a-z][a-z0-9_.-]{1,40}")
 _EDITABLE_ASSETS = {".css", ".js", ".mjs", ".ts", ".json", ".svg", ".txt"}
 _UPDATE_ASSETS = {".css", ".js", ".svg"}
 _WINDOWS_DEVICE = re.compile(r"con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]", re.IGNORECASE)
@@ -137,26 +139,65 @@ class WorkerVitruvius:
     _state_path: Path | None = None
     _lock: Lock = field(default_factory=Lock, repr=False, compare=False)
 
-    def bind(self, data_dir: Path, production):
+    def bind(self, data_dir: Path, production, *, receipt_agent: str = ""):
         space, task, _, agent = production
+        if receipt_agent != "" and receipt_agent != agent:
+            if (not isinstance(receipt_agent, str) or not _RECEIPT_AGENT.fullmatch(receipt_agent)
+                    or receipt_agent.endswith(".")):
+                raise ValueError("Invalid Vitruvius receipt agent. / Identidad del recibo de Vitruvius no válida.")
+            # The Hub gives each worker a sibling private data directory.
+            # A replacement uses the same receipt, including the create reservation.
+            agent, data_dir = receipt_agent, data_dir.with_name(receipt_agent)
         key = hashlib.sha256(json.dumps([space, task, agent]).encode()).hexdigest()
         self._state_path = data_dir / PROJECT_STATE_DIR / f"{key}.vitruvius"
+        self._load_receipt()
+
+    def _load_receipt(self):
         try:
-            project = self._state_path.read_text(encoding="ascii").strip()
+            raw = self._state_path.read_text(encoding="ascii").strip()
         except FileNotFoundError:
             return
         except (OSError, UnicodeError):
-            project = ""
+            raw = ""
         self._attempted = True
-        if _PROJECT_ID.fullmatch(project):
-            self.project_id = project
+        if _PROJECT_ID.fullmatch(raw):
+            self.project_id = raw  # Older runtimes stored only the project ID.
+            return
+        try:
+            receipt = json.loads(raw)
+        except ValueError:
+            return
+        project_id = receipt.get("id") if isinstance(receipt, dict) else None
+        if not isinstance(project_id, str) or not _PROJECT_ID.fullmatch(project_id):
+            return
+        self.project_id = project_id
+        revision = receipt.get("revision")
+        if isinstance(revision, str) and _REVISION.fullmatch(revision):
+            self.project_revision = revision
+        for key, identifiers in (("render_ids", self.render_ids), ("tokens_ids", self.tokens_ids)):
+            values = receipt.get(key)
+            if isinstance(values, list):
+                identifiers.update(value for value in values if isinstance(value, str) and value)
 
-    @staticmethod
-    def _already_dispatched():
+    def _project_labels(self):
+        revision = self.project_revision
+        en = f"revision {revision}" if revision else "revision unknown"
+        es = f"revisión {revision}" if revision else "revisión desconocida"
+        return (f"Your Vitruvius project: {self.project_id}, {en}.",
+                f"Tu proyecto de Vitruvius: {self.project_id}, {es}.")
+
+    def project_notice(self) -> str:
+        with self._lock:
+            return " / ".join(self._project_labels()) if self.project_id else ""
+
+    def _already_dispatched(self):
+        en, es = self._project_labels() if self.project_id else (
+            "The project ID is still unknown.", "Aún se desconoce el identificador del proyecto.",
+        )
         return WorkerAppScopeError(
             "worker_project_already_dispatched",
-            "Creation has already been sent for this worker and task. Use its project receipt.",
-            "La creación ya se ha enviado para este trabajador y tarea. Usa el recibo de su proyecto.",
+            f"Creation has already been sent for this worker and task. {en}",
+            f"La creación ya se ha enviado para este trabajador y tarea. {es}",
         )
 
     @staticmethod
@@ -178,6 +219,7 @@ class WorkerVitruvius:
                     self._state_path.touch(exist_ok=False)
                 except FileExistsError as exc:
                     self._attempted = True
+                    self._load_receipt()
                     raise self._already_dispatched() from exc
                 except OSError as exc:
                     raise self._state_error() from exc
@@ -285,43 +327,59 @@ class WorkerVitruvius:
         if "tokens_id" in args and (not isinstance(args["tokens_id"], str) or args["tokens_id"] not in self.tokens_ids):
             raise WorkerAppScopeError(
                 "worker_project_tokens_not_owned",
-                'Use a design system read with "tokens_get" during this run in "tokens_id".',
-                'Indica en "tokens_id" un sistema de diseño leído con "tokens_get" durante esta ejecución.',
+                'Use a design system read with "tokens_get" for this task in "tokens_id".',
+                'Indica en "tokens_id" un sistema de diseño leído con "tokens_get" para esta tarea.',
             )
         return args
 
     def observe(self, tool, arguments, data):
         identifier = data.get("id")
-        if not isinstance(identifier, str) or not identifier:
-            return
-        if tool == "app_project_create" and _PROJECT_ID.fullmatch(identifier):
-            with self._lock:
+        with self._lock:
+            if tool == "app_project_create" and isinstance(identifier, str) and _PROJECT_ID.fullmatch(identifier):
                 if not self._attempted or self.project_id is not None:
                     return
-                if self._state_path is not None:
-                    next_path = self._state_path.with_suffix(".tmp")
-                    try:
-                        next_path.write_text(identifier, encoding="ascii")
-                        next_path.replace(self._state_path)
-                    except OSError as exc:
-                        raise self._state_error() from exc
                 self.project_id = identifier
                 self._create_pending = False
                 self._observe_revision(data)
-        elif tool in ("app_project_edit_source", "app_project_update", "app_project_undo"):
-            if identifier == arguments["id"] == self.project_id:
-                with self._lock:
-                    self._observe_revision(data)
-        elif tool == "app_project_render" and arguments["id"] == self.project_id:
-            receipt = data.get("app_project")
-            requested = arguments.get("revision")
-            if (isinstance(receipt, dict) and receipt.get("id") == self.project_id
-                    and (not requested or receipt.get("revision") == requested)):
+            elif tool in ("app_project_get", "app_project_edit_source", "app_project_update",
+                          "app_project_undo", "app_project_archive"):
+                if not self.project_id or identifier != arguments["id"] or identifier != self.project_id:
+                    return
+                # A fresh project read can also repair a failed receipt write.
+                if not self._observe_revision(data) and tool != "app_project_get":
+                    return
+            elif tool == "app_project_canvas_edit" and arguments["id"] == self.project_id:
+                # Canvas writes return the changed revision, but no ID.
+                if data.get("changed") is not True or not self._observe_revision(data):
+                    return
+            elif tool == "app_project_render" and arguments["id"] == self.project_id:
+                receipt = data.get("app_project")
+                requested = arguments.get("revision")
+                if (not isinstance(identifier, str) or not identifier or identifier in self.render_ids
+                        or not isinstance(receipt, dict) or receipt.get("id") != self.project_id
+                        or (requested and receipt.get("revision") != requested)):
+                    return
                 self.render_ids.add(identifier)
-        elif tool == "tokens_get" and arguments["id"] == identifier:
-            self.tokens_ids.add(identifier)
+            elif tool == "tokens_get" and arguments["id"] == identifier and identifier not in self.tokens_ids:
+                self.tokens_ids.add(identifier)
+            else:
+                return
+            if self.project_id and self._state_path is not None:
+                self._save_receipt()
 
-    def _observe_revision(self, data):
+    def _observe_revision(self, data) -> bool:
         revision = data.get("revision")
-        if isinstance(revision, str) and revision.strip():
+        if isinstance(revision, str) and revision != self.project_revision and _REVISION.fullmatch(revision):
             self.project_revision = revision
+            return True
+        return False
+
+    def _save_receipt(self):
+        receipt = {"id": self.project_id, "revision": self.project_revision,
+                   "render_ids": sorted(self.render_ids), "tokens_ids": sorted(self.tokens_ids)}
+        next_path = self._state_path.with_suffix(".tmp")
+        try:
+            next_path.write_text(json.dumps(receipt), encoding="ascii")
+            next_path.replace(self._state_path)
+        except OSError as exc:
+            raise self._state_error() from exc

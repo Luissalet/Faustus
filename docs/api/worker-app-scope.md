@@ -29,19 +29,27 @@ worker for a production order job. Calls use `hub_call_app` with
 4. Capture the project with `app_project_render`. Pass the `revision` returned
    by the edit to capture that exact version, and request `detail: true`
    for the complete receipt. Pass a capture ID from this project as
-   `render_id` to `page_check`, `design_lint` or `design_critique` during the
-   same run. Read an existing design system by its exact ID with `tokens_get`.
+   `render_id` to `page_check`, `design_lint` or `design_critique`.
+   Read an existing design system by its exact ID with `tokens_get`.
    After a successful read, pass that ID as `tokens_id` in the lint or critique.
 5. Finish with `app_project_archive`, the current `expected_revision` and `confirm: true`.
    The returned undo restores the same project.
 
-`design_brief` provides design guidance. The worker's project ID is stored
-for that task in its private runtime data. If the creation reply is lost, a
+`design_brief` provides design guidance. The private receipt for the worker
+and task stores the project ID, the latest observed revision, and the
+validated capture and token IDs. A resumed runtime announces the project ID
+and revision to the model. A repeat create call includes the same information
+if the ID is known. Read the current revision with `app_project_get` when the
+receipt only has an ID. If the creation reply is lost, a
 second creation is refused because the first may already have succeeded.
 A definite app rejection with a typed 4xx error and no project ID lets the
 worker correct the arguments and retry.
-Capture and token receipts belong to the current runtime. Capture the page
-and read the design system again when resuming with a new runtime.
+
+For a replacement, the Hub must pass `vitruvius_receipt_agent` in the private
+launch scope after authorising the handover of the same task. It points to
+the original receipt owner, whose runtime data is in a sibling directory.
+Retain that value in the launch scope for later continuations and handovers.
+The replacement uses its own identity for calls.
 
 For a scoped worker, `page_check` accepts only the ID of a capture from that
 worker's project. The scope rejects `html`, `path` and `url` before dispatch.
@@ -85,21 +93,29 @@ argumentos nativos.
 4. Captura el proyecto con `app_project_render`. Pasa la `revision` devuelta
    por la edición para capturar esa versión exacta y pide el recibo completo
    con `detail: true`. Usa el `id` de una captura del proyecto como `render_id` en
-   `page_check`, `design_lint` o `design_critique` durante la misma ejecución.
+   `page_check`, `design_lint` o `design_critique`.
    Lee un sistema de diseño por su identificador exacto con `tokens_get`.
    Tras una lectura correcta, usa ese identificador en `tokens_id` para el
    análisis o la crítica.
 5. Archiva con `app_project_archive`, `confirm: true` y la revisión actual en
    `expected_revision`. El deshacer devuelto restaura el mismo proyecto.
 
-`design_brief` ofrece orientación de diseño. El identificador del proyecto
-se guarda para esa tarea en los datos privados del trabajador. Si se pierde
-la respuesta del alta, el ámbito rechaza una segunda creación porque la primera
-puede haber surtido efecto. Un rechazo definitivo de la app con un error 4xx
+`design_brief` ofrece orientación de diseño. El recibo privado del trabajador
+y la tarea guarda el identificador del proyecto, la última revisión
+observada y los identificadores validados de capturas y tokens. Al reanudar,
+el runtime anuncia al modelo el identificador del proyecto y la revisión.
+Si se repite la llamada de creación, el error incluye esos datos cuando el
+identificador se conoce. Si el recibo solo tiene el identificador, consulta
+la revisión actual con `app_project_get`. Si se pierde la respuesta del alta,
+el ámbito rechaza una segunda creación porque la primera puede haber surtido
+efecto. Un rechazo definitivo de la app con un error 4xx
 tipado y sin ID de proyecto permite corregir los argumentos y reintentar.
-Las capturas y los tokens se autorizan con recibos de la ejecución actual.
-Captura la página y vuelve a leer el sistema de diseño si reanudas el trabajo
-con una ejecución nueva.
+
+Para un relevo, el Hub debe pasar `vitruvius_receipt_agent` en el ámbito privado de
+arranque tras autorizar el traspaso de la misma tarea. El valor identifica al
+titular original del recibo, cuyos datos están en una carpeta hermana.
+Conserva ese valor en el ámbito de arranque para posteriores reanudaciones
+y relevos. El relevo llama a las herramientas con su propia identidad.
 
 Para un trabajador confinado, `page_check` solo admite el ID de una captura
 de su proyecto. El ámbito rechaza `html`, `path` y `url` antes de enviar la llamada.

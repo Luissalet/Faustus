@@ -199,7 +199,8 @@ class WorkerFileScope:
     @classmethod
     def from_launch(cls, fields: dict[str, Any]) -> WorkerFileScope:
         keys = {"workspace", "read_paths", "write_paths", "read_files"}
-        if not isinstance(fields, dict) or not keys <= fields.keys() <= keys | {"production", "apps", "read_budget"}:
+        optional = {"production", "apps", "read_budget", "vitruvius_receipt_agent"}
+        if not isinstance(fields, dict) or not keys <= fields.keys() <= keys | optional:
             raise ValueError("Invalid Agora worker file scope.")
         read_budget = fields.get("read_budget", DEFAULT_READ_BUDGET)
         if type(read_budget) is not int or read_budget < 0:
@@ -389,7 +390,8 @@ def configure(fields: dict[str, Any], *, app_state_dir: Path | None = None) -> N
         raise RuntimeError("The worker file scope is already configured.")
     scope = WorkerFileScope.from_launch(fields)
     if app_state_dir is not None and "vitruvius" in scope.apps.tools:
-        scope.apps.vitruvius.bind(app_state_dir, scope.production)
+        scope.apps.vitruvius.bind(app_state_dir, scope.production,
+                                  receipt_agent=fields.get("vitruvius_receipt_agent", ""))
     _scope = scope
 
 

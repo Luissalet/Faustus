@@ -74475,6 +74475,8 @@ Las `write_paths` de un trabajador confinado son también de lectura para él: l
 
 El trabajador también recibe un aviso bilingüe para que escriba un borrador después de 15 lecturas correctas sin guardar en sus `write_paths`. El aviso precede al resultado de la siguiente lectura y se repite cada 15. Configura `file_scope.read_budget` en el alta para cambiar el intervalo o desactivarlo con `0`. El contador se conserva al continuar en el mismo proceso. Un proceso nuevo o un relevo empieza de cero. [Contrato en castellano e inglés](docs/api/agora.md#dedicated-workers-launched-from-the-console).
 
+Al continuar un encargo con proyecto de Vitruvius, el trabajador confinado recibe en su contexto el identificador del proyecto y la última revisión observada. El recibo privado conserva las capturas y los tokens autorizados. Un relevo puede recuperar ese mismo recibo cuando el Hub le pasa el titular original en el ámbito de arranque. [Contrato del recibo](docs/api/worker-app-scope.md).
+
 ## Trabajador confinado: el conector manda sus carpetas declaradas a las comprobaciones de piezas
 
 Al llamar a `hub_piece_validate`, `hub_piece_validate_record` o `hub_piece_gate_checked`, el conector de un trabajador confinado manda al Hub, además de `_worker_read_files`, sus carpetas declaradas como `_worker_read_paths` y `_worker_write_paths`. Con eso un enlace de un DOCX (o de un PDF, una presentación, un Markdown) a un fichero dentro de una carpeta suya se mide; uno fuera sigue como «fuera del ámbito declarado» sin mirar el disco. Los argumentos que empiezan por `_` que ponga el trabajador se descartan: solo cuenta lo que declaró el lanzamiento. Pruebas: `tests/test_worker_file_scope.py`.
