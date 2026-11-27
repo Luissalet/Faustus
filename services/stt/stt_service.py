@@ -196,14 +196,12 @@ class STTService:
             if tmp_path:
                 Path(tmp_path).unlink(missing_ok=True)
 
-    def _transcribe_local(self, audio_bytes: bytes, language: str = "", metadata: Optional[dict] = None) -> Optional[str]:
+    def _transcribe_local(self, audio_bytes: bytes, language: str = "", metadata: Optional[dict] = None,
+                          *, include_raw: bool = False) -> Optional[str]:
         raw = self._raw_segments_local(audio_bytes, language, metadata)
         if raw is None:
             return None
-        cleaned, stats = self._clean(raw)
-        if metadata is not None:
-            metadata["cleanup_stats"] = stats
-        return stt_cleanup.segments_to_text(cleaned)
+        return self._clean_segment_text(raw, metadata, include_raw=include_raw)
 
     # ── API endpoint ──
 
@@ -279,7 +277,9 @@ class STTService:
         metadata.update(language=result["language"], stt_source="dictation", raw_text=raw)
         return self._clean_flat_text(raw, metadata)
 
-    def transcribe(self, audio_bytes: bytes, *, expected_provider: str = "", language_override: str = "", metadata: Optional[dict] = None) -> Optional[str]:
+    def transcribe(self, audio_bytes: bytes, *, expected_provider: str = "", language_override: str = "",
+                   metadata: Optional[dict] = None, include_raw: bool = False) -> Optional[str]:
+        """Return the transcript and optionally preserve the recognizer text in metadata."""
         settings = self._load_settings()
         if expected_provider and settings.get("stt_provider") != expected_provider:
             raise ValueError("Speech provider changed before transcription")
@@ -297,23 +297,20 @@ class STTService:
             return None
 
         if provider == "local":
-            return self._transcribe_local(audio_bytes, language, metadata) if metadata is not None else self._transcribe_local(audio_bytes, language)
+            return self._transcribe_local(audio_bytes, language, metadata, include_raw=include_raw)
         elif provider == "parakeet":
             from .parakeet_stt import transcribe_segments
             raw = transcribe_segments(audio_bytes, metadata)
-            cleaned, stats = self._clean(raw)
-            if metadata is not None:
-                metadata["cleanup_stats"] = stats
-            return stt_cleanup.segments_to_text(cleaned)
+            return self._clean_segment_text(raw, metadata, include_raw=include_raw)
         elif provider == "command":
             from .command_stt import transcribe_command
             template = settings.get("stt_command_template", "")
             text = transcribe_command(audio_bytes, template, language)
-            return self._clean_flat_text(text, metadata)
+            return self._clean_flat_text(text, metadata, include_raw=include_raw)
         elif isinstance(provider, str) and provider.startswith("endpoint:"):
             endpoint_id = provider.split(":", 1)[1]
             text = self._transcribe_api(audio_bytes, endpoint_id, model, language)
-            return self._clean_flat_text(text, metadata)
+            return self._clean_flat_text(text, metadata, include_raw=include_raw)
         else:
             logger.error(f"Unknown STT provider: {provider}")
             return None
@@ -329,12 +326,23 @@ class STTService:
     def _clean(self, segments: List[Dict[str, Any]]):
         return stt_cleanup.clean_segments(segments, hotkey_phrases=self._hotkey_phrases())
 
-    def _clean_flat_text(self, text: Optional[str], metadata: Optional[dict]) -> Optional[str]:
+    def _clean_segment_text(self, raw: List[Dict[str, Any]], metadata: Optional[dict], *, include_raw: bool) -> str:
+        cleaned, stats = self._clean(raw)
+        if metadata is not None:
+            metadata["cleanup_stats"] = stats
+            if include_raw:
+                metadata["raw_text"] = stt_cleanup.segments_to_text(raw)
+        return stt_cleanup.segments_to_text(cleaned)
+
+    def _clean_flat_text(self, text: Optional[str], metadata: Optional[dict],
+                         *, include_raw: bool = False) -> Optional[str]:
         if text is None:
             return None
         cleaned, stats = stt_cleanup.clean_text(text, hotkey_phrases=self._hotkey_phrases())
         if metadata is not None:
             metadata["cleanup_stats"] = stats
+            if include_raw:
+                metadata["raw_text"] = text
         return cleaned
 
     def transcribe_segments(self, audio_bytes: bytes, *, language: str = "", metadata: Optional[dict] = None) -> Optional[List[Dict[str, Any]]]:

@@ -61,7 +61,8 @@ def setup_stt_routes(stt_service):
     async def transcribe_audio(request: Request, file: UploadFile = File(...), expected_provider: str = Form(""),
                                language: str = Form("", max_length=20, pattern=r"^[a-zA-Z-]*$"),
                                language_hint: Literal["", "es", "en"] = Form(""),
-                               natural: bool = Form(False), project: str = Form("", max_length=200)):
+                               natural: bool = Form(False), project: str = Form("", max_length=200),
+                               defer_cleanup: bool = Form(False)):
         """Transcribe uploaded audio file to text"""
         try:
             audio_bytes = await read_upload_limited(file, STT_MAX_AUDIO_BYTES, "Audio file")
@@ -92,6 +93,8 @@ def setup_stt_routes(stt_service):
                 kwargs = {"expected_provider": expected_provider} if expected_provider else {}
                 if language or language_hint or natural:
                     kwargs.update(language_override=language or ("auto" if language_hint else ""), metadata=metadata)
+                if natural:
+                    kwargs["include_raw"] = True
                 return stt_service.transcribe(audio_bytes, **kwargs)
 
             started = time.perf_counter()
@@ -103,6 +106,14 @@ def setup_stt_routes(stt_service):
                     detail={"message": "Transcription failed"}
                 )
 
+            if natural:
+                metadata.setdefault("raw_text", text)
+                if text and not defer_cleanup:
+                    from services.stt.natural_dictation import polish
+
+                    edited = await polish(text, owner=identity, project=project,
+                                          language=metadata.get("language") or language)
+                    text = edited["text"]
             return {"text": text, **metadata}
 
         except HTTPException:
