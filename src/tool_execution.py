@@ -44,6 +44,7 @@ from src.tool_policy import ToolPolicy
 from src.constants import MAX_OUTPUT_CHARS, MAX_READ_CHARS, MAX_DIFF_LINES, DATA_DIR
 from src.tool_utils import _truncate, get_mcp_manager
 from src.process_hidden import create_subprocess_exec_hidden
+from src.worker_file_scope import READ_NOTICE, call_denial, current as current_worker_scope
 
 
 class _MissingToolSecurityContext:
@@ -1538,7 +1539,6 @@ async def _execute_tool_block_core(
             "NO_TOOL_SECURITY_CONTEXT"
         )
 
-    from src.worker_file_scope import call_denial
     if denial := call_denial(getattr(block, "tool_type", None), getattr(block, "content", None)):
         result = {"error": denial, "exit_code": 1, "blocked": True,
                   "policy": "worker_file_scope", "approval_required": False}
@@ -2019,6 +2019,8 @@ async def _execute_tool_block_core(
                 logger.exception("teach capture hook failed without affecting tool=%s", _captured_tool)
         if _step_verdict is not None and isinstance(output, tuple) and len(output) > 1 and isinstance(output[1], dict):
             output[1].setdefault("step_snapshot", _step_verdict.observation(step_snapshot))
+        if (scope := current_worker_scope()) and _typed_result and _typed_result.status == "succeeded":
+            scope.note_read(_captured_tool, output[1])
         return output
     finally:
         _active_turn_options.reset(opts_token)
@@ -2809,10 +2811,14 @@ async def _execute_tool_block_impl(
                     result = await _run_browser_action_with_precondition(mcp, effective_tool, args)
                 else:
                     result = await mcp.call_tool(tool, args)
-                    from src.worker_file_scope import current
-                    if (scope := current()) and scope.apps and tool == "mcp__agora__hub_call_app":
+                    if (scope := current_worker_scope()) and scope.apps and tool == "mcp__agora__hub_call_app":
                         try:
-                            scope.apps.observe(args, result)
+                            if scope.apps.observe(args, result):
+                                app_tool = args["tool"]
+                                if app_tool in {"data_export", "wh_document_save", "wh_document_save_new"}:
+                                    scope.note_output_write(args["arguments"]["path"])
+                                else:
+                                    scope.note_read(app_tool, result)
                         except WorkerAppScopeError as exc:
                             return desc, exc.reply()
                     # The docked app's data may have changed under the person's eyes: tell its window (src/app_dock.py).
@@ -2876,7 +2882,7 @@ async def _execute_tool_block_impl(
 
 # Keys handled by the dedicated branches below — never echo them as raw JSON.
 _FORMATTER_HANDLED_KEYS = {
-    "_coordination_delivery",
+    "_coordination_delivery", READ_NOTICE,
     "stdout", "stderr", "exit_code", "content", "size",
     "response", "results", "session_id", "name", "model", "session_name",
     "success", "path", "action", "title", "doc_id", "version", "applied",
@@ -2957,6 +2963,13 @@ def format_tool_result(description: str, result: Dict, *, tool: str = "", comman
         tool = tool or str(result.get("_shell_tool") or "")
         command = command or str(result.get("_shell_command") or "")
     parts = [f"### {description}"]
+    if type(read_count := result.get(READ_NOTICE)) is int:
+        parts.append(
+            f"**Llevas {read_count} lecturas sin escribir en tu salida. Escribe ya un borrador "
+            "(el veredicto provisional y lo que llevas) antes de seguir leyendo.**\n"
+            f"**You have made {read_count} reads without writing to your output. Write a draft now "
+            "(your provisional verdict and progress so far) before reading further.**"
+        )
     try:
         from src.tool_clock import header_line as _clock_line
         _cl = _clock_line(result)

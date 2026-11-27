@@ -353,29 +353,29 @@ class WorkerApps:
                              '/ El fichero de "path" ya existe. Usa otro nombre.')
         return {**args, "path": path}
 
-    def observe(self, call, result):
-        """Update app scope from the outcome of a dispatched native call."""
+    def observe(self, call, result) -> bool:
+        """Update app scope and report a successful native reply."""
         exit_code = result.get("exit_code")
         if exit_code != 0:
             if exit_code == 1 and call.get("app") == "vitruvius" and call.get("tool") == "app_project_create":
                 self._observe_project_create_error(result)
-            return
+            return False
         data = result.get("structured_content")
         if data is None:
             try:
                 data = json.loads(result.get("stdout", ""))
             except (TypeError, ValueError):
-                return
+                return False
         while isinstance(data, dict) and any(key in data for key in ("reply", "result")):
             if data.get("ok") is False:
-                return
+                return False
             data = data.get("reply", data.get("result"))
         if not isinstance(data, dict) or data.get("ok") is False:
-            return
+            return False
         tool = call["tool"]
         if call.get("app") == "vitruvius":
             self.vitruvius.observe(tool, call["arguments"], data)
-            return
+            return True
         if tool == "data_ingest":
             name = call["arguments"]["name"]
             dataset_id = data.get("id")
@@ -397,6 +397,7 @@ class WorkerApps:
                     self.export_undo.add(token)
         if tool == "data_export_undo":
             self.export_undo.discard(call["arguments"]["token"])
+        return True
 
     def _observe_project_create_error(self, result):
         if result.get("outcome_unknown") or result.get("submission_unknown"):

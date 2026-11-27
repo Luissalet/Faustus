@@ -92,6 +92,27 @@ authorized threads. In the thread of a linked production task without a
 repository, the worker can claim and submit that task with `coordination_claim`
 and `coordination_submit`. `hub_agora_order` reads a production order.
 
+The dedicated runtime's launch scope accepts an optional `read_budget` integer.
+Omit it to use 15 successful reads. Set it to `0` to disable the reminders, or
+use a positive integer for a different interval. The first reminder precedes
+the result of read 16 by default, then the result of read 31, 46 and so on.
+The bilingual reminder asks for a provisional draft and preserves the read
+payload. Successful file writes under `write_paths` reset the count. A write
+elsewhere in the private workspace or a failed call leaves the count as it was.
+Continuation in the same runtime keeps the count. A fresh process or a
+replacement worker starts at zero.
+
+El ámbito de lanzamiento del runtime dedicado admite el entero opcional
+`read_budget`. Si se omite, el intervalo es de 15 lecturas correctas. Usa
+`0` para desactivar los avisos o un entero positivo para cambiar el intervalo.
+Con el valor predeterminado, el aviso precede al resultado de la lectura 16 y
+se repite en la 31, en la 46 y así sucesivamente. El aviso bilingüe pide un
+borrador provisional y conserva los datos de la lectura. Una escritura
+correcta dentro de `write_paths` pone el contador a cero. Una escritura en otra
+carpeta del espacio de trabajo privado o una llamada fallida deja el contador
+como estaba. Al continuar en el mismo runtime se conserva el contador. Un
+proceso nuevo o un trabajador de relevo empieza de cero.
+
 Use `inspect_text` on declared UTF-8 files. `count` counts lines and optionally
 one character or regex per line. `pytest` tallies progress marks and finds the
 summary. `diff` compares unique identifiers from `path` and `path_b`, with

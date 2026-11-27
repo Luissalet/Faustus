@@ -521,6 +521,8 @@ class EditFileTool:
             n = status.split(":", 1)[1]
             return {"error": f"edit_file: old_string is not unique in {path} ({n} matches). Add surrounding context or set replace_all=true.", "exit_code": 1}
 
+        from src.worker_file_scope import note_output_write
+        note_output_write(path)
         n = original.count(old_lf)
         updated_text, new_revision = updated
         result = {"output": f"Edited {path} ({n} replacement{'s' if n != 1 else ''})", "exit_code": 0,
@@ -827,6 +829,8 @@ class WriteFileTool:
             return {"error": f"write_file: {path}: {e}", "exit_code": 1}
         if size is None:
             return old_content  # conflict payload (see `_write`'s "conflict" branch)
+        from src.worker_file_scope import note_output_write
+        note_output_write(path)
         diff = _unified_diff(old_content, body, path)
         result = {"output": f"Wrote {size} bytes to {path}", "exit_code": 0, "revision": status_or_revision}
         if base_revision:
@@ -1050,8 +1054,11 @@ class ApplyPatchTool:
                 "journal": receipt,
             }
 
+        from src.worker_file_scope import note_output_write
         diffs = []
         for kind, path, old, new, crlf in prepared:
+            if kind != "delete":
+                note_output_write(path)
             diff = _unified_diff(old, new, path)
             if diff:
                 diffs.append(diff)
