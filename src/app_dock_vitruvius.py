@@ -124,7 +124,10 @@ def configured() -> Canvas | None:
 
     override = (os.environ.get("FAUSTUS_VITRUVIUS_URL") or "").strip()
     if override:
-        return Canvas("vitruvius", override, (os.environ.get("VITRUVIUS_TOKEN_FILE") or "").strip())
+        token_file = (os.environ.get("VITRUVIUS_TOKEN_FILE") or "").strip()
+        if not token_file:
+            raise DockError("vitruvius_token", "FAUSTUS_VITRUVIUS_URL needs VITRUVIUS_TOKEN_FILE")
+        return Canvas("vitruvius", override, token_file)
     for entry in connector_sidecar.list_connectors():
         if entry.get("preset_id") == "vitruvius":
             values = entry.get("values") or {}

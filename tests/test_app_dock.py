@@ -770,6 +770,35 @@ def test_vitruvius_only_native_success_signals_connection_recovery_in_that_chat(
     run(exercise())
 
 
+@pytest.mark.parametrize("token_file", [None, "", " \t "])
+def test_vitruvius_explicit_url_requires_token_file_without_breaking_app_listing(monkeypatch, token_file):
+    from src import app_dock_vitruvius, hoard_hub, hub_link
+
+    monkeypatch.setenv("FAUSTUS_VITRUVIUS_URL", "http://127.0.0.1:9")
+    if token_file is None:
+        monkeypatch.delenv("VITRUVIUS_TOKEN_FILE", raising=False)
+    else:
+        monkeypatch.setenv("VITRUVIUS_TOKEN_FILE", token_file)
+
+    def unexpected_transport(*args, **kwargs):
+        pytest.fail("An explicit bridge without a token file must fail before calling Vitruvius")
+
+    monkeypatch.setattr(app_dock_vitruvius.Canvas, "catalog", unexpected_transport)
+    monkeypatch.setattr(hub_link, "location", lambda: {"url": "http://hub.test"})
+    monkeypatch.setattr(hoard_hub, "_call", lambda *args, **kwargs: (200, {"apps": APPS}, {"url": "http://hub.test"}))
+    monkeypatch.setattr(app_dock, "_last_listing", None)
+    monkeypatch.setattr(app_dock, "list_apps", _REAL_LIST_APPS)
+
+    result = run(app_dock_tools.AppOpenTool().execute({"app": "vitruvius"}, {"session_id": "garden-chat"}))
+    assert result["error_class"] == "app_dock.vitruvius_token"
+    assert result["error"] == "app_open: FAUSTUS_VITRUVIUS_URL needs VITRUVIUS_TOKEN_FILE"
+    assert app_dock.get("garden-chat")["app_id"] is None
+
+    listing = app_dock.list_apps()
+    assert listing["available"]
+    assert [app["id"] for app in listing["apps"]] == ["darwin", "links"]
+
+
 def test_vitruvius_open_failure_reaches_the_app_tab_and_keeps_previous_app(monkeypatch):
     from src import app_dock_vitruvius as vitruvius
 

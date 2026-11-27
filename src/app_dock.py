@@ -579,10 +579,11 @@ def list_apps() -> Dict[str, Any]:
     """The family's apps as the Hub lists them. Blocking: call it from a thread."""
     from src import app_dock_vitruvius, hoard_hub, hub_link
 
-    direct = app_dock_vitruvius.configured()
     try:
+        direct = app_dock_vitruvius.configured()
         direct_url = direct.page_url(None) if direct else ""
     except DockError:
+        direct = None
         direct_url = ""
     direct_rows = ([{"id": "vitruvius", "name": "Vitruvius", "url": direct.url, "state": "unknown", "icon": False,
                     "purpose": "", "launchable": False, "bridge": True}] if direct_url else [])

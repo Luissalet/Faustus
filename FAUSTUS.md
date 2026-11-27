@@ -18313,6 +18313,8 @@ En la pestaña **App** de una conversación, abre Vitruvius, elige un proyecto e
 
 La dirección del marco apunta al Lienzo. El servidor usa las credenciales del conector en la cabecera de la API nativa o deja que el Hub autentique la llamada. La pestaña muestra un aviso si el servicio no responde, el módulo está apagado o las credenciales fallan. La conversación se puede seguir usando. Si se restablece la conexión, una acción nativa que vuelva a responder correctamente retira el aviso de conexión o credenciales en esa conversación.
 
+Si defines `FAUSTUS_VITRUVIUS_URL` para la conexión directa, configura también `VITRUVIUS_TOKEN_FILE` con la ruta al fichero de credenciales de esa instancia.
+
 ## 11-11-2026 · App Dock, segunda pasada: sitio, presencia y avisos de cambio (Ágora #2779)
 
 Con el puente ya dentro de los Hoards (Hub, Darwin, Links, Ledger, Vulcan y la mayoría) se probó el dock con las apps de verdad y se arregló lo que se vio.
