@@ -1,11 +1,12 @@
 """Exercise the free-dictation contract through the normal Faustus routes."""
 import base64
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from routes import dictation_routes
+from routes import dictation_routes, stt_routes
 from routes.stt_routes import setup_stt_routes
 from routes.voice_stream_routes import setup_voice_stream_routes
 from services.voice_stream import VoiceSessionManager
@@ -81,7 +82,7 @@ def test_audio_transcribe_cleans_spoken_corrections_only_in_natural_mode(setup, 
     monkeypatch.setattr(_famsvc, "call_tool", shared)
     monkeypatch.setattr(natural_dictation, "_polish", unexpected)
     monkeypatch.setattr(STTService, "available", property(lambda _: True))
-    monkeypatch.setattr(service, "_transcribe_local", lambda *args: raw)
+    monkeypatch.setattr(service, "_raw_segments_local", lambda *args: [{"text": raw}])
 
     response = client.post("/api/stt/transcribe", files=AUDIO, data={
         "natural": natural, "expected_provider": "local", "language": "es-ES", "project": PROJECT,
@@ -97,6 +98,32 @@ def test_audio_transcribe_cleans_spoken_corrections_only_in_natural_mode(setup, 
         assert "raw_text" not in result
     assert calls == (["speech_transcribe", "dictation_understand"] if natural else [])
     assert dictation_vocabulary.history(OWNER, PROJECT) == []
+
+
+def test_audio_server_ms_excludes_natural_cleanup(setup, monkeypatch):
+    client, service, _ = setup
+    clock = 1.0
+    monkeypatch.setattr(stt_routes, "time", SimpleNamespace(perf_counter=lambda: clock))
+
+    def recognize(audio, *, metadata, **kwargs):
+        nonlocal clock
+        clock += 0.125
+        metadata.update(raw_text=RAW, language="es", stt_source="dictation")
+        return RAW
+
+    async def slow_polish(text, **kwargs):
+        nonlocal clock
+        assert text == RAW
+        clock += 2.0
+        return {"text": FINAL}
+
+    monkeypatch.setattr(service, "try_shared_dictation", recognize)
+    monkeypatch.setattr(natural_dictation, "polish", slow_polish)
+
+    response = client.post("/api/stt/transcribe", files=AUDIO, data={"natural": True})
+    assert response.status_code == 200
+    assert response.json()["text"] == FINAL
+    assert response.json()["server_ms"] == 125
 
 
 def test_studio_uses_recognition_hints_and_saves_both_versions(setup, monkeypatch):
@@ -472,20 +499,75 @@ def test_audio_uses_configured_reserve_and_preserves_provider_pin(setup, monkeyp
     monkeypatch.setattr(_famsvc, "call_tool", lambda *a, **kw: service_calls.append(a) or {"ok": False})
     monkeypatch.setattr(STTService, "available", property(lambda _: True))
 
+    async def unexpected(*args, **kwargs):
+        pytest.fail("Deferred dictation must skip the editor")
+
     def legacy(audio, **kwargs):
         legacy_calls.append((audio, kwargs))
         return "Texto de reserva"
 
+    monkeypatch.setattr(natural_dictation, "polish", unexpected)
     monkeypatch.setattr(service, "transcribe", legacy)
     with client:
         assert client.post("/api/stt/transcribe", data={
             "natural": True, "expected_provider": "endpoint:changed",
         }, files=AUDIO).status_code == 409
         assert service_calls == legacy_calls == []
-        assert client.post("/api/stt/transcribe", data={
-            "natural": True, "expected_provider": provider,
-        }, files=AUDIO).json()["text"] == "Texto de reserva"
+        result = client.post("/api/stt/transcribe", data={
+            "natural": True, "defer_cleanup": True, "expected_provider": provider,
+        }, files=AUDIO).json()
+        assert result["text"] == result["raw_text"] == "Texto de reserva"
 
     assert len(service_calls) == int(provider == "local")
     assert legacy_calls[0][0] == b"recording"
     assert legacy_calls[0][1]["expected_provider"] == provider
+
+
+@pytest.mark.parametrize("provider", ["funes", "local", "parakeet", "command", "endpoint:fixture"])
+def test_natural_audio_cleans_configured_reserve_and_preserves_recognizer_text(setup, monkeypatch, provider):
+    from services.stt import command_stt, parakeet_stt
+
+    client, service, settings = setup
+    spoken = "Nos vemos el martes, no, el miércoles a las cinco."
+    original = spoken + " Pausa de prueba"
+    clean = "Nos vemos el miércoles a las cinco."
+    settings.update(stt_provider="local" if provider == "funes" else provider,
+                    voice_stop_phrases=["pausa de prueba"])
+    segments = [{"start": 0, "end": 1, "text": original}]
+    calls = []
+
+    def shared(app, tool, args, *, timeout_s):
+        calls.append(tool)
+        if tool == "speech_transcribe":
+            return {"ok": False}
+        assert tool == "dictation_understand"
+        assert args["text"] == spoken
+        assert args["language"] == ("es-ES" if provider == "parakeet" else "es")
+        return {"ok": True, "data": understood(spoken, clean)}
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("The fixture provides the natural cleanup result")
+
+    def parakeet(audio, metadata):
+        metadata["language"] = ""
+        return segments
+
+    monkeypatch.setattr(STTService, "available", property(lambda _: True))
+    monkeypatch.setattr(_famsvc, "call_tool", shared)
+    monkeypatch.setattr(natural_dictation, "_polish", unexpected)
+    monkeypatch.setattr(family_services, "transcribe_bytes",
+                        lambda *a, **kw: {"ok": True, "language": "es", "segments": segments})
+    if provider == "local":
+        monkeypatch.setattr(service, "_raw_segments_local", lambda *a: segments)
+    monkeypatch.setattr(parakeet_stt, "transcribe_segments", parakeet)
+    monkeypatch.setattr(command_stt, "transcribe_command", lambda *a: original)
+    monkeypatch.setattr(service, "_transcribe_api", lambda *a: original)
+
+    response = client.post("/api/stt/transcribe", files=AUDIO, data={
+        "natural": True, "expected_provider": settings["stt_provider"], "language": "es-ES",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert (result["text"], result["raw_text"]) == (clean, original)
+    assert result.get("stt_source") == ("funes" if provider == "funes" else None)
+    assert calls == (["speech_transcribe"] if settings["stt_provider"] == "local" else []) + ["dictation_understand"]

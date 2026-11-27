@@ -93,23 +93,27 @@ def setup_stt_routes(stt_service):
                 kwargs = {"expected_provider": expected_provider} if expected_provider else {}
                 if language or language_hint or natural:
                     kwargs.update(language_override=language or ("auto" if language_hint else ""), metadata=metadata)
+                if natural:
+                    kwargs["include_raw"] = True
                 return stt_service.transcribe(audio_bytes, **kwargs)
 
             started = time.perf_counter()
             text = await anyio.to_thread.run_sync(transcribe, limiter=limiter)
+            metadata["server_ms"] = int((time.perf_counter() - started) * 1000)
             if text is None:
                 raise HTTPException(
                     status_code=500,
                     detail={"message": "Transcription failed"}
                 )
 
-            if text and natural and not defer_cleanup and metadata.get("stt_source") == "dictation":
-                from services.stt.natural_dictation import polish
+            if natural:
+                metadata.setdefault("raw_text", text)
+                if text and not defer_cleanup:
+                    from services.stt.natural_dictation import polish
 
-                edited = await polish(text, owner=identity, project=project,
-                                      language=metadata.get("language") or language)
-                text = edited["text"]
-            metadata["server_ms"] = int((time.perf_counter() - started) * 1000)
+                    edited = await polish(text, owner=identity, project=project,
+                                          language=metadata.get("language") or language)
+                    text = edited["text"]
             return {"text": text, **metadata}
 
         except HTTPException:

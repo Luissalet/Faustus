@@ -89,7 +89,8 @@ def test_language_override_is_per_request(monkeypatch, override, expected):
     svc = STTService()
     monkeypatch.setattr(svc, "_load_settings", lambda: {"stt_enabled": True, "stt_provider": "local", "stt_model": "base", "stt_language": "es"})
     seen = []
-    def transcribe(data, language, metadata):
+    def transcribe(data, language, metadata, *, include_raw=False):
+        assert not include_raw
         seen.append(language)
         metadata["language"] = "en"
         return "Hello Faustus"

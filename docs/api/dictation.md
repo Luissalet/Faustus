@@ -22,11 +22,12 @@ existing browser, Parakeet, endpoint and command options still transcribe using
 their chosen providers.
 
 The configured recognizer remains the fallback when shared recognition fails.
-On the shared recognition path, `natural=true` returns cleaned `text` together
-with the original `raw_text` and detected `language`. Transcription alone
-creates no history entry. Multipart clients can set `defer_cleanup=true` to
-receive the recognition result and clean it explicitly with `/api/stt/polish`.
-Studio defers cleanup until it has checked the final capture for stop phrases.
+With either recognizer, `natural=true` returns cleaned `text` and preserves the
+recognizer's transcript as `raw_text`. The `server_ms` field measures the STT
+step through basic transcript cleanup. Transcription alone creates no history
+entry. Multipart clients can set `defer_cleanup=true` to receive the recognition
+result with its original and clean it explicitly with `/api/stt/polish`. Studio
+defers natural cleanup until it has checked the final capture for stop phrases.
 
 For free-text cleanup, only a Spanish language tag selects the rules. The existing
 editor cleans text when the language is unknown or the rules are unavailable.
@@ -62,7 +63,7 @@ not audio. Desktop input routes keep their existing host-local restriction.
 | GET | `/api/dictation/history?project=&before=&limit=30` | Recent text records in that scope |
 | PATCH | `/api/dictation/history/{id}` | `{text,learn:true}` corrects text, returns learned spellings |
 | DELETE | `/api/dictation/history/{id}` | Deletes a text record, not its learned vocabulary |
-| POST | `/api/stt/transcribe` | Multipart audio with optional `natural=true`, `project` and `defer_cleanup=true`. Natural dictation cleans the shared transcript and returns the original as `raw_text` |
+| POST | `/api/stt/transcribe` | Multipart audio with optional `natural=true`, `project` and `defer_cleanup=true`. Natural dictation returns the original as `raw_text` with shared and configured recognizers |
 | POST | `/api/stt/polish` | `{text, mode?, draft?, project?, language?, raw_text?}`. Clean returns `text`, `raw_text` and history `id`. Supply the original as `raw_text` if STT returned it separately. Revise previews a draft without adding to history and may return typed `warnings` |
 | POST | `/api/dictation/transcribe-and-paste` | Multipart audio, optional `project`, both versions and history `id` when speech was recognized |
 

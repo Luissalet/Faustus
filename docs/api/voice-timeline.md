@@ -23,8 +23,10 @@ Todas las marcas del cliente vienen del mismo reloj, así que los huecos entre
 ellas son exactos. El servidor aporta lo que solo él mide, como números
 aparte (nunca se restan de un instante del cliente):
 
-- `stt_server_ms`: lo que tardó `POST /api/stt/transcribe` (también devuelto
-  en su respuesta como `server_ms`).
+- `stt_server_ms`: tiempo de transcripción en el servidor, hasta la limpieza
+  básica del reconocimiento. `POST /api/stt/transcribe` lo devuelve como
+  `server_ms`. La limpieza natural posterior solo cuenta en el tiempo hasta
+  `transcript_ready`.
 - `tts_server_ms`: lo que tardó `POST /api/tts/synthesize` (cabecera
   `X-Faustus-Synth-Ms`).
 - `server_ttft_ms`: tiempo hasta el primer token según el servidor; el campo
