@@ -51,6 +51,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la ventana de escritorio
 
 ### Chat y un banco de trabajo persistente
 
+- Abre aplicaciones conectadas y sus lienzos de proyecto en la pestaña App junto a una conversación. Trabaja en el mismo lienzo con el agente y deshaz sus cambios de código desde la pestaña.
 - Cambia entre modelos locales y de API en cada conversación; conecta proveedores en la nube con una configuración guiada que prueba la conexión.
 - Pega capturas, sube adjuntos y menciona archivos del espacio de trabajo con `@`.
 - Lee los documentos generados junto al chat, edítalos y guárdalos con detección de conflictos.

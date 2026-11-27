@@ -51,6 +51,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the native desktop 
 
 ### Chat and a persistent workbench
 
+- Open connected apps and live project canvases in the App tab beside a conversation. Use the same canvas with the agent, and undo its source edits from the tab.
 - Switch between local and API models per conversation; connect cloud providers through guided setup with connection testing.
 - Paste screenshots, upload attachments and reference workspace files with `@`.
 - Read generated documents beside the chat, edit them and save with conflict detection.
