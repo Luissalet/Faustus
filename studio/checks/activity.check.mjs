@@ -10,14 +10,12 @@
 //   node studio/checks/activity.check.mjs
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { build } = await import(pathToFileURL(join(root, 'node_modules', 'esbuild', 'lib', 'main.js')).href);
-const out = join(mkdtempSync(join(tmpdir(), 'fs-activity-')), 'activity.mjs');
-await build({ entryPoints: [join(root, 'studio', 'src', 'lib', 'activity.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
-const s = await import(pathToFileURL(out).href);
+const { outputFiles: [bundle] } = await build({ entryPoints: [join(root, 'studio', 'src', 'lib', 'activity.ts')],
+  bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
+const s = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 
 let failed = 0;
 const assert = (c, msg) => {

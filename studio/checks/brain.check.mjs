@@ -10,23 +10,20 @@
 //   node studio/checks/brain.check.mjs
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { build } = await import(pathToFileURL(join(root, 'node_modules', 'esbuild', 'lib', 'main.js')).href);
-const dir = mkdtempSync(join(tmpdir(), 'fs-brain-'));
 
-async function load(rel, name) {
-  const out = join(dir, name);
-  await build({ entryPoints: [join(root, 'studio', 'src', rel)], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' });
-  return import(pathToFileURL(out).href);
+async function load(rel) {
+  const { outputFiles: [bundle] } = await build({ entryPoints: [join(root, 'studio', 'src', rel)],
+    bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' });
+  return import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 }
 
-const wiki = await load('lib/wikilinks.ts', 'wikilinks.mjs');
-const brain = await load('adapters/brain.ts', 'brain.mjs');
-const markdown = await load('lib/markdown.ts', 'markdown.mjs');
-const graphSim = await load('screens/brain/graphSim.ts', 'graphSim.mjs');
+const wiki = await load('lib/wikilinks.ts');
+const brain = await load('adapters/brain.ts');
+const markdown = await load('lib/markdown.ts');
+const graphSim = await load('screens/brain/graphSim.ts');
 
 let failed = 0;
 const assert = (c, msg) => {

@@ -1,15 +1,11 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const root = resolve(process.argv[2] || '.');
-const out = join(mkdtempSync(join(tmpdir(), 'faustus-advisory-history-')), 'model.mjs');
-await build({ entryPoints: [join(root, 'studio/src/screens/studio/model.ts')],
-  bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'silent' });
-const { blankTurn, restoreFromMetadata } = await import(pathToFileURL(out).href);
+const { outputFiles: [bundle] } = await build({ entryPoints: [join(root, 'studio/src/screens/studio/model.ts')],
+  bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
+const { blankTurn, restoreFromMetadata } = await import(`data:text/javascript;base64,${Buffer.from(bundle.text).toString('base64')}`);
 const diagnostic = { advisory: true, kind: 'runtime_stop', reason: 'plan_no_progress',
   reasons: ['runtime_stop:plan_no_progress'], round: 4, requires_user_input: false,
   detail: 'El seguimiento no acredita cierre (0/3). Se conserva el trabajo; no hace falta una aprobación.',
