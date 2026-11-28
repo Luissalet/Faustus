@@ -205,6 +205,39 @@ def test_canvas_pins_view_and_edits_even_if_read_ranking_has_no_slots(monkeypatc
     }
 
 
+def test_canvas_rechecks_profile_when_the_same_connector_changes_url(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    urls = ("http://127.0.0.1:63741/design", "http://127.0.0.1:63742/design")
+    env = {"VITRUVIUS_URL": urls[0]}
+    profiles = {urls[0] + "/api/copilot/info": "qa", urls[1] + "/api/copilot/info": "other"}
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return {"data_space_id": profiles[url]}
+
+    monkeypatch.setattr(turn, "_SPACE_CACHE", {})
+    monkeypatch.setattr(turn, "_server_env", lambda _: env)
+    monkeypatch.setattr(turn, "_fetch_info", fetch)
+    servers = manager({"local": ("Vitruvius", CANVAS_TOOLS)})
+    panel = canvas_context()
+
+    expected = {
+        "mcp__local__app_project_canvas_view",
+        "mcp__local__app_project_canvas_edit",
+        "mcp__local__app_project_edit_source",
+        "mcp__local__app_project_patch",
+    }
+    assert origin_app_tools(servers, panel) == expected
+    assert origin_app_tools(servers, panel) == expected
+    assert calls == [urls[0] + "/api/copilot/info"]
+
+    env["VITRUVIUS_URL"] = urls[1]
+    assert origin_app_tools(servers, panel) == set()
+    assert calls == [url + "/api/copilot/info" for url in urls]
+
+
 def test_canvas_keeps_legacy_reads_when_the_connector_has_no_positive_space_match(monkeypatch):
     from src import hoard_copilot_turn as turn
 

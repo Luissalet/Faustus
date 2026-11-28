@@ -54,8 +54,10 @@ When the panel has an active app project open in the canvas, the first turn
 round also gets the published canvas view, canvas edit, source edit and patch
 tools. Faustus pins these only when exactly one connector in the origin
 family reports the panel's `data_space_id`. For a canvas under `/design`, the
-connector checks the mounted copilot information route first. An unverified sole connector can
-still supply the usual reads. `lookup_tools` stays available for other tools.
+connector checks the mounted copilot information route first. Changing the
+configured destination triggers a fresh data-space check on the next turn,
+even when the connector keeps its ID. An unverified sole connector can still
+supply the usual reads. `lookup_tools` stays available for other tools.
 
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.

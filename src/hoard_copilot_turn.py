@@ -218,8 +218,8 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
         return ""
 
 
-#: server_id -> (data_space_id or "", checked_at)
-_SPACE_CACHE: Dict[str, tuple] = {}
+#: server_id -> (data_space_id or "", checked_at, ordered probe URLs)
+_SPACE_CACHE: Dict[str, tuple[str, float, tuple[str, ...]]] = {}
 _SPACE_TTL_S = 600.0
 
 
@@ -240,24 +240,26 @@ def server_data_spaces(server_ids: Iterable[str], env_of: Optional[Callable[[str
                        fetch: Optional[Callable[[str], Optional[Mapping[str, Any]]]] = None) -> Dict[str, str]:
     """``data_space_id`` of the app behind each MCP server, read from the app's own
     ``/api/copilot/info`` at the URL in the server's environment. Cached for a few
-    minutes; a server whose app does not answer simply has no entry."""
+    minutes while the probe URLs stay the same. A server whose app does not
+    answer simply has no entry in the result."""
     env_of = env_of or _server_env
     fetch = fetch or _fetch_info
     out: Dict[str, str] = {}
     now = time.monotonic()
     for sid in server_ids:
+        urls = tuple(_app_urls(env_of(sid) or {}))
         cached = _SPACE_CACHE.get(sid)
-        if cached and now - cached[1] < _SPACE_TTL_S:
+        if cached and cached[2] == urls and now - cached[1] < _SPACE_TTL_S:
             if cached[0]:
                 out[sid] = cached[0]
             continue
         space = ""
-        for url in _app_urls(env_of(sid) or {}):
+        for url in urls:
             info = fetch(url + "/api/copilot/info")
             if isinstance(info, Mapping) and info.get("data_space_id"):
                 space = str(info["data_space_id"])
                 break
-        _SPACE_CACHE[sid] = (space, now)
+        _SPACE_CACHE[sid] = (space, now, urls)
         if space:
             out[sid] = space
     return out
