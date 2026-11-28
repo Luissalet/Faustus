@@ -3003,7 +3003,7 @@ def setup_chat_routes(
                                 (_hoard_context.get("origin") or {}).get("app_id"))
                 from src.hoard_copilot_turn import origin_hint_message as _origin_hint
                 try:
-                    _hint = _origin_hint(_hoard_context, get_mcp_manager())
+                    _hint = await asyncio.to_thread(_origin_hint, _hoard_context, get_mcp_manager())
                 except Exception:  # noqa: BLE001 - the hint without the server note
                     _hint = _origin_hint(_hoard_context)
                 if _hint:
@@ -4431,7 +4431,7 @@ def setup_chat_routes(
                             # have open" is answered with the app and not with desktop tools.
                             from src.hoard_copilot_turn import origin_app_tools as _origin_tools
                             from src.hoard_copilot_turn import remember_origin_server as _remember_origin
-                            _forced_tools |= _origin_tools(get_mcp_manager(), _hoard_context)
+                            _forced_tools |= await asyncio.to_thread(_origin_tools, get_mcp_manager(), _hoard_context)
                             _remember_origin(get_mcp_manager(), _hoard_context)
                         if _search_enabled:
                             _forced_tools = set(_forced_tools or set()) | set(WEB_TOOL_NAMES)
