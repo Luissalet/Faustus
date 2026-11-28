@@ -6,17 +6,11 @@ that was previously uncaught and would crash the app.
 """
 
 import json
-import os
 import sys
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
-_TMP = Path(tempfile.mkdtemp(prefix="odysseus-settings-test-"))
-os.environ.setdefault("DATA_DIR", str(_TMP))
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_TMP / 'app.db'}")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:

@@ -14,14 +14,8 @@ Two behaviors, both driven through the real scheduler code path:
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import uuid
 from types import SimpleNamespace
-
-_tmp_data = tempfile.mkdtemp(prefix="odysseus-auto02-budget-test-")
-os.environ.setdefault("DATA_DIR", _tmp_data)
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp_data}/app.db")
 
 from src.task_scheduler import TaskScheduler, set_task_policy
 from src.autonomy_budget import Budget
