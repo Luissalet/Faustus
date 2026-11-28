@@ -145,6 +145,79 @@ def test_open_objects_are_held_by_id_not_by_title():
     assert "identified by their ids" not in empty
 
 
+CANVAS_TOOLS = [
+    "app_project_canvas_view", "app_project_canvas_edit", "app_project_edit_source", "app_project_patch",
+    "app_project_archive", "app_project_update", "other_write",
+]
+
+
+def canvas_context(data_space="qa"):
+    return {
+        "origin": {"app_id": "vitruvius", "tool_server_id": "vitruvius", "data_space_id": data_space},
+        "view": {"route": "/canvas/project-1"},
+        "active_objects": [{"kind": "app_project", "object_id": "project-1"}],
+    }
+
+
+def test_canvas_adds_only_published_edit_tools_from_the_matching_profile(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    servers = manager({
+        "primary": ("Vitruvius", CANVAS_TOOLS),
+        "preview": ("Vitruvius QA", [n for n in CANVAS_TOOLS if n != "app_project_edit_source"]),
+    })
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {"primary": "prod", "preview": "qa"})
+
+    assert origin_app_tools(servers, canvas_context()) == {
+        "mcp__preview__app_project_canvas_view",
+        "mcp__preview__app_project_canvas_edit",
+        "mcp__preview__app_project_patch",
+    }
+
+
+def test_canvas_pins_view_and_edits_even_if_read_ranking_has_no_slots(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    single = manager({"local": ("Vitruvius", CANVAS_TOOLS)})
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {"local": "qa"})
+
+    assert origin_app_tools(single, canvas_context(), limit=0) == {
+        "mcp__local__app_project_canvas_view",
+        "mcp__local__app_project_canvas_edit",
+        "mcp__local__app_project_edit_source",
+        "mcp__local__app_project_patch",
+    }
+
+
+def test_canvas_keeps_legacy_reads_when_the_connector_has_no_positive_space_match(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    single = manager({"local": ("Vitruvius", CANVAS_TOOLS)})
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {})
+    assert origin_app_tools(single, canvas_context()) == {"mcp__local__app_project_canvas_view"}
+
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {"local": "prod"})
+    assert origin_app_tools(single, canvas_context()) == set()
+    assert origin_app_tools(single, canvas_context(None)) == {"mcp__local__app_project_canvas_view"}
+
+    two = manager({"first": ("Vitruvius", CANVAS_TOOLS), "second": ("Vitruvius QA", CANVAS_TOOLS)})
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {"first": "qa", "second": "qa"})
+    assert origin_app_tools(two, canvas_context()) == set()
+
+
+def test_exact_profile_alone_does_not_pin_writes_outside_an_active_canvas_project(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    single = manager({"local": ("Vitruvius", CANVAS_TOOLS)})
+    monkeypatch.setattr(turn, "server_data_spaces", lambda ids: {"local": "qa"})
+
+    panel = canvas_context()
+    read_only = {"mcp__local__app_project_canvas_view"}
+    assert origin_app_tools(single, {**panel, "view": {"route": "/projects"}}) == read_only
+    assert origin_app_tools(single, {**panel, "active_objects": []}) == read_only
+    assert origin_app_tools(single, {**panel, "active_objects": [{"kind": "app_project"}]}) == read_only
+
+
 # --------------------------------------------------------------- an app whose tools are not connected (17-10-2026)
 PRESETS = [{"id": "silver", "name": "Silver's Hoard"}, {"id": "kafka", "name": "Kafka's Hoard"}]
 

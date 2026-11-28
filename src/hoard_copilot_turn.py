@@ -10,7 +10,8 @@ context instead of wandering to desktop windows or other apps:
   the origin app's own tools to read or change them.
 * ``origin_app_tools`` finds the connected MCP server of the origin app and
   returns its read tools (``*_get``, lists, status/overview, search) so they are
-  offered in the turn even when tool retrieval would not pick them.
+  offered in the turn even when tool retrieval would not pick them. A canvas
+  with a verified data space also gets its own editing tools.
 
 Both are pure helpers: they never call a tool and never fail a turn.
 """
@@ -27,6 +28,13 @@ from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Set
 #: Read tools offered up front for the origin app (the rest stay reachable
 #: through ``lookup_tools``).
 ORIGIN_TOOL_LIMIT = 12
+
+_CANVAS_TOOLS = {
+    "app_project_canvas_view",
+    "app_project_canvas_edit",
+    "app_project_edit_source",
+    "app_project_patch",
+}
 
 _READ = {"get": 0, "show": 0, "detail": 0, "view": 0, "status": 1, "overview": 1, "summary": 1, "dashboard": 1,
          "list": 2, "search": 2, "find": 2, "query": 2}
@@ -53,38 +61,38 @@ def _family(sid: str, name: Any, keys: Set[str]) -> bool:
     return any(_norm(value) == key or _norm(value).startswith(key) for value in (sid, name) for key in keys)
 
 
-def find_origin_server(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
-                       spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> Optional[str]:
-    """``servers`` maps server_id -> display name. Returns the id of the origin
-    app's server, matched by id or by name, or None when the app is not
-    connected (or the match is ambiguous).
-
-    When several connected servers are instances of the same app (a QA copy next
-    to the everyday one, two profiles), their tools have the same names; the one
-    serving the panel is the one whose data space is the panel's. ``spaces`` maps
-    candidate server ids to the ``data_space_id`` their app reports."""
+def _resolve_origin_server(
+    servers: Mapping[str, Any],
+    context: Optional[Mapping[str, Any]],
+    spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]],
+) -> tuple[Optional[str], bool]:
+    """Return the server and whether it reported the panel's data space."""
     origin = origin_of(context)
     keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
-    if not keys:
-        return None
-    family = [sid for sid, name in servers.items() if _family(sid, name, keys)]
-    if not family:
-        return None
+    family = [sid for sid, name in servers.items() if keys and _family(sid, name, keys)]
     space = str(origin.get("data_space_id") or "").strip()
     known: Mapping[str, str] = {}
-    if space and spaces is not None:
+    if family and space and spaces is not None:
         try:
             known = spaces(family) or {}
         except Exception:  # noqa: BLE001 - an unreachable app only means no match
             known = {}
-    if len(family) == 1:
-        # The one connected instance serves another data space (a QA panel next to the everyday app's tools):
-        # its tools are not this panel's.
-        if known.get(family[0]) and known[family[0]] != space:
-            return None
-        return family[0]
-    same = [sid for sid in family if known.get(sid) == space]
-    return same[0] if len(same) == 1 else None
+    same = [sid for sid in family if space and known.get(sid) == space]
+    if len(same) == 1:
+        return same[0], True
+    if len(family) == 1 and not known.get(family[0]):
+        return family[0], False
+    return None, False
+
+
+def find_origin_server(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
+                       spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> Optional[str]:
+    """Identify the connected instance serving this panel.
+
+    Multiple instances need one positive data-space match. A sole instance
+    with unknown data space remains usable by existing callers.
+    """
+    return _resolve_origin_server(servers, context, spaces)[0]
 
 
 #: The MCP server of the Hoard a panel turn comes from, for the rest of that turn
@@ -317,17 +325,34 @@ def pick_read_tools(tool_names: Iterable[str], limit: int = ORIGIN_TOOL_LIMIT,
     return ranked[:max(0, int(limit))]
 
 
+def _has_canvas_project(context: Optional[Mapping[str, Any]]) -> bool:
+    if not isinstance(context, Mapping):
+        return False
+    view = context.get("view")
+    route = view.get("route") if isinstance(view, Mapping) else None
+    objects = context.get("active_objects")
+    return (
+        isinstance(route, str) and route.startswith("/canvas/")
+        and isinstance(objects, list)
+        and any(isinstance(obj, Mapping) and obj.get("kind") == "app_project" and obj.get("object_id")
+                for obj in objects)
+    )
+
+
 def origin_app_tools(manager: Any, context: Optional[Mapping[str, Any]], limit: int = ORIGIN_TOOL_LIMIT) -> Set[str]:
-    """Qualified names (``mcp__<server>__<tool>``) of the origin app's read tools."""
+    """Qualified names of the origin reads and any tools pinned for the open canvas."""
     try:
         connections = getattr(manager, "_connections", {}) or {}
         tools = getattr(manager, "_tools", {}) or {}
         servers = {sid: (connections.get(sid) or {}).get("name", sid) for sid in tools}
-        server = find_origin_server(servers, context, server_data_spaces)
+        server, verified_space = _resolve_origin_server(servers, context, server_data_spaces)
         if not server:
             return set()
-        names = [t.get("name") for t in tools.get(server) or [] if isinstance(t, Mapping) and t.get("name")]
-        return {f"mcp__{server}__{name}" for name in pick_read_tools(names, limit, context)}
+        names = {t["name"] for t in tools.get(server) or [] if isinstance(t, Mapping) and t.get("name")}
+        selected = set(pick_read_tools(names, limit, context))
+        if verified_space and _has_canvas_project(context):
+            selected.update(names & _CANVAS_TOOLS)
+        return {f"mcp__{server}__{name}" for name in selected}
     except Exception:  # noqa: BLE001 - tool selection must never break a turn
         return set()
 

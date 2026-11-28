@@ -50,6 +50,12 @@ one attempt per app every `CONNECT_RETRY_S` = 300 s; it never fails a turn). Whe
 server of the app is connected, the turn's system hint says so and tells the agent
 not to stand in for the app's tools with web searches.
 
+When the panel has an active app project open in the canvas, the first turn
+round also gets the published canvas view, canvas edit, source edit and patch
+tools. Faustus pins these only when exactly one connector in the origin
+family reports the panel's `data_space_id`. An unverified sole connector can
+still supply the usual reads. `lookup_tools` stays available for other tools.
+
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.
 Apps without projects do not need a workspace. Same-title projects in different
