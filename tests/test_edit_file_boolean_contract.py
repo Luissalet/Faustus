@@ -17,9 +17,10 @@ def edit_target(tmp_path, monkeypatch):
     calls = {"resolve": 0, "read": 0, "write": 0, "history": 0}
     monkeypatch.setattr(doubt_review, "enabled", lambda: False)
 
-    def resolve(raw):
+    def resolve(raw, *, write=False):
         calls["resolve"] += 1
         assert raw == str(path)
+        assert write is True
         return raw
 
     monkeypatch.setattr(tool_execution, "_resolve_tool_path", resolve)
