@@ -123,6 +123,22 @@ def test_data_spaces_come_from_each_app_and_are_cached(monkeypatch):
     assert len(calls) == 2
 
 
+def test_space_lookup_reads_the_canvas_module_on_the_configured_connector(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    monkeypatch.setattr(turn, "_SPACE_CACHE", {})
+    connector = "http://127.0.0.1:63741"
+    info_url = f"{connector}/design/api/copilot/info"
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return {"data_space_id": "qa"} if url == info_url else None
+
+    assert turn.server_data_spaces(["canvas"], lambda _: {"VITRUVIUS_URL": connector}, fetch) == {"canvas": "qa"}
+    assert fetched == [info_url]
+
+
 def test_the_hint_names_the_server_of_this_panel_when_the_app_is_connected_twice(monkeypatch):
     from src import hoard_copilot_turn as turn
     mgr = manager({"a9e6fd58": ("tantalus", ["target_get", "watcher_list"]),

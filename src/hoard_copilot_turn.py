@@ -227,8 +227,12 @@ def _app_urls(env: Mapping[str, Any]) -> list:
     urls = []
     for key, value in (env or {}).items():
         text = str(value or "").strip()
-        if str(key).upper().endswith("_URL") and "OPENAPI" not in str(key).upper() and text.startswith(("http://", "https://")):
-            urls.append(text.rstrip("/"))
+        name = str(key).upper()
+        if name.endswith("_URL") and "OPENAPI" not in name and text.startswith(("http://", "https://")):
+            base = text.rstrip("/")
+            if name == "VITRUVIUS_URL" and not base.endswith("/design"):
+                urls.append(base + "/design")
+            urls.append(base)
     return urls
 
 
