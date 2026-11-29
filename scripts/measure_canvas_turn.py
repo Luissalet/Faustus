@@ -33,6 +33,7 @@ TASKS = {
     "telefono": "anade un campo opcional de telefono debajo del nombre",
     "textos": "cambia el titulo y el texto del boton",
     "color": "pon el boton en otro color",
+    "quitar": "Quita el boton de enviar del formulario",
 }
 EDITS = {"app_project_patch", "app_project_edit_source", "app_project_update",
          "app_project_canvas_edit", "app_project_edit_template_data"}
@@ -179,6 +180,31 @@ def wait_service(client, path, process):
             pass
         time.sleep(.3)
     raise TimeoutError(f"Starting {path} exceeded 60 s")
+
+
+def seed_skills(agent, agent_tree, canvas_tree, output):
+    manifest = canvas_tree / "faustus-plugin.json"
+    offered = json.loads(manifest.read_text(encoding="utf-8-sig"))["skills"]["slugs"]
+    library = agent_tree / "skills" / "library"
+    rows = json_response(agent.get("/api/skills/library"))["skills"]
+    slugs = [row["slug"] for row in rows]
+    if not slugs or any(not (library / slug / "SKILL.md").is_file() for slug in slugs):
+        raise RuntimeError("The skill list does not match the checked-out library")
+    results = []
+    for offset in range(0, len(slugs), 25):
+        reply = json_response(agent.post("/api/skills/library/install",
+                                         json={"slugs": slugs[offset:offset + 25]}, timeout=120))
+        results.extend(reply["results"])
+        write_json(output / "skills.json", {
+            "library": "skills/library", "connector_manifest": "faustus-plugin.json",
+            "connector_slugs": offered, "missing_connector_slugs": sorted(set(offered) - set(slugs)),
+            "results": results,
+        })
+        critical = [row for row in reply["results"] if row["status"] == "refused"]
+        if critical:
+            raise PermissionError(f"Bundled skill pre-scan refused {critical}. Review skills.json.")
+    print(f"Seeded {sum(row['status'] == 'installed' for row in results)} bundled skills; "
+          f"{len(set(offered) & set(slugs))} declared by the connector", flush=True)
 
 
 def json_response(response):
@@ -389,10 +415,10 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
 
 def report(output, rows):
     fields = ("case", "sample", "status", "total_s", "attempt_s", "saved_s", "rounds",
-              "objective", "calls", "rejections", "approvals")
+              "objective", "edit_attempts", "calls", "rejections", "approvals", "final_text")
     lines = ["# Turnos aislados · modelo real", "",
-             "| Caso | Obs. | Estado | Total s | Primer intento s | Primer guardado válido s | Rondas | Verificado | Herramientas | Rechazos de edición | Aprobación pendiente |",
-             "| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"]
+             "| Caso | Obs. | Estado | Total s | Primer intento s | Revisión nueva s | Rondas | Verificado | Intentos de edición | Herramientas | Rechazos de edición | Aprobación pendiente | Respuesta final |",
+             "| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |"]
     with (output / "tabla.csv").open("w", encoding="utf-8-sig", newline="") as csv_file:
         writer = csv.DictWriter(csv_file, fieldnames=fields)
         writer.writeheader()
@@ -402,7 +428,8 @@ def report(output, rows):
             flat["rejections"] = ", ".join(entry["code"] for entry in row["rejections"])
             flat["approvals"] = ", ".join(entry["code"] for entry in row.get("approvals", []))
             writer.writerow(flat)
-            lines.append("| " + " | ".join(str(flat[key]) if flat[key] is not None else "—" for key in fields) + " |")
+            lines.append("| " + " | ".join(str(flat[key]).replace("|", "&#124;").replace("\n", " ")
+                                           if flat[key] is not None else "—" for key in fields) + " |")
     (output / "tabla.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -489,6 +516,8 @@ def run(args):
         agent = stack.enter_context(httpx.Client(base_url=agent_url, trust_env=False, timeout=60))
         wait_service(canvas, "/api/health", processes["canvas"])
         wait_service(agent, "/api/hoard-copilot/capabilities", processes["agent"])
+        if args.panel_dist:
+            seed_skills(agent, agent_tree, canvas_tree, output)
         baseline = fixture(canvas)
         if args.panel_dist:
             stack.callback(call, canvas, "app_project_preview", id=baseline["id"], operation="stop")
@@ -501,8 +530,8 @@ def run(args):
         # The manager does not accept a cwd. Pass the real local entrypoint so
         # the normal pre-scan can inspect the connector's source directory.
         reviewed_source = canvas_tree / "vitruvius_hoard" / "compat_mcp.py"
-        entrypoint = canvas_tree / "mcp_server.py" if args.panel_dist else reviewed_source
-        connector_args = [] if args.panel_dist else ["--module", "design"]
+        entrypoint = reviewed_source
+        connector_args = ["--module", "design"]
         connector = json_response(agent.post("/api/mcp/servers", data={
             "name": info["app_name"], "transport": "stdio", "command": str(args.canvas_python),
             "args": json.dumps(["-I", "-B", "-c", CONNECTOR_BOOT, str(entrypoint), *connector_args]),

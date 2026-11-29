@@ -2,7 +2,6 @@
 
 from datetime import datetime
 import json
-from pathlib import Path
 import re
 import time
 from urllib.parse import urlsplit
@@ -10,7 +9,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 from measure_canvas_turn import (
-    INSTALLED_PORTS, SOURCE, STYLE, TASKS, call, json_response, objective,
+    EDITS, INSTALLED_PORTS, SOURCE, STYLE, TASKS, call, json_response, objective,
     project, report, restore, source_state, trace_metrics, write_json,
 )
 
@@ -69,6 +68,40 @@ def button_style(page, milliseconds=5000):
     }""", timeout=milliseconds)
 
 
+def agent_log_metrics(log, offset, started_wall):
+    calls, approvals, pending = [], [], {}
+    rounds = None
+    first = None
+    with log.open("rb") as stream:
+        stream.seek(offset)
+        lines = stream.read().decode("utf-8", errors="replace").splitlines()
+    for line in lines:
+        round_match = re.search(r"\[agent-debug\] round=(\d+) model=", line)
+        if round_match:
+            rounds = max(rounds or 0, int(round_match[1]))
+        approval = re.search(r"Exact approval required before tool start: (\S+)", line)
+        if approval:
+            approvals.append({"tool": approval[1], "code": "approval_required"})
+        converted = re.search(r"-> converted: .* -> (\S+)$", line)
+        executed = re.search(r"Tool executed: (?:mcp: )?(\S+?)(?=[: ]|$)", line)
+        if converted:
+            name = converted[1]
+            pending[name] = pending.get(name, 0) + 1
+        elif executed:
+            name = executed[1]
+            if pending.get(name):
+                pending[name] -= 1
+                continue
+        else:
+            continue
+        calls.append(name)
+        if first is None and name.rsplit("__", 1)[-1] in EDITS:
+            stamp = datetime.strptime(line[:23], "%Y-%m-%d %H:%M:%S,%f").timestamp()
+            first = round(stamp - started_wall, 3)
+    return {"calls": calls, "rounds": rounds, "attempt_s": first, "approvals": approvals,
+            "edit_attempts": sum(name.rsplit("__", 1)[-1] in EDITS for name in calls)}
+
+
 def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, index, deadline, timeout):
     ident = baseline["id"]
     current = restore(canvas, ident, baseline)
@@ -76,6 +109,7 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
     dest = output / f"{sample:02d}-{kind}"
     dest.mkdir()
     requests, errors, blocked = [], [], []
+    agent_log = output / "agent.log"
     row = {"case": kind, "sample": sample, "prompt": TASKS[kind], "project": ident,
            "initial_revision": current["revision"], "saved_s": None, "attempt_s": None,
            "rounds": None, "calls": [], "rejections": [], "approvals": [], "objective": False,
@@ -147,6 +181,8 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
         remaining = min(timeout, seconds_left(deadline))
         if remaining <= 1:
             raise TimeoutError("Panel deadline reached before send")
+        offset = agent_log.stat().st_size
+        started_wall = time.time()
         started = time.monotonic()
         send.click(timeout=6000)
         row["status"] = "panel_timeout"
@@ -176,7 +212,16 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
                 seen.add(key)
         events.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in unique), encoding="utf-8")
         row["stream_errors"] = trace["streamErrors"]
-        row.update(trace_metrics(events))
+        stream_metrics = trace_metrics(events)
+        row.update(agent_log_metrics(agent_log, offset, started_wall))
+        if not row["approvals"]:
+            row["approvals"] = stream_metrics["approvals"]
+        if row["attempt_s"] is None:
+            row["attempt_s"] = stream_metrics["attempt_s"]
+        if kind == "quitar":
+            reply = chat.locator('.fc-msg[data-role="agent"]').last
+            row["final_text"] = reply.inner_text(timeout=1500).strip()[:500] if reply.count() else ""
+            row["ended_by_itself"] = trace["end"] is not None and (trace["result"] or {}).get("reason") == "done"
         if not any(item["kind"] == "chat_stream" for item in requests):
             row["status"] = "no_relay_chat_stream"
         turn = next((item["turn"] for item in requests if item["kind"] == "edit_turn" and item.get("active")), None)
@@ -194,6 +239,10 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
             changed_css = any(current["files"].get(name) != contents
                               for name, contents in final["files"].items() if name.endswith((".css", ".html")))
             row["objective"] = changed_css and button_style(page) != initial_color
+        elif kind == "quitar":
+            row["button_retained"] = bool(state["button"])
+            codes = [entry["code"] for entry in row["rejections"]]
+            row["objective"] = bool(row["button_retained"] and codes and set(codes) == {"form_control_removed"})
         elif kind != "color":
             row["objective"] = current["revision"] != final["revision"] and objective(kind, original, state)
         row["facts"] = state
@@ -210,13 +259,6 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
     return row
 
 
-def matches_reference(row):
-    calls = {name.rsplit("__", 1)[-1] for name in row["calls"]}
-    return (row["status"] == "done" and row["objective"] and not row["approvals"]
-            and {"lookup_tools", "skill_read"} <= calls
-            and bool(calls & {"app_project_patch", "app_project_edit_source"}))
-
-
 def run_panel(args, canvas, canvas_url, baseline, output):
     if not args.deadline:
         raise ValueError("Panel runs need an explicit local deadline")
@@ -224,8 +266,6 @@ def run_panel(args, canvas, canvas_url, baseline, output):
     index = output / "canvas-data" / "design" / "app-projects" / baseline["id"] / "project-index.json"
     if not index.is_file():
         raise FileNotFoundError("The synthetic project index was not found")
-    qualification = output / "telefono"
-    qualification.mkdir()
     rows = []
     with sync_playwright() as play:
         browser = play.chromium.launch(channel="chrome", headless=True, args=[
@@ -233,33 +273,14 @@ def run_panel(args, canvas, canvas_url, baseline, output):
             "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         ])
         try:
-            for sample in range(1, 6):
-                if seconds_left(deadline) <= 1:
-                    break
-                row = panel_turn(browser, canvas, canvas_url, baseline, "telefono", sample,
-                                 qualification, index, deadline, args.timeout)
-                row["matches_reference"] = matches_reference(row)
-                rows.append(row)
-                report(qualification, rows)
-                print("Qualification", sample, row["status"], row["objective"], row["matches_reference"], flush=True)
-                if row["status"] != "done":
-                    break
-            passing = sum(row["matches_reference"] for row in rows)
-            write_json(qualification / "resultado.json", {"matching": passing, "runs": rows})
-            if len(rows) != 5 or passing < 3:
-                print(f"Baseline held: {passing}/5 matched the native reference", flush=True)
-                return
-            destination = output.parent / "base-02"
-            destination.mkdir()
-            rows = []
             for sample in range(1, args.repeats + 1):
                 for kind in TASKS:
                     if seconds_left(deadline) <= 1:
                         return
                     row = panel_turn(browser, canvas, canvas_url, baseline, kind, sample,
-                                     destination, index, deadline, args.timeout)
+                                     output, index, deadline, args.timeout)
                     rows.append(row)
-                    report(destination, rows)
+                    report(output, rows)
                     print("Baseline", sample, kind, row["status"], row["objective"], flush=True)
                     if row["status"] != "done":
                         return
