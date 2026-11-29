@@ -199,6 +199,8 @@ async def _identifies(preset: connectors.ConnectorPreset, url: str) -> bool:
     """Whether the app answering at `url` fingerprints as this preset."""
     from src import connector_discovery
 
+    if not connector_discovery.app_discovery_enabled():
+        return False
     try:
         probed = await connector_discovery.probe(url)
     except Exception:  # noqa: BLE001 - an unreachable URL is just "no"
@@ -216,6 +218,8 @@ def _default_finder_factory() -> Finder:
     lock = asyncio.Lock()
 
     async def finder(preset: connectors.ConnectorPreset, *, current_url: str = ""):
+        if not connector_discovery.app_discovery_enabled():
+            return None
         async with lock:
             if "ports" not in listing:
                 listing["ports"] = await connector_discovery._listening_ports_off_loop()
@@ -232,6 +236,10 @@ async def _complete_values(preset: connectors.ConnectorPreset, values: Dict[str,
     layout changed and the stored `APP_URL` is not this app (the old bridge
     listened somewhere else), the URL where the app really answers wins.
     """
+    from src import connector_discovery
+
+    if not connector_discovery.app_discovery_enabled():
+        return values
     resolved = connectors.resolve_preset_values(preset, values)
     needs_url = False
     if layout_changed and values.get("APP_URL") and "APP_URL" in preset.placeholders:

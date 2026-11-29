@@ -292,6 +292,10 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
     "adopted" or "" (already connected, no manifest, app not running, or tried a
     moment ago). Never raises: a turn always goes ahead."""
     try:
+        from src import connector_discovery
+
+        if not connector_discovery.app_discovery_enabled():
+            return ""
         origin = origin_of(context)
         keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
         if not keys or _connected_family(manager, keys):
@@ -313,7 +317,7 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
             result = await post(f"/api/app-connectors/{existing[0]['id']}/connect", {})
             return "connected" if isinstance(result, Mapping) and result.get("connected") else ""
         if find is None:
-            from src import connector_discovery, connectors
+            from src import connectors
             preset = connectors.get_preset(preset_id)
             if preset is None:
                 return ""

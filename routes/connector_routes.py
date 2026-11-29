@@ -157,6 +157,8 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
         the MCP server's env (the bridge reads JOBHUNT_URL/WH_BRIDGE_URL at
         spawn), and the cached health. Returns the (possibly updated) entry
         with `relocated_from` set when it moved."""
+        if not connector_discovery.app_discovery_enabled():
+            return entry
         from src import connector_relay
         if await connector_relay.describe(entry.get("preset_id")) is not None:
             return entry
@@ -289,6 +291,8 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
         (live URL, install dir from the process cwd) plus whatever the body
         adds. Reuses the create route so validation and the 409 stay one."""
         require_admin(request)
+        if not connector_discovery.app_discovery_enabled():
+            raise HTTPException(403, "Application discovery is disabled")
         body = await request.json()
         port = int(body.get("port") or 0)
         if not port:

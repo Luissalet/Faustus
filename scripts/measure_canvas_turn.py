@@ -144,6 +144,8 @@ def owned_preview(target, root):
 
 
 def boot_child(role, agent_tree, canvas_tree, agent_port, canvas_port, endpoint, panel_dist=""):
+    if os.environ.get("FAUSTUS_APP_DISCOVERY") != "0":
+        raise RuntimeError("Measurement children require FAUSTUS_APP_DISCOVERY=0")
     ports = int(agent_port), int(canvas_port)
     if len(set(ports)) != 2 or set(ports) & INSTALLED_PORTS:
         raise ValueError("Use separate unreserved loopback listeners")
@@ -490,6 +492,7 @@ def run(args):
            "VITRUVIUS_URL": canvas_url, "VITRUVIUS_TOKEN_FILE": str(token_file),
            "VITRUVIUS_PROFILE_DIR": str(output / "canvas-data"), "PORT_STRICT": "1",
            "FAUSTUS_DIR": str(output / "agent-data"), "FAUSTUS_BUILTIN_MCP": "none",
+           "FAUSTUS_APP_DISCOVERY": "0",
            "ODYSSEUS_BACKUP_DIR": str(output / "agent-backups"),
            "FAUSTUS_BACKUP_DIR": str(output / "agent-backups"),
            "HOARD_FAUSTUS_URL": agent_url, "VITRUVIUS_FAUSTUS_URL": agent_url, "VITRUVIUS_ALLOW_LOCAL_URLS": "1",

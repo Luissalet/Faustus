@@ -43,6 +43,12 @@ SKIP_PORTS = {11434, 5354, 5939, 27339}
 #: Loopback range a preset's app may drift within (Jobhunter: 5178 + up to 100).
 DRIFT_SPAN = 30
 
+
+def app_discovery_enabled() -> bool:
+    """Whether this process may inspect nearby applications."""
+    return os.environ.get("FAUSTUS_APP_DISCOVERY", "1").strip() != "0"
+
+
 def fingerprints() -> Dict[str, Dict[str, List[str]]]:
     """How to recognise each plugin's app, read from the plugins themselves.
 
@@ -139,6 +145,8 @@ def _own_ports() -> set:
 def listening_ports() -> List[ListeningPort]:
     """Loopback/any-address TCP listeners with the owning process when
     psutil can see it. Sorted by port. Never raises."""
+    if not app_discovery_enabled():
+        return []
     found: Dict[int, ListeningPort] = {}
     try:
         import psutil  # type: ignore
@@ -220,9 +228,12 @@ async def probe(url: str, health_path: Optional[str] = None,
     and silently blind to the ones that do not — the point of asking an app
     who it is is to ask where it answers, and each plugin says.
     """
+    result: Dict[str, Any] = {"health": None, "title": "", "latency_ms": None}
+    if not app_discovery_enabled():
+        return result
+
     import httpx
 
-    result: Dict[str, Any] = {"health": None, "title": "", "latency_ms": None}
     paths = [health_path] if health_path else health_paths()
     started = time.monotonic()
     try:
@@ -390,6 +401,8 @@ async def _probe_port(lp: ListeningPort, sem: asyncio.Semaphore, tokens: Optiona
 
 async def discover(*, ports: Optional[List[ListeningPort]] = None, exclude: Optional[set] = None) -> List[Candidate]:
     """Every loopback web app that answers, recognised presets first."""
+    if not app_discovery_enabled():
+        return []
     skip = set(SKIP_PORTS) | _own_ports() | set(exclude or ())
     listing = [lp for lp in (ports if ports is not None else await _listening_ports_off_loop()) if lp.port not in skip]
     sem = asyncio.Semaphore(MAX_PARALLEL_PROBES)
@@ -407,6 +420,8 @@ async def find_app(preset: ConnectorPreset, *, current_url: str = "",
     Tries the ports nearest the preset's default first (that is where a
     "first free port from N" app lands), then everything else listening.
     Returns None when nothing on this machine fingerprints as that app."""
+    if not app_discovery_enabled():
+        return None
     listing = ports if ports is not None else await shared_listening_ports()
     try:
         from urllib.parse import urlsplit
@@ -437,6 +452,8 @@ async def shared_listening_ports() -> List[ListeningPort]:
     for one reading and callers within `_LISTING_TTL_S` reuse it. The reading
     runs as a task of its own, so a caller that gives up waiting (a request
     with a deadline) does not throw the work away."""
+    if not app_discovery_enabled():
+        return []
     loop = asyncio.get_running_loop()
     key = (id(loop), id(listening_ports))
     hit = _listing_cache.get(key)

@@ -50,6 +50,12 @@ one attempt per app every `CONNECT_RETRY_S` = 300 s; it never fails a turn). Whe
 server of the app is connected, the turn's system hint says so and tells the agent
 not to stand in for the app's tools with web searches.
 
+Set `FAUSTUS_APP_DISCOVERY=0` for an isolated profile. This disables listening
+port discovery, discovery probes, adoption, and automatic connection from the
+panel. Enabled MCP servers explicitly configured in the profile still connect
+as usual. The measurement launcher always passes `FAUSTUS_APP_DISCOVERY=0`
+and refuses to start a measurement child without it.
+
 When the panel has an active app project open in the canvas, the first turn
 round also gets the published canvas view, canvas edit, source edit and patch
 tools. Faustus pins these only when exactly one connector in the origin
