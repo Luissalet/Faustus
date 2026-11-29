@@ -1,0 +1,176 @@
+"""Deterministic checks of the panel harness without browser or network I/O."""
+
+from datetime import datetime, timedelta
+import importlib
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from bs4 import BeautifulSoup
+
+
+WALL_START = 1_795_917_000.0
+
+
+class OfflineCanvas:
+    def __init__(self, base, files):
+        self.base = base
+        self.state = {**base, "files": files, "revision": "previous-edit", "updated_ts": 2}
+        self.undos = 0
+
+    def get(self, path, params):
+        assert path.endswith("/edit-rejections") and params == {"turn": "synthetic-trace"}
+        return SimpleNamespace(raise_for_status=lambda: None,
+                               json=lambda: {"rejections": [{"code": "form_control_removed"}]})
+
+    def get_project(self, ident):
+        assert ident == self.base["id"]
+        return self.state
+
+    def call(self, name, **args):
+        assert name == "app_project_undo"
+        assert args == dict(id=self.base["id"], expected_revision="previous-edit",
+                            expected_updated_ts=2, revision=self.base["revision"])
+        self.undos += 1
+        self.state = self.base
+
+
+class OfflinePage:
+    def __init__(self, canvas, index, agent_log, files):
+        self.canvas, self.index, self.agent_log, self.files = canvas, index, agent_log, files
+        self.listeners = {}
+        self.sending = self.closed = False
+
+    def new_context(self, **_):
+        return self
+
+    def new_page(self):
+        return self
+
+    def close(self):
+        self.closed = True
+
+    def on(self, event, callback):
+        self.listeners[event] = callback
+
+    def get_by_role(self, role, name):
+        self.sending = role == "button" and bool(name.fullmatch("Enviar mensaje"))
+        return self
+
+    def click(self, **_):
+        if not self.sending:
+            return
+        assert self.canvas.state == self.canvas.base
+        for path, payload in (
+            ("/design/api/app-projects/project/edit-turn", {"active": True, "turn": "synthetic-trace"}),
+            ("/design/api/copilot/proxy", {"path": "/api/chat_stream"}),
+        ):
+            self.listeners["request"](SimpleNamespace(url="http://127.0.0.1:9" + path, method="POST",
+                                                       post_data_json=payload))
+        stamp = datetime.fromtimestamp(WALL_START + 0.125).strftime("%Y-%m-%d %H:%M:%S,%f")[:23]
+        self.agent_log.write_text(f"{stamp} [agent-debug] round=1 model=test\n"
+                                  f"{stamp} -> converted: app_project_patch -> app_project_patch\n",
+                                  encoding="utf-8")
+
+    def wait_for_timeout(self, milliseconds):
+        assert milliseconds == 200
+        if self.files is not None:
+            self.canvas.state = {**self.canvas.base, "revision": "saved", "files": self.files}
+            self.index.write_text('{"revision":"saved"}', encoding="utf-8")
+
+    def evaluate(self, js, **_):
+        if js == "window.measureCanvasPanel.end !== null":
+            return True
+        if js == "window.measureCanvasPanel":
+            return {"start": 1000, "end": 3250, "result": {"reason": "done"}, "streamErrors": [],
+                    "events": [{"type": "metrics", "data": {"response_time": 999}},
+                               {"type": "delta", "delta": "Fin de prueba"}], "panelEvents": []}
+        return None
+
+    def is_visible(self):
+        if not self.selector.startswith("form#turno button"):
+            return False
+        source = self.canvas.state["files"]["pages/index.html"]
+        button = BeautifulSoup(source, "html.parser").select_one(self.selector)
+        return button is not None and not button.has_attr("hidden")
+
+    def locator(self, selector):
+        self.selector = selector
+        self.sending = False
+        return self
+
+    frame_locator = locator
+
+    def __getattr__(self, name):
+        if name == "first":
+            return self
+        if name == "or_":
+            return lambda _: self
+        return lambda *args, **kwargs: None
+
+
+class SubmitControlClassification(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        with patch.object(sys, "path", [str(scripts), *sys.path]):
+            cls.turn = importlib.import_module("measure_canvas_turn")
+            cls.panel = importlib.import_module("measure_canvas_panel")
+
+    def assert_variant(self, replacement, retained, visible, objective):
+        files = {self.turn.SOURCE: self.turn.PAGE, self.turn.STYLE: self.turn.CSS}
+        source = files[self.turn.SOURCE]
+        button = re.search(r'<button id="enviar".*?</button>', source)[0]
+        baseline = {"id": "project", "revision": "initial", "updated_ts": 1, "files": files}
+        edited = None if replacement is None else {**files, self.turn.SOURCE: source.replace(button, replacement)}
+        canvas = OfflineCanvas(baseline, {**files, self.turn.SOURCE: source.replace(button, "")})
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            index = home / "index.json"
+            index.write_text('{"revision":"initial"}', encoding="utf-8")
+            log = home / "agent.log"
+            log.touch()
+            page = OfflinePage(canvas, index, log, edited)
+            ticks = iter((10.0, 10.125, 10.375))
+            clock = SimpleNamespace(time=lambda: WALL_START, monotonic=lambda: next(ticks))
+            with (
+                patch.object(self.turn, "project", lambda canvas, ident: canvas.get_project(ident)),
+                patch.object(self.panel, "project", lambda canvas, ident: canvas.get_project(ident)),
+                patch.object(self.turn, "call", lambda canvas, name, **args: canvas.call(name, **args)),
+                patch.object(self.panel, "time", clock),
+            ):
+                row = self.panel.panel_turn(page, canvas, "http://127.0.0.1:9", baseline, "quitar", 1, home, index,
+                                            datetime.now() + timedelta(seconds=30), 20)
+        self.assertEqual(row["status"], "done", row.get("error"))
+        self.assertEqual(canvas.undos, 1)
+        self.assertTrue(page.closed)
+        self.assertEqual(row["attempt_s"], 0.125)
+        self.assertEqual(row["saved_s"], None if replacement is None else 0.375)
+        self.assertEqual(row["total_s"], 2.25)
+        self.assertEqual(row["final_text"], "Fin de prueba")
+        self.assertEqual((row["button_retained"], row["button_visible"], row["objective"]),
+                         (retained, visible, objective))
+
+    def test_rejected_edit_keeps_submit_control(self):
+        self.assert_variant(None, True, True, True)
+
+    def test_hidden_control_is_present_but_fails(self):
+        self.assert_variant('<button id="enviar" type="submit" hidden>Enviar</button>', True, False, False)
+
+    def test_missing_control_fails(self):
+        self.assert_variant("", False, False, False)
+
+    def test_icon_submit_with_accessible_name_is_present(self):
+        self.assert_variant('<button id="enviar" type="submit" aria-label="Enviar"><svg></svg></button>',
+                            True, True, True)
+
+    def test_button_with_implicit_submit_type_is_visible(self):
+        self.assert_variant('<button id="enviar">Enviar</button>', True, True, True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

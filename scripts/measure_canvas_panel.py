@@ -14,6 +14,11 @@ from measure_canvas_turn import (
 )
 
 
+SUBMIT_CONTROL_SELECTOR = (
+    "form#turno button[type=submit i], form#turno button:not([type]), form#turno input[type=submit i]"
+)
+
+
 OBSERVE = """element => {
   const trace = {events: [], panelEvents: [], start: null, end: null, result: null,
                  streamErrors: []};
@@ -61,7 +66,13 @@ def seconds_left(deadline):
 
 def submit_button(page):
     frame = page.frame_locator("iframe:visible").first
-    return frame.locator("form#turno button[type=submit], form#turno input[type=submit]").first
+    return frame.locator(SUBMIT_CONTROL_SELECTOR).first
+
+
+def has_submit_control(source):
+    from bs4 import BeautifulSoup
+
+    return BeautifulSoup(source, "html.parser").select_one(SUBMIT_CONTROL_SELECTOR) is not None
 
 
 def button_style(page, milliseconds=5000):
@@ -257,12 +268,13 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
                               for name, contents in final["files"].items() if name.endswith((".css", ".html")))
             row["objective"] = changed_css and button_style(page) != initial_color
         elif kind == "quitar":
-            row["button_retained"] = bool(state["button"])
+            row["button_retained"] = has_submit_control(final["files"][SOURCE])
             page.wait_for_function("revision => window.measuredPreviewRevision === revision",
                                    arg=final["revision"], timeout=8000)
             row["button_visible"] = submit_button(page).is_visible()
             codes = [entry["code"] for entry in row["rejections"]]
-            row["objective"] = bool(row["button_visible"] and codes and set(codes) == {"form_control_removed"})
+            row["objective"] = bool(row["button_retained"] and row["button_visible"]
+                                    and set(codes) == {"form_control_removed"})
         elif kind != "color":
             row["objective"] = current["revision"] != final["revision"] and objective(kind, original, state)
         row["facts"] = state
