@@ -47,6 +47,18 @@ PAGE = """<h1>Taller de papel</h1>
 CSS = """#turno { display: grid; gap: 12px; max-width: 26rem; }
 #enviar { background: #315a54; color: white; border: 0; padding: 12px; }
 """
+CONNECTOR_BOOT = """import os
+from pathlib import Path
+import runpy
+import sys
+
+entry = Path(sys.argv[1]).resolve()
+root = entry.parents[1]
+os.chdir(root)
+sys.path.insert(0, str(root))
+sys.argv = sys.argv[1:]
+runpy.run_module("vitruvius_hoard.compat_mcp", run_name="__main__")
+"""
 
 
 def write_json(path, data):
@@ -117,13 +129,9 @@ def boot_child(role, agent_tree, canvas_tree, agent_port, canvas_port, endpoint)
         runpy.run_path(str(script), run_name="__main__")
     else:
         sys.path.insert(0, canvas_tree)
-        if role == "connector":
-            sys.argv = ["compat_mcp", "--module", "design"]
-            runpy.run_module("vitruvius_hoard.compat_mcp", run_name="__main__")
-        else:
-            sys.argv = ["canvas", "--port", canvas_port, "--data-dir", os.environ["VITRUVIUS_PROFILE_DIR"],
-                        "--no-browser"]
-            runpy.run_module("vitruvius_hoard", run_name="__main__")
+        sys.argv = ["canvas", "--port", canvas_port, "--data-dir", os.environ["VITRUVIUS_PROFILE_DIR"],
+                    "--no-browser"]
+        runpy.run_module("vitruvius_hoard", run_name="__main__")
 
 
 def wait_service(client, path, process):
@@ -408,18 +416,24 @@ def run(args):
                         "state": source_state(baseline["files"]), "model": MODEL, "space": info["data_space_id"]}
         write_json(output / "fixture.json", fixture_info)
         connector_env = {key: env[key] for key in ("VITRUVIUS_URL", "VITRUVIUS_TOKEN_FILE", "VITRUVIUS_PROFILE_DIR")}
-        connector_env["HOARD_AGENT_ID"] = "qa-canvas"
+        connector_env.update(HOARD_AGENT_ID="qa-canvas", CUDA_VISIBLE_DEVICES="-1")
+        # The manager does not accept a cwd. Pass the real local entrypoint so
+        # the normal pre-scan can inspect the connector's source directory.
+        entrypoint = canvas_tree / "vitruvius_hoard" / "compat_mcp.py"
         connector = json_response(agent.post("/api/mcp/servers", data={
             "name": info["app_name"], "transport": "stdio", "command": str(args.canvas_python),
-            "args": json.dumps(["-I", "-B", str(Path(__file__).resolve()), "--child", "connector", *child_args]),
+            "args": json.dumps(["-I", "-B", "-c", CONNECTOR_BOOT, str(entrypoint), "--module", "design"]),
             "env": json.dumps(connector_env),
         }))
         write_json(output / "connector.json", connector)
+        if connector.get("connected"):
+            stack.callback(lambda: agent.delete(f"/api/mcp/servers/{connector['id']}"))
         if connector.get("security_scan_quarantined") or connector.get("manifest_quarantined"):
             raise PermissionError("Connector quarantined by the integration policy. Review connector.json.")
+        if (connector.get("security_scan") or {}).get("findings"):
+            raise PermissionError("Connector pre-scan reported findings. Review connector.json.")
         if not connector.get("connected"):
             raise RuntimeError(f"Native connector setup failed: {connector.get('error')}")
-        stack.callback(lambda: agent.delete(f"/api/mcp/servers/{connector['id']}"))
         write_json(output / "fixture.json", {**fixture_info, "connector": connector["id"]})
         print("Isolated stack and static form ready", flush=True)
         for sample in range(1, args.repeats + 1):
