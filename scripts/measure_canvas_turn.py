@@ -54,11 +54,11 @@ import runpy
 import sys
 
 entry = Path(sys.argv[1]).resolve()
-root = entry.parents[1]
+root = entry.parent if entry.name == "mcp_server.py" else entry.parents[1]
 os.chdir(root)
 sys.path.insert(0, str(root))
 sys.argv = sys.argv[1:]
-runpy.run_module("vitruvius_hoard.compat_mcp", run_name="__main__")
+runpy.run_path(str(entry), run_name="__main__")
 """
 REVIEWED_CONNECTOR_SHA256 = "21ca17cce5ec100f2f0dd3e665ae7fb9e545db26a5fc4ef638ce2665e66ca00a"
 
@@ -89,7 +89,7 @@ def free_port():
     return port
 
 
-def restrict_children(ports, endpoint=None):
+def restrict_children(ports, endpoint=None, preview_root=None):
     """Keep every connection on the test stack or the declared model endpoint."""
     allowed = {("127.0.0.1", port) for port in ports}
     if endpoint:
@@ -108,7 +108,8 @@ def restrict_children(ports, endpoint=None):
         def connect(sock, address):
             if sock.family in (socket.AF_INET, socket.AF_INET6):
                 target = address[:2]
-                if target not in allowed and not getattr(state, "pair", False):
+                if (target not in allowed and not getattr(state, "pair", False)
+                        and not owned_preview(target, preview_root)):
                     raise OSError("Connection outside the isolated measurement")
             return method(sock, address)
         return connect
@@ -128,22 +129,39 @@ def restrict_children(ports, endpoint=None):
     subprocess.Popen.__init__ = hidden
 
 
-def boot_child(role, agent_tree, canvas_tree, agent_port, canvas_port, endpoint):
+def owned_preview(target, root):
+    if root is None or target[0] != "127.0.0.1" or target[1] in INSTALLED_PORTS:
+        return False
+    expected = f"http://127.0.0.1:{target[1]}"
+    for ready in root.glob("design/app-projects/*/runs/*/ready.json"):
+        try:
+            if json.loads(ready.read_text(encoding="utf-8")).get("url", "").rstrip("/") == expected:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def boot_child(role, agent_tree, canvas_tree, agent_port, canvas_port, endpoint, panel_dist=""):
     ports = int(agent_port), int(canvas_port)
     if len(set(ports)) != 2 or set(ports) & INSTALLED_PORTS:
         raise ValueError("Use separate unreserved loopback listeners")
     model = urlsplit(endpoint)
     remote = (model.hostname, model.port or (443 if model.scheme == "https" else 80))
-    restrict_children(ports, remote if role == "agent" else None)
+    preview_root = Path(os.environ["VITRUVIUS_PROFILE_DIR"]) if role == "canvas" and panel_dist else None
+    restrict_children(ports, remote if role == "agent" else None, preview_root)
     if role == "agent":
         # Keep the model client, stream decoder, agent loop and routes intact.
         script = Path(agent_tree) / "integrations" / "harbor" / "serve_headless.py"
         sys.argv = [str(script), "--port", agent_port, "--data", os.environ["FAUSTUS_DIR"],
-                    "--endpoint-url", endpoint, "--model", MODEL, "--api-key=",
-                    "--settings", json.dumps({"tool_approval_mode": "auto"})]
+                    "--endpoint-url", endpoint, "--model", MODEL, "--api-key="]
         runpy.run_path(str(script), run_name="__main__")
     else:
         sys.path.insert(0, canvas_tree)
+        if panel_dist:
+            from vitruvius_hoard import main
+
+            main.STATIC_DIR = Path(panel_dist)
         sys.argv = ["canvas", "--port", canvas_port, "--data-dir", os.environ["VITRUVIUS_PROFILE_DIR"],
                     "--no-browser"]
         runpy.run_module("vitruvius_hoard", run_name="__main__")
@@ -207,10 +225,15 @@ def source_state(files):
     name = form.select_one("input[name=nombre]") if form else None
     button = form.select_one("button[type=submit], input[type=submit], button:not([type])") if form else None
     fields = list(form.select("input")) if form else []
-    phone = any(not field.has_attr("required") and (
-        field.get("type") == "tel" or field.get("autocomplete") == "tel"
-        or re.search(r"tel[eé]fono|phone", field.get("name", ""), re.I)
-    ) for field in fields[fields.index(name) + 1:]) if name else False
+    phone = any(
+        field.get("type", "text").lower() in {"text", "tel"}
+        and not any(field.has_attr(attr) for attr in ("required", "disabled", "readonly"))
+        and not any(node.has_attr("hidden") or node.get("aria-hidden") == "true"
+                    for node in [field, *field.parents])
+        and (field.get("type") == "tel" or field.get("autocomplete") == "tel"
+             or re.search(r"tel[eé]fono|phone", field.get("name", ""), re.I))
+        for field in fields[fields.index(name) + 1:]
+    ) if name else False
     colors = button_colors(soup, button, files) if button else {}
     return {
         "phone": phone,
@@ -442,11 +465,13 @@ def run(args):
            "FAUSTUS_DIR": str(output / "agent-data"), "FAUSTUS_BUILTIN_MCP": "none",
            "ODYSSEUS_BACKUP_DIR": str(output / "agent-backups"),
            "FAUSTUS_BACKUP_DIR": str(output / "agent-backups"),
-           "HOARD_FAUSTUS_URL": agent_url, "VITRUVIUS_ALLOW_LOCAL_URLS": "1",
+           "HOARD_FAUSTUS_URL": agent_url, "VITRUVIUS_FAUSTUS_URL": agent_url, "VITRUVIUS_ALLOW_LOCAL_URLS": "1",
            "TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)}
     for key in ("FAUSTUS_ENDPOINT_KEY", "OPENAI_API_KEY", "VITRUVIUS_TOKEN", "HOARD_FAUSTUS_TOKEN"):
         env.pop(key, None)
     child_args = [str(agent_tree), str(canvas_tree), str(agent_port), str(canvas_port), args.endpoint]
+    if args.panel_dist:
+        child_args.append(str(args.panel_dist.resolve()))
     with ExitStack() as stack:
         processes = {}
         for role, interpreter, tree in (("canvas", args.canvas_python, canvas_tree), ("agent", sys.executable, agent_tree)):
@@ -465,6 +490,8 @@ def run(args):
         wait_service(canvas, "/api/health", processes["canvas"])
         wait_service(agent, "/api/hoard-copilot/capabilities", processes["agent"])
         baseline = fixture(canvas)
+        if args.panel_dist:
+            stack.callback(call, canvas, "app_project_preview", id=baseline["id"], operation="stop")
         info = json_response(canvas.get("/design/api/copilot/info"))
         fixture_info = {"project": baseline["id"], "revision": baseline["revision"],
                         "state": source_state(baseline["files"]), "model": MODEL, "space": info["data_space_id"]}
@@ -473,10 +500,12 @@ def run(args):
         connector_env.update(HOARD_AGENT_ID="qa-canvas", CUDA_VISIBLE_DEVICES="-1")
         # The manager does not accept a cwd. Pass the real local entrypoint so
         # the normal pre-scan can inspect the connector's source directory.
-        entrypoint = canvas_tree / "vitruvius_hoard" / "compat_mcp.py"
+        reviewed_source = canvas_tree / "vitruvius_hoard" / "compat_mcp.py"
+        entrypoint = canvas_tree / "mcp_server.py" if args.panel_dist else reviewed_source
+        connector_args = [] if args.panel_dist else ["--module", "design"]
         connector = json_response(agent.post("/api/mcp/servers", data={
             "name": info["app_name"], "transport": "stdio", "command": str(args.canvas_python),
-            "args": json.dumps(["-I", "-B", "-c", CONNECTOR_BOOT, str(entrypoint), "--module", "design"]),
+            "args": json.dumps(["-I", "-B", "-c", CONNECTOR_BOOT, str(entrypoint), *connector_args]),
             "env": json.dumps(connector_env),
         }))
         write_json(output / "connector.json", connector)
@@ -485,12 +514,19 @@ def run(args):
         if connector.get("security_scan_quarantined") or connector.get("manifest_quarantined"):
             raise PermissionError("Connector quarantined by the integration policy. Review connector.json.")
         findings = (connector.get("security_scan") or {}).get("findings", [])
-        if not reviewed_findings(entrypoint, findings):
+        if not reviewed_findings(reviewed_source, findings):
             raise PermissionError("Connector pre-scan reported unreviewed findings. Review connector.json.")
         if not connector.get("connected"):
             raise RuntimeError(f"Native connector setup failed: {connector.get('error')}")
         write_json(output / "fixture.json", {**fixture_info, "connector": connector["id"]})
         print("Isolated stack and static form ready", flush=True)
+        if args.panel_dist:
+            restrict_children((agent_port, canvas_port))
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from measure_canvas_panel import run_panel
+
+            run_panel(args, canvas, canvas_url, baseline, output)
+            return
         for sample in range(1, args.repeats + 1):
             for kind in TASKS:
                 row = asyncio.run(turn(agent_url, canvas, info, baseline, kind, sample, output, args.timeout))
@@ -514,6 +550,8 @@ if __name__ == "__main__":
         parser.add_argument("--canvas-python", type=Path, required=True)
         parser.add_argument("--output", type=Path, required=True)
         parser.add_argument("--endpoint", required=True)
+        parser.add_argument("--panel-dist", type=Path, help="Drive the native conversation panel using this built client")
+        parser.add_argument("--deadline", help="Local date and time at which a panel run must stop")
         parser.add_argument("--repeats", type=int, choices=range(6), default=5, help="0 validates setup only")
         parser.add_argument("--timeout", type=int, choices=range(30, 601), default=300, metavar="SECONDS")
         run(parser.parse_args())
