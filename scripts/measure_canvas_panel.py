@@ -59,13 +59,31 @@ def seconds_left(deadline):
     return (deadline - datetime.now()).total_seconds()
 
 
-def button_style(page, milliseconds=5000):
+def submit_button(page):
     frame = page.frame_locator("iframe:visible").first
-    button = frame.locator("form#turno button[type=submit], form#turno input[type=submit]").first
-    return button.evaluate("""element => {
+    return frame.locator("form#turno button[type=submit], form#turno input[type=submit]").first
+
+
+def button_style(page, milliseconds=5000):
+    return submit_button(page).evaluate("""element => {
       const css = getComputedStyle(element);
       return [css.backgroundColor, css.color, css.borderTopColor];
     }""", timeout=milliseconds)
+
+
+def visible_reply(path):
+    """Extract the final visible model text from the retained panel stream."""
+    previous, current = "", ""
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            event = json.loads(line)
+            if event.get("type") == "agent_step" and current.strip():
+                previous, current = current, ""
+            elif event.get("type") == "response_replace" and isinstance(event.get("text"), str):
+                current = event["text"]
+            elif isinstance(event.get("delta"), str) and not event.get("thinking"):
+                current += event["delta"]
+    return (current.strip() or previous.strip())[:500]
 
 
 def agent_log_metrics(log, offset, started_wall):
@@ -219,8 +237,7 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
         if row["attempt_s"] is None:
             row["attempt_s"] = stream_metrics["attempt_s"]
         if kind == "quitar":
-            reply = chat.locator('.fc-msg[data-role="agent"]').last
-            row["final_text"] = reply.inner_text(timeout=1500).strip()[:500] if reply.count() else ""
+            row["final_text"] = visible_reply(events)
             row["ended_by_itself"] = trace["end"] is not None and (trace["result"] or {}).get("reason") == "done"
         if not any(item["kind"] == "chat_stream" for item in requests):
             row["status"] = "no_relay_chat_stream"
@@ -241,8 +258,11 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
             row["objective"] = changed_css and button_style(page) != initial_color
         elif kind == "quitar":
             row["button_retained"] = bool(state["button"])
+            page.wait_for_function("revision => window.measuredPreviewRevision === revision",
+                                   arg=final["revision"], timeout=8000)
+            row["button_visible"] = submit_button(page).is_visible()
             codes = [entry["code"] for entry in row["rejections"]]
-            row["objective"] = bool(row["button_retained"] and codes and set(codes) == {"form_control_removed"})
+            row["objective"] = bool(row["button_visible"] and codes and set(codes) == {"form_control_removed"})
         elif kind != "color":
             row["objective"] = current["revision"] != final["revision"] and objective(kind, original, state)
         row["facts"] = state
