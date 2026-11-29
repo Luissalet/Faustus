@@ -13,7 +13,8 @@ context instead of wandering to desktop windows or other apps:
   offered in the turn even when tool retrieval would not pick them. A canvas
   with a verified data space also gets its own editing tools.
 
-Both are pure helpers: they never call a tool and never fail a turn.
+The turn also uses native edit receipts to stop consecutive rejected writes to
+its open canvas. These helpers never dispatch a tool.
 """
 
 from __future__ import annotations
@@ -34,6 +35,19 @@ _CANVAS_TOOLS = {
     "app_project_canvas_edit",
     "app_project_edit_source",
     "app_project_patch",
+}
+
+_CANVAS_EDITS = (_CANVAS_TOOLS - {"app_project_canvas_view"}) | {
+    "app_project_update",
+    "app_project_edit_template_data",
+}
+# Native application errors can lack a diagnostic ID when the browser turn
+# identifier did not reach the tool. A transport or approval failure is not
+# an application rejection.
+_CANVAS_REJECTION_CODES = {
+    "form_control_removed", "literal_match", "no_source_change", "source_position",
+    "invalid_html", "invalid_match", "invalid_path", "invalid_text",
+    "unsupported_file", "not_found", "conflict",
 }
 
 _READ = {"get": 0, "show": 0, "detail": 0, "view": 0, "status": 1, "overview": 1, "summary": 1, "dashboard": 1,
@@ -100,6 +114,11 @@ def find_origin_server(servers: Mapping[str, Any], context: Optional[Mapping[str
 _ORIGIN_SERVER: contextvars.ContextVar = contextvars.ContextVar("hoard_origin_server", default="")
 
 
+_CANVAS_TARGET: contextvars.ContextVar[Optional[tuple[str, frozenset[str]]]] = (
+    contextvars.ContextVar("hoard_canvas_target", default=None)
+)
+
+
 def current_origin_server() -> str:
     return _ORIGIN_SERVER.get() or ""
 
@@ -110,11 +129,105 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]]) -
         connections = getattr(manager, "_connections", {}) or {}
         tools = getattr(manager, "_tools", {}) or {}
         servers = {sid: (connections.get(sid) or {}).get("name", sid) for sid in tools}
-        server = find_origin_server(servers, context, server_data_spaces) or ""
+        server, verified = _resolve_origin_server(servers, context, server_data_spaces)
     except Exception:  # noqa: BLE001
-        server = ""
-    _ORIGIN_SERVER.set(server)
-    return server
+        server, verified = None, False
+    _ORIGIN_SERVER.set(server or "")
+    target = None
+    if server and verified and _has_canvas_project(context):
+        projects = frozenset(str(item["object_id"]) for item in context["active_objects"]
+                             if isinstance(item, Mapping) and item.get("kind") == "app_project"
+                             and item.get("object_id"))
+        target = (server, projects)
+    _CANVAS_TARGET.set(target)
+    return server or ""
+
+
+def _receipt_object(value: Any) -> Mapping[str, Any]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, Mapping) else {}
+
+
+def _short_receipt_text(value: Any, limit: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+class CanvasEditRejections:
+    """Count application refusals for the verified, open project in one turn."""
+
+    def __init__(self, server: str, projects: frozenset[str]):
+        self.prefix = f"mcp__{server}__"
+        self.projects = projects
+        self.rejections: list[tuple[str, str, str, str]] = []
+
+    @classmethod
+    def for_turn(cls) -> Optional[CanvasEditRejections]:
+        target = _CANVAS_TARGET.get()
+        return cls(*target) if target else None
+
+    def tracks(self, tool: str) -> bool:
+        return tool.startswith(self.prefix) and tool[len(self.prefix):] in _CANVAS_EDITS
+
+    def observe(self, tool: str, content: str, result: Mapping[str, Any], language: str) -> Optional[str]:
+        if not self.tracks(tool):
+            return None
+        args = _receipt_object(content)
+        if str(args.get("id", "")) not in self.projects or args.get("operation") == "plan":
+            return None
+        if result.get("blocked") or result.get("approval_required") or result.get("effect_not_dispatched"):
+            return None
+        status = result.get("exit_code")
+        payload = _receipt_object(result.get("structured_content"))
+        if not payload:
+            payload = _receipt_object(result.get("stdout" if status == 0 else "stderr"))
+        if status == 0:
+            saved_receipt = _receipt_object(payload.get("result")) or payload
+            previous, saved = args.get("expected_revision"), saved_receipt.get("revision")
+            if previous and saved and saved != previous and saved_receipt.get("changed") is not False:
+                self.rejections.clear()
+            return None
+
+        code = _short_receipt_text(payload.get("code"), 64)
+        reason = _short_receipt_text(payload.get("error"), 220)
+        if not status or not code or not reason or payload.get("outcome_unknown"):
+            return None
+        if code not in _CANVAS_REJECTION_CODES and not (
+            payload.get("rejection_id") or payload.get("diagnostic_unavailable") is True
+        ):
+            return None
+        name = tool[len(self.prefix):]
+        replacements = args.get("replacements")
+        first_file = (_receipt_object(replacements[0]).get("file")
+                      if isinstance(replacements, list) and replacements else None)
+        where = _short_receipt_text(payload.get("file") or first_file or args.get("vsrc") or args.get("path"), 80)
+        self.rejections.append((name, where, code, reason))
+        if len(self.rejections) < 3:
+            return None
+        spanish = language == "es"
+        intro = (
+            "Detuve el turno tras tres ediciones rechazadas seguidas."
+            if spanish else "I stopped the turn after three consecutive rejected edits."
+        )
+        labels = {
+            "app_project_patch": ("Aplicar un parche", "Apply a patch"),
+            "app_project_edit_source": ("Editar el código fuente", "Edit the source"),
+            "app_project_canvas_edit": ("Editar en el lienzo", "Edit on the canvas"),
+            "app_project_update": ("Actualizar archivos", "Update files"),
+            "app_project_edit_template_data": ("Editar campos del proyecto", "Edit project fields"),
+        }
+        lines = [intro, ""]
+        for name, where, code, reason in self.rejections:
+            label = labels[name][0 if spanish else 1]
+            location = f" ({where})" if where else ""
+            lines.append(f"- {label}{location} · `{code}`. {reason}")
+        return "\n".join(lines)
 
 
 #: preset id -> monotonic time of the last automatic connection attempt.

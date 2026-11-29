@@ -14,7 +14,7 @@ import functools
 import hashlib
 import inspect
 import json
-from src.hoard_copilot_turn import current_origin_server
+from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server
 from collections import OrderedDict
 import random
 import re
@@ -11881,6 +11881,8 @@ async def _stream_agent_loop_body(
     # using tools — i.e. it was cut off, not finished. Drives a "Continue" event
     # so the user can resume instead of the turn silently stalling.
     _exhausted_rounds = False
+    _canvas_rejections = CanvasEditRejections.for_turn()
+    _canvas_stop = None
 
     # ── Reliability harness (src/agent_harness.py) ────────────────────────
     # Per-turn evidence ledger: every tool execution is recorded, and a
@@ -17997,6 +17999,9 @@ async def _stream_agent_loop_body(
             _read_scopes: List[Optional[List[str]]] = []  # workspace reads' paths (None = whole workspace)
             _write_paths: List[str] = []
             for _pi, _pblock in enumerate(tool_blocks):
+                # An edit can end this turn. Prefetch only calls before it.
+                if _canvas_rejections is not None and _canvas_rejections.tracks(_pblock.tool_type):
+                    break
                 if len(_group_idx) >= _parallel_cap:
                     break
                 if max_tool_calls > 0 and (total_tool_calls + len(_group_idx)) >= max_tool_calls:
@@ -19503,6 +19508,11 @@ async def _stream_agent_loop_body(
                                         block.content, result if isinstance(result, dict) else {})
                 except Exception:
                     pass
+            if _canvas_rejections is not None:
+                _canvas_stop = _canvas_rejections.observe(
+                    block.tool_type, block.content, result, _ledger.language)
+                if _canvas_stop is not None:
+                    break
             if block.tool_type in _VERIFIER_EFFECTFUL_TOOLS:
                 _effectful_used = True
                 if _loop_recovery_active:
@@ -19849,6 +19859,13 @@ async def _stream_agent_loop_body(
 
         # If budget was hit, stop the loop
         if budget_hit:
+            break
+
+        if _canvas_stop is not None:
+            _exhausted_rounds = False
+            _ledger.stop_reason = "canvas_edit_rejections"
+            full_response = _canvas_stop
+            yield "data: " + json.dumps({"type": "response_replace", "text": full_response}) + "\n\n"
             break
 
         # A29: a non-progressing loop ends the turn on its own, bounded.
@@ -20372,7 +20389,7 @@ async def _stream_agent_loop_body(
 
     # An interrupted/empty/failed editorial pass must not erase the completed
     # draft. The existing terminal state still reports cancellation/failure.
-    if _editorial_draft and (
+    if _canvas_stop is None and _editorial_draft and (
         _round_finish_reason in {"length", "interrupted", "error"}
         or _ledger.stop_reason not in {"complete", "complete_unverified"}
         or not _strip_think_blocks(strip_tool_blocks(full_response)).strip()
@@ -21015,7 +21032,7 @@ async def _stream_agent_loop_body(
     # gets a turn (with its own tool calls forwarded to the user) and
     # a skill is saved ONLY if the teacher actually succeeds. Skipped
     # when we ARE the teacher to avoid recursion.
-    if not _is_teacher_run and not guide_only and not _awaiting_user:
+    if _canvas_stop is None and not _is_teacher_run and not guide_only and not _awaiting_user:
         try:
             from src.teacher_escalation import run_teacher_inline
             async for evt in run_teacher_inline(
