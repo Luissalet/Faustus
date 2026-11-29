@@ -198,35 +198,114 @@ _QWEN_BARE_MARKER_RE = re.compile(
 )
 
 
-# Pattern 5: DeepSeek DSML markup leaking into content. When deepseek
-# models can't emit structured tool_calls (e.g. we sent no tool schemas
-# that round, or the API didn't parse them), they fall back to raw
-# markup using fullwidth-pipe delimiters:
-#   <｜｜DSML｜｜tool_calls>
-#     <｜｜DSML｜｜invoke name="web_search">
-#       <｜｜DSML｜｜parameter name="query" string="true">QUERY</｜｜DSML｜｜parameter>
-#     </｜｜DSML｜｜invoke>
-#   </｜｜DSML｜｜tool_calls>
-# We normalize it into the standard <invoke>/<parameter> form so the
-# existing XML parser + stripper handle it (parse → execute; strip →
-# never show the garbage to the user). The pipe run is tolerant of
-# fullwidth (U+FF5C) and ascii '|' in any count.
-_DSML_PIPES = r"[｜|]+"
-def _normalize_dsml(text: str) -> str:
+# Pattern 5: DSML tool calls can arrive in visible text instead of the
+# structured channel. Keep their delimiters distinct from literal XML/HTML.
+_DSML_TAG = r"<\s*(?P<close>/\s*)?[｜|]+\s*DSML\s*[｜|]+\s*"
+_DSML_FRAME_RE = re.compile(
+    _DSML_TAG + r"(?P<tag>tool_calls|invoke)(?=\s|>)(?P<attrs>[^<>]*)>", re.IGNORECASE,
+)
+_DSML_PARAM_RE = re.compile(
+    _DSML_TAG + r"parameter(?=\s|>)(?P<attrs>[^<>]*)>", re.IGNORECASE,
+)
+_DSML_ATTR_RE = re.compile(r'''\s+(\w+)\s*=\s*(["'])(.*?)\2''', re.DOTALL)
+
+
+def _dsml_attributes(tag):
+    return {name.lower(): value for name, _, value in _DSML_ATTR_RE.findall(tag["attrs"])}
+
+
+def _dsml_frames(text):
+    """Pair frames in one forward pass, reporting an incomplete tail."""
+    tags = iter(_DSML_FRAME_RE.finditer(text))
+    for opener in tags:
+        if opener["close"]:
+            continue
+        kind = opener["tag"].lower()
+        closer = next((tag for tag in tags if tag["close"] and tag["tag"].lower() == kind
+                       and not tag["attrs"].strip()), None)
+        yield opener, closer
+        if closer is None:
+            return
+
+
+def _parse_dsml_invoke(opener, body):
+    name = _dsml_attributes(opener).get("name")
+    if not name:
+        raise ValueError("missing invocation name")
+
+    params = {}
+    tags = iter(_DSML_PARAM_RE.finditer(body))
+    pos = 0
+    for start in tags:
+        if start["close"] or body[pos:start.start()].strip():
+            raise ValueError("unexpected text outside a parameter")
+        attrs = _dsml_attributes(start)
+        key = attrs.get("name")
+        if not key:
+            raise ValueError("missing parameter name")
+        end = next(tags, None)
+        if end is None or not end["close"] or end["attrs"].strip():
+            raise ValueError("missing closing parameter tag")
+        value = body[start.end():end.start()]
+        if attrs.get("string", "").lower() == "false":
+            try:
+                value = json.loads(value)
+            except (ValueError, RecursionError) as exc:
+                raise ValueError("invalid JSON in a non-string parameter") from exc
+        params[key] = value
+        pos = end.end()
+
+    if body[pos:].strip():
+        raise ValueError("unexpected text outside a parameter")
+
+    from src.tool_schemas import function_call_to_tool_block
+
+    return function_call_to_tool_block(name.lower(), json.dumps(params))
+
+
+def _dsml_calls(text, frames):
+    for opener, closer in frames:
+        try:
+            if closer is None:
+                raise ValueError("missing closing invoke tag")
+            block = _parse_dsml_invoke(opener, text[opener.end():closer.start()])
+        except ValueError as exc:
+            logger.warning("Rejected text tool call: %s", exc)
+            continue
+        if block:
+            yield block
+
+
+def _separate_dsml(text, *, parse_calls=False):
+    """Remove text call frames from prose before other parsers see their values."""
     if not isinstance(text, str):
-        return ""
-    if "DSML" not in text:
-        return text
-    t = text
-    t = re.sub(rf"<\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*tool_calls\s*>", "<tool_call>", t, flags=re.IGNORECASE)
-    t = re.sub(rf"<\s*/\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*tool_calls\s*>", "</tool_call>", t, flags=re.IGNORECASE)
-    t = re.sub(rf"<\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*invoke\s+name=", "<invoke name=", t, flags=re.IGNORECASE)
-    t = re.sub(rf"<\s*/\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*invoke\s*>", "</invoke>", t, flags=re.IGNORECASE)
-    # parameter open tag — drop any extra attrs (e.g. string="true").
-    t = re.sub(rf'<\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*parameter\s+name=(["\'][^"\']+["\'])[^>]*>',
-               r"<parameter name=\1>", t, flags=re.IGNORECASE)
-    t = re.sub(rf"<\s*/\s*{_DSML_PIPES}\s*DSML\s*{_DSML_PIPES}\s*parameter\s*>", "</parameter>", t, flags=re.IGNORECASE)
-    return t
+        return "", []
+    if "dsml" not in text.lower():
+        return text, []
+
+    prose, blocks = [], []
+    pos = 0
+    for opener, closer in _dsml_frames(text):
+        prose.append(text[pos:opener.start()])
+        pos = closer.end() if closer is not None else len(text)
+        if not parse_calls:
+            continue
+        # Do not join text fragments into a new delimiter for another parser.
+        prose.append("\ufffc")
+
+        if opener["tag"].lower() == "invoke":
+            blocks.extend(_dsml_calls(text, [(opener, closer)]))
+        elif closer is None:
+            logger.warning("Rejected text tool call: missing closing tool_calls tag")
+        else:
+            body = text[opener.end():closer.start()]
+            invokes = ((start, end) for start, end in _dsml_frames(body)
+                       if start["tag"].lower() == "invoke")
+            blocks.extend(_dsml_calls(body, invokes))
+
+    prose.append(text[pos:])
+    return "".join(prose), blocks
+
 
 # Map model tool names to our tool types
 _TOOL_NAME_MAP = {
@@ -1392,7 +1471,7 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
     3. XML-style <tool_call>/<invoke> blocks
     4. <tool_code> blocks (MiniMax-M2.5 style)
     5. StepFun Step-3 native <｜tool▁call▁begin｜> tokens
-    6. DeepSeek DSML markup (normalized to <invoke> first)
+    6. DSML markup with literal delimiter-bounded parameters
     7. Non-native local model fallback: prose mentioning web_search followed by
        bare JSON args, e.g. {"query":"...", "time_filter":"week"}
 
@@ -1409,9 +1488,7 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
     """
     blocks = []
 
-    # Normalize DeepSeek DSML markup into standard <invoke> form so the
-    # XML patterns below catch it.
-    text = _normalize_dsml(text)
+    text, dsml_blocks = _separate_dsml(text, parse_calls=True)
 
     # Pattern 1: fenced code blocks (skipped when `skip_fenced` — see docstring).
     if not skip_fenced:
@@ -1471,6 +1548,7 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
                 blocks.append(block)
         if blocks:
             return blocks
+        blocks.extend(dsml_blocks)
         # Try wrapped: <tool_call><invoke ...>...</invoke></tool_call>
         # A wrapper body that is JSON (Qwen/Hermes text mode, issue #5187) is
         # parsed as JSON or dropped — never scanned by the XML iterators, so
@@ -1601,9 +1679,7 @@ def strip_tool_blocks(text: str, skip_fenced: bool = False) -> str:
     Patterns 2-5 + DSML markup are always stripped, since that markup should
     never reach the user regardless of whether it converted to a tool call.
     """
-    # Normalize DSML first so its markup gets stripped by the <invoke>
-    # / <tool_call> removers below instead of leaking to the user.
-    text = _normalize_dsml(text)
+    text, _ = _separate_dsml(text)
     # Keep the executed-vs-illustrative fence distinction (only strip fences
     # that actually dispatched; leave example fences from native models inert
     # but visible), then remove [TOOL_CALL]{...}[/TOOL_CALL] markup.
