@@ -59,7 +59,7 @@ def _patch_common(monkeypatch, exec_calls):
     monkeypatch.setattr(al, "execute_tool_block", _fake_exec, raising=False)
 
 
-def _run_loop(monkeypatch, model, deltas, native_calls=None, max_rounds=2, endpoint_url=None):
+def _run_loop(monkeypatch, model, deltas, native_calls=None, max_rounds=2, endpoint_url=None, seen_messages=None):
     """Drive stream_agent_loop with a fake LLM stream.
 
     `deltas` is a list of text chunks streamed for round 1 (and reused for any
@@ -69,6 +69,8 @@ def _run_loop(monkeypatch, model, deltas, native_calls=None, max_rounds=2, endpo
     call_count = {"n": 0}
 
     async def _fake_stream(_candidates, messages, **kwargs):
+        if seen_messages is not None:
+            seen_messages.append(list(messages))
         call_count["n"] += 1
         if call_count["n"] == 1:
             for d in deltas:
@@ -352,3 +354,37 @@ def test_strip_tool_blocks_always_strips_invoke_and_dsml_regardless_of_skip_fenc
         assert "<invoke" not in cleaned
         assert "Searching now." in cleaned
         assert "Done." in cleaned
+
+
+def test_rejected_text_call_reaches_the_next_model_round_and_panel_without_value(monkeypatch):
+    exec_calls = []
+    _patch_common(monkeypatch, exec_calls)
+    seen_messages = []
+    tool = "mcp__fixture__app_project_patch"
+    value = '<div class="private-shape-fixture">Do not echo this.</div>'
+    prefix = "｜DSML｜"
+    malformed = (
+        f"```python\n<{prefix}tool_calls><{prefix}invoke name=\"{tool}\">"
+        f'<{prefix}parameter name="old" string="true">{value}'
+        f"</{prefix}invoke></{prefix}tool_calls>\n```"
+    )
+
+    events = _run_loop(monkeypatch, "gpt-4o", [malformed], seen_messages=seen_messages)
+
+    assert exec_calls == []
+    assert not any(event["type"] == "tool_start" for event in events if "type" in event)
+    [event] = [event for event in events if event.get("type") == "tool_output"]
+    assert event["blocked"] and event["exit_code"] == 1 and event["tool"] == tool
+    [note] = [
+        message["content"] for message in seen_messages[1]
+        if message.get("content", "").startswith("[Harness: text tool call rejected]")
+    ]
+    for message in (event["output"], note):
+        assert f"Tool: {tool}" in message
+        assert "Parameter: old" in message
+        assert f"Characters received: {len(value)}" in message
+        assert "Parameter closing tag: no" in message
+        assert "Invocation closing tag: yes" in message
+        assert "Resend the complete call" in message
+        assert "private-shape-fixture" not in message
+    assert not any("private-shape-fixture" in str(message.get("content")) for message in seen_messages[1])

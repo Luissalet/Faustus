@@ -96,3 +96,47 @@ def test_complete_native_call_keeps_precedence_and_literal_values():
     blocks, used_native, converted = _resolve_tool_blocks(textual, [native_call], 0, is_api_model=True)
     assert used_native and converted == [native_call]
     assert [json.loads(block.content) for block in blocks] == [{"old": HTML}]
+
+
+@pytest.mark.parametrize("skip_fenced", [False, True])
+@pytest.mark.parametrize("truncated", [False, True])
+def test_text_call_in_python_fence_never_dispatches_as_code(skip_fenced, truncated, caplog):
+    value = '<div class="borde">Etiqueta</div>'
+    param = parameter("old", value)
+    if truncated:
+        param = param.split(f"</{PREFIX} parameter>", 1)[0]
+    text = "Voy a editar.\n```python\n" + wrapped(OPEN + param + CLOSE).split("\n", 1)[1] + "\n```"
+    rejections = []
+    blocks = parse_tool_blocks(text, skip_fenced=skip_fenced, rejections=rejections)
+
+    if not truncated:
+        [block] = blocks
+        assert block.tool_type == NAME
+        assert json.loads(block.content) == {"old": value}
+        assert rejections == []
+    else:
+        assert blocks == []
+        [rejection] = rejections
+        assert "missing closing parameter tag" in caplog.text
+        assert rejection.tool == NAME
+        assert rejection.parameter == "old"
+        assert rejection.characters == len(value)
+        assert not rejection.parameter_closed and rejection.invocation_closed
+        es = rejection.message("es")
+        assert f"Caracteres recibidos: {len(value)}" in es
+        assert "Cierre del parámetro: no" in es and "Cierre de la invocación: sí" in es
+        assert value not in es
+    assert strip_tool_blocks(text, skip_fenced=skip_fenced) == "Voy a editar."
+    assert all("\ufffc" not in block.content for block in blocks)
+
+
+def test_shape_of_missing_invoke_close_does_not_include_the_value():
+    value = 'id="no divulgar"'
+    text = wrapped(OPEN + parameter("old", value))
+    rejections = []
+    assert parse_tool_blocks(text, rejections=rejections) == []
+    [rejection] = rejections
+    assert rejection.characters == len(value)
+    assert rejection.parameter_closed and not rejection.invocation_closed
+    assert "missing closing invoke tag" in rejection.message()
+    assert value not in rejection.message()

@@ -112,6 +112,7 @@ from src.resource_claims import (  # noqa: E402 - H18: claims before parallel ca
 
 if TYPE_CHECKING:  # typing only: the annotation below is a string, never evaluated
     from src.contracts.inference import EngineIdentity
+    from src.tool_parsing import TextToolCallRejection
 
 logger = logging.getLogger(__name__)
 
@@ -7031,6 +7032,7 @@ def _resolve_tool_blocks(
     argument_snapshot=None,
     schema_receipt=None,
     declared_risk: Optional[Dict[int, str]] = None,
+    text_call_rejections: Optional[List["TextToolCallRejection"]] = None,
 ):
     """Choose native function calls or fenced code block parsing. Returns
     (tool_blocks, used_native, converted_calls) — the same three values it
@@ -7085,7 +7087,10 @@ def _resolve_tool_blocks(
         # falling back to DSML). Dropping the whole parser would silently lose
         # those too. Non-native / textual-only models keep every pattern,
         # fenced blocks included, since that's their *only* tool channel.
-        tool_blocks = parse_tool_blocks(round_response, skip_fenced=(is_api_model and not allow_fenced_for_api))
+        tool_blocks = parse_tool_blocks(
+            round_response, skip_fenced=(is_api_model and not allow_fenced_for_api),
+            rejections=text_call_rejections,
+        )
         if tool_blocks:
             logger.info(f"Agent round {round_num}: {len(tool_blocks)} fenced tool block(s) detected")
         # llama.cpp sometimes routes a Qwen3 tool call into reasoning_content
@@ -7093,13 +7098,16 @@ def _resolve_tool_blocks(
         # ends with no text, no call, and the call sitting at the very end of
         # the reasoning. Only that shape counts -- a <tool_call> the model
         # drafts in the middle of its thinking is not a call.
-        elif not round_response.strip() and _reasoning_ends_with_tool_call(round_reasoning):
+        elif not text_call_rejections and not round_response.strip() and _reasoning_ends_with_tool_call(round_reasoning):
             tail = round_reasoning[round_reasoning.rfind("<tool_call>"):]
-            tool_blocks = parse_tool_blocks(tail, skip_fenced=True)
+            tool_blocks = parse_tool_blocks(tail, skip_fenced=True, rejections=text_call_rejections)
             if tool_blocks:
                 logger.warning("Agent round %s: tool call recovered from the end of the reasoning", round_num)
 
-    resp_preview = round_response[:200].replace('\n', '\\n') if round_response else "(empty)"
+    if text_call_rejections:
+        resp_preview = "(malformed text tool call omitted)"
+    else:
+        resp_preview = round_response[:200].replace('\n', '\\n') if round_response else "(empty)"
     logger.info(f"Agent round {round_num} summary: {len(round_response)} chars, "
                 f"{len(native_tool_calls)} native calls, "
                 f"{len(tool_blocks)} tool blocks. Preview: {resp_preview}")
@@ -13262,6 +13270,7 @@ async def _stream_agent_loop_body(
             logger.debug("[harness] dependency drift check skipped: %s", _dd_err)
     round_num = 0
     _fenced_api_recovery_used = False
+    _text_tool_retry_used = False
     # Preparation can exhaust the turn before the first model round exists.
     round_response = ""
     round_reasoning = ""
@@ -15532,6 +15541,7 @@ async def _stream_agent_loop_body(
                 _normalized_doc_round = _doc_rendered
                 full_response = _full_response_before_round + _doc_rendered
                 yield f"data: {json.dumps({'type': 'response_replace', 'text': full_response})}\n\n"
+        _text_call_rejections = []
         tool_blocks, used_native, converted_calls = _resolve_tool_blocks(
             _normalized_doc_round,
             native_tool_calls,
@@ -15548,12 +15558,45 @@ async def _stream_agent_loop_body(
             round_reasoning=round_reasoning,
             argument_snapshot=_answer_argument_snapshot,
             schema_receipt=_answer_schema_receipt,
+            text_call_rejections=_text_call_rejections,
         )
         # Explicit syntax examples are prose. Actual structured calls still go
         # through the unchanged guide-only denial gate and report the refusal.
         if _guide_documentation_example and not native_tool_calls:
             tool_blocks = []
             converted_calls = []
+            _text_call_rejections.clear()
+        if _text_call_rejections:
+            # The parser has no executable block for these calls. Report only
+            # their shape, using the usual result event the panel already shows.
+            _rejection_locale = str(_required_reply_lang or _ledger.language or "en")
+            for _rejection in _text_call_rejections:
+                yield "data: " + json.dumps({
+                    "type": "tool_output", "tool": _rejection.tool or "text_tool_call",
+                    "output": _rejection.message(_rejection_locale), "exit_code": 1,
+                    "blocked": True, "round": round_num,
+                }) + "\n\n"
+            messages.append({
+                "role": "user", "_harness_note": True,
+                "content": "[Harness: text tool call rejected]\n" + "\n".join(
+                    rejection.message() for rejection in _text_call_rejections
+                ),
+            })
+            round_response = strip_tool_blocks(round_response, skip_fenced=True)
+            full_response = _full_response_before_round + round_response
+            yield "data: " + json.dumps({
+                "type": "response_replace", "text": full_response,
+            }) + "\n\n"
+            if not tool_blocks:
+                if (not _text_tool_retry_used and not _force_answer and not guide_only
+                        and round_num < _rounds_budget):
+                    _text_tool_retry_used = True
+                    yield "data: " + json.dumps({
+                        "type": "agent_step", "round": round_num + 1,
+                    }) + "\n\n"
+                    continue
+                _ledger.stop_reason = "provider_tool_format_error"
+                break
         # Native API providers must return function calls through their
         # structured channel. A parsed, fenced request is useful evidence of a
         # format mistake, but it is never executed here. Retry once while

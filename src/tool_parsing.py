@@ -10,6 +10,7 @@ import bisect
 import json
 import logging
 import re
+from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from src.agent_tools import ToolBlock, TOOL_TAGS
@@ -228,83 +229,162 @@ def _dsml_frames(text):
             return
 
 
-def _parse_dsml_invoke(opener, body):
-    name = _dsml_attributes(opener).get("name")
+@dataclass(frozen=True)
+class TextToolCallRejection:
+    tool: str
+    parameter: str
+    characters: int
+    parameter_closed: bool
+    invocation_closed: bool
+    reason: str
+
+    def message(self, locale: str = "en") -> str:
+        if locale.lower().startswith("es"):
+            reason = {
+                "missing invocation name": "falta el nombre de la herramienta",
+                "missing or malformed invoke tag": "falta la etiqueta de invocación o no es válida",
+                "missing parameter name": "falta el nombre del parámetro",
+                "missing closing parameter tag": "falta el cierre del parámetro",
+                "missing closing invoke tag": "falta el cierre de la invocación",
+                "missing closing tool_calls tag": "falta el cierre del bloque de llamadas",
+                "invalid JSON in a non-string parameter": "JSON no válido en un parámetro que no es de texto",
+                "unexpected text outside a parameter": "hay texto fuera de un parámetro",
+            }[self.reason]
+            param_closed = "sí" if self.parameter_closed else "no"
+            invoke_closed = "sí" if self.invocation_closed else "no"
+            return (
+                f"Llamada rechazada ({reason}). Herramienta: {self.tool or 'desconocida'}. "
+                f"Parámetro: {self.parameter or 'desconocido'}. Caracteres recibidos: {self.characters}. "
+                f"Cierre del parámetro: {param_closed}. Cierre de la invocación: {invoke_closed}. "
+                "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
+            )
+        param_closed = "yes" if self.parameter_closed else "no"
+        invoke_closed = "yes" if self.invocation_closed else "no"
+        return (
+            f"Text tool call rejected ({self.reason}). Tool: {self.tool or 'unknown'}. "
+            f"Parameter: {self.parameter or 'unknown'}. Characters received: {self.characters}. "
+            f"Parameter closing tag: {param_closed}. Invocation closing tag: {invoke_closed}. "
+            "Resend the complete call. The value must end with its closing tag."
+        )
+
+
+def _dsml_identifier(value):
+    # Only syntax-level identifiers can appear in feedback, never raw attributes.
+    return value if value and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value) else ""
+
+
+def _report_dsml_rejection(rejection, rejections):
+    logger.warning("Rejected text tool call: %s", rejection.reason)
+    if rejections is not None:
+        rejections.append(rejection)
+
+
+def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejections):
+    name = _dsml_identifier(_dsml_attributes(opener).get("name"))
+    key, characters, parameter_closed = "", 0, False
+
+    def reject(reason):
+        _report_dsml_rejection(TextToolCallRejection(
+            name, key, characters, parameter_closed, invocation_closed, reason,
+        ), rejections)
+        return None
+
     if not name:
-        raise ValueError("missing invocation name")
+        return reject("missing invocation name")
 
     params = {}
     tags = iter(_DSML_PARAM_RE.finditer(body))
     pos = 0
     for start in tags:
         if start["close"] or body[pos:start.start()].strip():
-            raise ValueError("unexpected text outside a parameter")
+            return reject("unexpected text outside a parameter")
         attrs = _dsml_attributes(start)
-        key = attrs.get("name")
-        if not key:
-            raise ValueError("missing parameter name")
+        key = _dsml_identifier(attrs.get("name"))
         end = next(tags, None)
-        if end is None or not end["close"] or end["attrs"].strip():
-            raise ValueError("missing closing parameter tag")
-        value = body[start.end():end.start()]
+        value_end = end.start() if end is not None else len(body)
+        characters = value_end - start.end()
+        parameter_closed = bool(end is not None and end["close"] and not end["attrs"].strip())
+        if not key:
+            return reject("missing parameter name")
+        if not parameter_closed:
+            return reject("missing closing parameter tag")
+        value = body[start.end():value_end]
         if attrs.get("string", "").lower() == "false":
             try:
                 value = json.loads(value)
-            except (ValueError, RecursionError) as exc:
-                raise ValueError("invalid JSON in a non-string parameter") from exc
+            except (ValueError, RecursionError):
+                return reject("invalid JSON in a non-string parameter")
         params[key] = value
         pos = end.end()
 
+    if not invocation_closed:
+        return reject("missing closing invoke tag")
+    if not wrapper_closed:
+        return reject("missing closing tool_calls tag")
     if body[pos:].strip():
-        raise ValueError("unexpected text outside a parameter")
+        return reject("unexpected text outside a parameter")
 
     from src.tool_schemas import function_call_to_tool_block
 
     return function_call_to_tool_block(name.lower(), json.dumps(params))
 
 
-def _dsml_calls(text, frames):
+def _dsml_calls(text, frames, *, wrapper_closed, rejections):
     for opener, closer in frames:
-        try:
-            if closer is None:
-                raise ValueError("missing closing invoke tag")
-            block = _parse_dsml_invoke(opener, text[opener.end():closer.start()])
-        except ValueError as exc:
-            logger.warning("Rejected text tool call: %s", exc)
-            continue
+        end = closer.start() if closer is not None else len(text)
+        block = _parse_dsml_invoke(
+            opener, text[opener.end():end], invocation_closed=closer is not None,
+            wrapper_closed=wrapper_closed, rejections=rejections,
+        )
         if block:
             yield block
 
 
-def _separate_dsml(text, *, parse_calls=False):
-    """Remove text call frames from prose before other parsers see their values."""
+def _dsml_scopes(text):
+    """An executable-looking fence that contains text calls is a call scope."""
+    pos = 0
+    for fence in _TOOL_BLOCK_RE.finditer(text):
+        body = fence.group(3)
+        if not any(not m["close"] for m in _DSML_FRAME_RE.finditer(body)):
+            continue
+        yield text[pos:fence.start()], False
+        yield body, True
+        pos = fence.end()
+    yield text[pos:], False
+
+
+def _separate_dsml(text, *, parse_calls=False, rejections=None):
+    """Return independent prose spans and parsed calls, without a placeholder."""
     if not isinstance(text, str):
-        return "", []
+        return [""], []
     if "dsml" not in text.lower():
-        return text, []
+        return [text], []
 
     prose, blocks = [], []
-    pos = 0
-    for opener, closer in _dsml_frames(text):
-        prose.append(text[pos:opener.start()])
-        pos = closer.end() if closer is not None else len(text)
-        if not parse_calls:
-            continue
-        # Do not join text fragments into a new delimiter for another parser.
-        prose.append("\ufffc")
+    for scope, fenced in _dsml_scopes(text):
+        pos = 0
+        for opener, closer in _dsml_frames(scope):
+            if not fenced:
+                prose.append(scope[pos:opener.start()])
+            pos = closer.end() if closer is not None else len(scope)
+            if not parse_calls:
+                continue
 
-        if opener["tag"].lower() == "invoke":
-            blocks.extend(_dsml_calls(text, [(opener, closer)]))
-        elif closer is None:
-            logger.warning("Rejected text tool call: missing closing tool_calls tag")
-        else:
-            body = text[opener.end():closer.start()]
-            invokes = ((start, end) for start, end in _dsml_frames(body)
-                       if start["tag"].lower() == "invoke")
-            blocks.extend(_dsml_calls(body, invokes))
+            if opener["tag"].lower() == "invoke":
+                blocks.extend(_dsml_calls(scope, [(opener, closer)], wrapper_closed=True, rejections=rejections))
+                continue
+            end = closer.start() if closer is not None else len(scope)
+            body = scope[opener.end():end]
+            invokes = [(start, finish) for start, finish in _dsml_frames(body)
+                       if start["tag"].lower() == "invoke"]
+            if not invokes and (closer is None or body.strip()):
+                reason = "missing closing tool_calls tag" if closer is None else "missing or malformed invoke tag"
+                _report_dsml_rejection(TextToolCallRejection("", "", 0, False, False, reason), rejections)
+            blocks.extend(_dsml_calls(body, invokes, wrapper_closed=closer is not None, rejections=rejections))
+        if not fenced:
+            prose.append(scope[pos:])
 
-    prose.append(text[pos:])
-    return "".join(prose), blocks
+    return prose, blocks
 
 
 # Map model tool names to our tool types
@@ -1462,8 +1542,14 @@ def _iter_xml_direct(text):
     return _iter_backref_blocks(text, _XML_DIRECT_OPEN_RE, _XML_DIRECT_CLOSE_ANY_RE, ci=True)
 
 
-def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
+def parse_tool_blocks(
+    text: str, skip_fenced: bool = False, *,
+    rejections: Optional[List[TextToolCallRejection]] = None,
+) -> List[ToolBlock]:
     """Extract executable tool blocks from LLM response text.
+
+    When supplied, rejections collects shape-only diagnostics for malformed
+    DSML calls. A rejected invocation never produces a ToolBlock.
 
     Supports multiple formats:
     1. ```bash ... ``` fenced code blocks (standard)
@@ -1486,9 +1572,14 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
     silently lose real calls (e.g. DeepSeek-V falling back to DSML when it
     can't emit structured tool_calls).
     """
-    blocks = []
+    prose, blocks = _separate_dsml(text, parse_calls=True, rejections=rejections)
+    for span in prose:
+        blocks.extend(_parse_other_tool_blocks(span, skip_fenced))
+    return blocks
 
-    text, dsml_blocks = _separate_dsml(text, parse_calls=True)
+
+def _parse_other_tool_blocks(text, skip_fenced):
+    blocks = []
 
     # Pattern 1: fenced code blocks (skipped when `skip_fenced` — see docstring).
     if not skip_fenced:
@@ -1548,7 +1639,6 @@ def parse_tool_blocks(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
                 blocks.append(block)
         if blocks:
             return blocks
-        blocks.extend(dsml_blocks)
         # Try wrapped: <tool_call><invoke ...>...</invoke></tool_call>
         # A wrapper body that is JSON (Qwen/Hermes text mode, issue #5187) is
         # parsed as JSON or dropped — never scanned by the XML iterators, so
@@ -1679,7 +1769,8 @@ def strip_tool_blocks(text: str, skip_fenced: bool = False) -> str:
     Patterns 2-5 + DSML markup are always stripped, since that markup should
     never reach the user regardless of whether it converted to a tool call.
     """
-    text, _ = _separate_dsml(text)
+    prose, _ = _separate_dsml(text)
+    text = "".join(prose)
     # Keep the executed-vs-illustrative fence distinction (only strip fences
     # that actually dispatched; leave example fences from native models inert
     # but visible), then remove [TOOL_CALL]{...}[/TOOL_CALL] markup.
