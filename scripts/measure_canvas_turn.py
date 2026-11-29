@@ -272,6 +272,31 @@ def panel_context(client, info, ident, current):
     }
 
 
+def trace_metrics(path):
+    """Include calls stopped for approval, which have output but no start event."""
+    calls, approvals, seen = [], [], set()
+    first_attempt = rounds = None
+    with path.open(encoding="utf-8") as events:
+        for line in events:
+            event = json.loads(line)
+            event_type = event.get("type")
+            if event_type == "round_info" and isinstance(event.get("round"), int):
+                rounds = max(rounds or 0, event["round"])
+            name, call_id = event.get("tool"), event.get("call_id")
+            if not name or event_type not in {"tool_start", "tool_output"}:
+                continue
+            if call_id not in seen:
+                calls.append(name)
+                if call_id:
+                    seen.add(call_id)
+                if first_attempt is None and name.rsplit("__", 1)[-1] in EDITS:
+                    first_attempt = event["s"]
+            approval = event.get("ask_user") or {}
+            if event_type == "tool_output" and approval.get("kind") == "tool_approval":
+                approvals.append({"tool": name, "code": "approval_required", "at_s": event["s"]})
+    return {"calls": calls, "attempt_s": first_attempt, "approvals": approvals, "rounds": rounds}
+
+
 async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
     ident = baseline["id"]
     current = restore(client, ident, baseline)
@@ -287,6 +312,7 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
            "rounds": None, "calls": [], "rejections": [], "objective": False, "status": "incomplete"}
     detail = output / f"{sample:02d}-{kind}"
     detail.mkdir()
+    trace_path = detail / "events.jsonl"
     try:
         async with httpx.AsyncClient(base_url=agent_url, trust_env=False, timeout=limit) as agent:
             entry = (await agent.post("/api/hoard-copilot/conversations",
@@ -295,7 +321,7 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
                     "selected_model": MODEL, "selected_endpoint_id": "headless",
                     "hoard_context": context, "client_message_id": trace, "no_memory": True}
             started = time.monotonic()
-            with (detail / "events.jsonl").open("w", encoding="utf-8") as log:
+            with trace_path.open("w", encoding="utf-8") as log:
                 async with asyncio.timeout(limit):
                     async with agent.stream("POST", "/api/chat_stream", json=body) as response:
                         response.raise_for_status()
@@ -311,20 +337,13 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
                             log.flush()
                             name = str(event.get("tool") or "")
                             editing = name.rsplit("__", 1)[-1] in EDITS
-                            if event.get("type") == "tool_start":
-                                row["calls"].append(name)
-                                if editing and row["attempt_s"] is None:
-                                    row["attempt_s"] = elapsed
-                            elif event.get("type") == "tool_output" and editing and row["saved_s"] is None:
+                            if event.get("type") == "tool_output" and editing and row["saved_s"] is None:
                                 saved = project(client, ident)
                                 if saved["revision"] != current["revision"] and objective(kind, original, source_state(saved["files"])):
                                     row["saved_s"] = round(time.monotonic() - started, 3)
                             elif event.get("type") == "metrics":
                                 metrics = event.get("data") or {}
-                                row["rounds"] = metrics.get("rounds") or metrics.get("round_count") or len(metrics.get("round_models") or []) or None
                                 row["model"] = metrics.get("model")
-                            elif event.get("type") == "agent_step":
-                                row["rounds"] = max(row["rounds"] or 1, int(event.get("round", 1)))
                             elif event.get("type") in {"error", "agent_terminal", "chat_terminal"}:
                                 row["terminal"] = event
             row["total_s"] = round(time.monotonic() - started, 3)
@@ -332,6 +351,8 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
         row["error"] = str(exc)
         row["status"] = type(exc).__name__
     finally:
+        if trace_path.exists():
+            row.update(trace_metrics(trace_path))
         final = project(client, ident)
         state = source_state(final["files"])
         row.update(final_revision=final["revision"], objective=objective(kind, original, state), facts=state)
@@ -344,10 +365,11 @@ async def turn(agent_url, client, info, baseline, kind, sample, output, limit):
 
 
 def report(output, rows):
-    fields = ("case", "sample", "status", "total_s", "attempt_s", "saved_s", "rounds", "objective", "calls", "rejections")
+    fields = ("case", "sample", "status", "total_s", "attempt_s", "saved_s", "rounds",
+              "objective", "calls", "rejections", "approvals")
     lines = ["# Turnos aislados · modelo real", "",
-             "| Caso | Obs. | Estado | Total s | Primer intento s | Primer guardado válido s | Rondas | Verificado | Herramientas | Rechazos |",
-             "| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | --- | --- |"]
+             "| Caso | Obs. | Estado | Total s | Primer intento s | Primer guardado válido s | Rondas | Verificado | Herramientas | Rechazos de edición | Aprobación pendiente |",
+             "| --- | ---: | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"]
     with (output / "tabla.csv").open("w", encoding="utf-8-sig", newline="") as csv_file:
         writer = csv.DictWriter(csv_file, fieldnames=fields)
         writer.writeheader()
@@ -355,9 +377,26 @@ def report(output, rows):
             flat = {key: row.get(key) for key in fields}
             flat["calls"] = " → ".join(row["calls"])
             flat["rejections"] = ", ".join(entry["code"] for entry in row["rejections"])
+            flat["approvals"] = ", ".join(entry["code"] for entry in row.get("approvals", []))
             writer.writerow(flat)
             lines.append("| " + " | ".join(str(flat[key]) if flat[key] is not None else "—" for key in fields) + " |")
     (output / "tabla.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def report_from_recordings(output):
+    rows = []
+    for sample in range(1, 6):
+        for kind in TASKS:
+            turn_dir = output / f"{sample:02d}-{kind}"
+            receipt = turn_dir / "receipt.json"
+            if receipt.is_file():
+                row = json.loads(receipt.read_text(encoding="utf-8"))
+                row.update(trace_metrics(turn_dir / "events.jsonl"))
+                rows.append(row)
+    if not rows:
+        raise ValueError("No completed turn receipts to report")
+    report(output, rows)
+    return rows
 
 
 def close_process(process):
@@ -466,6 +505,9 @@ def run(args):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
         boot_child(*sys.argv[2:])
+    elif sys.argv[1:2] == ["--report-from-recordings"] and len(sys.argv) == 3:
+        rows = report_from_recordings(Path(sys.argv[2]))
+        print(f"Reported {len(rows)} recorded turns")
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--canvas-tree", type=Path, required=True)
