@@ -149,3 +149,49 @@ def test_measurement_agent_refuses_boot_without_explicit_isolation(monkeypatch):
     with pytest.raises(RuntimeError, match="FAUSTUS_APP_DISCOVERY=0"):
         measure_canvas_turn.boot_child("agent", ".", ".", 45672, 45673, URL)
     assert reached == []
+
+def _forbid_cluster(monkeypatch):
+    from src import sparks
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the isolated profile reached the cluster or its settings")
+
+    for name in ("config", "_update", "_request", "_call", "_endpoints_from_prometheus", "_disable_managed", "_set_default"):
+        monkeypatch.setattr(sparks, name, forbidden)
+    return sparks
+
+
+def test_disabled_discovery_skips_cluster_catalog_sync(monkeypatch):
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "0")
+    sparks = _forbid_cluster(monkeypatch)
+
+    assert sparks.sync() == {"ok": False, "error": "discovery_disabled", "action": "none"}
+
+
+def test_disabled_discovery_never_starts_the_cluster_sync_loop(monkeypatch):
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "0")
+    sparks = _forbid_cluster(monkeypatch)
+
+    async def no_sleep(seconds):
+        raise AssertionError("the sync loop waited instead of returning")
+
+    monkeypatch.setattr(sparks.asyncio, "sleep", no_sleep)
+    assert asyncio.run(asyncio.wait_for(sparks.sync_loop(), 1)) is None
+
+
+def test_default_discovery_keeps_cluster_sync(monkeypatch):
+    from src import sparks
+
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
+    seen = []
+
+    def config():
+        seen.append("config")
+        return {"enabled": False, "endpoints": {}}
+
+    monkeypatch.setattr(sparks, "config", config)
+    monkeypatch.setattr(sparks, "_disable_managed", lambda ids: seen.append("disable"))
+    monkeypatch.setattr(sparks, "effective_default", lambda: {})
+
+    assert sparks.sync()["error"] == "disabled"
+    assert seen == ["config", "disable"]

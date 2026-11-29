@@ -277,8 +277,18 @@ def _set_default(endpoint_id: str, model: str) -> None:
         logger.debug("sparks: per-user default not updated", exc_info=True)
 
 
+def _sync_allowed() -> bool:
+    """Whether this process may synchronize with the cluster (off with FAUSTUS_APP_DISCOVERY=0)."""
+    from src import connector_discovery
+
+    return connector_discovery.app_discovery_enabled()
+
+
 def sync() -> Dict[str, Any]:
     """Bring the endpoints and the default in line with what the Sparks serve now."""
+    if not _sync_allowed():
+        # An isolated profile neither reads the cluster catalog nor rewrites its endpoints.
+        return {"ok": False, "error": "discovery_disabled", "action": "none"}
     with _lock:
         cfg = config()
         if not cfg["enabled"]:
@@ -482,6 +492,9 @@ def set_preferences(*, enabled: Optional[bool] = None, url: Optional[str] = None
 
 async def sync_loop() -> None:
     """Startup task: keep the endpoints and the default in line with the Sparks."""
+    if not _sync_allowed():
+        logger.info("sparks: catalog synchronization off (application discovery disabled)")
+        return
     await asyncio.sleep(15)
     while True:
         try:
