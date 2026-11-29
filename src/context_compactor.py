@@ -754,6 +754,66 @@ def _trim_around_pinned(messages: List[Dict], context_length: int, reserve_token
     return out
 
 
+def _current_request_residents(messages: List[Dict]) -> List[Dict]:
+    from src.context_budget import current_request_start
+
+    systems, protected, conversation = [], [], []
+    for message in messages:
+        if message.get("_protected"):
+            protected.append(message)
+        elif message.get("role") == "system":
+            systems.append(message)
+        else:
+            conversation.append(message)
+    essential = [m for m in systems if _is_essential_system(m)]
+    primary = [m for m in systems if not _is_essential_system(m)][:1]
+    anchor = current_request_start(conversation)
+    return (primary + essential + protected
+            + [m for m in conversation[:anchor] if is_pinned_note(m)]
+            + (conversation[anchor:] if anchor is not None else []))
+
+
+def _fit_editing_snapshot(messages: List[Dict], residents: List[Dict], budget: int) -> List[Dict]:
+    from services.hoard_copilot import fit_editing_context, is_editing_context
+
+    if not any(is_editing_context(message) for message in residents):
+        return messages
+    remaining = budget - estimate_tokens(residents)
+    if remaining >= 0:
+        return messages
+
+    fitted = []
+    for message in messages:
+        if remaining < 0 and is_editing_context(message):
+            cost = estimate_tokens([message])
+            message = fit_editing_context(message, cost + remaining)
+            remaining += cost - estimate_tokens([message])
+        fitted.append(message)
+    return fitted
+
+
+def prepare_current_request_input(
+    messages: List[Dict], soft_budget: int, context_length: int, *,
+    output_reserve: int, tool_reserve: int, explicit: bool,
+) -> tuple[List[Dict], int]:
+    """Fit the active source snapshot before estimating the required input."""
+    from services.hoard_copilot import is_editing_context
+    from src.context_budget import current_request_input_budget
+
+    residents = _current_request_residents(messages)
+    has_editing_snapshot = any(is_editing_context(message) for message in residents)
+    if has_editing_snapshot:
+        panel_cap = min(soft_budget, context_length - max(0, output_reserve) - max(0, tool_reserve))
+        messages = _fit_editing_snapshot(messages, residents, panel_cap)
+        residents = _current_request_residents(messages)
+    allowance = current_request_input_budget(
+        soft_budget, context_length, estimate_tokens(residents),
+        output_reserve=output_reserve, tool_reserve=tool_reserve,
+        explicit=explicit, hard_cap=has_editing_snapshot,
+    )
+    return messages, allowance
+
+
 def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: int = 512, *,
                      preserve_current_request: bool = False) -> List[Dict]:
     """Trim messages to fit within context_length.
@@ -787,6 +847,11 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
     _around = _trim_around_pinned(messages, context_length, reserve_tokens, preserve_current_request)
     if _around is not None:
         return _around
+
+    # The active source body and manifest are optional once the resident prompt
+    # fills the allowance. Keep its guide and target before dropping history.
+    if any(m.get("_protected") for m in messages):
+        messages = _fit_editing_snapshot(messages, _current_request_residents(messages), budget)
 
     # Separate system messages from conversation.
     # Messages marked _protected (e.g. active document) are never dropped, but

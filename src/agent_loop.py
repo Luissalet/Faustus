@@ -11233,14 +11233,12 @@ async def _stream_agent_loop_body(
             return [{k: v for k, v in message.items() if k != "_protected"} for message in items]
 
         try:
-            from src.context_compactor import trim_for_context
+            from src.context_compactor import prepare_current_request_input, trim_for_context
             from src.context_budget import (
                 compute_input_token_budget,
                 DEFAULT_BUDGET,
                 DEFAULT_HARD_MAX,
                 budget_is_explicit as _budget_is_explicit,
-                current_request_input_budget,
-                current_request_start,
             )
             from src.model_context import budget_context_for_model
 
@@ -11281,21 +11279,8 @@ async def _stream_agent_loop_body(
                 # Defer only the supported preservation path until tools are final.
                 return _without_protection(route_messages)
             if preserve_current:
-                from src.context_compactor import _is_essential_system, is_pinned_note
-                convo = [m for m in route_messages if m.get("role") != "system" and not m.get("_protected")]
-                anchor = current_request_start(convo)
-                systems = [m for m in route_messages if m.get("role") == "system" and not m.get("_protected")]
-                plain_systems = [m for m in systems if not _is_essential_system(m)]
-                required = (plain_systems[:1]
-                            + [m for m in systems if _is_essential_system(m)]
-                            + [m for m in route_messages if m.get("_protected")]
-                            # The start notes (contract criteria, active plan)
-                            # are kept whole by trim_for_context, so they are
-                            # part of what must fit.
-                            + [m for m in convo[:anchor] if is_pinned_note(m)]
-                            + (convo[anchor:] if anchor is not None else []))
-                effective_budget = current_request_input_budget(
-                    effective_budget, candidate_context, estimate_tokens(required),
+                route_messages, effective_budget = prepare_current_request_input(
+                    route_messages, effective_budget, candidate_context,
                     output_reserve=reserves["output_reserve"], tool_reserve=reserves["tool_reserve"],
                     explicit=budget_is_explicit,
                 )

@@ -4,8 +4,7 @@ import json
 import pytest
 
 from services.hoard_copilot import context_message, normalize_context
-from src.context_budget import CurrentRequestCapacityError
-from src.context_compactor import trim_for_context
+from src.context_compactor import prepare_current_request_input, trim_for_context
 from src.model_context import estimate_tokens
 
 
@@ -32,7 +31,11 @@ def test_current_editing_context_survives_an_over_budget_history():
     messages = [preset, *history, panel, request]
 
     assert estimate_tokens(messages) > budget
-    result = trim_for_context(messages, budget, reserve_tokens=0, preserve_current_request=True)
+    prepared, allowance = prepare_current_request_input(
+        messages, budget, 1_048_576, output_reserve=512, tool_reserve=256, explicit=False,
+    )
+    assert prepared == messages and allowance == budget
+    result = trim_for_context(prepared, allowance, reserve_tokens=0, preserve_current_request=True)
 
     assert estimate_tokens(result) <= budget
     assert result[0] == preset and result[-1] == request
@@ -50,13 +53,66 @@ def test_context_without_active_source_editing_keeps_its_usual_priority():
                                  "view": {"route": "/projects"}})
     assert set(context_message(context)) == {"role", "content"}
 
-def test_current_editing_context_cannot_exceed_the_input_limit():
+@pytest.mark.parametrize("explicit,budget,manifest_entries", [
+    (True, 8192, 2),
+    (False, 200_000, 6000),
+])
+def test_over_budget_snapshot_keeps_guide_exact_target_and_request(explicit, budget, manifest_entries):
+    path = "pages/index.html"
+    guide = "Conserva los controles."
+    manifest = [{"path": f"assets/file-{i:05d}.css", "bytes": 20, "sha256": "f" * 64}
+                for i in range(manifest_entries)]
     panel = context_message(normalize_context({
         "origin": {"app_id": "synthetic", "data_space_id": "qa"},
-        "view": {"source_editing": {"instruction": "Conserva los controles.",
-                                    "current": {"source": "Nombre " * 2000}}},
+        "view": {"source_editing": {"instruction": guide, "current": {
+            "path": path, "revision": "saved", "source": "<p>" + "ñ" * 32_764 + "</p>",
+            "file_manifest": manifest,
+        }}},
     }))
-    messages = [{"role": "system", "content": "Edita el proyecto."}, panel,
-                {"role": "user", "content": "Añade un teléfono."}]
-    with pytest.raises(CurrentRequestCapacityError):
-        trim_for_context(messages, 512, reserve_tokens=0, preserve_current_request=True)
+    request = {"role": "user", "content": "Añade un teléfono."}
+    messages = [{"role": "system", "content": "Edita el proyecto."}, panel, request]
+    assert estimate_tokens(messages) > budget
+
+    prepared, allowance = prepare_current_request_input(
+        messages, budget, 1_048_576, output_reserve=512, tool_reserve=256, explicit=explicit,
+    )
+    assert allowance == budget
+    for candidate in (messages, prepared):
+        result = trim_for_context(candidate, allowance, reserve_tokens=0, preserve_current_request=True)
+        assert estimate_tokens(result) <= budget
+        assert result[-1] == request
+        prompt = next(message for message in result if message.get("_protected"))
+        header, payload = prompt["content"].split("\n", 1)
+        assert "app_project_get" in header and "current.path in file_paths" in header
+        editing = json.loads(payload)["view"]["source_editing"]
+        assert editing["instruction"] == guide
+        current = editing["current"]
+        assert current["path"] == path and current["revision"] == "saved"
+        assert "source" not in current
+        if explicit:
+            assert current["file_manifest"] == manifest
+        else:
+            assert current["file_manifest_truncated"] is True
+            assert "file_manifest" not in current
+
+    original = json.loads(panel["content"].split("\n", 1)[1])["view"]["source_editing"]["current"]
+    assert original["source"].startswith("<p>") and original["file_manifest"] == manifest
+
+
+def test_route_keeps_inline_source_when_required_input_fits_after_reserves():
+    panel = context_message(normalize_context({
+        "origin": {"app_id": "synthetic", "data_space_id": "qa"},
+        "view": {"source_editing": {"instruction": "Edit the open page.", "current": {
+            "path": "pages/index.html", "revision": "draft", "source": "<p>First draft</p>",
+        }}},
+    }))
+    request = {"role": "user", "content": "Change the title."}
+    messages = [panel, request]
+    used = estimate_tokens(messages)
+
+    prepared, allowance = prepare_current_request_input(
+        messages, used + 120, used + 150, output_reserve=70, tool_reserve=80, explicit=True,
+    )
+
+    assert allowance == used
+    assert prepared == messages

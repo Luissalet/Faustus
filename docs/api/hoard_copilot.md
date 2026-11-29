@@ -81,6 +81,14 @@ existing conversation in Studio restores the editor context without probing
 the app or altering those cached answers. An absent, mismatched, or ambiguous
 identity never verifies a connector for editing.
 
+If a turn supplies `view.source_editing`, prompt trimming keeps the editing
+guide, active path, revision and current request ahead of history. An inline
+source snapshot is kept whole when it fits alongside that required context.
+When it would exceed the input allowance, the prompt omits the inline body
+and directs the agent to read the exact path at the indicated revision. It
+also omits an oversized file manifest and marks it as truncated. This
+fallback applies to both explicit and automatic input budgets.
+
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.
 Apps without projects do not need a workspace. Same-title projects in different

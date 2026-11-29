@@ -48,20 +48,24 @@ def current_request_start(messages: List[Dict]) -> Optional[int]:
 
 def current_request_input_budget(
     soft_budget: int, context_length: int, required_tokens: int, *,
-    output_reserve: int, tool_reserve: int, explicit: bool,
+    output_reserve: int, tool_reserve: int, explicit: bool, hard_cap: bool = False,
 ) -> int:
     """AUTO budgets history, while an intact request may use available room.
 
     Counts supplied by the caller may be estimates. This computes an allowance,
     not a claim of tokenizer accuracy. Unknown windows retain the old policy.
     Output and schema costs are removed once, before trimming messages.
+    A caller with a strict automatic cap can opt out of automatic expansion.
     """
     if context_length <= 0:
         return soft_budget
     available = context_length - max(0, output_reserve) - max(0, tool_reserve)
-    allowed = min(soft_budget, available) if explicit else available
+    bounded = explicit or hard_cap
+    allowed = min(soft_budget, available) if bounded else available
     if required_tokens > allowed:
-        source = "explicit input budget" if explicit and soft_budget <= available else "model context window"
+        source = "model context window"
+        if bounded and soft_budget <= available:
+            source = "explicit input budget" if explicit else "input budget cap"
         raise CurrentRequestCapacityError(
             f"The intact current request does not fit the {source} after output and tool reserves "
             f"(estimated required={required_tokens}, available={max(0, allowed)})."
