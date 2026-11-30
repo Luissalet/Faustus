@@ -117,7 +117,8 @@ _ORIGIN_SERVER: contextvars.ContextVar = contextvars.ContextVar("hoard_origin_se
 _CANVAS_TARGET: contextvars.ContextVar[Optional[tuple[str, frozenset[str]]]] = (
     contextvars.ContextVar("hoard_canvas_target", default=None)
 )
-_PANEL_TOOLS: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("hoard_panel_tools", default=None)
+#: (first-round diagnosis, origin server) of this panel turn; the server never leaves the process.
+_PANEL_TOOLS: contextvars.ContextVar[Optional[tuple[dict, str]]] = contextvars.ContextVar("hoard_panel_tools", default=None)
 
 
 def current_origin_server() -> str:
@@ -125,7 +126,8 @@ def current_origin_server() -> str:
 
 
 def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
-                           server: Optional[str], offered: Optional[Iterable[str]]) -> dict:
+                           server: Optional[str], offered: Optional[Iterable[str]],
+                           spaces: Callable[[Iterable[str]], Mapping[str, str]]) -> dict:
     """Whether the canvas edit tools were offered in the first round and, if not, why.
     Only a reason code and a count: no names, paths or ids."""
     origin = origin_of(context)
@@ -147,7 +149,7 @@ def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping
     elif not space:
         reason = "panel_without_data_space"
     else:
-        known = server_data_spaces(family)  # answered from this turn's lookup
+        known = spaces(family)  # the lookup this turn's origin was chosen with
         if sum(1 for sid in family if known.get(sid) == space) > 1:
             reason = "several_servers_match"
         elif any(known.get(sid) == space for sid in family):
@@ -163,7 +165,28 @@ def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping
 
 def current_panel_tools() -> Optional[dict]:
     """The first-round diagnosis of this panel turn, if it is one."""
-    return _PANEL_TOOLS.get()
+    held = _PANEL_TOOLS.get()
+    return dict(held[0]) if held else None
+
+
+def panel_tools_event(schemas: Optional[Iterable[Any]]) -> Optional[dict]:
+    """The diagnosis checked against the tool schemas the first round really sends."""
+    held = _PANEL_TOOLS.get()
+    if not held:
+        return None
+    diagnosis, server = dict(held[0]), held[1]
+    names = set()
+    for row in schemas or ():
+        function = row.get("function") if isinstance(row, Mapping) else None
+        name = (function or row).get("name") if isinstance(function or row, Mapping) else None
+        if isinstance(name, str):
+            names.add(name)
+    sent = bool(server) and any(f"mcp__{server}__{name}" in names for name in _CANVAS_TOOLS - {"app_project_canvas_view"})
+    if sent:
+        diagnosis.update(edit_tools=True, reason="ok")
+    elif diagnosis["edit_tools"]:
+        diagnosis.update(edit_tools=False, reason="edit_tools_filtered")
+    return diagnosis
 
 
 def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
@@ -173,18 +196,27 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
     ``offered`` are the tools pinned for the first round; with them the turn also
     keeps a short diagnosis of whether the canvas edit tools were among them."""
     servers: Mapping[str, Any] = {}
+    looked_up: dict = {}
+
+    def spaces(ids: Iterable[str]) -> Mapping[str, str]:
+        # One lookup per set of servers for this call: the diagnosis reads what the choice read.
+        key = tuple(ids)
+        if key not in looked_up:
+            looked_up[key] = server_data_spaces(key)
+        return looked_up[key]
+
     try:
         connections = getattr(manager, "_connections", {}) or {}
         tools = getattr(manager, "_tools", {}) or {}
         servers = {sid: (connections.get(sid) or {}).get("name", sid) for sid in tools}
-        server, verified = _resolve_origin_server(servers, context, server_data_spaces)
+        server, verified = _resolve_origin_server(servers, context, spaces)
     except Exception:  # noqa: BLE001
         server, verified = None, False
     _ORIGIN_SERVER.set(server or "")
     diagnosis = None
     if offered is not None:
         try:
-            diagnosis = _panel_tools_diagnosis(servers, context, server, offered)
+            diagnosis = (_panel_tools_diagnosis(servers, context, server, offered, spaces), server or "")
         except Exception:  # noqa: BLE001 - a diagnosis never affects the turn
             diagnosis = None
     _PANEL_TOOLS.set(diagnosis)
@@ -213,6 +245,17 @@ def _short_receipt_text(value: Any, limit: int) -> str:
         return ""
     text = " ".join(value.split())
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _plain_reason(reason: str, code: str) -> str:
+    """The app's reason as plain words: no JSON, no rejection code, no markup characters."""
+    text = " ".join(str(reason or "").split())
+    if not text or text[0] in "{[" or '":' in text:
+        return ""
+    if code:
+        text = text.replace(code, "")
+    text = " ".join(text.translate(str.maketrans("", "", "`{}[]")).split()).strip(" .,;:")
+    return text
 
 
 class CanvasEditRejections:
@@ -287,16 +330,18 @@ class CanvasEditRejections:
         spanish = language == "es"
         label = self._LABELS[name][0 if spanish else 1]
         count = len(self.rejections)
-        reason = reason.rstrip(" .")
+        reason = _plain_reason(reason, _code)
         if spanish:
             location = f" en {where}" if where else ""
             times = f" {count} veces seguidas" if count > 1 else ""
             head = "Detuve el turno sin guardar el cambio" if stopped else "No se guardó el cambio"
-            return f"{head}: intenté {label}{location} y la aplicación lo rechazó{times} (motivo: {reason})."
+            why = f" (motivo: {reason})" if reason else ""
+            return f"{head}: intenté {label}{location} y la aplicación lo rechazó{times}{why}."
         location = f" in {where}" if where else ""
         times = f" {count} times in a row" if count > 1 else ""
         head = "I stopped the turn without saving the change" if stopped else "The change was not saved"
-        return f"{head}: I tried to {label}{location} and the app refused it{times} (reason: {reason})."
+        why = f" (reason: {reason})" if reason else ""
+        return f"{head}: I tried to {label}{location} and the app refused it{times}{why}."
 
 
 #: preset id -> monotonic time of the last automatic connection attempt.

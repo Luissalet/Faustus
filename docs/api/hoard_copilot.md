@@ -163,8 +163,10 @@ Each panel turn emits `panel_tools` before the first round:
 `{edit_tools, reason, candidates}`. `reason` is `ok`, `route_not_canvas`,
 `no_active_project`, `no_app_server`, `panel_without_data_space`,
 `data_space_unanswered`, `data_space_mismatch`, `several_servers_unverified`,
-`several_servers_match` or `edit_tools_not_published`. `candidates` counts the
-connectors of the app family. No names, paths or ids.
+`several_servers_match`, `edit_tools_not_published` or `edit_tools_filtered` (pinned
+but not in the schemas the first round sends). It is checked against those
+schemas. `candidates` counts the connectors of the app family. No names, paths or
+ids. A reason that is not plain words (JSON, codes) is left out of the sentence.
 
 A terminal SSE error remains a failed run even if the stream subsequently sends
 `[DONE]`. The SDK and shared panel preserve that failure. The panel displays the

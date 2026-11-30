@@ -14,7 +14,7 @@ import functools
 import hashlib
 import inspect
 import json
-from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server, current_panel_tools
+from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server, panel_tools_event
 from collections import OrderedDict
 import random
 import re
@@ -11883,10 +11883,9 @@ async def _stream_agent_loop_body(
     _exhausted_rounds = False
     _canvas_rejections = CanvasEditRejections.for_turn()
     _canvas_stop = None
-    # A panel turn says whether its first round got the canvas edit tools, and why not.
-    _panel_tools = current_panel_tools()
-    if _panel_tools:
-        yield "data: " + json.dumps(_panel_tools) + "\n\n"
+    # A panel turn says, before the model's first output, whether its first round got the
+    # canvas edit tools, and why not; checked against the schemas that round really sends.
+    _panel_tools_pending = True
 
     # ── Reliability harness (src/agent_harness.py) ────────────────────────
     # Per-turn evidence ledger: every tool execution is recorded, and a
@@ -14439,6 +14438,11 @@ async def _stream_agent_loop_body(
             logger.debug("[agent] follow-up reasoning budget skipped: %s", _rr_err)
             _round_overrides = gen_overrides
         _tool_trouble_since_stream = False
+        if _panel_tools_pending:
+            _panel_tools_pending = False
+            _panel_tools = panel_tools_event(all_tool_schemas)
+            if _panel_tools:
+                yield "data: " + json.dumps(_panel_tools) + "\n\n"
         _inference_started_monotonic = time.monotonic()
         _stream_deadline_state = {"expired": False}
         async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(stream_llm_with_fallback(

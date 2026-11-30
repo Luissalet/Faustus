@@ -36,13 +36,16 @@ def _tool_result(key):
         return {"stdout": "", "exit_code": 1, "stderr": json.dumps({
             "code": "literal_match", "error": "Replacement 1 in pages/index.html: at least 4 occurrences, expected 1.",
             "retry_limit_reached": True, "hint": "Stop editing in this turn."})}
+    if key == "json":
+        inner = json.dumps({"code": "literal_match", "error": "Replacement 1: 6 occurrences"})
+        return {"stdout": "", "stderr": json.dumps({"code": "literal_match", "error": inner}), "exit_code": 1}
     if key == "transport":
         return {"stdout": "", "stderr": '{"code":"outcome_unknown","error":"Timed out"}', "exit_code": 1}
     return {"stdout": json.dumps({"revision": "after" if key == "saved" else "before", "id": "project"}),
             "stderr": "", "exit_code": 0}
 
 
-def _run(monkeypatch, batches, *, canvas=True, verified=True, final="Fin normal.", offered=None):
+def _run(monkeypatch, batches, *, canvas=True, verified=True, final="Fin normal.", offered=None, blocked=()):
     model_calls = []
     tool_calls = []
     manager = McpManager()
@@ -102,7 +105,7 @@ def _run(monkeypatch, batches, *, canvas=True, verified=True, final="Fin normal.
     monkeypatch.setattr(loop, "estimate_tokens", lambda *args, **kwargs: 10)
     monkeypatch.setattr(loop, "get_setting", lambda key, default=None: default)
     monkeypatch.setattr(loop, "_agent_route_tool_mode", lambda *args, **kwargs: (True, False, True))
-    monkeypatch.setattr(loop, "blocked_tools_for_owner", lambda owner: set())
+    monkeypatch.setattr(loop, "blocked_tools_for_owner", lambda owner: set(blocked))
 
     async def drive():
         copilot.remember_origin_server(manager, context, offered=offered)
@@ -233,12 +236,16 @@ def test_an_unverified_panel_keeps_going_after_three_refusals(monkeypatch):
     assert len(model_calls) == 4 and visible.strip() == "Fin normal."
 
 
-@pytest.mark.parametrize(("verified", "offered", "expected"), [
-    (True, {"lookup_tools", PATCH, SOURCE, EDIT, VIEW}, {"edit_tools": True, "reason": "ok", "candidates": 1}),
-    (False, {"lookup_tools", VIEW}, {"edit_tools": False, "reason": "data_space_unanswered", "candidates": 1}),
+@pytest.mark.parametrize(("verified", "offered", "blocked", "expected"), [
+    (True, {"lookup_tools", PATCH, SOURCE, EDIT, VIEW}, (), {"edit_tools": True, "reason": "ok", "candidates": 1}),
+    # Not pinned and not sent by any other way either: the reason why it was not pinned.
+    (False, {"lookup_tools", VIEW}, (PATCH, SOURCE, EDIT),
+     {"edit_tools": False, "reason": "data_space_unanswered", "candidates": 1}),
+    # Not pinned, but the round still sends them (retrieved): what the round sends wins.
+    (False, {"lookup_tools", VIEW}, (), {"edit_tools": True, "reason": "ok", "candidates": 1}),
 ])
-def test_the_turn_reports_whether_its_first_round_got_the_edit_tools(monkeypatch, verified, offered, expected):
-    _, _, events, _ = _run(monkeypatch, [], verified=verified, offered=offered)
+def test_the_turn_reports_whether_its_first_round_got_the_edit_tools(monkeypatch, verified, offered, blocked, expected):
+    _, _, events, _ = _run(monkeypatch, [], verified=verified, offered=offered, blocked=blocked)
     first = [event for event in events if event.get("type") == "panel_tools"]
     assert first == [{"type": "panel_tools", **expected}]
     model_output = next(i for i, event in enumerate(events) if event.get("delta") or event.get("type") == "round_info")
@@ -282,3 +289,30 @@ def test_no_diagnosis_without_the_offered_tools(monkeypatch):
     manager = McpManager()
     copilot.remember_origin_server(manager, CANVAS)
     assert copilot.current_panel_tools() is None
+
+
+def test_a_raw_receipt_reason_never_reaches_the_sentence(monkeypatch):
+    _, _, _, visible = _run(monkeypatch, [[_call(PATCH, "json")]], verified=False, final="")
+    assert visible == "No se guardó el cambio: intenté aplicar un parche y la aplicación lo rechazó."
+    assert "literal_match" not in visible and "{" not in visible
+
+
+def test_the_report_follows_the_schemas_the_first_round_sends(monkeypatch):
+    _, _, events, _ = _run(monkeypatch, [], offered={"lookup_tools", PATCH, SOURCE, EDIT, VIEW},
+                           blocked={PATCH, SOURCE, EDIT})
+    assert [event for event in events if event.get("type") == "panel_tools"] == [
+        {"type": "panel_tools", "edit_tools": False, "reason": "edit_tools_filtered", "candidates": 1}]
+
+
+def test_the_diagnosis_reads_the_lookup_the_origin_was_chosen_with(monkeypatch):
+    manager = McpManager()
+    manager._connections["canvas"] = {"name": "canvas", "transport": "stdio"}
+    manager._tools["canvas"] = [{"name": "app_project_patch", "input_schema": {"type": "object"}}]
+    lookups = []
+    monkeypatch.setattr(copilot, "server_data_spaces", lambda ids: lookups.append(tuple(ids)) or {})
+    copilot.remember_origin_server(manager, CANVAS, offered=set())
+    try:
+        assert copilot.current_panel_tools()["reason"] == "data_space_unanswered"
+        assert lookups == [("canvas",)]
+    finally:
+        copilot.remember_origin_server(manager, None)
