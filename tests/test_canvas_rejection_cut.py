@@ -32,13 +32,17 @@ def _tool_result(key):
     if key in ERRORS:
         code, reason = ERRORS[key]
         return {"stdout": "", "stderr": json.dumps({"code": code, "error": reason}), "exit_code": 1}
+    if key == "limit":
+        return {"stdout": "", "exit_code": 1, "stderr": json.dumps({
+            "code": "literal_match", "error": "Replacement 1 in pages/index.html: at least 4 occurrences, expected 1.",
+            "retry_limit_reached": True, "hint": "Stop editing in this turn."})}
     if key == "transport":
         return {"stdout": "", "stderr": '{"code":"outcome_unknown","error":"Timed out"}', "exit_code": 1}
     return {"stdout": json.dumps({"revision": "after" if key == "saved" else "before", "id": "project"}),
             "stderr": "", "exit_code": 0}
 
 
-def _run(monkeypatch, batches, *, canvas=True, verified=True):
+def _run(monkeypatch, batches, *, canvas=True, verified=True, final="Fin normal.", offered=None):
     model_calls = []
     tool_calls = []
     manager = McpManager()
@@ -73,7 +77,8 @@ def _run(monkeypatch, batches, *, canvas=True, verified=True):
             ]})
             yield sse({"type": "finish", "finish_reason": "tool_calls"})
         else:
-            yield sse({"delta": "Fin normal."})
+            if final:
+                yield sse({"delta": final})
             yield sse({"type": "finish", "finish_reason": "stop"})
         yield "data: [DONE]\n\n"
 
@@ -100,7 +105,7 @@ def _run(monkeypatch, batches, *, canvas=True, verified=True):
     monkeypatch.setattr(loop, "blocked_tools_for_owner", lambda owner: set())
 
     async def drive():
-        copilot.remember_origin_server(manager, context)
+        copilot.remember_origin_server(manager, context, offered=offered)
         try:
             return [frame async for frame in loop.stream_agent_loop(
                 endpoint_url="http://127.0.0.1:9/v1/chat/completions",
@@ -140,11 +145,15 @@ def _assert_cut(turn, models):
     assert any(event.get("data", {}).get("harness", {}).get("stop_reason")
                == "canvas_edit_rejections" for event in events if event.get("type") == "metrics")
     assert "Fin normal." not in visible
-    assert "Detuve el turno tras tres ediciones rechazadas seguidas." in visible
+    assert visible == ("Detuve el turno sin guardar el cambio: intenté editar el código fuente y la "
+                       "aplicación lo rechazó 3 veces seguidas (motivo: El texto ya tiene ese valor).")
     assert not any(event.get("type") == "test_teacher_takeover" for event in events)
-    for code, reason in ERRORS.values():
-        assert code in visible
-        assert reason in visible
+    _assert_one_plain_sentence(visible)
+
+
+def _assert_one_plain_sentence(visible):
+    assert "\n" not in visible and "`" not in visible and "{" not in visible
+    assert visible.endswith(".") and not any(code in visible for code, _ in ERRORS.values())
 
 
 def test_three_rejections_end_the_turn_before_another_model_or_tool_call(monkeypatch):
@@ -187,3 +196,89 @@ def test_ordinary_turn_keeps_its_final_model_answer(monkeypatch, steps, canvas, 
     assert len(model_calls) == len(steps) + 1, (tool_calls, events, visible)
     assert tool_calls == steps
     assert visible.strip() == "Fin normal."
+
+
+@pytest.mark.parametrize("verified", [True, False], ids=["verified", "unverified"])
+def test_a_silent_end_after_a_refused_edit_explains_it_in_one_sentence(monkeypatch, verified):
+    model_calls, tool_calls, events, visible = _run(
+        monkeypatch, [[_call(PATCH, "protected")], [_call(PATCH, "literal")]], verified=verified, final="")
+    # The loop's own empty-answer retries may ask the model again; no more tools run.
+    assert len(model_calls) >= 3 and len(tool_calls) == 2
+    assert visible == ("No se guardó el cambio: intenté aplicar un parche y la aplicación lo rechazó "
+                       "2 veces seguidas (motivo: El texto buscado no aparece).")
+    _assert_one_plain_sentence(visible)
+    assert not any(event.get("type") == "test_teacher_takeover" for event in events)
+
+
+def test_a_silent_end_after_a_saved_edit_gets_no_rejection_text(monkeypatch):
+    _, _, _, visible = _run(monkeypatch, [[_call(PATCH, "literal")], [_call(PATCH, "saved")]], final="")
+    assert "No se guardó" not in visible
+
+
+@pytest.mark.parametrize("verified", [True, False], ids=["verified", "unverified"])
+def test_the_app_retry_limit_ends_the_turn_with_its_reason(monkeypatch, verified):
+    model_calls, tool_calls, events, visible = _run(
+        monkeypatch, [[_call(PATCH, "limit", replacements=[{"file": "pages/index.html"}])], [_call(PATCH, "late")]],
+        verified=verified)
+    assert len(model_calls) == 1 and tool_calls == [(PATCH, "limit")]
+    assert visible == ("Detuve el turno sin guardar el cambio: intenté aplicar un parche en pages/index.html "
+                       "y la aplicación lo rechazó (motivo: Replacement 1 in pages/index.html: at least 4 "
+                       "occurrences, expected 1).")
+
+
+def test_an_unverified_panel_keeps_going_after_three_refusals(monkeypatch):
+    model_calls, _, _, visible = _run(
+        monkeypatch, [[_call(PATCH, "protected")], [_call(PATCH, "literal")], [_call(SOURCE, "unchanged")]],
+        verified=False)
+    assert len(model_calls) == 4 and visible.strip() == "Fin normal."
+
+
+@pytest.mark.parametrize(("verified", "offered", "expected"), [
+    (True, {"lookup_tools", PATCH, SOURCE, EDIT, VIEW}, {"edit_tools": True, "reason": "ok", "candidates": 1}),
+    (False, {"lookup_tools", VIEW}, {"edit_tools": False, "reason": "data_space_unanswered", "candidates": 1}),
+])
+def test_the_turn_reports_whether_its_first_round_got_the_edit_tools(monkeypatch, verified, offered, expected):
+    _, _, events, _ = _run(monkeypatch, [], verified=verified, offered=offered)
+    first = [event for event in events if event.get("type") == "panel_tools"]
+    assert first == [{"type": "panel_tools", **expected}]
+    model_output = next(i for i, event in enumerate(events) if event.get("delta") or event.get("type") == "round_info")
+    assert events.index(first[0]) < model_output
+
+
+def _diagnose(monkeypatch, servers, context, spaces, offered=frozenset()):
+    manager = McpManager()
+    for sid in servers:
+        manager._connections[sid] = {"name": sid, "transport": "stdio"}
+        manager._tools[sid] = [{"name": "app_project_patch", "input_schema": {"type": "object"}}]
+    monkeypatch.setattr(copilot, "server_data_spaces", lambda ids: {k: v for k, v in spaces.items() if k in ids})
+    copilot.remember_origin_server(manager, context, offered=offered)
+    try:
+        return copilot.current_panel_tools()
+    finally:
+        copilot.remember_origin_server(manager, None)
+
+
+CANVAS = {"origin": {"app_id": "canvas", "data_space_id": "space"}, "view": {"route": "/canvas/p"},
+          "active_objects": [{"kind": "app_project", "object_id": "p"}]}
+
+
+@pytest.mark.parametrize(("servers", "context", "spaces", "reason", "candidates"), [
+    (["canvas"], {**CANVAS, "view": {"route": "/projects"}}, {"canvas": "space"}, "route_not_canvas", 1),
+    (["canvas"], {**CANVAS, "active_objects": []}, {"canvas": "space"}, "no_active_project", 1),
+    (["other"], CANVAS, {}, "no_app_server", 0),
+    (["canvas"], {**CANVAS, "origin": {"app_id": "canvas"}}, {}, "panel_without_data_space", 1),
+    (["canvas"], CANVAS, {}, "data_space_unanswered", 1),
+    (["canvas"], CANVAS, {"canvas": "elsewhere"}, "data_space_mismatch", 1),
+    (["canvas", "canvas-2"], CANVAS, {}, "several_servers_unverified", 2),
+    (["canvas", "canvas-2"], CANVAS, {"canvas": "space", "canvas-2": "space"}, "several_servers_match", 2),
+    (["canvas"], CANVAS, {"canvas": "space"}, "edit_tools_not_published", 1),
+])
+def test_the_diagnosis_names_only_a_reason_and_a_count(monkeypatch, servers, context, spaces, reason, candidates):
+    diagnosis = _diagnose(monkeypatch, servers, context, spaces)
+    assert diagnosis == {"type": "panel_tools", "edit_tools": False, "reason": reason, "candidates": candidates}
+
+
+def test_no_diagnosis_without_the_offered_tools(monkeypatch):
+    manager = McpManager()
+    copilot.remember_origin_server(manager, CANVAS)
+    assert copilot.current_panel_tools() is None

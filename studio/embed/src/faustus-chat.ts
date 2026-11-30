@@ -960,6 +960,18 @@ export class FaustusChatElement extends HTMLElement {
             this.#appendDelta(agentBubble, String(event.delta ?? ''));
             continue;
           }
+          if (event.type === 'response_replace') {
+            // The server rewrote the visible answer, e.g. why a stopped turn saved nothing.
+            // An empty replacement keeps what is already shown.
+            const text = String((event as { text?: unknown }).text ?? '');
+            if (text) {
+              if (!agentBubble) agentBubble = this.#appendBubble('agent', '');
+              delete agentBubble.dataset.pending;
+              this.#renderAgent(agentBubble, text);
+              this.#transcript.scrollTop = this.#transcript.scrollHeight;
+            }
+            continue;
+          }
           if (event.type === 'attachments' && this.#latestUserBubble) {
             this.#appendMessageAttachments(this.#latestUserBubble, event.data);
             continue;

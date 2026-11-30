@@ -87,6 +87,7 @@
     {"type": "loop_breaker_triggered", "stability": "extended", "fields": {}, "note": "repeated tool calls without progress: the stalled tool is hidden and the agent is redirected"},
     {"type": "loop_retry_redirected", "stability": "extended", "fields": {}, "note": "a ghost call of a hidden loop-breaker tool was skipped; restored=true means the tool is offered again so later distinct commands can run"},
     {"type": "response_replace", "stability": "extended", "fields": {}, "note": "harness replaced the in-flight assistant text (e.g. after a check/retry)"},
+    {"type": "panel_tools", "stability": "extended", "fields": {}, "note": "an app panel turn says whether its first round got the canvas edit tools (edit_tools), the reason code when not, and how many connectors of the app family were candidates"},
     {"type": "plan_coverage_gap", "stability": "extended", "fields": {}},
     {"type": "ui_control", "stability": "extended", "fields": {}},
     {"type": "escalation_failed", "stability": "extended", "fields": {}, "note": "teacher-escalation (src/teacher_escalation.py) could not run or did not fix the failure"},

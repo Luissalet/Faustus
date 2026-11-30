@@ -117,14 +117,62 @@ _ORIGIN_SERVER: contextvars.ContextVar = contextvars.ContextVar("hoard_origin_se
 _CANVAS_TARGET: contextvars.ContextVar[Optional[tuple[str, frozenset[str]]]] = (
     contextvars.ContextVar("hoard_canvas_target", default=None)
 )
+_PANEL_TOOLS: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("hoard_panel_tools", default=None)
 
 
 def current_origin_server() -> str:
     return _ORIGIN_SERVER.get() or ""
 
 
-def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]]) -> str:
-    """Resolve and keep the origin server for this turn; '' when unknown."""
+def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
+                           server: Optional[str], offered: Optional[Iterable[str]]) -> dict:
+    """Whether the canvas edit tools were offered in the first round and, if not, why.
+    Only a reason code and a count: no names, paths or ids."""
+    origin = origin_of(context)
+    keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
+    family = [sid for sid, name in servers.items() if keys and _family(sid, name, keys)]
+    offered = set(offered or ())
+    pinned = bool(server) and any(f"mcp__{server}__{name}" in offered for name in _CANVAS_TOOLS - {"app_project_canvas_view"})
+    view = context.get("view") if isinstance(context, Mapping) else None
+    route = view.get("route") if isinstance(view, Mapping) else None
+    space = str(origin.get("data_space_id") or "").strip()
+    if pinned:
+        reason = "ok"
+    elif not (isinstance(route, str) and route.startswith("/canvas/")):
+        reason = "route_not_canvas"
+    elif not _has_canvas_project(context):
+        reason = "no_active_project"
+    elif not family:
+        reason = "no_app_server"
+    elif not space:
+        reason = "panel_without_data_space"
+    else:
+        known = server_data_spaces(family)  # answered from this turn's lookup
+        if sum(1 for sid in family if known.get(sid) == space) > 1:
+            reason = "several_servers_match"
+        elif any(known.get(sid) == space for sid in family):
+            reason = "edit_tools_not_published"
+        elif len(family) > 1:
+            reason = "several_servers_unverified"
+        elif family[0] not in known:
+            reason = "data_space_unanswered"
+        else:
+            reason = "data_space_mismatch"
+    return {"type": "panel_tools", "edit_tools": pinned, "reason": reason, "candidates": len(family)}
+
+
+def current_panel_tools() -> Optional[dict]:
+    """The first-round diagnosis of this panel turn, if it is one."""
+    return _PANEL_TOOLS.get()
+
+
+def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
+                           offered: Optional[Iterable[str]] = None) -> str:
+    """Resolve and keep the origin server for this turn; '' when unknown.
+
+    ``offered`` are the tools pinned for the first round; with them the turn also
+    keeps a short diagnosis of whether the canvas edit tools were among them."""
+    servers: Mapping[str, Any] = {}
     try:
         connections = getattr(manager, "_connections", {}) or {}
         tools = getattr(manager, "_tools", {}) or {}
@@ -133,12 +181,20 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]]) -
     except Exception:  # noqa: BLE001
         server, verified = None, False
     _ORIGIN_SERVER.set(server or "")
+    diagnosis = None
+    if offered is not None:
+        try:
+            diagnosis = _panel_tools_diagnosis(servers, context, server, offered)
+        except Exception:  # noqa: BLE001 - a diagnosis never affects the turn
+            diagnosis = None
+    _PANEL_TOOLS.set(diagnosis)
     target = None
-    if server and verified and _has_canvas_project(context):
+    # A sole connector of the panel's family counts too: its own receipts name the project.
+    if server and _has_canvas_project(context):
         projects = frozenset(str(item["object_id"]) for item in context["active_objects"]
                              if isinstance(item, Mapping) and item.get("kind") == "app_project"
                              and item.get("object_id"))
-        target = (server, projects)
+        target = (server, projects, bool(verified))
     _CANVAS_TARGET.set(target)
     return server or ""
 
@@ -160,11 +216,16 @@ def _short_receipt_text(value: Any, limit: int) -> str:
 
 
 class CanvasEditRejections:
-    """Count application refusals for the verified, open project in one turn."""
+    """Count application refusals for the open project in one turn.
 
-    def __init__(self, server: str, projects: frozenset[str]):
+    With a verified data space the third refusal in a row ends the turn. Either
+    way, a refusal that says the app's retry limit was reached ends it, and a turn
+    that ends without words after a refusal gets a one-sentence explanation."""
+
+    def __init__(self, server: str, projects: frozenset[str], verified: bool = True):
         self.prefix = f"mcp__{server}__"
         self.projects = projects
+        self.verified = verified
         self.rejections: list[tuple[str, str, str, str]] = []
 
     @classmethod
@@ -208,26 +269,34 @@ class CanvasEditRejections:
                       if isinstance(replacements, list) and replacements else None)
         where = _short_receipt_text(payload.get("file") or first_file or args.get("vsrc") or args.get("path"), 80)
         self.rejections.append((name, where, code, reason))
-        if len(self.rejections) < 3:
-            return None
+        if payload.get("retry_limit_reached") is True or (self.verified and len(self.rejections) >= 3):
+            return self.explanation(language, stopped=True)
+        return None
+
+    _LABELS = {
+        "app_project_patch": ("aplicar un parche", "apply a patch"),
+        "app_project_edit_source": ("editar el código fuente", "edit the source"),
+        "app_project_canvas_edit": ("editar en el lienzo", "edit on the canvas"),
+        "app_project_update": ("actualizar los archivos", "update the files"),
+        "app_project_edit_template_data": ("editar los campos del proyecto", "edit the project fields"),
+    }
+
+    def explanation(self, language: str, *, stopped: bool = False) -> str:
+        """One sentence, no codes: what was tried last and why the app refused it."""
+        name, where, _code, reason = self.rejections[-1]
         spanish = language == "es"
-        intro = (
-            "Detuve el turno tras tres ediciones rechazadas seguidas."
-            if spanish else "I stopped the turn after three consecutive rejected edits."
-        )
-        labels = {
-            "app_project_patch": ("Aplicar un parche", "Apply a patch"),
-            "app_project_edit_source": ("Editar el código fuente", "Edit the source"),
-            "app_project_canvas_edit": ("Editar en el lienzo", "Edit on the canvas"),
-            "app_project_update": ("Actualizar archivos", "Update files"),
-            "app_project_edit_template_data": ("Editar campos del proyecto", "Edit project fields"),
-        }
-        lines = [intro, ""]
-        for name, where, code, reason in self.rejections:
-            label = labels[name][0 if spanish else 1]
-            location = f" ({where})" if where else ""
-            lines.append(f"- {label}{location} · `{code}`. {reason}")
-        return "\n".join(lines)
+        label = self._LABELS[name][0 if spanish else 1]
+        count = len(self.rejections)
+        reason = reason.rstrip(" .")
+        if spanish:
+            location = f" en {where}" if where else ""
+            times = f" {count} veces seguidas" if count > 1 else ""
+            head = "Detuve el turno sin guardar el cambio" if stopped else "No se guardó el cambio"
+            return f"{head}: intenté {label}{location} y la aplicación lo rechazó{times} (motivo: {reason})."
+        location = f" in {where}" if where else ""
+        times = f" {count} times in a row" if count > 1 else ""
+        head = "I stopped the turn without saving the change" if stopped else "The change was not saved"
+        return f"{head}: I tried to {label}{location} and the app refused it{times} (reason: {reason})."
 
 
 #: preset id -> monotonic time of the last automatic connection attempt.

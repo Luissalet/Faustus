@@ -149,11 +149,22 @@ intent supervisor. A Hoard turn can recover from an initial empty provider reply
 without requiring a filesystem workspace, using the existing recovery budget.
 
 For a canvas turn on a verified application connector, three consecutive
-rejections of edits to the open project end the turn. The final assistant
-message lists each attempted edit, its rejection code and a short reason.
+rejections of edits to the open project end the turn. A rejection that says the
+app's retry limit was reached ends it on a sole connector too. The final
+assistant message is one plain sentence: the last edit tried, where, how many
+refusals in a row and the app's reason, without codes. A panel turn whose last
+round ends without words after a refused edit gets the same sentence. The panel
+shows it through `response_replace`.
 A saved revision clears the count. Reads, edit plans and calls whose write
 outcome is unknown leave it unchanged. The stream keeps the normal tool
 receipts and ends with the final message and `[DONE]`.
+
+Each panel turn emits `panel_tools` before the first round:
+`{edit_tools, reason, candidates}`. `reason` is `ok`, `route_not_canvas`,
+`no_active_project`, `no_app_server`, `panel_without_data_space`,
+`data_space_unanswered`, `data_space_mismatch`, `several_servers_unverified`,
+`several_servers_match` or `edit_tools_not_published`. `candidates` counts the
+connectors of the app family. No names, paths or ids.
 
 A terminal SSE error remains a failed run even if the stream subsequently sends
 `[DONE]`. The SDK and shared panel preserve that failure. The panel displays the

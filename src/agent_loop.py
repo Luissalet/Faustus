@@ -14,7 +14,7 @@ import functools
 import hashlib
 import inspect
 import json
-from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server
+from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server, current_panel_tools
 from collections import OrderedDict
 import random
 import re
@@ -11883,6 +11883,10 @@ async def _stream_agent_loop_body(
     _exhausted_rounds = False
     _canvas_rejections = CanvasEditRejections.for_turn()
     _canvas_stop = None
+    # A panel turn says whether its first round got the canvas edit tools, and why not.
+    _panel_tools = current_panel_tools()
+    if _panel_tools:
+        yield "data: " + json.dumps(_panel_tools) + "\n\n"
 
     # ── Reliability harness (src/agent_harness.py) ────────────────────────
     # Per-turn evidence ledger: every tool execution is recorded, and a
@@ -20386,6 +20390,15 @@ async def _stream_agent_loop_body(
             full_response += _out
             if round_texts:
                 round_texts[-1] = (round_texts[-1] or "") + _out
+
+    # A panel turn whose last canvas edit was refused and whose last round ends
+    # without a word still tells the person what was tried and why nothing was saved.
+    if (_canvas_stop is None and _canvas_rejections is not None and _canvas_rejections.rejections
+            and not _strip_think_blocks(strip_tool_blocks(
+                round_texts[-1] if round_texts else full_response)).strip()):
+        _canvas_stop = _canvas_rejections.explanation(_ledger.language)
+        full_response = _canvas_stop
+        yield "data: " + json.dumps({"type": "response_replace", "text": full_response}) + "\n\n"
 
     # An interrupted/empty/failed editorial pass must not erase the completed
     # draft. The existing terminal state still reports cancellation/failure.
