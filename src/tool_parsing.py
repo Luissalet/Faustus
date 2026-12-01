@@ -962,12 +962,16 @@ def _raw_openai_tool_call_to_block(value) -> Optional[ToolBlock]:
         return None
     tool_type = _TOOL_NAME_MAP.get(name, name)
     raw_args = fn.get("arguments") or {}
+    if isinstance(raw_args, str) and not raw_args.strip():
+        raw_args = {}
     try:
         args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
     except (json.JSONDecodeError, TypeError):
-        args = {}
+        # Broken arguments (e.g. a cut `{"slot":`) are not a call with empty
+        # arguments: running it would act on values the model never chose.
+        return None
     if not isinstance(args, dict):
-        args = {}
+        return None
     # Common local-model typo seen in raw OpenAI JSON leaks.
     if "text" not in args and "tex" in args:
         args["text"] = args.get("tex")
@@ -1089,19 +1093,47 @@ def _raw_openai_tool_call_to_block(value) -> Optional[ToolBlock]:
     return ToolBlock(tool_type, str(content or ""))
 
 
-def _parse_raw_openai_tool_call_json(text: str) -> Optional[ToolBlock]:
+def _raw_openai_tool_call_to_blocks(value) -> List[ToolBlock]:
+    """Every convertible call in a leaked blob, in order (a list may hold several)."""
+    if isinstance(value, list):
+        out: List[ToolBlock] = []
+        for item in value:
+            out.extend(_raw_openai_tool_call_to_blocks(item))
+        return out
+    block = _raw_openai_tool_call_to_block(value)
+    return [block] if block else []
+
+
+def _parse_raw_openai_tool_calls_json(text: str) -> List[ToolBlock]:
+    """All raw OpenAI-style tool calls leaked as text.
+
+    Mirrors the forward scan of `_strip_raw_openai_tool_call_json`: every call
+    in an array and every separate call object is returned, so nothing the
+    cleaner removes from the prose is silently dropped from execution.
+    """
     if not isinstance(text, str) or '"function"' not in text:
-        return None
+        return []
     decoder = json.JSONDecoder()
+    blocks: List[ToolBlock] = []
+    pos = 0
     for match in re.finditer(r"[\[{]", text):
+        start = match.start()
+        if start < pos:
+            continue
         try:
-            parsed, _end = decoder.raw_decode(text[match.start():])
+            parsed, rel_end = decoder.raw_decode(text[start:])
         except json.JSONDecodeError:
             continue
-        block = _raw_openai_tool_call_to_block(parsed)
-        if block:
-            return block
-    return None
+        found = _raw_openai_tool_call_to_blocks(parsed)
+        if found:
+            blocks.extend(found)
+            pos = start + rel_end
+    return blocks
+
+
+def _parse_raw_openai_tool_call_json(text: str) -> Optional[ToolBlock]:
+    blocks = _parse_raw_openai_tool_calls_json(text)
+    return blocks[0] if blocks else None
 
 
 def _strip_raw_openai_tool_call_json(text: str) -> str:
@@ -1945,9 +1977,7 @@ def _parse_other_tool_blocks(text, skip_fenced):
     # Pattern 4d: raw OpenAI-style tool-call JSON leaked as assistant text.
     # Example: {"function":{"arguments":"{\"action\":\"add\"}","name":"manage_memory"},"type":"function"}
     if not blocks:
-        block = _parse_raw_openai_tool_call_json(text)
-        if block:
-            blocks.append(block)
+        blocks.extend(_parse_raw_openai_tool_calls_json(text))
 
     # Pattern 6: local text-model web_search call leaked as prose + bare JSON.
     if not blocks and not skip_fenced:
