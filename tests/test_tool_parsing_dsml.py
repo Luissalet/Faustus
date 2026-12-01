@@ -139,6 +139,10 @@ def test_shape_of_missing_invoke_close_does_not_include_the_value():
     assert rejection.characters == len(value)
     assert rejection.parameter_closed and not rejection.invocation_closed
     assert "missing closing invoke tag" in rejection.message()
+    assert rejection.message().endswith("Resend the complete call. The value must end with its closing tag.")
+    assert rejection.message("es-ES").endswith(
+        "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
+    )
     assert value not in rejection.message()
 
 
@@ -172,7 +176,13 @@ def test_reserved_markup_in_old_never_forms_an_executable_block(native, caplog):
         assert "unknown" in rejection.message()
     else:
         assert rejection.parameter_closed and rejection.invocation_closed
-    assert replacement["old"] not in rejection.message()
+    en = rejection.message()
+    es = rejection.message("es-ES")
+    assert "reserved tool-call marker counts differ between old and new" in en
+    assert en.endswith("The patch requires preserving the count of each reserved marker from old to new.")
+    assert "old y new tienen recuentos distintos de marcas reservadas" in es
+    assert es.endswith("El parche exige conservar el recuento de cada marca reservada entre old y new.")
+    assert replacement["old"] not in en and replacement["old"] not in es
     assert replacement["old"] not in caplog.text
 
 

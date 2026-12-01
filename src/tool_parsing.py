@@ -230,6 +230,9 @@ def _dsml_frames(text):
             return
 
 
+_MARKER_COUNT_MISMATCH = "reserved tool-call marker counts differ between old and new"
+
+
 @dataclass(frozen=True)
 class TextToolCallRejection:
     tool: str
@@ -250,16 +253,17 @@ class TextToolCallRejection:
                 "missing closing tool_calls tag": "falta el cierre del bloque de llamadas",
                 "invalid JSON in a non-string parameter": "JSON no válido en un parámetro que no es de texto",
                 "unexpected text outside a parameter": "hay texto fuera de un parámetro",
-                "text tool-call markup inside a replacement": "el valor contiene restos del formato de llamadas",
+                _MARKER_COUNT_MISMATCH: "old y new tienen recuentos distintos de marcas reservadas",
             }[self.reason]
             closed = {True: "sí", False: "no", None: "desconocido"}
             param_closed = closed[self.parameter_closed]
             invoke_closed = closed[self.invocation_closed]
-            instruction = (
-                "Lee el fragmento original y reenvía el reemplazo completo."
-                if self.parameter.startswith("replacements[")
-                else "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
-            )
+            if self.reason == _MARKER_COUNT_MISMATCH:
+                instruction = "El parche exige conservar el recuento de cada marca reservada entre old y new."
+            elif self.parameter.startswith("replacements["):
+                instruction = "Lee el fragmento original y reenvía el reemplazo completo."
+            else:
+                instruction = "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
             return (
                 f"Llamada rechazada ({reason}). Herramienta: {self.tool or 'desconocida'}. "
                 f"Parámetro: {self.parameter or 'desconocido'}. Caracteres recibidos: {self.characters}. "
@@ -269,11 +273,12 @@ class TextToolCallRejection:
         closed = {True: "yes", False: "no", None: "unknown"}
         param_closed = closed[self.parameter_closed]
         invoke_closed = closed[self.invocation_closed]
-        instruction = (
-            "Read the original fragment and resend the complete replacement."
-            if self.parameter.startswith("replacements[")
-            else "Resend the complete call. The value must end with its closing tag."
-        )
+        if self.reason == _MARKER_COUNT_MISMATCH:
+            instruction = "The patch requires preserving the count of each reserved marker from old to new."
+        elif self.parameter.startswith("replacements["):
+            instruction = "Read the original fragment and resend the complete replacement."
+        else:
+            instruction = "Resend the complete call. The value must end with its closing tag."
         return (
             f"Text tool call rejected ({self.reason}). Tool: {self.tool or 'unknown'}. "
             f"Parameter: {self.parameter or 'unknown'}. Characters received: {self.characters}. "
@@ -335,7 +340,7 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
         close = True if text_delimited else None
         _report_dsml_rejection(TextToolCallRejection(
             _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
-            len(value), close, close, "text tool-call markup inside a replacement",
+            len(value), close, close, _MARKER_COUNT_MISMATCH,
         ), rejections)
         return True
     return False
