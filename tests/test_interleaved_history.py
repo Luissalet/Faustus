@@ -182,7 +182,7 @@ def test_real_wire_keeps_rounds_and_explicit_clear(monkeypatch,mode,clear):
                 return apply(payload,*a,**kw)
             monkeypatch.setattr(core,'_apply_verified_engine_controls',configured)
         @asynccontextmanager
-        async def slot(*a):yield
+        async def slot(*a,**kw):yield
         monkeypatch.setattr(core,'_local_model_slot',slot)
         core._response_cache.clear()
         messages=[{'role':'user','content':'previous user'},

@@ -28,7 +28,7 @@ class _bound:
         self._mod = importlib.import_module("src.tool_execution")
         self._orig = self._mod._resolve_tool_path
         root = self.root
-        self._mod._resolve_tool_path = lambda raw: os.path.realpath(os.path.join(root, str(raw)))
+        self._mod._resolve_tool_path = lambda raw, **_options: os.path.realpath(os.path.join(root, str(raw)))
         self._t1 = self._mod._active_workspace.set(root)
 
     def __exit__(self, *exc):

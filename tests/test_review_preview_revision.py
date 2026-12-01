@@ -12,7 +12,7 @@ def target(tmp_path, monkeypatch):
     path = tmp_path / "synthetic.txt"
     path.write_text("a old", encoding="utf-8")
     counts = {"write": 0, "history": 0}
-    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p: p)
+    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p, **_options: p)
     monkeypatch.setattr(doubt_review, "enabled", lambda: True)
     monkeypatch.setattr(doubt_review, "block_mode_enabled", lambda: True)
     real_write = tools._write_text_lf

@@ -18,7 +18,7 @@ def target(tmp_path, monkeypatch):
     path = tmp_path / "synthetic.txt"
     path.write_text("a old", encoding="utf-8")
     counts = {"write": 0}
-    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p: p)
+    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p, **_options: p)
     monkeypatch.setattr(doubt_review, "enabled", lambda: True)
     monkeypatch.setattr(doubt_review, "block_mode_enabled", lambda: True)
     monkeypatch.setattr(tools, "record_edit_history", lambda *a, **k: None)
@@ -117,7 +117,7 @@ async def test_without_an_effective_review_the_guard_stays_unarmed(target, monke
 async def test_prepared_patch_is_refused_when_the_target_was_touched_after_preparation(tmp_path, monkeypatch):
     target = tmp_path / "t.txt"
     target.write_text("old\n", encoding="utf-8")
-    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p: p)
+    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p, **_options: p)
     monkeypatch.setattr(doubt_review, "enabled", lambda: True)
     monkeypatch.setattr(doubt_review, "block_mode_enabled", lambda: True)
     monkeypatch.setattr(tools, "record_edit_history", lambda *a, **k: None)

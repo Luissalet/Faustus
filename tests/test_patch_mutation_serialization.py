@@ -13,7 +13,7 @@ from src.agent_tools import filesystem_tools as tools
 
 @pytest.fixture
 def isolated(monkeypatch):
-    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p: p)
+    monkeypatch.setattr(tool_execution, "_resolve_tool_path", lambda p, **_options: p)
     monkeypatch.setattr(doubt_review, "enabled", lambda: False)
     monkeypatch.setattr(tools, "record_edit_history", lambda *a, **k: None)
     calls = []

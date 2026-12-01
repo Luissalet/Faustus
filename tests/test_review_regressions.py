@@ -1022,7 +1022,7 @@ async def test_write_file_inline_json_args(monkeypatch):
     captured = {}
     import src.agent_tools.filesystem_tools as fst
 
-    def fake_resolve(p):
+    def fake_resolve(p, **_options):
         captured["path"] = p
         raise ValueError("probe-stop-before-disk")
 
