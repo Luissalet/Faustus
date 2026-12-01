@@ -92,6 +92,8 @@ export class FaustusChatElement extends HTMLElement {
   #connected = false;
   #pendingInit: Promise<string> | null = null;
   #observer: AbortController | null = null;
+  /** The turn being prepared (context, session, POST) before it has a server run: Cancel marks it. */
+  #preparing: { cancelled: boolean } | null = null;
   #fetch: typeof fetch | undefined;
   #contextProvider: (() => HoardContext | Promise<HoardContext>) | null = null;
   #contextLabel!: HTMLDivElement;
@@ -472,6 +474,12 @@ export class FaustusChatElement extends HTMLElement {
 
   /** Cancels the in-flight turn, if any. Mirrors `Turn.cancel()`. */
   async cancel(): Promise<void> {
+    if (!this.#activeTurn && this.#preparing) {
+      // No server run yet: the turn stops before it is posted (or right after, if the POST is in flight).
+      this.#preparing.cancelled = true;
+      this.#status.textContent = this.locale.startsWith('es') ? 'Cancelado.' : 'Cancelled.';
+      return;
+    }
     if (this.#activeTurn) {
       try {
         await this.#activeTurn.cancel();
@@ -884,6 +892,13 @@ export class FaustusChatElement extends HTMLElement {
     }
 
     this.#setBusy(true);
+    const preparing = { cancelled: false };
+    this.#preparing = preparing;
+    const stopped = () => {
+      if (!preparing.cancelled) return false;
+      if (this.#preparing === preparing) this.#preparing = null;
+      return true;
+    };
     this.#status.textContent = this.locale.startsWith('es') ? 'Preparando el trabajo…' : 'Sending…';
 
     let context: HoardContext | undefined;
@@ -896,9 +911,11 @@ export class FaustusChatElement extends HTMLElement {
       }
     } catch (error) {
       restore();
+      if (this.#preparing === preparing) this.#preparing = null;
       if (epoch === this.#sessionEpoch) this.#emitError(String((error as Error).message || error), error);
       return;
     }
+    if (stopped()) { restore(); return; }
 
     let sessionId: string;
     try {
@@ -911,6 +928,8 @@ export class FaustusChatElement extends HTMLElement {
       return;
     }
 
+    if (stopped()) { restore(sessionId); return; }
+
     let turn: Turn;
     const observer = new AbortController();
     try {
@@ -921,7 +940,16 @@ export class FaustusChatElement extends HTMLElement {
       }, { signal: observer.signal });
     } catch (err) {
       restore(sessionId);
+      if (this.#preparing === preparing) this.#preparing = null;
       if (epoch === this.#sessionEpoch) this.#emitError(String((err as { message?: string })?.message ?? err), err);
+      return;
+    }
+    if (this.#preparing === preparing) this.#preparing = null;
+    if (preparing.cancelled) {
+      // Cancel arrived while the POST was in flight: stop the run it opened.
+      try { await turn.cancel(); } catch { /* the run may already be over */ }
+      observer.abort();
+      if (epoch === this.#sessionEpoch) { this.#observer = null; this.#setBusy(false); }
       return;
     }
     if (epoch !== this.#sessionEpoch) { observer.abort(); return; }
