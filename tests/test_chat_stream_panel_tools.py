@@ -14,8 +14,12 @@ from tests.test_foreground_model_routing import _chat_stream_endpoint
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("verified", [True, False], ids=["matching-space", "unanswered-space"])
-async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, verified):
+@pytest.mark.parametrize(
+    ("verified", "from_panel"),
+    [(True, True), (False, True), (True, False)],
+    ids=["matching-space", "unanswered-space", "studio-with-prior-panel-turn"],
+)
+async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, verified, from_panel):
     app_url = "http://127.0.0.1:9"
     tool_name = "mcp__canvas__app_project_patch"
     view_name = "mcp__canvas__app_project_canvas_view"
@@ -29,6 +33,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, ver
     info_calls = []
     diagnosis_events = []
     model_rounds = []
+    model_messages = []
     writes = []
     diagnose = agent_loop.panel_tools_event
 
@@ -44,9 +49,10 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, ver
     def sse(event):
         return "data: " + json.dumps(event) + "\n\n"
 
-    async def model(*args, **kwargs):
+    async def model(candidates, messages, **kwargs):
+        model_messages.extend(messages)
         model_rounds.append({schema["function"]["name"] for schema in kwargs.get("tools") or []})
-        if verified and len(model_rounds) == 1:
+        if verified and from_panel and len(model_rounds) == 1:
             yield sse({"type": "tool_calls", "calls": [
                 {"id": "test-patch", "name": tool_name, "arguments": '{"id":"project"}'},
             ]})
@@ -81,36 +87,46 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, ver
     monkeypatch.setattr(tool_capabilities, "get_setting",
                         lambda key, default=None: "full" if key == "tool_approval_mode" else default)
 
+    context = {
+        "origin": {"app_id": "canvas", "data_space_id": "panel-space"},
+        "project": {"external_project_id": "project"},
+        "view": {"route": "/canvas/project"},
+        "active_objects": [{"kind": "app_project", "object_id": "project"}],
+    }
+    request = {"session": "session-1", "message": "Change the current project's title.", "mode": "agent"}
+    if from_panel:
+        request["hoard_context"] = context
+    else:
+        store.attach("session-1", context, "alice")
+
     app = FastAPI()
     app.add_api_route("/api/chat_stream", endpoint, methods=["POST"])
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post("/api/chat_stream", json={
-            "session": "session-1",
-            "message": "Change the current project's title.",
-            "mode": "agent",
-            "hoard_context": {
-                "origin": {"app_id": "canvas", "data_space_id": "panel-space"},
-                "project": {"external_project_id": "project"},
-                "view": {"route": "/canvas/project"},
-                "active_objects": [{"kind": "app_project", "object_id": "project"}],
-            },
-        })
+        response = await client.post("/api/chat_stream", json=request)
 
     assert response.status_code == 200, response.text
     assert response.headers["x-odysseus-run-id"]
     assert "data: [DONE]" in response.text
     assert info_calls == [app_url + "/api/copilot/info"]
     assert model_rounds and view_name in model_rounds[0]
-    if verified:
+    if verified and from_panel:
         assert tool_name in model_rounds[0]
         assert writes == [tool_name]
     else:
         assert tool_name not in model_rounds[0]
         assert writes == []
-    expected = {"type": "panel_tools", "edit_tools": verified,
-                "reason": "ok" if verified else "data_space_unanswered", "candidates": 1}
-    assert diagnosis_events == [expected]
     events = [json.loads(line[6:]) for line in response.text.splitlines()
               if line.startswith("data: {")]
     reports = [event for event in events if event.get("type") == "panel_tools"]
+    if not from_panel:
+        assert any('"surface": "faustus"' in message["content"]
+                   and '"object_id": "project"' in message["content"]
+                   for message in model_messages if message.get("role") == "system")
+        assert reports == []
+        assert diagnosis_events == [None]
+        return
+
+    expected = {"type": "panel_tools", "edit_tools": verified,
+                "reason": "ok" if verified else "data_space_unanswered", "candidates": 1}
+    assert diagnosis_events == [expected]
     assert [{key: event[key] for key in expected} for event in reports] == [expected]
