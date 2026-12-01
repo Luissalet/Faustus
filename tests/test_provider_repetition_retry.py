@@ -1,6 +1,6 @@
 """Provider repetition responses are retried without committing that round."""
+import asyncio
 import json
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -8,7 +8,7 @@ import pytest_asyncio
 from fastapi import FastAPI, HTTPException
 
 from routes import chat_routes
-from src import agent_loop, hoard_copilot_turn, llm_core, tool_capabilities, tool_utils
+from src import agent_loop, hoard_copilot_turn, host_tools, llm_core, llm_trace, tool_capabilities, tool_utils
 from src.mcp_manager import McpManager
 from tests.test_foreground_model_routing import _chat_stream_endpoint
 from tests.test_llm_core_streaming_retries import _events
@@ -23,6 +23,10 @@ PATCH = "mcp__canvas__app_project_patch"
 
 def delta(value):
     return {"choices": [{"delta": {"content": value}}]}
+
+
+def reasoning(value):
+    return {"choices": [{"delta": {"reasoning_content": value}}]}
 
 
 def native_call(ident, old):
@@ -88,14 +92,20 @@ async def test_nonstream_retries_explicit_abort_once(scripted_provider, status):
 
 
 @pytest.mark.asyncio
-async def test_nonstream_second_stop_is_localized_and_never_uses_another_candidate(scripted_provider):
+@pytest.mark.parametrize("foreground", [True, False])
+async def test_nonstream_second_stop_is_localized_and_never_uses_another_candidate(scripted_provider, foreground):
     responses, requests = scripted_provider
     stop = {"choices": [{"matched_stop": "repetition", "message": {"content": "discarded"}}]}
     responses.extend([httpx.Response(200, json=stop), httpx.Response(200, json=ABORT)])
-    with pytest.raises(HTTPException, match="volvió a repetir"):
-        await llm_core.llm_call_async_with_route_fallback(
-            [(URL, "fixture", {}), (URL, "fallback", {})], USER, max_retries=1, fallback_statuses={422},
-        )
+    candidates = [(URL, "fixture", {}), (URL, "fallback", {})]
+    with pytest.raises(HTTPException, match="volvió a repetir") as raised:
+        if foreground:
+            await llm_core.llm_call_async_with_route_fallback(
+                candidates, USER, max_retries=1, fallback_statuses={422},
+            )
+        else:
+            await llm_core.llm_call_async_with_fallback(candidates, USER, max_retries=1)
+    assert raised.value.status_code == 422
     assert len(requests) == 2 and not responses
 
 
@@ -116,7 +126,8 @@ async def test_plain_chat_replaces_failed_attempt_before_saving(monkeypatch, scr
     captured = {}
     endpoint = _chat_stream_endpoint(monkeypatch, "chat", captured, endpoint_url=URL, capture_completion=True)
     monkeypatch.setattr(chat_routes, "stream_llm_with_fallback", llm_core.stream_llm_with_fallback)
-    responses.extend([sse(delta("discard this"), ABORT),
+    discarded_thinking = "discard this reasoning 🧪"
+    responses.extend([sse(reasoning(discarded_thinking), delta("discard this"), ABORT),
                       sse(delta("Recovered."), finish()) if recovered else sse(delta("discard again"), STOP)])
     app = FastAPI()
     app.add_api_route("/api/chat_stream", endpoint, methods=["POST"])
@@ -124,7 +135,8 @@ async def test_plain_chat_replaces_failed_attempt_before_saving(monkeypatch, scr
         response = await client.post("/api/chat_stream", json={"session": "session-1", "message": "Hello", "mode": "chat"})
     frames = _events([response.text])
     assert len(requests) == 2
-    assert any(row.get("type") == "response_replace" and row.get("text") == "" for row in frames)
+    assert any(row.get("type") == "response_replace" and row.get("text") == ""
+               and row.get("discarded_thinking_chars") == len(discarded_thinking) for row in frames)
     assert "discard" not in repr(captured.get("saved", []))
     if recovered:
         assert any(row.get("delta") == "Recovered." for row in frames)
@@ -137,9 +149,11 @@ async def test_plain_chat_replaces_failed_attempt_before_saving(monkeypatch, scr
 @pytest.mark.asyncio
 async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_twice(monkeypatch, scripted_provider):
     responses, requests = scripted_provider
+    discarded_thinking = "discard this reasoning 🧪"
     responses.extend([
-        sse(delta("Before the saved edit."), native_call("saved-id", "saved"), finish("tool_calls")),
-        sse(delta("discard this"), native_call("discarded-id", "discarded"), ABORT),
+        sse(reasoning("Reasoning before the saved edit."), delta("Before the saved edit."),
+            native_call("saved-id", "saved"), finish("tool_calls")),
+        sse(reasoning(discarded_thinking), delta("discard this"), native_call("discarded-id", "discarded"), ABORT),
         sse(delta("The form is updated."), finish()),
     ])
     manager = McpManager()
@@ -157,6 +171,7 @@ async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_
         dispatched.append((block.tool_type, json.loads(block.content)["replacements"][0]["old"]))
         return block.tool_type, {"stdout": '{"revision":"saved_revision"}', "stderr": "", "exit_code": 0}
 
+    monkeypatch.setattr(host_tools, "desktop_app_running", lambda: False)
     monkeypatch.setattr(hoard_copilot_turn, "server_data_spaces", lambda ids: {"canvas": "space"})
     monkeypatch.setattr(agent_loop, "execute_tool_block", execute)
     monkeypatch.setattr(agent_loop, "get_mcp_manager", lambda: manager)
@@ -182,8 +197,12 @@ async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_
     assert len(requests) == 3 and not responses
     assert "saved_revision" in json.dumps(requests[1]["messages"])
     assert "saved_revision" in json.dumps(requests[2]["messages"])
-    assert any(row.get("type") == "response_replace" and "discard" not in row["text"] for row in events)
+    assert any(row.get("type") == "response_replace" and "discard" not in row["text"]
+               and row.get("discarded_thinking_chars") == len(discarded_thinking) for row in events)
     assert any(row.get("delta") == "The form is updated." for row in events)
+    metrics = next(row["data"] for row in events if row.get("type") == "metrics")
+    assert "Reasoning before the saved edit." in repr(metrics)
+    assert discarded_thinking not in repr(metrics)
 
 
 @pytest.mark.asyncio
@@ -216,3 +235,85 @@ def test_sync_nonstream_retries_without_caching_the_aborted_body(monkeypatch):
     assert llm_core.llm_call(URL, "fixture", USER) == "Recovered."
     assert len(requests) == 2
     assert "repetition guard" in requests[1]["messages"][0]["content"]
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recovered", [True, False])
+async def test_stream_trace_keeps_only_the_final_attempt(monkeypatch, scripted_provider, recovered):
+    responses, _requests = scripted_provider
+    responses.extend([
+        sse(reasoning("Discarded reasoning."), delta("Discarded text."), ABORT),
+        sse(reasoning("Kept reasoning."), delta("Recovered."), finish()) if recovered
+        else sse(reasoning("Also discarded."), delta("Also discarded."), STOP),
+    ])
+    records = []
+    monkeypatch.setattr(llm_trace, "tracing_enabled", lambda: True)
+    monkeypatch.setattr(llm_trace, "record_call", lambda **record: records.append(record))
+    _ = [chunk async for chunk in llm_core.stream_llm(URL, "fixture", USER, session_id="retry-trace")]
+    [trace] = records
+    assert trace["response_text"] == ("Recovered." if recovered else "")
+    assert trace["thinking_text"] == ("Kept reasoning." if recovered else "")
+    if recovered:
+        assert trace["error"] is None
+    else:
+        assert "volvió a repetir" in trace["error"]
+
+
+def test_sync_nonstream_never_uses_a_fallback_after_two_repetition_aborts(monkeypatch):
+    attempted = []
+
+    def post(url, headers, *, json, **kwargs):
+        attempted.append(json["model"])
+        return httpx.Response(200, json=ABORT)
+
+    monkeypatch.setattr(llm_core, "httpx_post_kimi_aware", post)
+    monkeypatch.setattr(llm_core, "note_model_activity", lambda *a: None)
+    monkeypatch.setattr(llm_core, "_response_cache", {})
+    candidates = [(URL, "fixture", {}), (URL, "fallback", {})]
+    with pytest.raises(HTTPException, match="volvió a repetir") as raised:
+        llm_core.llm_call_with_fallback(candidates, USER)
+    assert raised.value.status_code == 422
+    assert attempted == ["fixture", "fixture"]
+
+
+@pytest.mark.asyncio
+async def test_cancellation_closes_the_repetition_retry(scripted_provider):
+    responses, requests = scripted_provider
+    retry_started = asyncio.Event()
+    closed = []
+
+    class FirstAttempt(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield ("data: " + json.dumps(ABORT) + "\n\n").encode()
+
+        async def aclose(self):
+            closed.append("first")
+
+    class PendingRetry(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            retry_started.set()
+            await asyncio.Future()
+            yield b""
+
+        async def aclose(self):
+            closed.append("retry")
+
+    headers = {"content-type": "text/event-stream"}
+    responses.extend([httpx.Response(200, stream=FirstAttempt(), headers=headers),
+                      httpx.Response(200, stream=PendingRetry(), headers=headers)])
+
+    async def consume():
+        async for _ in llm_core.stream_llm(URL, "fixture", USER):
+            pass
+
+    task = asyncio.create_task(consume())
+    try:
+        await asyncio.wait_for(retry_started.wait(), timeout=15)
+        assert closed == ["first"]
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert closed == ["first", "retry"]
+    assert len(requests) == 2 and not responses

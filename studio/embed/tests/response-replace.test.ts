@@ -64,4 +64,30 @@ transcript = await run([{ delta: 'Listo.' }, { type: 'response_replace', text: '
 agent = [...transcript.querySelectorAll('.fc-msg[data-role="agent"]')];
 assert.equal(agent.length, 1);
 assert.equal(agent[0].textContent?.trim(), 'Listo.');
+// A provider abort invalidates its optimistic text and reasoning, even on an empty rollback.
+transcript = await run([
+  { delta: 'Failed reasoning 🧪', thinking: true },
+  { delta: 'Stale answer.' },
+  { type: 'response_replace', text: '', discarded_thinking_chars: 18 },
+  { delta: 'Recovered.' },
+]);
+agent = [...transcript.querySelectorAll('.fc-msg[data-role="agent"]')];
+assert.equal(agent.length, 1);
+assert.equal(agent[0].textContent?.trim(), 'Recovered.');
+assert.equal(transcript.querySelector('.fc-thinking'), null);
+
+// A retry after a completed tool preserves all earlier reasoning and receipts.
+transcript = await run([
+  { delta: 'Keep 🧩', thinking: true },
+  { delta: 'Prior answer.' },
+  { type: 'tool_start', tool: 'mcp__canvas__app_project_patch', call_id: 'saved' },
+  { type: 'tool_output', tool: 'mcp__canvas__app_project_patch', call_id: 'saved', output: 'saved' },
+  { delta: 'Drop 🧪', thinking: true },
+  { delta: ' stale' },
+  { type: 'response_replace', text: 'Prior answer.', discarded_thinking_chars: 6 },
+  { delta: ' Recovered.' },
+]);
+assert.equal(transcript.querySelector('.fc-msg[data-role="agent"]')?.textContent?.trim(), 'Prior answer. Recovered.');
+assert.equal(transcript.querySelector('.fc-thinking-body')?.textContent, 'Keep 🧩');
+assert.equal(transcript.querySelectorAll('.fc-tool').length, 1);
 console.log('response replace ok');

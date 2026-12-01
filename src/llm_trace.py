@@ -522,7 +522,14 @@ class StreamAccumulator:
                     self.error = str(data.get("error") or data.get("text") or "stream error")
                     continue
                 kind = data.get("type")
-                if kind == "tool_calls":
+                if kind == "provider_repetition_reset":
+                    self.text_parts.clear()
+                    self.thinking_parts.clear()
+                    self.tool_calls = []
+                    self.finish_reason = None
+                    self.usage = {}
+                    self.error = None
+                elif kind == "tool_calls":
                     calls = data.get("calls")
                     if isinstance(calls, list):
                         self.tool_calls = calls

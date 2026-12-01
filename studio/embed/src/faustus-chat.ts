@@ -961,9 +961,27 @@ export class FaustusChatElement extends HTMLElement {
             continue;
           }
           if (event.type === 'response_replace') {
-            // The server rewrote the visible answer, e.g. why a stopped turn saved nothing.
-            // An empty replacement keeps what is already shown.
-            const text = String((event as { text?: unknown }).text ?? '');
+            const replacement = event as { text?: unknown; discarded_thinking_chars?: unknown };
+            const text = String(replacement.text ?? '');
+            const discarded = replacement.discarded_thinking_chars;
+            // A retry can restore an empty answer. Other empty replacements keep the visible draft.
+            if (typeof discarded === 'number' && Number.isSafeInteger(discarded) && discarded >= 0) {
+              if (!text && agentBubble) {
+                this.#renderAgent(agentBubble, '');
+                agentBubble.remove();
+                agentBubble = null;
+                this.#messageCount -= 1;
+                this.#syncEmptyState();
+              }
+              if (thinkingBox && discarded > 0) {
+                const chars = Array.from(thinkingBox.textContent ?? '');
+                thinkingBox.textContent = chars.slice(0, Math.max(0, chars.length - discarded)).join('');
+                if (!thinkingBox.textContent) {
+                  thinkingBox.closest('.fc-thinking')?.remove();
+                  thinkingBox = null;
+                }
+              }
+            }
             if (text) {
               if (!agentBubble) agentBubble = this.#appendBubble('agent', '');
               delete agentBubble.dataset.pending;

@@ -720,6 +720,10 @@ class _FallbackIneligibleHTTPException(HTTPException):
     fallback_eligible = False
 
 
+class _ProviderRepetitionExhausted(_FallbackIneligibleHTTPException):
+    error_class = "provider_repetition_exhausted"
+
+
 def _call_timeout(read_timeout) -> httpx.Timeout:
     """Per-request timeout for non-streaming LLM calls (connect from config)."""
     return httpx.Timeout(connect=LLMConfig.CONNECT_TIMEOUT, read=float(read_timeout), write=10.0, pool=5.0)
@@ -1235,7 +1239,7 @@ def is_degenerate_output_error(error_data) -> bool:
 
 
 _PROVIDER_REPETITION = "provider_repetition"
-_PROVIDER_REPETITION_EXHAUSTED = "provider_repetition_exhausted"
+_PROVIDER_REPETITION_EXHAUSTED = _ProviderRepetitionExhausted.error_class
 _REPETITION_NOTE = (
     "The previous generation was stopped by a repetition guard. Reconsider how to answer, "
     "avoid repeating phrases or tool calls, and preserve the original request and language."
@@ -1273,10 +1277,9 @@ def _repetition_messages(messages):
 
 
 def _repetition_message(messages):
-    from src.research_citations import detect_language
+    from src.reply_language import conversation_language, fallback_language
 
-    last_user = next((message.get("content") for message in reversed(messages) if message.get("role") == "user"), "")
-    if detect_language(last_user) == "es":
+    if (conversation_language(messages) or fallback_language()) == "es":
         return "El modelo volvió a repetir la respuesta y se detuvo. Reformula la petición e inténtalo de nuevo."
     return "The model repeated its response again and stopped. Rephrase your request and try again."
 
@@ -4815,7 +4818,7 @@ def llm_call(url: str, model: str, messages: List[Dict], temperature: float = LL
 
         if _provider_repetition(data):
             if repeat_attempt:
-                raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+                raise _ProviderRepetitionExhausted(422, _repetition_message(messages))
             payload = _with_repetition_note(payload)
             continue
         if not r.is_success:
@@ -4995,6 +4998,8 @@ def llm_call_with_fallback(candidates, messages, **kwargs) -> str:
     for i, (url, model, headers) in enumerate(cands):
         try:
             return llm_call(url, model, messages, headers=headers, **kwargs)
+        except _ProviderRepetitionExhausted:
+            raise
         except Exception as e:
             last_err = e
             tag = "primary" if i == 0 else "candidate"
@@ -5032,6 +5037,8 @@ async def llm_call_async_with_fallback(candidates, messages, **kwargs) -> str:
     for i, (url, model, headers) in enumerate(cands):
         try:
             return await llm_call_async(url, model, messages, headers=headers, **kwargs)
+        except _ProviderRepetitionExhausted:
+            raise
         except Exception as e:
             status = _nonstream_error_status(e)
             if status in _NEVER_FALLBACK_STATUSES:
@@ -5802,7 +5809,7 @@ async def _llm_call_async_impl(
                 _cap_book_failed_response(url, model, provider, r)
                 if _provider_repetition(r.text):
                     if _repetition_retried:
-                        raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+                        raise _ProviderRepetitionExhausted(422, _repetition_message(messages))
                     _repetition_retried = True
                     payload = _with_repetition_note(payload)
                     attempt -= 1
@@ -5872,7 +5879,7 @@ async def _llm_call_async_impl(
                 remember_local_speed(model, data.get("eval_count"), data.get("eval_duration"))
             if _provider_repetition(data):
                 if _repetition_retried:
-                    raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+                    raise _ProviderRepetitionExhausted(422, _repetition_message(messages))
                 _repetition_retried = True
                 payload = _with_repetition_note(payload)
                 attempt -= 1

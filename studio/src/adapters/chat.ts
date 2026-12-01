@@ -677,7 +677,7 @@ export function toolOutcomeFrom(raw: Record<string, unknown>): ToolOutcomeFields
 
 export type ChatEvent =
   | { type: 'delta'; text: string; thinking: boolean }
-  | { type: 'response_replace'; text: string }
+  | { type: 'response_replace'; text: string; discardedThinkingChars?: number }
   | { type: 'heartbeat'; phase: string; phaseAt: number; tool: string; detail: string; round: number }
   | { type: 'tool_start'; tool: string; command: string; fullCommand?: string; round: number }
   | { type: 'tool_progress'; tool: string; message: string }
@@ -1840,7 +1840,12 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
     return { type: 'delta', text: raw.delta, thinking: Boolean(raw.thinking) };
   }
   if (raw.type === 'response_replace') {
-    return { type: 'response_replace', text: str(raw.text) };
+    const discarded = raw.discarded_thinking_chars;
+    return {
+      type: 'response_replace', text: str(raw.text),
+      ...(typeof discarded === 'number' && Number.isSafeInteger(discarded) && discarded >= 0
+        ? { discardedThinkingChars: discarded } : {}),
+    };
   }
   const data = (raw.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>;
   switch (raw.type) {

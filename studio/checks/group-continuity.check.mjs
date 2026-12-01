@@ -11,6 +11,7 @@ async function load(entry) {
   return import(pathToFileURL(out));
 }
 const {apply, blankTurn} = await load('studio/src/screens/studio/model.ts');
+const {decode} = await load('studio/src/adapters/chat.ts');
 const {roomView} = await load('studio/src/screens/group/room-model.ts');
 let turn = apply(blankTurn('assistant'), {type:'delta', text:'Original answer', thinking:false});
 turn = apply(turn, {type:'response_replace', text:''});
@@ -30,6 +31,19 @@ replaced = apply(replaced, {type:'error', message:'Provider failed'});
 replaced = apply(replaced, {type:'done'});
 assert.equal(replaced.text, 'Canonical answer');
 assert.equal(replaced.error, 'Provider failed');
+let retried = blankTurn('assistant');
+for (const raw of [
+  {delta:'Keep 🧩', thinking:true}, {delta:'Previous answer.'},
+  {delta:'Drop 🧪', thinking:true}, {delta:'Stale.'}, {delta:'Drop again', thinking:true},
+  {type:'response_replace', text:'Previous answer.', discarded_thinking_chars:16},
+  {delta:' Recovered.'},
+]) retried = apply(retried, decode(raw, null));
+assert.equal(retried.text, 'Previous answer. Recovered.');
+assert.equal(retried.thinking, 'Keep 🧩');
+assert.deepEqual(retried.thoughts.map(thought => thought.text), ['Keep 🧩']);
+retried = apply(retried, decode({type:'response_replace', text:'', discarded_thinking_chars:0}, null));
+assert.equal(retried.text, '', 'the retry restores an empty answer immediately');
+
 const step = {id:'s', turn_id:'t', member_id:'a', status:'running', text:'Original answer', error:'', detail:{}};
 const snapshot = {group:{parentId:'g', participants:[]}, busy:true, turns:[{id:'t', message:'Question', status:'running'}], steps:[step]};
 assert.equal(roomView([], snapshot, {}).turns.at(-1).text, 'Original answer', 'a snapshot remains visible before the live stream attaches');

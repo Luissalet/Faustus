@@ -3903,11 +3903,16 @@ def setup_chat_routes(
                                         data = json.loads(chunk[6:])
                                         if data.get("type") == "provider_repetition_reset":
                                             full_response = full_response[:_chat_generation_start]
+                                            discarded = len(thinking_response) - _chat_thinking_start
                                             thinking_response = thinking_response[:_chat_thinking_start]
                                             _chat_finish_reason = ""
                                             _thinking_span = [0.0, 0.0]
                                             _stream_set(session, partial=full_response)
-                                            yield f'data: {json.dumps({"type": "response_replace", "text": full_response})}\n\n'
+                                            replacement = {
+                                                "type": "response_replace", "text": full_response,
+                                                "discarded_thinking_chars": discarded,
+                                            }
+                                            yield f"data: {json.dumps(replacement)}\n\n"
                                         elif "delta" in data:
                                             if _commit_chat_compaction(_actual_candidate_index):
                                                 _compacted_length = _chat_request_state["context_lengths"].get(
@@ -4695,6 +4700,9 @@ def setup_chat_routes(
                                         yield chunk
                                     elif data.get("type") == "response_replace":
                                         full_response = str(data.get("text") or "")
+                                        discarded = data.get("discarded_thinking_chars", 0)
+                                        if isinstance(discarded, int) and discarded > 0:
+                                            thinking_response = thinking_response[:-discarded]
                                         _stream_set(session, partial=full_response)
                                         yield chunk
                                     elif data.get("type") == "web_sources":
@@ -6121,6 +6129,7 @@ def setup_chat_routes(
 
         async def stream_rewrite() -> AsyncGenerator[str, None]:
             full_response = ""
+            thinking_chars = 0
             try:
                 async for chunk in stream_llm(
                     sess.endpoint_url,
@@ -6140,14 +6149,21 @@ def setup_chat_routes(
                             data = json.loads(chunk[6:])
                             if data.get("type") == "provider_repetition_reset":
                                 full_response = ""
-                                yield 'data: {"type":"response_replace","text":""}\n\n'
+                                replacement = {
+                                    "type": "response_replace", "text": "",
+                                    "discarded_thinking_chars": thinking_chars,
+                                }
+                                thinking_chars = 0
+                                yield f"data: {json.dumps(replacement)}\n\n"
                             elif "delta" in data:
                                 # Forward the chunk (so the client can show a
                                 # thinking indicator) but DON'T fold reasoning
                                 # tokens into the saved rewrite — only real
                                 # content. reasoning_content arrives flagged
                                 # with thinking:true.
-                                if not data.get("thinking"):
+                                if data.get("thinking"):
+                                    thinking_chars += len(data["delta"])
+                                else:
                                     full_response += data["delta"]
                                 yield chunk
                         except json.JSONDecodeError:

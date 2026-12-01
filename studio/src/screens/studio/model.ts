@@ -902,12 +902,32 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
             live: liveToken(live, now, false),
             uncertain: undefined,
           };
-    case 'response_replace':
+    case 'response_replace': {
+      if (event.discardedThinkingChars !== undefined) {
+        const chars = Array.from(turn.thinking);
+        const thinking = chars.slice(0, Math.max(0, chars.length - event.discardedThinkingChars)).join('');
+        const thoughts = [...(turn.thoughts ?? [])];
+        let remaining = event.discardedThinkingChars;
+        while (remaining > 0 && thoughts.length) {
+          const last = thoughts.pop()!;
+          const thoughtChars = Array.from(last.text);
+          if (thoughtChars.length > remaining) {
+            thoughts.push({ ...last, text: thoughtChars.slice(0, -remaining).join('') });
+            break;
+          }
+          remaining -= thoughtChars.length;
+        }
+        return {
+          ...turn, text: event.text, replacementText: undefined, thinking, thoughts,
+          live: livePhase(live, now, 'waiting'), uncertain: undefined,
+        };
+      }
       return { ...turn,
         ...(event.text || !turn.text.trim()
           ? { text: event.text, replacementText: undefined }
           : { replacementText: '' }),
         live: liveToken(live, now, false), uncertain: undefined };
+    }
     case 'heartbeat': {
       // While a tool is running (the latest `tool_start` has no matching
       // `tool_output` yet), the heartbeat's own phase — the server's

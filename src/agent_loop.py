@@ -5164,7 +5164,9 @@ async def _recovery_step_completion(url, model, headers, messages, temperature, 
                         data = json.loads(chunk[6:])
                     except Exception:
                         continue
-                    if data.get("type") == "usage":
+                    if data.get("type") == "provider_repetition_reset":
+                        text = reasoning = ""
+                    elif data.get("type") == "usage":
                         observed = _recovery_usage_snapshot(data.get("data"))
                         if observed:
                             # A later partial snapshot does not erase dimensions
@@ -9648,6 +9650,14 @@ async def _stream_agent_loop_body(
                     except json.JSONDecodeError:
                         yield chunk
                         continue
+                    if data.get("type") == "provider_repetition_reset":
+                        replacement = {
+                            "type": "response_replace", "text": "",
+                            "discarded_thinking_chars": len(direct_reasoning),
+                        }
+                        direct_response = direct_reasoning = ""
+                        yield f"data: {json.dumps(replacement)}\n\n"
+                        continue
                     if data.get("type") == "usage":
                         usage = data.get("data", {}) or {}
                         direct_actual_model = usage.get("model") or direct_actual_model
@@ -13780,6 +13790,8 @@ async def _stream_agent_loop_body(
                     }) + "\n\n"
                 )
         _full_response_before_round = full_response
+        _thinking_segments_before_round = len(_thinking_segments)
+        _thought_before_round = _open_thought.copy() if _open_thought else None
         round_response = ""
         round_reasoning = ""  # reasoning_content deltas (DeepSeek-thinking, vLLM --reasoning-parser)
         native_tool_calls = []  # populated if model uses function calling
@@ -14964,11 +14976,17 @@ async def _stream_agent_loop_body(
                     data = json.loads(chunk[6:])
                     if data.get("type") == "provider_repetition_reset":
                         full_response = _full_response_before_round
+                        replacement = {
+                            "type": "response_replace", "text": full_response,
+                            "discarded_thinking_chars": len(round_reasoning),
+                        }
+                        del _thinking_segments[_thinking_segments_before_round:]
+                        _open_thought = _thought_before_round.copy() if _thought_before_round else None
                         round_response = round_reasoning = ""
                         native_tool_calls = []
                         _round_finish_reason = None
                         _think_first_ts = None
-                        yield f'data: {json.dumps({"type": "response_replace", "text": full_response})}\n\n'
+                        yield f"data: {json.dumps(replacement)}\n\n"
                         continue
                     # IMPORTANT: check type-based events BEFORE "delta" key,
                     # because tool_call_delta also has an "arg_delta" field.

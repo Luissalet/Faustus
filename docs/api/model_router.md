@@ -320,8 +320,12 @@ Si un proveedor compatible con la API de chat marca un aborto por repetición en
 el error o en el cierre de su respuesta, el transporte repite **una sola vez**
 esa inferencia con una nota de sistema temporal. Conserva el proveedor, la
 petición, las herramientas y los resultados de las rondas anteriores. Los
-argumentos parciales de la respuesta abortada no se ejecutan. El chat restaura
-el texto anterior a la ronda y guarda la respuesta recuperada, si la hay.
+argumentos parciales de la respuesta abortada no se ejecutan. El chat y el
+panel restauran el texto y el razonamiento anteriores a la inferencia. Las
+trazas registran solo la salida válida. En SSE, `response_replace` incluye
+`discarded_thinking_chars` (puntos de código Unicode que hay que retirar del
+final del razonamiento). Su presencia hace que el reemplazo sea inmediato,
+incluso si `text` está vacío.
 
 Si el segundo intento también aborta, la respuesta devuelve un aviso localizado
 con una indicación para reformular la petición. El flujo usa
