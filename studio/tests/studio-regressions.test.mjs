@@ -28,9 +28,10 @@ async function bundle(entry) {
   return result.exports;
 }
 
-const [chat, model] = await Promise.all([
+const [chat, model, follow] = await Promise.all([
   bundle('studio/src/adapters/chat.ts'),
   bundle('studio/src/screens/studio/model.ts'),
+  bundle('studio/src/screens/studio/externalFollow.ts'),
 ]);
 const studio = ts.createSourceFile(
   'Studio.tsx', readFileSync(path.join(root, 'studio/src/screens/Studio.tsx'), 'utf8'),
@@ -185,3 +186,90 @@ test('steering pairs each acceptance with one echo regardless of arrival order',
   assert.equal(turns.filter((turn) => turn.role === 'user' && turn.text === 'Continue').length, 4);
   assert.equal(turns.filter((turn) => turn.steerDelivery).length, 1);
 });
+
+for (const cut of ['reader reset', 'incomplete EOF']) {
+  test(`rejoin keeps a partial reply after ${cut} and resumes from its cursor`, async () => {
+    const initial = [blank('user', 'Question')];
+    let turns = initial;
+    let busy = false;
+    const runEpoch = { current: 1 };
+    const interruptedRejoinRef = { current: null };
+    const finalHistory = deferred();
+    let historyReads = 0;
+    const rejoin = await callback('rejoin', {
+      runEpoch, controllerRef: { current: null }, runIdRef: { current: null },
+      visibleSession: { current: 'A' }, activitySampleRef: { current: {} }, interruptedRejoinRef,
+      setBusy: (value) => { busy = value; }, pinnedRef: { current: false }, panelDispatch: noop,
+      setNotice: noop, t: (text) => text, blankTurn: blank, resumeTurn: chat.resumeTurn,
+      setTurns: (update) => { turns = typeof update === 'function' ? update(turns) : update; },
+      patchLast: (update) => { turns = [...turns.slice(0, -1), update(turns.at(-1))]; },
+      apply: model.apply, bumpExternalFollow: noop, refreshSessions: noop, refreshActivity: noop,
+      externalFollowGateRef: { current: follow.createExternalFollowGate() },
+      turnsFromHistory: () => { historyReads++; return finalHistory.promise; },
+      mayApplyExternalFollow: follow.mayApplyExternalFollow, uiEventRef: { current: noop },
+    });
+    const mark = { live: true, runId: 'run-A', messageCount: 1, lastMessageAt: '' };
+    const urls = [];
+    const headers = { [chat.RUN_ID_HEADER]: mark.runId };
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (url) => {
+        urls.push(url);
+        if (urls.length === 2) throw new TypeError('network unavailable before resume headers');
+        if (urls.length === 3) {
+          return new Response('data: {"delta":" completed","sequence":2}\n\ndata: [DONE]\n\n', { headers });
+        }
+        let sent = false;
+        return new Response(new ReadableStream({
+          pull(controller) {
+            if (!sent) {
+              sent = true;
+              controller.enqueue(new TextEncoder().encode('data: {"delta":"Partial reply","sequence":1}\n\n'));
+            } else if (cut === 'reader reset') {
+              controller.error(new TypeError('connection reset'));
+            } else {
+              controller.close();
+            }
+          },
+        }), { headers });
+      };
+      await rejoin('A');
+      assert.equal(turns.at(-1).text, 'Partial reply');
+      assert.equal(busy, true);
+      assert.equal(historyReads, 0);
+      assert.equal(interruptedRejoinRef.current.cursor, 1);
+
+      const plan = (next, hasController = false) => follow.planExternalFollowTransition({
+        prev: mark, next, hasController, interruptedRun: interruptedRejoinRef.current.runId,
+      });
+      assert.equal(plan(mark).action, 'reconnect');
+      assert.equal(plan(mark, true).kind, 'defer');
+      assert.equal(plan({ ...mark, live: false }).action, 'refresh');
+      assert.equal(plan({ ...mark, runId: 'new-run' }).action, 'join');
+
+      const reconnect = async () => {
+        const continuation = interruptedRejoinRef.current;
+        interruptedRejoinRef.current = null;
+        await rejoin('A', { adoptOnly: true, runId: continuation.runId, continuation });
+      };
+      await reconnect();
+      assert.equal(turns.at(-1).text, 'Partial reply');
+      assert.equal(historyReads, 0);
+      assert.equal(plan(mark).action, 'reconnect');
+
+      await reconnect();
+      assert.deepEqual(urls, [
+        '/api/chat/resume/A', '/api/chat/resume/A?cursor=1&run_id=run-A', '/api/chat/resume/A?cursor=1&run_id=run-A',
+      ]);
+      assert.deepEqual(turns.map((turn) => turn.text), ['Question', 'Partial reply completed']);
+      assert.equal(busy, false);
+      assert.equal(historyReads, 1);
+      const saved = [...initial, { ...blank('assistant', 'Partial reply completed'), dbId: 'saved' }];
+      finalHistory.resolve({ turns: saved });
+      await finalHistory.promise;
+      assert.deepEqual(turns, saved);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+}

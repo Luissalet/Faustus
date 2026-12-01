@@ -75,7 +75,7 @@ assert(
 
 const followIdx = src.indexOf('Follow an external turn on the conversation already on screen');
 assert(followIdx > 0, 'external-follow effect comment present');
-const followSlice = src.slice(followIdx, followIdx + 2500);
+const followSlice = src.slice(followIdx, src.indexOf('const ensureSession', followIdx));
 const rejoinCalls = [...followSlice.matchAll(/rejoinRef\.current\([^)]*\)/g)].map((m) => m[0]);
 assert(rejoinCalls.length >= 2, `external follow calls rejoin (≥2), got ${rejoinCalls.length}`);
 assert(
