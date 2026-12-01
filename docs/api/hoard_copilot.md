@@ -39,6 +39,8 @@ Send through the normal `/api/chat_stream` route with `hoard_context` and
 `client_message_id`. The SDK exposes these as `hoardContext` and
 `clientMessageId`. Resume and stop use the existing detached-run service.
 Closing the panel disconnects its observer without stopping the remote turn.
+A Studio retry that omits the panel context uses the snapshot stored with its
+message ID. Later panel changes leave that snapshot intact.
 Integrated conversations inherit the configured global model for each turn.
 
 Before a turn, an `origin.app_id` (or `tool_server_id`, or app name) that names an

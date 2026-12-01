@@ -79,6 +79,22 @@ def test_studio_continuation_preserves_object_without_old_selection(store):
     assert "before" not in context_message(result)["content"]
 
 
+
+def test_studio_replay_preserves_frozen_context_after_the_panel_moves(store):
+    store.attach("sid", context(), "owner")
+    frozen = store.prepare_turn("sid", "owner", None, "studio-a", "Continue")
+    moved = context(project="other")
+    moved["active_objects"][0]["object_id"] = "ch4"
+    latest = store.prepare_turn("sid", "owner", moved, "panel-b", "Open")
+
+    assert store.prepare_turn("sid", "owner", None, "studio-a", "Continue") == frozen
+    assert store.get("sid", "owner")["context"] == latest
+    with pytest.raises(CopilotError) as error:
+        store.prepare_turn("sid", "owner", None, "studio-a", "Different message")
+    assert error.value.code == "message_id_conflict"
+    assert store.prepare_turn("sid", "other-owner", None, "studio-a", "Continue") is None
+
+
 def test_new_turn_does_not_mutate_previous_origin(store):
     store.attach("sid", context(), "owner")
     store.prepare_turn("sid", "owner", context(app="cicero"), "send2", "use deck")

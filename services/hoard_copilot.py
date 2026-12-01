@@ -217,29 +217,36 @@ class HoardCopilotStore:
         return result
 
     def prepare_turn(self, session_id: str, owner: str | None, raw_context, client_message_id: str, message: str):
-        previous = self.get(session_id, owner)
-        if raw_context is None:
-            if not previous:
-                return None
-            context = copy.deepcopy(previous["context"])
-            context.pop("selection", None)
-            context.pop("editor", None)
-            context["view"] = {"surface": "faustus", "selection": "not provided for this turn"}
-        else:
-            context = normalize_context(raw_context)
-        canonical = (previous or {}).get("canonical_project")
-        if canonical and (context["origin"]["app_id"], context["origin"]["data_space_id"], (context.get("project") or {}).get("external_project_id")) != (canonical["app_id"], canonical["data_space_id"], canonical["external_project_id"]):
-            # A session can refer to another work without silently changing its project.
-            context["conversation_project"] = canonical
-        payload = json.dumps({"message": message, "context": context}, sort_keys=True, ensure_ascii=False)
-        digest = hashlib.sha256(payload.encode()).hexdigest()
         with self.lock, self.connect() as db:
+            previous = self.get(session_id, owner)
+            if raw_context is None and not previous:
+                return None
+            row = None
             if client_message_id:
-                row = db.execute("SELECT digest,context FROM turn_contexts WHERE session_id=? AND client_message_id=?", (session_id, client_message_id)).fetchone()
-                if row:
-                    if row["digest"] != digest:
-                        raise CopilotError("message_id_conflict", "This message ID already belongs to a different message or context", 409)
-                    return json.loads(row["context"])
+                row = db.execute("SELECT digest,context FROM turn_contexts WHERE session_id=? AND client_message_id=?",
+                                 (session_id, client_message_id)).fetchone()
+            if row is not None and raw_context is None:
+                # A context-less replay verifies the original snapshot, even after the panel moves.
+                context = json.loads(row["context"])
+            else:
+                if raw_context is None:
+                    context = copy.deepcopy(previous["context"])
+                    context.pop("selection", None)
+                    context.pop("editor", None)
+                    context["view"] = {"surface": "faustus", "selection": "not provided for this turn"}
+                else:
+                    context = normalize_context(raw_context)
+                canonical = (previous or {}).get("canonical_project")
+                if canonical and (context["origin"]["app_id"], context["origin"]["data_space_id"], (context.get("project") or {}).get("external_project_id")) != (canonical["app_id"], canonical["data_space_id"], canonical["external_project_id"]):
+                    # A session can refer to another work without silently changing its project.
+                    context["conversation_project"] = canonical
+            payload = json.dumps({"message": message, "context": context}, sort_keys=True, ensure_ascii=False)
+            digest = hashlib.sha256(payload.encode()).hexdigest()
+            if row is not None:
+                if row["digest"] != digest:
+                    raise CopilotError("message_id_conflict", "This message ID already belongs to a different message or context", 409)
+                return json.loads(row["context"])
+            if client_message_id:
                 db.execute("INSERT INTO turn_contexts VALUES (?,?,?,?)", (session_id, client_message_id, digest, json.dumps(context, ensure_ascii=False)))
             if previous:
                 db.execute("UPDATE conversations SET context=? WHERE session_id=? AND owner=?", (json.dumps(context, ensure_ascii=False), session_id, owner or ""))
