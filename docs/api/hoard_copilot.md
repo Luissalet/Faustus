@@ -89,6 +89,13 @@ and directs the agent to read the exact path at the indicated revision. It
 also omits an oversized file manifest and marks it as truncated. This
 fallback applies to both explicit and automatic input budgets.
 
+In a turn started from an application canvas panel, an edit of an HTML or HTM
+file containing reserved tool-call markup in a literal is rejected before
+dispatch. This applies to patch replacements, positioned source edits and
+file updates, with the file taken from the call. The notice identifies the
+argument field and its length without echoing the literal. Outside panel HTML
+edits, a patch can preserve existing markup citations if their counts match.
+
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.
 Apps without projects do not need a workspace. Same-title projects in different

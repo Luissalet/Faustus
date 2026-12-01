@@ -18,6 +18,7 @@ from src.hoard_copilot_turn import (
     CanvasEditRejections,
     current_origin_server,
     finalize_panel_tool_offer,
+    has_panel_canvas_project,
     has_panel_tool_offer,
     panel_edit_shape_origin,
     panel_tools_event,
@@ -7084,6 +7085,7 @@ def _resolve_tool_blocks(
     declared_risk: Optional[Dict[int, str]] = None,
     text_call_rejections: Optional[List["TextToolCallRejection"]] = None,
     edit_shapes=None,
+    panel_html: bool = False,
 ):
     """Choose native function calls or fenced code block parsing. Returns
     (tool_blocks, used_native, converted_calls) — the same three values it
@@ -7112,7 +7114,9 @@ def _resolve_tool_blocks(
             tc_args, _declared = _self_risk.strip_from_arguments(tc_args)
             block = function_call_to_tool_block(tc_name, tc_args)
             if block:
-                if reject_incomplete_patch(block.tool_type, block.content, text_call_rejections):
+                if reject_incomplete_patch(
+                    block.tool_type, block.content, text_call_rejections, panel_html=panel_html,
+                ):
                     if edit_shapes is not None:
                         edit_shapes.capture("native", tc_name, raw_arguments, block,
                                             rejected=True, cut="reserved_marker")
@@ -7161,7 +7165,7 @@ def _resolve_tool_blocks(
         with observe_text_calls(edit_shapes):
             tool_blocks = parse_tool_blocks(
                 round_response, skip_fenced=(is_api_model and not allow_fenced_for_api),
-                rejections=text_call_rejections,
+                rejections=text_call_rejections, panel_html=panel_html,
             )
         if tool_blocks:
             logger.info(f"Agent round {round_num}: {len(tool_blocks)} fenced tool block(s) detected")
@@ -7173,7 +7177,9 @@ def _resolve_tool_blocks(
         elif not text_call_rejections and not round_response.strip() and _reasoning_ends_with_tool_call(round_reasoning):
             tail = round_reasoning[round_reasoning.rfind("<tool_call>"):]
             with observe_text_calls(edit_shapes):
-                tool_blocks = parse_tool_blocks(tail, skip_fenced=True, rejections=text_call_rejections)
+                tool_blocks = parse_tool_blocks(
+                    tail, skip_fenced=True, rejections=text_call_rejections, panel_html=panel_html,
+                )
             if tool_blocks:
                 logger.warning("Agent round %s: tool call recovered from the end of the reasoning", round_num)
 
@@ -15700,6 +15706,7 @@ async def _stream_agent_loop_body(
             schema_receipt=_answer_schema_receipt,
             text_call_rejections=_text_call_rejections,
             edit_shapes=_round_edit_shapes,
+            panel_html=has_panel_canvas_project(),
         )
         if _round_edit_shapes is not None:
             for shape in _round_edit_shapes.before_dispatch():

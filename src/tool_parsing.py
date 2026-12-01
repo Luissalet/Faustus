@@ -232,6 +232,7 @@ def _dsml_frames(text):
 
 
 _MARKER_COUNT_MISMATCH = "reserved tool-call marker counts differ between old and new"
+_HTML_EDIT_MARKER = "reserved tool-call marker in panel HTML edit"
 
 
 @dataclass(frozen=True)
@@ -255,11 +256,14 @@ class TextToolCallRejection:
                 "invalid JSON in a non-string parameter": "JSON no válido en un parámetro que no es de texto",
                 "unexpected text outside a parameter": "hay texto fuera de un parámetro",
                 _MARKER_COUNT_MISMATCH: "old y new tienen recuentos distintos de marcas reservadas",
+                _HTML_EDIT_MARKER: "hay una marca reservada en la edición HTML del panel",
             }[self.reason]
             closed = {True: "sí", False: "no", None: "desconocido"}
             param_closed = closed[self.parameter_closed]
             invoke_closed = closed[self.invocation_closed]
-            if self.reason == _MARKER_COUNT_MISMATCH:
+            if self.reason == _HTML_EDIT_MARKER:
+                instruction = "Vuelve a leer la fuente y reenvía la edición HTML sin marcas reservadas."
+            elif self.reason == _MARKER_COUNT_MISMATCH:
                 instruction = "El parche exige conservar el recuento de cada marca reservada entre old y new."
             elif self.parameter.startswith("replacements["):
                 instruction = "Lee el fragmento original y reenvía el reemplazo completo."
@@ -274,7 +278,9 @@ class TextToolCallRejection:
         closed = {True: "yes", False: "no", None: "unknown"}
         param_closed = closed[self.parameter_closed]
         invoke_closed = closed[self.invocation_closed]
-        if self.reason == _MARKER_COUNT_MISMATCH:
+        if self.reason == _HTML_EDIT_MARKER:
+            instruction = "Read the source again and resend the HTML edit without reserved tool-call markers."
+        elif self.reason == _MARKER_COUNT_MISMATCH:
             instruction = "The patch requires preserving the count of each reserved marker from old to new."
         elif self.parameter.startswith("replacements["):
             instruction = "Read the original fragment and resend the complete replacement."
@@ -300,15 +306,22 @@ def _report_dsml_rejection(rejection, rejections):
 
 
 _PATCH_TOOL_NAME = "app_project_patch"
+_SOURCE_EDIT_TOOL_NAME = "app_project_edit_source"
+_UPDATE_TOOL_NAME = "app_project_update"
+_PROJECT_EDIT_TOOLS = {_PATCH_TOOL_NAME, _SOURCE_EDIT_TOOL_NAME, _UPDATE_TOOL_NAME}
 _TEXT_CALL_DELIMITER = re.compile(
     _DSML_TAG + r"(?P<tag>tool_calls|invoke|parameter)(?=\s|>|\Z)", re.IGNORECASE,
 )
 
 
+def _project_tool_name(name: str) -> str:
+    if name.startswith("mcp__"):
+        return name.rsplit("__", 1)[1]
+    return name
+
+
 def _is_patch_tool(name: str) -> bool:
-    return name == _PATCH_TOOL_NAME or (
-        name.startswith("mcp__") and name.endswith("__" + _PATCH_TOOL_NAME)
-    )
+    return _project_tool_name(name) == _PATCH_TOOL_NAME
 
 
 def _reserved_marker_counts(value):
@@ -317,9 +330,46 @@ def _reserved_marker_counts(value):
     return Counter((bool(close), tag.lower()) for close, tag in _TEXT_CALL_DELIMITER.findall(value))
 
 
-def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=False) -> bool:
-    """Reject a replacement that changes the count of a reserved tool-call tag."""
-    if not _is_patch_tool(tool):
+def _patch_replacements(arguments):
+    items = arguments.get("replacements")
+    if items is None:
+        if all(isinstance(arguments.get(key), str) for key in ("old", "new")):
+            yield "", arguments
+        return
+    if isinstance(items, list):
+        for index, replacement in enumerate(items):
+            if isinstance(replacement, dict):
+                yield f"replacements[{index}].", replacement
+
+
+def _is_html_path(path):
+    return isinstance(path, str) and path.lower().endswith((".html", ".htm"))
+
+
+def _html_edit_literals(name, arguments):
+    if name == _PATCH_TOOL_NAME:
+        for prefix, row in _patch_replacements(arguments):
+            if _is_html_path(row.get("file")):
+                for key in ("old", "new"):
+                    yield f"{prefix}{key}", row.get(key)
+    elif name == _SOURCE_EDIT_TOOL_NAME:
+        vsrc, change = arguments.get("vsrc"), arguments.get("change")
+        if isinstance(vsrc, str) and isinstance(change, dict):
+            position = vsrc.rsplit(":", 2)
+            if len(position) == 3 and _is_html_path(position[0]):
+                yield "change.value", change.get("value")
+    elif name == _UPDATE_TOOL_NAME:
+        files = arguments.get("files")
+        if isinstance(files, dict):
+            for index, (path, value) in enumerate(files.items()):
+                if _is_html_path(path):
+                    yield f"files[{index}]", value
+
+
+def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=False, panel_html=False) -> bool:
+    """Reject corrupted edit literals, preserving balanced citations outside panel HTML."""
+    name = _project_tool_name(tool)
+    if name != _PATCH_TOOL_NAME and not (panel_html and name in _PROJECT_EDIT_TOOLS):
         return False
     if isinstance(arguments, str):
         try:
@@ -328,31 +378,30 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
             return False  # The converter or tool schema handles invalid JSON.
     if not isinstance(arguments, dict):
         return False
-    simple = "replacements" not in arguments
-    if simple and not all(isinstance(arguments.get(key), str) for key in ("old", "new")):
-        return False
-    items = [arguments] if simple else arguments["replacements"]
-    if not isinstance(items, list):
-        return False
 
-    for index, replacement in enumerate(items):
-        if not isinstance(replacement, dict):
-            continue
-        old, new = replacement.get("old"), replacement.get("new")
-        old_markers, new_markers = _reserved_marker_counts(old), _reserved_marker_counts(new)
-        if old_markers == new_markers:
-            continue
-        key, value = ("old", old) if old_markers - new_markers else ("new", new)
+    def reject(field, value, reason):
         close = True if text_delimited else None
         _report_dsml_rejection(TextToolCallRejection(
-            _dsml_identifier(tool) or _PATCH_TOOL_NAME, key if simple else f"replacements[{index}].{key}",
-            len(value), close, close, _MARKER_COUNT_MISMATCH,
+            _dsml_identifier(tool) or name, field, len(value), close, close, reason,
         ), rejections)
         return True
+
+    if panel_html:
+        for field, value in _html_edit_literals(name, arguments):
+            if isinstance(value, str) and _TEXT_CALL_DELIMITER.search(value):
+                return reject(field, value, _HTML_EDIT_MARKER)
+
+    if name == _PATCH_TOOL_NAME:
+        for prefix, replacement in _patch_replacements(arguments):
+            old, new = replacement.get("old"), replacement.get("new")
+            old_markers, new_markers = _reserved_marker_counts(old), _reserved_marker_counts(new)
+            if old_markers != new_markers:
+                key, value = ("old", old) if old_markers - new_markers else ("new", new)
+                return reject(f"{prefix}{key}", value, _MARKER_COUNT_MISMATCH)
     return False
 
 
-def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejections):
+def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejections, panel_html):
     name = _dsml_identifier(_dsml_attributes(opener).get("name"))
     key, characters, parameter_closed = "", 0, False
     value = ""
@@ -423,7 +472,7 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
     from src.tool_schemas import function_call_to_tool_block
 
     tool = name.lower()
-    if reject_incomplete_patch(tool, params, rejections, text_delimited=True):
+    if reject_incomplete_patch(tool, params, rejections, text_delimited=True, panel_html=panel_html):
         if recorder is not None:
             recorder.capture("text", tool, params, None, rejected=True, cut="reserved_marker", parsed=params)
         return None
@@ -433,12 +482,12 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
     return block
 
 
-def _dsml_calls(text, frames, *, wrapper_closed, rejections):
+def _dsml_calls(text, frames, *, wrapper_closed, rejections, panel_html):
     for opener, closer in frames:
         end = closer.start() if closer is not None else len(text)
         block = _parse_dsml_invoke(
             opener, text[opener.end():end], invocation_closed=closer is not None,
-            wrapper_closed=wrapper_closed, rejections=rejections,
+            wrapper_closed=wrapper_closed, rejections=rejections, panel_html=panel_html,
         )
         if block:
             yield block
@@ -457,7 +506,7 @@ def _dsml_scopes(text):
     yield text[pos:], False
 
 
-def _separate_dsml(text, *, parse_calls=False, rejections=None):
+def _separate_dsml(text, *, parse_calls=False, rejections=None, panel_html=False):
     """Return independent prose spans and parsed calls, without a placeholder."""
     if not isinstance(text, str):
         return [""], []
@@ -475,7 +524,9 @@ def _separate_dsml(text, *, parse_calls=False, rejections=None):
                 continue
 
             if opener["tag"].lower() == "invoke":
-                blocks.extend(_dsml_calls(scope, [(opener, closer)], wrapper_closed=True, rejections=rejections))
+                blocks.extend(_dsml_calls(
+                    scope, [(opener, closer)], wrapper_closed=True, rejections=rejections, panel_html=panel_html,
+                ))
                 continue
             end = closer.start() if closer is not None else len(scope)
             body = scope[opener.end():end]
@@ -484,7 +535,9 @@ def _separate_dsml(text, *, parse_calls=False, rejections=None):
             if not invokes and (closer is None or body.strip()):
                 reason = "missing closing tool_calls tag" if closer is None else "missing or malformed invoke tag"
                 _report_dsml_rejection(TextToolCallRejection("", "", 0, False, False, reason), rejections)
-            blocks.extend(_dsml_calls(body, invokes, wrapper_closed=closer is not None, rejections=rejections))
+            blocks.extend(_dsml_calls(
+                body, invokes, wrapper_closed=closer is not None, rejections=rejections, panel_html=panel_html,
+            ))
         if not fenced:
             prose.append(scope[pos:])
 
@@ -1693,6 +1746,7 @@ def _iter_xml_direct(text):
 def parse_tool_blocks(
     text: str, skip_fenced: bool = False, *,
     rejections: Optional[List[TextToolCallRejection]] = None,
+    panel_html: bool = False,
 ) -> List[ToolBlock]:
     """Extract executable tool blocks from LLM response text.
 
@@ -1720,11 +1774,11 @@ def parse_tool_blocks(
     silently lose real calls (e.g. DeepSeek-V falling back to DSML when it
     can't emit structured tool_calls).
     """
-    prose, blocks = _separate_dsml(text, parse_calls=True, rejections=rejections)
+    prose, blocks = _separate_dsml(text, parse_calls=True, rejections=rejections, panel_html=panel_html)
     recorder = text_observer()
     for span in prose:
         for block in _parse_other_tool_blocks(span, skip_fenced):
-            if reject_incomplete_patch(block.tool_type, block.content, rejections):
+            if reject_incomplete_patch(block.tool_type, block.content, rejections, panel_html=panel_html):
                 if recorder is not None and recorder.tracks(block.tool_type):
                     recorder.rejected_block(block)
             else:

@@ -218,6 +218,12 @@ def panel_edit_shape_origin() -> str:
     return target[0] if _PANEL_OFFER.get() is not None and target else ""
 
 
+def has_panel_canvas_project() -> bool:
+    """Whether the current request started from an open application canvas."""
+    offer = _PANEL_OFFER.get()
+    return offer is not None and _has_canvas_project(offer.context)
+
+
 def finalize_panel_tool_offer(manager: Any) -> frozenset[str]:
     """Decide which origin editing tools cannot be offered in the first round."""
     offer = _PANEL_OFFER.get()
