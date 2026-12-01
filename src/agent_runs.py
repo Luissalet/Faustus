@@ -872,6 +872,17 @@ def _observe_steer_applied(run: _Run, ev: str) -> None:
     _steer_transition(run, sid, " ".join(str(payload.get("text") or "").split()).strip()[:4000], "drained", "applied")
 
 
+def _is_cancelled_frame(ev: str) -> bool:
+    """True for an SSE data line whose JSON payload is a `cancelled` event."""
+    if "cancelled" not in ev:
+        return False
+    try:
+        payload = json.loads(ev.split("data:", 1)[1].strip())
+    except (ValueError, IndexError):
+        return False
+    return isinstance(payload, dict) and payload.get("type") == "cancelled"
+
+
 def _publish_cancelled(run: _Run) -> None:
     """The run's terminal `cancelled` frame, once: a stream that only closed
     would read as a finished answer to its client."""
@@ -1633,6 +1644,12 @@ async def _drain(session_id: str, run: _Run, agen: AsyncGenerator[str, None],
             events = bounded(events, initial_wait, phase=timeout_phase)
         _ended_paused = False
         async for ev in events:
+            if _is_cancelled_frame(ev):
+                # One terminal cancellation per run: a cooperative frame from the
+                # loop and the CancelledError handler below must not both publish.
+                if run.cancel_published:
+                    continue
+                run.cancel_published = True
             _publish(run, ev)
             # Named and typed terminal errors remain failures even when the
             # generator subsequently ends normally (or emits [DONE]).
