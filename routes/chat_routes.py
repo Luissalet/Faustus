@@ -4753,6 +4753,7 @@ def setup_chat_routes(
                                         # so the transcript keeps it after reload.
                                         "steer",
                                         "paused",
+                                        "cancelled",
                                         # The advisor's advice (src/advisor.py): the
                                         # loop yields it and Studio shows it folded in
                                         # the turn activity, but it was dropped here, so
