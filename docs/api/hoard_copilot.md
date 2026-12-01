@@ -70,8 +70,11 @@ If the HTTP identity endpoint gives no answer, Faustus can ask an already
 connected MCP server that publishes the read-only `app_copilot_space_get`
 tool. It receives only the server's data space identifier. The check is
 bounded and shared by the origin hint and first round. Answers are cached by
-destination for ten minutes. An absent, mismatched, or ambiguous identity
-never verifies a connector for editing.
+destination for ten minutes. The hint and first round use an answer only
+while the connector still has the session that was verified. Continuing an
+existing conversation in Studio restores the editor context without probing
+the app or altering those cached answers. An absent, mismatched, or ambiguous
+identity never verifies a connector for editing.
 
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.

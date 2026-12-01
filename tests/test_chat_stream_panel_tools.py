@@ -18,8 +18,10 @@ from tests.test_foreground_model_routing import _chat_stream_endpoint
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("transport", "from_panel"),
-    [("http", True), ("mcp", True), ("unanswered", True), ("legacy", True), ("unanswered", False)],
-    ids=["http", "mcp", "unanswered", "legacy", "studio-with-prior-panel-turn"],
+    [("http", True), ("mcp", True), ("unanswered", True), ("legacy", True),
+     ("unanswered", False), ("mcp-reconnect", True), ("http-reconnect", True)],
+    ids=["http", "mcp", "unanswered", "legacy", "studio-with-prior-panel-turn",
+         "mcp-reconnect", "http-reconnect"],
 )
 async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, transport, from_panel):
     verified = transport in {"http", "mcp"}
@@ -43,7 +45,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
 
     async def mcp_call(name, arguments):
         mcp_calls.append((name, arguments))
-        payload = {"result": {"data_space_id": "panel-space"}} if transport == "mcp" else {}
+        payload = {"result": {"data_space_id": "panel-space"}} if transport in {"mcp", "mcp-reconnect"} else {}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))])
 
     manager._sessions["canvas"] = SimpleNamespace(call_tool=mcp_call)
@@ -56,7 +58,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
 
     def fake_info(url):
         info_calls.append(url)
-        return {"data_space_id": "panel-space"} if transport == "http" else None
+        return {"data_space_id": "panel-space"} if transport in {"http", "http-reconnect"} else None
 
     def record_diagnosis(schemas):
         event = diagnose(schemas)
@@ -104,6 +106,17 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     monkeypatch.setattr(tool_capabilities, "get_setting",
                         lambda key, default=None: "full" if key == "tool_approval_mode" else default)
 
+    if transport.endswith("-reconnect"):
+        prepare = hoard_copilot_turn.prepare_origin_data_spaces
+
+        async def reconnect_after_proof(*args, **kwargs):
+            observed = await prepare(*args, **kwargs)
+            assert "canvas" in observed
+            manager._sessions["canvas"] = SimpleNamespace(call_tool=mcp_call)
+            return observed
+
+        monkeypatch.setattr(hoard_copilot_turn, "prepare_origin_data_spaces", reconnect_after_proof)
+
     context = {
         "origin": {"app_id": "canvas", "data_space_id": "panel-space"},
         "project": {"external_project_id": "project"},
@@ -111,20 +124,24 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
         "active_objects": [{"kind": "app_project", "object_id": "project"}],
     }
     request = {"session": "session-1", "message": "Change the current project's title.", "mode": "agent"}
+    store.attach("session-1", context, "alice")
     if from_panel:
         request["hoard_context"] = context
-    else:
-        store.attach("session-1", context, "alice")
 
     app = FastAPI()
     app.add_api_route("/api/chat_stream", endpoint, methods=["POST"])
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/chat_stream", json=request)
+        if transport == "mcp":
+            studio = {key: value for key, value in request.items() if key != "hoard_context"}
+            for continuation in (studio, request):
+                continued = await client.post("/api/chat_stream", json=continuation)
+                assert continued.status_code == 200 and "data: [DONE]" in continued.text
 
     assert response.status_code == 200, response.text
     assert response.headers["x-odysseus-run-id"]
     assert "data: [DONE]" in response.text
-    assert info_calls == [app_url + "/api/copilot/info"]
+    assert info_calls == ([app_url + "/api/copilot/info"] if from_panel else [])
     assert model_rounds and view_name in model_rounds[0]
     if verified and from_panel:
         assert tool_name in model_rounds[0]
@@ -146,7 +163,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
 
     expected = {"type": "panel_tools", "edit_tools": verified,
                 "reason": "ok" if verified else "data_space_unanswered", "candidates": 1}
-    assert diagnosis_events == [expected]
+    assert diagnosis_events == ([expected, None, expected] if transport == "mcp" else [expected])
     assert [{key: event[key] for key in expected} for event in reports] == [expected]
-    expected_mcp_calls = [("app_copilot_space_get", {})] if transport in {"mcp", "unanswered"} else []
+    expected_mcp_calls = [("app_copilot_space_get", {})] if transport in {"mcp", "unanswered", "mcp-reconnect"} else []
     assert mcp_calls == expected_mcp_calls

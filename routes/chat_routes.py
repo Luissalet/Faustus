@@ -2994,23 +2994,28 @@ def setup_chat_routes(
             _doc_context_msgs = _doc_context_messages(_parse_doc_context_payload(doc_context_raw), ctx.user)
             if _hoard_context is not None:
                 _doc_context_msgs.append(_hoard_copilot.context_message(_hoard_context))
-                # A Hoard with an installed manifest but no connected tool server
-                # is connected before the turn, so the panel can act on the app.
-                from src.hoard_copilot_turn import connect_origin_app as _connect_origin
-                _connected_now = await _connect_origin(get_mcp_manager(), _hoard_context)
-                if _connected_now:
-                    logger.info("[hoard-copilot] %s the panel's app before the turn (%s)", _connected_now,
-                                (_hoard_context.get("origin") or {}).get("app_id"))
-                from src.hoard_copilot_turn import origin_hint_message as _origin_hint, prepare_origin_data_spaces
-                _origin_manager = get_mcp_manager()
-                _turn_spaces = await prepare_origin_data_spaces(
-                    _origin_manager, _hoard_context,
-                    allow_mcp=(_panel_turn_context is not None and allow_tool_preprocessing
-                               and not pre_context_tool_policy.disable_mcp),
+                from src.hoard_copilot_turn import (
+                    connect_origin_app as _connect_origin,
+                    current_origin_data_spaces,
+                    origin_hint_message as _origin_hint,
+                    prepare_origin_data_spaces,
                 )
+                _origin_manager = get_mcp_manager()
+                _turn_spaces = {}
+                if _panel_turn_context is not None:
+                    # Only a panel turn connects or probes the origin. Studio
+                    # restores the conversation context without probing the app.
+                    _connected_now = await _connect_origin(_origin_manager, _hoard_context)
+                    if _connected_now:
+                        logger.info("[hoard-copilot] %s the panel's app before the turn (%s)", _connected_now,
+                                    (_hoard_context.get("origin") or {}).get("app_id"))
+                    _turn_spaces = await prepare_origin_data_spaces(
+                        _origin_manager, _hoard_context,
+                        allow_mcp=allow_tool_preprocessing and not pre_context_tool_policy.disable_mcp,
+                    )
 
                 def _origin_spaces(ids):
-                    return {sid: _turn_spaces[sid] for sid in ids if sid in _turn_spaces}
+                    return current_origin_data_spaces(_origin_manager, _turn_spaces, ids)
 
                 _hint = _origin_hint(_hoard_context, _origin_manager, spaces=_origin_spaces)
 

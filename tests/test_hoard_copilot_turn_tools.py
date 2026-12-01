@@ -379,13 +379,17 @@ async def test_mcp_identity_preserves_unique_match_and_stops_waiting_for_a_slow_
     monkeypatch.setattr(turn, "_MCP_SPACE_TIMEOUT_S", 0.02)
     monkeypatch.setattr(turn, "_server_env", lambda sid: {})
 
-    assert await turn.prepare_origin_data_spaces(mgr, panel) == {"one": "qa"}
+    async def lookup():
+        seen = await turn.prepare_origin_data_spaces(mgr, panel)
+        return turn.current_origin_data_spaces(mgr, seen, seen)
+
+    assert await lookup() == {"one": "qa"}
     assert set(started) == {"one", "two"} and cancelled == ["two"]
-    assert await turn.prepare_origin_data_spaces(mgr, panel) == {"one": "qa"}
+    assert await lookup() == {"one": "qa"}
     assert len(started) == 2  # both the successful and the timed-out destinations were cached
 
     mgr._sessions["two"] = session("two", "qa")
-    known = await turn.prepare_origin_data_spaces(mgr, panel)
+    known = await lookup()
     assert known == {"one": "qa", "two": "qa"}
     assert turn.origin_app_tools(mgr, panel, spaces=lambda ids: known) == set()
     turn.remember_origin_server(mgr, panel, offered=set(), data_spaces=lambda ids: known)
@@ -393,7 +397,7 @@ async def test_mcp_identity_preserves_unique_match_and_stops_waiting_for_a_slow_
     turn.remember_origin_server(mgr, None)
 
     mgr._sessions["two"] = session("two", "other-space")
-    known = await turn.prepare_origin_data_spaces(mgr, panel)
+    known = await lookup()
     assert known == {"one": "qa", "two": "other-space"}
     offered = turn.origin_app_tools(mgr, panel, spaces=lambda ids: known)
     assert "mcp__one__app_project_patch" in offered
@@ -413,12 +417,14 @@ async def test_space_cache_follows_connector_url_and_respects_the_existing_expir
         return {"data_space_id": "qa" if url.startswith(dest[0] + "/") else "other"}
 
     mgr = manager({"one": ("Vitruvius", CANVAS_TOOLS)})
+    mgr._sessions = {"one": object()}
     monkeypatch.setattr(turn, "_SPACE_CACHE", {})
     monkeypatch.setattr(turn, "time", SimpleNamespace(monotonic=lambda: now[0]))
     monkeypatch.setattr(turn, "_server_env", lambda sid: {"APP_URL": dest[0]})
     monkeypatch.setattr(turn, "_fetch_info", info)
     for _ in range(2):
-        assert await turn.prepare_origin_data_spaces(mgr, canvas_context()) == {"one": "qa"}
+        seen = await turn.prepare_origin_data_spaces(mgr, canvas_context())
+        assert turn.current_origin_data_spaces(mgr, seen, seen) == {"one": "qa"}
     assert calls == ["http://127.0.0.1:9/api/copilot/info"]
 
     dest[0] = "http://127.0.0.1:10"
