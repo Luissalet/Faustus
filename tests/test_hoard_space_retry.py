@@ -256,3 +256,111 @@ async def test_replaced_session_cannot_publish_its_in_flight_result(clock, monke
         assert await old == {}
     assert await turn.prepare_origin_data_spaces(manager, CONTEXT) == new
     assert current.calls == 1
+
+
+def _panel_reason(manager, observations):
+    edit_tool = f"mcp__{SERVER}__app_project_patch"
+    turn.remember_origin_server(
+        manager, CONTEXT, offered={edit_tool}, observations=observations,
+        data_spaces=lambda keys: turn.current_origin_data_spaces(manager, observations, keys),
+    )
+    try:
+        excluded = turn.finalize_panel_tool_offer(manager)
+        report = turn.panel_tools_event([{"function": {"name": edit_tool}}] if edit_tool not in excluded else [])
+        return report["reason"], report["edit_tools"]
+    finally:
+        turn.remember_origin_server(manager, None)
+
+
+@pytest.mark.asyncio
+async def test_mcp_deadline_reports_timeout_retries_and_keeps_loop_responsive(clock, monkeypatch):
+    responsive, cancelled = asyncio.Event(), asyncio.Event()
+
+    async def respond(call):
+        if call == 1:
+            asyncio.get_running_loop().call_soon(responsive.set)
+            try:
+                await asyncio.Future()
+            finally:
+                clock.now = 2.0
+                cancelled.set()
+        return _result("space")
+
+    session = _Session(respond)
+    manager = _manager(monkeypatch, session, fetch=lambda _: {})
+    monkeypatch.setattr(turn, "_MCP_SPACE_TIMEOUT_S", 0.04)
+    observed = await turn.prepare_origin_data_spaces(manager, CONTEXT)
+    assert responsive.is_set() and cancelled.is_set()
+    assert _panel_reason(manager, observed) == ("data_space_timeout", False)
+    assert turn.current_origin_data_spaces(manager, observed, [SERVER]) == {}
+    clock.now = 16.99
+    assert _panel_reason(manager, await turn.prepare_origin_data_spaces(manager, CONTEXT)) == (
+        "data_space_timeout", False
+    )
+    assert session.calls == 1
+    clock.now = 17.01
+    assert _panel_reason(manager, await turn.prepare_origin_data_spaces(manager, CONTEXT)) == ("ok", True)
+    assert session.calls == 2
+
+    manager._sessions[SERVER] = _Session(respond)
+    assert _panel_reason(manager, observed) == ("data_space_unanswered", False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["http-timeout", "sdk-timeout", "unanswered"])
+async def test_panel_reports_the_transport_outcome(clock, monkeypatch, kind):
+    from mcp.shared.exceptions import McpError
+    from mcp.types import ErrorData
+
+    def fetch(url):
+        if kind == "http-timeout":
+            raise TimeoutError("fixture")
+        return None
+
+    async def respond(call):
+        if kind == "sdk-timeout":
+            raise McpError(ErrorData(code=408, message="fixture"))
+        return _result(None)
+
+    manager = _manager(monkeypatch, _Session(respond), fetch=fetch)
+    observed = await turn.prepare_origin_data_spaces(manager, CONTEXT)
+    expected = "data_space_unanswered" if kind == "unanswered" else "data_space_timeout"
+    assert _panel_reason(manager, observed) == (expected, False)
+
+
+@pytest.mark.asyncio
+async def test_confirmed_identity_takes_precedence_over_a_http_timeout(clock, monkeypatch):
+    def fetch(url):
+        raise TimeoutError("fixture")
+
+    async def respond(call):
+        return _result("space")
+
+    session = _Session(respond)
+    manager = _manager(monkeypatch, session, fetch=fetch)
+    observed = await turn.prepare_origin_data_spaces(manager, CONTEXT)
+    assert _panel_reason(manager, observed) == ("ok", True)
+    clock.now = 599.99
+    assert _panel_reason(manager, await turn.prepare_origin_data_spaces(manager, CONTEXT)) == ("ok", True)
+    assert session.calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured,expected", [(None, 3.0), ("1.25", 1.25), ("0", 3.0), ("nan", 3.0), ("bad", 3.0)])
+async def test_identity_deadline_is_configurable(monkeypatch, configured, expected):
+    if configured is None:
+        monkeypatch.delenv("FAUSTUS_MCP_SPACE_TIMEOUT_S", raising=False)
+    else:
+        monkeypatch.setenv("FAUSTUS_MCP_SPACE_TIMEOUT_S", configured)
+    observed = []
+
+    async def waiter(awaitable, timeout):
+        observed.append(timeout)
+        return await awaitable
+
+    async def respond(call):
+        return _result("space")
+
+    monkeypatch.setattr(turn, "asyncio", SimpleNamespace(wait_for=waiter))
+    await turn._mcp_data_space(_Session(respond))
+    assert observed == [expected]

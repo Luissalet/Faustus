@@ -22,9 +22,12 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import math
+import os
 import re
 import time
 import unicodedata
+from threading import Lock
 from typing import Any, Callable, Dict, Iterable, Mapping, NamedTuple, Optional, Set
 
 #: Read tools offered up front for the origin app (the rest stay reachable
@@ -129,6 +132,7 @@ _PANEL_TOOLS: contextvars.ContextVar[Optional[tuple[dict, str]]] = contextvars.C
 class _SpaceObservation(NamedTuple):
     space: str
     session: Any
+    timed_out: bool = False
 
 
 class _PanelOffer(NamedTuple):
@@ -147,7 +151,8 @@ def current_origin_server() -> str:
 
 def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
                            server: Optional[str], offered: Optional[Iterable[str]],
-                           spaces: Callable[[Iterable[str]], Mapping[str, str]]) -> dict:
+                           spaces: Callable[[Iterable[str]], Mapping[str, str]], *,
+                           timed_out: frozenset[str] = frozenset()) -> dict:
     """Whether the canvas edit tools were offered in the first round and, if not, why.
     Only a reason code and a count: no names, paths or ids."""
     family = _origin_family(servers, context)
@@ -172,6 +177,8 @@ def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping
             reason = "several_servers_match"
         elif any(known.get(sid) == space for sid in family):
             reason = "edit_tools_not_published"
+        elif not known and timed_out.intersection(family):
+            reason = "data_space_timeout"
         elif len(family) > 1:
             reason = "several_servers_unverified"
         elif family[0] not in known:
@@ -243,7 +250,12 @@ def finalize_panel_tool_offer(manager: Any) -> frozenset[str]:
 
     server, verified = _resolve_origin_server(servers, offer.context, spaces)
     allowed = server if verified and _has_canvas_project(offer.context) else None
-    diagnosis = _panel_tools_diagnosis(servers, offer.context, allowed, offer.offered, spaces)
+    sessions = getattr(manager, "_sessions", {}) or {}
+    timed_out = frozenset(
+        sid for sid in family if (observed := offer.observations.get(sid))
+        and observed.timed_out and sessions.get(sid) is observed.session
+    )
+    diagnosis = _panel_tools_diagnosis(servers, offer.context, allowed, offer.offered, spaces, timed_out=timed_out)
     _PANEL_TOOLS.set((diagnosis, allowed or ""))
     return frozenset(f"mcp__{sid}__{name}" for sid in family if sid != allowed for name in _CANVAS_EDITS)
 
@@ -515,11 +527,26 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
 
 
 
-#: (server ID, probe may use MCP) -> (space, checked_at, HTTP URLs, live session)
-_SPACE_CACHE: Dict[tuple[str, bool], tuple[str, float, tuple[str, ...], Any]] = {}
+class _SpaceProbe(NamedTuple):
+    space: str = ""
+    answered: bool = False
+    timed_out: bool = False
+
+
+class _SpaceCacheEntry(NamedTuple):
+    result: _SpaceProbe
+    checked_at: float
+    urls: tuple[str, ...]
+    session: Any
+
+
+#: (server ID, probe may use MCP) -> result tied to its HTTP URLs and session
+_SPACE_CACHE: Dict[tuple[str, bool], _SpaceCacheEntry] = {}
+_SPACE_CACHE_LOCK = Lock()
 _SPACE_TTL_S = 600.0
+_SPACE_RETRY_S = 15.0
 _MCP_SPACE_TOOL = "app_copilot_space_get"
-_MCP_SPACE_TIMEOUT_S = 0.8
+_MCP_SPACE_TIMEOUT_S = 3.0
 
 
 def _app_urls(env: Mapping[str, Any]) -> list:
@@ -540,19 +567,36 @@ def _space_id(info: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _cached_space(key, urls, session) -> Optional[str]:
-    entry = _SPACE_CACHE.get(key)
-    if entry and entry[2] == urls and entry[3] is session and time.monotonic() - entry[1] < _SPACE_TTL_S:
-        return entry[0]
-    return None
+def _cached_space(entry, urls, session) -> Optional[_SpaceProbe]:
+    if entry is None or entry.urls != urls or entry.session is not session:
+        return None
+    result = entry.result
+    ttl = _SPACE_TTL_S if result.answered and not result.timed_out else _SPACE_RETRY_S
+    return result if time.monotonic() - entry.checked_at < ttl else None
 
 
-def _probe_http_space(urls, fetch) -> str:
+def _remember_space(key, previous, urls, session, result):
+    entry = _SpaceCacheEntry(result, time.monotonic(), urls, session)
+    # A probe without proof must not displace a result published while it was waiting.
+    with _SPACE_CACHE_LOCK:
+        if result.space or _SPACE_CACHE.get(key) is previous:
+            _SPACE_CACHE[key] = entry
+
+
+def _probe_http_space(urls, fetch) -> _SpaceProbe:
+    answered = timed_out = False
     for url in urls:
-        space = _space_id(fetch(url + "/api/copilot/info"))
-        if space:
-            return space
-    return ""
+        try:
+            info = fetch(url + "/api/copilot/info")
+        except TimeoutError:
+            timed_out = True
+            continue
+        if isinstance(info, Mapping) and info.get("ok") is not False:
+            answered = True
+            space = _space_id(info)
+            if space:
+                return _SpaceProbe(space, answered=True)
+    return _SpaceProbe(answered=answered, timed_out=timed_out)
 
 
 def server_data_spaces(server_ids: Iterable[str], env_of: Optional[Callable[[str], Mapping[str, Any]]] = None,
@@ -564,29 +608,48 @@ def server_data_spaces(server_ids: Iterable[str], env_of: Optional[Callable[[str
     for sid in server_ids:
         key = (sid, False)
         urls = tuple(_app_urls(env_of(sid) or {}))
-        space = _cached_space(key, urls, None)
-        if space is None:
-            space = _probe_http_space(urls, fetch)
-            _SPACE_CACHE[key] = (space, time.monotonic(), urls, None)
-        if space:
-            out[sid] = space
+        previous = _SPACE_CACHE.get(key)
+        result = _cached_space(previous, urls, None)
+        if result is None:
+            result = _probe_http_space(urls, fetch)
+            _remember_space(key, previous, urls, None, result)
+        if result.space:
+            out[sid] = result.space
     return out
 
 
-async def _mcp_data_space(session: Any) -> str:
+def _mcp_space_timeout() -> float:
+    try:
+        seconds = float(os.environ.get("FAUSTUS_MCP_SPACE_TIMEOUT_S", ""))
+    except ValueError:
+        return _MCP_SPACE_TIMEOUT_S
+    return seconds if math.isfinite(seconds) and seconds > 0 else _MCP_SPACE_TIMEOUT_S
+
+
+async def _mcp_data_space(session: Any) -> _SpaceProbe:
     """Ask the existing session for its identity without starting or reconnecting an app."""
-    result = await asyncio.wait_for(session.call_tool(_MCP_SPACE_TOOL, {}), timeout=_MCP_SPACE_TIMEOUT_S)
+    from httpx import TimeoutException
+    from mcp.shared.exceptions import McpError
+
+    try:
+        result = await asyncio.wait_for(session.call_tool(_MCP_SPACE_TOOL, {}), timeout=_mcp_space_timeout())
+    except (TimeoutError, TimeoutException):
+        return _SpaceProbe(timed_out=True)
+    except McpError as exc:
+        # The SDK reports an expired request read as a protocol error with code 408.
+        return _SpaceProbe(timed_out=exc.error.code == 408)
     if result.isError:
-        return ""
+        return _SpaceProbe()
     payload = getattr(result, "structuredContent", None)
     if payload is None:
         text = [part.text for part in result.content if part.type == "text"]
         if len(text) != 1:
-            return ""
+            return _SpaceProbe()
         payload = json.loads(text[0])
     if not isinstance(payload, Mapping) or payload.get("ok") is False:
-        return ""
-    return _space_id(payload.get("result", payload))
+        return _SpaceProbe()
+    body = payload.get("result", payload)
+    return _SpaceProbe(_space_id(body), answered=isinstance(body, Mapping))
 
 
 def current_origin_data_spaces(manager: Any, observations: Mapping[str, _SpaceObservation],
@@ -594,7 +657,7 @@ def current_origin_data_spaces(manager: Any, observations: Mapping[str, _SpaceOb
     """Use a turn's proof only while the same connector session can consume it."""
     sessions = getattr(manager, "_sessions", {}) or {}
     return {sid: observed.space for sid in server_ids if (observed := observations.get(sid))
-            and sessions.get(sid) is observed.session}
+            and observed.space and sessions.get(sid) is observed.session}
 
 
 async def prepare_origin_data_spaces(manager: Any, context: Optional[Mapping[str, Any]], *,
@@ -617,20 +680,26 @@ async def prepare_origin_data_spaces(manager: Any, context: Optional[Mapping[str
             fallback = bool(allow_mcp and read_only and read_only(f"mcp__{sid}__{_MCP_SPACE_TOOL}"))
             key = (sid, fallback)
             urls = await asyncio.to_thread(lambda: tuple(_app_urls(_server_env(sid) or {})))
-            space = _cached_space(key, urls, session)
-            if space is None:
-                space = await asyncio.to_thread(_probe_http_space, urls, _fetch_info)
+            previous = _SPACE_CACHE.get(key)
+            result = _cached_space(previous, urls, session)
+            if result is None:
+                result = await asyncio.to_thread(_probe_http_space, urls, _fetch_info)
                 if (getattr(manager, "_sessions", {}) or {}).get(sid) is not session:
                     return sid, None
-                if not space and fallback:
+                if not result.space and fallback:
                     try:
-                        space = await _mcp_data_space(session)
-                    except Exception:  # noqa: BLE001 - a connector may be slow or unavailable
-                        space = ""
+                        reply = await _mcp_data_space(session)
+                    except Exception:  # noqa: BLE001 - an unresolved identity is never proof
+                        reply = _SpaceProbe()
+                    result = reply if reply.space else _SpaceProbe(
+                        answered=result.answered or reply.answered,
+                        timed_out=result.timed_out or reply.timed_out,
+                    )
                 if (getattr(manager, "_sessions", {}) or {}).get(sid) is not session:
                     return sid, None
-                _SPACE_CACHE[key] = (space, time.monotonic(), urls, session)
-            return sid, _SpaceObservation(space, session) if space else None
+                _remember_space(key, previous, urls, session, result)
+            observed = _SpaceObservation(result.space, session, result.timed_out)
+            return sid, observed if result.space or result.timed_out else None
         except Exception:  # noqa: BLE001 - an unresolved identity is never proof
             return sid, None
 
@@ -648,10 +717,13 @@ def _server_env(server_id: str) -> Mapping[str, Any]:
 
 
 def _fetch_info(url: str) -> Optional[Mapping[str, Any]]:
+    import httpx
+
     try:
-        import httpx
         response = httpx.get(url, timeout=0.8, trust_env=False)
         return response.json() if response.status_code == 200 else None
+    except httpx.TimeoutException as exc:
+        raise TimeoutError from exc
     except Exception:  # noqa: BLE001
         return None
 

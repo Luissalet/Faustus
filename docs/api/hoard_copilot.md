@@ -192,12 +192,24 @@ receipts and ends with the final message and `[DONE]`.
 Each panel turn emits `panel_tools` before the first round:
 `{edit_tools, reason, candidates}`. `reason` is `ok`, `route_not_canvas`,
 `no_active_project`, `no_app_server`, `panel_without_data_space`,
-`data_space_unanswered`, `data_space_mismatch`, `several_servers_unverified`,
+`data_space_unanswered`, `data_space_timeout`, `data_space_mismatch`,
+`several_servers_unverified`,
 `several_servers_match`, `edit_tools_not_published` or `edit_tools_filtered` (pinned
 but not in the schemas the first round sends). The report reflects the
 filtered first-round schemas. A changed connector session no longer answers
 for the panel's data space. `candidates` counts the connectors of the app family. No names, paths or
 ids. A reason that is not plain words (JSON, codes) is left out of the sentence.
+
+An identity probe without a valid reply, or one that reaches a deadline
+without confirming the space, can be retried after 15 seconds from that
+connector's completed probe. A valid reply is cached for 600 seconds while
+the probe URLs and connector session stay the same. A late result without
+proof cannot replace an entry another probe published in the meantime.
+If no identity was read and a probe reached its deadline, the first-round
+report says `data_space_timeout`. The MCP identity call defaults to three
+seconds. Set `FAUSTUS_MCP_SPACE_TIMEOUT_S` in the process environment to a
+finite positive number of seconds to change that deadline. The HTTP probe
+keeps its existing transport timeout.
 
 On a turn started from the editor panel, `panel_edit_shape` describes a
 rejected or truncated origin edit. It reports the transport, finish reason,
