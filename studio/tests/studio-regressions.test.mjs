@@ -28,7 +28,10 @@ async function bundle(entry) {
   return result.exports;
 }
 
-const model = await bundle('studio/src/screens/studio/model.ts');
+const [chat, model] = await Promise.all([
+  bundle('studio/src/adapters/chat.ts'),
+  bundle('studio/src/screens/studio/model.ts'),
+]);
 const studio = ts.createSourceFile(
   'Studio.tsx', readFileSync(path.join(root, 'studio/src/screens/Studio.tsx'), 'utf8'),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
@@ -76,4 +79,35 @@ test('a late successful steer in A cannot append its text to B', async () => {
   await inFlight;
   assert.deepEqual({ texts: turns.map((turn) => turn.text), draft },
     { texts: ['B only'], draft: 'A redirect' });
+});
+
+test('a view abort before POST headers keeps the unacknowledged message', async () => {
+  const originalFetch = globalThis.fetch;
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key),
+    },
+  });
+  try {
+    globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    });
+    const control = new AbortController();
+    const events = chat.sendTurn({
+      sessionId: 'A', message: 'Keep me', mode: 'chat', clientMessageId: 'm1',
+      attachments: ['upload-1'], signal: control.signal,
+    });
+    const first = events.next();
+    assert.equal(chat.pendingOutboxFor('A')?.id, 'm1');
+    control.abort();
+    await assert.rejects(first, { name: 'AbortError' });
+    assert.deepEqual(chat.pendingOutboxFor('A'),
+      { id: 'm1', text: 'Keep me', attachments: ['upload-1'], status: 'sending' });
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete globalThis.localStorage;
+  }
 });
