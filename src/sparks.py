@@ -41,6 +41,9 @@ ENDPOINT_PREFIX = "sparks-"
 _UNREACHABLE = {"ok": False, "error": "prometheus unreachable"}
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _lock = threading.RLock()
+# The status cache has its own lock: a light health read must not wait for a
+# catalog sync that holds `_lock` across slow controller requests.
+_status_lock = threading.Lock()
 _last_status: Dict[str, Any] = {"ts": 0.0, "data": None}
 
 
@@ -169,7 +172,7 @@ def status(*, with_recipes: bool = True) -> Dict[str, Any]:
                               for x in r["result"].get("recipes", [])]
     out["effective"] = effective_default()
     out["endpoint_ids"] = cfg["endpoints"]
-    with _lock:
+    with _status_lock:
         _last_status.update(ts=time.time(), data=out)
     return out
 
@@ -240,6 +243,8 @@ def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any
     except Exception:  # noqa: BLE001
         db.rollback()
         logger.warning("sparks: could not update the endpoints", exc_info=True)
+        # Nothing was saved: ids assigned in this pass name rows that do not exist.
+        return dict(known)
     finally:
         db.close()
     return ids
@@ -312,6 +317,9 @@ def sync() -> Dict[str, Any]:
                 if answers is None:
                     return {**_UNREACHABLE, "action": "none", "endpoint_status": "unknown",
                             "advisory": "Could not verify the selected Sparks model; its endpoint and default were preserved."}
+                # The model answers again on its own: a row an earlier probe
+                # disabled comes back, even while the controller is still down.
+                _enable_managed(eff["endpoint_id"])
             return {**_UNREACHABLE, "action": "none"}
         rec = _call("recipes_list", {}, timeout=10)
         all_recipes = rec["result"].get("recipes", []) if rec.get("ok") else []
@@ -422,6 +430,24 @@ def _disable_managed(ids: Dict[str, str]) -> None:
     except Exception:  # noqa: BLE001
         db.rollback()
         logger.debug("sparks: could not disable endpoints", exc_info=True)
+    finally:
+        db.close()
+
+
+def _enable_managed(endpoint_id: str) -> None:
+    if not endpoint_id:
+        return
+    from core.database import ModelEndpoint, SessionLocal
+
+    db = SessionLocal()
+    try:
+        row = db.query(ModelEndpoint).filter(ModelEndpoint.id == endpoint_id).first()
+        if row is not None and not row.is_enabled:
+            row.is_enabled = True
+            db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.debug("sparks: could not re-enable endpoint", exc_info=True)
     finally:
         db.close()
 

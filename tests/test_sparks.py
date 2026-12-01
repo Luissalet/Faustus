@@ -395,3 +395,60 @@ def test_an_endpoint_made_earlier_for_a_decision_server_is_removed(fake):
     assert "decider" not in load_settings()["sparks_endpoints"]
     assert _endpoint("sparks-dec1") is None
     assert load_settings()["default_model"] == "glm-5.3-flash"
+
+
+def test_catalog_probe_restores_recovered_sparks_without_controller(fake, monkeypatch):
+    """Controller down: a probe that saw the model gone disables the row; once
+    the model answers again the row comes back without waiting for it."""
+    fake.running = [fake.endpoint("glm53-tp3")]
+    sparks.sync()
+    ep_id = load_settings()["default_endpoint_id"]
+    served = {"v": {"data": []}}
+    orig = fake.request
+
+    def request(method, path, body=None, *, timeout=4.0, url=None):
+        if url and url.startswith("http://spark:"):
+            return 200, served["v"]
+        fake.up = False
+        return orig(method, path, body, timeout=timeout, url=url)
+
+    monkeypatch.setattr(sparks, "_request", request)
+    sparks.sync()
+    assert _endpoint(ep_id).is_enabled is False
+    served["v"] = {"data": [{"id": "glm-5.3-flash"}]}
+    sparks.sync()
+    assert _endpoint(ep_id).is_enabled is True
+    assert load_settings()["default_endpoint_id"] == ep_id
+
+
+def test_catalog_rollback_does_not_publish_phantom_default(fake, monkeypatch):
+    """A commit that fails rolls the new row back: its id must not become the default."""
+    from sqlalchemy.orm import Session
+    real_commit = Session.commit
+    state = {"fail": True}
+
+    def commit(self):
+        if state["fail"] and any(isinstance(o, ModelEndpoint) for o in self.new):
+            raise RuntimeError("database is locked")
+        return real_commit(self)
+
+    monkeypatch.setattr(Session, "commit", commit)
+    fake.running = [fake.endpoint("glm53-tp3")]
+    sparks.sync()
+    ep_id = load_settings()["default_endpoint_id"]
+    assert ep_id == "local1" or _endpoint(ep_id) is not None
+    assert all(_endpoint(v) is not None for v in (load_settings().get("sparks_endpoints") or {}).values())
+
+
+def test_status_does_not_wait_for_a_running_sync(fake, monkeypatch):
+    """A status read only needs the status cache, not the sync lock."""
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "1")
+    import threading
+    done = threading.Event()
+    sparks._lock.acquire()
+    try:
+        t = threading.Thread(target=lambda: (sparks.status(), done.set()), daemon=True)
+        t.start()
+        assert done.wait(5), "status() blocked on the sync lock"
+    finally:
+        sparks._lock.release()

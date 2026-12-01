@@ -8887,12 +8887,59 @@ async def _wait_for_sparks_service(attempt):
     await asyncio.sleep(min(30.0, 2.0 ** min(attempt - 1, 5)))
 
 
+def _endpoint_base_by_id(endpoint_id: Optional[str]) -> Optional[str]:
+    """Current `base_url` of an enabled saved endpoint, or None. Best-effort."""
+    if not endpoint_id:
+        return None
+    try:
+        from src.database import SessionLocal, ModelEndpoint
+    except Exception:
+        return None
+    db = SessionLocal()
+    try:
+        row = db.query(ModelEndpoint).filter(ModelEndpoint.id == endpoint_id).first()
+        if row is None or not getattr(row, "is_enabled", False):
+            return None
+        return str(getattr(row, "base_url", "") or "") or None
+    except Exception:
+        return None
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+
+
+def _sparks_moved_url(url: str, endpoint_id: Optional[str], base: Optional[str]) -> Tuple[str, Optional[str]]:
+    """The same request URL on the node now serving `endpoint_id`.
+
+    A Sparks sync can republish a recipe on another node under the same
+    managed endpoint id; a waiting turn must follow it instead of retrying
+    the address it started with forever.
+    """
+    if not endpoint_id or not base:
+        return url, base
+    current = _endpoint_base_by_id(endpoint_id)
+    old = _model_list_base(base)
+    if not current or _model_list_base(current) == old:
+        return url, base
+    if old and url.rstrip("/").startswith(old):
+        new_url = _model_list_base(current) + url.rstrip("/")[len(old):]
+        logger.info("[sparks] endpoint %s moved; continuing the turn on the new node", endpoint_id)
+        return new_url, current
+    return url, base
+
+
 async def _stream_sparks_service(url, model, messages, **kwargs):
     from src.first_token_deadline import meaningful
     from src.stream_recovery import temporary_service_outage
 
+    endpoint_id = _endpoint_id_for_url(url)
+    endpoint_base = _endpoint_base_by_id(endpoint_id)
     attempt = 0
     while True:
+        if attempt:
+            url, endpoint_base = _sparks_moved_url(url, endpoint_id, endpoint_base)
         pending = []
         started = False
         recover = False

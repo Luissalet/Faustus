@@ -260,3 +260,33 @@ async def test_existing_abort_callback_can_end_the_wait(monkeypatch):
                                                                abort_when=lambda: True)]
     assert len(calls) == 1 and waits == []
     assert any('sparks_service_unavailable' in chunk for chunk in events)
+
+
+@pytest.mark.asyncio
+async def test_waiting_turn_follows_recipe_moved_to_another_node(monkeypatch):
+    """A sync that republishes the recipe on another node under the same
+    managed endpoint id moves the waiting turn's next attempt there."""
+    calls = []
+    bases = {'now': 'http://old-node:8000/v1'}
+    monkeypatch.setattr(core, 'is_sparks_url', lambda url: True)
+    monkeypatch.setattr(core, '_endpoint_id_for_url', lambda url: 'sparks-abc' if 'old-node' in url else None)
+    monkeypatch.setattr(core, '_endpoint_base_by_id', lambda ep: bases['now'] if ep == 'sparks-abc' else None)
+
+    async def source(url, model, prompt, **kwargs):
+        calls.append(url)
+        if 'old-node' in url:
+            bases['now'] = 'http://new-node:8000/v1'  # the sync moved the recipe
+            yield error()
+        else:
+            yield 'data: {"delta":"served by the new node"}\n\n'
+            yield 'data: [DONE]\n\n'
+
+    async def wait(attempt):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(core, 'stream_llm', source)
+    monkeypatch.setattr(core, '_wait_for_sparks_service', wait, raising=False)
+    events = [chunk async for chunk in core.stream_llm_with_fallback(
+        [('http://old-node:8000/v1', 'same-model', {})], [{'role': 'user', 'content': 'x'}])]
+    assert calls == ['http://old-node:8000/v1', 'http://new-node:8000/v1']
+    assert any('served by the new node' in chunk for chunk in events)
