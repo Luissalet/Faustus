@@ -14962,6 +14962,14 @@ async def _stream_agent_loop_body(
             if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                 try:
                     data = json.loads(chunk[6:])
+                    if data.get("type") == "provider_repetition_reset":
+                        full_response = _full_response_before_round
+                        round_response = round_reasoning = ""
+                        native_tool_calls = []
+                        _round_finish_reason = None
+                        _think_first_ts = None
+                        yield f'data: {json.dumps({"type": "response_replace", "text": full_response})}\n\n'
+                        continue
                     # IMPORTANT: check type-based events BEFORE "delta" key,
                     # because tool_call_delta also has an "arg_delta" field.
                     if (data.get("type") in {"tool_call_delta", "tool_calls", "finish", "usage"}

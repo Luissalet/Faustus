@@ -3877,6 +3877,7 @@ def setup_chat_routes(
                             _chat_got_done = False
                             _chat_interrupted = False
                             _chat_generation_start = len(full_response)
+                            _chat_thinking_start = len(thinking_response)
                             async for chunk in stream_llm_with_fallback(
                                 _foreground_candidates,
                                 messages,
@@ -3900,7 +3901,14 @@ def setup_chat_routes(
                                 if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                                     try:
                                         data = json.loads(chunk[6:])
-                                        if "delta" in data:
+                                        if data.get("type") == "provider_repetition_reset":
+                                            full_response = full_response[:_chat_generation_start]
+                                            thinking_response = thinking_response[:_chat_thinking_start]
+                                            _chat_finish_reason = ""
+                                            _thinking_span = [0.0, 0.0]
+                                            _stream_set(session, partial=full_response)
+                                            yield f'data: {json.dumps({"type": "response_replace", "text": full_response})}\n\n'
+                                        elif "delta" in data:
                                             if _commit_chat_compaction(_actual_candidate_index):
                                                 _compacted_length = _chat_request_state["context_lengths"].get(
                                                     _actual_candidate_index,
@@ -6130,7 +6138,10 @@ def setup_chat_routes(
                     if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                         try:
                             data = json.loads(chunk[6:])
-                            if "delta" in data:
+                            if data.get("type") == "provider_repetition_reset":
+                                full_response = ""
+                                yield 'data: {"type":"response_replace","text":""}\n\n'
+                            elif "delta" in data:
                                 # Forward the chunk (so the client can show a
                                 # thinking indicator) but DON'T fold reasoning
                                 # tokens into the saved rewrite — only real

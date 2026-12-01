@@ -1233,6 +1233,82 @@ def is_degenerate_output_error(error_data) -> bool:
     return "token repeat limit" in str(error_data.get("error") or "").lower()
 
 
+
+_PROVIDER_REPETITION = "provider_repetition"
+_PROVIDER_REPETITION_EXHAUSTED = "provider_repetition_exhausted"
+_REPETITION_NOTE = (
+    "The previous generation was stopped by a repetition guard. Reconsider how to answer, "
+    "avoid repeating phrases or tool calls, and preserve the original request and language."
+)
+
+
+def _provider_repetition(payload):
+    """Recognize stop metadata and provider errors, never generated text."""
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except ValueError:
+            return bool(re.match(r"^\s*loop_abort:\s*(?:[\w.-]+\s+)?repetition\b", payload, re.I))
+    if not isinstance(payload, dict):
+        return False
+    if any(payload.get(key) == "repetition" for key in ("matched_stop", "finish_reason", "stop_reason")):
+        return True
+    error = payload.get("error")
+    if isinstance(error, dict):
+        if any(error.get(key) in ("loop_abort", "repetition") for key in ("code", "type")):
+            return True
+        error = error.get("message")
+    if isinstance(error, str) and _provider_repetition(error):
+        return True
+    choices = payload.get("choices")
+    return isinstance(choices, list) and any(
+        isinstance(choice, dict) and any(choice.get(key) == "repetition"
+                                        for key in ("matched_stop", "finish_reason", "stop_reason"))
+        for choice in choices
+    )
+
+
+def _repetition_messages(messages):
+    return [{"role": "system", "content": _REPETITION_NOTE}, *messages]
+
+
+def _repetition_message(messages):
+    from src.research_citations import detect_language
+
+    last_user = next((message.get("content") for message in reversed(messages) if message.get("role") == "user"), "")
+    if detect_language(last_user) == "es":
+        return "El modelo volvió a repetir la respuesta y se detuvo. Reformula la petición e inténtalo de nuevo."
+    return "The model repeated its response again and stopped. Rephrase your request and try again."
+
+
+def _repetition_stream_error(message, error_class):
+    return "event: error\ndata: " + json.dumps({
+        "error": message, "text": message, "status": 422, "error_class": error_class,
+        "retryable": False, "fallback_eligible": False,
+    }) + "\n\n"
+
+
+def _repetition_stream_class(chunk):
+    if chunk.startswith("event: error"):
+        try:
+            return json.loads(chunk.split("data:", 1)[1]).get("error_class")
+        except (ValueError, IndexError, AttributeError):
+            pass
+    return None
+
+
+def _with_repetition_note(payload):
+    if isinstance(payload.get("system"), str):
+        return {**payload, "system": payload["system"] + "\n\n" + _REPETITION_NOTE}
+    messages = payload.get("messages") or []
+    if messages and messages[0].get("role") == "system" and isinstance(messages[0].get("content"), str):
+        system = {**messages[0], "content": messages[0]["content"] + "\n\n" + _REPETITION_NOTE}
+        messages = [system, *messages[1:]]
+    else:
+        messages = _repetition_messages(messages)
+    return {**payload, "messages": messages}
+
+
 def _schedule_heal_on_garbage(url: str, model: str, text: Any) -> None:
     """A whole non-streamed reply made of one short unit repeated ("????",
     "////") from a server on this machine: have it checked and restarted in
@@ -4722,18 +4798,29 @@ def llm_call(url: str, model: str, messages: List[Dict], temperature: float = LL
     timeout = resolve_timeout(url, timeout)
     # Daily paid-spend cap (src/spend_cap.py): the check sits right before the
     # send, after the response cache, so a cache hit is never a paid call.
-    _spend_cap.gate(url, model)
-    try:
-        note_model_activity(target_url, model)
-        r = httpx_post_kimi_aware(target_url, h, json=payload, timeout=timeout,
-                                 _automatic_min_p=_automatic_min_p)
-    except Exception as e:
-        raise HTTPException(502, f"POST {target_url} failed: {e}")
-    if not r.is_success:
-        _cap_book_failed_response(url, model, provider, r)
-        raise HTTPException(502, f"Upstream {target_url} -> {r.status_code}: {r.text}")
-    data = r.json()
-    _cap_book_response(url, model, _observed_nonstream_usage(data, provider, model))
+    for repeat_attempt in range(2):
+        _spend_cap.gate(url, model)
+        try:
+            note_model_activity(target_url, model)
+            r = httpx_post_kimi_aware(target_url, h, json=payload, timeout=timeout,
+                                     _automatic_min_p=_automatic_min_p)
+        except Exception as e:
+            raise HTTPException(502, f"POST {target_url} failed: {e}")
+        if r.is_success:
+            data = r.json()
+            _cap_book_response(url, model, _observed_nonstream_usage(data, provider, model))
+        else:
+            data = r.text
+            _cap_book_failed_response(url, model, provider, r)
+
+        if _provider_repetition(data):
+            if repeat_attempt:
+                raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+            payload = _with_repetition_note(payload)
+            continue
+        if not r.is_success:
+            raise HTTPException(502, f"Upstream {target_url} -> {r.status_code}: {r.text}")
+        break
     try:
         if provider == "anthropic":
             response = _parse_anthropic_response(data)
@@ -5664,6 +5751,7 @@ async def _llm_call_async_impl(
     # after coming back fails normally instead of looping.
     _engine_wait_used = False
     _reasoning_steps = 0
+    _repetition_retried = False
     _http_response_index = 0
     def observe_http_response(sent_payload, response):
         nonlocal _http_response_index
@@ -5712,6 +5800,13 @@ async def _llm_call_async_impl(
             duration = time.time() - start
             if not r.is_success:
                 _cap_book_failed_response(url, model, provider, r)
+                if _provider_repetition(r.text):
+                    if _repetition_retried:
+                        raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+                    _repetition_retried = True
+                    payload = _with_repetition_note(payload)
+                    attempt -= 1
+                    continue
             if not r.is_success and _asked and _reasoning_steps < 2:
                 from src.provider_reasoning import looks_like_reasoning_error
                 if looks_like_reasoning_error(r.status_code, r.text) and _step_down_reasoning(payload):
@@ -5775,6 +5870,13 @@ async def _llm_call_async_impl(
                 # Deep Research is all non-streamed calls; without this the
                 # learned speed would only ever come from the chat.
                 remember_local_speed(model, data.get("eval_count"), data.get("eval_duration"))
+            if _provider_repetition(data):
+                if _repetition_retried:
+                    raise _FallbackIneligibleHTTPException(422, _repetition_message(messages))
+                _repetition_retried = True
+                payload = _with_repetition_note(payload)
+                attempt -= 1
+                continue
             if isinstance(data, dict) and data.get("error"):
                 provider_error = data["error"]
                 status = _provider_stream_error_status(provider_error, default=400)
@@ -6940,23 +7042,39 @@ async def _stream_llm_unbounded_source(url: str, model: str, messages: List[Dict
     async with _local_model_slot(target_url, model, workload, start_engine=resident_preflight is None):
         if resident_preflight is not None:
             url = await resident_preflight(target_url)
-        async for chunk in _stream_llm_inner(
-            url,
-            model,
-            messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            headers=headers,
-            timeout=timeout,
-            prompt_type=prompt_type,
-            tools=tools,
-            session_id=session_id,
-            tool_choice_none=tool_choice_none,
-            gen_overrides=gen_overrides,
-            max_retries=max_retries,
-            availability_only_transport=availability_only_transport,
-        ):
-            yield chunk
+        for repeat_attempt in range(2):
+            source = _stream_llm_inner(
+                url,
+                model,
+                _repetition_messages(messages) if repeat_attempt else messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                headers=headers,
+                timeout=timeout,
+                prompt_type=prompt_type,
+                tools=tools,
+                session_id=session_id,
+                tool_choice_none=tool_choice_none,
+                gen_overrides=gen_overrides,
+                max_retries=max_retries,
+                availability_only_transport=availability_only_transport,
+            )
+            aborted = False
+            try:
+                async for chunk in source:
+                    if _repetition_stream_class(chunk) == _PROVIDER_REPETITION:
+                        aborted = True
+                        break
+                    yield chunk
+            finally:
+                await source.aclose()
+            if not aborted:
+                return
+            # Consumers restore the state at the start of this inference. No
+            # tool calls leave an aborted provider response as complete calls.
+            yield 'data: {"type":"provider_repetition_reset"}\n\n'
+            if repeat_attempt:
+                yield _repetition_stream_error(_repetition_message(messages), _PROVIDER_REPETITION_EXHAUSTED)
 
 
 async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperature: float = LLMConfig.DEFAULT_TEMPERATURE,
@@ -8231,6 +8349,9 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
             _clear_host_dead(target_url)
             if r.status_code != 200:
                 raw = (await r.aread()).decode(errors="replace")
+                if _provider_repetition(raw):
+                    yield _repetition_stream_error("Generation stopped due to repetition", _PROVIDER_REPETITION)
+                    return
                 if _neutralize_rejected_automatic_min_p(payload, target_url, r.status_code, raw,
                                                         automatic=_automatic_min_p and not _sampler_retry_used):
                     await r.aclose()
@@ -8296,6 +8417,9 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                         if data.strip():
                             if data.startswith("{"):
                                 j = json.loads(data)
+                                if _provider_repetition(j):
+                                    yield _repetition_stream_error("Generation stopped due to repetition", _PROVIDER_REPETITION)
+                                    return
                                 if j.get("error"):
                                     err = j.get("error")
                                     status = _provider_stream_error_status(err, default=400)
@@ -9221,6 +9345,9 @@ async def stream_llm_with_fallback(candidates, messages, **kwargs):
         try:
             async for chunk in candidate_stream:
                 if chunk.startswith("event: error"):
+                    if _repetition_stream_class(chunk) == _PROVIDER_REPETITION_EXHAUSTED:
+                        yield chunk
+                        return
                     status = _stream_error_status(chunk)
                     eligibility_override = _stream_error_fallback_override(chunk)
                     eligible = (

@@ -313,3 +313,18 @@ reconciliarlo con MOD-05: son dos preocupaciones distintas (qué modelo
 responde un turno vs. dónde corre el código de una skill) que compartían
 solo el nombre "router" en el informe externo que originó ADP-22, no una
 responsabilidad solapada real.
+
+## Aborto de una generación por repetición
+
+Si un proveedor compatible con la API de chat marca un aborto por repetición en
+el error o en el cierre de su respuesta, el transporte repite **una sola vez**
+esa inferencia con una nota de sistema temporal. Conserva el proveedor, la
+petición, las herramientas y los resultados de las rondas anteriores. Los
+argumentos parciales de la respuesta abortada no se ejecutan. El chat restaura
+el texto anterior a la ronda y guarda la respuesta recuperada, si la hay.
+
+Si el segundo intento también aborta, la respuesta devuelve un aviso localizado
+con una indicación para reformular la petición. El flujo usa
+`provider_repetition_exhausted` y HTTP 422 para la respuesta sin streaming.
+El plazo exterior del llamante, la cancelación y las reglas de reintento para
+otros errores siguen aplicándose.
