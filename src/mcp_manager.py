@@ -1489,9 +1489,19 @@ class McpManager:
         # fetched page one to unblock `ready` fast; this continues from
         # there (via `first_result`) instead of refetching it.
         server_version = getattr(getattr(init_result, "serverInfo", None), "version", None)
-        tools, discovery_truncated = await self._discover_tools_paginated(
-            session, server_id, server_version, first_result=tools_result,
-        )
+        try:
+            tools, discovery_truncated = await self._discover_tools_paginated(
+                session, server_id, server_version, first_result=tools_result,
+            )
+        except BaseException as exc:
+            # The owner is not registered yet: nobody else could ever release
+            # it (a later connect would start a second child, and shutdown
+            # would not know this one). Let it close its own transport.
+            close_event.set()
+            if not isinstance(exc, asyncio.CancelledError):
+                with _suppress_all():
+                    await asyncio.wait_for(task, timeout=_MCP_CLOSE_TIMEOUT_S)
+            raise
 
         # Extract identity hints from env vars (e.g. email address, API name)
         # so tool descriptions can distinguish between multiple instances of
@@ -1741,8 +1751,8 @@ class McpManager:
         logger.info(f"MCP server disconnected: {server_id}")
 
     async def disconnect_all(self):
-        """Disconnect from all MCP servers."""
-        ids = list(self._sessions.keys())
+        """Disconnect from all MCP servers, including ones still connecting."""
+        ids = list(dict.fromkeys([*self._sessions, *self._connect_tasks, *self._owner_tasks, *self._stacks]))
         for sid in ids:
             await self.disconnect_server(sid)
         await asyncio.to_thread(browser_lanes.release_all)       # shutdown: every browser lane goes back to the Hub
@@ -1825,6 +1835,7 @@ class McpManager:
         first_result: Any = None,
         *,
         target_tool: Optional[str] = None,
+        only_if_current: bool = False,
     ) -> Tuple[List[Dict], bool]:
         """A19: page through `tools/list` following `nextCursor`, bounded by
         the `mcp_discovery_max_pages` setting (default 20) so a server whose
@@ -1902,6 +1913,10 @@ class McpManager:
 
         if target_tool is not None:
             return tools, truncated
+        if only_if_current and self._sessions.get(server_id) is not session:
+            # A refresh read from a session that has since been closed or
+            # replaced: its catalog must not overwrite the new connection's.
+            return tools, truncated
 
         version_key = compute_version_key(server_version, tools)
         _cache_put(server_id, version_key, tools)
@@ -1940,7 +1955,7 @@ class McpManager:
         before_hash = compute_catalog_hash(before_tools)
         try:
             tools, truncated = await asyncio.wait_for(
-                self._discover_tools_paginated(session, server_id), timeout=timeout,
+                self._discover_tools_paginated(session, server_id, only_if_current=True), timeout=timeout,
             )
         except asyncio.CancelledError:
             raise
@@ -2001,11 +2016,14 @@ class McpManager:
         if session is None:
             return
         try:
-            tools, truncated = await self._discover_tools_paginated(session, server_id)
+            tools, truncated = await self._discover_tools_paginated(session, server_id, only_if_current=True)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001
             logger.warning(f"MCP tools/list_changed refresh failed for {server_id}: {e}")
+            return
+        if self._sessions.get(server_id) is not session:
+            logger.info(f"MCP server {server_id}: tools/list_changed refresh outlived its session; dropped")
             return
         self._tools[server_id] = tools
         conn = self._connections.get(server_id)
