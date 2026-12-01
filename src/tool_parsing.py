@@ -413,7 +413,9 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
             name, key, characters, parameter_closed, invocation_closed, reason,
         ), rejections)
         if recorder is not None and recorder.tracks(name):
-            raw = value if key in {"replacements", "change"} and key not in params else params
+            # Preserve the nesting of parameter bodies captured without their name.
+            raw_nested = key in {"replacements", "change"} and key not in params
+            raw = value if raw_nested else params
             if key in {"old", "new", "value", "original", "text"} and key not in params:
                 raw = {**params, key: value}
             if json_span is not None:
@@ -429,8 +431,10 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
                 else:
                     if wire_end > value_end:
                         raw = {**params, key: wire_value}
+                        raw_nested = False
                         cut = "reserved_marker"
-            recorder.capture("text", name, raw, None, rejected=True, cut=cut)
+            recorder.capture("text", name, raw, None, rejected=True, cut=cut,
+                             raw_context="parameter_body" if raw_nested else "arguments")
         return None
 
     if not name:
@@ -1434,7 +1438,8 @@ def _parse_json_tool_call_body(body: str, *, report_invalid: bool = True) -> Opt
             # guessing a tool from argument text if the name is not readable.
             name = re.match(r'\{\s*"name"\s*:\s*"([\w-]+)"', stripped)
             if name:
-                recorder.capture("text", name[1].lower(), stripped, None, rejected=True)
+                recorder.capture("text", name[1].lower(), stripped, None, rejected=True,
+                                 raw_context="wrapped_call")
         return None
     if not isinstance(parsed, dict):
         return None

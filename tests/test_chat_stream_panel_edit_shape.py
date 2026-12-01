@@ -24,6 +24,7 @@ NEW = '<input type="changed-secret">'
 @pytest.mark.parametrize("case", [
     "native-app", "native-short", "text-app", "native-quote", "native-end", "text-marker", "text-end",
     "text-apparent-close", "native-simple-short", "native-simple-eof", "text-simple-app",
+    "native-change-app", "native-files-app", "text-change-end",
     "success", "studio", "other",
 ])
 async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
@@ -55,6 +56,18 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
         args["replacements"][0].update(old=marked, new=marked)
         expected = expected_new = {"raw": len(marked), "parsed": None}
         cause, finish = "reserved_marker", "stop"
+    elif case == "native-change-app":
+        args.pop("replacements")
+        args["change"] = {"original": OLD, "value": NEW}
+        raw = json.dumps(args)
+    elif case == "native-files-app":
+        args.pop("replacements")
+        args["files"] = {"hidden.html": NEW}
+        raw = json.dumps(args)
+        expected = None
+    elif case == "text-change-end":
+        expected, expected_new = {"raw": len("fixture"), "parsed": None}, None
+        cause, finish = "end_of_stream", "length"
     elif "-simple-" in case:
         args.update(args.pop("replacements")[0])
         if case == "native-simple-short":
@@ -66,11 +79,18 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
             expected, expected_new = {"raw": len("fixture"), "parsed": None}, None
             cause, finish = "end_of_stream", "length"
 
-    tool = PATCH if case != "other" else "mcp__other__app_project_patch"
+    tool = {
+        "native-change-app": "mcp__canvas__app_project_edit_source",
+        "native-files-app": "mcp__canvas__app_project_update",
+        "text-change-end": "mcp__canvas__app_project_edit_source",
+        "other": "mcp__other__app_project_patch",
+    }.get(case, PATCH)
     for server in ("canvas", "other"):
         manager._connections[server] = {"name": server, "transport": "stdio", "status": "connected"}
         manager._tools[server] = [
             {"name": "app_project_patch", "description": "Patch.", "input_schema": {"type": "object"}},
+            {"name": "app_project_edit_source", "description": "Edit.", "input_schema": {"type": "object"}},
+            {"name": "app_project_update", "description": "Update.", "input_schema": {"type": "object"}},
             {"name": "app_project_canvas_view", "description": "Read.", "input_schema": {"type": "object"}},
             {"name": "app_copilot_space_get", "description": "Space.", "input_schema": {"type": "object"},
              "annotations": ToolAnnotations(readOnlyHint=True)},
@@ -90,6 +110,9 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
         elif case.startswith("text-"):
             if case == "text-end":
                 body = f'<{SEP}parameter name="replacements">[{{"old":"fixture'
+                text = f'<{SEP}tool_calls><{SEP}invoke name="{tool}">{body}'
+            elif case == "text-change-end":
+                body = f'<{SEP}parameter name="change" string="false">{{"original":"fixture'
                 text = f'<{SEP}tool_calls><{SEP}invoke name="{tool}">{body}'
             elif case == "text-simple-app":
                 body = "".join(f'<{SEP}parameter name="{key}" string="true">{value}</{SEP}parameter>'
@@ -167,12 +190,15 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
     assert report["tools_sent"] == len(provider_calls[0][1] or [])
     assert report["context_tokens"] > 0 and report["round"] == 1
     assert report["cut"] == cause
-    assert report["fields"][0]["old"] == expected
-    if expected_new is not None:
-        assert report["fields"][0]["new"] == expected_new
+    argument_form = "top_level_string" if "-simple-" in case else "nested_json"
+    for side, lengths in (("old", expected), ("new", expected_new)):
+        measurement = dict(lengths or {"raw": None, "parsed": None})
+        if measurement["raw"] is not None:
+            measurement["argument_form"] = argument_form
+        assert report["fields"][0][side] == measurement
     app_rejected = case.endswith(("-app", "-short"))
     assert report["stage"] == ("application" if app_rejected else "parser")
-    assert uses == ([PATCH] if app_rejected else [])
+    assert uses == ([tool] if app_rejected else [])
     wire = json.dumps(report)
     for private in ("fixture-secret", "changed-secret", "hidden.html", "project-fixture", "private-call-id", "mcp__"):
         assert private not in wire
@@ -197,20 +223,26 @@ def test_native_http_eof_does_not_dispatch_partial_edit(monkeypatch):
     assert client.calls == 1
     assert not any(row.get("type") == "tool_calls" for row in events)
     assert report["cut"] == "end_of_stream" and report["finish_reason"] == "unknown"
-    assert report["fields"][0]["old"] == {"raw": len("private prefix"), "parsed": None}
+    assert report["fields"][0]["old"] == {
+        "raw": len("private prefix"), "parsed": None, "argument_form": "nested_json",
+    }
     assert "private" not in json.dumps(report) and "mcp__" not in json.dumps(report)
 
 
 
-def test_repeated_parser_scan_does_not_duplicate_a_text_rejection():
+@pytest.mark.parametrize(("arguments", "form"), [
+    ('{"old":"a"b"}', "top_level_string"),
+    ('{"replacements":[{"old":"a"b"}]}', "nested_json"),
+])
+def test_repeated_parser_scan_does_not_duplicate_a_text_rejection(arguments, form):
     from src.panel_edit_shape import PanelEditRound, observe_text_calls
     from src.tool_parsing import parse_tool_blocks
 
     recorder = PanelEditRound("canvas", round_num=1, finish_reason="stop",
                               tools_sent=0, context_tokens=10)
-    fake = f'<tool_call>{{"name":"{PATCH}","arguments":{{"old":"a"b"}}}}</tool_call>'
+    fake = f'<tool_call>{{"name":"{PATCH}","arguments":{arguments}}}</tool_call>'
     with observe_text_calls(recorder):
         assert parse_tool_blocks(fake) == []
     [report] = list(recorder.before_dispatch())
     assert report["cut"] == "straight_quote"
-    assert report["fields"][0]["old"] == {"raw": 1, "parsed": None}
+    assert report["fields"][0]["old"] == {"raw": 1, "parsed": None, "argument_form": form}

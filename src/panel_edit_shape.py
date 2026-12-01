@@ -1,7 +1,9 @@
 """Shape-only evidence for rejected edits from an editor panel.
 
 Values are inspected transiently at the parser boundary. Only counts and
-fixed enums are retained by a round or put on the stream.
+fixed enums are retained by a round or put on the stream. Each measured
+wire field records whether its string is a top-level argument or is nested
+in a JSON parameter.
 """
 
 from contextlib import contextmanager
@@ -19,6 +21,8 @@ FINISH_REASONS = frozenset({
 })
 _FIELD_LIMIT = 64
 _COUNT_LIMIT = 16_777_216
+_TOP_LEVEL_STRING = "top_level_string"
+_NESTED_JSON = "nested_json"
 _TEXT_ROUND = ContextVar("panel_edit_shape_text_round", default=None)
 
 
@@ -35,7 +39,7 @@ def _text(value):
     return value if isinstance(value, str) else None
 
 
-def _fields(args, *, wire=False):
+def _fields(args, *, wire=False, nested=False):
     """Project literal replacements, source changes and whole-file updates."""
     if isinstance(args, list):  # wire body of the textual replacements parameter
         args = {"replacements": args}
@@ -45,16 +49,18 @@ def _fields(args, *, wire=False):
     if wire and isinstance(replacements, str):
         replacements = _json(replacements)
     if isinstance(replacements, list):
-        return [(_text(row.get("old")), _text(row.get("new"))) if isinstance(row, dict) else (None, None)
+        return [(_text(row.get("old")), _text(row.get("new")), _NESTED_JSON)
+                if isinstance(row, dict) else (None, None, _NESTED_JSON)
                 for row in replacements[:_FIELD_LIMIT]]
     files = args.get("files")
     if isinstance(files, dict):
-        return [(None, _text(value)) for value in islice(files.values(), _FIELD_LIMIT)]
+        return [(None, _text(value), _NESTED_JSON) for value in islice(files.values(), _FIELD_LIMIT)]
     change = args.get("change")
     if wire and isinstance(change, str):
         change = _json(change)
     if isinstance(change, dict):
         args = change
+        nested = True
     old = _text(args.get("old"))
     if old is None:
         old = _text(args.get("original"))
@@ -63,7 +69,8 @@ def _fields(args, *, wire=False):
         new = _text(args.get("value"))
     if new is None:
         new = _text(args.get("text"))
-    return [(old, new)] if old is not None or new is not None else []
+    form = _NESTED_JSON if nested else _TOP_LEVEL_STRING
+    return [(old, new, form)] if old is not None or new is not None else []
 
 
 def _prefix(text, start):
@@ -74,10 +81,11 @@ def _prefix(text, start):
     return _text(_json('"' + raw + '"'))
 
 
-def _partial_fields(source):
+def _partial_fields(source, *, nested=False, wrapped=False):
     """Recover only visible prefixes from malformed JSON, never repair a call."""
     aliases = {"old": "old", "new": "new", "original": "old", "value": "new", "text": "new"}
     objects, rows = [], []
+    nested = nested or source.lstrip().startswith("[")
     pos, cause = 0, "none"
     while pos < len(source) and len(rows) < _FIELD_LIMIT:
         char = source[pos]
@@ -91,7 +99,8 @@ def _partial_fields(source):
                 key, pos = scanstring(source, pos)
             except ValueError:
                 break
-            if key not in aliases or not objects:
+            is_argument_object = wrapped and len(objects) == 1 and key == "arguments"
+            if not objects or (key not in aliases and not is_argument_object):
                 continue
             start = pos
             while start < len(source) and source[start].isspace():
@@ -101,11 +110,16 @@ def _partial_fields(source):
             start += 1
             while start < len(source) and source[start].isspace():
                 start += 1
+            if is_argument_object:
+                if source[start:start + 1] == "{":
+                    return _partial_fields(source[start:])
+                continue
             if source[start:start + 1] != '"':
                 continue
             frame = objects[-1]
             if not frame:
-                rows.append(frame)
+                argument_form = _NESTED_JSON if nested or len(objects) > 1 else _TOP_LEVEL_STRING
+                rows.append((frame, argument_form))
             try:
                 value, pos = scanstring(source, start + 1)
             except ValueError as exc:
@@ -118,25 +132,27 @@ def _partial_fields(source):
             if following and (following.isalnum() or following in "<=>"):
                 cause = "straight_quote"
                 break
-    return [(row.get("old"), row.get("new")) for row in rows], cause
+    return [(row.get("old"), row.get("new"), form) for row, form in rows], cause
 
 
-def _wire_fields(raw):
+def _wire_fields(raw, *, raw_context):
     obj = _json(raw)
+    nested = raw_context == "parameter_body"
     if obj is None and isinstance(raw, str):
-        return _partial_fields(raw)
-    return _fields(obj, wire=True), "none"
+        return _partial_fields(raw, nested=nested, wrapped=raw_context == "wrapped_call")
+    return _fields(obj, wire=True, nested=nested), "none"
 
 
-def _measure(raw, parsed, hint):
-    received, cause = _wire_fields(raw)
+def _measure(raw, parsed, hint, *, raw_context):
+    received, cause = _wire_fields(raw, raw_context=raw_context)
     analysed = _fields(_json(parsed))
     cut = hint if hint != "none" else cause
     shrank = False
     fields = []
-    for before, after in zip_longest(received, analysed, fillvalue=(None, None)):
+    for before, after in zip_longest(received, analysed, fillvalue=(None, None, None)):
+        *sent_values, argument_form = before
         row = {}
-        for side, sent, got in zip(("old", "new"), before, after):
+        for side, sent, got in zip(("old", "new"), sent_values, after[:2], strict=True):
             if sent is not None and (got is None or len(got) < len(sent)):
                 shrank = True
                 if cut == "none" and got is not None and sent.startswith(got) and sent[len(got)] == '"':
@@ -145,6 +161,8 @@ def _measure(raw, parsed, hint):
                 "raw": min(len(sent), _COUNT_LIMIT) if sent is not None else None,
                 "parsed": min(len(got), _COUNT_LIMIT) if got is not None else None,
             }
+            if sent is not None:
+                row[side]["argument_form"] = argument_form
         fields.append(row)
     return fields, cut, shrank
 
@@ -165,12 +183,13 @@ class PanelEditRound:
     def tracks(self, tool):
         return isinstance(tool, str) and tool.startswith(self.prefix) and tool[len(self.prefix):] in EDIT_TOOLS
 
-    def capture(self, transport, tool, raw, block, *, rejected=False, cut="none", parsed=None):
+    def capture(self, transport, tool, raw, block, *,
+                rejected=False, cut="none", parsed=None, raw_context="arguments"):
         if not self.tracks(tool):
             return
         if parsed is None and block is not None:
             parsed = block.content
-        fields, cut, shrank = _measure(raw, parsed, cut)
+        fields, cut, shrank = _measure(raw, parsed, cut, raw_context=raw_context)
         if rejected and cut == "none" and self.common["finish_reason"] in {"length", "max_tokens"}:
             cut = "end_of_stream"
         event = {**self.common, "transport": transport, "cut": cut, "fields": fields}
