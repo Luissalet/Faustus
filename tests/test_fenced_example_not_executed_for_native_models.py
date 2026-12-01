@@ -388,3 +388,17 @@ def test_rejected_text_call_reaches_the_next_model_round_and_panel_without_value
         assert "Resend the complete call" in message
         assert "private-shape-fixture" not in message
     assert not any("private-shape-fixture" in str(message.get("content")) for message in seen_messages[1])
+
+
+def test_truncated_native_patch_is_reported_without_reaching_the_tool(monkeypatch):
+    from test_canvas_rejection_cut import PATCH, _call, _run
+
+    value = "<input type="
+    _, tool_calls, events, _ = _run(monkeypatch, [[_call(
+        PATCH, "literal", replacements=[{"file": "pages/index.html", "old": value, "new": value}],
+    )]], final="Leí el aviso.")
+    assert tool_calls == [], tool_calls
+    [event] = [row for row in events if row.get("type") == "tool_output" and row.get("blocked")]
+    assert event["tool"] == PATCH
+    assert "replacements[0].old" in event["output"] and str(len(value)) in event["output"]
+    assert value not in event["output"]

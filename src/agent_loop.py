@@ -7091,7 +7091,10 @@ def _resolve_tool_blocks(
     `id(block)`, entries only for a call that had something to report; see
     `_validate_native_tool_call`). A `ToolBlock` is a namedtuple, so it
     cannot carry the note itself."""
+    from src.tool_parsing import reject_incomplete_patch
+
     used_native = False
+    rejected_native = False
     converted_calls = []  # native calls that converted, ALIGNED with tool_blocks
     if arg_validation is None:
         arg_validation = {}
@@ -7106,6 +7109,9 @@ def _resolve_tool_blocks(
             tc_args, _declared = _self_risk.strip_from_arguments(tc_args)
             block = function_call_to_tool_block(tc_name, tc_args)
             if block:
+                if reject_incomplete_patch(block.tool_type, block.content, text_call_rejections):
+                    rejected_native = True
+                    continue
                 block, arg_meta = _validate_native_tool_call(tc_name, tc_args, block,
                                                              path_roots=path_roots,
                                                              argument_snapshot=argument_snapshot,
@@ -7121,6 +7127,10 @@ def _resolve_tool_blocks(
                 logger.warning(f"  -> FAILED to convert native call: {tc_name} args={tc_args[:200]}")
         if tool_blocks:
             used_native = True
+    if rejected_native and not used_native:
+        # A structured call was received and rejected. Do not retry its text
+        # through a different parser as though nothing had arrived.
+        return tool_blocks, False, converted_calls
     if not used_native:
         # Native function-calling models (GPT/Claude/Grok/Qwen3/DeepSeek-V, etc.)
         # have a reliable structured channel for real tool invocations. When such

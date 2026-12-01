@@ -140,3 +140,105 @@ def test_shape_of_missing_invoke_close_does_not_include_the_value():
     assert rejection.parameter_closed and not rejection.invocation_closed
     assert "missing closing invoke tag" in rejection.message()
     assert value not in rejection.message()
+
+
+# These are the argument values received by the tool, not a purported capture
+# of the provider's raw tokens. Exercise both ways those exact values can enter.
+RECEIVED_REPLACEMENTS = [
+    {"file": "pages/index.html", "old": "<input type=", "new": "<input type="},
+    {"file": "pages/index.html", "old": "          <div class=</｜DSML｜ parameter>_type", "new": "x"},
+    {"file": "pages/index.html", "old": "<div class=", "new": ""},
+]
+
+
+@pytest.mark.parametrize("replacement", RECEIVED_REPLACEMENTS, ids=["input-type", "residual-tag", "div-class"])
+@pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
+def test_cut_replacement_received_from_provider_never_forms_an_executable_block(replacement, native, caplog):
+    from src.agent_loop import _resolve_tool_blocks
+
+    arguments = {"id": "fixture", "replacements": [replacement]}
+    replies = [{"id": "fixture-call", "name": NAME, "arguments": json.dumps(arguments)}] if native else []
+    # Escaping the separator inside the JSON keeps it in the value until the
+    # replacement array is decoded. The outer tags use actual fullwidth bars.
+    content = "" if native else wrapped(OPEN + parameter(
+        "replacements", json.dumps([replacement]), string="false",
+    ) + CLOSE)
+    rejections = []
+    blocks, _, _ = _resolve_tool_blocks(content, replies, 1, is_api_model=True, text_call_rejections=rejections)
+    forwarded = [json.loads(block.content)["replacements"][0] for block in blocks]
+    assert not forwarded, f"would dispatch replacements: {forwarded!r}"
+    [rejection] = rejections
+    assert rejection.parameter == "replacements[0].old"
+    assert rejection.characters == len(replacement["old"])
+    assert rejection.tool == NAME
+    if native:
+        assert rejection.parameter_closed is None and rejection.invocation_closed is None
+        assert "unknown" in rejection.message()
+    else:
+        assert rejection.parameter_closed and rejection.invocation_closed
+    assert replacement["old"] not in rejection.message()
+    assert replacement["old"] not in caplog.text
+
+
+@pytest.mark.parametrize("separators", [("｜", "｜"), ("||", "||"), ("|｜", "｜|")])
+@pytest.mark.parametrize("string_attr", [' string="false"', ""])
+def test_replacement_array_preserves_literal_complete_values_with_delimiter_variations(separators, string_attr):
+    left, right = separators
+    prefix = f"{left} DSML {right}"
+    old = ' \n<input type="tel" title="Straight and “curly”">\n '
+    new = ' \n<input type="tel" name="phone" data-note="a=b">\n '
+    items = [{"file": "pages/index.html", "old": old, "new": new}]
+    text = (
+        f"< {prefix} tool_calls >"
+        f'<{prefix} invoke name="{NAME}">'
+        f'<{prefix} parameter name="replacements"{string_attr}>{json.dumps(items)}'
+        f"</ {prefix} parameter ></ {prefix} invoke ></ {prefix} tool_calls >"
+    )
+    [block] = parse_tool_blocks(text, skip_fenced=True)
+    assert json.loads(block.content)["replacements"] == items
+
+
+@pytest.mark.parametrize("old,new", [
+    ('<div class="notice">', '<div class="message">'),
+    ('class="notice"', 'class="message"'),
+    ('tokens=', 'markers='),
+    ('<p>old =</p>', '<p>new =</p>'),
+])
+@pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
+def test_well_formed_patch_values_survive_the_shape_check(old, new, native):
+    from src.agent_loop import _resolve_tool_blocks
+
+    items = [{"file": "pages/index.html", "old": old, "new": new}]
+    text = "" if native else wrapped(OPEN + parameter(
+        "replacements", json.dumps(items), string="false",
+    ) + CLOSE)
+    calls = [{"id": "complete", "name": NAME, "arguments": json.dumps({"replacements": items})}] if native else []
+    rejections = []
+    blocks, used_native, _ = _resolve_tool_blocks(text, calls, 1, is_api_model=True, text_call_rejections=rejections)
+    [block] = blocks
+    assert used_native is native and not rejections
+    assert json.loads(block.content)["replacements"] == items
+
+
+def test_rejected_native_replacement_does_not_fall_back_to_prose_tools():
+    from src.agent_loop import _resolve_tool_blocks
+
+    items = [{"old": "<div class=", "new": ""}]
+    calls = [{"id": "damaged", "name": NAME, "arguments": json.dumps({"replacements": items})}]
+    text = wrapped(OPEN + parameter("replacements", '[{"old":"<p>old</p>","new":"<p>new</p>"}]',
+                                    string="false") + CLOSE)
+    rejections = []
+    blocks, _, converted = _resolve_tool_blocks(text, calls, 1, is_api_model=True, text_call_rejections=rejections)
+    assert blocks == [] and converted == [] and len(rejections) == 1
+
+
+def test_a_truncated_new_rejects_the_whole_transaction():
+    items = [
+        {"file": "pages/index.html", "old": '<p>Before</p>', "new": '<p>After</p>'},
+        {"file": "pages/index.html", "old": '<div class="notice">', "new": "<div class="},
+    ]
+    text = wrapped(OPEN + parameter("replacements", json.dumps(items), string="false") + CLOSE)
+    rejections = []
+    assert parse_tool_blocks(text, skip_fenced=True, rejections=rejections) == []
+    [rejection] = rejections
+    assert rejection.parameter == "replacements[1].new" and rejection.characters == len(items[1]["new"])

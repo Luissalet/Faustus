@@ -234,8 +234,8 @@ class TextToolCallRejection:
     tool: str
     parameter: str
     characters: int
-    parameter_closed: bool
-    invocation_closed: bool
+    parameter_closed: Optional[bool]
+    invocation_closed: Optional[bool]
     reason: str
 
     def message(self, locale: str = "en") -> str:
@@ -249,22 +249,36 @@ class TextToolCallRejection:
                 "missing closing tool_calls tag": "falta el cierre del bloque de llamadas",
                 "invalid JSON in a non-string parameter": "JSON no válido en un parámetro que no es de texto",
                 "unexpected text outside a parameter": "hay texto fuera de un parámetro",
+                "incomplete HTML attribute assignment": "el valor termina en una asignación de atributo HTML incompleta",
+                "text tool-call markup inside a replacement": "el valor contiene restos del formato de llamadas",
             }[self.reason]
-            param_closed = "sí" if self.parameter_closed else "no"
-            invoke_closed = "sí" if self.invocation_closed else "no"
+            closed = {True: "sí", False: "no", None: "desconocido"}
+            param_closed = closed[self.parameter_closed]
+            invoke_closed = closed[self.invocation_closed]
+            instruction = (
+                "Lee el fragmento original y reenvía el reemplazo completo."
+                if self.parameter.startswith("replacements[")
+                else "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
+            )
             return (
                 f"Llamada rechazada ({reason}). Herramienta: {self.tool or 'desconocida'}. "
                 f"Parámetro: {self.parameter or 'desconocido'}. Caracteres recibidos: {self.characters}. "
                 f"Cierre del parámetro: {param_closed}. Cierre de la invocación: {invoke_closed}. "
-                "Reenvía la llamada completa. El valor debe terminar con su etiqueta de cierre."
+                f"{instruction}"
             )
-        param_closed = "yes" if self.parameter_closed else "no"
-        invoke_closed = "yes" if self.invocation_closed else "no"
+        closed = {True: "yes", False: "no", None: "unknown"}
+        param_closed = closed[self.parameter_closed]
+        invoke_closed = closed[self.invocation_closed]
+        instruction = (
+            "Read the original fragment and resend the complete replacement."
+            if self.parameter.startswith("replacements[")
+            else "Resend the complete call. The value must end with its closing tag."
+        )
         return (
             f"Text tool call rejected ({self.reason}). Tool: {self.tool or 'unknown'}. "
             f"Parameter: {self.parameter or 'unknown'}. Characters received: {self.characters}. "
             f"Parameter closing tag: {param_closed}. Invocation closing tag: {invoke_closed}. "
-            "Resend the complete call. The value must end with its closing tag."
+            f"{instruction}"
         )
 
 
@@ -277,6 +291,59 @@ def _report_dsml_rejection(rejection, rejections):
     logger.warning("Rejected text tool call: %s", rejection.reason)
     if rejections is not None:
         rejections.append(rejection)
+
+
+_PATCH_TOOL_NAME = "app_project_patch"
+_HTML_TAG_START = re.compile(r"[A-Za-z][A-Za-z0-9:-]*\s", re.ASCII)
+_HTML_ATTRIBUTE_NAME = re.compile(r"[A-Za-z_:@][A-Za-z0-9_.:@-]*", re.ASCII)
+_TEXT_CALL_DELIMITER = re.compile(
+    _DSML_TAG + r"(?:tool_calls|invoke|parameter)(?=\s|>|\Z)", re.IGNORECASE,
+)
+
+
+def _is_patch_tool(name: str) -> bool:
+    return name == _PATCH_TOOL_NAME or (
+        name.startswith("mcp__") and name.endswith("__" + _PATCH_TOOL_NAME)
+    )
+
+
+def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=False) -> bool:
+    """Reject lost HTML values before the edit tool can match an incomplete prefix."""
+    if not _is_patch_tool(tool):
+        return False
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except (ValueError, RecursionError):
+            return False  # The converter or tool schema handles invalid JSON.
+    items = arguments.get("replacements") if isinstance(arguments, dict) else None
+    if not isinstance(items, list):
+        return False
+
+    for index, replacement in enumerate(items):
+        if not isinstance(replacement, dict):
+            continue
+        for key in ("old", "new"):
+            value = replacement.get(key)
+            if not isinstance(value, str):
+                continue
+            if _TEXT_CALL_DELIMITER.search(value):
+                reason = "text tool-call markup inside a replacement"
+            else:
+                _, delimiter, tag = value.rstrip().rpartition("<")
+                if not (delimiter and tag.endswith("=") and ">" not in tag and _HTML_TAG_START.match(tag)):
+                    continue
+                attribute = tag[:-1].rstrip().rsplit(None, 1)
+                if len(attribute) != 2 or not _HTML_ATTRIBUTE_NAME.fullmatch(attribute[-1]):
+                    continue
+                reason = "incomplete HTML attribute assignment"
+            close = True if text_delimited else None
+            _report_dsml_rejection(TextToolCallRejection(
+                _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
+                len(value), close, close, reason,
+            ), rejections)
+            return True
+    return False
 
 
 def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejections):
@@ -309,7 +376,10 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
         if not parameter_closed:
             return reject("missing closing parameter tag")
         value = body[start.end():value_end]
-        if attrs.get("string", "").lower() == "false":
+        string_flag = attrs.get("string")
+        is_patch_array = (string_flag is None and key == "replacements" and _is_patch_tool(name.lower())
+                          and value.lstrip().startswith("["))
+        if is_patch_array or (string_flag or "").lower() == "false":
             try:
                 value = json.loads(value)
             except (ValueError, RecursionError):
@@ -326,7 +396,10 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
 
     from src.tool_schemas import function_call_to_tool_block
 
-    return function_call_to_tool_block(name.lower(), json.dumps(params))
+    tool = name.lower()
+    if reject_incomplete_patch(tool, params, rejections, text_delimited=True):
+        return None
+    return function_call_to_tool_block(tool, json.dumps(params))
 
 
 def _dsml_calls(text, frames, *, wrapper_closed, rejections):
@@ -1574,7 +1647,10 @@ def parse_tool_blocks(
     """
     prose, blocks = _separate_dsml(text, parse_calls=True, rejections=rejections)
     for span in prose:
-        blocks.extend(_parse_other_tool_blocks(span, skip_fenced))
+        blocks.extend(
+            block for block in _parse_other_tool_blocks(span, skip_fenced)
+            if not reject_incomplete_patch(block.tool_type, block.content, rejections)
+        )
     return blocks
 
 
