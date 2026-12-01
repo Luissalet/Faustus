@@ -172,5 +172,79 @@ class SubmitControlClassification(unittest.TestCase):
         self.assert_variant('<button id="enviar">Enviar</button>', True, True, True)
 
 
+
+class PanelSeriesContinuation(unittest.TestCase):
+    """A timed-out turn is recorded and the remaining turns of the series still run."""
+
+    @classmethod
+    def setUpClass(cls):
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        with patch.object(sys, "path", [str(scripts), *sys.path]):
+            cls.turn = importlib.import_module("measure_canvas_turn")
+            cls.panel = importlib.import_module("measure_canvas_panel")
+
+    def run_series(self, statuses, cases=None, repeats=2):
+        browser = SimpleNamespace(closed=False)
+        browser.close = lambda: setattr(browser, "closed", True)
+
+        class Playwright:
+            chromium = SimpleNamespace(launch=lambda **_: browser)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        outcomes = iter(statuses)
+        calls, restored = [], []
+
+        def fake_turn(_browser, _canvas, _url, _baseline, kind, sample, *_rest):
+            calls.append((sample, kind))
+            return {"status": next(outcomes), "objective": None}
+
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            index = output / "canvas-data" / "design" / "app-projects" / "project" / "project-index.json"
+            index.parent.mkdir(parents=True)
+            index.write_text("{}", encoding="utf-8")
+            args = SimpleNamespace(deadline=(datetime.now() + timedelta(hours=1)).isoformat(),
+                                   repeats=repeats, timeout=60, cases=cases)
+            with (
+                patch.object(self.panel, "sync_playwright", Playwright),
+                patch.object(self.panel, "panel_turn", fake_turn),
+                patch.object(self.panel, "report", lambda *_: None),
+                patch.object(self.panel, "restore", lambda *a: restored.append(a[1])),
+            ):
+                rows = self.panel.run_panel(args, None, "http://127.0.0.1:9", {"id": "project"}, output)
+        self.assertTrue(browser.closed)
+        self.assertEqual(restored, ["project"])
+        return rows, calls
+
+    def test_timeout_does_not_stop_the_series(self):
+        kinds = list(self.turn.TASKS)
+        statuses = ["panel_timeout"] + ["done"] * (2 * len(kinds) - 1)
+        rows, calls = self.run_series(statuses)
+        self.assertEqual(calls, [(sample, kind) for sample in (1, 2) for kind in kinds])
+        self.assertEqual(len(rows), 2 * len(kinds))
+        self.assertEqual(self.turn.series_shortfall(rows, 2, kinds), 1)
+
+    def test_selected_cases_only(self):
+        kinds = list(self.turn.TASKS)
+        chosen = self.turn.selected_cases([kinds[-1], kinds[0]])
+        self.assertEqual(chosen, [kinds[0], kinds[-1]])
+        rows, calls = self.run_series(["done"] * 4, cases=chosen)
+        self.assertEqual(calls, [(1, kinds[0]), (1, kinds[-1]), (2, kinds[0]), (2, kinds[-1])])
+        self.assertEqual(self.turn.series_shortfall(rows, 2, chosen), 0)
+
+    def test_unknown_case_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.turn.selected_cases(["no-such-case"])
+
+    def test_deadline_shortfall_counts_missing_turns(self):
+        kinds = list(self.turn.TASKS)
+        self.assertEqual(self.turn.series_shortfall([{"status": "done"}], 2, kinds), 2 * len(kinds) - 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

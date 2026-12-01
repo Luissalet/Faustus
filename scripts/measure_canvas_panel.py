@@ -298,6 +298,7 @@ def run_panel(args, canvas, canvas_url, baseline, output):
     index = output / "canvas-data" / "design" / "app-projects" / baseline["id"] / "project-index.json"
     if not index.is_file():
         raise FileNotFoundError("The synthetic project index was not found")
+    cases = list(getattr(args, "cases", None) or TASKS)
     rows = []
     with sync_playwright() as play:
         browser = play.chromium.launch(channel="chrome", headless=True, args=[
@@ -306,16 +307,17 @@ def run_panel(args, canvas, canvas_url, baseline, output):
         ])
         try:
             for sample in range(1, args.repeats + 1):
-                for kind in TASKS:
+                for kind in cases:
                     if seconds_left(deadline) <= 1:
-                        return
+                        return rows
                     row = panel_turn(browser, canvas, canvas_url, baseline, kind, sample,
                                      output, index, deadline, args.timeout)
                     rows.append(row)
                     report(output, rows)
                     print("Baseline", sample, kind, row["status"], row["objective"], flush=True)
-                    if row["status"] != "done":
-                        return
+                    # Each turn starts from the restored baseline, so one timed-out
+                    # or failed turn is recorded and the remaining turns still run.
         finally:
             browser.close()
             restore(canvas, baseline["id"], baseline)
+    return rows

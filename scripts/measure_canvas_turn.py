@@ -457,7 +457,22 @@ def close_process(process):
         process.wait(timeout=10)
 
 
+def selected_cases(cases):
+    """Requested task names in their declared order, or every task."""
+    chosen = set(cases or TASKS)
+    unknown = chosen - set(TASKS)
+    if unknown:
+        raise ValueError(f"Unknown cases: {', '.join(sorted(unknown))}")
+    return [kind for kind in TASKS if kind in chosen]
+
+
+def series_shortfall(rows, repeats, cases):
+    """Expected turns that are missing or did not finish."""
+    return repeats * len(cases) - sum(1 for row in rows if row.get("status") == "done")
+
+
 def run(args):
+    cases = selected_cases(getattr(args, "cases", None))
     agent_tree = Path(__file__).resolve().parents[1]
     canvas_tree = args.canvas_tree.resolve()
     if any(tree.parent.name != "_wt" or not (tree / ".git").is_file() for tree in (agent_tree, canvas_tree)):
@@ -557,10 +572,16 @@ def run(args):
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             from measure_canvas_panel import run_panel
 
-            run_panel(args, canvas, canvas_url, baseline, output)
+            args.cases = cases
+            rows = run_panel(args, canvas, canvas_url, baseline, output) or []
+            missing = series_shortfall(rows, args.repeats, cases)
+            if missing:
+                print(f"Panel series incomplete: {missing} of {args.repeats * len(cases)} turns missing or not done",
+                      flush=True)
+                raise SystemExit(3)
             return
         for sample in range(1, args.repeats + 1):
-            for kind in TASKS:
+            for kind in cases:
                 row = asyncio.run(turn(agent_url, canvas, info, baseline, kind, sample, output, args.timeout))
                 rows.append(row)
                 report(output, rows)
@@ -586,4 +607,6 @@ if __name__ == "__main__":
         parser.add_argument("--deadline", help="Local date and time at which a panel run must stop")
         parser.add_argument("--repeats", type=int, choices=range(6), default=5, help="0 validates setup only")
         parser.add_argument("--timeout", type=int, choices=range(30, 601), default=300, metavar="SECONDS")
+        parser.add_argument("--cases", nargs="+", choices=list(TASKS), metavar="CASE",
+                            help="Run only these requests (default: all). Choices: " + ", ".join(TASKS))
         run(parser.parse_args())
