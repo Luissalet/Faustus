@@ -70,8 +70,11 @@ If the HTTP identity endpoint gives no answer, Faustus can ask an already
 connected MCP server that publishes the read-only `app_copilot_space_get`
 tool. It receives only the server's data space identifier. The check is
 bounded and shared by the origin hint and first round. Answers are cached by
-destination for ten minutes. The hint and first round use an answer only
-while the connector still has the session that was verified. Continuing an
+destination for ten minutes. The hint uses answers for the current sessions.
+After asynchronous preparation, the first round checks those sessions again.
+It can include the origin's edit schemas only for a unique matching space
+on the same MCP session. The primary and alternate requests share this
+decision, including when an alternate rebuilds its schemas. Continuing an
 existing conversation in Studio restores the editor context without probing
 the app or altering those cached answers. An absent, mismatched, or ambiguous
 identity never verifies a connector for editing.
@@ -174,8 +177,9 @@ Each panel turn emits `panel_tools` before the first round:
 `no_active_project`, `no_app_server`, `panel_without_data_space`,
 `data_space_unanswered`, `data_space_mismatch`, `several_servers_unverified`,
 `several_servers_match`, `edit_tools_not_published` or `edit_tools_filtered` (pinned
-but not in the schemas the first round sends). It is checked against those
-schemas. `candidates` counts the connectors of the app family. No names, paths or
+but not in the schemas the first round sends). The report reflects the
+filtered first-round schemas. A changed connector session no longer answers
+for the panel's data space. `candidates` counts the connectors of the app family. No names, paths or
 ids. A reason that is not plain words (JSON, codes) is left out of the sentence.
 
 A terminal SSE error remains a failed run even if the stream subsequently sends

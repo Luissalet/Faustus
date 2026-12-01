@@ -76,16 +76,20 @@ def _family(sid: str, name: Any, keys: Set[str]) -> bool:
     return any(_norm(value) == key or _norm(value).startswith(key) for value in (sid, name) for key in keys)
 
 
+def _origin_family(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]]) -> list[str]:
+    origin = origin_of(context)
+    keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
+    return [sid for sid, name in servers.items() if keys and _family(sid, name, keys)]
+
+
 def _resolve_origin_server(
     servers: Mapping[str, Any],
     context: Optional[Mapping[str, Any]],
     spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]],
 ) -> tuple[Optional[str], bool]:
     """Return the server and whether it reported the panel's data space."""
-    origin = origin_of(context)
-    keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
-    family = [sid for sid, name in servers.items() if keys and _family(sid, name, keys)]
-    space = str(origin.get("data_space_id") or "").strip()
+    family = _origin_family(servers, context)
+    space = str(origin_of(context).get("data_space_id") or "").strip()
     known: Mapping[str, str] = {}
     if family and space and spaces is not None:
         try:
@@ -122,6 +126,21 @@ _CANVAS_TARGET: contextvars.ContextVar[Optional[tuple[str, frozenset[str]]]] = (
 _PANEL_TOOLS: contextvars.ContextVar[Optional[tuple[dict, str]]] = contextvars.ContextVar("hoard_panel_tools", default=None)
 
 
+class _SpaceObservation(NamedTuple):
+    space: str
+    session: Any
+
+
+class _PanelOffer(NamedTuple):
+    context: Optional[Mapping[str, Any]]
+    servers: Mapping[str, Any]
+    offered: frozenset[str]
+    observations: Mapping[str, _SpaceObservation]
+
+
+_PANEL_OFFER: contextvars.ContextVar[Optional[_PanelOffer]] = contextvars.ContextVar("hoard_panel_offer", default=None)
+
+
 def current_origin_server() -> str:
     return _ORIGIN_SERVER.get() or ""
 
@@ -131,14 +150,12 @@ def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping
                            spaces: Callable[[Iterable[str]], Mapping[str, str]]) -> dict:
     """Whether the canvas edit tools were offered in the first round and, if not, why.
     Only a reason code and a count: no names, paths or ids."""
-    origin = origin_of(context)
-    keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
-    family = [sid for sid, name in servers.items() if keys and _family(sid, name, keys)]
+    family = _origin_family(servers, context)
     offered = set(offered or ())
-    pinned = bool(server) and any(f"mcp__{server}__{name}" in offered for name in _CANVAS_TOOLS - {"app_project_canvas_view"})
+    pinned = bool(server) and any(f"mcp__{server}__{name}" in offered for name in _CANVAS_EDITS)
     view = context.get("view") if isinstance(context, Mapping) else None
     route = view.get("route") if isinstance(view, Mapping) else None
-    space = str(origin.get("data_space_id") or "").strip()
+    space = str(origin_of(context).get("data_space_id") or "").strip()
     if pinned:
         reason = "ok"
     elif not (isinstance(route, str) and route.startswith("/canvas/")):
@@ -182,7 +199,7 @@ def panel_tools_event(schemas: Optional[Iterable[Any]]) -> Optional[dict]:
         name = (function or row).get("name") if isinstance(function or row, Mapping) else None
         if isinstance(name, str):
             names.add(name)
-    sent = bool(server) and any(f"mcp__{server}__{name}" in names for name in _CANVAS_TOOLS - {"app_project_canvas_view"})
+    sent = bool(server) and any(f"mcp__{server}__{name}" in names for name in _CANVAS_EDITS)
     if sent:
         diagnosis.update(edit_tools=True, reason="ok")
     elif diagnosis["edit_tools"]:
@@ -190,13 +207,38 @@ def panel_tools_event(schemas: Optional[Iterable[Any]]) -> Optional[dict]:
     return diagnosis
 
 
+def finalize_panel_tool_offer(manager: Any) -> frozenset[str]:
+    """Decide which origin edit schemas cannot ship in the first round."""
+    offer = _PANEL_OFFER.get()
+    if offer is None:
+        return frozenset()
+    connections = getattr(manager, "_connections", {}) or {}
+    servers = {sid: (connections.get(sid) or {}).get("name", sid)
+               for sid in getattr(manager, "_tools", {}) or {}}
+    # An already prepared schema may survive disconnection or a renamed connector.
+    for sid in _origin_family(offer.servers, offer.context):
+        servers[sid] = offer.servers[sid]
+    family = _origin_family(servers, offer.context)
+    known = current_origin_data_spaces(manager, offer.observations, family)
+
+    def spaces(_ids: Iterable[str]) -> Mapping[str, str]:
+        return known
+
+    server, verified = _resolve_origin_server(servers, offer.context, spaces)
+    allowed = server if verified and _has_canvas_project(offer.context) else None
+    diagnosis = _panel_tools_diagnosis(servers, offer.context, allowed, offer.offered, spaces)
+    _PANEL_TOOLS.set((diagnosis, allowed or ""))
+    return frozenset(f"mcp__{sid}__{name}" for sid in family if sid != allowed for name in _CANVAS_EDITS)
+
+
 def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
                            offered: Optional[Iterable[str]] = None, *,
-                           data_spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> str:
+                           data_spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None,
+                           observations: Optional[Mapping[str, _SpaceObservation]] = None) -> str:
     """Resolve and keep the origin server for this turn; '' when unknown.
 
-    ``offered`` are the tools pinned for the first round; with them the turn also
-    keeps a short diagnosis of whether the canvas edit tools were among them."""
+    ``offered`` are tools prepared for the first round. Panel routes retain their
+    observations so the loop can decide against the current connector sessions."""
     servers: Mapping[str, Any] = {}
     looked_up: dict = {}
 
@@ -216,12 +258,16 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
         server, verified = None, False
     _ORIGIN_SERVER.set(server or "")
     diagnosis = None
-    if offered is not None:
+    offer = None
+    if offered is not None and observations is not None:
+        offer = _PanelOffer(context, servers, frozenset(offered), observations)
+    elif offered is not None:
         try:
             diagnosis = (_panel_tools_diagnosis(servers, context, server, offered, spaces), server or "")
         except Exception:  # noqa: BLE001 - a diagnosis never affects the turn
             diagnosis = None
     _PANEL_TOOLS.set(diagnosis)
+    _PANEL_OFFER.set(offer)
     target = None
     # A sole connector of the panel's family counts too: its own receipts name the project.
     if server and _has_canvas_project(context):
@@ -524,11 +570,6 @@ async def _mcp_data_space(session: Any) -> str:
     if not isinstance(payload, Mapping) or payload.get("ok") is False:
         return ""
     return _space_id(payload.get("result", payload))
-
-
-class _SpaceObservation(NamedTuple):
-    space: str
-    session: Any
 
 
 def current_origin_data_spaces(manager: Any, observations: Mapping[str, _SpaceObservation],

@@ -14,7 +14,12 @@ import functools
 import hashlib
 import inspect
 import json
-from src.hoard_copilot_turn import CanvasEditRejections, current_origin_server, panel_tools_event
+from src.hoard_copilot_turn import (
+    CanvasEditRejections,
+    current_origin_server,
+    finalize_panel_tool_offer,
+    panel_tools_event,
+)
 from collections import OrderedDict
 import random
 import re
@@ -14126,6 +14131,14 @@ async def _stream_agent_loop_body(
         _recovery_cancelled = False
         _recovery_budget_exhaustion = None
 
+        _excluded_panel_edits = frozenset()
+
+        def _without_excluded_panel_edits(schemas):
+            if not _excluded_panel_edits:
+                return schemas
+            return [schema for schema in schemas or ()
+                    if schema.get("function", {}).get("name") not in _excluded_panel_edits]
+
         async def _candidate_request(index, candidate_url, candidate_model, candidate_headers):
             nonlocal _last_route_request_messages, _last_route_context_length, _compaction_budget_exhaustion
             _candidate_request_routes[index] = (candidate_url, candidate_model, candidate_headers)
@@ -14168,6 +14181,7 @@ async def _stream_agent_loop_body(
                 except Exception as _candidate_slim_err:
                     logger.debug("[tool-slim] candidate skipped: %s",
                                  _candidate_slim_err)
+            candidate_tools = _without_excluded_panel_edits(candidate_tools)
             # Detach prepared schemas even when slimming is off/a no-op. The
             # request and its argument snapshot must not follow source mutations.
             from copy import deepcopy as _copy_prepared_tools
@@ -14395,6 +14409,18 @@ async def _stream_agent_loop_body(
         except Exception as _ce_err:
             logger.debug("[context-engine] shadow skipped: %s", _ce_err)
 
+        _panel_tools = None
+        if _panel_tools_pending:
+            _panel_tools_pending = False
+            # Finalize the offer after asynchronous preparation. All provider
+            # candidates use this same decision, even if they rebuild schemas.
+            _excluded_panel_edits = finalize_panel_tool_offer(get_mcp_manager())
+            if _excluded_panel_edits:
+                all_tool_schemas = _without_excluded_panel_edits(all_tool_schemas)
+                _tool_names_sent = [name for name in _tool_names_sent if name not in _excluded_panel_edits]
+                _tool_names_sent_set.difference_update(_excluded_panel_edits)
+            _panel_tools = panel_tools_event(all_tool_schemas)
+
         logger.info(
             "[agent-timing] round_start round=%s model=%s endpoint=%s prompt_tokens=%s tools=%s native_tools=%s timeout=%s",
             round_num,
@@ -14438,11 +14464,8 @@ async def _stream_agent_loop_body(
             logger.debug("[agent] follow-up reasoning budget skipped: %s", _rr_err)
             _round_overrides = gen_overrides
         _tool_trouble_since_stream = False
-        if _panel_tools_pending:
-            _panel_tools_pending = False
-            _panel_tools = panel_tools_event(all_tool_schemas)
-            if _panel_tools:
-                yield "data: " + json.dumps(_panel_tools) + "\n\n"
+        if _panel_tools:
+            yield "data: " + json.dumps(_panel_tools) + "\n\n"
         _inference_started_monotonic = time.monotonic()
         _stream_deadline_state = {"expired": False}
         async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(stream_llm_with_fallback(

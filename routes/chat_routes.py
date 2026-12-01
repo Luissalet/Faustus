@@ -4450,6 +4450,7 @@ def setup_chat_routes(
                                 _origin_manager, _hoard_context,
                                 offered=_forced_tools if _panel_turn_context is not None else None,
                                 data_spaces=_origin_spaces,
+                                observations=_turn_spaces if _panel_turn_context is not None else None,
                             )
                         if _search_enabled:
                             _forced_tools = set(_forced_tools or set()) | set(WEB_TOOL_NAMES)

@@ -1,5 +1,6 @@
 """Exercise panel tool diagnostics over the actual detached chat SSE route."""
 
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -19,24 +20,28 @@ from tests.test_foreground_model_routing import _chat_stream_endpoint
 @pytest.mark.parametrize(
     ("transport", "from_panel"),
     [("http", True), ("mcp", True), ("unanswered", True), ("legacy", True),
-     ("unanswered", False), ("mcp-reconnect", True), ("http-reconnect", True)],
+     ("unanswered", False), ("mcp-reconnect", True), ("http-reconnect", True),
+     ("mcp-reconnect-in-loop", True), ("http-reconnect-in-preparation", True)],
     ids=["http", "mcp", "unanswered", "legacy", "studio-with-prior-panel-turn",
-         "mcp-reconnect", "http-reconnect"],
+         "mcp-reconnect", "http-reconnect", "mcp-reconnect-in-loop",
+         "http-reconnect-in-preparation"],
 )
 async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, transport, from_panel):
     verified = transport in {"http", "mcp"}
+    late_reconnect = transport in {"mcp-reconnect-in-loop", "http-reconnect-in-preparation"}
     app_url = "http://127.0.0.1:9"
-    tool_name = "mcp__canvas__app_project_patch"
-    view_name = "mcp__canvas__app_project_canvas_view"
+    server_id = "fixture"
+    tool_name = f"mcp__{server_id}__app_project_patch"
+    view_name = f"mcp__{server_id}__app_project_canvas_view"
     manager = McpManager()
-    manager._connections["canvas"] = {"name": "canvas", "transport": "stdio", "status": "connected"}
-    manager._tools["canvas"] = [
+    manager._connections[server_id] = {"name": "canvas", "transport": "stdio", "status": "connected"}
+    manager._tools[server_id] = [
         {"name": name, "description": "Work with the open project.",
          "input_schema": {"type": "object", "additionalProperties": True}}
-        for name in ("app_project_patch", "app_project_canvas_view")
+        for name in ("app_project_patch", "app_project_update", "app_project_canvas_view")
     ]
     if transport != "legacy":
-        manager._tools["canvas"].append({
+        manager._tools[server_id].append({
             "name": "app_copilot_space_get", "description": "Read the current data space.",
             "input_schema": {"type": "object", "additionalProperties": False},
             "annotations": ToolAnnotations(readOnlyHint=True),
@@ -45,20 +50,21 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
 
     async def mcp_call(name, arguments):
         mcp_calls.append((name, arguments))
-        payload = {"result": {"data_space_id": "panel-space"}} if transport in {"mcp", "mcp-reconnect"} else {}
+        payload = {"result": {"data_space_id": "panel-space"}} if transport in {"mcp", "mcp-reconnect", "mcp-reconnect-in-loop"} else {}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))])
 
-    manager._sessions["canvas"] = SimpleNamespace(call_tool=mcp_call)
+    manager._sessions[server_id] = SimpleNamespace(call_tool=mcp_call)
     info_calls = []
     diagnosis_events = []
     model_rounds = []
     model_messages = []
+    candidate_tools = []
     writes = []
     diagnose = agent_loop.panel_tools_event
 
     def fake_info(url):
         info_calls.append(url)
-        return {"data_space_id": "panel-space"} if transport in {"http", "http-reconnect"} else None
+        return {"data_space_id": "panel-space"} if transport in {"http", "http-reconnect", "http-reconnect-in-preparation"} else None
 
     def record_diagnosis(schemas):
         event = diagnose(schemas)
@@ -71,6 +77,10 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     async def model(candidates, messages, **kwargs):
         model_messages.extend(messages)
         model_rounds.append({schema["function"]["name"] for schema in kwargs.get("tools") or []})
+        if late_reconnect and len(model_rounds) == 1:
+            for index in (0, 1):
+                prepared = await kwargs["candidate_request_factory"](index, app_url + "/v1", "test-model", {})
+                candidate_tools.append({schema["function"]["name"] for schema in prepared["kwargs"]["tools"] or []})
         if verified and from_panel and len(model_rounds) == 1:
             yield sse({"type": "tool_calls", "calls": [
                 {"id": "test-patch", "name": tool_name, "arguments": '{"id":"project"}'},
@@ -106,16 +116,43 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     monkeypatch.setattr(tool_capabilities, "get_setting",
                         lambda key, default=None: "full" if key == "tool_approval_mode" else default)
 
+    def reconnect():
+        original_session = manager._sessions[server_id]
+        manager._sessions[server_id] = SimpleNamespace(call_tool=mcp_call)
+        assert manager._sessions[server_id] is not original_session
+
     if transport.endswith("-reconnect"):
         prepare = hoard_copilot_turn.prepare_origin_data_spaces
 
         async def reconnect_after_proof(*args, **kwargs):
             observed = await prepare(*args, **kwargs)
-            assert "canvas" in observed
-            manager._sessions["canvas"] = SimpleNamespace(call_tool=mcp_call)
+            assert server_id in observed
+            reconnect()
             return observed
 
         monkeypatch.setattr(hoard_copilot_turn, "prepare_origin_data_spaces", reconnect_after_proof)
+    if transport == "mcp-reconnect-in-loop":
+        async def reconnect_before_loop(*args, **kwargs):
+            assert tool_name in kwargs["forced_tools"]
+            reconnect()
+            async for event in agent_loop.stream_agent_loop(*args, **kwargs):
+                yield event
+
+        monkeypatch.setattr(chat_routes, "stream_agent_loop", reconnect_before_loop)
+    if transport == "http-reconnect-in-preparation":
+        from src import studio_lessons
+
+        loop = asyncio.get_running_loop()
+
+        async def switch_session():
+            reconnect()
+            manager._connections[server_id]["name"] = "Different destination"
+
+        def reconnect_during_preparation(owner):
+            asyncio.run_coroutine_threadsafe(switch_session(), loop).result(timeout=3)
+            return None
+
+        monkeypatch.setattr(studio_lessons, "context_message", reconnect_during_preparation)
 
     context = {
         "origin": {"app_id": "canvas", "data_space_id": "panel-space"},
@@ -143,6 +180,11 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     assert "data: [DONE]" in response.text
     assert info_calls == ([app_url + "/api/copilot/info"] if from_panel else [])
     assert model_rounds and view_name in model_rounds[0]
+    if late_reconnect:
+        assert len(candidate_tools) == 2
+        for names in [model_rounds[0], *candidate_tools]:
+            assert {view_name, "lookup_tools"} <= names
+            assert not ({tool_name, f"mcp__{server_id}__app_project_update"} & names)
     if verified and from_panel:
         assert tool_name in model_rounds[0]
         assert writes == [tool_name]
@@ -165,5 +207,5 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
                 "reason": "ok" if verified else "data_space_unanswered", "candidates": 1}
     assert diagnosis_events == ([expected, None, expected] if transport == "mcp" else [expected])
     assert [{key: event[key] for key in expected} for event in reports] == [expected]
-    expected_mcp_calls = [("app_copilot_space_get", {})] if transport in {"mcp", "unanswered", "mcp-reconnect"} else []
-    assert mcp_calls == expected_mcp_calls
+    expects_mcp = transport in {"mcp", "unanswered", "mcp-reconnect", "mcp-reconnect-in-loop"}
+    assert mcp_calls == ([("app_copilot_space_get", {})] if expects_mcp else [])
