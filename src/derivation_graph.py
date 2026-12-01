@@ -584,6 +584,26 @@ def complete_node(owner: str, graph_id: str, node_id: str, *, outputs: Optional[
         return {"node": node_id, "status": "done", "outputs": lk.graph["nodes"][node_id]["state"]["outputs"]}
 
 
+def record_observed(owner: str, graph_id: str, node_id: str, *, op: Mapping[str, Any],
+                    outputs: Sequence[Any], params: Optional[Mapping[str, Any]] = None,
+                    inputs: Optional[Sequence[Any]] = None,
+                    provenance: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Record an operation that already ran elsewhere (a workflow node that
+    saved an artifact): define the node and close an attempt with what it
+    produced, so it appears in the graph without being declared by hand.
+
+    Nothing is executed. The outputs are measured like any other completed
+    attempt, so a later plan sees an edited or missing output as stale."""
+    define_node(owner, graph_id, node_id, op=op, inputs=inputs, params=params, provenance=provenance)
+    with _Locked(owner, graph_id) as lk:
+        _begin(lk, node_id, _evaluate(owner, lk.graph, lk.graph["nodes"][node_id]))
+        err = _finish(lk, node_id, {"outputs": list(outputs)})
+        public = _public(lk.graph, lk.graph["nodes"][node_id])
+    if err:
+        return {"node": node_id, "status": "failed", "error": err}
+    return public
+
+
 def rebuild(owner: str, graph_id: str, target: Any = None, *,
             runner: Optional[Callable[[Dict[str, Any]], Any]] = None, atlas: bool = True,
             atlas_client: Any = None) -> Dict[str, Any]:

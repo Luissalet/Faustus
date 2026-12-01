@@ -419,6 +419,7 @@ class WorkflowEngine:
         context = {
             "run_id": run_id,
             "workflow": definition.id,
+            "workflow_version": definition.version,
             "attempt": attempt,
             "inputs": dict(inputs or {}),
             # Whose run this is. An approval card opened without it does not
