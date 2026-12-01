@@ -661,6 +661,72 @@ def _app_closed_result(result: Any) -> bool:
 _UNKNOWN_TOOL_RE = re.compile(r"unknown tool|tool not found|no such tool|tool '?[\w.-]+'? (?:is )?not found", re.I)
 
 
+_EXTRA_ARGUMENTS_RE = re.compile(
+    r"^Input validation error:\s*Additional properties are not allowed "
+    r"\((?P<fields>[^()\r\n]+?) (?:was|were) unexpected\)\s*$",
+    re.IGNORECASE,
+)
+_QUOTED_ARGUMENT_RE = re.compile(r"""(['"])([A-Za-z_][A-Za-z0-9_-]*)\1""")
+
+
+def _sent_argument(field: Any, arguments: Dict) -> bool:
+    if isinstance(field, str):
+        if field in arguments:
+            return True
+        path = field.split(".")
+    elif isinstance(field, (list, tuple)):
+        path = field
+    else:
+        return False
+
+    current: Any = arguments
+    if len(path) > 1 and path[0] == "arguments":
+        path = path[1:]
+    if not path:
+        return False
+    for part in path:
+        if isinstance(current, dict) and isinstance(part, str) and part in current:
+            current = current[part]
+        elif isinstance(current, list) and (type(part) is int or (isinstance(part, str) and part.isascii()
+                                                                  and part.isdecimal() and len(part) <= 9)):
+            index = int(part)
+            if not 0 <= index < len(current):
+                return False
+            current = current[index]
+        else:
+            return False
+    return True
+
+
+def _is_unknown_argument_rejection(result: Dict, arguments: Dict) -> bool:
+    """Only explicit names of inputs the server saw, never generic failures."""
+    if not result.get("exit_code") or result.get("outcome_unknown") or result.get("effect_not_dispatched"):
+        return False
+    payload = result.get("structured_content")
+    if not isinstance(payload, dict):
+        message = result.get("stderr") or ""
+        if not isinstance(message, str):
+            return False
+        try:
+            payload = json.loads(message)
+        except (ValueError, RecursionError):
+            match = _EXTRA_ARGUMENTS_RE.fullmatch(message)
+            return bool(match and any(field in arguments for _, field in
+                                      _QUOTED_ARGUMENT_RE.findall(match["fields"])))
+    if not isinstance(payload, dict) or payload.get("outcome_unknown"):
+        return False
+
+    code = payload.get("code")
+    if code in ("unknown_argument", "unknown_field", "schema.unknown_field"):
+        return _sent_argument(payload.get("field"), arguments)
+    issues = payload.get("issues")
+    return code == "invalid_arguments" and isinstance(issues, list) and any(
+        isinstance(issue, dict) and issue.get("type") in ("extra_forbidden", "value_error.extra")
+        and _sent_argument(issue.get("loc"), arguments)
+        for issue in issues
+    )
+
+
 def _body_reports_error(output: str) -> bool:
     """True when a result that the server did not flag as an error is a JSON
     object whose top-level `error` is set (and `ok` is not true). Bridges that
@@ -1194,6 +1260,7 @@ class McpManager:
         # cancel it explicitly (it checks `self._sessions.get(server_id)`
         # is still alive before touching any state).
         self._tools_refresh_tasks: Dict[str, Any] = {}
+        self._argument_schema_refreshes: Dict[Tuple[str, str, int], asyncio.Task] = {}
         # server_id -> `serverInfo.version` seen at the last initialize, so a
         # re-discovery on the live session keys the cache the same way the
         # connect did instead of falling back to "unknown".
@@ -1733,6 +1800,8 @@ class McpManager:
         server_id: str,
         server_version: Optional[str] = None,
         first_result: Any = None,
+        *,
+        target_tool: Optional[str] = None,
     ) -> Tuple[List[Dict], bool]:
         """A19: page through `tools/list` following `nextCursor`, bounded by
         the `mcp_discovery_max_pages` setting (default 20) so a server whose
@@ -1746,6 +1815,9 @@ class McpManager:
         (src/mcp_tool_cache.py), keyed by `server_version` + a hash of the
         catalog, so a later reconnect or `notifications/tools/list_changed`
         can tell "still current" from "changed" without guessing.
+
+        A targeted read stops as soon as the tool is found and leaves the
+        published cache and connector skills unchanged.
 
         Returns `(tools, truncated)` — `truncated` is True only when the
         page cap was hit with a `nextCursor` still outstanding (a server
@@ -1771,7 +1843,13 @@ class McpManager:
         truncated = False
         result = first_result if first_result is not None else await session.list_tools()
         while True:
-            tools_raw.extend(result.tools)
+            if target_tool is None:
+                tools_raw.extend(result.tools)
+            else:
+                found = next((tool for tool in result.tools if tool.name == target_tool), None)
+                if found is not None:
+                    tools_raw.append(found)
+                    break
             pages += 1
             cursor = getattr(result, "nextCursor", None)
             if not cursor:
@@ -1798,6 +1876,9 @@ class McpManager:
             }
             for tool in tools_raw
         ]
+
+        if target_tool is not None:
+            return tools, truncated
 
         version_key = compute_version_key(server_version, tools)
         _cache_put(server_id, version_key, tools)
@@ -2286,12 +2367,69 @@ class McpManager:
                     return _uncertain_mcp_call_result(qualified_name, e)
                 return {"error": str(e), "exit_code": 1}
 
-        if result.get("exit_code") and _UNKNOWN_TOOL_RE.search(str(result.get("stderr") or "")):
+        if captured_tool is not None and _is_unknown_argument_rejection(result, captured_arguments):
+            await self._refresh_after_unknown_argument(server_id, session, captured_tool)
+        elif result.get("exit_code") and _UNKNOWN_TOOL_RE.search(str(result.get("stderr") or "")):
             await self._refresh_after_unknown_tool(server_id, tool_name, result)
         self._record_call_outcome(server_id, True, time.time() - call_started)
         if _is_browser_connection(server_id):
             result = self._postprocess_browser_result(tool_name, result, server_id=server_id)
         return result
+
+    async def _refresh_after_unknown_argument(self, server_id: str, session: Any, tool: Dict) -> None:
+        """Share a targeted, bounded discovery among overlapping refusals."""
+        if self._sessions.get(server_id) is not session:
+            return
+        tool_name = tool["name"]
+        key = (server_id, tool_name, id(session))
+        task = self._argument_schema_refreshes.get(key)
+        if task is None:
+            async def refresh() -> None:
+                try:
+                    await self._refresh_rejected_tool_schema(server_id, session, tool)
+                finally:
+                    self._argument_schema_refreshes.pop(key, None)
+
+            task = asyncio.create_task(refresh())
+            self._argument_schema_refreshes[key] = task
+        # The call stays refused. Cancellation of one waiter must not cancel
+        # the schema read for a different call that got the same refusal.
+        await asyncio.shield(task)
+
+    async def _refresh_rejected_tool_schema(self, server_id: str, session: Any, tool: Dict) -> None:
+        from src.mcp_tool_cache import compute_version_key, put as cache_put
+
+        name = tool["name"]
+        previous = tool.get("input_schema")
+        current = next((t for t in self._tools.get(server_id, []) if t.get("name") == name), None)
+        if current is None or current.get("input_schema") != previous:
+            return  # A newer schema is already available for the retry.
+        try:
+            tools, _ = await asyncio.wait_for(
+                self._discover_tools_paginated(session, server_id, target_tool=name), timeout=8.0,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("Could not read the refused tool schema for %s", server_id, exc_info=True)
+            return
+
+        if not tools or self._sessions.get(server_id) is not session:
+            return
+        fresh = tools[0].get("input_schema")
+        if not isinstance(fresh, dict) or fresh == previous:
+            return
+
+        latest = self._tools.get(server_id, [])
+        index = next((i for i, t in enumerate(latest) if t.get("name") == name), None)
+        if index is None or latest[index].get("input_schema") != previous:
+            return  # Preserve updates made while discovery was in flight.
+        updated = list(latest)
+        updated[index] = {**latest[index], "input_schema": fresh}
+        cache_put(server_id, compute_version_key(self._server_versions.get(server_id), updated), updated)
+        self._tools[server_id] = updated
+        self._generation += 1
+        logger.info("MCP schema refreshed after an unknown argument: %s / %s", server_id, name)
 
     async def _refresh_after_unknown_tool(self, server_id: str, tool_name: str, result: Dict) -> None:
         """The server says the tool does not exist: our list is older than the
