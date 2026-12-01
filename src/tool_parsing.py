@@ -326,7 +326,12 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
             arguments = json.loads(arguments)
         except (ValueError, RecursionError):
             return False  # The converter or tool schema handles invalid JSON.
-    items = arguments.get("replacements") if isinstance(arguments, dict) else None
+    if not isinstance(arguments, dict):
+        return False
+    simple = "replacements" not in arguments
+    if simple and not all(isinstance(arguments.get(key), str) for key in ("old", "new")):
+        return False
+    items = [arguments] if simple else arguments["replacements"]
     if not isinstance(items, list):
         return False
 
@@ -340,7 +345,7 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
         key, value = ("old", old) if old_markers - new_markers else ("new", new)
         close = True if text_delimited else None
         _report_dsml_rejection(TextToolCallRejection(
-            _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
+            _dsml_identifier(tool) or _PATCH_TOOL_NAME, key if simple else f"replacements[{index}].{key}",
             len(value), close, close, _MARKER_COUNT_MISMATCH,
         ), rejections)
         return True

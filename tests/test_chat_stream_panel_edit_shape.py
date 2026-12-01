@@ -23,7 +23,8 @@ NEW = '<input type="changed-secret">'
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", [
     "native-app", "native-short", "text-app", "native-quote", "native-end", "text-marker", "text-end",
-    "text-apparent-close", "success", "studio", "other",
+    "text-apparent-close", "native-simple-short", "native-simple-eof", "text-simple-app",
+    "success", "studio", "other",
 ])
 async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
     manager = McpManager()
@@ -54,6 +55,16 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
         args["replacements"][0].update(old=marked, new=marked)
         expected = expected_new = {"raw": len(marked), "parsed": None}
         cause, finish = "reserved_marker", "stop"
+    elif "-simple-" in case:
+        args.update(args.pop("replacements")[0])
+        if case == "native-simple-short":
+            args["old"] = "<input type="
+            expected = {"raw": len(args["old"]), "parsed": len(args["old"])}
+        raw = json.dumps(args)
+        if case == "native-simple-eof":
+            raw = '{"id":"project-fixture","file":"hidden.html","old":"fixture'
+            expected, expected_new = {"raw": len("fixture"), "parsed": None}, None
+            cause, finish = "end_of_stream", "length"
 
     tool = PATCH if case != "other" else "mcp__other__app_project_patch"
     for server in ("canvas", "other"):
@@ -80,6 +91,10 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
             if case == "text-end":
                 body = f'<{SEP}parameter name="replacements">[{{"old":"fixture'
                 text = f'<{SEP}tool_calls><{SEP}invoke name="{tool}">{body}'
+            elif case == "text-simple-app":
+                body = "".join(f'<{SEP}parameter name="{key}" string="true">{value}</{SEP}parameter>'
+                               for key, value in args.items())
+                text = f'<{SEP}tool_calls><{SEP}invoke name="{tool}">{body}</{SEP}invoke></{SEP}tool_calls>'
             else:
                 body = json.dumps(args["replacements"], ensure_ascii=case != "text-apparent-close")
                 text = (f'<{SEP}tool_calls><{SEP}invoke name="{tool}">'
@@ -96,6 +111,8 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
 
     async def execute(block, *unused, **kwargs):
         uses.append(block.tool_type)
+        if case == "text-simple-app":
+            assert json.loads(block.content) == args
         if case == "success":
             return block.tool_type, {"stdout": '{"revision":"saved"}', "exit_code": 0}
         error = {"code": "literal_match", "error": "Source fixture-secret did not match hidden.html"}
@@ -153,7 +170,7 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
     assert report["fields"][0]["old"] == expected
     if expected_new is not None:
         assert report["fields"][0]["new"] == expected_new
-    app_rejected = case.endswith("-app") or case == "native-short"
+    app_rejected = case.endswith(("-app", "-short"))
     assert report["stage"] == ("application" if app_rejected else "parser")
     assert uses == ([PATCH] if app_rejected else [])
     wire = json.dumps(report)

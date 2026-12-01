@@ -293,3 +293,28 @@ def test_patch_documentation_preserves_matching_marker_counts(old_marks, new_mar
         assert receipt.characters == len(value)
         assert value not in receipt.message()
         assert PREFIX not in receipt.message()
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_simple_patch_applies_the_same_marker_rule(native, mismatch):
+    from src.agent_loop import _resolve_tool_blocks
+
+    old = MARKED_OLD
+    new = 'text with "straight quotes"' if mismatch else old.replace("div", "aside")
+    arguments = {"file": "notes.md", "old": old, "new": new}
+    # Encode the test marker so it belongs to the argument rather than the DSML envelope.
+    text = "" if native else wrapped(OPEN + "".join(
+        parameter(key, json.dumps(value), string="false") for key, value in arguments.items()
+    ) + CLOSE)
+    calls = [{"id": "simple", "name": NAME, "arguments": json.dumps(arguments)}] if native else []
+    rejections = []
+    blocks, used_native, _ = _resolve_tool_blocks(text, calls, 1, is_api_model=True, text_call_rejections=rejections)
+    if mismatch:
+        assert not blocks
+        [notice] = rejections
+        assert notice.parameter == "old" and notice.characters == len(old)
+        assert old not in notice.message() and "preserving the count" in notice.message()
+    else:
+        assert not rejections and used_native is native
+        assert json.loads(blocks[0].content) == arguments
