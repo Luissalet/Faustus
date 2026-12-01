@@ -59,6 +59,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     model_rounds = []
     model_messages = []
     candidate_tools = []
+    candidate_messages = []
     writes = []
     diagnose = agent_loop.panel_tools_event
 
@@ -78,9 +79,11 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
         model_messages.extend(messages)
         model_rounds.append({schema["function"]["name"] for schema in kwargs.get("tools") or []})
         if late_reconnect and len(model_rounds) == 1:
+            candidate_messages.append(messages)
             for index in (0, 1):
                 prepared = await kwargs["candidate_request_factory"](index, app_url + "/v1", "test-model", {})
                 candidate_tools.append({schema["function"]["name"] for schema in prepared["kwargs"]["tools"] or []})
+                candidate_messages.append(prepared["messages"])
         if verified and from_panel and len(model_rounds) == 1:
             yield sse({"type": "tool_calls", "calls": [
                 {"id": "test-patch", "name": tool_name, "arguments": '{"id":"project"}'},
@@ -140,8 +143,12 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
 
         monkeypatch.setattr(chat_routes, "stream_agent_loop", reconnect_before_loop)
     if transport == "http-reconnect-in-preparation":
-        from src import studio_lessons
+        from src import chat_mode, studio_lessons
 
+        get_setting = chat_mode.get_setting
+        monkeypatch.setattr(chat_mode, "get_setting", lambda name, *args, **kwargs: (
+            True if name == "agent_mcp_prompt_full_listing" else get_setting(name, *args, **kwargs)
+        ))
         loop = asyncio.get_running_loop()
 
         async def switch_session():
@@ -185,6 +192,12 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
         for names in [model_rounds[0], *candidate_tools]:
             assert {view_name, "lookup_tools"} <= names
             assert not ({tool_name, f"mcp__{server_id}__app_project_update"} & names)
+        assert len(candidate_messages) == 3
+        for request in candidate_messages:
+            text = "\n".join(str(row.get("content")) for row in request)
+            assert view_name in text
+            assert tool_name not in text
+            assert f"mcp__{server_id}__app_project_update" not in text
     if verified and from_panel:
         assert tool_name in model_rounds[0]
         assert writes == [tool_name]
@@ -209,3 +222,27 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     assert [{key: event[key] for key in expected} for event in reports] == [expected]
     expects_mcp = transport in {"mcp", "unanswered", "mcp-reconnect", "mcp-reconnect-in-loop"}
     assert mcp_calls == ([("app_copilot_space_get", {})] if expects_mcp else [])
+
+
+def test_panel_offer_rebuilds_the_deferred_catalog_from_allowed_names():
+    edit = "mcp__fixture__app_project_patch"
+    view = "mcp__fixture__app_project_canvas_view"
+    catalog = {}
+    prompt = agent_loop._assemble_prompt(
+        {"lookup_tools"}, compact=True, deferred_tools={edit, view}, tool_catalog=catalog,
+    )
+    assert edit in prompt and view in prompt
+    user = {"role": "user", "content": f"Show the documentation for {edit}."}
+    generated = {
+        "role": "system", "content": prompt, "_agent_injected": "merged_prompt",
+        "_agent_tool_catalog": catalog,
+    }
+
+    filtered, unchanged = agent_loop._filter_panel_offer_messages(
+        [generated, user], None, {}, {view, "lookup_tools"}, {edit},
+    )
+
+    assert edit not in filtered["content"]
+    assert view in filtered["content"] and "lookup_tools" in filtered["content"]
+    assert "_agent_tool_catalog" not in filtered
+    assert unchanged == user

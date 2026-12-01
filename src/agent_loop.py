@@ -18,6 +18,7 @@ from src.hoard_copilot_turn import (
     CanvasEditRejections,
     current_origin_server,
     finalize_panel_tool_offer,
+    has_panel_tool_offer,
     panel_tools_event,
 )
 from collections import OrderedDict
@@ -1656,7 +1657,8 @@ def _execution_environment_block(tool_names: Optional[set] = None) -> str:
 
 def _assemble_prompt(tool_names: set, disabled_tools: set = None, compact: bool = False,
                       record_blocks: Optional[list] = None,
-                      deferred_tools: Optional[set] = None) -> str:
+                      deferred_tools: Optional[set] = None,
+                      tool_catalog: Optional[dict] = None) -> str:
     """Build the system prompt with only the specified tools included.
 
     ``record_blocks``, when the caller passes a list, gets one ``{"kind",
@@ -1676,6 +1678,12 @@ def _assemble_prompt(tool_names: set, disabled_tools: set = None, compact: bool 
     disabled = disabled_tools or set()
     included = tool_names - disabled
     deferred = (deferred_tools or set()) - disabled - included
+    catalog = ""
+    if deferred:
+        from src.tool_serve import compact_catalog_block
+        catalog = compact_catalog_block(deferred)
+        if catalog and tool_catalog is not None:
+            tool_catalog.update(text=catalog, names=sorted(deferred))
 
     def _record(kind: str, name: str, text: str) -> None:
         if record_blocks is not None:
@@ -1697,12 +1705,9 @@ def _assemble_prompt(tool_names: set, disabled_tools: set = None, compact: bool 
         _record("preamble", "_AGENT_PREAMBLE_COMPACT", parts[0])
         _record("tool_index", "available_tools", _tools_block)
         _record("rules", "_API_AGENT_RULES", _API_AGENT_RULES)
-        if deferred:
-            from src.tool_serve import compact_catalog_block
-            _catalog = compact_catalog_block(deferred, disabled=disabled)
-            if _catalog:
-                parts.append(_catalog)
-                _record("tool_catalog", "deferred_tools", _catalog)
+        if catalog:
+            parts.append(catalog)
+            _record("tool_catalog", "deferred_tools", catalog)
         _domain_union = included | deferred
         _domain_texts = _domain_rules_for_tools(_domain_union)
         parts.extend(_domain_texts)
@@ -1762,12 +1767,9 @@ def _assemble_prompt(tool_names: set, disabled_tools: set = None, compact: bool 
             parts.insert(1, _schema_block)
             _record("tool_schema", name, _schema_block)
 
-    if deferred:
-        from src.tool_serve import compact_catalog_block
-        _catalog = compact_catalog_block(deferred, disabled=disabled)
-        if _catalog:
-            parts.append(_catalog)
-            _record("tool_catalog", "deferred_tools", _catalog)
+    if catalog:
+        parts.append(catalog)
+        _record("tool_catalog", "deferred_tools", catalog)
 
     parts.append(_AGENT_RULES)
     _record("rules", "_AGENT_RULES", _AGENT_RULES)
@@ -5712,6 +5714,59 @@ def _ody_qwen_temperature_cap(temperature):
         return 0.2
 
 
+_MCP_DESCRIPTION_SOURCES = ("MCP tools", "MCP tools (remote servers)")
+
+
+def _mcp_tool_description_message(mcp_mgr, disabled_map, relevant_tools):
+    """Keep external MCP descriptions in an untrusted message."""
+    if not mcp_mgr:
+        return None
+    try:
+        description = mcp_mgr.get_tool_descriptions_for_prompt(
+            disabled_map or {}, relevant_tools=relevant_tools,
+        )
+        if description:
+            try:
+                remote = bool(mcp_mgr.has_remote_servers())
+            except Exception:  # noqa: BLE001 - unsure means remote
+                remote = True
+            return untrusted_context_message(_MCP_DESCRIPTION_SOURCES[remote], description)
+    except Exception as exc:
+        logger.debug("MCP description injection skipped: %s", exc)
+    return None
+
+
+def _mcp_disabled_for_offer(disabled_map, excluded):
+    # The full-listing preference ignores relevant_tools, but honors disabled_map.
+    result = {server: set(names) for server, names in disabled_map.items()}
+    for name in excluded:
+        _, server, tool = name.split("__", 2)
+        result.setdefault(server, set()).add(tool)
+    return result
+
+
+def _filter_panel_offer_messages(messages, mcp_mgr, disabled_map, relevant_tools, excluded):
+    """Regenerate only the two tool blocks in the prepared primary prompt."""
+    from src.tool_serve import compact_catalog_block
+
+    prepared = []
+    for message in messages:
+        injected = message.get("_agent_injected")
+        if injected == "context" and (message.get("metadata") or {}).get("source") in _MCP_DESCRIPTION_SOURCES:
+            replacement = _mcp_tool_description_message(mcp_mgr, disabled_map, relevant_tools)
+            if replacement:
+                prepared.append({**replacement, "_agent_injected": "context"})
+            continue
+        if catalog := message.get("_agent_tool_catalog"):
+            remaining = set(catalog["names"]) - excluded
+            new_catalog = compact_catalog_block(remaining)
+            message = dict(message)
+            message.pop("_agent_tool_catalog")
+            message["content"] = message["content"].replace(catalog["text"], new_catalog, 1)
+        prepared.append(message)
+    return prepared
+
+
 def _build_system_prompt(
     messages: List[Dict],
     model: str,
@@ -5733,6 +5788,7 @@ def _build_system_prompt(
     project_id: Optional[str] = None,
     suppress_assistant_skills: Optional[bool] = None,
     configuration_edits: Optional[List[Dict]] = None,
+    track_tool_offer: bool = False,
 ) -> List[Dict]:
     """Build agent system prompt, inject MCP/document context, merge consecutive system msgs.
 
@@ -5758,6 +5814,9 @@ def _build_system_prompt(
     if relevant_tools is not None and schema_tools is not None:
         _prompt_tools = set(schema_tools) & set(relevant_tools)
         _deferred_tools = set(relevant_tools) - _prompt_tools
+    tool_catalog = {} if track_tool_offer and any(
+        name.startswith("mcp__") for name in (_deferred_tools or ())
+    ) else None
 
     # With RAG tools, cache key includes the selected tools
     _rt_key = frozenset(relevant_tools) if relevant_tools else None
@@ -5771,7 +5830,7 @@ def _build_system_prompt(
     except Exception:
         _ov_sig = ""
     cache_key = (frozenset(disabled_tools or []), bool(mcp_mgr), needs_admin, _rt_key, _st_key, compact, _ov_sig, owner, suppress_local_context, suppress_skills, _chat_mode.is_lean())
-    if _cached_base_prompt and _cached_base_prompt_key == cache_key and not active_document:
+    if tool_catalog is None and _cached_base_prompt and _cached_base_prompt_key == cache_key and not active_document:
         agent_prompt = _cached_base_prompt
         # Skill index is user-editable (name + description), so it must never
         # live in the trusted system role and is NOT cached. Always recompute
@@ -5795,8 +5854,9 @@ def _build_system_prompt(
             suppress_local_context=suppress_local_context,
             suppress_skills=suppress_skills,
             deferred_tools=_deferred_tools,
+            tool_catalog=tool_catalog,
         )
-        if not active_document:
+        if tool_catalog is None and not active_document:
             _cached_base_prompt = agent_prompt
             _cached_base_prompt_key = cache_key
 
@@ -5895,7 +5955,6 @@ def _build_system_prompt(
     _memory_message = None
     _email_style_message = None
     _integ_message = None
-    _mcp_desc_message = None
     _active_doc_is_email_doc = False
     if active_document:
         set_active_document(active_document.id)
@@ -6565,27 +6624,7 @@ def _build_system_prompt(
         except Exception as _integ_err:
             logger.debug(f"Integration prompt injection skipped: {_integ_err}")
 
-    # MCP tool descriptions — sourced from external servers, must not be in system role.
-    if mcp_mgr:
-        try:
-            _mcp_desc = mcp_mgr.get_tool_descriptions_for_prompt(
-                mcp_disabled_map or {},
-                relevant_tools=relevant_tools,
-            )
-            if _mcp_desc:
-                # Servers on this machine were installed by the owner; a
-                # network server's descriptions are someone else's text.
-                _remote_mcp = False
-                try:
-                    _remote_mcp = bool(mcp_mgr.has_remote_servers())
-                except Exception:  # noqa: BLE001 - unsure means remote
-                    _remote_mcp = True
-                _mcp_desc_message = untrusted_context_message(
-                    "MCP tools (remote servers)" if _remote_mcp else "MCP tools",
-                    _mcp_desc,
-                )
-        except Exception as _mcp_err:
-            logger.debug(f"MCP description injection skipped: {_mcp_err}")
+    _mcp_desc_message = _mcp_tool_description_message(mcp_mgr, mcp_disabled_map, relevant_tools)
 
     # Assistant configuration is keyed by the canonical chat, never by the
     # shared base-prompt cache. Re-read it for interactive and scheduled turns.
@@ -6601,6 +6640,8 @@ def _build_system_prompt(
         "content": agent_prompt,
         "_agent_injected": "prompt",
     }
+    if tool_catalog:
+        agent_msg["_agent_tool_catalog"] = tool_catalog
     if _instr_provenance:
         agent_msg["metadata"] = {"instruction_provenance": _instr_provenance}
     insert_idx = 0
@@ -6626,6 +6667,8 @@ def _build_system_prompt(
                 "_agent_injected": "merged_prompt",
                 "_agent_base_message": base_message,
             }
+            if msg.get("_agent_tool_catalog"):
+                merged[-1]["_agent_tool_catalog"] = msg["_agent_tool_catalog"]
             if msg.get("metadata"):
                 merged[-1]["metadata"] = msg["metadata"]
         elif (msg.get("role") == "system"
@@ -6730,6 +6773,7 @@ def _build_base_prompt(
     suppress_skills: bool = False,
     record_blocks: Optional[list] = None,
     deferred_tools=None,
+    tool_catalog: Optional[dict] = None,
 ):
     """Build the agent prompt with only relevant tools included.
 
@@ -6771,7 +6815,7 @@ def _build_base_prompt(
             tool_names |= _ADMIN_TOOLS
         agent_prompt = _assemble_prompt(
             tool_names, disabled, compact=compact, record_blocks=record_blocks,
-            deferred_tools=deferred,
+            deferred_tools=deferred, tool_catalog=tool_catalog,
         )
     else:
         # Fallback: full prompt (RAG unavailable)
@@ -11348,7 +11392,8 @@ async def _stream_agent_loop_body(
             )
             return _without_protection(route_messages)
 
-    async def _build_route_request_state(candidate_url, candidate_model, candidate_headers, source_messages):
+    async def _build_route_request_state(candidate_url, candidate_model, candidate_headers, source_messages, *,
+                                         excluded_panel_edits=frozenset(), track_tool_offer=False):
         compaction_state: Dict = {}
         from src.context_compactor import refresh_compaction_approvals
         compacted_source = refresh_compaction_approvals(
@@ -11426,6 +11471,13 @@ async def _stream_agent_loop_body(
         ) = _route_finetune_modes(candidate_model)
         route_tools = _route_relevant_tools(candidate_model)
         route_schema = _route_schema_tools(candidate_model)
+        route_mcp_disabled = _mcp_disabled_map
+        if excluded_panel_edits:
+            route_mcp_disabled = _mcp_disabled_for_offer(route_mcp_disabled, excluded_panel_edits)
+            if route_tools is not None:
+                route_tools -= excluded_panel_edits
+            if route_schema is not None:
+                route_schema -= excluded_panel_edits
         is_api, is_native_ollama, is_ollama_compat = _agent_route_tool_mode(
             candidate_url,
             candidate_model,
@@ -11441,7 +11493,8 @@ async def _stream_agent_loop_body(
             needs_admin=_needs_admin,
             relevant_tools=route_tools,
             schema_tools=route_schema,
-            mcp_disabled_map=_mcp_disabled_map,
+            mcp_disabled_map=route_mcp_disabled,
+            track_tool_offer=track_tool_offer,
             compact=is_api or is_native_ollama or is_ollama_compat,
             owner=owner,
             suppress_local_context=guide_only,
@@ -11552,6 +11605,7 @@ async def _stream_agent_loop_body(
         model,
         headers,
         _initial_route_source_messages,
+        track_tool_offer=has_panel_tool_offer(),
     )
     messages = _route_state["messages"]
     mcp_schemas = _route_state["mcp_schemas"]
@@ -14153,6 +14207,7 @@ async def _stream_agent_loop_body(
                     candidate_model,
                     candidate_headers,
                     candidate_source_messages,
+                    excluded_panel_edits=_excluded_panel_edits,
                 )
             _compaction_budget_exhaustion = (
                 None if _local_completion_unbounded
@@ -14412,13 +14467,24 @@ async def _stream_agent_loop_body(
         _panel_tools = None
         if _panel_tools_pending:
             _panel_tools_pending = False
-            # Finalize the offer after asynchronous preparation. All provider
-            # candidates use this same decision, even if they rebuild schemas.
+            # Finish the offer once, after asynchronous preparation. Both
+            # transports and every provider candidate use the same decision.
             _excluded_panel_edits = finalize_panel_tool_offer(get_mcp_manager())
             if _excluded_panel_edits:
                 all_tool_schemas = _without_excluded_panel_edits(all_tool_schemas)
                 _tool_names_sent = [name for name in _tool_names_sent if name not in _excluded_panel_edits]
                 _tool_names_sent_set.difference_update(_excluded_panel_edits)
+                primary_tools = _active_route_state["relevant_tools"]
+                if primary_tools is not None:
+                    primary_tools = primary_tools - _excluded_panel_edits
+                messages = _filter_panel_offer_messages(
+                    messages, mcp_mgr, _mcp_disabled_for_offer(_mcp_disabled_map, _excluded_panel_edits),
+                    primary_tools, _excluded_panel_edits,
+                )
+                _active_route_state["messages"] = messages
+                _active_route_state["tools"] = all_tool_schemas
+                # The prepared request may still advertise the previous offer.
+                _active_route_state.pop("request_messages", None)
             _panel_tools = panel_tools_event(all_tool_schemas)
 
         logger.info(
@@ -15082,6 +15148,7 @@ async def _stream_agent_loop_body(
                                     model,
                                     headers,
                                     _drop_foreign_opaque_tool_extras(messages, endpoint_url),
+                                    excluded_panel_edits=_excluded_panel_edits,
                                 )
                                 answering_state["request_messages"] = await run_preparation(
                                     _trim_route_request_messages,

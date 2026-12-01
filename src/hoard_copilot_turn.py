@@ -207,8 +207,13 @@ def panel_tools_event(schemas: Optional[Iterable[Any]]) -> Optional[dict]:
     return diagnosis
 
 
+def has_panel_tool_offer() -> bool:
+    """Whether this turn will check the origin's first-round tool offer."""
+    return _PANEL_OFFER.get() is not None
+
+
 def finalize_panel_tool_offer(manager: Any) -> frozenset[str]:
-    """Decide which origin edit schemas cannot ship in the first round."""
+    """Decide which origin editing tools cannot be offered in the first round."""
     offer = _PANEL_OFFER.get()
     if offer is None:
         return frozenset()

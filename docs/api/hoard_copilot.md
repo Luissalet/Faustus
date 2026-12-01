@@ -74,7 +74,9 @@ destination for ten minutes. The hint uses answers for the current sessions.
 After asynchronous preparation, the first round checks those sessions again.
 It can include the origin's edit schemas only for a unique matching space
 on the same MCP session. The primary and alternate requests share this
-decision, including when an alternate rebuilds its schemas. Continuing an
+decision across native schemas, textual MCP descriptions, and catalog
+entries. The primary prompt is refreshed before sending; alternate
+providers build their offers with the same exclusions. Continuing an
 existing conversation in Studio restores the editor context without probing
 the app or altering those cached answers. An absent, mismatched, or ambiguous
 identity never verifies a connector for editing.
