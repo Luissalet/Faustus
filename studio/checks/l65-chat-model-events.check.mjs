@@ -149,10 +149,10 @@ const { apply, blankTurn, appendSteer } = await bundle('studio/src/screens/studi
   assert.equal(turns[2].text, 'Use pytest, not unittest.');
   assert.equal(turns[3].role, 'assistant');
   assert.equal(turns[3].streaming, true);
-  // Optimistic send already inserted the user row: interrupt still opens a
-  // new assistant bubble and does not duplicate the message.
-  turns = appendSteer(turns, 'Use pytest, not unittest.', true);
-  assert.equal(turns.filter((t) => t.role === 'user' && t.text === 'Use pytest, not unittest.').length, 1);
+  // The HTTP acceptance and the SSE echo describe a second instruction.
+  turns = appendSteer(turns, ev.text, false, undefined, { runId: 'live', via: 'accepted' });
+  turns = appendSteer(turns, ev.text, ev.interrupt, undefined, { runId: 'live', via: 'stream' });
+  assert.equal(turns.filter((t) => t.role === 'user' && t.text === ev.text).length, 2);
   assert.equal(turns[turns.length - 1].role, 'assistant');
 }
 

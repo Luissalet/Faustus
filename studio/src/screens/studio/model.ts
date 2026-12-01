@@ -211,8 +211,16 @@ export interface TurnStrategy {
   budget: Record<string, unknown>;
 }
 
+type SteerDelivery = {
+  runId: string | null;
+  signal?: AbortSignal;
+  via: 'accepted' | 'stream';
+};
+
 export interface Turn {
   id: string;
+  /** A delivered steer waiting for its matching HTTP or stream notification. */
+  steerDelivery?: SteerDelivery;
   /** A runtime error view, never an assistant row written to history. */
   terminalRun?: { sessionId: string; runId: string };
   /** Optimistic send with no acknowledged run; it cannot borrow history ids. */
@@ -1223,13 +1231,25 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
 
 /** Insert a mid-turn user message. `interrupt` seals the live assistant
  *  bubble and opens a new one for the redirected generation. */
-export function appendSteer(turns: Turn[] | null, text: string, interrupt = false, agentMessage?: AgentMessageInfo): Turn[] {
+export function appendSteer(
+  turns: Turn[] | null, text: string, interrupt = false, agentMessage?: AgentMessageInfo, delivery?: SteerDelivery,
+): Turn[] {
   const needle = text.trim();
   if (!needle) return turns ?? [];
   const list = [...(turns ?? [])];
-  const already = agentMessage?.id
-    ? list.some((t) => t.agentMessage?.id === agentMessage.id)
-    : list.some((t) => t.role === 'user' && t.text === needle);
+  const normalize = (value: string) => Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 4000).join('');
+  const key = delivery ? normalize(needle) : '';
+  // The HTTP acceptance and SSE echo are two notifications for one steer.
+  // Match opposite notifications in this run one-to-one. Ordinary history
+  // and a second instruction with the same wording never count as an echo.
+  const echo = delivery ? list.findIndex((turn) => {
+    const prior = turn.steerDelivery;
+    if (!prior || prior.via === delivery.via) return false;
+    const sameRun = (delivery.runId && delivery.runId === prior.runId) ||
+      (delivery.signal && delivery.signal === prior.signal);
+    return Boolean(sameRun) && normalize(turn.text) === key;
+  }) : -1;
+  const already = agentMessage?.id && list.some((turn) => turn.agentMessage?.id === agentMessage.id);
   if (interrupt) {
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].role === 'assistant' && list[i].streaming) {
@@ -1238,9 +1258,12 @@ export function appendSteer(turns: Turn[] | null, text: string, interrupt = fals
       }
     }
   }
-  if (!already) {
+  if (echo >= 0) {
+    list[echo] = { ...list[echo], steerDelivery: undefined };
+  } else if (!already) {
     const row = blankTurn('user', needle);
     if (agentMessage) row.agentMessage = agentMessage;
+    if (delivery) row.steerDelivery = delivery;
     list.push(row);
   }
   if (interrupt) {
