@@ -7619,7 +7619,15 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                         return
                 for part, is_thinking in _harmony_router.flush():
                     yield _stream_delta_event(part, thinking=is_thinking)
-                yield "data: [DONE]\n\n"
+                # Native Ollama always ends a reply with a `done: true` record.
+                # A clean socket close before it can have cut text, a split
+                # record or every tool call (they only travel with `done`).
+                yield _stream_error_chunk(
+                    502, "The model stream ended before its completion signal",
+                    error_class="transport.incomplete_stream", attempts=_attempt,
+                    retryable=False, partial=_delta_emitted or bool(_ollama_tool_calls),
+                    fallback_eligible=False,
+                )
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             _cooled = _mark_host_dead(target_url)
             _should_retry, _wait, _classification, _retryable = _stream_retry_decision(
@@ -8301,6 +8309,14 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                 # Usage chunk (from stream_options)
                                 _choices = j.get("choices") or []
                                 _delta0 = _choices[0].get("delta") if (_choices and _choices[0] is not None) else None
+                                # The closing signal can ride on the same final
+                                # delta as `usage`; record it before the usage
+                                # branch below takes that chunk, or a clean EOF
+                                # without [DONE] reads as a cut stream.
+                                if _choices and isinstance(_choices[0], dict):
+                                    _fr0 = _choices[0].get("finish_reason")
+                                    if isinstance(_fr0, str) and _fr0:
+                                        _finish_reason = _fr0
                                 # Capture usage whenever the chunk carries it and
                                 # the delta has no actual output. Some gateways /
                                 # local servers attach usage to the FINAL delta,
