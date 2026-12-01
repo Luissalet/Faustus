@@ -24,6 +24,8 @@ assertions) end-to-end with a mocked LLM stream, and assert on whether
 import asyncio
 import json
 
+import pytest
+
 import src.agent_loop as al
 
 
@@ -390,15 +392,23 @@ def test_rejected_text_call_reaches_the_next_model_round_and_panel_without_value
     assert not any("private-shape-fixture" in str(message.get("content")) for message in seen_messages[1])
 
 
-def test_native_patch_with_reserved_markup_is_reported_without_dispatch(monkeypatch):
+@pytest.mark.parametrize("balanced", [True, False], ids=["quote-preserved", "quote-removed"])
+def test_native_patch_dispatch_respects_reserved_marker_counts(monkeypatch, balanced):
     from test_canvas_rejection_cut import PATCH, _call, _run
 
-    value = "<div class=</｜DSML｜ parameter>_type"
+    marker = "</｜DSML｜ parameter>"
+    old = f"In the manual: {marker} ends a value."
+    new = f"In this guide: {marker} ends a value." if balanced else ""
     _, tool_calls, events, _ = _run(monkeypatch, [[_call(
-        PATCH, "literal", replacements=[{"file": "pages/index.html", "old": value, "new": value}],
+        PATCH, "literal", replacements=[{"file": "notes.md", "old": old, "new": new}],
     )]], final="Leí el aviso.")
-    assert tool_calls == [], tool_calls
-    [event] = [row for row in events if row.get("type") == "tool_output" and row.get("blocked")]
-    assert event["tool"] == PATCH
-    assert "replacements[0].old" in event["output"] and str(len(value)) in event["output"]
-    assert value not in event["output"]
+    blocked = [row for row in events if row.get("type") == "tool_output" and row.get("blocked")]
+    if balanced:
+        assert tool_calls == [(PATCH, "literal")]
+        assert not blocked
+    else:
+        assert tool_calls == []
+        [event] = blocked
+        assert event["tool"] == PATCH
+        assert "replacements[0].old" in event["output"] and str(len(old)) in event["output"]
+        assert old not in event["output"] and marker not in event["output"]

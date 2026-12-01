@@ -244,3 +244,42 @@ def test_reserved_markup_in_new_rejects_the_whole_transaction():
     assert parse_tool_blocks(text, skip_fenced=True, rejections=rejections) == []
     [rejection] = rejections
     assert rejection.parameter == "replacements[1].new" and rejection.characters == len(items[1]["new"])
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
+@pytest.mark.parametrize(("old_marks", "new_marks", "blocked_side"), [
+    (("parameter",), ("parameter",), None),
+    (("parameter", "parameter"), ("parameter", "parameter"), None),
+    (("parameter",), (), "old"),
+    ((), ("parameter",), "new"),
+    (("parameter", "parameter"), ("parameter",), "old"),
+    (("parameter",), ("parameter", "parameter"), "new"),
+    (("parameter",), ("invoke",), "old"),
+], ids=["preserve-one", "preserve-two", "remove", "insert", "remove-one-of-two", "add-second", "different-tag"])
+def test_patch_documentation_preserves_matching_marker_counts(old_marks, new_marks, blocked_side, native):
+    from src.agent_loop import _resolve_tool_blocks
+
+    old = "In the manual: " + " ".join(f"</{PREFIX} {mark}>" for mark in old_marks) + " ends a value."
+    new = "In this guide: " + " ".join(f"</{PREFIX} {mark}>" for mark in new_marks) + " ends a value."
+    items = [{"file": "notes.md", "old": old, "new": new}]
+    arguments = {"replacements": items}
+    text = "" if native else wrapped(OPEN + parameter(
+        "replacements", json.dumps(items), string="false",
+    ) + CLOSE)
+    calls = [{"id": "documentation", "name": NAME, "arguments": json.dumps(arguments)}] if native else []
+    rejections = []
+    blocks, used_native, _ = _resolve_tool_blocks(text, calls, 1, is_api_model=True, text_call_rejections=rejections)
+
+    if blocked_side is None:
+        assert not rejections, [receipt.message() for receipt in rejections]
+        [block] = blocks
+        assert used_native is native and block.tool_type == NAME
+        assert json.loads(block.content) == arguments
+    else:
+        assert not blocks
+        [receipt] = rejections
+        value = items[0][blocked_side]
+        assert receipt.parameter == f"replacements[0].{blocked_side}"
+        assert receipt.characters == len(value)
+        assert value not in receipt.message()
+        assert PREFIX not in receipt.message()

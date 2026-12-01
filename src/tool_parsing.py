@@ -10,6 +10,7 @@ import bisect
 import json
 import logging
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -294,7 +295,7 @@ def _report_dsml_rejection(rejection, rejections):
 
 _PATCH_TOOL_NAME = "app_project_patch"
 _TEXT_CALL_DELIMITER = re.compile(
-    _DSML_TAG + r"(?:tool_calls|invoke|parameter)(?=\s|>|\Z)", re.IGNORECASE,
+    _DSML_TAG + r"(?P<tag>tool_calls|invoke|parameter)(?=\s|>|\Z)", re.IGNORECASE,
 )
 
 
@@ -304,8 +305,14 @@ def _is_patch_tool(name: str) -> bool:
     )
 
 
+def _reserved_marker_counts(value):
+    if not isinstance(value, str):
+        return Counter()
+    return Counter((bool(close), tag.lower()) for close, tag in _TEXT_CALL_DELIMITER.findall(value))
+
+
 def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=False) -> bool:
-    """Reject replacement values containing a reserved text tool-call tag."""
+    """Reject a replacement that changes the count of a reserved tool-call tag."""
     if not _is_patch_tool(tool):
         return False
     if isinstance(arguments, str):
@@ -320,16 +327,17 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
     for index, replacement in enumerate(items):
         if not isinstance(replacement, dict):
             continue
-        for key in ("old", "new"):
-            value = replacement.get(key)
-            if not isinstance(value, str) or not _TEXT_CALL_DELIMITER.search(value):
-                continue
-            close = True if text_delimited else None
-            _report_dsml_rejection(TextToolCallRejection(
-                _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
-                len(value), close, close, "text tool-call markup inside a replacement",
-            ), rejections)
-            return True
+        old, new = replacement.get("old"), replacement.get("new")
+        old_markers, new_markers = _reserved_marker_counts(old), _reserved_marker_counts(new)
+        if old_markers == new_markers:
+            continue
+        key, value = ("old", old) if old_markers - new_markers else ("new", new)
+        close = True if text_delimited else None
+        _report_dsml_rejection(TextToolCallRejection(
+            _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
+            len(value), close, close, "text tool-call markup inside a replacement",
+        ), rejections)
+        return True
     return False
 
 
