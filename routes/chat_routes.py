@@ -3001,11 +3001,19 @@ def setup_chat_routes(
                 if _connected_now:
                     logger.info("[hoard-copilot] %s the panel's app before the turn (%s)", _connected_now,
                                 (_hoard_context.get("origin") or {}).get("app_id"))
-                from src.hoard_copilot_turn import origin_hint_message as _origin_hint
-                try:
-                    _hint = await asyncio.to_thread(_origin_hint, _hoard_context, get_mcp_manager())
-                except Exception:  # noqa: BLE001 - the hint without the server note
-                    _hint = _origin_hint(_hoard_context)
+                from src.hoard_copilot_turn import origin_hint_message as _origin_hint, prepare_origin_data_spaces
+                _origin_manager = get_mcp_manager()
+                _turn_spaces = await prepare_origin_data_spaces(
+                    _origin_manager, _hoard_context,
+                    allow_mcp=(_panel_turn_context is not None and allow_tool_preprocessing
+                               and not pre_context_tool_policy.disable_mcp),
+                )
+
+                def _origin_spaces(ids):
+                    return {sid: _turn_spaces[sid] for sid in ids if sid in _turn_spaces}
+
+                _hint = _origin_hint(_hoard_context, _origin_manager, spaces=_origin_spaces)
+
                 if _hint:
                     _doc_context_msgs.append(_hint)
             if _doc_context_msgs:
@@ -4431,11 +4439,12 @@ def setup_chat_routes(
                             # have open" is answered with the app and not with desktop tools.
                             from src.hoard_copilot_turn import origin_app_tools as _origin_tools
                             from src.hoard_copilot_turn import remember_origin_server as _remember_origin
-                            _forced_tools |= await asyncio.to_thread(_origin_tools, get_mcp_manager(), _hoard_context)
+                            _forced_tools |= _origin_tools(_origin_manager, _hoard_context, spaces=_origin_spaces)
                             # Studio resumes the conversation's context without opening a panel turn.
                             _remember_origin(
-                                get_mcp_manager(), _hoard_context,
+                                _origin_manager, _hoard_context,
                                 offered=_forced_tools if _panel_turn_context is not None else None,
+                                data_spaces=_origin_spaces,
                             )
                         if _search_enabled:
                             _forced_tools = set(_forced_tools or set()) | set(WEB_TOOL_NAMES)

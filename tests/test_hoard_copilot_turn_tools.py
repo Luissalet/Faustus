@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from src.hoard_copilot_turn import (find_origin_server, origin_app_tools, origin_hint_message,
                                     pick_read_tools)
 
@@ -341,3 +343,88 @@ def test_the_hint_says_when_the_app_is_not_connected_instead_of_letting_the_mode
     assert "not connected to Faustus" in hint and "web searches" in hint
     connected = origin_hint_message(ctx(app_id="kafka", app_name="Kafka's Hoard"), manager(SERVERS))["content"]
     assert "not connected" not in connected
+
+
+@pytest.mark.asyncio
+async def test_mcp_identity_preserves_unique_match_and_stops_waiting_for_a_slow_peer(monkeypatch):
+    import asyncio
+    from mcp.types import CallToolResult
+    from src.mcp_manager import McpManager
+    from src import hoard_copilot_turn as turn
+
+    panel = canvas_context()
+    fixture = manager({"one": ("Vitruvius", CANVAS_TOOLS), "two": ("Vitruvius QA", CANVAS_TOOLS)})
+    mgr = McpManager()
+    mgr._connections = {sid: {**conn, "status": "connected"} for sid, conn in fixture._connections.items()}
+    mgr._tools = fixture._tools
+    started, cancelled = [], []
+
+    def session(sid, space):
+        async def call_tool(name, arguments):
+            assert name == "app_copilot_space_get" and arguments == {}
+            started.append(sid)
+            if space is None:
+                try:
+                    await asyncio.Future()
+                finally:
+                    cancelled.append(sid)
+            return CallToolResult(content=[], structuredContent={"data_space_id": space})
+
+        return SimpleNamespace(call_tool=call_tool)
+
+    for rows in mgr._tools.values():
+        rows.append({"name": "app_copilot_space_get", "annotations": {"readOnlyHint": True}})
+    mgr._sessions = {"one": session("one", "qa"), "two": session("two", None)}
+    monkeypatch.setattr(turn, "_SPACE_CACHE", {})
+    monkeypatch.setattr(turn, "_MCP_SPACE_TIMEOUT_S", 0.02)
+    monkeypatch.setattr(turn, "_server_env", lambda sid: {})
+
+    assert await turn.prepare_origin_data_spaces(mgr, panel) == {"one": "qa"}
+    assert set(started) == {"one", "two"} and cancelled == ["two"]
+    assert await turn.prepare_origin_data_spaces(mgr, panel) == {"one": "qa"}
+    assert len(started) == 2  # both the successful and the timed-out destinations were cached
+
+    mgr._sessions["two"] = session("two", "qa")
+    known = await turn.prepare_origin_data_spaces(mgr, panel)
+    assert known == {"one": "qa", "two": "qa"}
+    assert turn.origin_app_tools(mgr, panel, spaces=lambda ids: known) == set()
+    turn.remember_origin_server(mgr, panel, offered=set(), data_spaces=lambda ids: known)
+    assert turn.current_panel_tools()["reason"] == "several_servers_match"
+    turn.remember_origin_server(mgr, None)
+
+    mgr._sessions["two"] = session("two", "other-space")
+    known = await turn.prepare_origin_data_spaces(mgr, panel)
+    assert known == {"one": "qa", "two": "other-space"}
+    offered = turn.origin_app_tools(mgr, panel, spaces=lambda ids: known)
+    assert "mcp__one__app_project_patch" in offered
+    assert all(name.startswith("mcp__one__") for name in offered)
+
+
+@pytest.mark.asyncio
+async def test_space_cache_follows_connector_url_and_respects_the_existing_expiry(monkeypatch):
+    from src import hoard_copilot_turn as turn
+
+    now = [1000.0]
+    dest = ["http://127.0.0.1:9"]
+    calls = []
+
+    def info(url):
+        calls.append(url)
+        return {"data_space_id": "qa" if url.startswith(dest[0] + "/") else "other"}
+
+    mgr = manager({"one": ("Vitruvius", CANVAS_TOOLS)})
+    monkeypatch.setattr(turn, "_SPACE_CACHE", {})
+    monkeypatch.setattr(turn, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(turn, "_server_env", lambda sid: {"APP_URL": dest[0]})
+    monkeypatch.setattr(turn, "_fetch_info", info)
+    for _ in range(2):
+        assert await turn.prepare_origin_data_spaces(mgr, canvas_context()) == {"one": "qa"}
+    assert calls == ["http://127.0.0.1:9/api/copilot/info"]
+
+    dest[0] = "http://127.0.0.1:10"
+    await turn.prepare_origin_data_spaces(mgr, canvas_context())
+    now[0] += 599.0
+    await turn.prepare_origin_data_spaces(mgr, canvas_context())
+    now[0] += 1.0
+    await turn.prepare_origin_data_spaces(mgr, canvas_context())
+    assert calls == ["http://127.0.0.1:9/api/copilot/info"] + ["http://127.0.0.1:10/api/copilot/info"] * 2

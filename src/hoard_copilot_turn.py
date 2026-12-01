@@ -19,6 +19,7 @@ its open canvas. These helpers never dispatch a tool.
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import json
 import re
@@ -190,7 +191,8 @@ def panel_tools_event(schemas: Optional[Iterable[Any]]) -> Optional[dict]:
 
 
 def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
-                           offered: Optional[Iterable[str]] = None) -> str:
+                           offered: Optional[Iterable[str]] = None, *,
+                           data_spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> str:
     """Resolve and keep the origin server for this turn; '' when unknown.
 
     ``offered`` are the tools pinned for the first round; with them the turn also
@@ -202,7 +204,7 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
         # One lookup per set of servers for this call: the diagnosis reads what the choice read.
         key = tuple(ids)
         if key not in looked_up:
-            looked_up[key] = server_data_spaces(key)
+            looked_up[key] = (data_spaces or server_data_spaces)(key)
         return looked_up[key]
 
     try:
@@ -449,9 +451,12 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
         return ""
 
 
-#: server_id -> (data_space_id or "", checked_at, ordered probe URLs)
-_SPACE_CACHE: Dict[str, tuple[str, float, tuple[str, ...]]] = {}
+
+#: server_id -> (space, checked_at, (HTTP probe URLs, established MCP session))
+_SPACE_CACHE: Dict[str, tuple[str, float, tuple[tuple[str, ...], Any]]] = {}
 _SPACE_TTL_S = 600.0
+_MCP_SPACE_TOOL = "app_copilot_space_get"
+_MCP_SPACE_TIMEOUT_S = 0.8
 
 
 def _app_urls(env: Mapping[str, Any]) -> list:
@@ -467,33 +472,87 @@ def _app_urls(env: Mapping[str, Any]) -> list:
     return urls
 
 
+def _space_id(info: Any) -> str:
+    value = info.get("data_space_id") if isinstance(info, Mapping) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _probe_http_space(sid, env_of, fetch, session=None):
+    urls = tuple(_app_urls(env_of(sid) or {}))
+    destination = (urls, session)
+    cached = _SPACE_CACHE.get(sid)
+    if cached and cached[2][0] == urls and cached[2][1] is session and time.monotonic() - cached[1] < _SPACE_TTL_S:
+        return cached[0], destination, False
+    for url in urls:
+        space = _space_id(fetch(url + "/api/copilot/info"))
+        if space:
+            _SPACE_CACHE[sid] = (space, time.monotonic(), destination)
+            return space, destination, False
+    if session is None:
+        _SPACE_CACHE[sid] = ("", time.monotonic(), destination)
+    return "", destination, session is not None
+
+
 def server_data_spaces(server_ids: Iterable[str], env_of: Optional[Callable[[str], Mapping[str, Any]]] = None,
                        fetch: Optional[Callable[[str], Optional[Mapping[str, Any]]]] = None) -> Dict[str, str]:
-    """``data_space_id`` of the app behind each MCP server, read from the app's own
-    ``/api/copilot/info`` at the URL in the server's environment. Cached for a few
-    minutes while the probe URLs stay the same. A server whose app does not
-    answer simply has no entry in the result."""
+    """Read the identity HTTP endpoint for callers outside the asynchronous panel route."""
     env_of = env_of or _server_env
     fetch = fetch or _fetch_info
-    out: Dict[str, str] = {}
-    now = time.monotonic()
+    out = {}
     for sid in server_ids:
-        urls = tuple(_app_urls(env_of(sid) or {}))
-        cached = _SPACE_CACHE.get(sid)
-        if cached and cached[2] == urls and now - cached[1] < _SPACE_TTL_S:
-            if cached[0]:
-                out[sid] = cached[0]
-            continue
-        space = ""
-        for url in urls:
-            info = fetch(url + "/api/copilot/info")
-            if isinstance(info, Mapping) and info.get("data_space_id"):
-                space = str(info["data_space_id"])
-                break
-        _SPACE_CACHE[sid] = (space, now, urls)
+        space, _, _ = _probe_http_space(sid, env_of, fetch)
         if space:
             out[sid] = space
     return out
+
+
+async def _mcp_data_space(session: Any) -> str:
+    """Ask the existing session for its identity without starting or reconnecting an app."""
+    result = await asyncio.wait_for(session.call_tool(_MCP_SPACE_TOOL, {}), timeout=_MCP_SPACE_TIMEOUT_S)
+    if result.isError:
+        return ""
+    payload = getattr(result, "structuredContent", None)
+    if payload is None:
+        text = [part.text for part in result.content if part.type == "text"]
+        if len(text) != 1:
+            return ""
+        payload = json.loads(text[0])
+    if not isinstance(payload, Mapping) or payload.get("ok") is False:
+        return ""
+    return _space_id(payload.get("result", payload))
+
+
+async def prepare_origin_data_spaces(manager: Any, context: Optional[Mapping[str, Any]], *,
+                                     allow_mcp: bool = True) -> Dict[str, str]:
+    """Resolve each candidate once for this turn, reusing cached destination identities."""
+    origin = origin_of(context)
+    if not str(origin.get("data_space_id") or "").strip():
+        return {}
+    keys = {_norm(origin.get("tool_server_id")), _norm(origin.get("app_id")), _norm(origin.get("app_name"))} - {""}
+    connections = getattr(manager, "_connections", {}) or {}
+    tools = getattr(manager, "_tools", {}) or {}
+    sessions = getattr(manager, "_sessions", {}) or {}
+    family = [sid for sid in tools if keys and _family(sid, (connections.get(sid) or {}).get("name", sid), keys)]
+
+    async def probe(sid):
+        session = None
+        try:
+            read_only = getattr(manager, "annotated_readonly_tool_allowed", None)
+            if allow_mcp and read_only and read_only(f"mcp__{sid}__{_MCP_SPACE_TOOL}"):
+                session = sessions.get(sid)
+            space, destination, try_mcp = await asyncio.to_thread(_probe_http_space, sid, _server_env, _fetch_info, session)
+            if try_mcp:
+                try:
+                    space = await _mcp_data_space(session)
+                except Exception:  # noqa: BLE001 - a connector may be slow, unavailable or too old
+                    space = ""
+                if sessions.get(sid) is session:
+                    _SPACE_CACHE[sid] = (space, time.monotonic(), destination)
+            return sid, space if session is None or sessions.get(sid) is session else ""
+        except Exception:  # noqa: BLE001 - an unresolved identity is never proof
+            return sid, ""
+
+    return {sid: space for sid, space in await asyncio.gather(*(probe(sid) for sid in family)) if space}
 
 
 def _server_env(server_id: str) -> Mapping[str, Any]:
@@ -576,13 +635,14 @@ def _has_canvas_project(context: Optional[Mapping[str, Any]]) -> bool:
     )
 
 
-def origin_app_tools(manager: Any, context: Optional[Mapping[str, Any]], limit: int = ORIGIN_TOOL_LIMIT) -> Set[str]:
+def origin_app_tools(manager: Any, context: Optional[Mapping[str, Any]], limit: int = ORIGIN_TOOL_LIMIT, *,
+                     spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> Set[str]:
     """Qualified names of the origin reads and any tools pinned for the open canvas."""
     try:
         connections = getattr(manager, "_connections", {}) or {}
         tools = getattr(manager, "_tools", {}) or {}
         servers = {sid: (connections.get(sid) or {}).get("name", sid) for sid in tools}
-        server, verified_space = _resolve_origin_server(servers, context, server_data_spaces)
+        server, verified_space = _resolve_origin_server(servers, context, spaces or server_data_spaces)
         if not server:
             return set()
         names = {t["name"] for t in tools.get(server) or [] if isinstance(t, Mapping) and t.get("name")}
@@ -656,7 +716,8 @@ def note_participation(manager: Any, session_id: str, tool_name: str, args: Any,
         return False
 
 
-def origin_server_note(manager: Any, context: Optional[Mapping[str, Any]]) -> Optional[str]:
+def origin_server_note(manager: Any, context: Optional[Mapping[str, Any]], *,
+                       spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> Optional[str]:
     """When the origin app is connected more than once (same tool names on several
     servers), name the server that serves this panel's data space."""
     try:
@@ -676,7 +737,7 @@ def origin_server_note(manager: Any, context: Optional[Mapping[str, Any]]) -> Op
                     f"change anything in this turn. Say so plainly and that it is connected from Connectors (or by "
                     f"reopening the panel once the app is running); do not stand in for its tools with web searches "
                     f"or other apps, and do not claim any change was made in {app}.")
-        server = find_origin_server(servers, context, server_data_spaces)
+        server = find_origin_server(servers, context, spaces or server_data_spaces)
         if len(family) == 1:
             if server:
                 return None
@@ -695,7 +756,8 @@ def origin_server_note(manager: Any, context: Optional[Mapping[str, Any]]) -> Op
         return None
 
 
-def origin_hint_message(context: Optional[Mapping[str, Any]], manager: Any = None) -> Optional[Dict[str, str]]:
+def origin_hint_message(context: Optional[Mapping[str, Any]], manager: Any = None, *,
+                        spaces: Optional[Callable[[Iterable[str]], Mapping[str, str]]] = None) -> Optional[Dict[str, str]]:
     origin = origin_of(context)
     app = str(origin.get("app_name") or origin.get("app_id") or "").strip()
     if not app:
@@ -728,7 +790,7 @@ def origin_hint_message(context: Optional[Mapping[str, Any]], manager: Any = Non
                      (f" (page: {view.get('page')})" if isinstance(view, Mapping) and view.get("page") else "") +
                      "; say so if the user asks what is open.")
     if manager is not None:
-        note = origin_server_note(manager, context)
+        note = origin_server_note(manager, context, spaces=spaces)
         if note:
             lines.append(note)
     return {"role": "system", "content": " ".join(lines)}

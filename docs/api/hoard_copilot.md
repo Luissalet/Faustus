@@ -66,6 +66,13 @@ configured destination triggers a fresh data-space check on the next turn,
 even when the connector keeps its ID. An unverified sole connector can still
 supply the usual reads. `lookup_tools` stays available for other tools.
 
+If the HTTP identity endpoint gives no answer, Faustus can ask an already
+connected MCP server that publishes the read-only `app_copilot_space_get`
+tool. It receives only the server's data space identifier. The check is
+bounded and shared by the origin hint and first round. Answers are cached by
+destination for ten minutes. An absent, mismatched, or ambiguous identity
+never verifies a connector for editing.
+
 The references database contains external project links, origins, context and
 import mappings. Chat messages are stored only in Faustus's canonical database.
 Apps without projects do not need a workspace. Same-title projects in different

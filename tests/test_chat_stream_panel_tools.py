@@ -1,10 +1,12 @@
 """Exercise panel tool diagnostics over the actual detached chat SSE route."""
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 import routes.chat_routes as chat_routes
 from services import hoard_copilot
@@ -15,21 +17,36 @@ from tests.test_foreground_model_routing import _chat_stream_endpoint
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("verified", "from_panel"),
-    [(True, True), (False, True), (True, False)],
-    ids=["matching-space", "unanswered-space", "studio-with-prior-panel-turn"],
+    ("transport", "from_panel"),
+    [("http", True), ("mcp", True), ("unanswered", True), ("legacy", True), ("unanswered", False)],
+    ids=["http", "mcp", "unanswered", "legacy", "studio-with-prior-panel-turn"],
 )
-async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, verified, from_panel):
+async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, transport, from_panel):
+    verified = transport in {"http", "mcp"}
     app_url = "http://127.0.0.1:9"
     tool_name = "mcp__canvas__app_project_patch"
     view_name = "mcp__canvas__app_project_canvas_view"
     manager = McpManager()
-    manager._connections["canvas"] = {"name": "canvas", "transport": "stdio"}
+    manager._connections["canvas"] = {"name": "canvas", "transport": "stdio", "status": "connected"}
     manager._tools["canvas"] = [
         {"name": name, "description": "Work with the open project.",
          "input_schema": {"type": "object", "additionalProperties": True}}
         for name in ("app_project_patch", "app_project_canvas_view")
     ]
+    if transport != "legacy":
+        manager._tools["canvas"].append({
+            "name": "app_copilot_space_get", "description": "Read the current data space.",
+            "input_schema": {"type": "object", "additionalProperties": False},
+            "annotations": ToolAnnotations(readOnlyHint=True),
+        })
+    mcp_calls = []
+
+    async def mcp_call(name, arguments):
+        mcp_calls.append((name, arguments))
+        payload = {"result": {"data_space_id": "panel-space"}} if transport == "mcp" else {}
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))])
+
+    manager._sessions["canvas"] = SimpleNamespace(call_tool=mcp_call)
     info_calls = []
     diagnosis_events = []
     model_rounds = []
@@ -39,7 +56,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, ver
 
     def fake_info(url):
         info_calls.append(url)
-        return {"data_space_id": "panel-space"} if verified else None
+        return {"data_space_id": "panel-space"} if transport == "http" else None
 
     def record_diagnosis(schemas):
         event = diagnose(schemas)
@@ -124,9 +141,12 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, ver
                    for message in model_messages if message.get("role") == "system")
         assert reports == []
         assert diagnosis_events == [None]
+        assert mcp_calls == []
         return
 
     expected = {"type": "panel_tools", "edit_tools": verified,
                 "reason": "ok" if verified else "data_space_unanswered", "candidates": 1}
     assert diagnosis_events == [expected]
     assert [{key: event[key] for key in expected} for event in reports] == [expected]
+    expected_mcp_calls = [("app_copilot_space_get", {})] if transport in {"mcp", "unanswered"} else []
+    assert mcp_calls == expected_mcp_calls
