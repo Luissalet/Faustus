@@ -18106,6 +18106,7 @@ async def _stream_agent_loop_body(
         tool_result_records = []  # aligned structured provenance for next round
         budget_hit = False
         _cancel_hit = False  # BUG-STOP-01: set inside the tool loop below
+        _wall_clock_tool_stop = False  # wall-clock ceiling reached inside the tool loop
 
         # CALL-04: run a PREFIX of consecutive, side-effect-free reads on
         # distinct resources concurrently (asyncio.gather), same result each
@@ -18140,7 +18141,18 @@ async def _stream_agent_loop_body(
         except Exception:
             _parallel_writes = False
         _group_writes: List[int] = []
-        if _parallel_cap > 1 and len(tool_blocks) > 1:
+        # Nothing runs ahead of the serial loop's own per-call stops: when the
+        # autonomy budget is already spent by this round's inference, or the
+        # wall clock has run out, the serial loop must decide the first call.
+        try:
+            _prefetch_blocked = (
+                (_turn_deadline_monotonic is not None and time.monotonic() >= _turn_deadline_monotonic)
+                or (not _local_completion_unbounded and _pending_main_admission_view(
+                    _budget_ledger, _pending_main_usage).check(_round_loop_budget) is not None)
+            )
+        except Exception:
+            _prefetch_blocked = True
+        if _parallel_cap > 1 and len(tool_blocks) > 1 and not _prefetch_blocked:
             _group_idx: List[int] = []
             _seen_keys: Set[str] = set()
             _claim_set = _ClaimSet()  # H18: read/write claims of the calls admitted so far
@@ -18235,6 +18247,11 @@ async def _stream_agent_loop_body(
             if len(_group_idx) >= 2:
                 async def _run_prefetched(idx: int):
                     _blk = tool_blocks[idx]
+                    # Same id the serial loop below gives this call (native id,
+                    # else call_<round>_<index>): the executor's attempt and
+                    # pending-effect records are keyed on it.
+                    _p_native = converted_calls[idx] if idx < len(converted_calls) and isinstance(converted_calls[idx], dict) else None
+                    _p_call_id = str((_p_native or {}).get("id") or f"call_{round_num}_{idx}")
                     _pt0 = time.monotonic()
                     _pres = await run_with_claims(_blk, workspace, lambda: execute_tool_block(
                         _blk,
@@ -18246,6 +18263,7 @@ async def _stream_agent_loop_body(
                         workspace=workspace,
                         workspace_roots=workspace_roots,
                         security_context=run_security,
+                        call_id=_p_call_id,
                         step_snapshot=_answer_step_snapshot,
                         turn_options={
                             "gen_overrides": gen_overrides,
@@ -18276,7 +18294,19 @@ async def _stream_agent_loop_body(
                     round_num, len(_group_idx), len(_group_writes),
                     [tool_blocks[j].tool_type for j in _group_idx],
                 )
-                for _idx, _res in await asyncio.gather(*(_run_prefetched(j) for j in _group_idx)):
+                _p_tasks = [asyncio.ensure_future(_run_prefetched(j)) for j in _group_idx]
+                try:
+                    _p_results = await asyncio.gather(*_p_tasks)
+                except BaseException:
+                    # gather() lets the siblings run on: a write must not land
+                    # after the turn has already been reported as failed, so
+                    # the rest of the batch is cancelled and reaped first.
+                    for _pt in _p_tasks:
+                        if not _pt.done():
+                            _pt.cancel()
+                    await asyncio.wait(_p_tasks, timeout=10)
+                    raise
+                for _idx, _res in _p_results:
                     _prefetched[_idx] = _res
 
         for i, block in enumerate(tool_blocks):
@@ -18316,6 +18346,27 @@ async def _stream_agent_loop_body(
                     }) + "\n\n"
                     _cancel_hit = True
                     break
+            # Wall-clock ceiling, before every call that has not already run
+            # ahead in parallel: the round-start check alone let a round whose
+            # inference used up the time still start every tool it asked for.
+            if (_turn_deadline_monotonic is not None and i not in _prefetched
+                    and time.monotonic() >= _turn_deadline_monotonic):
+                _turn_ceiling_hit = True
+                _wall_clock_tool_stop = True
+                _elapsed_s = round(time.monotonic() - _turn_started_monotonic, 1)
+                logger.warning(
+                    "[agent] turn wall-clock ceiling (%ss) reached before tool call %s of round %s (elapsed=%ss)",
+                    _turn_max_seconds, i, round_num, _elapsed_s,
+                )
+                _ledger.notes.append(f"turn_wall_clock_ceiling_before_tool@{round_num}:{_elapsed_s}s")
+                for _rk, _rpayload in _end_turn_with_advisory(
+                    reason="turn_wall_clock_ceiling",
+                    round_num=round_num, session_id=session_id, owner=owner,
+                    ledger=_ledger, elapsed_s=_elapsed_s,
+                ):
+                    yield _rpayload
+                _awaiting_user = False
+                break
             # --- Tool budget check ---
             if max_tool_calls > 0 and total_tool_calls >= max_tool_calls:
                 yield f'data: {json.dumps({"type": "budget_exceeded", "limit": max_tool_calls, "used": total_tool_calls})}\n\n'
@@ -20006,6 +20057,9 @@ async def _stream_agent_loop_body(
         # turn immediately -- checked before the budget/loop-breaker
         # outcomes below so a Stop always wins the race against them.
         if _cancel_hit:
+            break
+
+        if _wall_clock_tool_stop:
             break
 
         # If budget was hit, stop the loop
