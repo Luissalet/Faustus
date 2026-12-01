@@ -1362,6 +1362,12 @@ def get_run_id(session_id: str) -> Optional[str]:
     return r.run_id if r else None
 
 
+def get_replayable_run(session_id: str, run_id: str) -> Optional[_Run]:
+    """Get this exact buffered run, whether active or already settled."""
+    run = _RUNS.get(session_id)
+    return run if run and run.run_id == run_id else None
+
+
 def get_active_run(session_id: str) -> Optional[_Run]:
     """Return the exact active run currently registered for a session."""
     r = _RUNS.get(session_id)

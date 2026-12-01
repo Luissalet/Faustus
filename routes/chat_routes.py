@@ -514,7 +514,7 @@ def _stream_set(session_id: str, **fields) -> None:
 
 
 async def _idempotent_replay_stream(
-    session_id: str, *, owner: str = "", client_message_id: str = "",
+    session_id: str, *, owner: str = "", client_message_id: str = "", expected_run=None,
 ) -> AsyncGenerator[str, None]:
     """What a duplicate `/api/chat_stream` POST (same `client_message_id`) is
     answered with, instead of starting a second turn.
@@ -543,9 +543,10 @@ async def _idempotent_replay_stream(
     instead of letting a bare `[DONE]` stand in for a finished turn.
     """
     replayed = False
-    async for chunk in agent_runs.subscribe(session_id):
-        replayed = True
-        yield chunk
+    if expected_run is not None:
+        async for chunk in agent_runs.subscribe(session_id, expected_run=expected_run):
+            replayed = True
+            yield chunk
     if not replayed:
         row = (
             chat_outbox.get(owner=owner, session_id=session_id,
@@ -2902,13 +2903,15 @@ def setup_chat_routes(
                 owner=owner, session_id=session, client_message_id=client_message_id,
             )
             if _existing_outbox is not None:
-                _replay_run_id = agent_runs.get_run_id(session) or _existing_outbox.get("run_id") or ""
+                _replay_run_id = _existing_outbox.get("run_id") or ""
+                _replay_run = agent_runs.get_replayable_run(session, _replay_run_id)
                 _replay_headers = {"X-Faustus-Idempotent-Replay": "1"}
                 if _replay_run_id:
                     _replay_headers["X-Odysseus-Run-Id"] = _replay_run_id
                 return StreamingResponse(
                     _idempotent_replay_stream(
                         session, owner=owner, client_message_id=client_message_id,
+                        expected_run=_replay_run,
                     ),
                     media_type="text/event-stream",
                     headers=_replay_headers,

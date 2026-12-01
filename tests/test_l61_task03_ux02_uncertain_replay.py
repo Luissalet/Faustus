@@ -154,6 +154,33 @@ async def test_duplicate_stream_post_reports_uncertain_when_first_attempt_never_
     assert "chat_called" not in captured and "agent_called" not in captured
 
 
+@pytest.mark.asyncio
+async def test_duplicate_stream_post_binds_the_original_run_not_its_replacement(monkeypatch, outbox_dir):
+    endpoint = _chat_stream_endpoint(monkeypatch, "chat", {})
+    run_b = agent_runs._Run()
+    run_b.status = "done"
+    run_b.buffer.extend(['data: {"type":"delta","delta":"response from turn B"}\n\n',
+                         "data: [DONE]\n\n"])
+    agent_runs._RUNS["session-1"] = run_b
+
+    for client_id, run_id in (("message-a", "run-a"), ("message-b", run_b.run_id)):
+        chat_outbox.record_intent(owner="alice", session_id="session-1", client_message_id=client_id)
+        chat_outbox.mark_running(owner="alice", session_id="session-1", client_message_id=client_id, run_id=run_id)
+
+    req = _RouteRequest("chat")
+    req._form["client_message_id"] = "message-a"
+    old = await endpoint(req)
+    assert old.headers["X-Odysseus-Run-Id"] == "run-a"
+    events = _events(await _collect(old.body_iterator))
+    assert [event and event["type"] for event in events] == ["uncertain", None]
+
+    req._form["client_message_id"] = "message-b"
+    current = await endpoint(req)
+    assert current.headers["X-Odysseus-Run-Id"] == run_b.run_id
+    agent_runs._RUNS["session-1"] = agent_runs._Run()
+    assert await _collect(current.body_iterator) == list(run_b.buffer)
+
+
 # ---------------------------------------------------------------------------
 # POST /api/chat (non-streaming) — the JSON reply's own `uncertain` flag
 # ---------------------------------------------------------------------------

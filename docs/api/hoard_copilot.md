@@ -40,7 +40,9 @@ Send through the normal `/api/chat_stream` route with `hoard_context` and
 `clientMessageId`. Resume and stop use the existing detached-run service.
 Closing the panel disconnects its observer without stopping the remote turn.
 A Studio retry that omits the panel context uses the snapshot stored with its
-message ID. Later panel changes leave that snapshot intact.
+message ID. Later panel changes leave that snapshot intact. A duplicate stream
+attaches only to the run recorded for that message ID. If the receipt is still
+open and its run is unavailable, the stream reports an uncertain outcome.
 Integrated conversations inherit the configured global model for each turn.
 
 Before a turn, an `origin.app_id` (or `tool_server_id`, or app name) that names an
