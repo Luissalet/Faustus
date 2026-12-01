@@ -57,6 +57,7 @@ export function SparksSection({ say }: { say: (text: string) => void }) {
   };
 
   if (!state) return <p className="fs-prose">{t('Loading')}</p>;
+  const monitoringPaused = state.error === 'discovery_disabled';
   const recipes = state.recipes.filter((r) => !r.invalid).map((r) => ({ value: r.name, label: r.title }));
   const eff = state.effective;
   const online = state.nodes.filter((n) => n.online).length;
@@ -74,11 +75,13 @@ export function SparksSection({ say }: { say: (text: string) => void }) {
       </header>
       <Field label={t('Status')}>
         <p className="fs-prose" data-testid="sparks-status">
-          {!state.enabled
-            ? t('Off.')
-            : !state.ok
-              ? t('Prometheus does not answer at {url}.', { url: state.url })
-              : t('{a} of {b} Sparks on · {n} model(s) serving', { a: online, b: state.nodes.length, n: state.deployments.filter((d) => d.state === 'running').length })}
+          {monitoringPaused
+            ? t('Monitoring paused for this instance.')
+            : !state.enabled
+              ? t('Off.')
+              : !state.ok
+                ? t('Prometheus does not answer at {url}.', { url: state.url })
+                : t('{a} of {b} Sparks on · {n} model(s) serving', { a: online, b: state.nodes.length, n: state.deployments.filter((d) => d.state === 'running').length })}
         </p>
       </Field>
       <Field label={t('Use the Sparks')} htmlFor="sparks-on">
@@ -133,6 +136,7 @@ export function SparksSection({ say }: { say: (text: string) => void }) {
           variant="secondary"
           icon={RefreshCw}
           label={t('Sync now')}
+          disabled={monitoringPaused}
           loading={syncing}
           onClick={async () => {
             setSyncing(true);

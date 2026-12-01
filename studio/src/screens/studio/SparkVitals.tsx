@@ -28,6 +28,7 @@ export function SparkVitals() {
   const { state, history, refresh } = useSparks(open);
   if (!state) return <span className="fs-vitals fs-sparks" role="status" aria-label={t('DGX Sparks: GPU, memory and loaded model')}><Server size={13} aria-hidden="true" />Sparks…</span>;
   if (!state.ok && state.error === 'disabled') return null;
+  const monitoringPaused = state.error === 'discovery_disabled';
 
   const online = state.nodes.filter((n) => n.online);
   // A figure a Spark did not report is unknown, never zero: average and add only what was measured.
@@ -51,7 +52,7 @@ export function SparkVitals() {
     >
       <Server size={13} aria-hidden="true" className="fs-sparks__icon" />
       {!state.ok ? (
-        <span className="fs-vitals__of">{t('Sparks: unreachable')}</span>
+        <span className="fs-vitals__of">{monitoringPaused ? t('Sparks: monitoring paused') : t('Sparks: unreachable')}</span>
       ) : (
         <>
           {avgTrace.length > 0 && <Trace samples={avgTrace} />}
@@ -135,6 +136,7 @@ function Meter({ value, total }: { value: number; total: number }) {
 }
 
 function Panel({ s, refresh }: { s: SparksState; refresh: () => Promise<void> }) {
+  const monitoringPaused = s.error === 'discovery_disabled';
   const [spinning, setSpinning] = useState(false);
   const [notice, setNotice] = useState('');
   const [working, setWorking] = useState('');
@@ -169,10 +171,10 @@ function Panel({ s, refresh }: { s: SparksState; refresh: () => Promise<void> })
     <div className="fs-vt__body" data-testid="spark-panel">
       <header className="fs-vt__head">
         <span className="fs-vt__title">
-          <span className="fs-vt__dot" data-level={s.ok ? undefined : 'hot'} />
+          <span className="fs-vt__dot" data-level={!s.ok && !monitoringPaused ? 'hot' : undefined} />
           {t('DGX Sparks')}
         </span>
-        <span className="fs-vt__actions">
+        {!monitoringPaused && <span className="fs-vt__actions">
           <IconButton
             icon={RefreshCw}
             label={t('Refresh now')}
@@ -184,9 +186,11 @@ function Panel({ s, refresh }: { s: SparksState; refresh: () => Promise<void> })
             disabled={spinning}
           />
           {s.url && <IconButton icon={ExternalLink} label={t("Open Prometheus's Hoard")} size="sm" onClick={() => window.open(s.url, '_blank', 'noopener,noreferrer')} />}
-        </span>
+        </span>}
       </header>
-      {!s.ok ? (
+      {monitoringPaused ? (
+        <p className="fs-vt__muted">{t('Monitoring paused for this instance.')}</p>
+      ) : !s.ok ? (
         <p className="fs-vt__muted">
           {t("Prometheus's Hoard does not answer at {url}. Start it from the Hoard Hub, or change the address in Settings → Sparks.", { url: s.url })}
         </p>

@@ -9129,6 +9129,7 @@ Enabled, but no bot token is saved.	Activado, pero no hay ningún token de bot g
 Enabled, not running yet.	Activado, todavía no está en marcha.
 Last error: {error}	Último error: {error}
 Loading the bridge status…	Cargando el estado del puente…
+Monitoring paused for this instance.	Sondeo en pausa para esta instancia.
 Off.	Desactivado.
 Running as @{name}.	En marcha como @{name}.
 Running, but the last request failed: {error}	En marcha, pero la última petición ha fallado: {error}
@@ -9314,6 +9315,7 @@ Recipes	Recetas
 Show the Sparks pill and offer their models	Mostrar la pastilla de las Sparks y ofrecer sus modelos
 Sparks	Sparks
 Sparks · {model}	Sparks · {model}
+Sparks: monitoring paused	Sparks: sondeo en pausa
 Sparks: unreachable	Sparks: sin conexión
 Synced.	Sincronizado.
 The Sparks by default	Las Sparks por defecto
