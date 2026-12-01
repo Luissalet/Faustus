@@ -29,10 +29,13 @@ def reasoning(value):
     return {"choices": [{"delta": {"reasoning_content": value}}]}
 
 
-def native_call(ident, old):
+def native_call(ident, old, *, complete_arguments=True):
     args = {"id": "project", "replacements": [{"old": old, "new": "Updated"}]}
+    encoded = json.dumps(args)
+    if not complete_arguments:
+        encoded = encoded[:-1]
     return {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": ident, "type": "function",
-             "function": {"name": PATCH, "arguments": json.dumps(args)}}]}}]}
+             "function": {"name": PATCH, "arguments": encoded}}]}}]}
 
 
 def finish(reason="stop"):
@@ -147,13 +150,55 @@ async def test_plain_chat_replaces_failed_attempt_before_saving(monkeypatch, scr
 
 
 @pytest.mark.asyncio
-async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_twice(monkeypatch, scripted_provider):
+async def test_direct_greeting_analyzes_only_the_successful_attempt(monkeypatch, scripted_provider):
+    responses, requests = scripted_provider
+    discarded_thinking = "Discarded reasoning."
+    responses.extend([
+        sse(reasoning(discarded_thinking), delta("Discarded."), ABORT),
+        sse(delta("Recovered."), finish()),
+    ])
+    analyzed = []
+
+    def parse(text):
+        analyzed.append(text)
+        return []
+
+    manager = McpManager()
+    monkeypatch.setattr(host_tools, "desktop_app_running", lambda: False)
+    monkeypatch.setattr(agent_loop, "get_mcp_manager", lambda: manager)
+    monkeypatch.setattr(agent_loop, "get_setting", lambda key, default=None: default)
+    monkeypatch.setattr(agent_loop, "estimate_tokens", lambda *args, **kwargs: 10)
+    monkeypatch.setattr(agent_loop, "parse_tool_blocks", parse)
+
+    chunks = [chunk async for chunk in agent_loop.stream_agent_loop(
+        endpoint_url=URL, model="fixture", messages=[{"role": "user", "content": "Hi"}],
+        headers={}, owner="admin", context_length=32768, max_rounds=4,
+        harness_options={"checkpoints": False, "run_tests": False, "repo_map": False},
+    )]
+
+    events = _events(chunks)
+    metrics = next(row["data"] for row in events if row.get("type") == "metrics")
+    assert metrics["direct_low_signal"] is True
+    assert analyzed == ["Recovered."]
+    assert {
+        "type": "response_replace", "text": "",
+        "discarded_thinking_chars": len(discarded_thinking),
+    } in events
+    assert len(requests) == 2 and not responses
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("complete_arguments", [True, False], ids=["complete", "partial"])
+async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_twice(
+    monkeypatch, scripted_provider, complete_arguments,
+):
     responses, requests = scripted_provider
     discarded_thinking = "discard this reasoning 🧪"
     responses.extend([
         sse(reasoning("Reasoning before the saved edit."), delta("Before the saved edit."),
             native_call("saved-id", "saved"), finish("tool_calls")),
-        sse(reasoning(discarded_thinking), delta("discard this"), native_call("discarded-id", "discarded"), ABORT),
+        sse(reasoning(discarded_thinking), delta("discard this"),
+            native_call("discarded-id", "discarded", complete_arguments=complete_arguments), ABORT),
         sse(delta("The form is updated."), finish()),
     ])
     manager = McpManager()
@@ -197,6 +242,7 @@ async def test_panel_repeats_the_inference_after_an_edit_without_dispatching_it_
     assert len(requests) == 3 and not responses
     assert "saved_revision" in json.dumps(requests[1]["messages"])
     assert "saved_revision" in json.dumps(requests[2]["messages"])
+    assert "discarded-id" not in json.dumps(requests[2]["messages"])
     assert any(row.get("type") == "response_replace" and "discard" not in row["text"]
                and row.get("discarded_thinking_chars") == len(discarded_thinking) for row in events)
     assert any(row.get("delta") == "The form is updated." for row in events)
