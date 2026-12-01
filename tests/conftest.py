@@ -5,6 +5,15 @@ import types
 import importlib.util
 import pytest
 
+# No test may download models or weights. A fresh checkout has no embedding
+# cache, and the tool index then fetched a 640 MB model from the public hub in
+# the middle of a run. Offline, the libraries use only what is already cached
+# and the tool index falls back to its lexical floor. Set before any import of
+# the hub client, which reads it once. FAUSTUS_TEST_ALLOW_DOWNLOADS=1 opts out.
+if os.environ.get("FAUSTUS_TEST_ALLOW_DOWNLOADS") != "1":
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+
 
 @pytest.fixture(autouse=True)
 def no_live_hoard_services(monkeypatch):
