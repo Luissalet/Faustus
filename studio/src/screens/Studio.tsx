@@ -25,6 +25,7 @@ import {
   sendTurn,
   stopChat,
   STOP_CHAT_ABORT,
+  type ChatActivity,
   type ChatSession,
   type Delegation,
   type DelegationTask,
@@ -414,6 +415,22 @@ interface Notice {
  * visible in the reply instead of buried behind a "show details" toggle.
  * This file wires the pieces; the pieces live in ./studio/.
  */
+type InterruptedRejoin = {
+  sid: string;
+  epoch: number;
+  runId: string | null;
+  cursor?: number;
+  joined: boolean;
+  adoptOnly: boolean;
+  activity: ChatActivity;
+};
+
+type RejoinOptions = {
+  adoptOnly?: boolean;
+  runId?: string;
+  continuation?: InterruptedRejoin;
+};
+
 export function StudioScreen({ groupContext }: { groupContext?: {
   selected: string; onSelect: (id: string) => void; spaceId: string | null; project?: Project;
   ensureSpace?: () => Promise<string>;
@@ -659,6 +676,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
      so an external MCP turn on the already-open conversation rejoins without
      a reload — sessionId does not change, so the history effect alone misses it. */
   const chatActivity = useChatActivity();
+  const activitySampleRef = useRef(chatActivity);
+  activitySampleRef.current = chatActivity;
   const openSessionLive = sessionActivity(chatActivity, groupId ? null : sessionId);
   const openSessionRow = !groupId && sessionId ? sessions?.find((s) => s.id === sessionId) : undefined;
   const openFollowMark = useMemo<ExternalFollowMark | null>(() => {
@@ -796,7 +815,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   /* Rejoining a live run is declared further down (it needs patchLast and
      the history loader); the effect that opens a session calls it through
      this ref so the dependency never has to travel up the file. */
-  const rejoinRef = useRef<(sid: string, opts?: { adoptOnly?: boolean }) => void>(() => undefined);
+  const rejoinRef = useRef<(sid: string, opts?: RejoinOptions) => void>(() => undefined);
+  const interruptedRejoinRef = useRef<InterruptedRejoin | null>(null);
   /* Last follow mark for the open session. `undefined` means "first
      observation after a session switch" — history-load owns that rejoin.
      Idle→live / run-id change / session watermark growth is the MCP-external
@@ -2088,22 +2108,33 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   );
 
   const rejoin = useCallback(
-    async (sid: string, opts?: { adoptOnly?: boolean; runId?: string }) => {
+    async (sid: string, opts?: RejoinOptions) => {
       const adoptOnly = opts?.adoptOnly === true;
+      const continuation = opts?.continuation;
       const epoch = runEpoch.current;
       const controller = new AbortController();
       controllerRef.current = controller;
-      let joined = false;
+      let joined = continuation?.joined ?? false;
+      let cursor = continuation?.cursor;
+      let runId = opts?.runId ?? null;
+      let interrupted = false;
       try {
         for await (const event of resumeTurn(sid, {
-          runId: opts?.runId,
+          runId: runId ?? undefined,
+          cursor: runId ? cursor : undefined,
           signal: controller.signal,
           onRunId: (id) => {
             if (controller.signal.aborted || controllerRef.current !== controller) return;
-            runIdRef.current = id;
+            runId = id ?? runId;
+            runIdRef.current = runId;
           },
+          onSequence: (sequence) => { cursor = Math.max(cursor ?? 0, sequence); },
         })) {
           if (controller.signal.aborted || controllerRef.current !== controller) break;
+          if (event.type === 'error' && event.interruptedStream) {
+            interrupted = true;
+            break;
+          }
           if (!joined) {
             // Only once there IS something to show: an empty rejoin must not
             // leave a ghost bubble at the end of the conversation.
@@ -2126,15 +2157,29 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           if (event.type === 'tool_output' && event.uiEvent) uiEventRef.current(event.uiEvent, true);
         }
       } catch {
-        /* aborted (the session changed) or the run ended mid-read */
+        interrupted = true;
       } finally {
-        if (controllerRef.current === controller) {
+        const stillAttached = controllerRef.current === controller;
+        const stillVisible = stillAttached && !controller.signal.aborted &&
+          visibleSession.current === sid && runEpoch.current === epoch;
+        if (stillAttached) {
           controllerRef.current = null;
-          runIdRef.current = null;
-          setBusy(false);
-          bumpExternalFollow();
+          if (interrupted && stillVisible) {
+            // Wait for a fresh activity sample. A transport break does not
+            // finish the server's run or justify fetching older history.
+            externalFollowGateRef.current.invalidate();
+            interruptedRejoinRef.current = {
+              sid, epoch, runId, cursor, joined, adoptOnly: continuation?.adoptOnly ?? adoptOnly,
+              activity: activitySampleRef.current,
+            };
+          } else {
+            runIdRef.current = null;
+            setBusy(false);
+            bumpExternalFollow();
+          }
         }
-        if (joined && !controller.signal.aborted) {
+        if (joined && !interrupted && stillVisible) {
+          patchLast((turn) => turn.streaming ? apply(turn, { type: 'done' }) : turn);
           panelDispatch({ type: 'turn-end' });
           refreshSessions();
           refreshActivity();
@@ -2161,7 +2206,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               setTurns(result.turns);
             })
             .catch(() => undefined);
-        } else if (!controller.signal.aborted) {
+        } else if (!interrupted && stillVisible) {
           if (adoptOnly) {
             // External follow (#941): empty resume must not retry an unrelated
             // outbox Send — only adopt/refresh the canonical history. Gate the
@@ -2207,6 +2252,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
      Also invalidate in-flight history callbacks from the previous session. */
   useEffect(() => {
     externalFollowPrevRef.current = undefined;
+    if (interruptedRejoinRef.current) {
+      interruptedRejoinRef.current = null;
+      runIdRef.current = null;
+    }
     externalFollowGateRef.current.invalidate();
   }, [sessionId, groupId]);
 
@@ -2226,10 +2275,17 @@ export function StudioScreen({ groupContext }: { groupContext?: {
      transition joins once (pending-rid race from CAS4). */
   useEffect(() => {
     if (groupId || !sessionId || !openFollowMark) return;
+    const sid = sessionId;
+    const epoch = runEpoch.current;
+    const pending = interruptedRejoinRef.current;
+    const continuation = pending?.sid === sid && pending.epoch === epoch ? pending : undefined;
+    if (pending && !continuation) interruptedRejoinRef.current = null;
+    if (continuation?.activity === chatActivity) return;
     const plan = planExternalFollowTransition({
       prev: externalFollowPrevRef.current,
       next: openFollowMark,
       hasController: Boolean(controllerRef.current),
+      interruptedRun: continuation?.runId,
     });
     if (plan.kind === 'none') {
       externalFollowPrevRef.current = plan.nextPrev;
@@ -2242,8 +2298,20 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     }
     externalFollowPrevRef.current = plan.nextPrev;
     const action = plan.action;
-    const sid = sessionId;
-    const epoch = runEpoch.current;
+    interruptedRejoinRef.current = null;
+    const nextRunId = openFollowMark.runId || undefined;
+    if (action === 'reconnect' && continuation) {
+      rejoinRef.current(sid, { adoptOnly: true, runId: continuation.runId ?? nextRunId, continuation });
+      return;
+    }
+    if (continuation) {
+      runIdRef.current = null;
+      setBusy(false);
+      if (continuation.joined) {
+        patchLast((turn) => turn.streaming ? apply(turn, { type: 'done' }) : turn);
+        panelDispatch({ type: 'turn-end' });
+      }
+    }
     const gate = externalFollowGateRef.current;
     const token = gate.begin();
     const stillMine = () =>
@@ -2264,10 +2332,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           setTurns(result.turns);
           pinnedRef.current = true;
           refreshStaleWires(sid);
-          rejoinRef.current(sid, { adoptOnly: true });
+          rejoinRef.current(sid, { adoptOnly: true, runId: nextRunId });
         })
         .catch(() => {
-          if (stillMine()) rejoinRef.current(sid, { adoptOnly: true });
+          if (stillMine()) rejoinRef.current(sid, { adoptOnly: true, runId: nextRunId });
         });
       return;
     }
@@ -2278,9 +2346,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTitle(result.name);
         setTurns(result.turns);
         refreshStaleWires(sid);
+        if (continuation && !continuation.joined && !continuation.adoptOnly) void reconcileOutbox(sid);
       })
       .catch(() => undefined);
-  }, [groupId, sessionId, openFollowMark, turnsFromHistory, refreshStaleWires, externalFollowKick]);
+  }, [groupId, sessionId, openFollowMark, chatActivity, turnsFromHistory, refreshStaleWires, externalFollowKick,
+    panelDispatch, patchLast, reconcileOutbox]);
 
   const ensureSession = useCallback(
     async (name: string): Promise<string | null> => {
@@ -3662,6 +3732,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   const stop = useCallback(() => {
     if (groupId) { void groupConversation.stop().catch((error: Error) => say(error.message, 'danger')); return; }
+    interruptedRejoinRef.current = null;
     controllerRef.current?.abort(STOP_CHAT_ABORT);
     controllerRef.current = null;
     // Closing our stream stops nothing: the run is detached. The server only
@@ -3684,6 +3755,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   // see Composer.tsx). Same local bookkeeping as the original `stop` above;
   // only which server scope is asked for differs.
   const stopScoped = useCallback((scope: 'generation' | 'task' | 'work') => {
+    interruptedRejoinRef.current = null;
     controllerRef.current?.abort(STOP_CHAT_ABORT);
     controllerRef.current = null;
     const runId = runIdRef.current;
@@ -3699,6 +3771,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [sessionId, patchLast, say]);
 
   const pauseGeneration = useCallback(() => {
+    interruptedRejoinRef.current = null;
     controllerRef.current?.abort();
     controllerRef.current = null;
     const runId = runIdRef.current;

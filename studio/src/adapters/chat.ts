@@ -824,6 +824,8 @@ export type ChatEvent =
   | {
       type: 'error';
       message: string;
+      /** The subscriber's own HTTP stream ended before the terminal marker. */
+      interruptedStream?: true;
       /** `src/contracts/errors.py`'s taxonomy code (`category.subcode`), for
        *  `errorTaxonomy.ts`'s `describeError`/`friendlyError` to turn into an
        *  actionable title instead of raw provider prose. */
@@ -2201,7 +2203,9 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
  * already running: a detached run replays its whole buffer to a late
  * subscriber, so the same decoder rebuilds the same turn either way.
  */
-async function* streamEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ChatEvent> {
+async function* streamEvents(
+  body: ReadableStream<Uint8Array>, onSequence?: (sequence: number) => void,
+): AsyncGenerator<ChatEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -2243,8 +2247,13 @@ async function* streamEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<C
           if (sseEvent === 'error' || ['error', 'agent_terminal', 'chat_terminal', 'paused', 'cancelled'].includes(String(record.type))) {
             terminal = true;
           }
-          const event = decode(raw as Record<string, unknown>, sseEvent);
-          if (event) yield event;
+          const event = decode(record, sseEvent);
+          if (event) {
+            if (typeof record.sequence === 'number' && Number.isSafeInteger(record.sequence) && record.sequence >= 0) {
+              onSequence?.(record.sequence);
+            }
+            yield event;
+          }
         }
         sseEvent = null;
       }
@@ -2255,6 +2264,7 @@ async function* streamEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<C
   if (!terminal) {
     yield {
       type: 'error',
+      interruptedStream: true,
       errorClass: 'transport.incomplete_stream',
       message: t('The connection ended before the turn completed. What arrived is kept; reconnect to the running turn.'),
     };
@@ -2454,6 +2464,7 @@ export async function* resumeTurn(
      * unchanged for any caller that doesn't know about cursors yet.
      */
     cursor?: number;
+    onSequence?: (sequence: number) => void;
     runId?: string;
   } = {},
 ): AsyncGenerator<ChatEvent> {
@@ -2468,13 +2479,15 @@ export async function* resumeTurn(
       signal: options.signal,
       headers: { [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
     });
-  } catch {
-    return; // offline or aborted: the history already on screen stands
+  } catch (error) {
+    if (options.signal?.aborted) return;
+    throw error;
   }
-  if (response.status === 404 || !response.ok || !response.body) return;
+  if (response.status >= 500) throw new Error(`Resume failed (${response.status})`);
+  if (!response.ok || !response.body) return;
   checkVersion(response);
   options.onRunId?.(response.headers.get(RUN_ID_HEADER));
-  yield* streamEvents(response.body);
+  yield* streamEvents(response.body, options.onSequence);
 }
 
 /** What is alive right now, for the whole account, in one call. */
