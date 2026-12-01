@@ -142,20 +142,16 @@ def test_shape_of_missing_invoke_close_does_not_include_the_value():
     assert value not in rejection.message()
 
 
-# These are the argument values received by the tool, not a purported capture
-# of the provider's raw tokens. Exercise both ways those exact values can enter.
-RECEIVED_REPLACEMENTS = [
-    {"file": "pages/index.html", "old": "<input type=", "new": "<input type="},
-    {"file": "pages/index.html", "old": "          <div class=</｜DSML｜ parameter>_type", "new": "x"},
-    {"file": "pages/index.html", "old": "<div class=", "new": ""},
-]
+# This is the marked argument received by the tool. The provider frames
+# for that turn were not captured.
+MARKED_OLD = "          <div class=</｜DSML｜ parameter>_type"
 
 
-@pytest.mark.parametrize("replacement", RECEIVED_REPLACEMENTS, ids=["input-type", "residual-tag", "div-class"])
 @pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
-def test_cut_replacement_received_from_provider_never_forms_an_executable_block(replacement, native, caplog):
+def test_reserved_markup_in_old_never_forms_an_executable_block(native, caplog):
     from src.agent_loop import _resolve_tool_blocks
 
+    replacement = {"file": "pages/index.html", "old": MARKED_OLD, "new": "x"}
     arguments = {"id": "fixture", "replacements": [replacement]}
     replies = [{"id": "fixture-call", "name": NAME, "arguments": json.dumps(arguments)}] if native else []
     # Escaping the separator inside the JSON keeps it in the value until the
@@ -203,9 +199,15 @@ def test_replacement_array_preserves_literal_complete_values_with_delimiter_vari
     ('class="notice"', 'class="message"'),
     ('tokens=', 'markers='),
     ('<p>old =</p>', '<p>new =</p>'),
+    ('<input type=', '<input type='),
+    ('<div class=', ''),
+    ('p::before { content: "<div class=', 'p::before { content: "<span class='),
+    ('const line = \x60<input type=', 'const line = \x60<input name='),
+    ('<input type=', '<input data-example="yes" type='),
+    ('The code sample starts with \x60<input type=', 'This sample starts with \x60<input type='),
 ])
 @pytest.mark.parametrize("native", [False, True], ids=["text", "native"])
-def test_well_formed_patch_values_survive_the_shape_check(old, new, native):
+def test_patch_values_without_reserved_markup_reach_the_tool(old, new, native):
     from src.agent_loop import _resolve_tool_blocks
 
     items = [{"file": "pages/index.html", "old": old, "new": new}]
@@ -223,7 +225,7 @@ def test_well_formed_patch_values_survive_the_shape_check(old, new, native):
 def test_rejected_native_replacement_does_not_fall_back_to_prose_tools():
     from src.agent_loop import _resolve_tool_blocks
 
-    items = [{"old": "<div class=", "new": ""}]
+    items = [{"old": MARKED_OLD, "new": ""}]
     calls = [{"id": "damaged", "name": NAME, "arguments": json.dumps({"replacements": items})}]
     text = wrapped(OPEN + parameter("replacements", '[{"old":"<p>old</p>","new":"<p>new</p>"}]',
                                     string="false") + CLOSE)
@@ -232,10 +234,10 @@ def test_rejected_native_replacement_does_not_fall_back_to_prose_tools():
     assert blocks == [] and converted == [] and len(rejections) == 1
 
 
-def test_a_truncated_new_rejects_the_whole_transaction():
+def test_reserved_markup_in_new_rejects_the_whole_transaction():
     items = [
         {"file": "pages/index.html", "old": '<p>Before</p>', "new": '<p>After</p>'},
-        {"file": "pages/index.html", "old": '<div class="notice">', "new": "<div class="},
+        {"file": "pages/index.html", "old": '<div class="notice">', "new": MARKED_OLD},
     ]
     text = wrapped(OPEN + parameter("replacements", json.dumps(items), string="false") + CLOSE)
     rejections = []

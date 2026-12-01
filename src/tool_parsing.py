@@ -249,7 +249,6 @@ class TextToolCallRejection:
                 "missing closing tool_calls tag": "falta el cierre del bloque de llamadas",
                 "invalid JSON in a non-string parameter": "JSON no válido en un parámetro que no es de texto",
                 "unexpected text outside a parameter": "hay texto fuera de un parámetro",
-                "incomplete HTML attribute assignment": "el valor termina en una asignación de atributo HTML incompleta",
                 "text tool-call markup inside a replacement": "el valor contiene restos del formato de llamadas",
             }[self.reason]
             closed = {True: "sí", False: "no", None: "desconocido"}
@@ -294,8 +293,6 @@ def _report_dsml_rejection(rejection, rejections):
 
 
 _PATCH_TOOL_NAME = "app_project_patch"
-_HTML_TAG_START = re.compile(r"[A-Za-z][A-Za-z0-9:-]*\s", re.ASCII)
-_HTML_ATTRIBUTE_NAME = re.compile(r"[A-Za-z_:@][A-Za-z0-9_.:@-]*", re.ASCII)
 _TEXT_CALL_DELIMITER = re.compile(
     _DSML_TAG + r"(?:tool_calls|invoke|parameter)(?=\s|>|\Z)", re.IGNORECASE,
 )
@@ -308,7 +305,7 @@ def _is_patch_tool(name: str) -> bool:
 
 
 def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=False) -> bool:
-    """Reject lost HTML values before the edit tool can match an incomplete prefix."""
+    """Reject replacement values containing a reserved text tool-call tag."""
     if not _is_patch_tool(tool):
         return False
     if isinstance(arguments, str):
@@ -325,22 +322,12 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
             continue
         for key in ("old", "new"):
             value = replacement.get(key)
-            if not isinstance(value, str):
+            if not isinstance(value, str) or not _TEXT_CALL_DELIMITER.search(value):
                 continue
-            if _TEXT_CALL_DELIMITER.search(value):
-                reason = "text tool-call markup inside a replacement"
-            else:
-                _, delimiter, tag = value.rstrip().rpartition("<")
-                if not (delimiter and tag.endswith("=") and ">" not in tag and _HTML_TAG_START.match(tag)):
-                    continue
-                attribute = tag[:-1].rstrip().rsplit(None, 1)
-                if len(attribute) != 2 or not _HTML_ATTRIBUTE_NAME.fullmatch(attribute[-1]):
-                    continue
-                reason = "incomplete HTML attribute assignment"
             close = True if text_delimited else None
             _report_dsml_rejection(TextToolCallRejection(
                 _dsml_identifier(tool) or _PATCH_TOOL_NAME, f"replacements[{index}].{key}",
-                len(value), close, close, reason,
+                len(value), close, close, "text tool-call markup inside a replacement",
             ), rejections)
             return True
     return False

@@ -390,10 +390,10 @@ def test_rejected_text_call_reaches_the_next_model_round_and_panel_without_value
     assert not any("private-shape-fixture" in str(message.get("content")) for message in seen_messages[1])
 
 
-def test_truncated_native_patch_is_reported_without_reaching_the_tool(monkeypatch):
+def test_native_patch_with_reserved_markup_is_reported_without_dispatch(monkeypatch):
     from test_canvas_rejection_cut import PATCH, _call, _run
 
-    value = "<input type="
+    value = "<div class=</｜DSML｜ parameter>_type"
     _, tool_calls, events, _ = _run(monkeypatch, [[_call(
         PATCH, "literal", replacements=[{"file": "pages/index.html", "old": value, "new": value}],
     )]], final="Leí el aviso.")
