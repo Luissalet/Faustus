@@ -23,7 +23,7 @@ NEW = '<input type="changed-secret">'
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", [
     "native-app", "native-short", "text-app", "native-quote", "native-end", "text-marker", "text-end",
-    "success", "studio", "other",
+    "text-apparent-close", "success", "studio", "other",
 ])
 async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
     manager = McpManager()
@@ -49,6 +49,11 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
         marked = OLD + f"</{SEP} parameter>"
         args["replacements"][0]["old"] = marked
         expected, cause = {"raw": len(marked), "parsed": len(marked)}, "reserved_marker"
+    elif case == "text-apparent-close":
+        marked = f"<div class=</{SEP} parameter>  <div class="
+        args["replacements"][0].update(old=marked, new=marked)
+        expected = expected_new = {"raw": len(marked), "parsed": None}
+        cause, finish = "reserved_marker", "stop"
 
     tool = PATCH if case != "other" else "mcp__other__app_project_patch"
     for server in ("canvas", "other"):
@@ -76,7 +81,7 @@ async def test_panel_edit_shape_sse(monkeypatch, tmp_path, case):
                 body = f'<{SEP}parameter name="replacements">[{{"old":"fixture'
                 text = f'<{SEP}tool_calls><{SEP}invoke name="{tool}">{body}'
             else:
-                body = json.dumps(args["replacements"])
+                body = json.dumps(args["replacements"], ensure_ascii=case != "text-apparent-close")
                 text = (f'<{SEP}tool_calls><{SEP}invoke name="{tool}">'
                         f'<{SEP}parameter name="id">project-fixture</{SEP} parameter>'
                         f'<{SEP}parameter name="replacements">{body}</{SEP} parameter>'

@@ -200,7 +200,10 @@ parsing, with `null` for a missing measurement. For whole-file updates only
 the new lengths apply. For source edits, original and replacement text
 map to old and new. The cut category is `straight_quote`, `reserved_marker`,
 `end_of_stream` or `none`. A malformed argument can only be measured up to
-its readable prefix. The report carries no values, paths, names or IDs.
+its readable prefix. When a delimiter inside complete textual JSON ends the
+parser's reading of a field, the report measures the complete provider
+value and records `reserved_marker`. The report carries no values, paths,
+names or IDs.
 For an incomplete provider stream without a finish signal, raw native
 prefixes are measured from the accumulator before it discards the call.
 This never dispatches that partial call.

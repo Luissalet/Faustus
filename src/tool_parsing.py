@@ -354,7 +354,7 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
     params = {}
     recorder = text_observer()
 
-    def reject(reason, cut="none"):
+    def reject(reason, cut="none", *, json_span=None):
         _report_dsml_rejection(TextToolCallRejection(
             name, key, characters, parameter_closed, invocation_closed, reason,
         ), rejections)
@@ -362,6 +362,20 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
             raw = value if key in {"replacements", "change"} and key not in params else params
             if key in {"old", "new", "value", "original", "text"} and key not in params:
                 raw = {**params, key: value}
+            if json_span is not None:
+                # The delimiter scan may have stopped inside valid JSON. Measure
+                # the provider value without repairing or dispatching the call.
+                value_start, value_end = json_span
+                while body[value_start:value_start + 1] in (" ", "\t", "\r", "\n"):
+                    value_start += 1
+                try:
+                    wire_value, wire_end = json.JSONDecoder().raw_decode(body, value_start)
+                except (ValueError, RecursionError):
+                    pass
+                else:
+                    if wire_end > value_end:
+                        raw = {**params, key: wire_value}
+                        cut = "reserved_marker"
             recorder.capture("text", name, raw, None, rejected=True, cut=cut)
         return None
 
@@ -390,7 +404,7 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
             try:
                 value = json.loads(value)
             except (ValueError, RecursionError):
-                return reject("invalid JSON in a non-string parameter")
+                return reject("invalid JSON in a non-string parameter", json_span=(start.end(), value_end))
         params[key] = value
         pos = end.end()
 
