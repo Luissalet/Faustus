@@ -1740,15 +1740,18 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTurns((list) => {
           if (!list) return list;
           const out = list.slice();
-          // Runtime error views are not saved messages, on either side of
-          // this match. They must neither shift nor receive database ids.
+          // Runtime errors and sends without server admission cannot claim
+          // history rows or shift the match for the rest of the transcript.
           const saved = result.turns.filter((turn) => !turn.terminalRun);
           // Match from the end: our last turns are the server's last turns.
           for (let i = out.length - 1, j = saved.length - 1; i >= 0 && j >= 0; i--) {
             const mine = out[i];
-            if (mine.terminalRun) continue;
+            if (mine.terminalRun || mine.pendingAdmission) continue;
             const theirs = saved[j];
-            if (!mine || !theirs || mine.role !== theirs.role) break;
+            const differentRow = mine.dbId
+              ? mine.dbId !== theirs.dbId
+              : mine.historyIndex !== undefined && mine.historyIndex !== theirs.historyIndex;
+            if (mine.role !== theirs.role || differentRow) break;
             out[i] = {
               ...mine,
               dbId: theirs.dbId,
@@ -1858,14 +1861,16 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       setBusy(true);
       pinnedRef.current = true;
       panelDispatch({ type: 'turn-start' });
+      const optimistic = options.approval ? [] : [
+        { ...blankTurn('user', message), attachments: options.attachments ?? [], pendingAdmission: true },
+        { ...blankTurn('assistant'), pendingAdmission: true },
+      ];
       if (options.approval) {
         // Keep the sealed question until the server accepts the control.
         // A failed request must leave an actionable card, not a silent stall.
         patchLast((t) => beginApproval(t));
       } else {
-        const user = blankTurn('user', message);
-        user.attachments = options.attachments ?? [];
-        setTurns((list) => [...(list ?? []), user, blankTurn('assistant')]);
+        setTurns((list) => [...(list ?? []), ...optimistic]);
       }
       const research = (options.research ?? knobs.research) && !options.approval && !options.delegation;
       // Like the previous interface: the toggle is spent by the turn it starts.
@@ -1910,7 +1915,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             if (options.approval) {
               patchLast((t) => closeApproval(t, options.approval!.decision));
             } else {
-              setTurns((list) => list?.map((t) => closeApproval(t, 'superseded')) ?? list);
+              setTurns((list) => list?.map((turn) => {
+                const admitted = id && optimistic.some((row) => row.id === turn.id);
+                return closeApproval(admitted ? { ...turn, pendingAdmission: false } : turn, 'superseded');
+              }) ?? list);
             }
             // The lists say "this one is working" from the first moment,
             // not after the next poll.
