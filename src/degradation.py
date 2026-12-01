@@ -255,6 +255,8 @@ def _sparks(ctx: Dict[str, Any]) -> Dict[str, Any]:
     if not sparks.config().get("enabled"):
         return _result(UNCONFIGURED, "Sparks is disabled")
     st = sparks.status(with_recipes=False)
+    if st.get("error") == "discovery_disabled":
+        return _result(UNCONFIGURED, "Sparks discovery is disabled")
     if st.get("ok"):
         return _result(OK)
     return _result(DOWN, f"ConnectionError: {st.get('error') or 'Prometheus does not answer'}")

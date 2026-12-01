@@ -92,6 +92,46 @@ def test_disabled(fake):
     assert fake.calls == []
 
 
+@pytest.mark.parametrize("enabled", [True, False], ids=["on", "off"])
+def test_studio_status_respects_application_discovery(fake, monkeypatch, enabled):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from routes.sparks_routes import setup_sparks_routes
+
+    update_settings({"sparks_enabled": True})
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "1" if enabled else "0")
+    app = FastAPI()
+    app.include_router(setup_sparks_routes())
+    response = TestClient(app).get("/api/sparks/status?recipes=true")
+    assert response.status_code == 200
+    status = response.json()
+    if enabled:
+        assert fake.calls[0] == ("GET", "/api/overview", None)
+        assert status["ok"] and status["recipes"]
+    else:
+        assert fake.calls == []
+        assert not status["ok"] and status["error"] == "discovery_disabled"
+
+
+@pytest.mark.parametrize("enabled", [True, False], ids=["on", "off"])
+def test_degradation_respects_application_discovery(fake, monkeypatch, enabled):
+    from src import degradation
+
+    update_settings({"sparks_enabled": True})
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "1" if enabled else "0")
+    sparks_check = next(check for check in degradation.checks() if check.id == "sparks")
+    monkeypatch.setattr(degradation, "checks", lambda: [sparks_check])
+
+    check, = degradation.run_checks({"inputs": {}}, include_app=False)
+
+    if enabled:
+        assert fake.calls == [("GET", "/api/overview", None)]
+        assert check["state"] == degradation.OK
+    else:
+        assert fake.calls == []
+        assert check["state"] == degradation.UNCONFIGURED
+
+
 def test_status_trims_nodes(fake):
     out = sparks.status()
     assert out["ok"] and out["nodes"][0]["fabric"] == {"up": 1, "total": 1, "rx_bps": 1, "tx_bps": 2}

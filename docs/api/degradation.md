@@ -45,6 +45,9 @@ Code: `src/degradation.py` (registry, checks, cache, `since` tracking). It reuse
   providers, which probe several accounts or endpoints). Overrun: `degraded` with `TimeoutError`. Exception: `down` with the exception class.
 - The report is cached 20 s. A stale cache is still served and refreshed in the background (single flight); only the
   very first call waits (at most 9 s).
+- With `FAUSTUS_APP_DISCOVERY=0`, the Sparks check is `unconfigured`. Studio's
+  `GET /api/sparks/status` also returns `discovery_disabled`. Both skip the
+  network probe and leave the saved cluster settings intact.
 - Never blocks or gates a request or feature.
 
 ## MCP
