@@ -171,7 +171,7 @@ function Panel({ s, refresh }: { s: SparksState; refresh: () => Promise<void> })
     <div className="fs-vt__body" data-testid="spark-panel">
       <header className="fs-vt__head">
         <span className="fs-vt__title">
-          <span className="fs-vt__dot" data-level={!s.ok && !monitoringPaused ? 'hot' : undefined} />
+          <span className="fs-vt__dot" data-level={monitoringPaused ? 'paused' : !s.ok ? 'hot' : undefined} />
           {t('DGX Sparks')}
         </span>
         {!monitoringPaused && <span className="fs-vt__actions">

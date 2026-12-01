@@ -204,6 +204,10 @@
   background: var(--fs-danger);
 }
 
+.fs-vt__dot[data-level='paused'] {
+  background: var(--fs-text-3);
+}
+
 .fs-vt__dot[data-busy] {
   animation: fs-vt-breathe 1.6s ease-in-out infinite;
 }
