@@ -254,3 +254,141 @@ async def test_targeted_paging_stops_when_it_finds_the_refused_tool(monkeypatch)
     assert result["exit_code"] == 1 and session.listed == [None, "target"]
     assert manager._tools[SERVER][1] is other
     assert "new_flag" in offered(manager)["properties"]
+
+
+def strict_object(**properties):
+    return {**schema(**properties), "additionalProperties": False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["normal", "dotted", "nested", "array", "quoted-key", "multiple", "ambiguous"])
+async def test_sdk_validation_refreshes_an_unambiguously_sent_extra_key(monkeypatch, case):
+    from copy import deepcopy
+    from mcp import types
+    from mcp.server import Server
+    from mcp.shared.memory import create_connected_server_and_client_session
+
+    manager, _, original, other = connected(monkeypatch, None)
+    value = {"type": "string"}
+    flag = {"type": "boolean"}
+    old_properties = {"value": value}
+    supplied = {"value": "fixture"}
+    if case in {"dotted", "quoted-key", "multiple"}:
+        keys = {
+            "dotted": ("old.flag",),
+            "quoted-key": ("old's flag (1)",),
+            "multiple": ("old.flag", "other, flag"),
+        }[case]
+        old_properties.update(dict.fromkeys(keys, flag))
+        supplied.update(dict.fromkeys(keys, True))
+    elif case in {"nested", "array", "ambiguous"}:
+        options = strict_object(old_flag=flag)
+        if case == "array":
+            old_properties["options"] = {"type": "array", "items": options}
+            supplied["options"] = [{"old_flag": True}]
+        else:
+            old_properties["options"] = options
+            supplied["options"] = {"old_flag": True}
+            if case == "ambiguous":
+                old_properties["backup"] = options
+                supplied["backup"] = {"old_flag": False}
+
+    fresh = strict_object(value=value)
+    if "options" in old_properties:
+        fresh["properties"]["options"] = (
+            {"type": "array", "items": strict_object()} if case == "array" else strict_object()
+        )
+    if case == "ambiguous":
+        fresh["properties"]["backup"] = strict_object(old_flag=flag)
+    original["input_schema"] = strict_object(**old_properties)
+    before = deepcopy(original)
+    pages, effects = [], []
+    server = Server("Schema validation fixture")
+
+    @server.list_tools()
+    async def tools():
+        pages.append("tools/list")
+        return [
+            types.Tool(name=TOOL, description="New metadata", inputSchema=fresh),
+            types.Tool(name=OTHER, inputSchema=strict_object(changed=flag)),
+        ]
+
+    @server.call_tool()
+    async def call(name, arguments):
+        effects.append((name, arguments))
+        return [types.TextContent(type="text", text="Fixture received.")]
+
+    async with create_connected_server_and_client_session(server) as client:
+        await client.list_tools()
+        pages.clear()
+        manager._sessions[SERVER] = client
+        result = await manager.call_tool(QUALIFIED, supplied)
+
+    assert manager._tools[SERVER][1] is other
+    if case == "normal":
+        assert result["exit_code"] == 0
+        assert effects == [(TOOL, supplied)] and not pages
+        return
+    assert result["exit_code"] == 1
+    assert "Additional properties are not allowed" in result["stderr"]
+    assert not effects
+    if case == "ambiguous":
+        assert not pages
+        assert manager._tools[SERVER][0] == before
+    else:
+        assert pages == ["tools/list"], result["stderr"]
+        assert manager._tools[SERVER][0] == {**before, "input_schema": fresh}
+
+
+@pytest.mark.asyncio
+async def test_rejection_after_catalog_notification_starts_its_own_refresh(monkeypatch):
+    from src import connector_skills
+
+    manager, session, _, _ = connected(monkeypatch, refusal(field="new_flag"))
+    monkeypatch.setattr(connector_skills, "schedule", lambda *args: None)
+    old_read_started, release_old_read, new_read_started = (
+        asyncio.Event(), asyncio.Event(), asyncio.Event()
+    )
+    notified = schema(value={"type": "string"}, other_flag={"type": "boolean"})
+    obsolete_result = schema(value={"type": "string"}, obsolete={"type": "boolean"})
+    newest = schema(value={"type": "string"}, new_flag={"type": "boolean"})
+
+    async def list_tools(cursor=None):
+        session.listed.append(cursor)
+        if len(session.listed) == 1:
+            old_read_started.set()
+            await release_old_read.wait()
+            selected = obsolete_result
+        elif len(session.listed) == 2:
+            selected = notified
+        else:
+            new_read_started.set()
+            selected = newest
+        return SimpleNamespace(nextCursor=None, tools=[
+            catalog_entry(TOOL, selected), catalog_entry(OTHER, session.schema),
+        ])
+
+    session.list_tools = list_tools
+    calls = [asyncio.create_task(manager.call_tool(QUALIFIED, SENT))]
+    try:
+        await asyncio.wait_for(old_read_started.wait(), 2)
+        manager._on_tools_list_changed(SERVER)
+        await asyncio.wait_for(manager._tools_refresh_tasks[SERVER], 2)
+        assert offered(manager) == notified
+        other = manager._tools[SERVER][1]
+        calls.append(asyncio.create_task(manager.call_tool(QUALIFIED, SENT)))
+        try:
+            await asyncio.wait_for(new_read_started.wait(), 1)
+        except asyncio.TimeoutError:
+            pytest.fail("The second rejection shared the pending refresh for the obsolete schema")
+        assert (await asyncio.wait_for(calls[-1], 2))["exit_code"] == 1
+        assert offered(manager) == newest
+    finally:
+        release_old_read.set()
+        results = await asyncio.wait_for(asyncio.gather(*calls), 2)
+    assert all(result["exit_code"] == 1 for result in results)
+    assert session.calls == [(TOOL, SENT)] * 2
+    assert session.listed == [None] * 3
+    assert offered(manager) == newest
+    assert manager._tools[SERVER][1] is other
+    assert not manager._argument_schema_refreshes

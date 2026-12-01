@@ -5,6 +5,7 @@ Manages connections to MCP (Model Context Protocol) tool servers.
 Each server exposes tools that are made available to the agent loop.
 """
 
+import ast
 import json
 import logging
 import math
@@ -15,7 +16,7 @@ import asyncio
 import time
 import httpx
 from copy import deepcopy
-from collections import deque
+from collections import Counter, deque
 from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, TextIO, Tuple
@@ -661,12 +662,36 @@ def _app_closed_result(result: Any) -> bool:
 _UNKNOWN_TOOL_RE = re.compile(r"unknown tool|tool not found|no such tool|tool '?[\w.-]+'? (?:is )?not found", re.I)
 
 
+# jsonschema renders unexpected property names with repr(), joined by ", ".
+_ARGUMENT_REPR = r"""(?:'(?:[^'\\\r\n]|\\[^\r\n])*'|"(?:[^"\\\r\n]|\\[^\r\n])*")"""
 _EXTRA_ARGUMENTS_RE = re.compile(
     r"^Input validation error:\s*Additional properties are not allowed "
-    r"\((?P<fields>[^()\r\n]+?) (?:was|were) unexpected\)\s*$",
+    rf"\((?P<fields>{_ARGUMENT_REPR}(?:, {_ARGUMENT_REPR})*) (?:was|were) unexpected\)\s*$",
     re.IGNORECASE,
 )
-_QUOTED_ARGUMENT_RE = re.compile(r"""(['"])([A-Za-z_][A-Za-z0-9_-]*)\1""")
+
+
+def _is_extra_property_rejection(message: str, arguments: Dict) -> bool:
+    match = _EXTRA_ARGUMENTS_RE.fullmatch(message)
+    if not match:
+        return False
+    try:
+        reported = set(ast.literal_eval(f"({match['fields']},)"))
+    except (SyntaxError, ValueError):
+        return False
+
+    # The SDK omits the path. Match literal keys anywhere in the submitted
+    # arguments, but require a single location for at least one reported key.
+    counts = Counter()
+    pending = [arguments]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            counts.update(reported.intersection(value))
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return 1 in counts.values()
 
 
 def _sent_argument(field: Any, arguments: Dict) -> bool:
@@ -710,9 +735,7 @@ def _is_unknown_argument_rejection(result: Dict, arguments: Dict) -> bool:
         try:
             payload = json.loads(message)
         except (ValueError, RecursionError):
-            match = _EXTRA_ARGUMENTS_RE.fullmatch(message)
-            return bool(match and any(field in arguments for _, field in
-                                      _QUOTED_ARGUMENT_RE.findall(match["fields"])))
+            return _is_extra_property_rejection(message, arguments)
     if not isinstance(payload, dict) or payload.get("outcome_unknown"):
         return False
 
@@ -1260,7 +1283,7 @@ class McpManager:
         # cancel it explicitly (it checks `self._sessions.get(server_id)`
         # is still alive before touching any state).
         self._tools_refresh_tasks: Dict[str, Any] = {}
-        self._argument_schema_refreshes: Dict[Tuple[str, str, int], asyncio.Task] = {}
+        self._argument_schema_refreshes: Dict[Tuple[str, str, int, str], asyncio.Task] = {}
         # server_id -> `serverInfo.version` seen at the last initialize, so a
         # re-discovery on the live session keys the cache the same way the
         # connect did instead of falling back to "unknown".
@@ -2381,7 +2404,8 @@ class McpManager:
         if self._sessions.get(server_id) is not session:
             return
         tool_name = tool["name"]
-        key = (server_id, tool_name, id(session))
+        schema_key = json.dumps(tool.get("input_schema"), sort_keys=True, separators=(",", ":"))
+        key = (server_id, tool_name, id(session), schema_key)
         task = self._argument_schema_refreshes.get(key)
         if task is None:
             async def refresh() -> None:
