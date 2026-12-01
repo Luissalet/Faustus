@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from src.agent_tools import ToolBlock, TOOL_TAGS
+from src.panel_edit_shape import text_observer
 from src.tool_security import BUILTIN_EMAIL_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -349,17 +350,23 @@ def reject_incomplete_patch(tool, arguments, rejections=None, *, text_delimited=
 def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejections):
     name = _dsml_identifier(_dsml_attributes(opener).get("name"))
     key, characters, parameter_closed = "", 0, False
+    value = ""
+    params = {}
+    recorder = text_observer()
 
-    def reject(reason):
+    def reject(reason, cut="none"):
         _report_dsml_rejection(TextToolCallRejection(
             name, key, characters, parameter_closed, invocation_closed, reason,
         ), rejections)
+        if recorder is not None and recorder.tracks(name):
+            raw = value if key in {"replacements", "change"} and key not in params else params
+            if key in {"old", "new", "value", "original", "text"} and key not in params:
+                raw = {**params, key: value}
+            recorder.capture("text", name, raw, None, rejected=True, cut=cut)
         return None
 
     if not name:
         return reject("missing invocation name")
-
-    params = {}
     tags = iter(_DSML_PARAM_RE.finditer(body))
     pos = 0
     for start in tags:
@@ -370,12 +377,12 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
         end = next(tags, None)
         value_end = end.start() if end is not None else len(body)
         characters = value_end - start.end()
+        value = body[start.end():value_end]
         parameter_closed = bool(end is not None and end["close"] and not end["attrs"].strip())
         if not key:
             return reject("missing parameter name")
         if not parameter_closed:
-            return reject("missing closing parameter tag")
-        value = body[start.end():value_end]
+            return reject("missing closing parameter tag", "reserved_marker" if end is not None else "none")
         string_flag = attrs.get("string")
         is_patch_array = (string_flag is None and key == "replacements" and _is_patch_tool(name.lower())
                           and value.lstrip().startswith("["))
@@ -398,8 +405,13 @@ def _parse_dsml_invoke(opener, body, *, invocation_closed, wrapper_closed, rejec
 
     tool = name.lower()
     if reject_incomplete_patch(tool, params, rejections, text_delimited=True):
+        if recorder is not None:
+            recorder.capture("text", tool, params, None, rejected=True, cut="reserved_marker", parsed=params)
         return None
-    return function_call_to_tool_block(tool, json.dumps(params))
+    block = function_call_to_tool_block(tool, json.dumps(params))
+    if recorder is not None:
+        recorder.capture("text", tool, params, block, rejected=block is None)
+    return block
 
 
 def _dsml_calls(text, frames, *, wrapper_closed, rejections):
@@ -889,7 +901,11 @@ def _raw_openai_tool_call_to_block(value) -> Optional[ToolBlock]:
         args["text"] = args.get("tex")
 
     if tool_type.startswith("mcp__"):
-        return ToolBlock(tool_type, json.dumps(args) if args else "{}")
+        block = ToolBlock(tool_type, json.dumps(args) if args else "{}")
+        recorder = text_observer()
+        if recorder is not None:
+            recorder.capture("text", tool_type, raw_args, block)
+        return block
     if name in BUILTIN_EMAIL_TOOLS:
         return ToolBlock(f"mcp__email__{name}", json.dumps(args) if args else "{}")
     if tool_type not in TOOL_TAGS:
@@ -1139,12 +1155,20 @@ def _parse_xml_invoke(name, body) -> Optional[ToolBlock]:
     # case-sensitively against the lowercase _TOOL_NAME_MAP / TOOL_TAGS, so a
     # raw capitalized name would be silently dropped.
     tool_name = name.lower()
+    recorder = text_observer()
+    measured = recorder is not None and recorder.tracks(tool_name)
+    raw = {}
     params = {}
     for pname, pval in _iter_named_blocks(body, _XML_PARAM_OPEN_RE, _XML_PARAM_CLOSE_RE):
         params[pname] = pval.strip()
+        if measured:
+            raw[pname] = pval
     # Local import to avoid a circular import at module load.
     from src.tool_schemas import function_call_to_tool_block
-    return function_call_to_tool_block(tool_name, json.dumps(params))
+    block = function_call_to_tool_block(tool_name, json.dumps(params))
+    if measured:
+        recorder.capture("text", tool_name, raw, block, rejected=block is None)
+    return block
 
 
 # Qwen3-Coder (and Qwen3-Coder-Next) native text format, as produced by the
@@ -1193,24 +1217,34 @@ def _coerce_qwen_param(value: str):
 
 
 def _iter_qwen_function_calls(text: str):
-    """Yield (tool_name, params_dict) for each <function=…> block in `text`."""
+    """Yield the name, parsed and received parameters of each text call."""
     for m in _QWEN_FUNCTION_RE.finditer(text or ""):
         name = (m.group(1) or "").strip()
         body = m.group(2) or ""
         if not name:
             continue
         params = {}
+        raw = {}
+        recorder = text_observer()
+        measured = recorder is not None and recorder.tracks(name.lower())
         for pm in _QWEN_PARAM_RE.finditer(body):
             pname = (pm.group(1) or "").strip()
             if pname:
-                params[pname] = _coerce_qwen_param(pm.group(2) or "")
-        yield name, params
+                value = pm.group(2) or ""
+                params[pname] = _coerce_qwen_param(value)
+                if measured:
+                    raw[pname] = value
+        yield name, params, raw
 
 
-def _parse_qwen_function_call(name: str, params: dict) -> Optional[ToolBlock]:
+def _parse_qwen_function_call(name: str, params: dict, raw: dict) -> Optional[ToolBlock]:
     tool_name = name.lower()
     from src.tool_schemas import function_call_to_tool_block
-    return function_call_to_tool_block(tool_name, json.dumps(params, ensure_ascii=False))
+    block = function_call_to_tool_block(tool_name, json.dumps(params, ensure_ascii=False))
+    recorder = text_observer()
+    if recorder is not None:
+        recorder.capture("text", tool_name, raw, block, rejected=block is None)
+    return block
 
 
 def _strip_qwen_function_markup(text: str) -> str:
@@ -1268,7 +1302,7 @@ def _looks_like_json_body(body: str) -> bool:
     return body.lstrip()[:1] in ("{", "[")
 
 
-def _parse_json_tool_call_body(body: str) -> Optional[ToolBlock]:
+def _parse_json_tool_call_body(body: str, *, report_invalid: bool = True) -> Optional[ToolBlock]:
     """Parse a Qwen/Hermes text-mode wrapper body: bare JSON inside <tool_call>.
 
       <tool_call>
@@ -1287,9 +1321,16 @@ def _parse_json_tool_call_body(body: str) -> Optional[ToolBlock]:
     stripped = body.strip()
     if not stripped.startswith("{"):
         return None
+    recorder = text_observer()
     try:
         parsed, _end = json.JSONDecoder().raw_decode(stripped)
     except json.JSONDecodeError:
+        if recorder is not None and report_invalid:
+            # Standard wrappers put the name in the first member. Avoid
+            # guessing a tool from argument text if the name is not readable.
+            name = re.match(r'\{\s*"name"\s*:\s*"([\w-]+)"', stripped)
+            if name:
+                recorder.capture("text", name[1].lower(), stripped, None, rejected=True)
         return None
     if not isinstance(parsed, dict):
         return None
@@ -1297,10 +1338,16 @@ def _parse_json_tool_call_body(body: str) -> Optional[ToolBlock]:
     if not isinstance(name, str) or not name.strip():
         return None
     if "arguments" in parsed and not isinstance(parsed["arguments"], dict):
+        if recorder is not None and report_invalid:
+            recorder.capture("text", name.strip().lower(), parsed["arguments"], None, rejected=True)
         return None
     args = parsed.get("arguments", {})
     from src.tool_schemas import function_call_to_tool_block
-    return function_call_to_tool_block(name.strip().lower(), json.dumps(args))
+    tool = name.strip().lower()
+    block = function_call_to_tool_block(tool, json.dumps(args))
+    if recorder is not None:
+        recorder.capture("text", tool, args, block, rejected=block is None)
+    return block
 
 
 def _iter_stepfun_tool_calls(text: str):
@@ -1460,6 +1507,7 @@ def _parse_gemma_tool_call(tool_name: str, body: str) -> Optional[ToolBlock]:
     if not body:
         return None
 
+    raw = body
     # Replace custom Gemma string delimiters with standard quotes
     body = body.replace('<|"|>', '"').replace('<|"', '"').replace('"|>', '"')
 
@@ -1485,7 +1533,11 @@ def _parse_gemma_tool_call(tool_name: str, body: str) -> Optional[ToolBlock]:
                 params[k] = v
 
     from src.tool_schemas import function_call_to_tool_block
-    return function_call_to_tool_block(tool_name, json.dumps(params))
+    block = function_call_to_tool_block(tool_name, json.dumps(params))
+    recorder = text_observer()
+    if recorder is not None:
+        recorder.capture("text", tool_name, raw, block, rejected=block is None)
+    return block
 
 
 def _parse_function_model_call(body: str) -> Optional[ToolBlock]:
@@ -1503,7 +1555,11 @@ def _parse_function_model_call(body: str) -> Optional[ToolBlock]:
         params = body[inner_start:inner_end].strip() or "{}"
         break
     from src.tool_schemas import function_call_to_tool_block
-    return function_call_to_tool_block(tool_name, params)
+    block = function_call_to_tool_block(tool_name, params)
+    recorder = text_observer()
+    if recorder is not None:
+        recorder.capture("text", tool_name, params, block, rejected=block is None)
+    return block
 
 
 def _iter_delimited(text, open_re, close_re):
@@ -1646,11 +1702,14 @@ def parse_tool_blocks(
     can't emit structured tool_calls).
     """
     prose, blocks = _separate_dsml(text, parse_calls=True, rejections=rejections)
+    recorder = text_observer()
     for span in prose:
-        blocks.extend(
-            block for block in _parse_other_tool_blocks(span, skip_fenced)
-            if not reject_incomplete_patch(block.tool_type, block.content, rejections)
-        )
+        for block in _parse_other_tool_blocks(span, skip_fenced):
+            if reject_incomplete_patch(block.tool_type, block.content, rejections):
+                if recorder is not None and recorder.tracks(block.tool_type):
+                    recorder.rejected_block(block)
+            else:
+                blocks.append(block)
     return blocks
 
 
@@ -1721,7 +1780,8 @@ def _parse_other_tool_blocks(text, skip_fenced):
         # XML-like text inside JSON argument values stays data instead of
         # selecting a different tool.
         json_body_seen = False
-        for _ms, inner_start, inner_end, _me in _iter_delimited(
+        last_closed = 0
+        for _ms, inner_start, inner_end, last_closed in _iter_delimited(
             text, _XML_TOOL_CALL_OPEN_RE, _XML_TOOL_CALL_CLOSE_RE
         ):
             body = text[inner_start:inner_end]
@@ -1748,7 +1808,8 @@ def _parse_other_tool_blocks(text, skip_fenced):
                 if _looks_like_json_body(body):
                     # Same fail-closed rule as above for an unclosed wrapper.
                     json_body_seen = True
-                    block = _parse_json_tool_call_body(body)
+                    # An earlier closed wrapper has already reported any rejection.
+                    block = _parse_json_tool_call_body(body, report_invalid=m.start() >= last_closed)
                     if block:
                         blocks.append(block)
                     break
@@ -1776,8 +1837,8 @@ def _parse_other_tool_blocks(text, skip_fenced):
     # leaked as text (wrapper missing or mangled). Explicit markup, never an
     # illustrative example, so it stays active even with skip_fenced.
     if not blocks and "<function" in text.lower() and "<parameter" in text.lower():
-        for q_name, q_params in _iter_qwen_function_calls(text):
-            block = _parse_qwen_function_call(q_name, q_params)
+        for q_name, q_params, raw in _iter_qwen_function_calls(text):
+            block = _parse_qwen_function_call(q_name, q_params, raw)
             if block:
                 blocks.append(block)
 

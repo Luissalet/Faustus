@@ -19,6 +19,7 @@ from src.hoard_copilot_turn import (
     current_origin_server,
     finalize_panel_tool_offer,
     has_panel_tool_offer,
+    panel_edit_shape_origin,
     panel_tools_event,
 )
 from collections import OrderedDict
@@ -7082,6 +7083,7 @@ def _resolve_tool_blocks(
     schema_receipt=None,
     declared_risk: Optional[Dict[int, str]] = None,
     text_call_rejections: Optional[List["TextToolCallRejection"]] = None,
+    edit_shapes=None,
 ):
     """Choose native function calls or fenced code block parsing. Returns
     (tool_blocks, used_native, converted_calls) — the same three values it
@@ -7091,6 +7093,7 @@ def _resolve_tool_blocks(
     `id(block)`, entries only for a call that had something to report; see
     `_validate_native_tool_call`). A `ToolBlock` is a namedtuple, so it
     cannot carry the note itself."""
+    from src.panel_edit_shape import observe_text_calls
     from src.tool_parsing import reject_incomplete_patch
 
     used_native = False
@@ -7102,7 +7105,7 @@ def _resolve_tool_blocks(
         tool_blocks = []
         for tc in native_tool_calls:
             tc_name = tc.get("name", "")
-            tc_args = tc.get("arguments", "{}")
+            raw_arguments = tc_args = tc.get("arguments", "{}")
             # `security_risk` (src/self_declared_risk.py) is the model's own
             # estimate, not an argument of the tool: take it out before
             # anything is built from the arguments, keep what it said.
@@ -7110,6 +7113,9 @@ def _resolve_tool_blocks(
             block = function_call_to_tool_block(tc_name, tc_args)
             if block:
                 if reject_incomplete_patch(block.tool_type, block.content, text_call_rejections):
+                    if edit_shapes is not None:
+                        edit_shapes.capture("native", tc_name, raw_arguments, block,
+                                            rejected=True, cut="reserved_marker")
                     rejected_native = True
                     continue
                 block, arg_meta = _validate_native_tool_call(tc_name, tc_args, block,
@@ -7120,11 +7126,17 @@ def _resolve_tool_blocks(
                     declared_risk[id(block)] = _declared
                 if arg_meta is not None:
                     arg_validation[id(block)] = arg_meta
+                if edit_shapes is not None:
+                    edit_shapes.capture("native", tc_name, raw_arguments, block)
                 tool_blocks.append(block)
                 converted_calls.append(tc)
                 logger.info(f"  -> converted: {tc_name} -> {block.tool_type}")
             else:
-                logger.warning(f"  -> FAILED to convert native call: {tc_name} args={tc_args[:200]}")
+                if edit_shapes is not None and edit_shapes.tracks(tc_name):
+                    edit_shapes.capture("native", tc_name, raw_arguments, None, rejected=True)
+                    logger.warning("Failed to convert a panel edit call")
+                else:
+                    logger.warning(f"  -> FAILED to convert native call: {tc_name} args={tc_args[:200]}")
         if tool_blocks:
             used_native = True
     if rejected_native and not used_native:
@@ -7146,10 +7158,11 @@ def _resolve_tool_blocks(
         # falling back to DSML). Dropping the whole parser would silently lose
         # those too. Non-native / textual-only models keep every pattern,
         # fenced blocks included, since that's their *only* tool channel.
-        tool_blocks = parse_tool_blocks(
-            round_response, skip_fenced=(is_api_model and not allow_fenced_for_api),
-            rejections=text_call_rejections,
-        )
+        with observe_text_calls(edit_shapes):
+            tool_blocks = parse_tool_blocks(
+                round_response, skip_fenced=(is_api_model and not allow_fenced_for_api),
+                rejections=text_call_rejections,
+            )
         if tool_blocks:
             logger.info(f"Agent round {round_num}: {len(tool_blocks)} fenced tool block(s) detected")
         # llama.cpp sometimes routes a Qwen3 tool call into reasoning_content
@@ -7159,7 +7172,8 @@ def _resolve_tool_blocks(
         # drafts in the middle of its thinking is not a call.
         elif not text_call_rejections and not round_response.strip() and _reasoning_ends_with_tool_call(round_reasoning):
             tail = round_reasoning[round_reasoning.rfind("<tool_call>"):]
-            tool_blocks = parse_tool_blocks(tail, skip_fenced=True, rejections=text_call_rejections)
+            with observe_text_calls(edit_shapes):
+                tool_blocks = parse_tool_blocks(tail, skip_fenced=True, rejections=text_call_rejections)
             if tool_blocks:
                 logger.warning("Agent round %s: tool call recovered from the end of the reasoning", round_num)
 
@@ -11936,6 +11950,7 @@ async def _stream_agent_loop_body(
     # so the user can resume instead of the turn silently stalling.
     _exhausted_rounds = False
     _canvas_rejections = CanvasEditRejections.for_turn()
+    _panel_edit_origin = panel_edit_shape_origin()
     _canvas_stop = None
     # A panel turn says, before the model's first output, whether its first round got the
     # canvas edit tools, and why not; checked against the schemas that round really sends.
@@ -14589,6 +14604,27 @@ async def _stream_agent_loop_body(
                     )
                 except Exception:
                     pass
+                if _panel_edit_origin and error_data.get("error_class") == "transport.incomplete_stream":
+                    interrupted_shapes = error_data.pop("_panel_edit_shapes", [])
+                    if interrupted_shapes:
+                        chunk = "event: error\ndata: " + json.dumps(error_data) + "\n\n"
+                    if round_response:
+                        from src.panel_edit_shape import PanelEditRound, observe_text_calls
+                        answering = _candidate_request_states.get(candidate_index) or {}
+                        text_shapes = PanelEditRound(
+                            _panel_edit_origin, round_num=round_num, finish_reason=None,
+                            tools_sent=len(answering.get("tools", all_tool_schemas) or ()),
+                            context_tokens=estimate_tokens(
+                                answering.get("request_messages", _last_route_request_messages) or messages),
+                        )
+                        with observe_text_calls(text_shapes):
+                            parse_tool_blocks(round_response, skip_fenced=_is_api_model, rejections=[])
+                        interrupted_shapes += text_shapes.parser_rejections
+                    for shape in interrupted_shapes:
+                        yield "data: " + json.dumps({
+                            **shape, "round": round_num,
+                            "cut": shape["cut"] if shape["cut"] != "none" else "end_of_stream",
+                        }) + "\n\n"
                 # A repeated-token collapse ("0000000000…") — this runtime's
                 # own client-side DegenerateOutput guard, or Ollama's native
                 # "prediction aborted, token repeat limit reached" — is not an
@@ -15637,6 +15673,15 @@ async def _stream_agent_loop_body(
                 full_response = _full_response_before_round + _doc_rendered
                 yield f"data: {json.dumps({'type': 'response_replace', 'text': full_response})}\n\n"
         _text_call_rejections = []
+        _round_edit_shapes = None
+        if _panel_edit_origin and not _guide_documentation_example:
+            from src.panel_edit_shape import PanelEditRound
+            answering = _candidate_request_states.get(candidate_index) or {}
+            _round_edit_shapes = PanelEditRound(
+                _panel_edit_origin, round_num=round_num, finish_reason=_round_finish_reason,
+                tools_sent=len(answering.get("tools", all_tool_schemas) or ()),
+                context_tokens=estimate_tokens(answering.get("request_messages", _last_route_request_messages) or messages),
+            )
         tool_blocks, used_native, converted_calls = _resolve_tool_blocks(
             _normalized_doc_round,
             native_tool_calls,
@@ -15654,7 +15699,11 @@ async def _stream_agent_loop_body(
             argument_snapshot=_answer_argument_snapshot,
             schema_receipt=_answer_schema_receipt,
             text_call_rejections=_text_call_rejections,
+            edit_shapes=_round_edit_shapes,
         )
+        if _round_edit_shapes is not None:
+            for shape in _round_edit_shapes.before_dispatch():
+                yield "data: " + json.dumps(shape) + "\n\n"
         # Explicit syntax examples are prose. Actual structured calls still go
         # through the unchanged guide-only denial gate and report the refusal.
         if _guide_documentation_example and not native_tool_calls:
@@ -19601,6 +19650,8 @@ async def _stream_agent_loop_body(
                                         block.content, result if isinstance(result, dict) else {})
                 except Exception:
                     pass
+            if _round_edit_shapes is not None and (shape := _round_edit_shapes.result(block, result)):
+                yield "data: " + json.dumps(shape) + "\n\n"
             if _canvas_rejections is not None:
                 _canvas_stop = _canvas_rejections.observe(
                     block.tool_type, block.content, result, _ledger.language)

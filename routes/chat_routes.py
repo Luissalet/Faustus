@@ -4694,7 +4694,7 @@ def setup_chat_routes(
                                         web_sources = merge_web_sources(web_sources, data.get("data", []))
                                         yield chunk
                                     elif data.get("type") in (
-                                        "tool_start", "tool_output", "agent_step", "panel_tools",
+                                        "tool_start", "tool_output", "agent_step", "panel_tools", "panel_edit_shape",
                                         # live progress of a running tool: bash/python
                                         # stdout tail, image steps and the sub-agent
                                         # worker board (delegate_agents). The agent

@@ -192,6 +192,19 @@ filtered first-round schemas. A changed connector session no longer answers
 for the panel's data space. `candidates` counts the connectors of the app family. No names, paths or
 ids. A reason that is not plain words (JSON, codes) is left out of the sentence.
 
+On a turn started from the editor panel, `panel_edit_shape` describes a
+rejected or truncated origin edit. It reports the transport, finish reason,
+round, native schema count for the answering candidate and estimated input
+tokens. For each replacement, it reports character counts before and after
+parsing, with `null` for a missing measurement. For whole-file updates only
+the new lengths apply. For source edits, original and replacement text
+map to old and new. The cut category is `straight_quote`, `reserved_marker`,
+`end_of_stream` or `none`. A malformed argument can only be measured up to
+its readable prefix. The report carries no values, paths, names or IDs.
+For an incomplete provider stream without a finish signal, raw native
+prefixes are measured from the accumulator before it discards the call.
+This never dispatches that partial call.
+
 A terminal SSE error remains a failed run even if the stream subsequently sends
 `[DONE]`. The SDK and shared panel preserve that failure. The panel displays the
 error and restores the submitted text when the same conversation's composer is

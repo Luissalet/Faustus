@@ -6490,7 +6490,8 @@ def _route_for_gen_overrides(url: str, gen_overrides: Optional[Dict], model: str
 def _stream_error_chunk(status: int, message: str, *, error_class: str,
                          attempts: int, retryable: bool,
                          partial: bool = False,
-                         fallback_eligible: Optional[bool] = None) -> str:
+                         fallback_eligible: Optional[bool] = None,
+                         panel_edit_shapes: Optional[list] = None) -> str:
     """Typed `event: error` SSE chunk for a streaming transport failure
     (CALL-06, spec §34.5), used by the retry loops in `_stream_llm_inner`.
 
@@ -6517,6 +6518,8 @@ def _stream_error_chunk(status: int, message: str, *, error_class: str,
         payload["partial"] = True
     if fallback_eligible is not None:
         payload["fallback_eligible"] = fallback_eligible
+    if panel_edit_shapes:
+        payload["_panel_edit_shapes"] = panel_edit_shapes
     return f'event: error\ndata: {json.dumps(payload)}\n\n'
 
 
@@ -8538,11 +8541,25 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
             for event in _format_routed_content(_harmony_router.flush()):
                 yield event
             if _finish_reason is None:
+                partial_shapes = []
+                if _tc_assembler.has_calls():
+                    from src.hoard_copilot_turn import panel_edit_shape_origin
+                    if origin := panel_edit_shape_origin():
+                        from src.model_context import estimate_tokens
+                        from src.panel_edit_shape import PanelEditRound
+                        from src.tool_call_assembler import STATUS_INCOMPLETE
+                        observed = PanelEditRound(origin, round_num=0, finish_reason=None,
+                                                  tools_sent=len(tools or ()), context_tokens=estimate_tokens(messages))
+                        for call in _tc_assembler.sorted_calls():
+                            if call.status == STATUS_INCOMPLETE:
+                                observed.capture("native", call.name, call.arguments, None,
+                                                 rejected=True, cut="end_of_stream")
+                        partial_shapes = observed.parser_rejections
                 yield _stream_error_chunk(
                     502, "The model stream ended before its completion signal",
                     error_class="transport.incomplete_stream", attempts=_attempt,
                     retryable=False, partial=_delta_emitted or _tc_assembler.has_calls(),
-                    fallback_eligible=False,
+                    fallback_eligible=False, panel_edit_shapes=partial_shapes,
                 )
                 return
             tc_event = _emit_tool_calls()
