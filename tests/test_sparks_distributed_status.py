@@ -4,6 +4,7 @@ from src import sparks
 
 
 def detected_status(monkeypatch, detected):
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
     monkeypatch.setattr(sparks, "config", lambda: {
         "enabled": True, "url": "http://controller.test", "default_backend": True,
         "recipe": "", "local_default": {}, "endpoints": {}})

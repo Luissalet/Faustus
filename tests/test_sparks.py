@@ -53,6 +53,8 @@ class FakePrometheus:
 
 @pytest.fixture
 def fake(monkeypatch):
+    # These tests use a fake controller and pick discovery-off explicitly when needed.
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(bind=engine)
     monkeypatch.setattr(cdb, "SessionLocal", sessionmaker(bind=engine, autoflush=False))
@@ -130,6 +132,18 @@ def test_degradation_respects_application_discovery(fake, monkeypatch, enabled):
     else:
         assert fake.calls == []
         assert check["state"] == degradation.UNCONFIGURED
+
+
+def test_sync_leaves_catalog_untouched_when_application_discovery_is_off(fake, monkeypatch):
+    update_settings({"sparks_enabled": True})
+    fake.running = [fake.endpoint("glm53-tp3")]
+    monkeypatch.setenv("FAUSTUS_APP_DISCOVERY", "0")
+
+    assert sparks.sync() == {"ok": False, "error": "discovery_disabled", "action": "none"}
+    assert fake.calls == []
+    assert load_settings()["default_endpoint_id"] == "local1"
+    with cdb.SessionLocal() as db:
+        assert [endpoint.id for endpoint in db.query(ModelEndpoint).all()] == ["local1"]
 
 
 def test_status_trims_nodes(fake):

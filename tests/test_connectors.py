@@ -80,7 +80,8 @@ def bridge_dir(tmp_path):
 
 @pytest.fixture(autouse=True)
 def isolated_state(tmp_path, monkeypatch):
-    """No test may write into the real repo's data/ directory."""
+    """Isolate connector state and let tests exercise mocked application discovery."""
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
     monkeypatch.setattr(connector_sidecar, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(launch_profiles, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(settings_mod, "SETTINGS_FILE", str(tmp_path / "settings.json"))

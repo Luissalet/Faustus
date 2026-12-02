@@ -228,6 +228,7 @@ def native_managed(monkeypatch, tmp_path, http_backend):
         assert path == '/openapi.json' and kwargs['url'] == url[:-3]
         return real_request(method, path, body, **kwargs)
     monkeypatch.setattr(sparks, '_request', metadata)
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
     settings.update_settings({'sparks_enabled': True, 'sparks_default_backend': False,
                               'sparks_endpoints': {}, 'local_structured_output': 'auto'})
     synced = sparks.sync()

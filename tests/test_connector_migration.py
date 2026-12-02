@@ -51,6 +51,7 @@ def preset(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
     monkeypatch.setattr(connector_sidecar, "DATA_DIR", str(tmp_path / "data"))
 
     async def not_this_app(preset, url):   # no test probes a real port
