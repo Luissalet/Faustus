@@ -3535,7 +3535,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const runId = runIdRef.current;
     const signal = controllerRef.current?.signal;
     const ok = await steerChat(sessionId, message, { runId, mode: 'steer' });
-    if (ok && visibleSession.current === sessionId) {
+    // Only the view that sent it may show it: same chat, same live run and the
+    // same subscription. Leaving and coming back (A -> B -> A) or a newer run
+    // in A reloads the saved steer from history instead of adding a copy.
+    const sameView = visibleSession.current === sessionId && runIdRef.current === runId
+      && controllerRef.current?.signal === signal && !signal?.aborted;
+    if (ok && sameView) {
       setDraft((current) => (current.trim() === message ? '' : current));
       setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted' }));
     }
