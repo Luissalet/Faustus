@@ -50,3 +50,12 @@ Hoard Hub's own MCP-to-HTTP deadline and catalog bridge are separate consumers
 it or times out first. Likewise this change does not enable optional SDK
 streaming in every worker, alter model first-token settings, or change the
 short explicit budgets of typed choices and workflow model nodes.
+
+## Panel identity recovery
+
+When the panel's read-only MCP identity call reports a closed session, the
+manager can reconnect the same live relay once. The replacement session must
+still advertise the identity tool as read-only and report the panel's data space
+before the first round can offer editing tools. An unresolved closed session
+emits `panel_tools.reason = data_space_session_closed` and keeps editing tools
+out of that round. Identity recovery only uses the same relay app and endpoint.

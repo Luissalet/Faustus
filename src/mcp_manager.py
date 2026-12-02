@@ -866,16 +866,25 @@ def _request_never_sent(exc: BaseException) -> bool:
     return False
 
 
+def mcp_session_closed(exc: BaseException) -> bool:
+    """Recognize the SDK's closed-session errors without matching tool failures."""
+    from mcp.shared.exceptions import McpError
+    from mcp.types import CONNECTION_CLOSED
+
+    return isinstance(exc, McpError) and (
+        (exc.error.code == CONNECTION_CLOSED and exc.error.message == "Connection closed")
+        or (exc.error.code == 32600 and exc.error.message == "Session terminated")
+    )
+
+
 def _remote_transport_failed(exc: BaseException) -> bool:
     """Recognize transport loss without treating a tool error as disconnect."""
     import anyio
-    from mcp.shared.exceptions import McpError
-    from mcp.types import CONNECTION_CLOSED
+
     if isinstance(exc, (ConnectionError, asyncio.TimeoutError, httpx.TransportError, anyio.ClosedResourceError, anyio.BrokenResourceError)):
         return True
-    if isinstance(exc, McpError):
-        return ((exc.error.code == CONNECTION_CLOSED and exc.error.message == "Connection closed")
-                or (exc.error.code == 32600 and exc.error.message == "Session terminated"))
+    if mcp_session_closed(exc):
+        return True
     group = getattr(exc, "exceptions", None)
     return bool(isinstance(group, (tuple, list)) and group and all(_remote_transport_failed(item) for item in group))
 
@@ -1326,12 +1335,7 @@ class McpManager:
                 from src import connector_relay
                 relay = await connector_relay.for_server(server_id, command, args)
                 if relay is not None:
-                    from mcp.client.streamable_http import streamablehttp_client
-                    res = await self._connect_remote(server_id, name, relay["url"], "http", lambda: streamablehttp_client(
-                        relay["url"], headers={"Authorization": "Bearer " + relay["token"]},
-                        sse_read_timeout=None))  # _do_call applies the tool's declared timeout.
-                    if res:
-                        self._connections[server_id]["hub_app"] = relay["id"]
+                    res = await self._connect_relay(server_id, name, relay)
                 else:
                     res = await self._connect_stdio(
                         server_id, name, command, args or [], env or {},
@@ -1359,6 +1363,16 @@ class McpManager:
             # failing gets quarantined automatically — see src/safe_mode.py.
             safe_mode.record_mcp_connection(server_id, "error")
             return False
+
+    async def _connect_relay(self, server_id: str, name: str, relay: dict) -> bool:
+        from mcp.client.streamable_http import streamablehttp_client
+
+        connected = await self._connect_remote(server_id, name, relay["url"], "http", lambda: streamablehttp_client(
+            relay["url"], headers={"Authorization": "Bearer " + relay["token"]},
+            sse_read_timeout=None))  # The call applies its own deadline.
+        if connected:
+            self._connections[server_id]["hub_app"] = relay["id"]
+        return connected
 
     async def _connect_stdio(self, server_id: str, name: str, command: str, args: List[str],
                              env: Dict[str, str], inherit_env: bool = True) -> bool:
@@ -2694,19 +2708,31 @@ class McpManager:
             result_dict["images"] = images
         return result_dict
 
-    async def _reconnect_configured(self, server_id: str, failed_session: Any) -> bool:
+    async def reconnect_live_relay(self, server_id: str, failed_session: Any) -> bool:
+        """Recover the live relay route without falling back to a local process."""
+        conn = self._connections.get(server_id, {})
+        if conn.get("transport") != "http" or not conn.get("hub_app") or not conn.get("url"):
+            return False
+        return await self._reconnect_configured(
+            server_id, failed_session, relay_route=(conn["hub_app"], conn["url"]),
+        )
+
+    async def _reconnect_configured(self, server_id: str, failed_session: Any, *,
+                                    relay_route: Optional[Tuple[str, str]] = None) -> bool:
         """Reconnect a configured transport after its stream closed.
 
-        Only called when the failed request provably never left the process
-        (`_request_never_sent`). Serialised with `_reconnect_locks`; when
-        another call already replaced `failed_session` the new session is
-        reused instead of being torn down. Remote recovery uses the recorded
-        endpoint and existing OAuth provider; fresh authorization keeps the
-        existing needs_auth workflow instead of replaying the tool.
+        Serialised with `_reconnect_locks`. Reuse a concurrent replacement
+        session. Remote recovery uses the recorded endpoint and OAuth provider.
+        A relay-only recovery must resolve the same app at the same endpoint.
         """
         lock = self._reconnect_locks.setdefault(server_id, asyncio.Lock())
         async with lock:
             current = self._sessions.get(server_id)
+            conn = self._connections.get(server_id, {})
+            if relay_route is not None and (
+                current is None or (conn.get("hub_app"), conn.get("url")) != relay_route
+            ):
+                return False
             if current is not None and current is not failed_session:
                 return True
             db = SessionLocal()
@@ -2717,15 +2743,28 @@ class McpManager:
             if srv is None or getattr(srv, "is_enabled", True) is False or srv.transport not in ("stdio", "sse", "http"):
                 return False
             remote = srv.transport in ("sse", "http")
-            conn = self._connections.get(server_id, {})
             if remote and failed_session is not None and (conn.get("transport") != srv.transport or conn.get("url") != srv.url):
                 return False
+            relay = None
+            if relay_route is not None:
+                if srv.transport != "stdio" or conn.get("status") != "connected":
+                    return False
+                from src import connector_relay
+
+                relay = await connector_relay.for_server(server_id, srv.command, json.loads(srv.args or "[]"))
+                if (relay is None or (relay["id"], relay["url"]) != relay_route
+                        or self._connections.get(server_id) is not conn
+                        or self._sessions.get(server_id) is not current):
+                    return False
             oauth_provider = self._oauth_providers.get(server_id) if srv.transport == "http" else None
             name = srv.name
             self._connections[server_id] = {**conn, "status": "probing", "name": name}
             await self.disconnect_server(server_id)
             try:
-                if oauth_provider is None:
+                if relay is not None:
+                    if await asyncio.wait_for(self._connect_relay(server_id, name, relay), timeout=20):
+                        self._generation += 1
+                elif oauth_provider is None:
                     await self._connect_with_timeout(srv)
                 else:
                     await self._connect_with_timeout(srv, _oauth_provider=oauth_provider)

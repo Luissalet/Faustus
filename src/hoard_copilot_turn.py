@@ -133,6 +133,7 @@ class _SpaceObservation(NamedTuple):
     space: str
     session: Any
     timed_out: bool = False
+    closed_server: Optional[str] = None
 
 
 class _PanelOffer(NamedTuple):
@@ -152,7 +153,8 @@ def current_origin_server() -> str:
 def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping[str, Any]],
                            server: Optional[str], offered: Optional[Iterable[str]],
                            spaces: Callable[[Iterable[str]], Mapping[str, str]], *,
-                           timed_out: frozenset[str] = frozenset()) -> dict:
+                           timed_out: frozenset[str] = frozenset(),
+                           closed_sessions: frozenset[str] = frozenset()) -> dict:
     """Whether the canvas edit tools were offered in the first round and, if not, why.
     Only a reason code and a count: no names, paths or ids."""
     family = _origin_family(servers, context)
@@ -177,6 +179,8 @@ def _panel_tools_diagnosis(servers: Mapping[str, Any], context: Optional[Mapping
             reason = "several_servers_match"
         elif any(known.get(sid) == space for sid in family):
             reason = "edit_tools_not_published"
+        elif not known and closed_sessions.intersection(family):
+            reason = "data_space_session_closed"
         elif not known and timed_out.intersection(family):
             reason = "data_space_timeout"
         elif len(family) > 1:
@@ -255,7 +259,15 @@ def finalize_panel_tool_offer(manager: Any) -> frozenset[str]:
         sid for sid in family if (observed := offer.observations.get(sid))
         and observed.timed_out and sessions.get(sid) is observed.session
     )
-    diagnosis = _panel_tools_diagnosis(servers, offer.context, allowed, offer.offered, spaces, timed_out=timed_out)
+    closed_sessions = frozenset(
+        sid for sid in family if (observed := offer.observations.get(sid))
+        and observed.closed_server is not None
+        and (sid not in sessions or sessions[sid] is observed.session)
+    )
+    diagnosis = _panel_tools_diagnosis(
+        servers, offer.context, allowed, offer.offered, spaces,
+        timed_out=timed_out, closed_sessions=closed_sessions,
+    )
     _PANEL_TOOLS.set((diagnosis, allowed or ""))
     return frozenset(f"mcp__{sid}__{name}" for sid in family if sid != allowed for name in _CANVAS_EDITS)
 
@@ -289,7 +301,12 @@ def remember_origin_server(manager: Any, context: Optional[Mapping[str, Any]],
     diagnosis = None
     offer = None
     if offered is not None and observations is not None:
-        offer = _PanelOffer(context, servers, frozenset(offered), observations)
+        # A failed reconnect can remove the candidate and its tool catalogue.
+        offer_servers = dict(servers)
+        for sid, observed in observations.items():
+            if observed.closed_server is not None:
+                offer_servers.setdefault(sid, observed.closed_server)
+        offer = _PanelOffer(context, offer_servers, frozenset(offered), observations)
     elif offered is not None:
         try:
             diagnosis = (_panel_tools_diagnosis(servers, context, server, offered, spaces), server or "")
@@ -531,6 +548,7 @@ class _SpaceProbe(NamedTuple):
     space: str = ""
     answered: bool = False
     timed_out: bool = False
+    session_closed: bool = False
 
 
 class _SpaceCacheEntry(NamedTuple):
@@ -636,8 +654,10 @@ async def _mcp_data_space(session: Any) -> _SpaceProbe:
     except (TimeoutError, TimeoutException):
         return _SpaceProbe(timed_out=True)
     except McpError as exc:
+        from src.mcp_manager import mcp_session_closed
+
         # The SDK reports an expired request read as a protocol error with code 408.
-        return _SpaceProbe(timed_out=exc.error.code == 408)
+        return _SpaceProbe(timed_out=exc.error.code == 408, session_closed=mcp_session_closed(exc))
     if result.isError:
         return _SpaceProbe()
     payload = getattr(result, "structuredContent", None)
@@ -650,6 +670,21 @@ async def _mcp_data_space(session: Any) -> _SpaceProbe:
         return _SpaceProbe()
     body = payload.get("result", payload)
     return _SpaceProbe(_space_id(body), answered=isinstance(body, Mapping))
+
+
+async def _retry_closed_relay_space(
+    manager: Any, sid: str, failed_session: Any, closed: _SpaceProbe,
+) -> tuple[Any, _SpaceProbe]:
+    session = failed_session
+    try:
+        if await manager.reconnect_live_relay(sid, failed_session):
+            session = manager._sessions.get(sid) or failed_session
+            if (session is not failed_session
+                    and manager.annotated_readonly_tool_allowed(f"mcp__{sid}__{_MCP_SPACE_TOOL}")):
+                return session, await _mcp_data_space(session)
+    except Exception:  # noqa: BLE001 - a failed recovery leaves identity unverified
+        pass
+    return session, closed
 
 
 def current_origin_data_spaces(manager: Any, observations: Mapping[str, _SpaceObservation],
@@ -672,6 +707,7 @@ async def prepare_origin_data_spaces(manager: Any, context: Optional[Mapping[str
     family = [sid for sid in tools if keys and _family(sid, (connections.get(sid) or {}).get("name", sid), keys)]
 
     async def probe(sid):
+        name = (connections.get(sid) or {}).get("name", sid)
         session = (getattr(manager, "_sessions", {}) or {}).get(sid)
         if session is None:
             return sid, None
@@ -691,6 +727,10 @@ async def prepare_origin_data_spaces(manager: Any, context: Optional[Mapping[str
                         reply = await _mcp_data_space(session)
                     except Exception:  # noqa: BLE001 - an unresolved identity is never proof
                         reply = _SpaceProbe()
+                    if reply.session_closed:
+                        session, reply = await _retry_closed_relay_space(manager, sid, session, reply)
+                        if reply.session_closed:
+                            return sid, _SpaceObservation("", session, closed_server=name)
                     result = reply if reply.space else _SpaceProbe(
                         answered=result.answered or reply.answered,
                         timed_out=result.timed_out or reply.timed_out,
