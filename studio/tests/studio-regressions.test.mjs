@@ -69,7 +69,7 @@ test('a late successful steer in A cannot append its text to B', async () => {
   let draft = 'A redirect';
   const visibleSession = { current: 'A' };
   const steerLive = await callback('steerLive', {
-    sessionId: 'A', visibleSession, runIdRef: { current: 'run-A' }, controllerRef: { current: null },
+    sessionId: 'A', visibleSession, runIdRef: { current: 'run-A' },
     steerChat: () => http.promise, appendSteer: model.appendSteer,
     setTurns: (update) => { turns = update(turns); },
     setDraft: (update) => { draft = update(draft); },
@@ -161,27 +161,4 @@ test('syncIds matches admitted rows while rejected optimistic rows stay without 
   } finally {
     globalThis.fetch = originalFetch;
   }
-});
-
-test('a new human steer with the text of an earlier ordinary message gets its own bubble', () => {
-  const old = blank('user', 'Continue');
-  const past = model.apply(blank('assistant', 'Earlier answer'), { type: 'done' });
-  const live = blank('assistant', 'Partial answer');
-  const result = model.appendSteer([old, past, live], 'Continue', true);
-  assert.equal(result.filter((turn) => turn.role === 'user' && turn.text === 'Continue').length, 2);
-});
-
-test('steering pairs each acceptance with one echo regardless of arrival order', () => {
-  const { appendSteer } = model;
-  const accepted = { runId: 'active', via: 'accepted' };
-  const stream = { runId: 'active', via: 'stream' };
-  const signal = new AbortController().signal;
-  let turns = [blank('user', 'Continue'), blank('assistant', 'Partial')];
-  turns = appendSteer(turns, 'Continue', false, undefined, { runId: null, signal, via: 'accepted' });
-  turns = appendSteer(turns, 'Continue', true, undefined, { ...stream, signal });
-  turns = appendSteer(turns, 'Continue', true, undefined, stream);
-  turns = appendSteer(turns, 'Continue', false, undefined, accepted);
-  turns = appendSteer(turns, 'Continue', false, undefined, { runId: 'different', via: 'accepted' });
-  assert.equal(turns.filter((turn) => turn.role === 'user' && turn.text === 'Continue').length, 4);
-  assert.equal(turns.filter((turn) => turn.steerDelivery).length, 1);
 });

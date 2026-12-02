@@ -1928,10 +1928,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         })) {
           if (controller.signal.aborted || controllerRef.current !== controller) break;
           if (event.type === 'steer') {
-            const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
-              : undefined;
-            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
+            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage));
           } else {
             patchLast((t) => apply(t, event));
           }
@@ -2033,10 +2030,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         })) {
           if (controller.signal.aborted || controllerRef.current !== controller) break;
           if (event.type === 'steer') {
-            const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
-              : undefined;
-            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
+            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage));
           } else {
             patchLast((t) => apply(t, event));
           }
@@ -2115,10 +2109,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             setNotice({ text: t('This conversation was still working — picking it up live.'), tone: 'info' });
           }
           if (event.type === 'steer') {
-            const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
-              : undefined;
-            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
+            setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage));
           } else {
             patchLast((t) => apply(t, event));
           }
@@ -3462,12 +3453,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // it ended between the render and this send) left the text shown as
     // delivered while it had gone nowhere. Show it only once accepted; the
     // caller reopens it as a normal turn otherwise.
-    const runId = runIdRef.current;
-    const signal = controllerRef.current?.signal;
-    const ok = await steerChat(sessionId, message, { runId, mode: 'steer' });
+    const ok = await steerChat(sessionId, message, { runId: runIdRef.current, mode: 'steer' });
     if (ok && visibleSession.current === sessionId) {
       setDraft((current) => (current.trim() === message ? '' : current));
-      setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted' }));
+      setTurns((list) => appendSteer(list, message, false));
     }
     return ok;
   }, [sessionId]);
