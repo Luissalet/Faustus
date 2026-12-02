@@ -1752,6 +1752,12 @@ class McpManager:
                         raise
                 except Exception as e:
                     logger.warning(f"Error closing MCP server {server_id}: {e}")
+            if owner is not None and self._owner_tasks.get(server_id) is not None:
+                # While the old transport was closing, a new connection for
+                # the same id registered its own owner. Everything stored under
+                # this id now belongs to that connection: leave it alone.
+                logger.info(f"MCP server {server_id}: old transport closed; newer connection kept")
+                return
 
         stack = self._stacks.pop(server_id, None)
         if stack:
