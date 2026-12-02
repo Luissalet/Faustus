@@ -471,6 +471,11 @@ def series_shortfall(rows, repeats, cases):
     return repeats * len(cases) - sum(1 for row in rows if row.get("status") == "done")
 
 
+def panel_exit_code(rows, repeats, cases):
+    """0 when every expected panel turn ended as done, 3 otherwise."""
+    return 3 if series_shortfall(rows, repeats, cases) else 0
+
+
 def run(args):
     cases = selected_cases(getattr(args, "cases", None))
     agent_tree = Path(__file__).resolve().parents[1]
@@ -574,11 +579,12 @@ def run(args):
 
             args.cases = cases
             rows = run_panel(args, canvas, canvas_url, baseline, output) or []
-            missing = series_shortfall(rows, args.repeats, cases)
-            if missing:
+            code = panel_exit_code(rows, args.repeats, cases)
+            if code:
+                missing = series_shortfall(rows, args.repeats, cases)
                 print(f"Panel series incomplete: {missing} of {args.repeats * len(cases)} turns missing or not done",
                       flush=True)
-                raise SystemExit(3)
+                raise SystemExit(code)
             return
         for sample in range(1, args.repeats + 1):
             for kind in cases:

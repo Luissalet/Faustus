@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 from measure_canvas_turn import (
-    EDITS, INSTALLED_PORTS, SOURCE, STYLE, TASKS, call, json_response, objective,
+    EDITS, INSTALLED_PORTS, SOURCE, STYLE, TASKS, call, fixture, json_response, objective,
     project, report, restore, source_state, trace_metrics, write_json,
 )
 
@@ -228,8 +228,10 @@ def panel_turn(browser, canvas, canvas_url, baseline, kind, sample, output, inde
         if trace["end"] is not None and trace["start"] is not None:
             row["total_s"] = round((trace["end"] - trace["start"]) / 1000, 3)
             row["terminal"] = trace["result"]
-            if (trace["result"] or {}).get("reason") == "error":
-                row["status"] = "panel_error"
+            reason = (trace["result"] or {}).get("reason")
+            if reason != "done":
+                # Only a turn the panel ended as done counts; aborted or error is not finished.
+                row["status"] = "panel_" + str(reason or "unknown")
         events = dest / "events.jsonl"
         recorded = trace["events"] or trace["panelEvents"]
         seen = set()
@@ -295,11 +297,15 @@ def run_panel(args, canvas, canvas_url, baseline, output):
     if not args.deadline:
         raise ValueError("Panel runs need an explicit local deadline")
     deadline = datetime.fromisoformat(args.deadline)
-    index = output / "canvas-data" / "design" / "app-projects" / baseline["id"] / "project-index.json"
-    if not index.is_file():
+
+    def index_of(ident):
+        return output / "canvas-data" / "design" / "app-projects" / ident / "project-index.json"
+
+    if not index_of(baseline["id"]).is_file():
         raise FileNotFoundError("The synthetic project index was not found")
     cases = list(getattr(args, "cases", None) or TASKS)
-    rows = []
+    rows, extra = [], []
+    current = baseline
     with sync_playwright() as play:
         browser = play.chromium.launch(channel="chrome", headless=True, args=[
             "--headless=new", "--mute-audio", "--disable-gpu", "--disable-background-networking",
@@ -310,14 +316,23 @@ def run_panel(args, canvas, canvas_url, baseline, output):
                 for kind in cases:
                     if seconds_left(deadline) <= 1:
                         return rows
-                    row = panel_turn(browser, canvas, canvas_url, baseline, kind, sample,
-                                     output, index, deadline, args.timeout)
+                    row = panel_turn(browser, canvas, canvas_url, current, kind, sample,
+                                     output, index_of(current["id"]), deadline, args.timeout)
                     rows.append(row)
                     report(output, rows)
                     print("Baseline", sample, kind, row["status"], row["objective"], flush=True)
-                    # Each turn starts from the restored baseline, so one timed-out
-                    # or failed turn is recorded and the remaining turns still run.
+                    # A turn that did not end may still write to its project after
+                    # the next one starts. The series goes on in a fresh project
+                    # so a late write is never measured as the next turn's edit.
+                    if row["status"] != "done":
+                        current = fixture(canvas)
+                        extra.append(current["id"])
         finally:
             browser.close()
             restore(canvas, baseline["id"], baseline)
+            for ident in extra:
+                try:
+                    call(canvas, "app_project_preview", id=ident, operation="stop")
+                except Exception:  # noqa: BLE001 - a preview that never opened needs no stop
+                    pass
     return rows

@@ -171,6 +171,20 @@ class SubmitControlClassification(unittest.TestCase):
     def test_button_with_implicit_submit_type_is_visible(self):
         self.assert_variant('<button id="enviar">Enviar</button>', True, True, True)
 
+    def test_a_turn_the_panel_aborted_is_not_done(self):
+        original = OfflinePage.evaluate
+
+        def aborted(page, js, **kwargs):
+            value = original(page, js, **kwargs)
+            if js == "window.measureCanvasPanel":
+                value = {**value, "result": {"reason": "aborted"}}
+            return value
+
+        with patch.object(OfflinePage, "evaluate", aborted):
+            with self.assertRaises(AssertionError) as caught:
+                self.assert_variant(None, True, True, True)
+        self.assertIn("panel_aborted", str(caught.exception))
+
 
 
 class PanelSeriesContinuation(unittest.TestCase):
@@ -197,11 +211,21 @@ class PanelSeriesContinuation(unittest.TestCase):
                 return False
 
         outcomes = iter(statuses)
-        calls, restored = [], []
+        calls, restored, self.projects, self.indexes, self.stopped = [], [], [], [], []
+        fresh = iter(range(1, 100))
 
-        def fake_turn(_browser, _canvas, _url, _baseline, kind, sample, *_rest):
+        def fake_turn(_browser, _canvas, _url, baseline, kind, sample, _output, index, *_rest):
             calls.append((sample, kind))
+            self.projects.append(baseline["id"])
+            self.indexes.append(index)
             return {"status": next(outcomes), "objective": None}
+
+        def new_project(_canvas):
+            return {"id": f"fresh-{next(fresh)}"}
+
+        def fake_call(_canvas, name, **arguments):
+            assert name == "app_project_preview" and arguments["operation"] == "stop"
+            self.stopped.append(arguments["id"])
 
         with TemporaryDirectory() as directory:
             output = Path(directory)
@@ -215,6 +239,8 @@ class PanelSeriesContinuation(unittest.TestCase):
                 patch.object(self.panel, "panel_turn", fake_turn),
                 patch.object(self.panel, "report", lambda *_: None),
                 patch.object(self.panel, "restore", lambda *a: restored.append(a[1])),
+                patch.object(self.panel, "fixture", new_project),
+                patch.object(self.panel, "call", fake_call),
             ):
                 rows = self.panel.run_panel(args, None, "http://127.0.0.1:9", {"id": "project"}, output)
         self.assertTrue(browser.closed)
@@ -228,6 +254,25 @@ class PanelSeriesContinuation(unittest.TestCase):
         self.assertEqual(calls, [(sample, kind) for sample in (1, 2) for kind in kinds])
         self.assertEqual(len(rows), 2 * len(kinds))
         self.assertEqual(self.turn.series_shortfall(rows, 2, kinds), 1)
+        # After the timed-out turn the series moves to a fresh project and index.
+        self.assertEqual(self.projects[0], "project")
+        self.assertTrue(all(ident == "fresh-1" for ident in self.projects[1:]))
+        self.assertNotEqual(self.indexes[0], self.indexes[1])
+        self.assertEqual(self.stopped, ["fresh-1"])
+        self.assertEqual(self.turn.panel_exit_code(rows, 2, kinds), 3)
+
+    def test_finished_series_stays_in_one_project_and_exits_zero(self):
+        kinds = list(self.turn.TASKS)
+        rows, _calls = self.run_series(["done"] * (2 * len(kinds)))
+        self.assertEqual(set(self.projects), {"project"})
+        self.assertEqual(self.turn.panel_exit_code(rows, 2, kinds), 0)
+
+    def test_aborted_or_missing_turns_exit_three(self):
+        kinds = list(self.turn.TASKS)
+        done = [{"status": "done"}] * (len(kinds) - 1)
+        self.assertEqual(self.turn.panel_exit_code(done + [{"status": "panel_aborted"}], 1, kinds), 3)
+        self.assertEqual(self.turn.panel_exit_code(done, 1, kinds), 3)
+        self.assertEqual(self.turn.panel_exit_code(done + [{"status": "done"}], 1, kinds), 0)
 
     def test_selected_cases_only(self):
         kinds = list(self.turn.TASKS)
