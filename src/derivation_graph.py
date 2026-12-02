@@ -82,6 +82,11 @@ class DerivationError(Exception):
 # ---------------------------------------------------------------------------
 
 def _dir(owner: str) -> str:
+    # Without sign-in the routes see no user ("") while stored results (workflow
+    # artifacts) carry the reserved local owner: both are the one local person.
+    from src.owner_identity import DEFAULT_LOCAL_OWNER
+    if owner == DEFAULT_LOCAL_OWNER:
+        owner = ""
     return os.path.join(_constants.DATA_DIR, "derivations", _SAFE.sub("_", str(owner or "_"))[:120] or "_")
 
 

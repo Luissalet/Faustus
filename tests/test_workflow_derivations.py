@@ -55,3 +55,11 @@ def test_recording_failure_keeps_the_saved_artifact(world, tmp_path, monkeypatch
     _, result = run('# Report')
     assert result['stored'] is True and result['artifact_ids']
     assert result['derivation']['recorded'] is False and 'full' in result['derivation']['error']
+
+def test_the_local_owner_and_the_signed_out_route_share_one_bucket(tmp_path, monkeypatch):
+    from src.owner_identity import DEFAULT_LOCAL_OWNER
+
+    monkeypatch.setattr(constants, 'DATA_DIR', str(tmp_path / 'data'))
+    derivation_graph.define_node(DEFAULT_LOCAL_OWNER, 'g', 'n', op={'name': 'x'})
+    assert [g['id'] for g in derivation_graph.list_graphs('')] == ['g']
+    assert derivation_graph.list_graphs('alice') == []
