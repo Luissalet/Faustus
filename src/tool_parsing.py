@@ -1108,17 +1108,36 @@ def _raw_openai_tool_call_to_blocks(value) -> List[ToolBlock]:
     return [block] if block else []
 
 
-def _parse_raw_openai_tool_calls_json(text: str) -> List[ToolBlock]:
+def _markdown_fence_spans(text: str) -> List[Tuple[int, int]]:
+    """(start, end) of every closed ``` fence, paired forward in one pass."""
+    spans: List[Tuple[int, int]] = []
+    opener = None
+    for m in re.finditer(r"```", text):
+        if opener is None:
+            opener = m.start()
+        else:
+            spans.append((opener, m.end()))
+            opener = None
+    return spans
+
+
+def _parse_raw_openai_tool_calls_json(text: str, skip_fenced: bool = False) -> List[ToolBlock]:
     """All raw OpenAI-style tool calls leaked as text.
 
     Mirrors the forward scan of `_strip_raw_openai_tool_call_json`: every call
     in an array and every separate call object is returned, so nothing the
     cleaner removes from the prose is silently dropped from execution.
+
+    With `skip_fenced`, a call written inside a Markdown fence is an
+    illustrative example and is not returned next to calls written outside
+    fences. When every call found is fenced they are all returned, as before.
     """
     if not isinstance(text, str) or '"function"' not in text:
         return []
     decoder = json.JSONDecoder()
+    fences = _markdown_fence_spans(text) if skip_fenced else []
     blocks: List[ToolBlock] = []
+    fenced_blocks: List[ToolBlock] = []
     pos = 0
     for match in re.finditer(r"[\[{]", text):
         start = match.start()
@@ -1130,9 +1149,12 @@ def _parse_raw_openai_tool_calls_json(text: str) -> List[ToolBlock]:
             continue
         found = _raw_openai_tool_call_to_blocks(parsed)
         if found:
-            blocks.extend(found)
+            if any(a <= start < b for a, b in fences):
+                fenced_blocks.extend(found)
+            else:
+                blocks.extend(found)
             pos = start + rel_end
-    return blocks
+    return blocks or fenced_blocks
 
 
 def _parse_raw_openai_tool_call_json(text: str) -> Optional[ToolBlock]:
@@ -1982,7 +2004,7 @@ def _parse_other_tool_blocks(text, skip_fenced):
     # Pattern 4d: raw OpenAI-style tool-call JSON leaked as assistant text.
     # Example: {"function":{"arguments":"{\"action\":\"add\"}","name":"manage_memory"},"type":"function"}
     if not blocks:
-        blocks.extend(_parse_raw_openai_tool_calls_json(text))
+        blocks.extend(_parse_raw_openai_tool_calls_json(text, skip_fenced))
 
     # Pattern 6: local text-model web_search call leaked as prose + bare JSON.
     if not blocks and not skip_fenced:
