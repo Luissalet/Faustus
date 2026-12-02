@@ -11,6 +11,7 @@ have an existing status/read tool or function:
     fanout_run         run_id                   fanout_status {run_id}
     research_podcast   session_id (running)     research_podcast {research_id, action: status}
     trigger_research   research_session_id      the research record on disk (no status tool exists)
+    swarm_map          run_id (not finished)    swarm_status {run_id}
 
 Each entry says how to recognise "this call started a job that has not
 finished" in the start result (``detect``), how to ask about it (``poll``: a
@@ -176,12 +177,51 @@ def _judge_research(raw: Any) -> Tuple[str, str]:
     return RUNNING, "research running"
 
 
+# -- swarm map runs ----------------------------------------------------------------------------
+
+_SWARM_FAILED = ("failed", "cancelled", "interrupted")
+
+
+def _detect_swarm(result: Mapping[str, Any]) -> Optional[str]:
+    if result.get("error") or (isinstance(result.get("exit_code"), int) and result["exit_code"] != 0):
+        return None
+    if result.get("finished") is True:
+        return None
+    summary = result.get("status")
+    state = summary.get("status") if isinstance(summary, Mapping) else summary
+    if str(state or "").lower() in ("done", "partial", *_SWARM_FAILED):
+        return None
+    return _str(result.get("run_id")) or None
+
+
+def _poll_swarm(executor: Executor, job_id: str, call_id: str, owner: str) -> Any:
+    return executor("swarm_status", {"run_id": job_id}, call_id)
+
+
+def _judge_swarm(raw: Any) -> Tuple[str, str]:
+    r = _as_mapping(raw)
+    status = str(r.get("status") or "").lower()
+    if not status and r.get("error"):
+        return FAILED, str(r["error"])[:300]
+    counts = r.get("counts") if isinstance(r.get("counts"), Mapping) else {}
+    ok, failed = int(counts.get("ok") or 0), int(counts.get("failed") or 0)
+    if status == "done":
+        return DONE, f"{ok} item(s) done"
+    if status == "partial":
+        # Some items failed: the run ended with results, like a fan-out with one bad candidate.
+        return (DONE, f"{ok} item(s) done, {failed} failed") if ok else (FAILED, "every item failed")
+    if status in _SWARM_FAILED:
+        return FAILED, f"swarm run {status}" + (f": {str(r['error'])[:200]}" if r.get("error") else "")
+    return RUNNING, f"swarm run {status or 'running'}"
+
+
 WAITERS: Dict[str, JobWaiter] = {w.tool: w for w in (
     JobWaiter("generate_image", "request_id", _detect_image, _poll_image, _judge_image),
     JobWaiter("image_job", "request_id", _detect_image, _poll_image, _judge_image),
     JobWaiter("fanout_run", "run_id", _detect_fanout, _poll_fanout, _judge_fanout),
     JobWaiter("research_podcast", "session_id", _detect_podcast, _poll_podcast, _judge_podcast),
     JobWaiter("trigger_research", "research_session_id", _detect_research, _poll_research, _judge_research),
+    JobWaiter("swarm_map", "run_id", _detect_swarm, _poll_swarm, _judge_swarm),
 )}
 
 
