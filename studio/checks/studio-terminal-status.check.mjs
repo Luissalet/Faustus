@@ -122,7 +122,6 @@ export function Harness({sessionId,fixture}) {
  // terminal error the checks below assert.
  const bumpExternalFollow=()=>{},chatActivity={runs:{},details:{}},openFollowMark=null,externalFollowKick=0;
  const externalFollowPrevRef=useRef(undefined),externalFollowGateRef=useRef(createExternalFollowGate());
- const interruptedRejoinRef=useRef(null),activitySampleRef=useRef(chatActivity);
  const planExternalFollowTransition=()=>({kind:'none'});
  const patchLast=useCallback(fn=>setTurns(list=>list?.map((turn,i)=>i===list.length-1?fn(turn):turn)),[]);
  ${mapping}
