@@ -1731,7 +1731,11 @@ class McpManager:
                     logger.warning(f"MCP server {server_id} did not shut down in time; cancelling")
                     owner_task.cancel()
                 except asyncio.CancelledError:
-                    raise
+                    # Cancelling a pending connect also cancels its owner; that
+                    # is the owner ending, not this disconnect being cancelled.
+                    me = asyncio.current_task()
+                    if not owner_task.cancelled() or (me is not None and me.cancelling()):
+                        raise
                 except Exception as e:
                     logger.warning(f"Error closing MCP server {server_id}: {e}")
 
