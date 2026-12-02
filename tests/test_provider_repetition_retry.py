@@ -363,3 +363,126 @@ async def test_cancellation_closes_the_repetition_retry(scripted_provider):
             await task
     assert closed == ["first", "retry"]
     assert len(requests) == 2 and not responses
+
+
+async def _run_panel(monkeypatch):
+    manager = McpManager()
+    manager._connections["canvas"] = {"name": "canvas", "transport": "stdio"}
+    manager._tools["canvas"] = [{"name": "app_project_patch", "description": "Edit the project.",
+                                 "input_schema": {"type": "object", "additionalProperties": True}}]
+    context = {
+        "origin": {"app_id": "canvas", "data_space_id": "space"},
+        "view": {"route": "/canvas/project", "locale": "es"},
+        "active_objects": [{"kind": "app_project", "object_id": "project"}],
+    }
+    dispatched = []
+
+    async def execute(block, *args, **kwargs):
+        dispatched.append((block.tool_type, json.loads(block.content)["replacements"][0]["old"]))
+        return block.tool_type, {"stdout": '{"revision":"saved_revision"}', "stderr": "", "exit_code": 0}
+
+    monkeypatch.setattr(host_tools, "desktop_app_running", lambda: False)
+    monkeypatch.setattr(hoard_copilot_turn, "server_data_spaces", lambda ids: {"canvas": "space"})
+    monkeypatch.setattr(agent_loop, "execute_tool_block", execute)
+    monkeypatch.setattr(agent_loop, "get_mcp_manager", lambda: manager)
+    monkeypatch.setattr(tool_utils, "_mcp_manager", manager)
+    monkeypatch.setattr(tool_capabilities, "get_setting",
+                        lambda key, default=None: "full" if key == "tool_approval_mode" else default)
+    monkeypatch.setattr(agent_loop, "estimate_tokens", lambda *a, **k: 10)
+    monkeypatch.setattr(agent_loop, "get_setting", lambda key, default=None: default)
+    monkeypatch.setattr(agent_loop, "_agent_route_tool_mode", lambda *a, **k: (True, False, True))
+    monkeypatch.setattr(agent_loop, "blocked_tools_for_owner", lambda owner: set())
+    hoard_copilot_turn.remember_origin_server(manager, context)
+    try:
+        chunks = [frame async for frame in agent_loop.stream_agent_loop(
+            endpoint_url=URL, model="fixture", messages=USER, headers={}, owner="admin",
+            context_length=32768, max_rounds=4, relevant_tools={PATCH}, forced_tools={PATCH},
+            harness_options={"checkpoints": False, "run_tests": False, "repo_map": False},
+        )]
+    finally:
+        hoard_copilot_turn.remember_origin_server(manager, None)
+    return dispatched, _events(chunks)
+
+
+@pytest.mark.asyncio
+async def test_retry_asking_again_for_a_completed_write_does_not_run_it_twice(
+    monkeypatch, scripted_provider,
+):
+    responses, requests = scripted_provider
+    responses.extend([
+        sse(delta("Saved edit."), native_call("original", "saved"), finish("tool_calls")),
+        sse(delta("Discard attempt one."),
+            native_call("incomplete", "discarded", complete_arguments=False), ABORT),
+        sse(native_call("new-call-id", "saved"), finish("tool_calls")),
+        sse(delta("Complete."), finish()),
+    ])
+    dispatched, events = await _run_panel(monkeypatch)
+    assert dispatched == [(PATCH, "saved")]
+    assert [row.get("error_class") for row in events if "error" in row] == [
+        "provider_repetition_exhausted"]
+
+
+@pytest.mark.asyncio
+async def test_retry_may_still_ask_for_a_different_call(monkeypatch, scripted_provider):
+    responses, requests = scripted_provider
+    responses.extend([
+        sse(delta("Saved edit."), native_call("original", "saved"), finish("tool_calls")),
+        sse(delta("Discard attempt one."),
+            native_call("incomplete", "discarded", complete_arguments=False), ABORT),
+        sse(native_call("next-id", "another"), finish("tool_calls")),
+        sse(delta("Complete."), finish()),
+    ])
+    dispatched, events = await _run_panel(monkeypatch)
+    assert dispatched == [(PATCH, "saved"), (PATCH, "another")]
+    assert not any("error" in row for row in events)
+
+
+@pytest.mark.asyncio
+async def test_loop_abort_for_another_reason_is_not_retried(scripted_provider):
+    responses, requests = scripted_provider
+    time_limit = {"error": {"code": "loop_abort", "message": "loop_abort: guard time limit"}}
+    responses.extend([sse(time_limit), sse(time_limit)])
+    events = _events([chunk async for chunk in llm_core.stream_llm(URL, "fixture", USER, max_retries=1)])
+    assert len(requests) == 1
+    assert not any(row.get("type") == "provider_repetition_reset" for row in events)
+    assert "guard time limit" in json.dumps(events)
+    assert "loop_abort: guard repetition" not in json.dumps(events)
+
+
+def test_loop_abort_classification():
+    assert llm_core._provider_repetition({"error": {"code": "loop_abort"}})
+    assert llm_core._provider_repetition(
+        {"error": {"code": "loop_abort", "message": "loop_abort: guard repetition (period=1)"}})
+    assert not llm_core._provider_repetition(
+        {"error": {"code": "loop_abort", "message": "loop_abort: guard time limit"}})
+    assert llm_core._provider_repetition({"error": {"type": "repetition", "message": "anything"}})
+
+
+@pytest.mark.asyncio
+async def test_council_contribution_keeps_only_the_retried_attempt(scripted_provider):
+    from src.council.adapters import _consume_stream
+
+    responses, requests = scripted_provider
+    responses.extend([sse(delta("Discarded council answer."), ABORT),
+                      sse(delta("Recovered council answer."), finish())])
+    answer, _usage, error = await _consume_stream(llm_core.stream_llm(URL, "fixture", USER, max_retries=1))
+    assert (answer, error, len(requests)) == ("Recovered council answer.", "", 2)
+
+
+@pytest.mark.asyncio
+async def test_dojo_round_grades_only_the_retried_attempt(monkeypatch, scripted_provider):
+    from src.dojo import runner
+
+    responses, requests = scripted_provider
+    responses.extend([sse(reasoning("Discarded reasoning."), delta("Discarded answer."), ABORT),
+                      sse(reasoning("Kept reasoning."), delta("Recovered."), finish())])
+
+    def plain_stream(url, model, messages, **kwargs):
+        kwargs.pop("resident_preflight", None)
+        return llm_core.stream_llm(url, model, messages, **kwargs)
+
+    monkeypatch.setattr(runner, "stream_llm", plain_stream)
+    text, calls, _usage, finish_reason, thought = await runner.read_round(
+        (URL, "fixture", {}), USER, [], {"max_tokens": 64, "language": "en"}, "attempt-1")
+    assert (text, thought, calls, finish_reason) == ("Recovered.", "Kept reasoning.", [], "stop")
+    assert len(requests) == 2

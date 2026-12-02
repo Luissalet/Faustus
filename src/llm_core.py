@@ -1259,9 +1259,14 @@ def _provider_repetition(payload):
         return True
     error = payload.get("error")
     if isinstance(error, dict):
-        if any(error.get(key) in ("loop_abort", "repetition") for key in ("code", "type")):
+        message = error.get("message")
+        if any(error.get(key) == "repetition" for key in ("code", "type")):
             return True
-        error = error.get("message")
+        if any(error.get(key) == "loop_abort" for key in ("code", "type")):
+            # loop_abort also covers other guards (time limit, ...): only a
+            # repetition abort is retried, and a bare code keeps its old reading.
+            return not (isinstance(message, str) and message.strip()) or _provider_repetition(message)
+        error = message
     if isinstance(error, str) and _provider_repetition(error):
         return True
     choices = payload.get("choices")
@@ -5622,6 +5627,10 @@ async def _llm_call_async_impl(
                     reported_model = data.get("model")
                     if isinstance(reported_model, str) and reported_model.strip():
                         actual_model = reported_model.strip()
+                if data.get("type") == "provider_repetition_reset":
+                    # Only the retried attempt is the answer.
+                    parts.clear()
+                    continue
                 delta = data.get("delta")
                 if isinstance(delta, str):
                     parts.append(delta)

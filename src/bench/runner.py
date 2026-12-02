@@ -399,6 +399,10 @@ async def _run_one_case(
                     error_text = str(event.get("error") or event.get("text") or "stream error")
                 elif event.get("type") == "usage":
                     usage_payload = event.get("data") or {}
+                elif event.get("type") == "provider_repetition_reset":
+                    # The aborted attempt's output is not what is measured.
+                    parts.clear()
+                    thinking_parts.clear()
                 elif "delta" in event:
                     if first_token_monotonic is None:
                         first_token_monotonic = time.monotonic()

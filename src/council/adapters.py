@@ -487,6 +487,9 @@ async def _consume_stream(stream: Any) -> Tuple[str, Dict[str, Any], str]:
             for payload in _sse_payloads(chunk):
                 if payload.get("type") == "response_replace":
                     parts = [str(payload.get("text") or "")]
+                elif payload.get("type") == "provider_repetition_reset":
+                    # The aborted attempt's text is withdrawn; only the retry counts.
+                    parts = []
                 elif "delta" in payload:
                     # The member's reasoning streams too, marked `thinking`;
                     # only the answer is what it says to the council.

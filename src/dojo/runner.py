@@ -281,7 +281,10 @@ async def read_round(route, messages, schemas, exam, attempt_id):
                 kind = event.get("type")
                 if kind in {"error", "refusal"} or event.get("error"):
                     raise RuntimeError(str(event.get("message") or event.get("error") or kind)[:600])
-                if isinstance(event.get("delta"), str):
+                if kind == "provider_repetition_reset":
+                    # Nothing from the aborted attempt is graded.
+                    text, reasoning, calls, finish = [], [], [], ""
+                elif isinstance(event.get("delta"), str):
                     (reasoning if event.get("thinking") else text).append(event["delta"])
                 elif kind == "tool_calls":
                     calls = event.get("calls") or []

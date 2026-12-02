@@ -5049,6 +5049,58 @@ async def _observe_main_inference_awaits(source, observer=None):
                 logger.debug("main inference stream close also failed")
 
 
+def _native_call_signature(call) -> tuple:
+    """(name, arguments) of a native call, arguments compared as parsed JSON."""
+    if not isinstance(call, dict):
+        return ("", repr(call))
+    function = call.get("function") if isinstance(call.get("function"), dict) else {}
+    name = call.get("name") or function.get("name") or ""
+    arguments = call.get("arguments", function.get("arguments", ""))
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except ValueError:
+            return (name, arguments)
+    try:
+        return (name, json.dumps(arguments, sort_keys=True, ensure_ascii=False))
+    except (TypeError, ValueError):
+        return (name, repr(arguments))
+
+
+async def _refuse_repeated_calls_after_reset(source, seen_calls: set, messages):
+    """After a provider repetition reset, a retried response that asks again
+    for a call this turn already received is the repetition the guard
+    stopped: end with the exhausted error instead of running it a second
+    time under a new call id. Every other chunk passes through unchanged."""
+    from src.llm_core import (_PROVIDER_REPETITION_EXHAUSTED, _repetition_message,
+                              _repetition_stream_error)
+
+    iterator = source.__aiter__()
+    reset = False
+    try:
+        async for chunk in iterator:
+            if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
+                try:
+                    data = json.loads(chunk[6:])
+                except ValueError:
+                    data = None
+                if isinstance(data, dict):
+                    if data.get("type") == "provider_repetition_reset":
+                        reset = True
+                    elif data.get("type") == "tool_calls":
+                        signatures = {_native_call_signature(c) for c in data.get("calls") or []}
+                        if reset and signatures & seen_calls:
+                            yield _repetition_stream_error(
+                                _repetition_message(messages), _PROVIDER_REPETITION_EXHAUSTED)
+                            return
+                        seen_calls |= signatures
+            yield chunk
+    finally:
+        close = getattr(iterator, "aclose", None)
+        if close is not None:
+            await close()
+
+
 async def _iterate_main_inference_until(source, deadline_monotonic, expired_state):
     """Yield a main inference stream until its monotonic turn deadline.
 
@@ -13388,6 +13440,8 @@ async def _stream_agent_loop_body(
         except Exception as _dd_err:
             logger.debug("[harness] dependency drift check skipped: %s", _dd_err)
     round_num = 0
+    # Native calls received this turn: a repetition retry may not ask for one again.
+    _turn_native_calls: set = set()
     _fenced_api_recovery_used = False
     _text_tool_retry_used = False
     # Preparation can exhaust the turn before the first model round exists.
@@ -14610,7 +14664,7 @@ async def _stream_agent_loop_body(
             yield "data: " + json.dumps(_panel_tools) + "\n\n"
         _inference_started_monotonic = time.monotonic()
         _stream_deadline_state = {"expired": False}
-        async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(stream_llm_with_fallback(
+        async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(_refuse_repeated_calls_after_reset(stream_llm_with_fallback(
             _candidates,
             round_messages,
             temperature=temperature,
@@ -14626,7 +14680,7 @@ async def _stream_agent_loop_body(
             candidate_request_factory=_candidate_request,
             candidate_route_descriptors=_candidate_route_descriptors,
             gen_overrides=_round_overrides or None,
-        ), functools.partial(_pending_main_active_observe, _pending_main_usage, round_num)),
+        ), _turn_native_calls, messages), functools.partial(_pending_main_active_observe, _pending_main_usage, round_num)),
                 _turn_deadline_monotonic, _stream_deadline_state):
             if not _round_first_event_logged:
                 _round_first_event_logged = True
