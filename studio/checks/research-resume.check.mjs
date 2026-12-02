@@ -9,17 +9,35 @@
 // Run by tests/test_research_resume.py, or by hand:
 //   node studio/checks/research-resume.check.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const { build } = await import(pathToFileURL(join(root, 'node_modules/esbuild/lib/main.js')).href);
+const esbuildEntry = 'esbuild/lib/main.js';
+const missingEsbuild = 'research-resume requires esbuild in node_modules of this checkout or the primary Git worktree.';
+let nodeModules = join(root, 'node_modules');
+if (!existsSync(join(nodeModules, esbuildEntry))) {
+  let mainWorktree;
+  try {
+    // The first porcelain record is the primary worktree. NUL preserves spaces and Unicode in paths.
+    const listing = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
+      cwd: root, encoding: 'utf8', windowsHide: true,
+    });
+    mainWorktree = listing.split('\0', 1)[0].slice('worktree '.length);
+  } catch (cause) {
+    throw new Error(missingEsbuild, { cause });
+  }
+  nodeModules = join(mainWorktree, 'node_modules');
+  if (!existsSync(join(nodeModules, esbuildEntry))) throw new Error(missingEsbuild);
+}
+const { build } = await import(pathToFileURL(join(nodeModules, esbuildEntry)).href);
 const dir = mkdtempSync(join(tmpdir(), 'fs-research-resume-'));
 const out = join(dir, 'research.mjs');
 await build({ entryPoints: [join(root, 'studio/src/adapters/research.ts')], bundle: true,
-  platform: 'node', format: 'esm', outfile: out, logLevel: 'silent' });
+  platform: 'node', format: 'esm', outfile: out, logLevel: 'silent', nodePaths: [nodeModules] });
 
 globalThis.window = { setTimeout: (fn) => setTimeout(fn, 1) };
 const calls = [];
