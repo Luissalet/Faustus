@@ -1882,7 +1882,7 @@ async def subscribe(
             # must still reach a live client.
             if seq >= next_seq or replaced:
                 yield ev
-                next_seq = seq + 1
+                next_seq = max(next_seq, seq + 1)
     finally:
         run.subscribers.discard(q)
         # Last subscriber gone on a finished run — (re)arm eviction so the
