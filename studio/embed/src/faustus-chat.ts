@@ -973,6 +973,9 @@ export class FaustusChatElement extends HTMLElement {
 
     outer: for (;;) {
       sawAnswer = false;
+      // A replacement carries the answer of the current request only. After an approval or an answer the next
+      // request continues the same bubble, so what that bubble already held stays in front of the replacement.
+      const requestBase = agentBubble?.dataset.raw ?? '';
       try {
         for await (const event of turn) {
           this.#emit<SseEvent>('faustus:event', event);
@@ -996,7 +999,10 @@ export class FaustusChatElement extends HTMLElement {
             const discarded = replacement.discarded_thinking_chars;
             // A retry can restore an empty answer. Other empty replacements keep the visible draft.
             if (typeof discarded === 'number' && Number.isSafeInteger(discarded) && discarded >= 0) {
-              if (!text && agentBubble) {
+              if (!text && agentBubble && requestBase) {
+                delete agentBubble.dataset.pending;
+                this.#renderAgent(agentBubble, requestBase);
+              } else if (!text && agentBubble) {
                 this.#renderAgent(agentBubble, '');
                 agentBubble.remove();
                 agentBubble = null;
@@ -1015,7 +1021,7 @@ export class FaustusChatElement extends HTMLElement {
             if (text) {
               if (!agentBubble) agentBubble = this.#appendBubble('agent', '');
               delete agentBubble.dataset.pending;
-              this.#renderAgent(agentBubble, text);
+              this.#renderAgent(agentBubble, requestBase + text);
               this.#transcript.scrollTop = this.#transcript.scrollHeight;
             }
             continue;

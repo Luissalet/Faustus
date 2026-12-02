@@ -90,4 +90,55 @@ transcript = await run([
 assert.equal(transcript.querySelector('.fc-msg[data-role="agent"]')?.textContent?.trim(), 'Prior answer. Recovered.');
 assert.equal(transcript.querySelector('.fc-thinking-body')?.textContent, 'Keep 🧩');
 assert.equal(transcript.querySelectorAll('.fc-tool').length, 1);
+
+// After an approval the next request continues the same bubble: an empty rollback of that request keeps what the
+// earlier request said, and a non-empty one is added after it.
+for (const [rollback, expected] of [
+  [{ type: 'response_replace', text: '', discarded_thinking_chars: 13 }, 'He comprobado el estado previo. Operación completada.'],
+  [{ type: 'response_replace', text: ' Paso uno.', discarded_thinking_chars: 13 }, 'He comprobado el estado previo. Paso uno. Operación completada.'],
+] as const) {
+  const streams = [
+    [{ delta: 'He comprobado el estado previo.' },
+     { type: 'ask_user', data: { kind: 'tool_approval', question: '¿Continuar?', approval_id: 'approval-qa' } }],
+    [{ delta: 'Provisional 1', thinking: true }, { delta: ' descartado' }, rollback, { delta: ' Operación completada.' }],
+  ];
+  let posts = 0;
+  const transport: typeof fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/api/hoard-copilot/conversations') {
+      return Response.json(init.method === 'POST' ? { session_id: 'approval-session' } : { conversations: [] });
+    }
+    if (url.pathname.startsWith('/api/hoard-copilot/conversations/')) return Response.json({ messages: [] });
+    if (url.pathname.includes('/draft')) return Response.json({ text: '', attachment_ids: [] });
+    if (url.pathname.startsWith('/api/chat/resume/')) return Response.json({ detail: 'No active run' }, { status: 404 });
+    if (url.pathname === '/api/chat_stream') {
+      const frames = streams[posts++] ?? [];
+      const body = frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') + 'data: [DONE]\n\n';
+      return new Response(new TextEncoder().encode(body), { headers: { 'content-type': 'text/event-stream', 'X-Odysseus-Run-Id': `approval-run-${posts}` } });
+    }
+    throw new Error(`Unexpected request ${url.pathname}`);
+  };
+  const panel = document.createElement('faustus-chat') as InstanceType<typeof FaustusChatElement>;
+  panel.server = 'https://faustus.example';
+  panel.fetch = transport;
+  panel.contextProvider = () => ({ origin: { app_id: 'replace-qa', data_space_id: 'private-replace' } });
+  document.body.append(panel);
+  let ended = false;
+  panel.addEventListener('faustus:turn-end', () => { ended = true; });
+  const sending = panel.send('Aplica el cambio');
+  let approve: HTMLButtonElement | null = null;
+  for (let index = 0; index < 200 && !approve; index++) {
+    approve = panel.shadowRoot!.querySelector('.fc-ask button.fc-btn-primary');
+    if (!approve) await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(approve, 'the approval card is shown');
+  approve!.click();
+  for (let index = 0; index < 300 && !ended; index++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(ended, 'the continued turn ended');
+  await sending;
+  assert.equal(posts, 2);
+  const shown = [...panel.shadowRoot!.querySelectorAll('.fc-msg[data-role="agent"]')].map(node => node.textContent?.trim());
+  assert.deepEqual(shown, [expected]);
+  panel.remove();
+}
 console.log('response replace ok');
