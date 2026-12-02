@@ -376,3 +376,135 @@ test('returning to idle A uses the history receipt before starting another POST'
   await recovery;
   assert.deepEqual(posts, ['already-saved'], 'saved receipt must prevent a POST after server retention expires');
 });
+
+test('finishing another device rejoin still recovers the local pending send', { timeout: 30000 }, async (t) => {
+  const submitted = [];
+  let offline = true;
+  mockBrowser(t, async (url, init) => {
+    if (url.startsWith('/api/chat/resume/')) return sse(event({ delta: 'Other answer', sequence: 1 }) + done);
+    assert.equal(url, '/api/chat_stream');
+    submitted.push(init.body.get('client_message_id'));
+    if (offline) throw new Error('Rejected before reaching server');
+    return sse(done);
+  });
+  const entry = { sessionId: 'A', mode: 'chat', message: 'Same words', clientMessageId: 'local-send' };
+  await assert.rejects(chat.sendTurn(entry).next());
+  offline = false;
+  const saved = [{ ...row('user', 'Same words', 'other-user', 0), clientId: 'other-device' },
+    row('assistant', 'Other answer', 'other-answer', 1)];
+  const { g } = await screen({ saved });
+  let recovery;
+  const reconcile = g.reconcileOutbox;
+  g.reconcileOutbox = (sid) => { recovery = reconcile(sid); return recovery; };
+  await (await callback(g, 'rejoin'))('A');
+  await new Promise((resolve) => setImmediate(resolve));
+  await recovery;
+  assert.deepEqual(submitted, ['local-send', 'local-send'],
+    'the other run ended, but the unreceived local message was never retried');
+  assert.equal(chat.pendingOutboxFor('A'), null);
+});
+
+test('A-B-A cannot restart a recovery that became settled while awaiting execution defaults', { timeout: 30000 }, async (t) => {
+  const submitted = [];
+  let offline = true;
+  mockBrowser(t, async (url, init) => {
+    assert.equal(url, '/api/chat_stream');
+    submitted.push(init.body.get('client_message_id'));
+    if (offline) throw new Error('Rejected before reaching server');
+    return sse(done);
+  });
+  const entry = { sessionId: 'A', mode: 'chat', message: 'Same words', clientMessageId: 'resolved-elsewhere' };
+  await assert.rejects(chat.sendTurn(entry).next());
+  offline = false;
+  const { g } = await screen();
+  const waiting = deferred();
+  g.executionForSend = () => waiting.promise;
+  const reconcile = await callback(g, 'reconcileOutbox');
+  const pending = reconcile('A');
+  g.rejoinRef.current = () => undefined;
+  for (const sid of ['B', 'A']) {
+    g.visibleSession.current = sid;
+    const mount = await callback({ ...g, sessionId: sid }, undefined,
+      'turnsFromHistory(sessionId, controller.signal)');
+    mount();
+  }
+  assert.equal(chat.settleLandedOutbox('A', [{ role: 'user', clientId: 'resolved-elsewhere' }]), true);
+  waiting.resolve({ defaults: {} });
+  await pending;
+  assert.deepEqual(submitted, ['resolved-elsewhere'],
+    'the old visit resurrected an outbox entry that had already been cleared');
+});
+
+test('a late rejected steer from the previous visit cannot abort the current run', { timeout: 30000 }, async (t) => {
+  const acknowledgement = deferred();
+  const posted = [];
+  mockBrowser(t, async (url, init) => {
+    posted.push({ url, body: JSON.parse(init.body), run: init.headers[chat.RUN_ID_HEADER] });
+    return acknowledgement.promise;
+  });
+  const { g, state } = await screen();
+  const oldSubscription = new AbortController();
+  const newSubscription = new AbortController();
+  g.controllerRef.current = oldSubscription;
+  g.runIdRef.current = 'run-before-navigation';
+  let fallback = [];
+  Object.assign(g, {
+    busy: true, attachments: [], sendingMessage: ref(false), newClientId: () => 'steer-old-visit',
+    parseCommand: () => null, ensureSession: async () => 'A', setPreparingMessage: noop,
+    setAttachments: noop, threadAgent: { usesRunner: false }, pendingModeId: null,
+    pendingChatMode: null, withImageReferences: (message) => message,
+    run: (...args) => fallback.push(args),
+  });
+  g.steerLive = await callback(g, 'steerLive');
+  const composer = await callback(g, 'send');
+  const sending = composer('Same words');
+  assert.equal(posted[0].body.client_steer_id, 'steer-old-visit');
+  assert.equal(posted[0].run, 'run-before-navigation');
+  oldSubscription.abort();
+  g.visibleSession.current = 'B';
+  g.visitRef.current++;
+  g.visibleSession.current = 'A';
+  g.visitRef.current++;
+  g.controllerRef.current = newSubscription;
+  g.runIdRef.current = 'run-current-visit';
+  state.draft = 'Same words';
+  acknowledgement.resolve(notFound());
+  await sending;
+  assert.deepEqual({
+    aborted: newSubscription.signal.aborted,
+    run: g.runIdRef.current,
+    draft: state.draft,
+    fallback: fallback.length,
+  }, { aborted: false, run: 'run-current-visit', draft: 'Same words', fallback: 0 });
+});
+
+test('a stale empty-resume history response cannot start a send on the new visit', { timeout: 30000 }, async (t) => {
+  const posted = [];
+  let offline = true;
+  mockBrowser(t, async (url, init) => {
+    if (url.startsWith('/api/chat/resume/')) return notFound();
+    assert.equal(url, '/api/chat_stream');
+    posted.push(init.body.get('client_message_id'));
+    if (offline) throw new Error('Rejected before reaching server');
+    return sse(done);
+  });
+  await assert.rejects(chat.sendTurn({
+    sessionId: 'A', mode: 'chat', message: 'Same words', clientMessageId: 'later-visit',
+  }).next());
+  offline = false;
+  const waiting = deferred();
+  const { g } = await screen({ history: () => waiting.promise });
+  let recovery;
+  const reconcile = g.reconcileOutbox;
+  g.reconcileOutbox = (sid) => { recovery = reconcile(sid); return recovery; };
+  await (await callback(g, 'rejoin'))('A');
+  assert.equal(g.controllerRef.current, null);
+  g.visibleSession.current = 'B';
+  g.visitRef.current++;
+  g.visibleSession.current = 'A';
+  g.visitRef.current++;
+  waiting.resolve({ turns: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  await recovery;
+  assert.deepEqual(posted, ['later-visit'], 'history from the old visit started a POST in the new visit');
+});

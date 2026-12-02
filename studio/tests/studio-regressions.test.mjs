@@ -71,7 +71,8 @@ test('a late successful steer in A cannot append its text to B', async () => {
   const visibleSession = { current: 'A' };
   const steerLive = await callback('steerLive', {
     sessionId: 'A', visibleSession, runIdRef: { current: 'run-A' }, controllerRef: { current: null },
-    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId, visitRef: { current: 0 },
+    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
+    pendingOutboxFor: chat.pendingOutboxFor, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
     setDraft: (update) => { draft = update(draft); },
   });
@@ -94,7 +95,8 @@ test('a steer accepted after leaving and coming back to A does not add a copy', 
   const runIdRef = { current: 'run-A1' };
   const steerLive = await callback('steerLive', {
     sessionId: 'A', visibleSession, runIdRef, controllerRef,
-    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId, visitRef: { current: 0 },
+    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
+    pendingOutboxFor: chat.pendingOutboxFor, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
     setDraft: (update) => { draft = update(draft); },
   });
@@ -226,7 +228,7 @@ for (const cut of ['reader reset', 'incomplete EOF']) {
     const finalHistory = deferred();
     let historyReads = 0;
     const rejoin = await callback('rejoin', {
-      runEpoch, controllerRef: { current: null }, runIdRef: { current: null },
+      runEpoch, visitRef: { current: 0 }, controllerRef: { current: null }, runIdRef: { current: null },
       visibleSession: { current: 'A' }, activitySampleRef: { current: {} }, interruptedRejoinRef,
       setBusy: (value) => { busy = value; }, pinnedRef: { current: false }, panelDispatch: noop,
       setNotice: noop, t: (text) => text, blankTurn: blank, resumeTurn: chat.resumeTurn,

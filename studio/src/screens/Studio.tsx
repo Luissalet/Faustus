@@ -420,6 +420,8 @@ interface Notice {
 type InterruptedRejoin = {
   sid: string;
   epoch: number;
+  visit: number;
+  pendingId: string | undefined;
   runId: string | null;
   cursor?: number;
   joined: boolean;
@@ -2026,6 +2028,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     async (sid: string) => {
       const pending = pendingOutboxFor(sid);
       if (!pending || !pending.text.trim()) return;
+      const visit = visitRef.current;
       // A resend that the server did not see yet starts a real turn: it must
       // run under the same autonomy as any other send (a global read_only
       // included), never the server's fallback. If the project's preferences
@@ -2042,6 +2045,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       // recovery no longer belongs on screen. Leave the outbox, draft and
       // clientMessageId untouched for a later, valid recovery.
       if (visibleSession.current !== sid || runEpoch.current !== epoch || controllerRef.current) return;
+      if (visitRef.current !== visit || pendingOutboxFor(sid)?.id !== pending.id) return;
       const autonomy = resolveExecutionAutonomy(executionPicks, resolvedExecution.defaults, knobs.autonomyPreset);
       const controller = new AbortController();
       controllerRef.current = controller;
@@ -2104,7 +2108,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           turnsFromHistory(sid)
             .then((result) => {
               if (
-                !mayApplyExternalFollow({
+                visitRef.current !== visit || !mayApplyExternalFollow({
                   token,
                   gate,
                   visibleSession: visibleSession.current,
@@ -2130,6 +2134,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       const adoptOnly = opts?.adoptOnly === true;
       const continuation = opts?.continuation;
       const epoch = runEpoch.current;
+      const visit = visitRef.current;
+      const pendingId = continuation ? continuation.pendingId : pendingOutboxFor(sid)?.id;
+      const sameVisit = () => visibleSession.current === sid && visitRef.current === visit && runEpoch.current === epoch;
+      const canRecoverOutbox = () => pendingId !== undefined && sameVisit() &&
+        !controllerRef.current && pendingOutboxFor(sid)?.id === pendingId;
       const controller = new AbortController();
       controllerRef.current = controller;
       let joined = continuation?.joined ?? false;
@@ -2179,8 +2188,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         interrupted = true;
       } finally {
         const stillAttached = controllerRef.current === controller;
-        const stillVisible = stillAttached && !controller.signal.aborted &&
-          visibleSession.current === sid && runEpoch.current === epoch;
+        const stillVisible = stillAttached && !controller.signal.aborted && sameVisit();
         if (stillAttached) {
           controllerRef.current = null;
           if (interrupted && stillVisible) {
@@ -2188,7 +2196,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             // finish the server's run or justify fetching older history.
             externalFollowGateRef.current.invalidate();
             interruptedRejoinRef.current = {
-              sid, epoch, runId, cursor, joined, adoptOnly: continuation?.adoptOnly ?? adoptOnly,
+              sid, epoch, visit, pendingId, runId, cursor, joined, adoptOnly: continuation?.adoptOnly ?? adoptOnly,
               activity: activitySampleRef.current,
             };
           } else {
@@ -2209,11 +2217,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           const token = gate.begin();
           turnsFromHistory(sid)
             .then((result) => {
-              // A send whose view closed before its response, now saved by the
-              // run just joined, must not be posted again on the next visit.
-              settleLandedOutbox(sid, result.turns ?? []);
               if (
-                !mayApplyExternalFollow({
+                !sameVisit() || !mayApplyExternalFollow({
                   token,
                   gate,
                   visibleSession: visibleSession.current,
@@ -2226,6 +2231,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
                 return;
               }
               setTurns(result.turns);
+              // The resumed run may belong to another device. Only its saved
+              // client id can settle this tab's pending send.
+              if (canRecoverOutbox() && !settleLandedOutbox(sid, result.turns ?? []) &&
+                  !(continuation?.adoptOnly ?? adoptOnly)) {
+                void reconcileOutbox(sid);
+              }
             })
             .catch(() => undefined);
         } else if (!interrupted && stillVisible) {
@@ -2239,7 +2250,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             turnsFromHistory(sid)
               .then((result) => {
                 if (
-                  !mayApplyExternalFollow({
+                  !sameVisit() || !mayApplyExternalFollow({
                     token,
                     gate,
                     visibleSession: visibleSession.current,
@@ -2262,10 +2273,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             // the outbox, and THAT is worth retrying with its own id -- unless
             // the saved history already holds that id (the server's replay
             // record may have expired by now).
-            if (pendingOutboxFor(sid)) {
+            if (canRecoverOutbox()) {
               turnsFromHistory(sid)
-                .then((result) => { if (!settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid); })
-                .catch(() => { void reconcileOutbox(sid); });
+                .then((result) => {
+                  if (canRecoverOutbox() && !settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid);
+                })
+                .catch(() => { if (canRecoverOutbox()) void reconcileOutbox(sid); });
             }
           }
         }
@@ -2305,8 +2318,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     if (groupId || !sessionId || !openFollowMark) return;
     const sid = sessionId;
     const epoch = runEpoch.current;
+    const visit = visitRef.current;
     const pending = interruptedRejoinRef.current;
-    const continuation = pending?.sid === sid && pending.epoch === epoch ? pending : undefined;
+    const continuation = pending?.sid === sid && pending.epoch === epoch && pending.visit === visit ? pending : undefined;
     if (pending && !continuation) interruptedRejoinRef.current = null;
     if (continuation?.activity === chatActivity) return;
     const plan = planExternalFollowTransition({
@@ -2343,7 +2357,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const gate = externalFollowGateRef.current;
     const token = gate.begin();
     const stillMine = () =>
-      mayApplyExternalFollow({
+      visitRef.current === visit && mayApplyExternalFollow({
         token,
         gate,
         visibleSession: visibleSession.current,
@@ -2374,13 +2388,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTitle(result.name);
         setTurns(result.turns);
         refreshStaleWires(sid);
-        if (continuation && !continuation.joined && !continuation.adoptOnly &&
+        if (continuation?.pendingId !== undefined && !continuation.adoptOnly &&
+            pendingOutboxFor(sid)?.id === continuation.pendingId &&
             !settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid);
       })
       .catch(() => {
         // A failed read must not drop the interrupted rejoin: keep it for the
         // next activity sample, or a pending send would never be reconciled.
-        if (continuation && !interruptedRejoinRef.current && visibleSession.current === sid &&
+        if (continuation && visitRef.current === visit && !interruptedRejoinRef.current && visibleSession.current === sid &&
             runEpoch.current === epoch) {
           interruptedRejoinRef.current = { ...continuation, activity: chatActivity };
         }
@@ -3571,21 +3586,18 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const runId = runIdRef.current;
     const signal = controllerRef.current?.signal;
     const visit = visitRef.current;
+    const pendingId = pendingOutboxFor(sessionId)?.id;
     const clientId = newClientId();
     const ok = await steerChat(sessionId, message, { runId, mode: 'steer', clientSteerId: clientId });
+    if (!ok || visibleSession.current !== sessionId || visitRef.current !== visit ||
+        pendingOutboxFor(sessionId)?.id !== pendingId || signal?.aborted) return ok;
     // Only the view that sent it may show it: same chat, same live run and the
     // same subscription. Leaving and coming back (A -> B -> A) or a newer run
     // in A reloads the saved steer from history instead of adding a copy.
-    const sameView = visibleSession.current === sessionId && runIdRef.current === runId
-      && controllerRef.current?.signal === signal && !signal?.aborted;
-    // The draft is identified by the visit it was sent from: opening a chat
-    // starts a new visit, and leaving one aborts its subscription, so a draft
-    // typed after coming back is never cleared by this late acceptance. (The
-    // words are only compared to keep edits made while the steer was in flight.)
-    if (ok && visibleSession.current === sessionId && visitRef.current === visit && !signal?.aborted) {
-      setDraft((current) => (current.trim() === message ? '' : current));
-    }
-    if (ok && sameView) {
+    const sameView = runIdRef.current === runId && controllerRef.current?.signal === signal;
+    // Keep edits made during the request, even in the originating visit.
+    setDraft((current) => (current.trim() === message ? '' : current));
+    if (sameView) {
       setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted', clientId }));
     }
     return ok;
@@ -3641,6 +3653,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     async (text: string) => {
       let message = text.trim();
       if ((!message && attachments.length === 0) || sendingMessage.current) return;
+      let canSendAfterRejectedSteer: (() => boolean) | undefined;
       if (message.startsWith('!!')) {
         if (literalShellInFlight.current) return;
         const command = message.slice(2).trim();
@@ -3669,7 +3682,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         // screen stuck on "Waiting for the model" with an orphaned card —
         // fall through and open a new turn; `run()` marks the pending card
         // superseded as it starts (20-09-2026).
-        if (await steerLive(message)) return;
+        const visit = visitRef.current;
+        const epoch = runEpoch.current;
+        const subscription = controllerRef.current;
+        const pendingId = sessionId ? pendingOutboxFor(sessionId)?.id : undefined;
+        canSendAfterRejectedSteer = () => visibleSession.current === sessionId && visitRef.current === visit &&
+          runEpoch.current === epoch && (!controllerRef.current || controllerRef.current === subscription) &&
+          (!sessionId || pendingOutboxFor(sessionId)?.id === pendingId);
+        if (await steerLive(message) || !canSendAfterRejectedSteer()) return;
         setBusy(false);
         controllerRef.current?.abort();
         controllerRef.current = null;
@@ -3718,8 +3738,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         // from "one already did".
         const isNewSession = !sessionId;
         const sid = await ensureSession(message || sent.map((a) => a.name).join(', '));
-        if (!sid) return; // Keep the draft and attachments available for retry.
+        if (!sid || canSendAfterRejectedSteer?.() === false) return;
         const execution = await executionForSend(sid);
+        if (canSendAfterRejectedSteer?.() === false) return;
         setDraft(current => current.trim() === text.trim() ? '' : current);
         // A fresh chat becomes a session on its first send; the message left
         // through `new`, so `new` must not offer it again to the next chat.
