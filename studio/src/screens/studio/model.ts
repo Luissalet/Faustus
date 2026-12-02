@@ -1283,16 +1283,16 @@ export function appendSteer(
       }
     }
   }
-  // A replayed echo matches the latest saved row with the same words, one to one.
+  // A replayed echo matches, one to one, a saved steer of the live run: the
+  // trailing saved user rows (the run's prompt and its steers, no saved answer
+  // after them yet). Older messages with the same words never count.
   let saved = -1;
   if (echo < 0 && delivery?.replay) {
     for (let i = list.length - 1; i >= 0; i--) {
       const row = list[i];
-      if (row.role === 'user' && row.dbId && !row.steerReplayed && !row.steerDelivery &&
-          normalize(row.text) === key) {
-        saved = i;
-        break;
-      }
+      if (!row.dbId) continue;
+      if (row.role !== 'user') break;
+      if (!row.steerReplayed && !row.steerDelivery && normalize(row.text) === key) saved = i;
     }
   }
   if (echo >= 0) {

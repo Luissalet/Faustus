@@ -2047,8 +2047,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           message: pending.text,
           clientMessageId: pending.id,
           attachments: pending.attachments,
-          autonomyPreset: autonomy.override,
-          initialResponseTimeoutS: request?.initialResponseTimeoutS ?? executionPicks.initial_response_timeout_s,
+          autonomyPreset: request ? request.autonomyPreset : autonomy.override,
+          initialResponseTimeoutS: request ? request.initialResponseTimeoutS : executionPicks.initial_response_timeout_s,
           onRunId: (id) => {
             if (controller.signal.aborted || controllerRef.current !== controller) return;
             runIdRef.current = id;
@@ -2353,8 +2353,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTitle(result.name);
         setTurns(result.turns);
         refreshStaleWires(sid);
-        if (continuation && !continuation.joined && !continuation.adoptOnly &&
-            !settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid);
+        if (continuation && !continuation.joined && !continuation.adoptOnly) void reconcileOutbox(sid);
       })
       .catch(() => {
         // A failed read must not drop the interrupted rejoin: keep it for the
@@ -3555,9 +3554,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // in A reloads the saved steer from history instead of adding a copy.
     const sameView = visibleSession.current === sessionId && runIdRef.current === runId
       && controllerRef.current?.signal === signal && !signal?.aborted;
-    // The draft belongs to the chat on screen: an accepted instruction leaves
-    // it even when the run already ended (its stream echo showed the bubble).
-    if (ok && visibleSession.current === sessionId) {
+    // An accepted instruction leaves the composer even when its run already
+    // ended in this view (its stream echo showed the bubble). A view that was
+    // left meanwhile aborted that signal, so a later draft there is kept.
+    const endedHere = !controllerRef.current && !runIdRef.current && !signal?.aborted;
+    if (ok && visibleSession.current === sessionId && (sameView || endedHere)) {
       setDraft((current) => (current.trim() === message ? '' : current));
     }
     if (ok && sameView) {
