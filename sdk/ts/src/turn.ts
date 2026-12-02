@@ -205,7 +205,11 @@ export class TurnImpl implements Turn {
         });
         return;
       }
-      this.runId = response.headers.get(RUN_ID_HEADER) ?? this.runId;
+      const adopted = response.headers.get(RUN_ID_HEADER);
+      // Another run took over the session: its sequences start over, so the
+      // old cursor must not hide its events (its error included).
+      if (adopted && this.runId && adopted !== this.runId) this.lastSequence = 0;
+      this.runId = adopted ?? this.runId;
       body = response.body;
     }
   }

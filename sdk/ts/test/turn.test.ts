@@ -155,3 +155,29 @@ test('client.turns.resume(): a 404 throws RunNotActiveError, not a silent empty 
   const client = new FaustusClient({ baseUrl: 'http://sdk-test', fetch });
   await assert.rejects(() => client.turns.resume('s1'), RunNotActiveError);
 });
+
+test('Turn: resuming into a run that replaced the old one keeps the new run\'s error', async () => {
+  const progress = Array.from({ length: 33 }, (_, i) => sseFrame({ type: 'tool_progress', tool: 't', message: 'p', sequence: i + 1 }));
+  const { fetch, calls } = fakeFetch((call, i) => {
+    if (i === 0) return streamResponse(breakingStream(progress), { headers: { 'X-Odysseus-Run-Id': 'run-old' } });
+    if (i === 1) {
+      assert.ok(call.url.includes('cursor=33'), call.url);
+      return streamResponse(textStream([
+        sseFrame({ delta: 'new run text', sequence: 2 }),
+        'event: error\ndata: {"error":"New run failed","sequence":3}\n\n',
+        SSE_DONE,
+      ]), { headers: { 'X-Odysseus-Run-Id': 'run-new' } });
+    }
+    throw new Error(`unexpected call ${i}: ${call.url}`);
+  });
+  const client = new FaustusClient({ baseUrl: 'http://sdk-test', fetch });
+  const turn = await client.turns.create('s1', { message: 'hi', mode: 'agent' });
+  const events = [];
+  for await (const event of turn) events.push(event);
+  const end = await turn.done;
+  assert.equal(turn.runId, 'run-new');
+  assert.deepEqual(events.slice(-2).map((event) => event.type), ['delta', 'error']);
+  assert.equal(end.reason, 'error');
+  assert.equal(String(end.error), 'Error: New run failed');
+  assert.equal(calls.length, 2);
+});
