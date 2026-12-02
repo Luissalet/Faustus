@@ -3445,7 +3445,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // delivered while it had gone nowhere. Show it only once accepted; the
     // caller reopens it as a normal turn otherwise.
     const ok = await steerChat(sessionId, message, { runId: runIdRef.current, mode: 'steer' });
-    if (ok && visibleSession.current === sessionId) {
+    if (ok) {
       setDraft((current) => (current.trim() === message ? '' : current));
       setTurns((list) => appendSteer(list, message, false));
     }
