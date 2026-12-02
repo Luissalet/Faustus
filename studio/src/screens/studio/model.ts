@@ -1288,6 +1288,14 @@ export function appendSteer(
       list.push({ ...row, steerDelivery: undefined });
     } else if (same >= 0) {
       list[same] = { ...list[same], steerDelivery: undefined };
+      const saved = (turn: Turn | undefined) => Boolean(turn && (turn.dbId || turn.historyIndex !== undefined));
+      if (interrupt && delivery.via === 'stream' && saved(list[same]) && list[same - 1]?.role === 'assistant' && saved(list[same - 1])) {
+        // A rejoin replays the run from its start: what streamed before this
+        // saved instruction is the saved answer right above it, not new text.
+        for (let i = list.length - 1; i > same; i--) {
+          if (list[i].role === 'assistant' && !saved(list[i])) list.splice(i, 1);
+        }
+      }
     } else {
       const row = blankTurn('user', needle);
       if (agentMessage) row.agentMessage = agentMessage;
