@@ -8417,6 +8417,9 @@ def _apply_steers_to_messages(
         if isinstance(agent_message, dict):
             events[-1]["agent_message"] = dict(agent_message)
             events[-1]["text"] = str(agent_message.get("body") or text)[:4000]
+        client_steer_id = steer.get("client_steer_id") if isinstance(steer, dict) else None
+        if isinstance(client_steer_id, str) and client_steer_id:
+            events[-1]["client_steer_id"] = client_steer_id
         receipt_id = steer.get("_steering_receipt_id") if isinstance(steer, dict) else None
         if isinstance(receipt_id, str) and re.fullmatch(r"[0-9a-f]{32}", receipt_id):
             # Only event metadata carries this server-side identity. The user

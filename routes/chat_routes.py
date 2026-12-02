@@ -2967,6 +2967,7 @@ def setup_chat_routes(
                 ),
                 persist_user_message=not tool_approval_continuation,
                 behavior_mode=behavior_mode,
+                client_message_id=client_message_id,
             )
             from src.llm_core import _sparks_initial_wait
             _context_wait = _sparks_initial_wait(sess.endpoint_url)
@@ -4358,13 +4359,23 @@ def setup_chat_routes(
                                         if not _st_text:
                                             continue
                                         messages.append({"role": "user", "content": _st_text})
+                                        _st_client_id = (
+                                            str(_st.get("client_steer_id") or "")
+                                            if isinstance(_st, dict) else ""
+                                        )
                                         if not incognito:
-                                            sess.add_message(ChatMessage("user", _st_text, metadata={"steer": True}))
-                                        yield "data: " + json.dumps({
+                                            sess.add_message(ChatMessage("user", _st_text, metadata=(
+                                                {"steer": True, "client_steer_id": _st_client_id}
+                                                if _st_client_id else {"steer": True}
+                                            )))
+                                        _st_event = {
                                             "type": "steer", "text": _st_text,
                                             "source": "user" if not (isinstance(_st, dict) and _st.get("source") == "supervisor") else "supervisor",
                                             "interrupt": True,
-                                        }) + "\n\n"
+                                        }
+                                        if _st_client_id:
+                                            _st_event["client_steer_id"] = _st_client_id
+                                        yield "data: " + json.dumps(_st_event) + "\n\n"
                                     if not incognito:
                                         try:
                                             session_manager.save_sessions()
@@ -4793,8 +4804,12 @@ def setup_chat_routes(
                                                     ))
                                                     full_response = ""
                                                     thinking_response = ""
+                                                _st_client_id = str(data.get("client_steer_id") or "")
                                                 sess.add_message(ChatMessage(
-                                                    "user", _st_text, metadata={"steer": True},
+                                                    "user", _st_text, metadata=(
+                                                        {"steer": True, "client_steer_id": _st_client_id}
+                                                        if _st_client_id else {"steer": True}
+                                                    ),
                                                 ))
                                                 try:
                                                     session_manager.save_sessions()
@@ -5703,12 +5718,17 @@ def setup_chat_routes(
         )
         _expected_run_id = request.headers.get("X-Odysseus-Run-Id")
         _steer_owner = str(effective_user(request) or "")
+        _client_steer_id = (
+            str(_steer_body.get("client_steer_id") or "").strip()[:128]
+            if isinstance(_steer_body, dict) else ""
+        )
         if _mode == "queue":
             receipt = agent_runs.queue_send_after_receipt(session_id, _text[:4000],
                                                           expected_run_id=_expected_run_id, owner=_steer_owner)
         else:
             receipt = agent_runs.queue_steer_receipt(session_id, _text[:4000],
-                                                     expected_run_id=_expected_run_id, owner=_steer_owner)
+                                                     expected_run_id=_expected_run_id, owner=_steer_owner,
+                                                     client_steer_id=_client_steer_id)
         if receipt is None:
             raise HTTPException(404, "No active run for this session")
         # `ok` still means "accepted into the queue"; the receipt says what

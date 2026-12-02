@@ -1993,7 +1993,7 @@ def take_pause_request(session_id: str) -> bool:
 
 def queue_steer_receipt(session_id: str, text: str, source: str = "user",
                         expected_run_id: Optional[str] = None,
-                        owner: str = "") -> Optional[Dict[str, Any]]:
+                        owner: str = "", client_steer_id: str = "") -> Optional[Dict[str, Any]]:
     """Queue an instruction that is injected as a user message at the turn's
     next safe point (mirrors `subagent_tools.steer_worker`, for the main
     session run instead of a delegated worker). Returns a receipt that says
@@ -2008,7 +2008,12 @@ def queue_steer_receipt(session_id: str, text: str, source: str = "user",
     if expected_run_id and run.run_id != expected_run_id:
         return None
     source = "supervisor" if source == "supervisor" else "user"
-    run.steer_queue.append({"text": text[:4000], "source": source})
+    entry: Dict[str, Any] = {"text": text[:4000], "source": source}
+    if client_steer_id:
+        # The client's own name for this instruction, echoed in its stream
+        # event and saved message so the client can tell it from same words.
+        entry["client_steer_id"] = client_steer_id
+    run.steer_queue.append(entry)
     receipt = _journal_steer(session_id, run, text[:4000], source, "steer", owner)
     run.steer_receipts.append({"id": receipt["receipt_id"], "text": text[:4000], "state": "queued", "owner": owner})
     return receipt

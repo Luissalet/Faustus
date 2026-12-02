@@ -509,13 +509,18 @@ def build_uploaded_file_manifest(att_ids: list, upload_handler, owner: Optional[
     return manifest
 
 
-def add_user_message(sess, chat_handler, preprocessed: PreprocessedMessage, incognito: bool = False):
+def add_user_message(sess, chat_handler, preprocessed: PreprocessedMessage, incognito: bool = False,
+                     client_message_id: str = ""):
     """Add user message to session history and update session name.
     Incognito messages must not mutate persistent session history, even in
-    memory, because a later normal turn can persist the same session object."""
+    memory, because a later normal turn can persist the same session object.
+    A ``client_message_id`` is kept in the metadata so a client can recognise
+    its own send in the history; without one the metadata is unchanged."""
     if incognito:
         return
     user_meta = {"attachments": preprocessed.attachment_meta} if preprocessed.attachment_meta else None
+    if client_message_id:
+        user_meta = {**(user_meta or {}), "client_message_id": client_message_id}
     sess.add_message(ChatMessage("user", preprocessed.user_content, metadata=user_meta))
     chat_handler.update_session_name_if_needed(sess, preprocessed.text_for_context)
 
@@ -744,6 +749,7 @@ async def build_chat_context(
     persist_user_message: bool = True,
     behavior_mode: str | None = None,
     no_skills: bool = False,
+    client_message_id: str = "",
 ) -> ChatContext:
     """Build the full context (preface + messages) for an LLM call.
 
@@ -771,7 +777,8 @@ async def build_chat_context(
         user_meta = {"attachments": preprocessed.attachment_meta} if preprocessed.attachment_meta else None
         _append_incognito_message(session_id, "user", preprocessed.user_content, user_meta)
     elif persist_user_message:
-        add_user_message(sess, chat_handler, preprocessed, incognito=False)
+        add_user_message(sess, chat_handler, preprocessed, incognito=False,
+                         client_message_id=client_message_id)
 
     # Fire events
     if persist_user_message and not incognito:
