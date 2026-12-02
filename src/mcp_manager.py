@@ -1632,7 +1632,10 @@ class McpManager:
             try:
                 return task.result()
             except Exception as e:
-                self._connections[server_id] = {"status": "error", "error": str(e), "name": name}
+                # Transport and URL stay recorded: call_tool reconnects a
+                # remote server in error only when it knows how to reach it.
+                self._connections[server_id] = {"status": "error", "error": str(e), "name": name,
+                                                 "transport": "http", "url": url}
                 safe_mode.record_mcp_connection(server_id, "error")
                 return False
         # Still running → either awaiting authorization, or discovery/DCR is
@@ -1693,7 +1696,8 @@ class McpManager:
         except Exception as e:
             logger.error(f"Failed to connect HTTP MCP server {name} ({server_id}): {e}")
             self._oauth_providers.pop(server_id, None)
-            self._connections[server_id] = {"status": "error", "error": str(e), "name": name}
+            self._connections[server_id] = {"status": "error", "error": str(e), "name": name,
+                                             "transport": "http", "url": url}
             safe_mode.record_mcp_connection(server_id, "error")
             return False
 
@@ -1825,6 +1829,8 @@ class McpManager:
                 "status": "timeout",
                 "error": f"Timed out after {timeout:g} seconds",
                 "name": srv.name,
+                "transport": srv.transport,
+                "url": srv.url,
             }
 
     async def _discover_tools_paginated(
