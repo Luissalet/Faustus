@@ -947,9 +947,11 @@ export class FaustusChatElement extends HTMLElement {
     if (this.#preparing === preparing) this.#preparing = null;
     if (preparing.cancelled) {
       // Cancel arrived while the POST was in flight: stop the run it opened.
+      if (this.#pendingSends.get(sessionId) === pending) this.#pendingSends.delete(sessionId);
       try { await turn.cancel(); } catch { /* the run may already be over */ }
       observer.abort();
-      if (epoch === this.#sessionEpoch) { this.#observer = null; this.#setBusy(false); }
+      if (this.#observer === observer) this.#observer = null;
+      restore(sessionId);
       return;
     }
     if (epoch !== this.#sessionEpoch) { observer.abort(); return; }

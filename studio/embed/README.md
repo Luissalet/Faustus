@@ -43,6 +43,10 @@ host page can listen on the element itself):
 
 Methods: `.send(message)`, `.cancel()`. Read-only: `.sessionId`, `.busy`.
 
+Cancel also works while the panel prepares a send. If the turn request is
+already in flight, the panel stops the run as soon as the server returns its
+ID and restores the draft. Sending that text again starts a fresh turn.
+
 The shared composer also provides Attach, Remove and Retry controls. Files use
 Faustus's ordinary upload service and belong to the conversation selected when
 they were chosen. `await panel.attachFiles(files)` exposes the same operation to
