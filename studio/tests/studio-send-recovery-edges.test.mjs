@@ -508,3 +508,18 @@ test('a stale empty-resume history response cannot start a send on the new visit
   await recovery;
   assert.deepEqual(posted, ['later-visit'], 'history from the old visit started a POST in the new visit');
 });
+
+test('legacy live steer cannot consume a steer saved before the current run prompt', () => {
+  const pattern = 'Same words';
+  const saved = [
+    row('user', 'Old interrupted prompt', 'prompt-old', 0),
+    { ...row('user', pattern, 'old-steer', 1), steer: true },
+    row('user', 'New prompt', undefined, 2),
+    model.blankTurn('assistant'),
+  ];
+  const turns = model.appendSteer(saved, pattern, true, undefined, {
+    runId: 'new-run', via: 'stream', replay: true,
+  });
+  assert.equal(turns.filter((turn) => turn.steer && turn.text === pattern).length, 2,
+    'an old steer for a different prompt hid the live instruction');
+});

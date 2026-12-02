@@ -1325,17 +1325,14 @@ export function appendSteer(
       }
     }
   }
-  // A replayed echo matches, one to one, a saved steer of the live run: the
-  // trailing saved user rows (the run's prompt and its steers, no saved answer
-  // after them yet). Older messages with the same words never count.
+  // A replayed echo can match only a saved steer after the live run's prompt.
   let saved = -1;
   if (echo < 0 && delivery?.replay) {
     for (let i = list.length - 1; i >= 0; i--) {
       const row = list[i];
-      if (!row.dbId) continue;
-      if (row.role !== 'user') break;
-      // Only a saved steer can be the replayed one, never the run's prompt.
-      if (row.steer && !row.steerReplayed && !row.steerDelivery && normalize(row.text) === key) saved = i;
+      if (!row.dbId && row.historyIndex === undefined) continue;
+      if (row.role !== 'user' || !row.steer) break;
+      if (!row.steerReplayed && !row.steerDelivery && normalize(row.text) === key) saved = i;
     }
   }
   if (echo >= 0) {
