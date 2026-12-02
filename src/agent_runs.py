@@ -194,7 +194,7 @@ class _Run:
     def __init__(self, lane: Optional[str] = None, label: str = "") -> None:
         self.buffer: list = []          # ordered SSE event strings (replay log)
         self.buffer_sequences: list[int] = []  # wire sequences by replay slot
-        self.subscribers: set = set()   # one asyncio.Queue per connected client
+        self.subscribers: set = set()   # one bounded wake queue per connected client
         self.status: str = "running"    # running | done | error | stopped
         self.task: Optional[asyncio.Task] = None
         self.evict_task: Optional[asyncio.Task] = None
@@ -898,8 +898,7 @@ def _publish_cancelled(run: _Run) -> None:
 
 
 def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
-    """Append one SSE event (or replace the previous progress tick of the same
-    tool call) and fan it out to every live subscriber."""
+    """Store an SSE event (compacting adjacent progress) and wake subscribers."""
     if not durable:
         _observe_activity(run, ev)
         if run.steer_receipts and '"type": "steer"' in ev:
@@ -928,11 +927,10 @@ def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
     run.last_key = key
     if run.log is not None and not durable:
         run.log.event(seq, ev, replaced)
-    for q in list(run.subscribers):
-        try:
+    for q in run.subscribers:
+        # The pending wake covers all events now in the shared replay buffer.
+        if not q.full():
             q.put_nowait((seq, ev, replaced))
-        except Exception:
-            pass
 
 
 # ---------------------------------------------------------------------------
@@ -1277,11 +1275,12 @@ def activity_details() -> Dict[str, Dict[str, Any]]:
 
 def _wake_run_subscribers(run: _Run) -> None:
     """Close subscribers even when the drain task never reached its body."""
-    for q in list(run.subscribers):
-        try:
-            q.put_nowait((None, None, False))
-        except Exception:
-            pass
+    for q in run.subscribers:
+        if q.full():
+            # A close supersedes the wake; readers still drain the shared buffer.
+            q.get_nowait()
+            q.task_done()
+        q.put_nowait((None, None, False))
 
 
 def _schedule_evict(session_id: str, expected_run: Optional[_Run] = None) -> None:
@@ -1595,8 +1594,10 @@ def _ledger_run_event(session_id: str, run: _Run, state: Optional[str]) -> None:
 
 async def _drain(session_id: str, run: _Run, agen: AsyncGenerator[str, None],
                  prev_task: Optional[asyncio.Task] = None, initial_wait_s: Optional[float] = None) -> None:
-    """Pull every event from the wrapped generator into the run buffer, fanning
-    each out to live subscribers. Runs to completion regardless of subscribers."""
+    """Drain the wrapped generator into the shared buffer and wake subscribers.
+
+    Runs to completion regardless of subscribers.
+    """
     subscribers_woken = False
     lane = _lane(run.lane)
     acquired = False
@@ -1829,7 +1830,7 @@ async def subscribe(
     run = expected_run or _RUNS.get(session_id)
     if run is None:
         return
-    q: asyncio.Queue = asyncio.Queue()
+    q: asyncio.Queue = asyncio.Queue(maxsize=1)
     run.subscribers.add(q)            # register BEFORE replaying so nothing is missed
     # A live subscriber is connected — don't let a pending grace timer evict
     # the run out from under it mid-replay.
