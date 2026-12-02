@@ -43,6 +43,9 @@ A Studio retry that omits the panel context uses the snapshot stored with its
 message ID. Later panel changes leave that snapshot intact. A duplicate stream
 attaches only to the run recorded for that message ID. If the receipt is still
 open and its run is unavailable, the stream reports an uncertain outcome.
+A panel may connect an available saved connector or adopt a running app. A
+disabled connector or an explicit disconnect prevents panel reconnection.
+The Connect action clears a manual disconnect.
 Integrated conversations inherit the configured global model for each turn.
 
 Before a turn, an `origin.app_id` (or `tool_server_id`, or app name) that names an

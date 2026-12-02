@@ -27,6 +27,7 @@ import asyncio
 import json
 import logging
 from typing import Any, Dict, Optional
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -122,6 +123,7 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
     # `routes/mcp/mcp_routes.py`. Every path below is written out in full
     # instead of relying on a router `prefix=`.
     router = APIRouter(tags=["connectors"])
+    connection_locks = WeakValueDictionary()
 
     # Reuse the MCP server CRUD handlers instead of duplicating their
     # validation (principle 1). This second `setup_mcp_routes(...)` call
@@ -496,6 +498,8 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
                 server_id=entry["server_id"], request=request,
                 is_enabled="true" if body["is_enabled"] else "false",
             )
+            if body["is_enabled"] and entry.get("manually_disconnected"):
+                updates["manually_disconnected"] = False
 
         updated = connector_sidecar.update_connector(connector_id, **updates) if updates else entry
         db = SessionLocal()
@@ -540,56 +544,63 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
             status = {**status, "relocated_from": entry["relocated_from"], "app_url": entry.get("app_url")}
         return status
 
-    @router.post("/api/app-connectors/{connector_id}/connect")
-    async def connect_connector_route(connector_id: str, request: Request):
-        require_admin(request)
-        entry = connector_sidecar.get_connector(connector_id, redact=False)
-        if entry is None:
-            raise HTTPException(404, "Connector not found")
+    def _connector_server(entry: Dict[str, Any]) -> Optional[McpServer]:
         db = SessionLocal()
         try:
-            server = db.query(McpServer).filter(McpServer.id == entry["server_id"]).first()
+            return db.query(McpServer).filter(McpServer.id == entry["server_id"]).first()
         finally:
             db.close()
-        if server is None:
-            return {"connected": False, "status": _orphan_status(entry)}
-        entry = await _follow_app(entry)
-        if entry.get("relocated_from"):
-            db = SessionLocal()
-            try:
-                server = db.query(McpServer).filter(McpServer.id == entry["server_id"]).first()
-            finally:
-                db.close()
-        current = mcp_manager.get_server_status(server.id)
-        if current.get("status") == "connected":
-            # Idempotent: connect on an already-connected server must not
-            # spawn a second session.
+
+    @router.post("/api/app-connectors/{connector_id}/connect")
+    async def connect_connector_route(connector_id: str, request: Request, automatic: bool = False):
+        require_admin(request)
+        async with connection_locks.setdefault(connector_id, asyncio.Lock()):
+            entry = connector_sidecar.get_connector(connector_id, redact=False)
+            if entry is None:
+                raise HTTPException(404, "Connector not found")
+            server = _connector_server(entry)
+            if server is None:
+                return {"connected": False, "status": _orphan_status(entry)}
+            if automatic and (not server.is_enabled or entry.get("manually_disconnected")):
+                return {"connected": False, "status": await _connector_status_for(entry, server, force_check=False)}
+            if not automatic and entry.get("manually_disconnected"):
+                entry = connector_sidecar.update_connector(connector_id, manually_disconnected=False) or entry
+            entry = await _follow_app(entry)
+            if automatic or entry.get("relocated_from"):
+                server = _connector_server(entry)
+                if server is None:
+                    return {"connected": False, "status": _orphan_status(entry)}
+                if automatic and not server.is_enabled:
+                    return {"connected": False, "status": await _connector_status_for(entry, server, force_check=False)}
+            current = mcp_manager.get_server_status(server.id)
+            if current.get("status") == "connected":
+                # Idempotent: connect on an already-connected server must not
+                # spawn a second session.
+                status = await _connector_status_for(entry, server, force_check=False)
+                return {"connected": True, "status": status}
+            args = json.loads(server.args) if server.args else []
+            env = json.loads(server.env) if server.env else {}
+            connected = await mcp_manager.connect_server(
+                server_id=server.id, name=server.name, transport=server.transport, command=server.command,
+                args=args, env=env, url=server.url, inherit_env=server_inherits_env(server),
+            )
             status = await _connector_status_for(entry, server, force_check=False)
-            return {"connected": True, "status": status}
-        args = json.loads(server.args) if server.args else []
-        env = json.loads(server.env) if server.env else {}
-        connected = await mcp_manager.connect_server(
-            server_id=server.id, name=server.name, transport=server.transport, command=server.command,
-            args=args, env=env, url=server.url, inherit_env=server_inherits_env(server),
-        )
-        status = await _connector_status_for(entry, server, force_check=False)
-        return {"connected": connected, "status": status}
+            return {"connected": connected, "status": status}
 
     @router.post("/api/app-connectors/{connector_id}/disconnect")
     async def disconnect_connector_route(connector_id: str, request: Request):
         require_admin(request)
-        entry = connector_sidecar.get_connector(connector_id, redact=False)
-        if entry is None:
-            raise HTTPException(404, "Connector not found")
-        db = SessionLocal()
-        try:
-            server = db.query(McpServer).filter(McpServer.id == entry["server_id"]).first()
-        finally:
-            db.close()
-        if server is not None and mcp_manager.get_server_status(server.id).get("status") != "disconnected":
-            await mcp_manager.disconnect_server(server.id)
-        status = await _connector_status_for(entry, server, force_check=False)
-        return {"connected": False, "status": status}
+        async with connection_locks.setdefault(connector_id, asyncio.Lock()):
+            entry = connector_sidecar.get_connector(connector_id, redact=False)
+            if entry is None:
+                raise HTTPException(404, "Connector not found")
+            server = _connector_server(entry)
+            if server is not None:
+                connector_sidecar.update_connector(connector_id, manually_disconnected=True)
+                if mcp_manager.get_server_status(server.id).get("status") != "disconnected":
+                    await mcp_manager.disconnect_server(server.id)
+            status = await _connector_status_for(entry, server, force_check=False)
+            return {"connected": False, "status": status}
 
     @router.get("/api/app-connectors/{connector_id}/tools")
     def connector_tools_route(connector_id: str, request: Request):

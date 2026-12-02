@@ -280,7 +280,7 @@ def _connect(mgr, context, *, existing=(), port=5230, clock=None, posted=None):
 
     async def post(path, body):
         calls.append((path, dict(body)))
-        return {"connected": True} if path.endswith("/connect") else {"id": "conn-1"}
+        return {"connected": True} if path.split("?", 1)[0].endswith("/connect") else {"id": "conn-1"}
 
     async def find(preset_id):
         return SimpleNamespace(port=port) if port else None
@@ -303,12 +303,17 @@ def test_a_panel_from_an_app_without_a_connector_adopts_the_running_app(monkeypa
     assert later == "adopted" and len(calls3) == 1
 
 
-def test_a_switched_off_connector_is_switched_on_and_a_connected_app_is_left_alone(monkeypatch):
+def test_an_available_connector_is_connected_and_a_connected_app_is_left_alone(monkeypatch):
     from src import hoard_copilot_turn as turn
     monkeypatch.setattr(turn, "_CONNECT_TRIED", {})
     panel = ctx(app_id="silver", app_name="Silver's Hoard")
     result, calls = _connect(manager(SERVERS), panel, existing=[{"id": "c-9", "preset_id": "silver"}])
-    assert result == "connected" and calls == [("/api/app-connectors/c-9/connect", {})]
+    assert result == "connected" and calls == [("/api/app-connectors/c-9/connect?automatic=true", {})]
+    monkeypatch.setattr(turn, "_CONNECT_TRIED", {})
+    for stop in ({"is_enabled": False}, {"manually_disconnected": True}):
+        stopped = [{"id": "c-9", "preset_id": "silver", **stop}]
+        assert _connect(manager(SERVERS), panel, existing=stopped) == ("", [])
+        assert turn._CONNECT_TRIED == {}
     kafka = ctx(app_id="kafka", app_name="Kafka's Hoard")
     assert _connect(manager(SERVERS), kafka) == ("", [])          # already connected
     assert _connect(manager(SERVERS), ctx(app_id="mybook")) == ("", [])   # no manifest installed

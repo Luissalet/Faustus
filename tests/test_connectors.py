@@ -195,6 +195,32 @@ async def test_orphaned_connector_is_visible_and_kept_without_probing(routes, db
     assert manager.calls == {"connect": [], "disconnect": []}
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_panel_autoconnect_respects_manual_disconnect_and_disabled_servers(routes, db, manager, enabled):
+    server = McpServer(id="fixture-server", name="Fixture", transport="stdio", is_enabled=enabled)
+    db.add(server)
+    db.commit()
+    entry = connector_sidecar.create_connector(
+        preset_id="unregistered-fixture", server_id=server.id, owner=None,
+        values={}, app_url="http://127.0.0.1:1", ui_url=None,
+    )
+    args = {"connector_id": entry["id"], "request": FakeRequest()}
+    connect = routes[("POST", "/api/app-connectors/{connector_id}/connect")]
+    disconnect = routes[("POST", "/api/app-connectors/{connector_id}/disconnect")]
+
+    if enabled:
+        assert (await connect(**args, automatic=True))["connected"]
+        assert not (await disconnect(**args))["connected"]
+        assert connector_sidecar.get_connector(entry["id"])["manually_disconnected"] is True
+    manager.calls["connect"].clear()
+    assert not (await connect(**args, automatic=True))["connected"]
+    assert manager.calls["connect"] == []
+
+    assert (await connect(**args))["connected"]
+    assert not connector_sidecar.get_connector(entry["id"]).get("manually_disconnected")
+    assert manager.calls["connect"] == ["fixture-server"]
+
+
 def _call(fn, request=None, **kwargs):
     result = fn(request=request or FakeRequest(), **kwargs)
     if asyncio.iscoroutine(result):

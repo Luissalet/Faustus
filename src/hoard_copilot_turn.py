@@ -493,9 +493,9 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
                              presets: Optional[Iterable[Mapping[str, Any]]] = None,
                              clock: Callable[[], float] = time.monotonic) -> str:
     """A panel turn from a Hoard whose tools are not connected to Faustus although
-    its plugin manifest is installed: connect it now, the way the Connectors
-    screen does (switch its connector back on, or adopt the running app), so
-    the turn gets the app's tools.
+    its plugin manifest is installed: connect an available connector or adopt
+    the running app, so the turn gets the app's tools. Respect a disabled or
+    manually disconnected connector.
 
     Live 17-10-2026: Silver's Hoard had a manifest but no connector, and its
     copilot answered with nothing but web searches. Returns "connected",
@@ -516,15 +516,19 @@ async def connect_origin_app(manager: Any, context: Optional[Mapping[str, Any]],
         now = clock()
         if now - _CONNECT_TRIED.get(preset_id, float("-inf")) < CONNECT_RETRY_S:
             return ""
-        _CONNECT_TRIED[preset_id] = now
-        post = post or _internal_post
         if connectors_of is None:
             def connectors_of(pid: str) -> list:
                 from src import connector_sidecar
                 return [e for e in connector_sidecar.list_connectors(redact=True) if e.get("preset_id") == pid]
         existing = connectors_of(preset_id)
-        if existing:
-            result = await post(f"/api/app-connectors/{existing[0]['id']}/connect", {})
+        connector = next((e for e in existing
+                          if e.get("is_enabled") is not False and not e.get("manually_disconnected")), None)
+        if existing and connector is None:
+            return ""
+        _CONNECT_TRIED[preset_id] = now
+        post = post or _internal_post
+        if connector is not None:
+            result = await post(f"/api/app-connectors/{connector['id']}/connect?automatic=true", {})
             return "connected" if isinstance(result, Mapping) and result.get("connected") else ""
         if find is None:
             from src import connectors
