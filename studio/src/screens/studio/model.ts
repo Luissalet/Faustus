@@ -215,12 +215,17 @@ type SteerDelivery = {
   runId: string | null;
   signal?: AbortSignal;
   via: 'accepted' | 'stream';
+  /** A rejoin replaying the run from its start: its saved steers are already
+   *  on screen from history. */
+  replay?: boolean;
 };
 
 export interface Turn {
   id: string;
   /** A delivered steer waiting for its matching HTTP or stream notification. */
   steerDelivery?: SteerDelivery;
+  /** A saved steer already matched by a replayed stream echo. */
+  steerReplayed?: boolean;
   /** A runtime error view, never an assistant row written to history. */
   terminalRun?: { sessionId: string; runId: string };
   /** Optimistic send with no acknowledged run; it cannot borrow history ids. */
@@ -1278,8 +1283,22 @@ export function appendSteer(
       }
     }
   }
+  // A replayed echo matches the latest saved row with the same words, one to one.
+  let saved = -1;
+  if (echo < 0 && delivery?.replay) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const row = list[i];
+      if (row.role === 'user' && row.dbId && !row.steerReplayed && !row.steerDelivery &&
+          normalize(row.text) === key) {
+        saved = i;
+        break;
+      }
+    }
+  }
   if (echo >= 0) {
     list[echo] = { ...list[echo], steerDelivery: undefined };
+  } else if (saved >= 0) {
+    list[saved] = { ...list[saved], steerReplayed: true };
   } else if (!already) {
     const row = blankTurn('user', needle);
     if (agentMessage) row.agentMessage = agentMessage;

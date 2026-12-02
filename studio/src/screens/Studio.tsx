@@ -19,6 +19,7 @@ import {
   metricsFrom,
   pauseChat,
   pendingOutboxFor,
+  clearOutboxFor,
   resumeTurn,
   steerChat,
   streamFailureMessage,
@@ -2022,6 +2023,18 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       } catch {
         return;
       }
+      // A send whose view was closed before its response may have landed: if
+      // the saved conversation already ends with it, it is not resent.
+      try {
+        const saved = await turnsFromHistory(sid);
+        const lastUser = [...(saved.turns ?? [])].reverse().find((turn) => turn.role === 'user');
+        if (lastUser && lastUser.text.trim() === pending.text.trim()) {
+          clearOutboxFor(sid, pending.id);
+          return;
+        }
+      } catch {
+        /* unknown: the server recognises a resend by its client_message_id */
+      }
       // The wait above is a window: if the person moved to another
       // conversation, or a turn started or was cancelled meanwhile, this
       // recovery no longer belongs on screen. Leave the outbox, draft and
@@ -2036,15 +2049,18 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       setNotice({ text: t("This message's outcome is uncertain — checking…"), tone: 'info' });
       const user = blankTurn('user', pending.text);
       setTurns((list) => [...(list ?? []), user, blankTurn('assistant')]);
+      // Resend exactly what was sent: an incognito or agent turn must not come
+      // back as a plain, remembered chat. Old entries without it stay chat.
+      const request = pending.request;
       try {
         for await (const event of sendTurn({
+          ...(request ?? { mode: 'chat' as const }),
           sessionId: sid,
           message: pending.text,
-          mode: 'chat',
           clientMessageId: pending.id,
           attachments: pending.attachments,
           autonomyPreset: autonomy.override,
-          initialResponseTimeoutS: executionPicks.initial_response_timeout_s,
+          initialResponseTimeoutS: request?.initialResponseTimeoutS ?? executionPicks.initial_response_timeout_s,
           onRunId: (id) => {
             if (controller.signal.aborted || controllerRef.current !== controller) return;
             runIdRef.current = id;
@@ -2147,7 +2163,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           }
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
+              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const, replay: true }
               : undefined;
             setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
           } else {
@@ -2348,7 +2364,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         refreshStaleWires(sid);
         if (continuation && !continuation.joined && !continuation.adoptOnly) void reconcileOutbox(sid);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        // A failed read must not drop the interrupted rejoin: keep it for the
+        // next activity sample, or a pending send would never be reconciled.
+        if (continuation && !interruptedRejoinRef.current && visibleSession.current === sid &&
+            runEpoch.current === epoch) {
+          interruptedRejoinRef.current = { ...continuation, activity: chatActivity };
+        }
+      });
   }, [groupId, sessionId, openFollowMark, chatActivity, turnsFromHistory, refreshStaleWires, externalFollowKick,
     panelDispatch, patchLast, reconcileOutbox]);
 
@@ -3540,8 +3563,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // in A reloads the saved steer from history instead of adding a copy.
     const sameView = visibleSession.current === sessionId && runIdRef.current === runId
       && controllerRef.current?.signal === signal && !signal?.aborted;
-    if (ok && sameView) {
+    // The draft belongs to the chat on screen: an accepted instruction leaves
+    // it even when the run already ended (its stream echo showed the bubble).
+    if (ok && visibleSession.current === sessionId) {
       setDraft((current) => (current.trim() === message ? '' : current));
+    }
+    if (ok && sameView) {
       setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted' }));
     }
     return ok;

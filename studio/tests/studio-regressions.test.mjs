@@ -136,7 +136,7 @@ test('a view abort before POST headers keeps the unacknowledged message', async 
     control.abort();
     await assert.rejects(first, { name: 'AbortError' });
     assert.deepEqual(chat.pendingOutboxFor('A'),
-      { id: 'm1', text: 'Keep me', attachments: ['upload-1'], status: 'sending' });
+      { id: 'm1', text: 'Keep me', attachments: ['upload-1'], status: 'sending', request: { mode: 'chat' } });
   } finally {
     globalThis.fetch = originalFetch;
     delete globalThis.localStorage;

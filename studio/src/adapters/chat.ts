@@ -1391,6 +1391,26 @@ export interface OutboxEntry {
    *  objects — enough to resend the same turn, not to redraw its thumbnails. */
   attachments: string[];
   status: 'sending' | 'acked';
+  /** How the send was made (mode, privacy and agent switches), so a recovery
+   *  resends the same turn and never a plain chat or a remembered one. */
+  request?: OutboxRequest;
+}
+
+const OUTBOX_REQUEST_KEYS = [
+  'mode', 'planMode', 'allowBash', 'allowWebSearch', 'useRag', 'useResearch', 'workspace', 'route',
+  'genOverrides', 'thinkMode', 'reasoningEffort', 'initialResponseTimeoutS', 'thinkingEnabled',
+  'incognito', 'autonomyPreset', 'contextOverrides', 'docContext', 'noMemory', 'noSkills',
+  'inputTokenBudget', 'presetId', 'behaviorMode', 'activeDocId',
+] as const;
+
+export type OutboxRequest = Pick<SendOptions, (typeof OUTBOX_REQUEST_KEYS)[number]>;
+
+function outboxRequest(options: SendOptions): OutboxRequest {
+  const request: Record<string, unknown> = {};
+  for (const key of OUTBOX_REQUEST_KEYS) {
+    if (options[key] !== undefined) request[key] = options[key];
+  }
+  return request as unknown as OutboxRequest;
 }
 
 function outboxKey(sessionId: string): string {
@@ -1408,6 +1428,9 @@ function readOutbox(sessionId: string): OutboxEntry | null {
       text: parsed.text,
       attachments: Array.isArray(parsed.attachments) ? parsed.attachments.map(String) : [],
       status: parsed.status === 'acked' ? 'acked' : 'sending',
+      ...(parsed.request && typeof parsed.request === 'object' &&
+        (parsed.request.mode === 'chat' || parsed.request.mode === 'agent')
+        ? { request: parsed.request } : {}),
     };
   } catch {
     return null; // private mode, or corrupted JSON — treat as nothing pending
@@ -2320,6 +2343,7 @@ export async function* sendTurn(options: SendOptions): AsyncGenerator<ChatEvent>
       text: options.message,
       attachments: options.attachments ?? [],
       status: 'sending',
+      request: outboxRequest(options),
     });
   }
 
