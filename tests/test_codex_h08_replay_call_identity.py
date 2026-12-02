@@ -50,7 +50,8 @@ def test_same_call_still_coalesces_and_legacy_without_id_remains_compatible(run)
         rows = [json.loads(event[6:]) for event in events]
         assert len(rows) == 2
         assert [row["tail"] for row in rows] == ["latest", "latest"]
-        assert [row["sequence"] for row in rows] == [1, 2]
+        # Each retained sample carries its publication sequence in memory and on disk.
+        assert [row["sequence"] for row in rows] == [2, 4]
         assert rows[0]["call_id"] == "call-a" and "call_id" not in rows[1]
 
 

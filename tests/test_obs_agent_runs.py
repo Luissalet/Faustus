@@ -169,20 +169,23 @@ def test_augmentation_preserves_the_compaction_prefix_check():
     assert agent_runs._compact_key(ev) is not None
 
 
-# ── QA-09: sequence survives compaction, and it is what a client dedupes on ─
+# ── QA-09: a compacted progress replacement advances the wire sequence ─
 
 @pytest.mark.asyncio
-async def test_a_compacted_progress_tick_keeps_its_slots_sequence():
+async def test_a_compacted_progress_tick_advances_the_resume_sequence():
     run = agent_runs.start("sid", _never())
     agent_runs._publish(run, _tool_progress(tail="1"))
+    cursor = _decode(run.buffer[0])["sequence"]
     agent_runs._publish(run, _tool_progress(tail="2"))   # compacts into the same slot
     agent_runs._publish(run, _tool_start(tool="other"))  # a fresh, non-compactable event
 
     assert len(run.buffer) == 2, "the two progress ticks must still occupy ONE slot"
     d0, d1 = (_decode(e) for e in run.buffer)
     assert d0["tail"] == "2", "the slot holds the LATEST tick's content"
-    assert d0["sequence"] == 1, "but the SAME sequence as the tick it replaced"
-    assert d1["sequence"] == 2
+    assert [d0["sequence"], d1["sequence"]] == [cursor + 1, cursor + 2]
+    run.status = "done"
+    replayed = [_decode(ev) async for ev in agent_runs.subscribe("sid", run, from_sequence=cursor)]
+    assert replayed == [d0, d1]
     await _quiesce(run)
 
 
