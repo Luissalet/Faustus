@@ -773,21 +773,36 @@ def _current_request_residents(messages: List[Dict]) -> List[Dict]:
             + (conversation[anchor:] if anchor is not None else []))
 
 
-def _fit_editing_snapshot(messages: List[Dict], residents: List[Dict], budget: int) -> List[Dict]:
+def _fit_editing_snapshot(messages: List[Dict], residents: List[Dict], budget: int,
+                          ceiling: Optional[int] = None) -> List[Dict]:
+    """Shrink the editing snapshot toward `budget`. When what is left still
+    does not fit `ceiling` (the room the current request may use, `budget`
+    by default), the snapshot is left out: the request wins, as before the
+    panel was pinned."""
     from services.hoard_copilot import fit_editing_context, is_editing_context
 
     if not any(is_editing_context(message) for message in residents):
         return messages
-    remaining = budget - estimate_tokens(residents)
+    ceiling = budget if ceiling is None else max(budget, ceiling)
+    resident_cost = estimate_tokens(residents)
+    remaining = budget - resident_cost
     if remaining >= 0:
         return messages
+    spare = ceiling - resident_cost
 
     fitted = []
     for message in messages:
         if remaining < 0 and is_editing_context(message):
             cost = estimate_tokens([message])
             message = fit_editing_context(message, cost + remaining)
-            remaining += cost - estimate_tokens([message])
+            saved = cost - estimate_tokens([message])
+            remaining += saved
+            spare += saved
+            if spare < 0:
+                left = estimate_tokens([message])
+                remaining += left
+                spare += left
+                continue
         fitted.append(message)
     return fitted
 
@@ -800,16 +815,30 @@ def prepare_current_request_input(
     from services.hoard_copilot import is_editing_context
     from src.context_budget import current_request_input_budget
 
-    residents = _current_request_residents(messages)
-    has_editing_snapshot = any(is_editing_context(message) for message in residents)
-    if has_editing_snapshot:
-        panel_cap = min(soft_budget, context_length - max(0, output_reserve) - max(0, tool_reserve))
-        messages = _fit_editing_snapshot(messages, residents, panel_cap)
-        residents = _current_request_residents(messages)
+    def residents_after_image_pruning(items):
+        # trim_for_context drops older tool screenshots before anything else,
+        # so they are not part of what the request needs.
+        pruned = prune_tool_images(items, keep_images_setting(),
+                                   batch=keep_images_batch_setting(context_length))
+        return _current_request_residents(pruned)
+
+    residents = residents_after_image_pruning(messages)
+    if any(is_editing_context(message) for message in residents):
+        available = context_length - max(0, output_reserve) - max(0, tool_reserve)
+        # The snapshot shrinks toward the input budget either way. Under AUTO
+        # an intact request may still use the window, so what is left of the
+        # snapshot stays while it fits there; an explicit budget bounds both.
+        if context_length <= 0:
+            panel_cap = ceiling = soft_budget
+        else:
+            panel_cap = min(soft_budget, available)
+            ceiling = panel_cap if explicit else available
+        messages = _fit_editing_snapshot(messages, residents, panel_cap, ceiling)
+        residents = residents_after_image_pruning(messages)
     allowance = current_request_input_budget(
         soft_budget, context_length, estimate_tokens(residents),
         output_reserve=output_reserve, tool_reserve=tool_reserve,
-        explicit=explicit, hard_cap=has_editing_snapshot,
+        explicit=explicit,
     )
     return messages, allowance
 

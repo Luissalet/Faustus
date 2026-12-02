@@ -315,30 +315,47 @@ def fit_editing_context(message: dict, available_tokens: int) -> dict:
     if estimate_tokens([message]) <= available_tokens:
         return message
 
-    context = json.loads(message["content"].partition("\n")[2])
-    editing = context["view"]["source_editing"]
-    current = editing.get("current")
-    if not isinstance(current, dict):
-        return message
-
-    current.pop("source", None)
-    header = _CONTEXT_HEADER + (
+    original = json.loads(message["content"].partition("\n")[2])
+    read_hint = (
         " If the active source is not inline, read it before editing. "
         "Use the project's read tool (app_project_get where available), passing the exact "
         "current.path in file_paths and using the indicated project ID and revision."
     )
 
-    def render():
+    def variant(drop: tuple) -> dict:
+        """The message without the parts in `drop` (absent parts are skipped)."""
+        context = copy.deepcopy(original)
+        view = context.get("view")
+        editing = view.get("source_editing") if isinstance(view, dict) else None
+        current = editing.get("current") if isinstance(editing, dict) else None
+        header = _CONTEXT_HEADER
+        for part in drop:
+            if part == "selection":
+                if context.get("selection"):
+                    context.pop("selection")
+                    context["selection_omitted"] = True
+            elif not isinstance(current, dict) or part not in current:
+                continue
+            elif part == "source":
+                current.pop("source")
+                header = _CONTEXT_HEADER + read_hint
+            else:
+                current.pop("file_manifest")
+                current["file_manifest_truncated"] = True
         return {**message, "content": header + "\n" + json.dumps(context, ensure_ascii=False)}
 
-    reduced = render()
-    if estimate_tokens([reduced]) <= available_tokens:
-        return reduced
-
-    manifest = current.pop("file_manifest", None)
-    if manifest is not None:
-        current["file_manifest_truncated"] = True
-    return render()
+    # The inline source goes first (it can be read back), then the file list;
+    # the selected text goes only when that is not enough.
+    best, best_cost = message, estimate_tokens([message])
+    for drop in (("source",), ("source", "file_manifest"), ("selection",),
+                 ("source", "selection"), ("source", "file_manifest", "selection")):
+        reduced = variant(drop)
+        cost = estimate_tokens([reduced])
+        if cost <= available_tokens:
+            return reduced
+        if cost < best_cost:
+            best, best_cost = reduced, cost
+    return best
 
 
 def import_history_message(message: dict) -> dict:
