@@ -22,7 +22,7 @@ Use local models through Ollama, llama.cpp and other OpenAI-compatible servers, 
 
 Local-first means you choose where inference happens. Cloud APIs and authenticated official clients use their provider's billing or subscription quota; local inference uses your own hardware. Selecting a remote provider sends it the context needed for that request.
 
-This page is the overview. [FAUSTUS.md](FAUSTUS.md) describes every capability in detail, and the API and design documents live under [docs/](docs/).
+This page is the overview. [FAUSTUS.md](FAUSTUS.md) describes capabilities in detail, and the API and design documents live under [docs/](docs/).
 
 ## Quick start
 
@@ -37,7 +37,7 @@ docker compose up -d --build
 
 On PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-Open **http://localhost:7000**. The initial administrator password is printed in `docker compose logs odysseus`. Compose includes the search and vector-store services; it does not download a language model for you.
+Open **http://localhost:7000**. Set `APP_BIND` and `APP_PORT` in `.env` to change the Compose host address or port. On first setup, set `ODYSSEUS_ADMIN_PASSWORD` in `.env` or find the generated password in `docker compose logs odysseus`. Compose includes the search and vector-store services. Connect a language model separately.
 
 1. Connect your model server in Settings or Cookbook. For Ollama running on the Docker host, configure its reachable address using the [setup guide](website/setup.md).
 2. Create a project and attach the files, documents or sources it should know.
@@ -45,21 +45,21 @@ Open **http://localhost:7000**. The initial administrator password is printed in
 4. Use **Activity** to follow running conversations, workflows, renders and approvals.
 5. Add image/video engines, voice services or external agent clients when you need them.
 
-On Windows without Docker, `Start-Faustus-Desktop.bat` opens the native desktop window and `Start-Faustus.bat` starts the server and opens the web interface; both prepare missing dependencies on first run. Native installation on other systems, GPU setup, HTTPS and environment configuration: [setup guide](website/setup.md). Preserve your `data/` directory and back it up before upgrades.
+On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and `Start-Faustus.bat` starts the server and opens Studio in a browser. Both prepare missing dependencies on first run, default to port `7000` and accept `-Port` to change it. The web launcher also accepts `-NoBrowser`. See the [setup guide](website/setup.md) for native installation, GPU setup, HTTPS and environment configuration. Back up the data directory before upgrades. In a source checkout it defaults to `data/`. Set `APP_DATA_DIR` for Compose or `ODYSSEUS_DATA_DIR` for native runs to move it.
 
 ## What you can do
 
 ### Chat and a persistent workbench
 
-- Open connected apps and live project canvases in the App tab beside a conversation. Use the same canvas with the agent, and undo its source edits from the tab.
+- Open connected apps and live project canvases in the App tab beside a conversation. Use the same canvas with the agent, and undo its source edits from the tab when available. The `app_dock` MCP server offers `app_open`, `app_view` and `app_act`.
 - Switch between local and API models per conversation; connect cloud providers through guided setup with connection testing.
 - Paste screenshots, upload attachments and reference workspace files with `@`.
 - Read generated documents beside the chat, edit them and save with conflict detection.
 - Keep files, outputs, sources, project context, agent activity and browser captures in a resizable side panel.
 - Annotate the agent's plan, a Markdown or HTML file, a document or a local web page served live from `localhost` (hot reload included): select text or pick an element, leave comments, suggested changes, deletions and questions, and send them all back to the agent as one message (`/anotar`). Review uncommitted changes or a branch diff with notes per line and a guided reading order in chapters (`/revisar`).
-- Leave a conversation while the server keeps its turn running; see queue position, current activity, tool use and approval requests, and reconnect to the same work. A dropped connection resumes from where the text stopped without repeating it; a late Stop or steer only acts on the conversation and turn it came from, and a message that never got sent does not take over the identity of a saved one.
+- Leave a conversation while the server keeps its turn running. See queue position, current activity, tool use and approval requests. When a running turn is still available after a disconnect, Studio can reconnect and replay events after its last cursor. Stop and steering can target a specific turn.
 - Branch a side thread from any passage and wire references, documents and notes into a turn explicitly.
-- Read a long answer or tool output at five levels of detail (full, key sentences, key idea, one line per section, topics) with a slider or the keys 1-5, and open the original of any fragment; the same levels are available to agents through MCP.
+- Read a long answer or tool output at five levels of detail (full, key sentences, key idea, one line per section, topics) with a slider or the keys 1-5, and open the original of any fragment. The `text_fold` MCP server offers `fold_text` and `fold_read`.
 - Search and navigate with **Ctrl+K**. English and Spanish, themes, density, adjustable text and reduced motion.
 - Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app.
 
@@ -70,12 +70,12 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the native desktop 
 - Import instructions, memories, MCP servers, skills and agent definitions from Claude Code, Codex CLI and Cursor, with a per-item preview and a re-sync that brings in what changed there.
 - Use Council for blind first rounds, critique and synthesis across several models, with a designated executor for actions.
 - Use skills, MCP servers, filesystem tools, shell execution, browser control and desktop control under the configured permissions.
-- Install procedures from a bundled skill library (engineering habits, research, planning, writing, marketing, an eleven-step startup fundraising pipeline) with their licences credited. Interfaces the agent builds are accessible by default: an accessibility skill joins every turn that builds one, installed or not, and ships with skills for a UI behaviour library and for anime, cartoon and pixel-art control styles. For web UI, the agent reads a local copy of the Chrome team's modern web guidance before writing HTML, CSS or client-side JS: the `web_guidance` tool, the built-in MCP server and `/api/web-guidance` search it by capability, and `scripts/update_web_guidance.py` refreshes it.
+- Install procedures from a bundled skill library for engineering, research, planning, writing, marketing, startup fundraising and interface design, with their licences credited. Interface skills cover a UI behaviour library and anime, cartoon and pixel-art control styles. Faustus uses the accessibility skill for tasks that build interfaces and bundles a local copy of the Chrome team's modern web guidance. Use the `web_guidance` tool, the built-in MCP server or `GET /api/web-guidance/search` to find guidance by capability. `scripts/update_web_guidance.py` refreshes the local copy.
 - Build a personal text benchmark from rated conversations, compare models on frozen cases, and optimize prompt sections or skills with reversible, measured edits. See [improvement cycles](docs/api/improvement_cycles.md).
 - In the [Dojo](docs/DOJO.md), run fixed exams with local models, review the recorded attempts, teach persistent lessons and track grades by station.
 - Connect official command-line coding agents as workers through the runner and dispatch system, with an explicit subscription or API choice for each.
 - Change the agent that works a conversation mid-thread, between Faustus's own model and a command-line agent such as Claude Code or Codex, which then receives the composer's messages with the thread context and resumes its own session on later turns. "Hand off to…" passes one task to another agent, Faustus itself included (a subagent on the thread's model or another one), with a summary of the thread and returns the result to the same thread. When Faustus runs on a Spark, the command-line agents installed on the PC run there through the Hub, and the agent list says where each one lives. A thread can own a git worktree on its own branch, with its diff, commit, push and pull request. The same controls are available as the `thread_agents` MCP server.
-- Watch each running turn as a live agent loop: a ring with plan, act and observe lit by the turn's own events (model text, tool call, tool result), with the tool in flight, lap, time and tokens, the steps taken with each tool's readable name and a short summary of its arguments, and a checklist of work practices for the kind of work the turn did (code, research, files, operations; none for a plain conversation) marked from what the tools ran and what was answered. Sub-agent cards carry the same ring and `thread_loop` returns it over MCP.
+- Watch each running turn as a live agent loop: a ring with plan, act and observe lit by the turn's own events (model text, tool call, tool result), with the tool in flight, lap, time and tokens, the steps taken with each tool's readable name and a short summary of its arguments, and a checklist of work practices for the kind of work the turn did (code, research, files, operations). Sub-agent cards carry the same ring and the `thread_agents` MCP server exposes it with `thread_loop`.
 - Inspect tool evidence, syntax checks, project tests and review results. Shadow-git checkpoints give diffs and restoration without touching the project's own repository.
 - Work with repositories from the Git panel, and track typed issues on a project board that agents can read and update.
 - A model router picks a local or remote model per turn from measured speed and history, and never moves to a paid route without an explicit allowance. See the [router API](docs/api/model_router.md).
@@ -90,11 +90,11 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the native desktop 
 ### Research, documents and everyday work
 
 - Research with source tracking, citation checks and report export; answers show source links beside their claims.
-- Write and edit documents and export to Markdown, text, HTML, PDF, DOCX or JSON.
+- Write and edit documents and export them as source files, HTML, PDF or DOCX. Research reports also export to Markdown, text and JSON.
 - Notes, tasks and calendars; email through IMAP/SMTP and calendars through CalDAV.
 - Messaging connections for reading and sending in team chat services. See [channel connections](docs/api/channel_connections.md).
-- Talk to Faustus from Telegram, or from your own direct-message chat with yourself on X (end-to-end encrypted with X's Chat XDK).
-- Faustus chats and WhatsApp chats are available to other coding agents as an MCP server: list, read, wait for new messages and send.
+- Talk to Faustus from Telegram, or from your own direct-message chat with yourself on X (requires X Chat XDK and an encryption identity for end-to-end encryption).
+- Other coding agents can list and read Faustus and WhatsApp conversations, check or wait for events and send messages through the `conversations` MCP server. Get the client configuration at `GET /api/conversations-mcp/config`.
 - Spotify playback, devices, queue, search, playlists, albums and library through your own Spotify developer app.
 - Meeting notes from a recording: summary, decisions, action items and the timestamped transcript.
 - Scheduled tasks with time zones, run windows and a history of every run. See [scheduled tasks](docs/api/scheduled_tasks.md).
@@ -114,26 +114,25 @@ Compose triggers, conditions, waits, human approvals, media steps, script steps 
 
 ### Voice
 
-A voice session with English and Spanish recognition, spoken replies, interruption and a reactive sphere. Choose a browser, system or local voice, or use the [shared voice service](docs/api/shared-voice.md) for manual reading and spoken replies with text fallback. Voice input goes through the same conversation and tool-permission flow as typed input. Natural dictation cleans fillers and spoken self-corrections, uses project vocabulary and keeps the original and final text in Voice settings. On the Windows desktop app, a global hotkey dictates into any program. See the [voice guide](docs/design/voice-jarvis.md).
+A voice session with English and Spanish recognition, spoken replies, interruption and a reactive sphere. Choose a browser, system or local voice, or use the [shared voice service](docs/api/shared-voice.md) for manual reading and spoken replies with text fallback. Voice input goes through the same conversation and tool-permission flow as typed input. Natural dictation cleans fillers and spoken self-corrections, uses project vocabulary and keeps the original and final text in Voice settings. On the Windows desktop app, a global hotkey dictates into any program. Local speech recognition can require optional packages. See [`requirements-voice.txt`](requirements-voice.txt). See the [voice guide](docs/design/voice-jarvis.md).
 
 ### Agora
 
-Projects have a shared space where several agents and models take tasks, discuss, review each other's work and record decisions, with roles and a task board. Each agent has a page (activity, instructions, memory, routines, use) and can be told something directly; its proposed changes to its own instructions wait for the person to accept or discard. What the person writes without naming anyone is routed to the agents that should answer it, shown under the message and set per server. Under an agent's message Studio shows the tools it used for it and the routine that wrote it, and the cards of tasks in progress show how many steps their owner has taken. See the [Agora API](docs/api/agora.md).
-Projects have a shared space where several agents and models take tasks, discuss, review each other's work and record decisions, with roles and a task board. Each agent has a page (activity, instructions, memory, routines, use) and can be told something directly; its proposed changes to its own instructions wait for the person to accept or discard. A message or a stretch of messages can start a thread (with a suggested title), threads can be followed, closed and archived, messages can be pinned, and `[[Page]]` in a message or task links to the Brain, whose pages list where the Agora cites them. See the [Agora API](docs/api/agora.md).
+Projects have a shared space where agents take tasks, discuss, review work and record decisions, with roles and a task board. Each agent has a page for activity, instructions, memory, routines and usage. Its proposed instruction changes are sent to the person for a decision. A server can route messages without mentions to selected agents. Studio shows the recipients, the tools and routine behind agent messages when available, and step counts on active tasks. Start or follow threads, close or archive them, pin messages and link to Brain pages with `[[Page]]`. See the [Agora API](docs/api/agora.md).
 
-Keep or discard production work directly in the Agora's **Your pending decisions** (**Tus decisiones pendientes**) list. **Development** shows the team console, tasks and pending decisions in the selected space. Write messages and decide on pieces directly from the panel or its separate window. A current Studio administrator session is required when sign-in is enabled.
+Keep or discard production work in **Your pending decisions**. **Development** shows the team console, tasks and pending decisions in the selected space. Write messages and decide on pieces in Studio or in its separate Agora view at `/agora`. A current Studio administrator session is required for production decisions when sign-in is enabled.
 
 ### Hoard apps
 
-Faustus connects to a family of separate local apps (the Hoards) through plugins and MCP: finance, links, people, data analysis, design, model benchmarking, GPU cluster management and others. Each one lives in its own repository and documents itself there. In Connectors, download a Hoard with one button or link an existing folder; the Hoard Hub starts apps on demand and shares one loaded local model among them. Per-app agent procedures are listed in the [agent flows catalogue](docs/AGENT-FLOWS.md). Each app's own skills are collected when it connects and offered to the agent when that app is in play; Connectors and Skills show them next to the library.
+Faustus connects to a family of separate local apps (the Hoards) through plugins and MCP: finance, links, people, data analysis, design, model benchmarking, GPU cluster management and others. Each one lives in its own repository and documents itself there. In Connectors, download a Hoard with one button or link an existing folder; the Hoard Hub starts apps on demand. Faustus can use the configured shared model with connected apps. Per-app agent procedures are listed in the [agent flows catalogue](docs/AGENT-FLOWS.md). Each app's own skills are collected when it connects and offered to the agent when that app is in play; Connectors and Skills show them next to the library.
 
-In a Hoard's panel, the agent gets the canvas edit tools in its first round only when the app confirms, through its own connector session, that it serves the open project's data space; otherwise it does not edit, and the turn reports why. Three refused edits in a row end the turn with one plain sentence on what was tried, where, and why the app said no. When an app rejects an argument by name, only that tool's schema is read again before the retry. Replacements that alter the reserved tool-call markup are refused before they reach the app. Refused or cut edit calls are measured (lengths and where the text was cut, never its content), so a failure can be traced to the model, the server or the app. `FAUSTUS_APP_DISCOVERY=0` isolates a test profile: no app discovery or adoption, no cluster catalog sync and no cluster status probes.
+In a Hoard's canvas panel, Faustus makes the connector's edit tools available after verifying that it serves the open project's data space. An unanswered check is retried in the same turn (`FAUSTUS_MCP_SPACE_TIMEOUT_S`, default 3 seconds per probe). The panel explains unsuccessful edits and ends the turn after three consecutive edit refusals. If the connector rejects a named argument, Faustus refreshes the affected tool's schema before retrying. A single patch accepts a flat file, old text and new text. Faustus rejects reserved tool-call markers in HTML edits and records call lengths and truncation points for diagnosis. See the [panel integration API](docs/api/hoard_copilot.md).
 
-A single canvas edit can be sent as one flat replacement (file, old text, new text). Reserved markup is always refused inside HTML edits. When the app's data space check does not answer, it is retried promptly within the turn (`FAUSTUS_MCP_SPACE_TIMEOUT_S`, 3 s by default). When the model server aborts a reply for repetition, Faustus retries once and discards the aborted text. A stream that ends without its closing signal is reported as incomplete, and broken tool arguments are refused instead of running empty.
+When the model server aborts a reply for repetition, Faustus retries once and discards the aborted output. A second repetition abort is reported as an error. A provider stream that ends without its closing signal is reported as incomplete, and malformed tool arguments are refused. Set `FAUSTUS_APP_DISCOVERY=0` to disable automatic app discovery, adoption and cluster discovery in an isolated profile.
 
 ### Running on other machines
 
-Faustus can use DGX Spark machines as its model backend, and the Hoard Hub can move the Faustus server itself to a Spark and back, so phone and laptop keep working with the PC switched off.
+Faustus can use DGX Spark machines as its model backend. Manage cluster endpoints and select the active cluster model in Settings.
 
 ## Architecture
 
@@ -156,7 +155,7 @@ Internal names such as `odysseus`, `ODYSSEUS_*`, existing API paths and storage 
 
 ## Development and verification
 
-Use the project's configured Python environment and install the development dependencies described in [tests/README.md](tests/README.md).
+Run these checks from the repository root with the project's Python environment and development dependencies described in [tests/README.md](tests/README.md).
 
 ```bash
 python -m pytest
@@ -166,7 +165,7 @@ npm run build
 python -m src.doctor
 ```
 
-The suite covers owner isolation, persistence, concurrency, cancellation, migration, HTTP integration and headless interface checks. Hardware engines and account integrations also need tests in their configured environment. Open items are listed in [PENDIENTES.md](PENDIENTES.md).
+The suite covers owner isolation, persistence, concurrency, cancellation, migration, HTTP integration and headless interface checks. Hardware engines and account integrations need checks in their configured environment.
 
 ## Screens
 
@@ -197,11 +196,11 @@ The suite covers owner isolation, persistence, concurrency, cancellation, migrat
 Keep `AUTH_ENABLED=true` for any network-accessible deployment.
 Keep `LOCALHOST_BYPASS=false` outside local development.
 
-The managed local launchers bind to localhost and run as a single user without a login. Do not expose unauthenticated model, ComfyUI or internal service ports publicly. Keep credentials and private `data/` files out of Git.
+The managed Windows launchers bind to localhost and default to single-user operation without a login. Do not expose unauthenticated model, ComfyUI or internal service ports publicly. Keep credentials and private `data/` files out of Git.
 
-Stored credentials are encrypted and write-only: settings show a key masked, and it never travels back to a browser. Protect `data/.app_key`; encryption does not protect against a compromised host.
+Settings mask stored provider credentials. Protect `.app_key` in the data directory, which holds the key used to encrypt stored secrets.
 
-Tool permissions, per-agent restrictions, approval gates, sandbox settings and process supervision are separate controls. Content from web pages, email, documents and remote MCP servers is treated as untrusted. Third-party MCP servers and imported skills are scanned before they can be trusted.
+Tool permissions, per-agent restrictions, approval gates, sandbox settings and process supervision are separate controls. External content can be marked untrusted. Faustus scans third-party MCP servers and imported skills as part of the approval flow.
 
 See the [threat model](THREAT_MODEL.md), [security policy](SECURITY.md) and [setup security notes](website/setup.md#security-notes).
 
