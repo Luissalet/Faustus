@@ -897,6 +897,17 @@ def _publish_cancelled(run: _Run) -> None:
     }) + "\n\n")
 
 
+class _MemoryOnlySteerId(str):
+    """An SSE frame whose client steer id belongs only in the live buffer."""
+
+
+def steer_frame(payload: Dict[str, Any], *, incognito: bool) -> str:
+    frame = "data: " + json.dumps(payload) + "\n\n"
+    if incognito and payload.get("client_steer_id"):
+        return _MemoryOnlySteerId(frame)
+    return frame
+
+
 def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
     """Store an SSE event (compacting adjacent progress) and wake subscribers."""
     if not durable:
@@ -909,6 +920,7 @@ def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
     # On the wire every publication advances the cursor, including overwrites.
     seq = len(run.buffer) - int(replaced)
     sequence = run.buffer_sequences[-1] + 1 if run.buffer_sequences else 1
+    private_steer_id = isinstance(ev, _MemoryOnlySteerId)
     ev = _augment_sse_fields(ev, _observability_fields(run, sequence=sequence))
     if durable:
         if run.log is None:
@@ -926,7 +938,12 @@ def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
         run.buffer_sequences.append(sequence)
     run.last_key = key
     if run.log is not None and not durable:
-        run.log.event(seq, ev, replaced)
+        journal_event = ev
+        if private_steer_id:
+            payload = json.loads(ev.removeprefix("data: "))
+            payload.pop("client_steer_id", None)
+            journal_event = "data: " + json.dumps(payload) + "\n\n"
+        run.log.event(seq, journal_event, replaced)
     for q in run.subscribers:
         # The pending wake covers all events now in the shared replay buffer.
         if not q.full():

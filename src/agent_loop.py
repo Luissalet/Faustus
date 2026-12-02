@@ -8952,6 +8952,8 @@ async def _stream_agent_loop_body(
     if run_security.user_delegation is not None:
         logger.info("[gate] user-dictated delegation in this turn: %d task(s)",
                     len((run_security.user_delegation.get("tasks") or [])) if isinstance(run_security.user_delegation.get("tasks"), list) else 0)
+    from src.agent_runs import steer_frame
+
     _hopts: Dict[str, Any] = dict(harness_options or {})
     from src.harness_evolution import runtime as _evaluated_config
     _config_edits = _hopts.get("runtime_config_trial")
@@ -13819,7 +13821,7 @@ async def _stream_agent_loop_body(
             if _reply_language_hint and _reply_language_hint.get("_reply_language"):
                 _required_reply_lang = _reply_language_hint.get("_reply_language")
             for _ev in _steer_events:
-                yield "data: " + json.dumps(_ev) + "\n\n"
+                yield steer_frame(_ev, incognito=bool(_hopts.get("incognito")))
             if round_num == 1 and any(isinstance(_s, dict) and _s.get("source") == "agent" for _s in _steers):
                 # A mailbox message drained at the very first round (it waited for this
                 # turn) must be in the request the model gets and in what the tool gate
@@ -15544,7 +15546,7 @@ async def _stream_agent_loop_body(
             if _reply_language_hint and _reply_language_hint.get("_reply_language"):
                 _required_reply_lang = _reply_language_hint.get("_reply_language")
             for _ev in _steer_events:
-                yield "data: " + json.dumps(_ev) + "\n\n"
+                yield steer_frame(_ev, incognito=bool(_hopts.get("incognito")))
             if _steer_affected_ids:
                 logger.info("[steer] marked %d plan step(s) needs_review: %s",
                             len(_steer_affected_ids), _steer_affected_ids)

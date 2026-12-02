@@ -4375,7 +4375,7 @@ def setup_chat_routes(
                                         }
                                         if _st_client_id:
                                             _st_event["client_steer_id"] = _st_client_id
-                                        yield "data: " + json.dumps(_st_event) + "\n\n"
+                                        yield agent_runs.steer_frame(_st_event, incognito=incognito)
                                     if not incognito:
                                         try:
                                             session_manager.save_sessions()

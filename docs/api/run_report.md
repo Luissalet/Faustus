@@ -62,6 +62,10 @@ Every tool result carries `attempt_id` and `effect_certainty`.
 
 ## Steering receipt states
 
+A steer may carry `client_steer_id`. The live SSE frame echoes the ID so the
+client can match it to the instruction it sent. For an incognito turn the
+ID is omitted from the run's on-disk replay journal.
+
 `queued` (accepted) -> `drained` (the run took it) -> `applied` (the loop appended it,
 or the client confirmed it sent the turn). `dropped` carries a reason and keeps the
 text; `redelivered` means a dropped message was put in front of a later turn.
