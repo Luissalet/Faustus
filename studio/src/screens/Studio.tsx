@@ -24,7 +24,6 @@ import {
   streamFailureMessage,
   sendTurn,
   stopChat,
-  STOP_CHAT_ABORT,
   type ChatSession,
   type Delegation,
   type DelegationTask,
@@ -3643,7 +3642,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   const stop = useCallback(() => {
     if (groupId) { void groupConversation.stop().catch((error: Error) => say(error.message, 'danger')); return; }
-    controllerRef.current?.abort(STOP_CHAT_ABORT);
+    controllerRef.current?.abort();
     controllerRef.current = null;
     // Closing our stream stops nothing: the run is detached. The server only
     // cancels it when it hears the run's own id back, so a Stop without one
@@ -3665,7 +3664,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   // see Composer.tsx). Same local bookkeeping as the original `stop` above;
   // only which server scope is asked for differs.
   const stopScoped = useCallback((scope: 'generation' | 'task' | 'work') => {
-    controllerRef.current?.abort(STOP_CHAT_ABORT);
+    controllerRef.current?.abort();
     controllerRef.current = null;
     const runId = runIdRef.current;
     runIdRef.current = null;

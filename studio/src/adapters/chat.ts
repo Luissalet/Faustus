@@ -1358,9 +1358,6 @@ export async function listModels(signal?: AbortSignal, refresh = false): Promise
  *  and the one `/api/chat/stop` demands before it cancels anything. */
 export const RUN_ID_HEADER = 'X-Odysseus-Run-Id';
 
-/** Explicit Stop cancels a pending send; closing a view only detaches it. */
-export const STOP_CHAT_ABORT = Symbol('stop-chat');
-
 /** Set on a `/api/chat_stream` response that answered a duplicate
  *  `client_message_id` from the outbox instead of starting a new turn
  *  (UX-02/TASK-03) — a live reconnect or a replayed final state, never a
@@ -1422,9 +1419,8 @@ function writeOutbox(sessionId: string, entry: OutboxEntry): void {
 
 /** Drop the session's outbox entry, if any — a response arrived (acked), or
  *  the send was cancelled on purpose (Stop), so there is nothing to retry. */
-export function clearOutboxFor(sessionId: string, expectedId?: string): void {
+export function clearOutboxFor(sessionId: string): void {
   try {
-    if (expectedId !== undefined && readOutbox(sessionId)?.id !== expectedId) return;
     localStorage.removeItem(outboxKey(sessionId));
   } catch {
     /* private mode */
@@ -2374,18 +2370,17 @@ export async function* sendTurn(options: SendOptions): AsyncGenerator<ChatEvent>
       signal: options.signal,
     });
   } catch (error) {
-    // Before headers, only an explicit Stop abandons the send. A view
-    // change or transport failure leaves delivery uncertain, so keep the
-    // same id for reconciliation.
-    if (trackOutbox && options.signal?.reason === STOP_CHAT_ABORT) {
-      clearOutboxFor(options.sessionId, clientMessageId);
-    }
+    // A deliberate Stop (aborted on purpose) has nothing left to retry — but
+    // any OTHER failure here means the browser never learned whether the
+    // server saw this POST at all, which is exactly what the outbox entry
+    // is for: it stays `sending` so a reload retries with this SAME id.
+    if (trackOutbox && options.signal?.aborted) clearOutboxFor(options.sessionId);
     throw error;
   }
   // A response — any response — means the server received the send. What
   // happens to the STREAM from here is a separate question (resumeTurn's
   // job); the send itself is no longer in doubt, so the outbox entry is done.
-  if (trackOutbox) clearOutboxFor(options.sessionId, clientMessageId);
+  if (trackOutbox) clearOutboxFor(options.sessionId);
   checkVersion(response);
 
   // CALL-07/TASK-04: the server rejects an ask_user answer BEFORE starting a

@@ -24,7 +24,7 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
-const { sendTurn, pendingOutboxFor, clearOutboxFor, STOP_CHAT_ABORT } = await import(pathToFileURL(out).href);
+const { sendTurn, pendingOutboxFor, clearOutboxFor } = await import(pathToFileURL(out).href);
 
 // 1) A send that gets a response — success or a mid-stream error — leaves no
 // pending outbox entry: the server saw it, so there is nothing left to retry.
@@ -59,14 +59,14 @@ const { sendTurn, pendingOutboxFor, clearOutboxFor, STOP_CHAT_ABORT } = await im
   assert.ok(pending.id.length > 0);
 }
 
-// 3) A deliberate Stop during that same kind of
+// 3) A deliberate Stop (AbortController.abort) during that same kind of
 // failure must NOT leave anything to retry — cancelling on purpose is not
 // "uncertain", and reconciling it back would resurrect a stopped turn.
 {
   store.clear();
   const controller = new AbortController();
   globalThis.fetch = async () => {
-    controller.abort(STOP_CHAT_ABORT);
+    controller.abort();
     const err = new DOMException('aborted', 'AbortError');
     throw err;
   };
