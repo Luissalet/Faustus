@@ -41,6 +41,7 @@ import threading
 import time
 import uuid
 import weakref
+from bisect import bisect_right
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 from src import agent_loop_state, api_version
@@ -145,7 +146,8 @@ def _outcome_of(status: str) -> Optional[str]:
 
 
 class _Run:
-    __slots__ = ("buffer", "subscribers", "status", "task", "evict_task", "run_id", "last_key",
+    __slots__ = ("buffer", "buffer_sequences", "subscribers", "status", "task", "evict_task",
+                 "run_id", "last_key",
                  "lane", "queued_position", "log", "started_at", "label",
                  "phase", "phase_since", "last_event_at", "round", "tool", "detail", "loop",
                  "model", "endpoint_url",
@@ -191,6 +193,7 @@ class _Run:
 
     def __init__(self, lane: Optional[str] = None, label: str = "") -> None:
         self.buffer: list = []          # ordered SSE event strings (replay log)
+        self.buffer_sequences: list[int] = []  # wire sequences by replay slot
         self.subscribers: set = set()   # one asyncio.Queue per connected client
         self.status: str = "running"    # running | done | error | stopped
         self.task: Optional[asyncio.Task] = None
@@ -903,12 +906,11 @@ def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
             _observe_steer_applied(run, ev)
     key = _compact_key(ev)
     replaced = key is not None and run.last_key == key and bool(run.buffer)
-    # 1-based, growing per stream, and stable across a compacted replace: a
-    # progress tick that overwrites the previous one keeps that tick's own
-    # sequence number, matching what a client de-duping by (stream_id,
-    # sequence) already expects -- the newer content for the same slot.
-    seq = len(run.buffer) if not replaced else len(run.buffer) - 1
-    ev = _augment_sse_fields(ev, _observability_fields(run, sequence=seq + 1))
+    # The log still uses replay slots so an overwrite compacts on recovery.
+    # On the wire every publication advances the cursor, including overwrites.
+    seq = len(run.buffer) - int(replaced)
+    sequence = run.buffer_sequences[-1] + 1 if run.buffer_sequences else 1
+    ev = _augment_sse_fields(ev, _observability_fields(run, sequence=sequence))
     if durable:
         if run.log is None:
             raise OSError("run has no durable log")
@@ -919,8 +921,10 @@ def _publish(run: _Run, ev: str, *, durable: bool = False) -> None:
         _observe_activity(run, ev)
     if replaced:
         run.buffer[-1] = ev
+        run.buffer_sequences[-1] = sequence
     else:
         run.buffer.append(ev)
+        run.buffer_sequences.append(sequence)
     run.last_key = key
     if run.log is not None and not durable:
         run.log.event(seq, ev, replaced)
@@ -1817,17 +1821,10 @@ async def subscribe(
     replacement between response construction and body iteration could replay
     the replacement run under the prior run's identity.
 
-    ``from_sequence`` (QA-09): resume from a cursor instead of replaying the
-    whole buffer — the caller already has every event up to and including
-    that sequence number (1-based; the `sequence` field `_publish` now stamps
-    on every event). Every buffer slot's position already equals its own
-    sequence minus one — compaction replaces a slot in place, it never
-    shifts one — so the cursor maps straight onto a buffer index with no
-    separate lookup. A cursor beyond what the buffer holds is CLAMPED rather
-    than rejected: replay starts as far back as the buffer still goes (the
-    "snapshot+cursor" case the lot description names, for a buffer that has
-    moved on) and then continues live, which is a superset of what was asked
-    for rather than a gap.
+    from_sequence is the last wire sequence the caller has seen. Progress
+    replacements get new sequences in the same replay slot, so a reconnect
+    starts at the first retained sequence after that cursor. An out-of-range
+    cursor is clamped so it cannot hide later events.
     """
     run = expected_run or _RUNS.get(session_id)
     if run is None:
@@ -1839,16 +1836,28 @@ async def subscribe(
     if run.evict_task and not run.evict_task.done():
         run.evict_task.cancel()
     try:
-        next_seq = 0 if from_sequence is None else max(0, min(int(from_sequence), len(run.buffer)))
-        while next_seq < len(run.buffer):
-            yield run.buffer[next_seq]
-            next_seq += 1
-        if run.status != "running":
-            return
+        last_sequence = run.buffer_sequences[-1] if run.buffer_sequences else 0
+        cursor = max(0, min(int(from_sequence or 0), last_sequence))
+        next_slot = bisect_right(run.buffer_sequences, cursor)
+        finished = run.status != "running"
         heartbeat_idx = 0
         while True:
+            # Only the last slot can be replaced. If it changed after we
+            # yielded it, catch that revision before reading any newer slots.
+            if next_slot and run.buffer_sequences[next_slot - 1] > cursor:
+                next_slot -= 1
+            if next_slot < len(run.buffer):
+                cursor = run.buffer_sequences[next_slot]
+                ev = run.buffer[next_slot]
+                next_slot += 1
+                yield ev
+                continue
+            if finished:
+                break
             try:
-                seq, ev, replaced = await asyncio.wait_for(q.get(), timeout=10.0)
+                slot, _, _ = await asyncio.wait_for(q.get(), timeout=10.0)
+                q.task_done()
+                finished = slot is None
             except asyncio.TimeoutError:
                 # Keep slow local models/proxies alive while they prefill before
                 # the first token. This is a visible sign of life as well as an
@@ -1870,19 +1879,8 @@ async def subscribe(
                         "schema_version": api_version.API_VERSION,
                     }
                     yield "data: " + json.dumps(heartbeat, ensure_ascii=False) + "\n\n"
-                    continue
-                seq, ev, replaced = (None, None, False)
-            if seq is None:            # end sentinel
-                while next_seq < len(run.buffer):   # flush any tail the sentinel raced
-                    yield run.buffer[next_seq]
-                    next_seq += 1
-                break
-            # Skip events already replayed from the buffer — except a compacted
-            # progress tick, which reuses the slot of the tick it replaced and
-            # must still reach a live client.
-            if seq >= next_seq or replaced:
-                yield ev
-                next_seq = max(next_seq, seq + 1)
+                else:
+                    finished = True
     finally:
         run.subscribers.discard(q)
         # Last subscriber gone on a finished run — (re)arm eviction so the
