@@ -40,11 +40,14 @@ assert.match(
 );
 assert.match(src, /effectiveAutonomy\s*=\s*resolveExecutionAutonomy\(executionPicks, executionDefaults, knobs\.autonomyPreset\)\.effective/);
 assert.match(src, /const autonomy\s*=\s*resolveExecutionAutonomy\(executionPicks, resolvedExecution\.defaults, knobs\.autonomyPreset\)/);
-assert.match(src, /const execution = await executionForSend\(sid\);\s*setDraft/,
+assert.match(src, /const execution = await executionForSend\(sid\);\s*(?:if \(canSendAfterRejectedSteer\?\.\(\) === false\) return;\s*)?setDraft/,
   'Resolve project preferences before removing the draft on a first send');
 assert.match(src, /sendBlocked=\{executionBlocked\}/, 'Pending or failed project resolution must block the composer');
 // Every request that can start a turn carries the resolved autonomy, the
-// outbox resend of an uncertain message included (#170).
+// outbox resend of an uncertain message included (#170). A resend with a
+// stored request keeps the autonomy of the original send.
+const reconcileStart = src.indexOf('const reconcileOutbox = useCallback(');
+const rejoinStart = src.indexOf('const rejoin = useCallback(');
 const calls = [...src.matchAll(/for await \(const event of sendTurn\(\{/g)];
 assert.ok(calls.length >= 2, 'expected the composer send and the outbox resend');
 for (const call of calls) {
@@ -54,10 +57,13 @@ for (const call of calls) {
     if (src[j] === '{') d++;
     else if (src[j] === '}') { d--; if (d === 0) break; }
   }
-  assert.match(src.slice(start, j + 1), /autonomyPreset\s*:\s*autonomy\.override/,
+  const expected = call.index >= reconcileStart && call.index < rejoinStart
+    ? /autonomyPreset\s*:\s*request\s*\?\s*request\.autonomyPreset\s*:\s*autonomy\.override/
+    : /autonomyPreset\s*:\s*autonomy\.override/;
+  assert.match(src.slice(start, j + 1), expected,
     'every sendTurn call must forward the shared autonomy resolution');
 }
-const reconcile = src.slice(src.indexOf('const reconcileOutbox = useCallback('), src.indexOf('const rejoin = useCallback('));
+const reconcile = src.slice(reconcileStart, rejoinStart);
 assert.match(reconcile, /await executionForSend\(sid\)[\s\S]*resolveExecutionAutonomy\(executionPicks, resolvedExecution\.defaults, knobs\.autonomyPreset\)/,
   'the outbox resend resolves project preferences before sending');
 assert.match(reconcile, /await executionForSend\(sid\);[\s\S]*?\}\s*catch\s*\{[\s\S]*?return;\s*\}[\s\S]*?if \(visibleSession\.current !== sid \|\| runEpoch\.current !== epoch \|\| controllerRef\.current\) return;[\s\S]*?new AbortController\(\)/,
