@@ -13172,6 +13172,9 @@ Arreglos que salieron de esos recorridos (todos en main):
   herramientas), el panel de la instancia B leía la A — control sin el arreglo: «Lámpara Flos (instancia A)». Ahora el
   origen se resuelve por el `data_space_id` que cada app publica en `/api/copilot/info` (caché 10 min) y el turno sabe
   qué servidor es el suyo; si la única instancia conectada es de otro espacio, el agente lo dice y no la usa.
+- **Primera edición en el Lienzo.** Si el conector del panel ofrece herramientas de edición desde la primera ronda,
+  la oferta general de habilidades y de búsqueda y lectura de artefactos se retoma tras el primer intento de edición
+  del proyecto abierto. El agente puede leer el archivo concreto con `app_project_get` y `file_paths`.
 - **Herramientas de la app primero** (`src/tool_serve.py`): desde Cicero, «cambia el título» buscaba en todo el
   catálogo y respondía que no había herramienta para renombrar. Los resultados de la app de origen van delante, con
   derivaciones («replace» encuentra «replacing»), y las frases de ejemplo de `hoard_project_search/recall`.

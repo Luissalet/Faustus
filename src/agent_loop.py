@@ -5749,9 +5749,43 @@ def _mcp_disabled_for_offer(disabled_map, excluded):
     return result
 
 
+def _without_deferred_tool_entries(message, excluded):
+    catalog = message.get("_agent_tool_catalog")
+    if not catalog or not excluded.intersection(catalog["names"]):
+        return message
+    from src.tool_serve import compact_catalog_block
+
+    remaining = set(catalog["names"]) - excluded
+    content = message["content"].replace(catalog["text"], compact_catalog_block(remaining), 1)
+    filtered = {**message, "content": content}
+    filtered.pop("_agent_tool_catalog")
+    return filtered
+
+
+_PANEL_PRE_EDIT_TOOLS = frozenset({"manage_skills", "artifact_search", "read_artifact"})
+
+
+def _panel_pre_edit_messages(messages):
+    """Omit general skills and artifact offers from the model's pre-edit prompt."""
+    prepared = []
+    for message in messages:
+        injected = message.get("_agent_injected")
+        if injected == "context" and (message.get("metadata") or {}).get("source") == "skills":
+            continue
+        if injected in {"prompt", "merged_prompt"}:
+            message = _without_deferred_tool_entries(message, _PANEL_PRE_EDIT_TOOLS)
+            content = message["content"]
+            for name in _PANEL_PRE_EDIT_TOOLS:
+                if section := TOOL_SECTIONS.get(name):
+                    content = content.replace(section + "\n", "")
+                content = content.replace(f"- `{name}`\n", "")
+            message = {**message, "content": content}
+        prepared.append(message)
+    return prepared
+
+
 def _filter_panel_offer_messages(messages, mcp_mgr, disabled_map, relevant_tools, excluded):
     """Regenerate only the two tool blocks in the prepared primary prompt."""
-    from src.tool_serve import compact_catalog_block
 
     prepared = []
     for message in messages:
@@ -5761,13 +5795,7 @@ def _filter_panel_offer_messages(messages, mcp_mgr, disabled_map, relevant_tools
             if replacement:
                 prepared.append({**replacement, "_agent_injected": "context"})
             continue
-        if catalog := message.get("_agent_tool_catalog"):
-            remaining = set(catalog["names"]) - excluded
-            new_catalog = compact_catalog_block(remaining)
-            message = dict(message)
-            message.pop("_agent_tool_catalog")
-            message["content"] = message["content"].replace(catalog["text"], new_catalog, 1)
-        prepared.append(message)
+        prepared.append(_without_deferred_tool_entries(message, excluded))
     return prepared
 
 
@@ -11971,6 +11999,7 @@ async def _stream_agent_loop_body(
     # A panel turn says, before the model's first output, whether its first round got the
     # canvas edit tools, and why not; checked against the schemas that round really sends.
     _panel_tools_pending = True
+    _panel_edits_pinned = False
 
     # ── Reliability harness (src/agent_harness.py) ────────────────────────
     # Per-turn evidence ledger: every tool execution is recorded, and a
@@ -14215,11 +14244,11 @@ async def _stream_agent_loop_body(
 
         _excluded_panel_edits = frozenset()
 
-        def _without_excluded_panel_edits(schemas):
-            if not _excluded_panel_edits:
+        def _filter_round_tool_schemas(schemas):
+            if not _excluded_round_tools:
                 return schemas
             return [schema for schema in schemas or ()
-                    if schema.get("function", {}).get("name") not in _excluded_panel_edits]
+                    if schema.get("function", {}).get("name") not in _excluded_round_tools]
 
         async def _candidate_request(index, candidate_url, candidate_model, candidate_headers):
             nonlocal _last_route_request_messages, _last_route_context_length, _compaction_budget_exhaustion
@@ -14264,17 +14293,21 @@ async def _stream_agent_loop_body(
                 except Exception as _candidate_slim_err:
                     logger.debug("[tool-slim] candidate skipped: %s",
                                  _candidate_slim_err)
-            candidate_tools = _without_excluded_panel_edits(candidate_tools)
+            candidate_tools = _filter_round_tool_schemas(candidate_tools)
             # Detach prepared schemas even when slimming is off/a no-op. The
             # request and its argument snapshot must not follow source mutations.
             from copy import deepcopy as _copy_prepared_tools
             candidate_tools = _copy_prepared_tools(candidate_tools)
             state["tools"] = candidate_tools
+            candidate_messages = state["messages"]
             request_messages = state.get("request_messages")
+            if _panel_pre_edit:
+                candidate_messages = _panel_pre_edit_messages(candidate_messages)
+                request_messages = None
             from src.llm_core import stream_context_reserves
             preserve_current = (state["context_length"] > 0 and await run_preparation(
                 stream_context_reserves,
-                candidate_url, candidate_model, max_tokens, candidate_tools, state["messages"],
+                candidate_url, candidate_model, max_tokens, candidate_tools, candidate_messages,
                 pending_cancel=pending_cancel,
             ) is not None)
             # Preservation needs the final schemas after CE/steering/pressure.
@@ -14282,7 +14315,7 @@ async def _stream_agent_loop_body(
             if request_messages is None or preserve_current:
                 request_messages = await run_preparation(
                     _trim_route_request_messages,
-                    candidate_url, candidate_model, state["messages"], candidate_tools or [],
+                    candidate_url, candidate_model, candidate_messages, candidate_tools or [],
                     pending_cancel=pending_cancel,
                 )
             state["request_messages"] = request_messages
@@ -14499,9 +14532,6 @@ async def _stream_agent_loop_body(
             # transports and every provider candidate use the same decision.
             _excluded_panel_edits = finalize_panel_tool_offer(get_mcp_manager())
             if _excluded_panel_edits:
-                all_tool_schemas = _without_excluded_panel_edits(all_tool_schemas)
-                _tool_names_sent = [name for name in _tool_names_sent if name not in _excluded_panel_edits]
-                _tool_names_sent_set.difference_update(_excluded_panel_edits)
                 primary_tools = _active_route_state["relevant_tools"]
                 if primary_tools is not None:
                     primary_tools = primary_tools - _excluded_panel_edits
@@ -14513,7 +14543,25 @@ async def _stream_agent_loop_body(
                 _active_route_state["tools"] = all_tool_schemas
                 # The prepared request may still advertise the previous offer.
                 _active_route_state.pop("request_messages", None)
-            _panel_tools = panel_tools_event(all_tool_schemas)
+            _panel_tools = panel_tools_event(
+                schema for schema in all_tool_schemas or ()
+                if schema.get("function", {}).get("name") not in _excluded_panel_edits
+            )
+            _panel_edits_pinned = bool(_panel_tools and _panel_tools["edit_tools"])
+
+        _panel_pre_edit = bool(_panel_edits_pinned and _canvas_rejections and not _canvas_rejections.attempted)
+        _excluded_round_tools = _excluded_panel_edits
+        _lookup_exclusions = frozenset()
+        round_messages = messages
+        if _panel_pre_edit:
+            _excluded_round_tools |= _PANEL_PRE_EDIT_TOOLS
+            _lookup_exclusions = _PANEL_PRE_EDIT_TOOLS
+            round_messages = _panel_pre_edit_messages(messages)
+        if _excluded_round_tools:
+            all_tool_schemas = _filter_round_tool_schemas(all_tool_schemas)
+            _active_route_state["tools"] = all_tool_schemas
+            _tool_names_sent = [name for name in _tool_names_sent if name not in _excluded_round_tools]
+            _tool_names_sent_set.difference_update(_excluded_round_tools)
 
         logger.info(
             "[agent-timing] round_start round=%s model=%s endpoint=%s prompt_tokens=%s tools=%s native_tools=%s timeout=%s",
@@ -14532,7 +14580,7 @@ async def _stream_agent_loop_body(
             try:
                 os.makedirs(_dump_dir, exist_ok=True)
                 with open(os.path.join(_dump_dir, f"round-{round_num:03d}.json"), "w", encoding="utf-8") as _df:
-                    json.dump({"messages": messages, "tools": all_tool_schemas or []}, _df,
+                    json.dump({"messages": round_messages, "tools": all_tool_schemas or []}, _df,
                               ensure_ascii=False, indent=1, default=str)
             except Exception as _dump_err:  # noqa: BLE001 - diagnostics never cost a round
                 logger.debug("[prompt-dump] skipped: %s", _dump_err)
@@ -14564,7 +14612,7 @@ async def _stream_agent_loop_body(
         _stream_deadline_state = {"expired": False}
         async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(stream_llm_with_fallback(
             _candidates,
-            messages,
+            round_messages,
             temperature=temperature,
             max_tokens=max_tokens,
             prompt_type=prompt_type if round_num == 1 else None,
@@ -18282,7 +18330,8 @@ async def _stream_agent_loop_body(
                     _pres = await run_with_claims(_blk, workspace, lambda: execute_tool_block(
                         _blk,
                         session_id=session_id,
-                        disabled_tools=disabled_tools,
+                        disabled_tools=(disabled_tools | _lookup_exclusions
+                                        if _blk.tool_type == _LOOKUP_TOOL else disabled_tools),
                         tool_policy=tool_policy,
                         owner=owner,
                         progress_cb=None,
@@ -18788,7 +18837,8 @@ async def _stream_agent_loop_body(
                             return await run_with_claims(block, workspace, lambda: execute_tool_block(
                                 block,
                                 session_id=session_id,
-                                disabled_tools=disabled_tools,
+                                disabled_tools=(disabled_tools | _lookup_exclusions
+                                                if block.tool_type == _LOOKUP_TOOL else disabled_tools),
                                 tool_policy=tool_policy,
                                 owner=owner,
                                 progress_cb=_push_progress,
@@ -19075,7 +19125,7 @@ async def _stream_agent_loop_body(
                 from src.tool_discovery import audit_selection as _td_audit_selection
                 _td_audit = _td_audit_selection(
                     _lt_query, sorted(_raw_promote),
-                    disabled_tools=disabled_tools, tool_policy=tool_policy, admin=_lt_admin,
+                    disabled_tools=disabled_tools | _lookup_exclusions, tool_policy=tool_policy, admin=_lt_admin,
                     fallback_pool=sorted(_relevant_tools or ()) or None,
                 )
                 yield (

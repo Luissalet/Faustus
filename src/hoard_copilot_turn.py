@@ -363,6 +363,7 @@ class CanvasEditRejections:
         self.prefix = f"mcp__{server}__"
         self.projects = projects
         self.verified = verified
+        self.attempted = False
         self.rejections: list[tuple[str, str, str, str]] = []
 
     @classmethod
@@ -381,6 +382,7 @@ class CanvasEditRejections:
             return None
         if result.get("blocked") or result.get("approval_required") or result.get("effect_not_dispatched"):
             return None
+        self.attempted = True
         status = result.get("exit_code")
         payload = _receipt_object(result.get("structured_content"))
         if not payload:

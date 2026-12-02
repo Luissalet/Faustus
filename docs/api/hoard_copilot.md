@@ -66,6 +66,12 @@ configured destination triggers a fresh data-space check on the next turn,
 even when the connector keeps its ID. An unverified sole connector can still
 supply the usual reads. `lookup_tools` stays available for other tools.
 
+When the first round gets an editing schema, the model's rounds before its
+first edit attempt on the open project omit the general skills and artifact
+search and read offers. The model still gets the project's source and editing
+tools, and can request just the active file with `app_project_get` and
+`file_paths`. The usual tool selection resumes after the edit attempt.
+
 If the HTTP identity endpoint gives no answer, Faustus can ask an already
 connected MCP server that publishes the read-only `app_copilot_space_get`
 tool. It receives only the server's data space identifier. The check is

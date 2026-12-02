@@ -32,13 +32,16 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     app_url = "http://127.0.0.1:9"
     server_id = "fixture"
     tool_name = f"mcp__{server_id}__app_project_patch"
+    read_name = f"mcp__{server_id}__app_project_get"
+    artifacts = {"artifact_search", "read_artifact"}
+    deferred = artifacts | {"manage_skills"}
     view_name = f"mcp__{server_id}__app_project_canvas_view"
     manager = McpManager()
     manager._connections[server_id] = {"name": "canvas", "transport": "stdio", "status": "connected"}
     manager._tools[server_id] = [
         {"name": name, "description": "Work with the open project.",
          "input_schema": {"type": "object", "additionalProperties": True}}
-        for name in ("app_project_patch", "app_project_update", "app_project_canvas_view")
+        for name in ("app_project_patch", "app_project_update", "app_project_canvas_view", "app_project_get")
     ]
     if transport != "legacy":
         manager._tools[server_id].append({
@@ -78,15 +81,16 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     async def model(candidates, messages, **kwargs):
         model_messages.extend(messages)
         model_rounds.append({schema["function"]["name"] for schema in kwargs.get("tools") or []})
-        if late_reconnect and len(model_rounds) == 1:
+        if (late_reconnect or (verified and from_panel)) and len(model_rounds) == 1:
             candidate_messages.append(messages)
             for index in (0, 1):
                 prepared = await kwargs["candidate_request_factory"](index, app_url + "/v1", "test-model", {})
                 candidate_tools.append({schema["function"]["name"] for schema in prepared["kwargs"]["tools"] or []})
                 candidate_messages.append(prepared["messages"])
-        if verified and from_panel and len(model_rounds) == 1:
+        if verified and from_panel and len(model_rounds) in {1, 2}:
+            name = read_name if len(model_rounds) == 1 else tool_name
             yield sse({"type": "tool_calls", "calls": [
-                {"id": "test-patch", "name": tool_name, "arguments": '{"id":"project"}'},
+                {"id": f"test-{name}", "name": name, "arguments": '{"id":"project"}'},
             ]})
             yield sse({"type": "finish", "finish_reason": "tool_calls"})
         else:
@@ -107,7 +111,12 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
     monkeypatch.setattr(hoard_copilot_turn, "_server_env", lambda server: {"APP_URL": app_url})
     monkeypatch.setattr(hoard_copilot_turn, "_fetch_info", fake_info)
     monkeypatch.setattr(chat_routes, "get_mcp_manager", lambda: manager)
-    monkeypatch.setattr(chat_routes, "stream_agent_loop", agent_loop.stream_agent_loop)
+    async def stream_with_deferred(*args, **kwargs):
+        kwargs["forced_tools"] = set(kwargs.get("forced_tools") or ()) | deferred
+        async for event in agent_loop.stream_agent_loop(*args, **kwargs):
+            yield event
+
+    monkeypatch.setattr(chat_routes, "stream_agent_loop", stream_with_deferred)
     monkeypatch.setattr(agent_loop, "get_mcp_manager", lambda: manager)
     monkeypatch.setattr(tool_utils, "_mcp_manager", manager)
     monkeypatch.setattr(agent_loop, "blocked_tools_for_owner", lambda owner: set())
@@ -138,7 +147,7 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
         async def reconnect_before_loop(*args, **kwargs):
             assert tool_name in kwargs["forced_tools"]
             reconnect()
-            async for event in agent_loop.stream_agent_loop(*args, **kwargs):
+            async for event in stream_with_deferred(*args, **kwargs):
                 yield event
 
         monkeypatch.setattr(chat_routes, "stream_agent_loop", reconnect_before_loop)
@@ -200,9 +209,15 @@ async def test_canvas_panel_tools_reaches_chat_stream(monkeypatch, tmp_path, tra
             assert f"mcp__{server_id}__app_project_update" not in text
     if verified and from_panel:
         assert tool_name in model_rounds[0]
-        assert writes == [tool_name]
+        assert writes == [read_name, tool_name]
+        assert len(candidate_tools) == 2
+        for names in [*model_rounds[:2], *candidate_tools]:
+            assert {read_name, tool_name} <= names
+            assert not (deferred & names)
+        assert artifacts <= model_rounds[2]
     else:
         assert tool_name not in model_rounds[0]
+        assert artifacts <= model_rounds[0]
         assert writes == []
     events = [json.loads(line[6:]) for line in response.text.splitlines()
               if line.startswith("data: {")]
@@ -245,4 +260,29 @@ def test_panel_offer_rebuilds_the_deferred_catalog_from_allowed_names():
     assert edit not in filtered["content"]
     assert view in filtered["content"] and "lookup_tools" in filtered["content"]
     assert "_agent_tool_catalog" not in filtered
+    assert unchanged == user
+
+
+def test_panel_pre_edit_prompt_omits_general_offers_without_mutating_the_turn():
+    from src.agent_loop import untrusted_context_message
+
+    view = "mcp__fixture__app_project_get"
+    deferred = {"manage_skills", "read_artifact", "artifact_search"}
+    catalog = {}
+    prompt = agent_loop._assemble_prompt(
+        {"lookup_tools", "manage_skills"}, compact=True,
+        deferred_tools={view, "read_artifact", "artifact_search"}, tool_catalog=catalog,
+    )
+    generated = {
+        "role": "system", "content": prompt, "_agent_injected": "prompt",
+        "_agent_tool_catalog": catalog,
+    }
+    skills = untrusted_context_message("skills", "Call manage_skills before doing domain work.")
+    skills["_agent_injected"] = "context"
+    user = {"role": "user", "content": "Change text containing the literal read_artifact."}
+
+    filtered, unchanged = agent_loop._panel_pre_edit_messages([generated, skills, user])
+    assert view in filtered["content"]
+    assert all(name in prompt and name not in filtered["content"] for name in deferred)
+    assert generated["content"] == prompt
     assert unchanged == user
