@@ -273,6 +273,8 @@ test('a detached send that completed during rejoin does not POST again on the ne
     }
     assert.equal(url, '/api/chat_stream');
     posted.push(init.body.get('client_message_id'));
+    // The server saves the message with the client's id in its metadata.
+    history[0] = { ...history[0], clientId: posted[0] };
     if (posted.length > 1) {
       return new Response(done, { headers: { ...head, 'X-Faustus-Idempotent-Replay': '1' } });
     }

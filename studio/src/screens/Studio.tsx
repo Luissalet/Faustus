@@ -20,6 +20,7 @@ import {
   pauseChat,
   pendingOutboxFor,
   settleLandedOutbox,
+  newClientId,
   resumeTurn,
   steerChat,
   streamFailureMessage,
@@ -1415,6 +1416,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         turn.streaming = false;
         turn.attachments = atts;
         turn.dbId = typeof m.metadata._db_id === 'string' ? m.metadata._db_id : undefined;
+        if (m.role === 'user') {
+          const clientId = m.metadata.client_message_id ?? m.metadata.client_steer_id;
+          if (typeof clientId === 'string' && clientId) turn.clientId = clientId;
+        }
         turn.edited = Boolean(m.metadata.edited);
         if (m.role === 'assistant') {
           turn.metrics = metricsFrom(m.metadata);
@@ -1950,7 +1955,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           if (controller.signal.aborted || controllerRef.current !== controller) break;
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
+              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const, clientId: event.clientSteerId }
               : undefined;
             setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
           } else {
@@ -2058,7 +2063,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           if (controller.signal.aborted || controllerRef.current !== controller) break;
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const }
+              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const, clientId: event.clientSteerId }
               : undefined;
             setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
           } else {
@@ -2151,7 +2156,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           }
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
-              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const, replay: true }
+              ? { runId: runIdRef.current, signal: controller.signal, via: 'stream' as const, replay: true,
+                  clientId: event.clientSteerId }
               : undefined;
             setTurns((list) => appendSteer(list, event.text, event.interrupt, event.agentMessage, delivery));
           } else {
@@ -3548,21 +3554,24 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // caller reopens it as a normal turn otherwise.
     const runId = runIdRef.current;
     const signal = controllerRef.current?.signal;
-    const ok = await steerChat(sessionId, message, { runId, mode: 'steer' });
+    const clientId = newClientId();
+    const ok = await steerChat(sessionId, message, { runId, mode: 'steer', clientSteerId: clientId });
     // Only the view that sent it may show it: same chat, same live run and the
     // same subscription. Leaving and coming back (A -> B -> A) or a newer run
     // in A reloads the saved steer from history instead of adding a copy.
     const sameView = visibleSession.current === sessionId && runIdRef.current === runId
       && controllerRef.current?.signal === signal && !signal?.aborted;
-    // An accepted instruction leaves the composer even when its run already
-    // ended in this view (its stream echo showed the bubble). A view that was
-    // left meanwhile aborted that signal, so a later draft there is kept.
-    const endedHere = !controllerRef.current && !runIdRef.current && !signal?.aborted;
-    if (ok && visibleSession.current === sessionId && (sameView || endedHere)) {
+    // The draft is identified by the subscription it was sent from: still the
+    // live one, or one that ended here without being detached. Leaving the
+    // chat aborts that subscription, so a draft typed after coming back is
+    // never cleared by this late acceptance. (The words are only compared to
+    // keep edits made to the draft while the steer was in flight.)
+    const sentHere = !signal?.aborted && (!controllerRef.current || controllerRef.current.signal === signal);
+    if (ok && visibleSession.current === sessionId && sentHere) {
       setDraft((current) => (current.trim() === message ? '' : current));
     }
     if (ok && sameView) {
-      setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted' }));
+      setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted', clientId }));
     }
     return ok;
   }, [sessionId]);

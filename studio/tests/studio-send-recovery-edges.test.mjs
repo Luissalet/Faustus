@@ -208,3 +208,42 @@ test('an accepted steer from before navigation leaves a newly typed draft with t
   assert.equal(await accepted, true);
   assert.equal(state.draft, 'Continue');
 });
+
+test('a pending send is settled by its saved client id, never by the same words', async (t) => {
+  mockBrowser(t, async () => { throw new TypeError('POST never reached the backend'); });
+  const send = chat.sendTurn({ sessionId: 'A', message: 'Hi', mode: 'chat', clientMessageId: 'mine' });
+  await assert.rejects(send.next(), { name: 'TypeError' });
+  const sameWords = [{ ...row('user', 'Hi', 'old', 0), clientId: 'other' }, row('user', 'Hi', 'legacy', 1)];
+  assert.equal(chat.settleLandedOutbox('A', sameWords), false);
+  assert.equal(chat.pendingOutboxFor('A')?.id, 'mine', 'same words under another id (or none) is another message');
+  assert.equal(chat.settleLandedOutbox('A', [...sameWords, { ...row('user', 'Hi', 'saved', 2), clientId: 'mine' }]), true);
+  assert.equal(chat.pendingOutboxFor('A'), null);
+});
+
+test('steers are matched by their client id: same words, different steer, both shown', () => {
+  const old = row('user', 'Continue', 'old-db', 0);
+  const live = { ...model.blankTurn('assistant', 'Partial'), streaming: true };
+  let turns = [old, model.apply(row('assistant', 'Earlier', 'old-a', 1), { type: 'done' }), live];
+  const stream = (clientId) => ({ runId: 'run-A', via: 'stream', clientId, replay: true });
+  turns = model.appendSteer(turns, 'Continue', true, undefined, stream('s1'));
+  turns = model.appendSteer(turns, 'Continue', false, undefined, { runId: 'run-A', via: 'accepted', clientId: 's1' });
+  turns = model.appendSteer(turns, 'Continue', true, undefined, stream('s2'));
+  assert.deepEqual(turns.filter((turn) => turn.text === 'Continue').map((turn) => turn.clientId ?? turn.dbId),
+    ['old-db', 's1', 's2']);
+  // After a reload the saved rows carry their ids and a replay adds nothing.
+  const saved = [old, { ...row('user', 'Continue', 'st1', 2), clientId: 's1' }, { ...row('user', 'Continue', 'st2', 3), clientId: 's2' }];
+  let replayed = model.appendSteer(saved, 'Continue', false, undefined, stream('s1'));
+  replayed = model.appendSteer(replayed, 'Continue', false, undefined, stream('s2'));
+  assert.equal(replayed.filter((turn) => turn.text === 'Continue').length, 3);
+});
+
+test('the steer id travels in the request and back in the stream event', async (t) => {
+  let body;
+  mockBrowser(t, async (_url, init) => { body = JSON.parse(init.body); return Response.json({ ok: true }); });
+  assert.equal(await chat.steerChat('A', 'Go on', { runId: 'run-A', clientSteerId: 'steer-1' }), true);
+  assert.deepEqual(body, { text: 'Go on', mode: 'steer', client_steer_id: 'steer-1' });
+  assert.equal(await chat.steerChat('A', 'Go on', { runId: 'run-A' }), true);
+  assert.deepEqual(body, { text: 'Go on', mode: 'steer' }, 'without an id the request is unchanged');
+  assert.equal(chat.decode({ type: 'steer', text: 'Go on', client_steer_id: 'steer-1' }, null).clientSteerId, 'steer-1');
+  assert.equal('clientSteerId' in chat.decode({ type: 'steer', text: 'Go on' }, null), false);
+});

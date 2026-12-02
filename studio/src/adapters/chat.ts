@@ -746,7 +746,11 @@ export type ChatEvent =
        *  model, reply draft, highlight): `shell/uiEvents.ts`. */
       uiEvent?: UiEvent;
     }
-  | { type: 'steer'; text: string; source: string; interrupt: boolean; agentMessage?: AgentMessageInfo }
+  | {
+      type: 'steer'; text: string; source: string; interrupt: boolean; agentMessage?: AgentMessageInfo;
+      /** The id the sending client gave this instruction, when it gave one. */
+      clientSteerId?: string;
+    }
   | { type: 'subagent'; payload: SubagentPayload }
   | { type: 'frame'; frame: BrowserFrame }
   | { type: 'doc_open'; title: string; language: string }
@@ -1456,13 +1460,18 @@ export function clearOutboxFor(sessionId: string, expectedId?: string): void {
   }
 }
 
-/** The saved conversation already ends with the pending send: it landed while
- *  its view was closed, so there is nothing left to resend. */
-export function settleLandedOutbox(sessionId: string, turns: readonly { role: string; text: string }[]): boolean {
+/** The saved conversation holds the pending send, recognised by the
+ *  client_message_id the server keeps in the message metadata: it landed
+ *  while its view was closed, so there is nothing left to resend. Words are
+ *  never compared: a saved message without an id (older server or history)
+ *  settles nothing, and a resend stays safe because the server answers a
+ *  repeated id with the original turn. */
+export function settleLandedOutbox(
+  sessionId: string, turns: readonly { role: string; clientId?: string }[],
+): boolean {
   const pending = pendingOutboxFor(sessionId);
   if (!pending) return false;
-  const lastUser = [...turns].reverse().find((turn) => turn.role === 'user');
-  if (!lastUser || lastUser.text.trim() !== pending.text.trim()) return false;
+  if (!turns.some((turn) => turn.role === 'user' && turn.clientId === pending.id)) return false;
   clearOutboxFor(sessionId, pending.id);
   return true;
 }
@@ -1473,6 +1482,11 @@ export function settleLandedOutbox(sessionId: string, turns: readonly { role: st
 export function pendingOutboxFor(sessionId: string): OutboxEntry | null {
   const entry = readOutbox(sessionId);
   return entry && entry.status === 'sending' ? entry : null;
+}
+
+/** A fresh client-side id for a send or a steer. */
+export function newClientId(): string {
+  return newClientMessageId();
 }
 
 function newClientMessageId(): string {
@@ -1967,6 +1981,8 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
         source: str(raw.source, 'user'),
         interrupt: Boolean(raw.interrupt),
         agentMessage: agentMessageFrom(raw.agent_message) ?? undefined,
+        ...(typeof raw.client_steer_id === 'string' && raw.client_steer_id
+          ? { clientSteerId: raw.client_steer_id } : {}),
       };
     // The server says the pending question has been answered — by this tab,
     // by another one, or by a continuation it is replaying. Either way the
@@ -2733,9 +2749,9 @@ export async function pauseChat(sessionId: string, runId?: string | null): Promi
 export async function steerChat(
   sessionId: string,
   text: string,
-  options: { runId?: string | null; mode?: 'steer' | 'queue' } = {},
+  options: { runId?: string | null; mode?: 'steer' | 'queue'; clientSteerId?: string } = {},
 ): Promise<boolean> {
-  const { runId, mode = 'steer' } = options;
+  const { runId, mode = 'steer', clientSteerId } = options;
   try {
     const response = await fetch(`/api/chat/steer/${encodeURIComponent(sessionId)}`, {
       method: 'POST',
@@ -2744,7 +2760,7 @@ export async function steerChat(
         'Content-Type': 'application/json',
         ...(runId ? { [RUN_ID_HEADER]: runId } : undefined),
       },
-      body: JSON.stringify({ text, mode }),
+      body: JSON.stringify(clientSteerId ? { text, mode, client_steer_id: clientSteerId } : { text, mode }),
     });
     if (!response.ok) return false;
     const body = (await response.json()) as { ok?: unknown };

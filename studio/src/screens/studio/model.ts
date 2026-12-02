@@ -215,8 +215,11 @@ type SteerDelivery = {
   runId: string | null;
   signal?: AbortSignal;
   via: 'accepted' | 'stream';
+  /** The client's id for this steer: both notifications and the saved row
+   *  carry it, so they are matched by it and never by their words. */
+  clientId?: string;
   /** A rejoin replaying the run from its start: its saved steers are already
-   *  on screen from history. */
+   *  on screen from history. Only used for notifications without an id. */
   replay?: boolean;
 };
 
@@ -226,6 +229,8 @@ export interface Turn {
   steerDelivery?: SteerDelivery;
   /** A saved steer already matched by a replayed stream echo. */
   steerReplayed?: boolean;
+  /** The client id of a send or steer (`client_message_id`/`client_steer_id`). */
+  clientId?: string;
   /** A runtime error view, never an assistant row written to history. */
   terminalRun?: { sessionId: string; runId: string };
   /** Optimistic send with no acknowledged run; it cannot borrow history ids. */
@@ -1262,6 +1267,35 @@ export function appendSteer(
   const needle = text.trim();
   if (!needle) return turns ?? [];
   const list = [...(turns ?? [])];
+  if (delivery?.clientId) {
+    // Identity by id: the other notification of the same steer, or its saved
+    // row, is the row with this id. Words play no part.
+    const same = list.findIndex((turn) => turn.clientId === delivery.clientId);
+    if (interrupt) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].role === 'assistant' && list[i].streaming) {
+          list[i] = apply(list[i], { type: 'done' });
+          break;
+        }
+      }
+    }
+    if (same >= 0) {
+      list[same] = { ...list[same], steerDelivery: undefined };
+    } else {
+      const row = blankTurn('user', needle);
+      if (agentMessage) row.agentMessage = agentMessage;
+      row.clientId = delivery.clientId;
+      row.steerDelivery = delivery;
+      list.push(row);
+    }
+    if (interrupt) {
+      const last = list[list.length - 1];
+      if (!(last?.role === 'assistant' && last.streaming)) list.push(blankTurn('assistant'));
+    }
+    return list;
+  }
+  // Notifications without an id (an older server): fall back to matching the
+  // words within the same live run, as documented below.
   const normalize = (value: string) => Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 4000).join('');
   const key = delivery ? normalize(needle) : '';
   // The HTTP acceptance and SSE echo are two notifications for one steer.
