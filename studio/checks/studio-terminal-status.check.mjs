@@ -104,7 +104,7 @@ import {createExternalFollowGate,mayApplyExternalFollow} from './studio/src/scre
 export function Harness({sessionId,fixture}) {
  const {loadHistory,loadTurnStatus,blankTurn,cleanUserText,restoreFromMetadata,restoreTerminalStatus,
    metricsFrom,apply,appendSteer,readAttachmentsFor,loadAgentProgress,panelDispatch,
-   refreshStaleWires,pendingOutboxFor,executionForSend,resolveExecutionAutonomy,
+   refreshStaleWires,pendingOutboxFor,settleLandedOutbox,executionForSend,resolveExecutionAutonomy,
    sendTurn,resumeTurn,refreshSessions,refreshActivity,streamFailureMessage}=fixture;
  const attachmentsFromMetadata=()=>[],agentMessageFromMetadata=()=>null;
  const [turns,setTurns]=useState([]),[title,setTitle]=useState(''),[busy,setBusy]=useState(false);

@@ -1456,6 +1456,17 @@ export function clearOutboxFor(sessionId: string, expectedId?: string): void {
   }
 }
 
+/** The saved conversation already ends with the pending send: it landed while
+ *  its view was closed, so there is nothing left to resend. */
+export function settleLandedOutbox(sessionId: string, turns: readonly { role: string; text: string }[]): boolean {
+  const pending = pendingOutboxFor(sessionId);
+  if (!pending) return false;
+  const lastUser = [...turns].reverse().find((turn) => turn.role === 'user');
+  if (!lastUser || lastUser.text.trim() !== pending.text.trim()) return false;
+  clearOutboxFor(sessionId, pending.id);
+  return true;
+}
+
 /** An unacknowledged send left over from a reload or a dropped connection —
  *  the "still checking" case a screen retries with the SAME id, never a new
  *  one. `null` in the ordinary case: nothing pending. */

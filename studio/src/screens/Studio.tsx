@@ -19,7 +19,7 @@ import {
   metricsFrom,
   pauseChat,
   pendingOutboxFor,
-  clearOutboxFor,
+  settleLandedOutbox,
   resumeTurn,
   steerChat,
   streamFailureMessage,
@@ -2023,18 +2023,6 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       } catch {
         return;
       }
-      // A send whose view was closed before its response may have landed: if
-      // the saved conversation already ends with it, it is not resent.
-      try {
-        const saved = await turnsFromHistory(sid);
-        const lastUser = [...(saved.turns ?? [])].reverse().find((turn) => turn.role === 'user');
-        if (lastUser && lastUser.text.trim() === pending.text.trim()) {
-          clearOutboxFor(sid, pending.id);
-          return;
-        }
-      } catch {
-        /* unknown: the server recognises a resend by its client_message_id */
-      }
       // The wait above is a window: if the person moved to another
       // conversation, or a turn started or was cancelled meanwhile, this
       // recovery no longer belongs on screen. Leave the outbox, draft and
@@ -2206,6 +2194,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           const token = gate.begin();
           turnsFromHistory(sid)
             .then((result) => {
+              // A send whose view closed before its response, now saved by the
+              // run just joined, must not be posted again on the next visit.
+              settleLandedOutbox(sid, result.turns ?? []);
               if (
                 !mayApplyExternalFollow({
                   token,
@@ -2362,7 +2353,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTitle(result.name);
         setTurns(result.turns);
         refreshStaleWires(sid);
-        if (continuation && !continuation.joined && !continuation.adoptOnly) void reconcileOutbox(sid);
+        if (continuation && !continuation.joined && !continuation.adoptOnly &&
+            !settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid);
       })
       .catch(() => {
         // A failed read must not drop the interrupted rejoin: keep it for the

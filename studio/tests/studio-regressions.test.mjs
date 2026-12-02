@@ -236,6 +236,7 @@ for (const cut of ['reader reset', 'incomplete EOF']) {
       externalFollowGateRef: { current: follow.createExternalFollowGate() },
       turnsFromHistory: () => { historyReads++; return finalHistory.promise; },
       mayApplyExternalFollow: follow.mayApplyExternalFollow, uiEventRef: { current: noop },
+      settleLandedOutbox: chat.settleLandedOutbox,
     });
     const mark = { live: true, runId: 'run-A', messageCount: 1, lastMessageAt: '' };
     const urls = [];
