@@ -733,7 +733,9 @@ def test_permission_to_continue_is_rejected_and_the_model_is_told_to_keep_workin
         workspace=str(tmp_path),
         harness_options={"trusted_workspace": str(tmp_path)},
     )))
-    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"]
+    # A checkpoint that cannot be saved in time (a loaded machine) is its own advisory, not the answer check.
+    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"
+                and "checkpoint_reason" not in e]
     assert rejected, [e.get("type") for e in events]
     assert "asked_instead_of_continuing" in (rejected[0].get("reasons") or [])
     assert calls["n"] == 2
@@ -819,7 +821,9 @@ def test_a_rejected_draft_backed_by_real_work_stays(tmp_path, monkeypatch):
         ("Sólo x.py cambió.", "stop"),
     ])
     events = _run(monkeypatch, str(tmp_path), user="Cambia a por 2 en x.py")
-    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"]
+    # A checkpoint that cannot be saved in time (a loaded machine) is its own advisory, not the answer check.
+    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"
+                and "checkpoint_reason" not in e]
     assert rejected
     replaces = [e for e in events if e.get("type") == "response_replace"
                 and "He cambiado x.py" not in (e.get("text") or "")]
@@ -842,7 +846,9 @@ def test_an_answer_with_a_wrong_weekday_or_visible_working_is_rewritten_once(tmp
         max_rounds=6, relevant_tools={"read_file"},
     )
     events = _events(_collect(gen))
-    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"]
+    # A checkpoint that cannot be saved in time (a loaded machine) is its own advisory, not the answer check.
+    rejected = [e for e in events if e.get("type") == "harness_check" and e.get("status") == "advisory"
+                and "checkpoint_reason" not in e]
     assert rejected and set(rejected[0]["reasons"]) == {"wrong_weekday", "thinking_aloud"}, rejected
     assert rejected[0]["weekdays"][0]["real"] == "viernes"
     replaces = [e for e in events if e.get("type") == "response_replace"]
