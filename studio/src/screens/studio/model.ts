@@ -215,8 +215,6 @@ export interface Turn {
   id: string;
   /** A runtime error view, never an assistant row written to history. */
   terminalRun?: { sessionId: string; runId: string };
-  /** Optimistic send with no acknowledged run; it cannot borrow history ids. */
-  pendingAdmission?: boolean;
   /** The message's database id, when the server has one; edits need it. */
   dbId?: string;
   /** Position in the server's history when loaded from it; truncation

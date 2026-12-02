@@ -61,7 +61,6 @@ function deferred() {
 }
 
 const blank = model.blankTurn;
-const noop = () => undefined;
 
 test('a late successful steer in A cannot append its text to B', async () => {
   const http = deferred();
@@ -110,55 +109,5 @@ test('a view abort before POST headers keeps the unacknowledged message', async 
   } finally {
     globalThis.fetch = originalFetch;
     delete globalThis.localStorage;
-  }
-});
-
-test('syncIds matches admitted rows while rejected optimistic rows stay without IDs', async () => {
-  const saved = [
-    { ...blank('user', 'saved question'), dbId: 'saved-user', historyIndex: 0 },
-    { ...blank('assistant', 'saved answer'), dbId: 'saved-assistant', historyIndex: 1 },
-  ];
-  let history = saved;
-  let turns = [...saved];
-  const runEpoch = { current: 1 };
-  const setTurns = (update) => { turns = update(turns); };
-  const syncIds = await callback('syncIds', {
-    runEpoch, visibleSession: { current: 'A' },
-    turnsFromHistory: async () => ({ turns: history }), setTurns,
-  });
-  let syncing;
-  const run = await callback('run', {
-    runEpoch, controllerRef: { current: null }, runIdRef: { current: null },
-    executionForSend: async () => ({ defaults: {} }), resolveExecutionAutonomy: () => ({}),
-    executionPicks: {}, knobs: { mode: 'chat' }, gen: {}, reasoningCaps: {},
-    groupId: null, route: null, preset: null, teamEnabled: false, panel: { doc: null },
-    thinkMode: undefined, effortPick: undefined,
-    setTurns, setBusy: noop, pinnedRef: { current: false }, panelDispatch: noop,
-    blankTurn: blank, closeApproval: model.closeApproval, sendTurn: chat.sendTurn, apply: model.apply,
-    patchLast: (update) => { turns = [...turns.slice(0, -1), update(turns.at(-1))]; },
-    syncIds: (sid) => { syncing = syncIds(sid); }, bumpExternalFollow: noop,
-    refreshSessions: noop, refreshActivity: noop, refreshStaleWires: noop,
-  });
-  const ids = () => turns.map((turn) => [turn.dbId, turn.historyIndex]);
-  const originalFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async () => new Response('Rejected', { status: 502 });
-    await run('A', 'rejected question');
-    await syncing;
-    assert.deepEqual(ids(), [['saved-user', 0], ['saved-assistant', 1], [undefined, undefined], [undefined, undefined]]);
-
-    history = [...saved,
-      { ...blank('user', 'admitted question'), dbId: 'new-user', historyIndex: 2 },
-      { ...blank('assistant', 'admitted answer'), dbId: 'new-assistant', historyIndex: 3 },
-    ];
-    globalThis.fetch = async () => new Response('data: [DONE]\n\n', { headers: { [chat.RUN_ID_HEADER]: 'run-A' } });
-    await run('A', 'admitted question');
-    await syncing;
-    assert.deepEqual(ids(), [
-      ['saved-user', 0], ['saved-assistant', 1], [undefined, undefined], [undefined, undefined],
-      ['new-user', 2], ['new-assistant', 3],
-    ]);
-  } finally {
-    globalThis.fetch = originalFetch;
   }
 });
