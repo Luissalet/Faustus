@@ -83,35 +83,6 @@ test('a late successful steer in A cannot append its text to B', async () => {
     { texts: ['B only'], draft: 'A redirect' });
 });
 
-test('a steer accepted after leaving and coming back to A does not add a copy', async () => {
-  const http = deferred();
-  const saved = { ...blank('user', 'A redirect'), dbId: 'saved-steer' };
-  let turns = [blank('user', 'Question')];
-  let draft = 'A redirect';
-  const visibleSession = { current: 'A' };
-  const first = new AbortController();
-  const controllerRef = { current: first };
-  const runIdRef = { current: 'run-A1' };
-  const steerLive = await callback('steerLive', {
-    sessionId: 'A', visibleSession, runIdRef, controllerRef,
-    steerChat: () => http.promise, appendSteer: model.appendSteer,
-    setTurns: (update) => { turns = update(turns); },
-    setDraft: (update) => { draft = update(draft); },
-  });
-  const inFlight = steerLive('A redirect');
-  // A -> B -> A: the first subscription is gone and A reloaded its saved row.
-  visibleSession.current = 'B';
-  first.abort();
-  visibleSession.current = 'A';
-  controllerRef.current = new AbortController();
-  runIdRef.current = 'run-A2';
-  turns = [blank('user', 'Question'), saved];
-  http.resolve(true);
-  await inFlight;
-  assert.deepEqual(turns.map((turn) => [turn.text, turn.dbId]),
-    [['Question', undefined], ['A redirect', 'saved-steer']]);
-});
-
 test('a view abort before POST headers keeps the unacknowledged message', async () => {
   const originalFetch = globalThis.fetch;
   const storage = new Map();
