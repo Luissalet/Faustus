@@ -2762,7 +2762,9 @@ class McpManager:
             await self.disconnect_server(server_id)
             try:
                 if relay is not None:
-                    if await asyncio.wait_for(self._connect_relay(server_id, name, relay), timeout=20):
+                    if await asyncio.wait_for(
+                        self._connect_relay(server_id, name, relay), timeout=_STARTUP_RETRY_TIMEOUT_S,
+                    ):
                         self._generation += 1
                 elif oauth_provider is None:
                     await self._connect_with_timeout(srv)
