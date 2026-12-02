@@ -7318,7 +7318,11 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                         status = _provider_stream_error_status(err, default=400)
                         yield f'event: error\ndata: {json.dumps({"status": status, "text": text})}\n\n'
                         return
-                yield "data: [DONE]\n\n"
+                yield _stream_error_chunk(
+                    502, "The model stream ended before its completion signal",
+                    error_class="transport.incomplete_stream", attempts=_attempt,
+                    retryable=False, partial=_delta_emitted, fallback_eligible=False,
+                )
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             _cooled = _mark_host_dead(target_url)
             _should_retry, _wait, _classification, _retryable = _stream_retry_decision(
@@ -7776,6 +7780,7 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
         _anth_block_idx = -1
         _anth_block_type = ""
         _anth_stop_reason = None
+        _anth_thinking_emitted = False
         _delta_emitted = False
 
         def _retry(next_attempt: int):
@@ -7868,6 +7873,7 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                 if _tb is not None and thought:
                                     _tb["thinking"] += thought
                                 if thought:
+                                    _anth_thinking_emitted = True
                                     yield f'data: {json.dumps({"delta": thought, "thinking": True})}\n\n'
                             elif delta_type == "signature_delta":
                                 _tb = _anth_thinking_blocks.get(j.get("index", _anth_block_idx))
@@ -7985,7 +7991,13 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                             return
                     except json.JSONDecodeError:
                         continue
-                yield "data: [DONE]\n\n"
+                yield _stream_error_chunk(
+                    502, "The model stream ended before its completion signal",
+                    error_class="transport.incomplete_stream", attempts=_attempt,
+                    retryable=False,
+                    partial=_delta_emitted or _anth_thinking_emitted or bool(_anth_tool_blocks),
+                    fallback_eligible=False,
+                )
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             _cooled = _mark_host_dead(target_url)
             _should_retry, _wait, _classification, _retryable = _stream_retry_decision(

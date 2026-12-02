@@ -1,0 +1,102 @@
+"""Provider streams require their explicit completion event to succeed."""
+
+import json
+
+import pytest
+
+from tests.test_llm_core_streaming_retries import _drive, _events, _Resp, _StreamCtx
+
+
+ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+SUBSCRIPTION_URL = "https://chatgpt.com/backend-api/codex/responses"
+DONE = "data: [DONE]\n\n"
+TEXT = "The answer is still streaming."
+
+
+def _feed(monkeypatch, url, events):
+    lines = ["data: " + json.dumps(event) for event in events]
+    client, chunks = _drive(monkeypatch, [_StreamCtx(resp=_Resp(lines=lines))], url=url)
+    assert client.calls == 1
+    return chunks
+
+
+def _assert_incomplete(chunks, *, partial):
+    assert DONE not in chunks
+    assert chunks[-1].startswith("event: error\n")
+    expected = {
+        "error": "The model stream ended before its completion signal",
+        "status": 502,
+        "error_class": "transport.incomplete_stream",
+        "attempts": 1,
+        "retryable": False,
+        "fallback_eligible": False,
+    }
+    if partial:
+        expected["partial"] = True
+    assert _events(chunks[-1:]) == [expected]
+
+
+@pytest.mark.parametrize("url, text_delta, completion", [
+    pytest.param(
+        ANTHROPIC_URL,
+        {"type": "content_block_delta", "index": 0,
+         "delta": {"type": "text_delta", "text": TEXT}},
+        {"type": "message_stop"},
+        id="anthropic",
+    ),
+    pytest.param(
+        SUBSCRIPTION_URL,
+        {"type": "response.output_text.delta", "delta": TEXT},
+        {"type": "response.completed", "response": {"status": "completed"}},
+        id="subscription",
+    ),
+])
+@pytest.mark.parametrize("state", ["empty", "partial", "complete"])
+def test_provider_requires_completion_signal(monkeypatch, url, text_delta, completion, state):
+    events = [] if state == "empty" else [text_delta]
+    if state == "complete":
+        events.append(completion)
+    chunks = _feed(monkeypatch, url, events)
+    if events:
+        assert _events(chunks[:1]) == [{"delta": TEXT}]
+    if state == "complete":
+        assert _events(chunks) == [{"delta": TEXT}]
+        assert chunks[-1] == DONE
+        assert chunks.count(DONE) == 1
+    else:
+        _assert_incomplete(chunks, partial=bool(events))
+
+
+def test_anthropic_eof_marks_streamed_thinking_as_partial(monkeypatch):
+    chunks = _feed(monkeypatch, ANTHROPIC_URL, [
+        {"type": "content_block_start", "index": 0,
+         "content_block": {"type": "thinking", "thinking": ""}},
+        {"type": "content_block_delta", "index": 0,
+         "delta": {"type": "thinking_delta", "thinking": TEXT}},
+    ])
+    assert _events(chunks[:1]) == [{"delta": TEXT, "thinking": True}]
+    _assert_incomplete(chunks, partial=True)
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_anthropic_tool_calls_require_completion_signal(monkeypatch, complete):
+    events = [
+        {"type": "content_block_start", "index": 0, "content_block": {
+            "type": "tool_use", "id": "call-1", "name": "inspect", "input": {},
+        }},
+        {"type": "content_block_delta", "index": 0,
+         "delta": {"type": "input_json_delta", "partial_json": '{"id": 1}'}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}},
+    ]
+    if complete:
+        events.append({"type": "message_stop"})
+    chunks = _feed(monkeypatch, ANTHROPIC_URL, events)
+    if complete:
+        assert _events(chunks) == [{"type": "tool_calls", "calls": [
+            {"id": "call-1", "name": "inspect", "arguments": '{"id": 1}'},
+        ]}]
+        assert chunks[-1] == DONE
+    else:
+        assert not any(event.get("type") == "tool_calls" for event in _events(chunks))
+        _assert_incomplete(chunks, partial=True)
