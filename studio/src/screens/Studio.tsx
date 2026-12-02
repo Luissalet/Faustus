@@ -811,6 +811,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   const controllerRef = useRef<AbortController | null>(null);
   const runEpoch = useRef(0);
+  /** Bumped each time a conversation is opened: identifies the visit a draft belongs to. */
+  const visitRef = useRef(0);
   /* The run's opaque id, from the header the server answers with. Stop is
      fail-closed: without it, `POST /api/chat/stop` refuses to cancel. */
   const runIdRef = useRef<string | null>(null);
@@ -1417,7 +1419,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         turn.attachments = atts;
         turn.dbId = typeof m.metadata._db_id === 'string' ? m.metadata._db_id : undefined;
         if (m.role === 'user') {
-          const clientId = m.metadata.client_message_id ?? m.metadata.client_steer_id;
+          // A saved steer is a steer, never the reply to a pending send: the
+          // two kinds of ids are kept apart by this flag.
+          if (m.metadata.steer === true) turn.steer = true;
+          const clientId = turn.steer ? m.metadata.client_steer_id : m.metadata.client_message_id;
           if (typeof clientId === 'string' && clientId) turn.clientId = clientId;
         }
         turn.edited = Boolean(m.metadata.edited);
@@ -1466,6 +1471,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   /* History: whenever the session in the URL changes — except the session
      this screen just created for a first message, whose stream is live. */
   useEffect(() => {
+    visitRef.current += 1;
     if (groupId) {
       controllerRef.current?.abort(); controllerRef.current = null;
       setAttachments(readAttachmentsFor(sessionId)); setLoadError(null); setNotice(null);
@@ -1501,6 +1507,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (controller.signal.aborted || visibleSession.current !== sessionId || runEpoch.current !== epoch || controllerRef.current) return;
         setTitle(result.name);
         setTurns(result.turns);
+        // A send whose view closed before its response is settled here when
+        // the saved history holds its client id.
+        settleLandedOutbox(sessionId, result.turns);
         pinnedRef.current = true;
         if (result.model) {
           // The model list may still be loading (both requests leave at page
@@ -2250,8 +2259,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             // No live run for this session — the ordinary case. But an
             // unacknowledged send (this tab reloaded, or the connection
             // dropped, between the POST and its response) is still sitting in
-            // the outbox, and THAT is worth retrying with its own id.
-            void reconcileOutbox(sid);
+            // the outbox, and THAT is worth retrying with its own id -- unless
+            // the saved history already holds that id (the server's replay
+            // record may have expired by now).
+            if (pendingOutboxFor(sid)) {
+              turnsFromHistory(sid)
+                .then((result) => { if (!settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid); })
+                .catch(() => { void reconcileOutbox(sid); });
+            }
           }
         }
       }
@@ -2359,7 +2374,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setTitle(result.name);
         setTurns(result.turns);
         refreshStaleWires(sid);
-        if (continuation && !continuation.joined && !continuation.adoptOnly) void reconcileOutbox(sid);
+        if (continuation && !continuation.joined && !continuation.adoptOnly &&
+            !settleLandedOutbox(sid, result.turns ?? [])) void reconcileOutbox(sid);
       })
       .catch(() => {
         // A failed read must not drop the interrupted rejoin: keep it for the
@@ -3554,6 +3570,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // caller reopens it as a normal turn otherwise.
     const runId = runIdRef.current;
     const signal = controllerRef.current?.signal;
+    const visit = visitRef.current;
     const clientId = newClientId();
     const ok = await steerChat(sessionId, message, { runId, mode: 'steer', clientSteerId: clientId });
     // Only the view that sent it may show it: same chat, same live run and the
@@ -3561,13 +3578,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // in A reloads the saved steer from history instead of adding a copy.
     const sameView = visibleSession.current === sessionId && runIdRef.current === runId
       && controllerRef.current?.signal === signal && !signal?.aborted;
-    // The draft is identified by the subscription it was sent from: still the
-    // live one, or one that ended here without being detached. Leaving the
-    // chat aborts that subscription, so a draft typed after coming back is
-    // never cleared by this late acceptance. (The words are only compared to
-    // keep edits made to the draft while the steer was in flight.)
-    const sentHere = !signal?.aborted && (!controllerRef.current || controllerRef.current.signal === signal);
-    if (ok && visibleSession.current === sessionId && sentHere) {
+    // The draft is identified by the visit it was sent from: opening a chat
+    // starts a new visit, and leaving one aborts its subscription, so a draft
+    // typed after coming back is never cleared by this late acceptance. (The
+    // words are only compared to keep edits made while the steer was in flight.)
+    if (ok && visibleSession.current === sessionId && visitRef.current === visit && !signal?.aborted) {
       setDraft((current) => (current.trim() === message ? '' : current));
     }
     if (ok && sameView) {

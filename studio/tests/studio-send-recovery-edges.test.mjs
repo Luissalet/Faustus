@@ -92,7 +92,7 @@ function mockBrowser(t, fetch) {
 async function screen({ saved = [], history = async () => ({ turns: saved }) } = {}) {
   const state = { turns: saved, draft: '', busy: false, notices: [], sync: Promise.resolve() };
   const globals = {
-    visibleSession: ref('A'), runEpoch: ref(1), controllerRef: ref(), runIdRef: ref(),
+    visibleSession: ref('A'), runEpoch: ref(1), visitRef: ref(0), controllerRef: ref(), runIdRef: ref(),
     interruptedRejoinRef: ref(), activitySampleRef: ref({}), externalFollowPrevRef: ref(),
     externalFollowGateRef: ref(follow.createExternalFollowGate()),
     freshRef: ref(), pendingSessionRoute: ref(), pinnedRef: ref(false),
@@ -231,7 +231,7 @@ test('steers are matched by their client id: same words, different steer, both s
   assert.deepEqual(turns.filter((turn) => turn.text === 'Continue').map((turn) => turn.clientId ?? turn.dbId),
     ['old-db', 's1', 's2']);
   // After a reload the saved rows carry their ids and a replay adds nothing.
-  const saved = [old, { ...row('user', 'Continue', 'st1', 2), clientId: 's1' }, { ...row('user', 'Continue', 'st2', 3), clientId: 's2' }];
+  const saved = [old, { ...row('user', 'Continue', 'st1', 2), clientId: 's1', steer: true }, { ...row('user', 'Continue', 'st2', 3), clientId: 's2', steer: true }];
   let replayed = model.appendSteer(saved, 'Continue', false, undefined, stream('s1'));
   replayed = model.appendSteer(replayed, 'Continue', false, undefined, stream('s2'));
   assert.equal(replayed.filter((turn) => turn.text === 'Continue').length, 3);
@@ -246,4 +246,133 @@ test('the steer id travels in the request and back in the stream event', async (
   assert.deepEqual(body, { text: 'Go on', mode: 'steer' }, 'without an id the request is unchanged');
   assert.equal(chat.decode({ type: 'steer', text: 'Go on', client_steer_id: 'steer-1' }, null).clientSteerId, 'steer-1');
   assert.equal('clientSteerId' in chat.decode({ type: 'steer', text: 'Go on' }, null), false);
+});
+
+test('late accepted steer after completed A and navigation A-B-A preserves new draft', { timeout: 30000 }, async (t) => {
+  const ack = deferred();
+  mockBrowser(t, async (url) => {
+    if (url === '/api/chat/steer/A') return ack.promise;
+    if (url.startsWith('/api/chat/resume/')) return notFound();
+    assert.fail(url);
+  });
+  const { g, state } = await screen();
+  const controller = new AbortController();
+  g.controllerRef.current = controller;
+  g.runIdRef.current = 'run-A';
+  state.draft = 'Same words';
+  const accepted = (await callback(g, 'steerLive'))('Same words');
+  // Normal completion clears these refs without aborting the signal.
+  g.controllerRef.current = null;
+  g.runIdRef.current = null;
+  for (const sid of ['B', 'A']) {
+    g.visibleSession.current = sid;
+    g.runEpoch.current += 1;
+    const mount = await callback({ ...g, sessionId: sid }, undefined,
+      'turnsFromHistory(sessionId, controller.signal)');
+    mount();
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(g.controllerRef.current, null);
+  assert.equal(controller.signal.aborted, false);
+  state.draft = 'Same words';
+  ack.resolve(Response.json({ accepted: true, ok: true, queued: true }));
+  assert.equal(await accepted, true);
+  assert.equal(state.draft, 'Same words');
+});
+
+test('legacy live steer with same text as saved prompt is visible after rejoin', () => {
+  const prompt = { ...row('user', 'Same words', 'old-prompt', 0), clientId: 'original-send' };
+  const rendered = model.appendSteer([prompt, model.blankTurn('assistant')], 'Same words', true, undefined,
+    { runId: 'A', via: 'stream', replay: true });
+  assert.equal(rendered.filter((turn) => turn.role === 'user' && turn.text === 'Same words').length, 2);
+});
+
+test('distinct steer IDs preserve two identical instructions from separate clients', () => {
+  const old = { ...row('user', 'Same words', 'old-steer', 0), clientId: 'before' };
+  const input = [old, model.blankTurn('assistant')];
+  let rendered = input;
+  for (const clientId of ['first', 'second']) {
+    rendered = model.appendSteer(rendered, 'Same words', false, undefined,
+      { runId: 'A', via: 'accepted', clientId });
+    rendered = model.appendSteer(rendered, 'Same words', true, undefined,
+      { runId: 'A', via: 'stream', replay: true, clientId });
+  }
+  assert.deepEqual(rendered.filter((turn) => turn.role === 'user').map((turn) => turn.clientId),
+    ['before', 'first', 'second']);
+});
+
+test('history steer cannot settle a pending chat send with the same client ID', async (t) => {
+  mockBrowser(t, async () => { throw new Error('POST never reached the server'); });
+  const { g } = await screen();
+  g.loadTurnStatus = async () => null;
+  g.attachmentsFromMetadata = () => [];
+  g.agentMessageFromMetadata = () => null;
+  g.loadHistory = async () => ({
+    name: 'Chat A', history: [{ role: 'user', content: 'Same words', index: 0,
+      metadata: { steer: true, client_steer_id: 'same-id', _db_id: 'old-steer' } }],
+  });
+  await assert.rejects(chat.sendTurn({ sessionId: 'A', mode: 'chat', message: 'Same words',
+    clientMessageId: 'same-id' }).next());
+  const history = await (await callback(g, 'turnsFromHistory'))('A');
+  assert.equal(chat.settleLandedOutbox('A', history.turns), false);
+  assert.equal(chat.pendingOutboxFor('A')?.id, 'same-id');
+});
+
+test('an accepted send before headers is reconciled only against its own ID after reload', async (t) => {
+  mockBrowser(t, async () => { throw new Error('lost before headers'); });
+  await assert.rejects(chat.sendTurn({ sessionId: 'A', mode: 'chat', message: 'Same words',
+    clientMessageId: 'local-send', attachments: ['new-file'] }).next());
+  const other = { role: 'user', clientId: 'other-device' };
+  assert.equal(chat.settleLandedOutbox('A', [other, { role: 'user' }]), false);
+  assert.equal(chat.pendingOutboxFor('A')?.attachments[0], 'new-file');
+  assert.equal(chat.settleLandedOutbox('A', [other, { role: 'user', clientId: 'local-send' }]), true);
+  assert.equal(chat.pendingOutboxFor('A'), null);
+});
+
+test('detached incognito send leaves no durable record of its prompt or document', async (t) => {
+  mockBrowser(t, async () => { throw new Error('lost before headers'); });
+  await assert.rejects(chat.sendTurn({
+    sessionId: 'A', mode: 'agent', message: 'Private prompt', incognito: true,
+    clientMessageId: 'private-id', docContext: [{ title: 'Private document', content: 'Private passage' }],
+  }).next());
+  assert.equal(globalThis.localStorage.getItem('faustus_chat_outbox_A'), null, 'nothing durable');
+  assert.equal(chat.pendingOutboxFor('A')?.id, 'private-id', 'recoverable from memory in this page');
+  chat.clearOutboxFor('A', 'private-id');
+});
+
+test('two accepted steers with reverse HTTP responses follow the order of the SSE stream', () => {
+  let rendered = [model.blankTurn('assistant')];
+  const delivery = (clientId, via) => ({ runId: 'A', clientId, via });
+  for (const clientId of ['second', 'first']) {
+    rendered = model.appendSteer(rendered, 'Same words', false, undefined, delivery(clientId, 'accepted'));
+  }
+  for (const clientId of ['first', 'second']) {
+    rendered = model.appendSteer(rendered, 'Same words', true, undefined, delivery(clientId, 'stream'));
+  }
+  assert.deepEqual(rendered.filter((turn) => turn.role === 'user').map((turn) => turn.clientId), ['first', 'second']);
+});
+
+test('returning to idle A uses the history receipt before starting another POST', { timeout: 30000 }, async (t) => {
+  let phase = 'lost';
+  const posts = [];
+  mockBrowser(t, async (url, init) => {
+    if (url.startsWith('/api/chat/resume/')) return notFound();
+    assert.equal(url, '/api/chat_stream');
+    posts.push(init.body.get('client_message_id'));
+    if (phase === 'lost') throw new Error('network closed before headers');
+    return sse(done);
+  });
+  await assert.rejects(chat.sendTurn({ sessionId: 'A', mode: 'chat', message: 'Same words',
+    clientMessageId: 'already-saved' }).next());
+  phase = 'reload-after-replay-expired';
+  const saved = [{ ...row('user', 'Same words', 'saved-user', 0), clientId: 'already-saved' },
+    row('assistant', 'Saved answer', 'saved-answer', 1)];
+  const { g } = await screen({ saved });
+  let recovery;
+  const reconcile = g.reconcileOutbox;
+  g.reconcileOutbox = (sid) => { recovery = reconcile(sid); return recovery; };
+  await (await callback(g, 'rejoin'))('A');
+  await recovery;
+  assert.deepEqual(posts, ['already-saved'], 'saved receipt must prevent a POST after server retention expires');
 });

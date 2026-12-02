@@ -71,7 +71,7 @@ test('a late successful steer in A cannot append its text to B', async () => {
   const visibleSession = { current: 'A' };
   const steerLive = await callback('steerLive', {
     sessionId: 'A', visibleSession, runIdRef: { current: 'run-A' }, controllerRef: { current: null },
-    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
+    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
     setDraft: (update) => { draft = update(draft); },
   });
@@ -94,7 +94,7 @@ test('a steer accepted after leaving and coming back to A does not add a copy', 
   const runIdRef = { current: 'run-A1' };
   const steerLive = await callback('steerLive', {
     sessionId: 'A', visibleSession, runIdRef, controllerRef,
-    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
+    steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
     setDraft: (update) => { draft = update(draft); },
   });
@@ -236,7 +236,7 @@ for (const cut of ['reader reset', 'incomplete EOF']) {
       externalFollowGateRef: { current: follow.createExternalFollowGate() },
       turnsFromHistory: () => { historyReads++; return finalHistory.promise; },
       mayApplyExternalFollow: follow.mayApplyExternalFollow, uiEventRef: { current: noop },
-      settleLandedOutbox: chat.settleLandedOutbox,
+      settleLandedOutbox: chat.settleLandedOutbox, pendingOutboxFor: chat.pendingOutboxFor,
     });
     const mark = { live: true, runId: 'run-A', messageCount: 1, lastMessageAt: '' };
     const urls = [];

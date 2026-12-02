@@ -231,6 +231,8 @@ export interface Turn {
   steerReplayed?: boolean;
   /** The client id of a send or steer (`client_message_id`/`client_steer_id`). */
   clientId?: string;
+  /** A user row that is a steer (live or saved with `steer: true`), not a send. */
+  steer?: boolean;
   /** A runtime error view, never an assistant row written to history. */
   terminalRun?: { sessionId: string; runId: string };
   /** Optimistic send with no acknowledged run; it cannot borrow history ids. */
@@ -1270,7 +1272,7 @@ export function appendSteer(
   if (delivery?.clientId) {
     // Identity by id: the other notification of the same steer, or its saved
     // row, is the row with this id. Words play no part.
-    const same = list.findIndex((turn) => turn.clientId === delivery.clientId);
+    const same = list.findIndex((turn) => turn.steer && turn.clientId === delivery.clientId);
     if (interrupt) {
       for (let i = list.length - 1; i >= 0; i--) {
         if (list[i].role === 'assistant' && list[i].streaming) {
@@ -1279,12 +1281,18 @@ export function appendSteer(
         }
       }
     }
-    if (same >= 0) {
+    if (same >= 0 && delivery.via === 'stream' && list[same].steerDelivery?.via === 'accepted') {
+      // The run's own event fixes where the instruction went in: an HTTP
+      // acceptance that arrived first only placed it provisionally.
+      const [row] = list.splice(same, 1);
+      list.push({ ...row, steerDelivery: undefined });
+    } else if (same >= 0) {
       list[same] = { ...list[same], steerDelivery: undefined };
     } else {
       const row = blankTurn('user', needle);
       if (agentMessage) row.agentMessage = agentMessage;
       row.clientId = delivery.clientId;
+      row.steer = true;
       row.steerDelivery = delivery;
       list.push(row);
     }
@@ -1326,7 +1334,8 @@ export function appendSteer(
       const row = list[i];
       if (!row.dbId) continue;
       if (row.role !== 'user') break;
-      if (!row.steerReplayed && !row.steerDelivery && normalize(row.text) === key) saved = i;
+      // Only a saved steer can be the replayed one, never the run's prompt.
+      if (row.steer && !row.steerReplayed && !row.steerDelivery && normalize(row.text) === key) saved = i;
     }
   }
   if (echo >= 0) {
@@ -1337,6 +1346,7 @@ export function appendSteer(
     const row = blankTurn('user', needle);
     if (agentMessage) row.agentMessage = agentMessage;
     if (delivery) row.steerDelivery = delivery;
+    row.steer = true;
     list.push(row);
   }
   if (interrupt) {

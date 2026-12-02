@@ -92,7 +92,7 @@ function mockBrowser(t, fetch) {
 async function screen({ saved = [], history = async () => ({ turns: saved }) } = {}) {
   const state = { turns: saved, draft: '', busy: false, notices: [], sync: Promise.resolve() };
   const globals = {
-    visibleSession: ref('A'), runEpoch: ref(1), controllerRef: ref(), runIdRef: ref(),
+    visibleSession: ref('A'), runEpoch: ref(1), visitRef: ref(0), controllerRef: ref(), runIdRef: ref(),
     interruptedRejoinRef: ref(), activitySampleRef: ref({}), externalFollowPrevRef: ref(),
     externalFollowGateRef: ref(follow.createExternalFollowGate()),
     freshRef: ref(), pendingSessionRoute: ref(), pinnedRef: ref(false),
@@ -147,7 +147,7 @@ test('accepted instruction clears the draft even if SSE finishes before the HTTP
 });
 
 test('returning to a running chat does not duplicate an instruction present in history', { timeout: 120000 }, async (t) => {
-  const saved = [row('user', 'Question', 'q', 0), row('user', 'Continue', 'steer-db', 1)];
+  const saved = [row('user', 'Question', 'q', 0), { ...row('user', 'Continue', 'steer-db', 1), steer: true /* metadata.steer */ }];
   let pipe;
   mockBrowser(t, async () => sse(new ReadableStream({ start(controller) { pipe = controller; } })));
   const { g, state } = await screen({ saved });
@@ -201,8 +201,11 @@ test('detaching and recovering an unreceived send preserves agent and incognito 
   let recovering;
   g.reconcileOutbox = (sid) => { recovering = recover(sid); return recovering; };
   await (await callback(g, 'rejoin'))('A');
+  // The recovery first reads the saved history, then posts.
+  for (let i = 0; i < 500 && !recovering; i++) await new Promise((resolve) => setImmediate(resolve));
   await recovering;
   t.diagnostic('POST forms observed: ' + posted.length);
+  assert.equal(posted.length, 2, 'the unreceived send is recovered once');
   // The old release did not recover detached sends. Any newly automatic
   // second POST must preserve the initial mode and id.
   for (const replay of posted.slice(1)) {
@@ -366,4 +369,3 @@ test('a failed idle history refresh does not strand a pending send after resume 
     postIds, pending: chat.pendingOutboxFor('A')?.id ?? null,
   }, { postIds: ['uncertain', 'uncertain'], pending: null });
 });
-

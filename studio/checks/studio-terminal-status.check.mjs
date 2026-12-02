@@ -110,7 +110,7 @@ export function Harness({sessionId,fixture}) {
  const [turns,setTurns]=useState([]),[title,setTitle]=useState(''),[busy,setBusy]=useState(false);
  const [attachments,setAttachments]=useState([]),[loadError,setLoadError]=useState(null),[notice,setNotice]=useState(null);
  const [routeId,setRouteId]=useState('');
- const controllerRef=useRef(null),runEpoch=useRef(0),runIdRef=useRef(null),pinnedRef=useRef(false),freshRef=useRef(null);
+ const controllerRef=useRef(null),runEpoch=useRef(0),visitRef=useRef(0),runIdRef=useRef(null),pinnedRef=useRef(false),freshRef=useRef(null);
  const rejoinRef=useRef(()=>{}),pendingSessionRoute=useRef(null),visibleSession=useRef(sessionId);visibleSession.current=sessionId;
  const uiEventRef=useRef(()=>{}),groupId=null,routes=[],knobs={autonomyPreset:'full'},executionPicks={};
  const t=x=>x,pickedRouteId=()=>'',routeForSession=()=>null;

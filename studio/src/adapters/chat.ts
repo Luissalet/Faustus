@@ -1421,7 +1421,13 @@ function outboxKey(sessionId: string): string {
   return `faustus_chat_outbox_${sessionId}`;
 }
 
+/** Incognito sends are recovered from memory only: nothing about them (text,
+ *  documents, switches) is written to the browser's durable storage. */
+const privateOutbox = new Map<string, OutboxEntry>();
+
 function readOutbox(sessionId: string): OutboxEntry | null {
+  const kept = privateOutbox.get(sessionId);
+  if (kept) return kept;
   try {
     const raw = localStorage.getItem(outboxKey(sessionId));
     if (!raw) return null;
@@ -1442,6 +1448,16 @@ function readOutbox(sessionId: string): OutboxEntry | null {
 }
 
 function writeOutbox(sessionId: string, entry: OutboxEntry): void {
+  if (entry.request?.incognito) {
+    privateOutbox.set(sessionId, entry);
+    try {
+      localStorage.removeItem(outboxKey(sessionId));
+    } catch {
+      /* private mode */
+    }
+    return;
+  }
+  privateOutbox.delete(sessionId);
   try {
     localStorage.setItem(outboxKey(sessionId), JSON.stringify(entry));
   } catch {
@@ -1452,6 +1468,8 @@ function writeOutbox(sessionId: string, entry: OutboxEntry): void {
 /** Drop the session's outbox entry, if any — a response arrived (acked), or
  *  the send was cancelled on purpose (Stop), so there is nothing to retry. */
 export function clearOutboxFor(sessionId: string, expectedId?: string): void {
+  const kept = privateOutbox.get(sessionId);
+  if (kept && (expectedId === undefined || kept.id === expectedId)) privateOutbox.delete(sessionId);
   try {
     if (expectedId !== undefined && readOutbox(sessionId)?.id !== expectedId) return;
     localStorage.removeItem(outboxKey(sessionId));
@@ -1467,11 +1485,11 @@ export function clearOutboxFor(sessionId: string, expectedId?: string): void {
  *  settles nothing, and a resend stays safe because the server answers a
  *  repeated id with the original turn. */
 export function settleLandedOutbox(
-  sessionId: string, turns: readonly { role: string; clientId?: string }[],
+  sessionId: string, turns: readonly { role: string; clientId?: string; steer?: boolean }[],
 ): boolean {
   const pending = pendingOutboxFor(sessionId);
   if (!pending) return false;
-  if (!turns.some((turn) => turn.role === 'user' && turn.clientId === pending.id)) return false;
+  if (!turns.some((turn) => turn.role === 'user' && !turn.steer && turn.clientId === pending.id)) return false;
   clearOutboxFor(sessionId, pending.id);
   return true;
 }
