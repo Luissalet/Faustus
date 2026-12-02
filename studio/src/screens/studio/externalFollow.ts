@@ -61,7 +61,7 @@ export type ExternalFollowMark = {
   lastMessageAt: string;
 };
 
-export type ExternalFollowAction = 'join' | 'refresh' | 'reconnect';
+export type ExternalFollowAction = 'join' | 'refresh';
 
 /**
  * Compare two marks. `undefined` prev = first sample after a session switch
@@ -108,14 +108,8 @@ export function planExternalFollowTransition(args: {
   prev: ExternalFollowMark | undefined;
   next: ExternalFollowMark;
   hasController: boolean;
-  /** A dropped subscription, with null standing for a run not yet identified. */
-  interruptedRun?: string | null;
 }): ExternalFollowPlan {
-  const { next, interruptedRun } = args;
-  const action = interruptedRun === undefined
-    ? decideExternalFollowAction(args.prev, next)
-    : !next.live ? 'refresh'
-      : interruptedRun && next.runId && interruptedRun !== next.runId ? 'join' : 'reconnect';
+  const action = decideExternalFollowAction(args.prev, args.next);
   if (!action) {
     return { kind: 'none', nextPrev: args.next };
   }
