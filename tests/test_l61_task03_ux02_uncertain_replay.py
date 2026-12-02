@@ -159,8 +159,9 @@ async def test_duplicate_stream_post_binds_the_original_run_not_its_replacement(
     endpoint = _chat_stream_endpoint(monkeypatch, "chat", {})
     run_b = agent_runs._Run()
     run_b.status = "done"
-    run_b.buffer.extend(['data: {"type":"delta","delta":"response from turn B"}\n\n',
-                         "data: [DONE]\n\n"])
+    for event in ('data: {"type":"delta","delta":"response from turn B"}\n\n',
+                  "data: [DONE]\n\n"):
+        agent_runs._publish(run_b, event)
     agent_runs._RUNS["session-1"] = run_b
 
     for client_id, run_id in (("message-a", "run-a"), ("message-b", run_b.run_id)):
