@@ -7397,7 +7397,9 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                 return
                             _delta_emitted = True
                             yield f'data: {json.dumps({"delta": delta})}\n\n'
-                    elif evt == "response.completed":
+                    elif evt in ("response.completed", "response.incomplete"):
+                        # response.incomplete (e.g. max_output_tokens) is a
+                        # terminal event from the server, not a cut transport.
                         usage = (data.get("response") or {}).get("usage") or data.get("usage") or {}
                         if isinstance(usage, dict):
                             raw_input = (
@@ -7950,7 +7952,19 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                     ):
                         yield chunk
                     return
-                async for line in r.aiter_lines():
+
+                async def _anth_lines(source):
+                    async for _line in source:
+                        yield _line
+                    # Some compatible gateways close the stream right after
+                    # the message_delta that carries stop_reason and usage,
+                    # without message_stop. A text reply is complete then:
+                    # close it the same way message_stop does. Tool calls still
+                    # need message_stop, so a cut can never run a call.
+                    if _anth_stop_reason and not _anth_tool_blocks:
+                        yield 'data: {"type": "message_stop"}'
+
+                async for line in _anth_lines(r.aiter_lines()):
                     # SSE allows "data:value" with no space after the colon
                     # (the space is optional per the spec). Some gateways and
                     # local servers omit it; gating on "data: " dropped their
@@ -8907,6 +8921,28 @@ def _stream_error_status(err_chunk: Optional[str]) -> Optional[int]:
     return None
 
 
+def _stream_error_is_empty_eof(err_chunk: Optional[str]) -> bool:
+    """True for an end-of-stream cut that carried no output at all: the
+    adapter saw the socket close before any delta, thinking or tool call.
+    For the fallback chain that is the same as an empty completion."""
+
+    if not err_chunk:
+        return False
+    try:
+        for line in err_chunk.split("\n"):
+            if not line.startswith("data: "):
+                continue
+            payload = json.loads(line[6:])
+            return (
+                isinstance(payload, dict)
+                and payload.get("error_class") == "transport.incomplete_stream"
+                and not payload.get("partial")
+            )
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
+    return False
+
+
 def _stream_error_fallback_override(err_chunk: Optional[str]) -> Optional[bool]:
     """Return an adapter's explicit eligibility decision when present."""
 
@@ -9366,6 +9402,11 @@ async def stream_llm_with_fallback(candidates, messages, **kwargs):
                             else status in eligible_statuses
                         )
                     )
+                    if (not eligible and fallback_on_empty and not emitted and not is_last
+                            and _stream_error_is_empty_eof(chunk)):
+                        # Nothing came out before the socket closed: that is an
+                        # empty completion, and fallback_on_empty moves on.
+                        eligible = True
                     if not emitted and not is_last and eligible:
                         # Pre-content failure with fallbacks left — swallow and
                         # move to the next candidate.
