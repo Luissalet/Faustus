@@ -5265,6 +5265,21 @@ def setup_chat_routes(
         # the cancel.
         what_ran_before = agent_runs.tools_ran(session_id)
         stopped, _stop_reason = agent_runs.stop_with_reason(session_id, _expected_run_id)
+        if not stopped and _stop_reason == "run_id_mismatch":
+            # A late Stop for a run that is no longer the live one: the session's
+            # workers, questions, approvals and jobs now belong to the newer run,
+            # so nothing is torn down on its behalf.
+            return {
+                "scope": _scope,
+                "stopped": False,
+                "reason": _stop_reason,
+                "cancelled_at": time.time(),
+                "what_ran_before": what_ran_before,
+                "cleanup": {
+                    "subagents_stopped": [], "workers_stopped": [],
+                    "questions_cancelled": [], "approvals_retired": [],
+                },
+            }
         from src.agent_tools.subagent_tools import stop_workers_of_parent_by_level
         # A07 (docs/spec/paridad/): TRANSITIVE — parent -> child -> grandchild
         # -> ... — not just the direct children the original implementation
