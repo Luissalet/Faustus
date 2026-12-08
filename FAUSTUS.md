@@ -74539,3 +74539,9 @@ These changes fix issues found after the section 347 install and add panel and c
 - **Leaked tool calls.** Every leaked raw call in an array is dispatched and malformed arguments are rejected, while fenced examples stay out of that dispatch when fenced blocks are skipped (`src/tool_parsing.py`; `tests/test_tool_parsing_raw_openai_array.py`).
 - **Edit shapes.** `panel_edit_shape` fields carry `argument_form`: `top_level_string` or `nested_json` (`src/panel_edit_shape.py`).
 - **Tests and measurement.** The panel measurement script keeps measuring after a failed or aborted turn. Workflow artifacts are recorded in the derivation graph. Recipe runs wait for `swarm_map` jobs, and the test session stays offline.
+
+## 349. Skill bank connector (08-12-2026)
+
+- **Mopple's Hoard preset.** `plugins/mopple/plugin.json` and the marketplace entry add the family's memory and knowledge app as a connector. Its tools reach the agent like any other family app's, through the PC Hub relay when Faustus runs elsewhere.
+- **What the agent gets.** `mopple_skills_recommend` answers a need described in plain words with skills gathered from the library and from public repositories, each with its reason; `mopple_skill_read` returns the procedure; `mopple_skill_feedback` records whether it served. `mopple_skills_for_app` and `mopple_skill_assign` show and change the skills a family app carries.
+- **Limits.** The per-turn skill selector still ranks only the skills installed in Faustus; the bank is consulted when the agent calls its tools.

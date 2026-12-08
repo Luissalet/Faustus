@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "mopple",
+  "name": "Mopple's Hoard",
+  "purpose": "Local memory and knowledge service: library, knowledge graph, and a bank of agent skills that recommends procedures for a need.",
+  "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances", "skill-bank", "skill-recommendation",
+                   "skill-tags", "skill-feedback", "skill-sources", "skill-gaps", "app-skill-shelves", "library", "knowledge-graph",
+                   "local-embeddings"],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "MOPPLE_DATA_DIR",
+      "port_env": "MOPPLE_PORT"
+    }
+  },
+  "notes": "For a task with no procedure at hand: mopple_skills_recommend with the need in plain words (any language) returns skills with the reason for each; mopple_skill_read gives the one picked, and mopple_skill_feedback says whether it served, which orders later answers. mopple_skills_search browses by words and tags (mopple_skills_tags lists them). mopple_skills_for_app shows what a family app carries and what it could add; mopple_skill_assign puts one on its shelf. mopple_recall searches notes, documents, facts and skills together.",
+  "placeholders": ["MOPPLE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5255",
+    "TOKEN_FILE": "{MOPPLE_DIR}/data/mcp-token",
+    "PYTHON": "{MOPPLE_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5255",
+    "ui_url": "{APP_URL}",
+    "health": {"path": "/api/health", "expect": {"service": "mopple-hoard"}},
+    "identify": {"service": ["mopple-hoard"]},
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": ["-m", "mopple_hoard", "--no-browser"],
+      "cwd": "{MOPPLE_DIR}",
+      "env": {"PORT_STRICT": "1", "MOPPLE_PORT": "5255"},
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 120}
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": ["{MOPPLE_DIR}/mcp_server.py"],
+    "env": {"MOPPLE_URL": "{APP_URL}", "MOPPLE_TOKEN_FILE": "{TOKEN_FILE}"},
+    "optional_env": ["MOPPLE_DATA_DIR"]
+  }
+}
