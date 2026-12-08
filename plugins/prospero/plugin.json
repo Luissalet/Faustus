@@ -106,5 +106,73 @@
     ]
   },
   "notes": "A media studio: characters, generated photocards/covers, songs, beat-cut music videos as resumable productions and reusable recipes, narrated shorts with stock or generated pictures, cloned voices, audiobooks and dubbed video, driven through ComfyUI/ffmpeg/TTS/STT. Does not host any model itself. It tells the family hub when a production waits for a take or the animatic, finishes or fails (notify.via auto|hub|off, GPU jobs hold the hub's lease unless PROSPERO_GPU_LEASE=0), can open a production's cut in the video editor (production_export_lumiere), and takes cast members, storyboards and text-to-speech from the other apps.",
-  "skills": {"slugs": ["character-consistency-pack", "image-composition", "source-explainer-production", "deterministic-motion-production", "ffmpeg-video-editing", "revision-aware-media", "local-voice-comparison", "browser-motion-graphics"], "limit": 8}
+  "skills": {"slugs": ["character-consistency-pack", "image-composition", "source-explainer-production", "deterministic-motion-production", "ffmpeg-video-editing", "revision-aware-media", "local-voice-comparison", "browser-motion-graphics"], "limit": 8},
+  "x-knowledge": {
+    "writes": [
+      "character",
+      "procedure"
+    ],
+    "catalog": {
+      "engine": "sqlite",
+      "path": "{DATA_DIR}/prosperos.sqlite3",
+      "tables": [
+        "assets",
+        "characters",
+        "projects",
+        "style_presets"
+      ],
+      "hidden_columns": [
+        "assets.analysis_json",
+        "assets.favourite",
+        "assets.file_path",
+        "assets.name",
+        "assets.notes",
+        "assets.rating",
+        "assets.recipe_json",
+        "assets.tags_json",
+        "assets.thumb_path",
+        "assets.waveform_json",
+        "characters.bio",
+        "characters.deleted_at",
+        "characters.element",
+        "characters.kit_json",
+        "characters.name",
+        "characters.negative",
+        "characters.notes",
+        "characters.palette_json",
+        "characters.prompt",
+        "characters.reference_asset_ids_json",
+        "characters.role",
+        "characters.voice_json",
+        "projects.brief",
+        "projects.cover_asset_id",
+        "projects.deleted_at",
+        "projects.name",
+        "style_presets.attribution",
+        "style_presets.defaults_json",
+        "style_presets.meta_json",
+        "style_presets.motion_json",
+        "style_presets.name",
+        "style_presets.negative",
+        "style_presets.notes",
+        "style_presets.palette_json",
+        "style_presets.pitfalls",
+        "style_presets.prompt_prefix",
+        "style_presets.prompt_suffix",
+        "style_presets.quality",
+        "style_presets.sections_json",
+        "style_presets.signature_transition",
+        "style_presets.slug",
+        "style_presets.source",
+        "style_presets.source_url",
+        "style_presets.typography_json",
+        "style_presets.variants_json"
+      ]
+    },
+    "events": [
+      "lumiere.job.done",
+      "prospero.job.done",
+      "prospero.job.failed"
+    ]
+  }
 }

@@ -86,5 +86,34 @@
   "x-family": {
     "agenda": true
   },
-  "skills": {"slugs": ["household-ledger-month-close"], "limit": 1}
+  "skills": {"slugs": ["household-ledger-month-close"], "limit": 1},
+  "x-knowledge": {
+    "writes": [],
+    "catalog": {
+      "engine": "sqlite",
+      "path": "{DATA_DIR}/ledgers-hoard.db",
+      "tables": [
+        "accounts",
+        "categories",
+        "entries"
+      ],
+      "hidden_columns": [
+        "accounts.name",
+        "accounts.opening_balance",
+        "categories.color",
+        "categories.monthly_budget",
+        "categories.name",
+        "entries.counterparty",
+        "entries.docs",
+        "entries.import_hash",
+        "entries.note",
+        "entries.source",
+        "entries.source_ref",
+        "entries.tags"
+      ]
+    },
+    "events": [
+      "ledger.mail.recorded"
+    ]
+  }
 }

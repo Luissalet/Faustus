@@ -96,5 +96,56 @@
     ]
   },
   "notes": "Keep the app running (python -m pygmalion_hoard): its job lanes run the queue and resume interrupted work. The MCP bridge proxies every call to the local server, never opens the database, and starts the app when it is not answering. Model output, dataset files and downloaded repositories are untrusted data. Training, merging and probing run in a separate trainer environment (Settings, Environment); GPU work always holds a hub lease on the allowed GPUs only (default 2 and 3). train_start, merge_*_start, ctx_extend_start, convert_start, quantize_start, perplexity_start, evaluate_start and publish_* queue jobs and return a job id to poll with job_get; train_plan and ctx_fit estimate memory and fit before anything runs. Deletes need confirm:true and only when the user asks. Evaluation always compares against a baseline built from the same source; Pygmalion reports 'no clear difference' when the numbers do not separate. Jobs emit pygmalion.job.* events for the hub; a finished publish names the model it published.",
-  "skills": {"slugs": ["model-finetune-and-eval", "eval-harness", "prompt-optimizer", "measured-improvement", "cross-model-review"], "limit": 5}
+  "skills": {"slugs": ["model-finetune-and-eval", "eval-harness", "prompt-optimizer", "measured-improvement", "cross-model-review"], "limit": 5},
+  "x-knowledge": {
+    "writes": [
+      "dataset",
+      "evaluation",
+      "model"
+    ],
+    "catalog": {
+      "engine": "sqlite",
+      "path": "{DATA_DIR}/pygmalion.db",
+      "tables": [
+        "artifacts",
+        "dataset_versions",
+        "datasets",
+        "jobs"
+      ],
+      "hidden_columns": [
+        "artifacts.metrics",
+        "artifacts.name",
+        "artifacts.notes",
+        "artifacts.parents",
+        "artifacts.path",
+        "artifacts.published",
+        "artifacts.recipe",
+        "dataset_versions.path",
+        "dataset_versions.recipe",
+        "dataset_versions.sha256",
+        "dataset_versions.splits",
+        "dataset_versions.stats",
+        "datasets.description",
+        "datasets.name",
+        "datasets.notes",
+        "jobs.cancel_requested",
+        "jobs.error",
+        "jobs.gpus",
+        "jobs.hint",
+        "jobs.job_dir",
+        "jobs.params",
+        "jobs.progress",
+        "jobs.queue_position",
+        "jobs.result",
+        "jobs.then_steps",
+        "jobs.title",
+        "jobs.vram"
+      ]
+    },
+    "events": [
+      "galton.agentbench.finished",
+      "galton.job.done",
+      "pygmalion.job.done"
+    ]
+  }
 }

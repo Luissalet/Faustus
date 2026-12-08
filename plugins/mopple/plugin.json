@@ -5,14 +5,15 @@
   "purpose": "Local memory and knowledge service: library, knowledge graph, and a bank of agent skills that recommends procedures for a need.",
   "capabilities": ["module-health", "agent-catalog", "stdio-mcp", "isolated-instances", "skill-bank", "skill-recommendation",
                    "skill-tags", "skill-feedback", "skill-sources", "skill-gaps", "app-skill-shelves", "library", "knowledge-graph",
-                   "local-embeddings"],
+                   "local-embeddings", "family-knowledge-service", "ontology", "business-terms", "validated-sql", "cross-app-queries",
+                   "recall-feedback"],
   "x-family": {
     "isolated_instance": {
       "data_env": "MOPPLE_DATA_DIR",
       "port_env": "MOPPLE_PORT"
     }
   },
-  "notes": "For a task with no procedure at hand: mopple_skills_recommend with the need in plain words (any language) returns skills with the reason for each; mopple_skill_read gives the one picked, and mopple_skill_feedback says whether it served, which orders later answers. mopple_skills_search browses by words and tags (mopple_skills_tags lists them). mopple_skills_for_app shows what a family app carries and what it could add; mopple_skill_assign puts one on its shelf. mopple_recall searches notes, documents, facts and skills together.",
+  "notes": "For a task with no procedure at hand: mopple_skills_recommend with the need in plain words (any language) returns skills with the reason for each; mopple_skill_read gives the one picked, and mopple_skill_feedback says whether it served, which orders later answers. mopple_skills_search browses by words and tags (mopple_skills_tags lists them). mopple_skills_for_app shows what a family app carries and what it could add; mopple_skill_assign puts one on its shelf. mopple_recall searches notes, documents, facts and skills together; mopple_feedback says whether a hit helped. For a question about an app's own data: mopple_term finds the business term with its tables and joins, and mopple_query answers with validated read-only SQL (pass sql, or let the local model write it).",
   "placeholders": ["MOPPLE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5255",

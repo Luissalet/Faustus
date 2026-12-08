@@ -31,5 +31,9 @@
     "optional_env": []
   },
   "x-family": { "stack": "node" },
-  "skills": {"slugs": ["job-application-tracking", "pretask-interview"], "limit": 2}
+  "skills": {"slugs": ["job-application-tracking", "pretask-interview"], "limit": 2},
+  "x-knowledge": {
+    "writes": [],
+    "events": []
+  }
 }

@@ -85,5 +85,11 @@
     ]
   },
   "notes": "library_scan lists the figures (query, group); project_create opens one and cuts it into regions. source_find proposes references by the figure's name; source_add takes a textured model, a picture or a folder and, for a model, says how well it fits the figure (fit under about 0.012 = same pose, colours pass directly; otherwise it is only a reference for the vision model). color_start mode auto|model|ai colours in the background (job_status); colors sets how many print colours; wish is free text for the vision model. figure_look what=clay|regions|color|filament|compare|model|sources returns a picture from a named view, several views, a yaw/pitch or a close-up region [x, y, z, radius] in millimetres; regions are numbered in the picture and those numbers are what paint regions takes. palette_set edits colours by position, count, merge [keep, remove], base (filament 1) and snap (nearest filaments); paint fills regions, patches around faces or brush spots; clean absorbs patches narrower than min_detail_mm; paint_undo takes back the last change. result_export writes into a Multicolor folder next to the figure. Palette indexes are 0-based, filaments 1-based (index 0 = filament 1). Z is up.",
-  "skills": {"slugs": ["blender-asset-production", "web-3d-asset-pipeline", "verification-loop"], "tags": ["3d", "print"], "limit": 4}
+  "skills": {"slugs": ["blender-asset-production", "web-3d-asset-pipeline", "verification-loop"], "tags": ["3d", "print"], "limit": 4},
+  "x-knowledge": {
+    "writes": [],
+    "events": [
+      "nikias.export.completed"
+    ]
+  }
 }
