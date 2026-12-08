@@ -248,6 +248,17 @@ def test_missing_bridge_file_is_unconfigured(tmp_path):
     assert any("bridge script not found" in r for r in resolved["reasons"])
 
 
+def test_paths_on_another_computer_are_not_checked():
+    """A family app reached through the PC Hub keeps its PC folder and bridge
+    script: a Faustus that lives elsewhere cannot see them and must not ask."""
+    preset = connectors.get_preset("jobhunter")
+    values = {"JOBHUNT_DIR": "E:/Apps/Somewhere Else", "APP_URL": "http://127.0.0.1:5178"}
+    assert connectors.resolve_preset_values(preset, values)["ok"] is False
+    resolved = connectors.resolve_preset_values(preset, values, check_paths=False)
+    assert resolved["ok"] is True and resolved["args"] == ["E:/Apps/Somewhere Else/server/mcp.js"]
+    assert connectors.resolve_preset_values(preset, {}, check_paths=False)["missing"] == ["JOBHUNT_DIR"]
+
+
 def test_a_module_bridge_is_not_checked_as_a_file(tmp_path):
     """`python -m pkg.mcp` has "-m" as its first argument; adopting such an
     app failed with "bridge script not found: -m"."""

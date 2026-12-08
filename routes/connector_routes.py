@@ -411,13 +411,22 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
         body = await request.json()
         return await _create_from_payload(request, body)
 
+    async def _served_by_hub(preset_id: str) -> bool:
+        """Whether the PC Hub runs this app's bridge for a Faustus that lives
+        elsewhere: its folder and bridge script are on that computer."""
+        from src import connector_relay
+        try:
+            return await connector_relay.describe(preset_id) is not None
+        except Exception:
+            return False
+
     async def _create_from_payload(request: Request, body: Dict[str, Any]):
         preset_id = body.get("preset_id")
         preset = connectors.get_preset(preset_id)
         if preset is None:
             raise HTTPException(404, f"Unknown preset: {preset_id}")
         values = body.get("values") or {}
-        resolved = connectors.resolve_preset_values(preset, values)
+        resolved = connectors.resolve_preset_values(preset, values, check_paths=not await _served_by_hub(preset_id))
         if not resolved["ok"]:
             raise HTTPException(400, "; ".join(resolved.get("reasons") or []) or "missing required values")
 

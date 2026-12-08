@@ -214,7 +214,8 @@ def _substitute(template: str, merged: Dict[str, str]) -> str:
     return out
 
 
-def resolve_preset_values(preset: ConnectorPreset, values: Optional[Dict[str, str]]) -> Dict[str, Any]:
+def resolve_preset_values(preset: ConnectorPreset, values: Optional[Dict[str, str]], *,
+                          check_paths: bool = True) -> Dict[str, Any]:
     """Resolve `preset` against user-supplied `values`.
 
     Returns a dict that is always one of two shapes:
@@ -229,6 +230,8 @@ def resolve_preset_values(preset: ConnectorPreset, values: Optional[Dict[str, st
 
     Never touches the network; the two filesystem checks (`os.path.isdir`,
     `os.path.isfile`) are the ones the contract calls out explicitly.
+    `check_paths=False` leaves them out: the paths of a family app reached
+    through the PC Hub belong to that computer, not to this one.
     """
     values = {k: str(v) for k, v in (values or {}).items() if v is not None and str(v).strip()}
     merged = dict(preset.defaults)
@@ -265,7 +268,7 @@ def resolve_preset_values(preset: ConnectorPreset, values: Optional[Dict[str, st
     ui_url = _substitute(preset.ui_url_default, merged) if preset.ui_url_default else None
 
     reasons: List[str] = []
-    dir_placeholder = _dir_placeholder(preset)
+    dir_placeholder = _dir_placeholder(preset) if check_paths else None
     if dir_placeholder:
         dir_value = merged.get(dir_placeholder, "")
         if not os.path.isdir(dir_value):
@@ -274,7 +277,7 @@ def resolve_preset_values(preset: ConnectorPreset, values: Optional[Dict[str, st
     # `python -m package.module` runs a module, not a file: the first
     # argument is the flag itself. Seen live with an app whose bridge is a
     # module: adopting it failed with "bridge script not found: -m".
-    if bridge_path.startswith("-"):
+    if bridge_path.startswith("-") or not check_paths:
         bridge_path = ""
     if bridge_path and not os.path.isfile(bridge_path):
         reasons.append(f"bridge script not found: {bridge_path}")
