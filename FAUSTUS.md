@@ -433,7 +433,13 @@ prioridad del proceso. En los demás sistemas se reenvían las opciones tal cual
 El lanzador de escritorio y la apertura explícita de archivos conservan el
 manejador del sistema. La prueba de análisis estático incluye `launcher.py` y
 los programas Python auxiliares propios. La copia de `src/hoard_link/` se
-actualiza por sincronización y tiene su propio guardarraíl en el Hub.
+actualiza a mano (ver abajo) y tiene su propio guardarraíl en el Hub.
+
+**Copia vendorizada de `src/hoard_link` (refresco a mano).** La copia automática del Hub (`scripts/sync_vendored.py`) no incluye a Faustus, así que su copia se refresca a mano y solo con lo que Faustus usa: los módulos que importa (`git grep src.hoard_link` fuera de `src/hoard_link`), `fam_know.py`, `fam_open.py`, `uri_links_element.py`, `fam_related.py`, el cierre de sus importaciones relativas y `_data/family-services.json`. Pasos: (1) comparar ese cierre con el maestro `Hoard Hub/hoard_link/` (solo lectura; `hub/` no se copia nunca); (2) copiar esos ficheros tal cual; (3) importar todos los módulos de `src.hoard_link` y pasar los tests que lo importan (agora, grupos, consejo, correo, carriles del navegador, recursos y dictado compartidos, memoria central); (4) anotar fecha, commit del maestro y lista en `src/hoard_link/VENDORED.txt`. Lo que queda fuera del cierre conserva la versión anterior y Faustus no lo importa. Refresco del 09-12-2026: 30 ficheros (10 nuevos) del maestro `361260b`, 103 módulos importan, sin cambios en las pruebas que lo usan.
+
+**Etiqueta de los enlaces de la memoria familiar.** Un `hoard://app/tipo/id` escrito tal cual en una respuesta se ve como «app · título»: Studio pregunta una vez por URI (como mucho cuatro a la vez) a `GET /api/family/open/describe?uri=` (administrador, como el resto de `/api/family/*`), que consulta el `where` de la memoria central con un plazo de 1,5 s, añade el nombre de la app desde el Hub y guarda la respuesta 5 min (los fallos 15 s). El texto y el `href` del enlace siguen siendo la URI (la etiqueta la dibuja el CSS desde `data-label`), así que copiar da la URI; un enlace con texto propio, el código en línea y los bloques de código no cambian; sin título se sigue viendo la URI. Pruebas: `tests/test_family_describe.py`, `studio/checks/family-describe.check.mjs`.
+
+**Autenticación de `/api/brain/*` y `/api/family/*`.** `tests/test_brain_family_routes_need_auth.py` arranca la app real con la autenticación activada y recorre todas las rutas registradas bajo esos prefijos desde una dirección de red sin credenciales: todas responden 401/403 (`/api/family/fleet` solo acepta la credencial del Hub). Con `AUTH_ENABLED=false` en `.env` todas las rutas de datos quedan abiertas por igual, estas incluidas.
 
 La CLI acepta --input-token-budget entre 4096 y 200000, también mediante
 FAUSTUS_RUN_INPUT_TOKEN_BUDGET; la bandera tiene prioridad. Lo envía en cada

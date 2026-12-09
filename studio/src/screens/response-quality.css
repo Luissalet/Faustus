@@ -58,6 +58,11 @@
 .fs-family-link { display: inline; }
 .fs-family-link__a { cursor: pointer; }
 .fs-family-link[data-state='busy'] > a { opacity: 0.7; cursor: progress; }
+/* A described link: the label is drawn from data-label (not copied); the URI stays the text, visually hidden. */
+.fs-family-link__label::before { content: attr(data-label); }
+.fs-family-link__raw {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
 .fs-family-link__note {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2);
   margin-inline-start: var(--fs-space-2); padding: 2px var(--fs-space-2);

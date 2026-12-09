@@ -30,10 +30,13 @@ from __future__ import annotations
 
 import base64
 import json
+import http.client
 import os
+import socket
 import threading
 import time
 from typing import Any, Callable, Optional
+from urllib.parse import urlsplit
 
 from ._hubclient import fetch, fetch_detailed, hub_url
 
@@ -45,7 +48,7 @@ except Exception:  # noqa: BLE001
     _JSONResponse = None  # type: ignore[assignment]
 
 FAMILY_VERSION = "0.8.2"
-_state: dict[str, Any] = {"app": "", "token_file": "", "hub_url": None, "enabled": True, "sent": 0, "dropped": 0,
+_state: dict[str, Any] = {"app": "", "data_dir": "", "token_file": "", "hub_url": None, "enabled": True, "sent": 0, "dropped": 0,
                           "last_error": ""}
 _lock = threading.Lock()
 
@@ -54,6 +57,7 @@ def configure(app: str, data_dir: Optional[str] = None, *, token_file: Optional[
               hub: Optional[str] = None, enabled: Optional[bool] = None) -> dict[str, Any]:
     with _lock:
         _state["app"] = str(app or os.environ.get("HOARD_APP_ID") or "").strip()
+        _state["data_dir"] = os.path.abspath(data_dir) if data_dir else ""
         tf = token_file or os.environ.get("HOARD_TOKEN_FILE") or (os.path.join(str(data_dir), "mcp-token") if data_dir else "")
         _state["token_file"] = str(tf or "")
         _state["hub_url"] = hub or os.environ.get("HOARD_HUB_URL") or None
@@ -69,12 +73,19 @@ def status() -> dict[str, Any]:
 
 
 def _token() -> str:
+    """This app's family token. An app that never served the shared routes has no token file yet: it is created the
+    first time the app needs to speak to the hub, so every app can use the family's services."""
     path = _state.get("token_file") or ""
     if not path:
         return ""
     try:
         with open(path, "r", encoding="utf-8-sig") as fh:
             return fh.read().strip()
+    except FileNotFoundError:
+        try:
+            return _write_token_if_missing(path)
+        except Exception:  # noqa: BLE001 - a read-only folder leaves the app without token, as before
+            return ""
     except OSError:
         return ""
 
@@ -85,7 +96,10 @@ def _hub() -> str:
 
 def _headers() -> dict[str, str]:
     tok = _token()
-    return {"Authorization": "Bearer " + tok} if tok else {}
+    if not tok:
+        return {}
+    app = str(_state.get("app") or "")       # a module that shares its host's token says which of them is calling
+    return {"Authorization": "Bearer " + tok, **({"X-Hoard-App": app} if app else {})}
 
 
 def _post(path: str, body: dict[str, Any], timeout: float) -> tuple[Optional[int], Any]:
@@ -133,7 +147,8 @@ def call(app: str, tool: str, arguments: Optional[dict[str, Any]] = None, *, tim
 
 def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Optional[list[Any]] = None,
          json: Any = None, effort: Optional[str] = None, max_tokens: Optional[int] = None,
-         temperature: Optional[float] = None, timeout: float = 300.0) -> dict[str, Any]:
+         temperature: Optional[float] = None, timeout: float = 300.0,
+         chat_template_kwargs: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Ask the local model through the hub (``POST /api/link/chat``), for apps that cannot load models
     themselves (standard library only; apps that have :class:`hoard_link.Link` should use it directly).
 
@@ -143,7 +158,8 @@ def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Opt
     off|low|medium|high|max. Never raises. Returns ``{ok, text, json, model, provider, ms, error, detail}``;
     when ``ok`` is False, ``error`` is ``no_model`` (nothing can serve it), ``timeout``, ``hub_down`` or
     ``http_<code>`` and ``code`` carries the hub's own word (``gpu_busy``, ``bad_request``...). Same semantics
-    as the Node helper ``chat()`` in ``hoard-link.js``."""
+    as the Node helper ``chat()`` in ``hoard-link.js``.
+    An interrupted HTTP error body is reported as ``http_<code>``."""
     body: dict[str, Any] = {"capability": capability, "messages": list(messages or []), "timeout_s": timeout}
     if images:
         body["images"] = [i if isinstance(i, str) else base64.b64encode(bytes(i)).decode("ascii") for i in images]
@@ -151,6 +167,8 @@ def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Opt
         body["json"] = json
     if effort:
         body["effort"] = effort
+    if chat_template_kwargs is not None:
+        body["chat_template_kwargs"] = chat_template_kwargs
     if max_tokens:
         body["max_tokens"] = max_tokens
     if temperature is not None:
@@ -166,14 +184,124 @@ def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Opt
     if status_ == 200 and d.get("ok"):
         out = {"ok": True, "text": d.get("text") or "", "json": d.get("json"), "model": d.get("model"),
                "provider": d.get("provider"), "ms": d.get("ms"), "usage": d.get("usage"), "error": None, "detail": None}
+        if d.get("finish_reason") is not None:
+            out.update(finish_reason=d["finish_reason"], completed=d.get("completed"))
+        if d.get("reasoning_controls") is not None:
+            out["reasoning_controls"] = d["reasoning_controls"]
         if d.get("json_error"):
             out["json_error"] = d["json_error"]
         return out
     code = str(d.get("error") or "")
     detail = ("the hub refused this app's token (" + (_state.get("token_file") or "no token file") + ")"
               if status_ == 401 else str(d.get("detail") or code))
-    return {"ok": False, "error": code if code in ("no_model", "timeout") else f"http_{status_}", "code": code,
-            "detail": detail, **blank}
+    error = code if not why and code in ("no_model", "timeout") else f"http_{status_}"
+    return {"ok": False, "error": error, "code": code, "detail": detail, **blank}
+
+
+def stream_chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Optional[list[Any]] = None,
+                json: Any = None, effort: Optional[str] = None, max_tokens: Optional[int] = None,
+                temperature: Optional[float] = None, timeout: float = 300.0, idle_timeout: float = 120.0,
+                cancel: Optional[threading.Event] = None, tools: Optional[list[dict[str, Any]]] = None, tool_choice: Any = None,
+                chat_template_kwargs: Optional[dict[str, Any]] = None):
+    """Iterate Hub SSE events using only stdlib. Close the iterator in a finally
+    block (or ``contextlib.closing``); ``cancel.set()`` also interrupts a read.
+    Heartbeats identify Hub waiting, never tokens. No retry after partial output.
+    ``timeout`` includes queue/model; ``idle_timeout`` bounds upstream inactivity.
+    """
+    body = {"messages": list(messages or []), "capability": capability, "stream": True,
+            "timeout_s": timeout, "idle_timeout_s": idle_timeout}
+    if images:
+        body["images"] = [i if isinstance(i, str) else base64.b64encode(bytes(i)).decode("ascii") for i in images]
+    for key, value in (("json", json), ("effort", effort), ("max_tokens", max_tokens), ("temperature", temperature),
+                       ("tools", tools), ("tool_choice", tool_choice), ("chat_template_kwargs", chat_template_kwargs)):
+        if value is not None:
+            body[key] = value
+    # The argument named json is part of the existing family API.
+    import json as jsonlib
+
+    target = urlsplit(_hub() + "/api/link/chat")
+    cls = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+    connection = cls(target.hostname, target.port, timeout=min(timeout + 15, max(15.0, idle_timeout)))
+    stopped = threading.Event()
+    started = time.monotonic()
+    why = {"error": None}
+    active_socket = {"socket": None}
+    response = None
+    partial = {"text": [], "reasoning": []}
+    tool_deltas = []
+
+    def interrupt():
+        while not stopped.wait(0.05):
+            reason = "cancelled" if cancel and cancel.is_set() else "timeout" if time.monotonic() - started > timeout + 15 else None
+            if reason:
+                why["error"] = reason
+                sock = active_socket["socket"] or connection.sock
+                if sock:
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                connection.close()
+                return
+
+    watcher = threading.Thread(target=interrupt, name="hoard-stream-cancel", daemon=True)
+    watcher.start()
+    try:
+        if cancel and cancel.is_set():
+            yield {"type": "error", "ok": False, "error": "cancelled", "partial": False}
+            return
+        connection.request("POST", target.path, body=jsonlib.dumps(body).encode("utf-8"),
+                           headers={**_headers(), "Content-Type": "application/json", "Accept": "text/event-stream"})
+        active_socket["socket"] = connection.sock
+        response = connection.getresponse()
+        if response.status != 200:
+            raw = response.read()
+            try:
+                detail = jsonlib.loads(raw)
+            except ValueError:
+                detail = {"detail": raw.decode("utf-8", "replace")[:300]}
+            yield {**detail, "type": "error", "ok": False, "error": detail.get("error", f"http_{response.status}"), "status": response.status}
+            return
+        if "text/event-stream" not in response.getheader("Content-Type", ""):
+            yield {"type": "error", "ok": False, "error": "protocol_error", "detail": "Hub did not return SSE"}
+            return
+        lines = []
+        while True:
+            raw = response.readline()
+            if not raw:
+                break
+            line = raw.decode("utf-8").rstrip("\r\n")
+            if line.startswith("data:"):
+                lines.append(line[5:].lstrip())
+            elif not line and lines:
+                item = jsonlib.loads("\n".join(lines))
+                lines.clear()
+                if item.get("type") in partial:
+                    partial[item["type"]].append(item.get("delta", ""))
+                elif item.get("type") == "tool_call":
+                    tool_deltas.append(item.get("delta"))
+                yield item
+                if item.get("type") in ("finish", "error"):
+                    return
+        yield {"type": "error", "ok": False, "error": why["error"] or "stream_interrupted",
+               "partial": bool(partial["text"] or partial["reasoning"] or tool_deltas), "tool_call_deltas": tool_deltas,
+               **{k: "".join(v) for k, v in partial.items()}}
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        yield {"type": "error", "ok": False, "error": why["error"] or ("timeout" if isinstance(exc, TimeoutError) else "hub_down"),
+               "detail": str(exc)[:300], "partial": bool(partial["text"] or partial["reasoning"] or tool_deltas),
+               "tool_call_deltas": tool_deltas, **{k: "".join(v) for k, v in partial.items()}}
+    finally:
+        stopped.set()
+        sock = active_socket["socket"]
+        if sock:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        if response is not None:
+            response.close()
+        connection.close()
+        watcher.join(0.2)
 
 
 def link_status(*, force: bool = False, timeout: float = 30.0) -> dict[str, Any]:
@@ -225,8 +353,10 @@ def record_undo(app: str, result: dict[str, Any], *, reason: str = "") -> None:
 
 def health_block() -> dict[str, Any]:
     """Add as ``"hoard_link": family.health_block()`` in ``/api/health``."""
+    from . import fam_know
+
     return {"version": _library_version(), "family": FAMILY_VERSION, "events": bool(_state.get("enabled") and _state.get("app")),
-            "app": _state.get("app") or None, "hub": _hub()}
+            "app": _state.get("app") or None, "hub": _hub(), "know": fam_know._health()}
 
 
 def _library_version() -> str:
@@ -509,5 +639,5 @@ def _looks_read_only(name: str) -> bool:
                                                                   "update", "review", "import") for p in parts)
 
 
-__all__ = ["configure", "status", "emit", "call", "chat", "link_status", "record_call", "health_block", "install_fastapi",
+__all__ = ["configure", "status", "emit", "call", "chat", "stream_chat", "link_status", "record_call", "health_block", "install_fastapi",
            "descriptions_from_fastmcp_source", "FAMILY_VERSION"]

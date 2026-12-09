@@ -86,6 +86,75 @@ export function openFamilyItem(uri: string, locator: string | undefined, start: 
   return call('POST', '/api/family/open', { uri, locator: locator ?? '', start });
 }
 
+/** What a hoard:// link names, for its label (`GET /api/family/open/describe`). */
+export interface FamilyDescription {
+  uri: string;
+  app: string;
+  appName?: string;
+  kind?: string;
+  /** null when the memory does not know the item (or did not answer in time). */
+  title?: string;
+}
+
+const DESCRIBE_CONCURRENCY = 4;
+const DESCRIBE_RETRY_MS = 30000;
+const described = new Map<string, Promise<FamilyDescription | null>>();
+const describeQueue: Array<() => void> = [];
+let describeRunning = 0;
+
+function pumpDescribe(): void {
+  while (describeRunning < DESCRIBE_CONCURRENCY && describeQueue.length) {
+    describeRunning += 1;
+    describeQueue.shift()!();
+  }
+}
+
+/** The relay's describe answer as the label reads it; null when it names nothing worth showing. */
+export function parseDescription(body: unknown): FamilyDescription | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  const uri = text(b.uri);
+  const app = text(b.app);
+  if (b.ok !== true || !uri || !app) return null;
+  const clean = (v: unknown) => text(v)?.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
+  return { uri, app, appName: clean(b.app_name), kind: clean(b.kind), title: clean(b.title) };
+}
+
+/**
+ * The label of a family link, asked once per URI (at most four at a time) and shared by every link on screen. A
+ * failure resolves to null and is asked again after a while, never in a loop.
+ */
+export function describeFamilyItem(uri: string): Promise<FamilyDescription | null> {
+  const saved = described.get(uri);
+  if (saved) return saved;
+  const job = new Promise<FamilyDescription | null>((done) => {
+    describeQueue.push(() => {
+      fetch(`/api/family/open/describe?${new URLSearchParams({ uri }).toString()}`, {
+        credentials: 'same-origin', headers: HEADERS, signal: AbortSignal.timeout(5000),
+      })
+        .then(async (response) => (response.ok ? parseDescription(await response.json().catch(() => null)) : null))
+        .catch(() => null)
+        .then((answer) => {
+          if (!answer || !answer.title) {
+            const timer: unknown = setTimeout(() => described.delete(uri), DESCRIBE_RETRY_MS);
+            (timer as { unref?: () => void } | null)?.unref?.();
+          }
+          done(answer);
+        })
+        .finally(() => { describeRunning -= 1; pumpDescribe(); });
+    });
+    pumpDescribe();
+  });
+  described.set(uri, job);
+  return job;
+}
+
+/** «app · title» for a described item; null while there is no title (the link keeps showing its URI). */
+export function familyLabel(d: FamilyDescription | null | undefined): string | null {
+  if (!d || !d.title) return null;
+  return `${d.appName || d.app} \u00b7 ${d.title}`;
+}
+
 export async function getFamilyMemoryStatus(refresh = false): Promise<FamilyMemoryStatus | null> {
   try {
     const response = await fetch(`/api/family/memory/status${refresh ? '?refresh=true' : ''}`, {

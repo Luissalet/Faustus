@@ -296,6 +296,15 @@ def setup_hoard_hub_routes() -> APIRouter:
         status, body = await asyncio.to_thread(family_memory.resolve, uri, locator or None)
         return JSONResponse(status_code=status, content=body)
 
+    # A link's label: «app · title» instead of the bare URI. Studio asks it lazily while the link is on screen, so the
+    # answer is short-deadlined and cached (src/family_memory.py describe); it opens nothing.
+    @router.get("/api/family/open/describe")
+    async def family_open_describe(request: Request, uri: str = ""):
+        require_admin(request)
+        from src import family_memory
+        status, body = await asyncio.to_thread(family_memory.describe, uri)
+        return JSONResponse(status_code=status, content=body, headers={"Cache-Control": "private, max-age=60"})
+
     @router.post("/api/family/open")
     async def family_open(body: FamilyOpen, request: Request):
         require_admin(request)

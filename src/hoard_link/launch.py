@@ -36,8 +36,8 @@ Machine-wide and shared by the whole family:
   saying how it may be stopped).
 
 ComfyUI instances are addressed by port (``comfyui@8188``). The default
-port uses ComfyUI's own output/user folders; any other port gets its own
-output, temp, user and database folders under ``~/.hoard/backends/`` so two
+port uses ComfyUI's own input/output/user folders; any other port gets its own
+input, output, temp, user and database folders under ``~/.hoard/backends/`` so two
 instances on two GPUs never race on file names or the asset database.
 
 Stdlib only.
@@ -58,10 +58,13 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
+
+from ._process import run_hidden
 
 __all__ = ["Launcher", "Service", "hoard_home", "comfy_port_from_url", "list_gpus", "memory", "host_stats",
            "process_created", "process_alive", "spawn_orphan"]
@@ -71,6 +74,12 @@ OLLAMA_URL = "http://127.0.0.1:11434"
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 IS_WIN = sys.platform.startswith("win")
 COMFY_CAPABILITIES = ["image", "video", "music"]
+COMFY_DIRECTORIES = (
+    ("--input-directory", "input"),
+    ("--output-directory", "output"),
+    ("--temp-directory", "temp"),
+    ("--user-directory", "user"),
+)
 OLLAMA_CAPABILITIES = ["llm", "vision", "embeddings"]
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,40}$")
 
@@ -105,12 +114,14 @@ class Service:
     problem: Optional[str] = None    # why it cannot be started on this machine
     install: Optional[str] = None    # where it was found
     port: Optional[int] = None
+    profile: Optional[dict[str, Any]] = None
     stop_argv: Optional[list[str]] = None  # a command's own stop script (stops it even when started elsewhere)
 
     def public(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "label": self.label, "capabilities": list(self.capabilities),
                 "url": self.url, "install": self.install, "problem": self.problem,
-                "command": " ".join(self.argv) if self.argv else None}
+                "command": " ".join(self.argv) if self.argv else None,
+                **({"profile": self.profile} if self.profile is not None else {})}
 
 
 # ---------------------------------------------------------------- probes --
@@ -151,7 +162,7 @@ def list_gpus() -> list[dict[str, Any]]:
     if IS_WIN:
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        out = subprocess.run([exe, "--query-gpu=index,name,memory.free,memory.total", "--format=csv,noheader,nounits"],
+        out = run_hidden([exe, "--query-gpu=index,name,memory.free,memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL, **kwargs).stdout
     except (OSError, subprocess.SubprocessError):
         return []
@@ -230,30 +241,24 @@ _alive = process_alive
 # short-lived Python in between starts it and exits at once, so the server
 # is orphaned from the start and no process tree reaches it.
 _SPAWNER = r"""
-import json, os, subprocess, sys
+import json, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from hoard_link.proc import popen
+
 spec = json.loads(sys.stdin.read())
-log = open(spec["log"], "ab")
-kw = dict(cwd=spec["cwd"] or None, env=spec["env"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-          close_fds=True)
-if os.name == "nt":
-    flags = 0x00000200 | 0x08000000  # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
-    try:
-        p = subprocess.Popen(spec["argv"], creationflags=flags | 0x01000000, **kw)  # + CREATE_BREAKAWAY_FROM_JOB
-    except OSError:
-        p = subprocess.Popen(spec["argv"], creationflags=flags, **kw)
-else:
-    p = subprocess.Popen(spec["argv"], start_new_session=True, **kw)
-sys.stdout.write(str(p.pid))
-sys.stdout.flush()
+with open(spec["log"], "ab") as log:
+    child = popen(spec["argv"], detached=True, cwd=spec["cwd"] or None, env=spec["env"],
+                  stdout=log, stderr=subprocess.STDOUT)
+print(child.pid, flush=True)
 """
 
 
 def spawn_orphan(argv: list[str], cwd: Optional[str], env: dict[str, str], log_path: Path) -> int:
     """Start ``argv`` detached, as an orphan; returns its pid."""
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if IS_WIN else 0
     spec = json.dumps({"argv": argv, "cwd": cwd, "env": env, "log": str(log_path)})
-    out = subprocess.run([sys.executable, "-c", _SPAWNER], input=spec, capture_output=True, text=True, timeout=60,
-                         env=env, creationflags=flags)
+    source_root = Path(__file__).resolve().parents[1]
+    out = run_hidden([sys.executable, "-c", _SPAWNER, str(source_root)], input=spec, capture_output=True,
+                     text=True, timeout=60, env=env)
     if out.returncode != 0 or not out.stdout.strip().isdigit():
         raise OSError((out.stderr or out.stdout or "the spawner failed").strip()[-600:])
     return int(out.stdout.strip())
@@ -265,12 +270,12 @@ _spawn_orphan = spawn_orphan
 def _kill_tree(pid: int, grace_s: float = 6.0) -> None:
     if IS_WIN:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.run(["taskkill", "/PID", str(pid), "/T"], capture_output=True, creationflags=flags, timeout=20)
+        run_hidden(["taskkill", "/PID", str(pid), "/T"], capture_output=True, creationflags=flags, timeout=20)
         deadline = time.monotonic() + grace_s
         while time.monotonic() < deadline and process_created(pid) is not None:
             time.sleep(0.3)
         if process_created(pid) is not None:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=flags, timeout=20)
+            run_hidden(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=flags, timeout=20)
         return
     try:
         os.killpg(pid, signal.SIGTERM)
@@ -297,9 +302,11 @@ def _kill_tree(pid: int, grace_s: float = 6.0) -> None:
 class Launcher:
     """Finds, starts, watches and stops the shared local backends."""
 
-    def __init__(self, home: Path | str | None = None, *, app: str = "hoard"):
+    def __init__(self, home: Path | str | None = None, *, app: str = "hoard",
+                 tool_dirs: tuple[Path, ...] = ()):
         self.home = Path(home) if home else hoard_home()
         self.app = app
+        self.tool_dirs = tool_dirs
         self._lock = threading.RLock()
 
     # -- files ---------------------------------------------------------
@@ -372,6 +379,74 @@ class Launcher:
             self._write_json(self.config_path, cfg)
             return cfg
 
+    def comfy_profiles(self) -> dict[str, Any]:
+        return self.config().get("comfy_profiles") or {}
+
+    def comfy_config(self, service_id: str) -> dict[str, Any]:
+        if service_id.startswith("comfyui:"):
+            return self.comfy_profiles().get(service_id.partition(":")[2], {})
+        return self.config().get("comfyui") or {}
+
+    def register_comfy(self, *, name: str, directory: str, python: str, port: int,
+                       templates: list[str], models: list[str], model_paths_config: str = "",
+                       disable_custom_nodes: bool = False, startup_vram_mb: int = 512) -> dict[str, Any]:
+        if not _ID_RE.fullmatch(name):
+            raise ValueError("Invalid profile name / Nombre de perfil no válido")
+        if isinstance(port, bool) or not 1024 <= port <= 65535 or port == DEFAULT_COMFY_PORT:
+            raise ValueError("Choose a dedicated port above 1023 / Elige un puerto propio mayor que 1023")
+        if isinstance(startup_vram_mb, bool) or not 1 <= startup_vram_mb <= 100_000:
+            raise ValueError("Invalid startup VRAM / Memoria de arranque no válida")
+        if not templates or not all(_ID_RE.fullmatch(t) for t in templates):
+            raise ValueError("Provide template IDs / Indica los identificadores de las plantillas")
+        folder = Path(directory).expanduser().resolve()
+        executable = Path(python).expanduser().resolve()
+        if not (folder / "main.py").is_file() or not (folder / "comfy").is_dir() or not executable.is_file():
+            raise ValueError("ComfyUI folder or Python unavailable / Falta la carpeta de ComfyUI o su Python")
+        extra = str(Path(model_paths_config).expanduser().resolve()) if model_paths_config else ""
+        if extra and not Path(extra).is_file():
+            raise ValueError("Model paths file unavailable / Falta el archivo de rutas de modelos")
+        for model in models:
+            path = Path(model)
+            if not model.strip() or not path.name or (not path.is_absolute() and ".." in path.parts):
+                raise ValueError("Invalid model path / Ruta de modelo no válida")
+        registration = uuid.uuid4().hex
+        sid = f"comfyui:{name}"
+        profile = {"directory": str(folder), "python": str(executable), "port": port,
+                   "templates": list(dict.fromkeys(templates)), "models": list(dict.fromkeys(models)),
+                   "model_paths_config": extra, "disable_custom_nodes": disable_custom_nodes,
+                   "startup_vram_mb": startup_vram_mb}
+        with self._lock:
+            cfg = self.config()
+            profiles = cfg.setdefault("comfy_profiles", {})
+            current = profiles.get(name)
+            if current:
+                if {key: current[key] for key in profile} == profile:
+                    return {"ok": True, "id": sid, "existing": True, "undo": None}
+                raise ValueError("Profile name already registered / El nombre del perfil ya está registrado")
+            if (any(p["port"] == port for p in profiles.values())
+                    or self._owned(f"comfyui@{port}") or _port_open(f"http://127.0.0.1:{port}")):
+                raise ValueError("Profile port is in use / El puerto del perfil está en uso")
+            profiles[name] = {**profile, "registration": registration}
+            self._write_json(self.config_path, cfg)
+        return {"ok": True, "id": sid, "undo": {"tool": "hub_comfy_profile_unregister",
+                "arguments": {"name": name, "expected_registration": registration}}}
+
+    def unregister_comfy(self, name: str, expected_registration: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            cfg = self.config()
+            profiles = cfg.get("comfy_profiles") or {}
+            current = profiles.get(name)
+            if current is None or (expected_registration and current["registration"] != expected_registration):
+                raise ValueError("Profile registration has changed / El registro del perfil ha cambiado")
+            svc = self.get(f"comfyui:{name}")
+            if self._owned(svc.id) or _port_open(svc.health):
+                raise ValueError("Stop the profile before removing it / Para el perfil antes de retirarlo")
+            del profiles[name]
+            self._write_json(self.config_path, cfg)
+            undo = {key: value for key, value in current.items() if key != "registration"}
+        return {"ok": True, "id": svc.id, "undo": {"tool": "hub_comfy_profile_register",
+                "arguments": {"name": name, **undo}}}
+
     def _state(self) -> dict[str, dict[str, Any]]:
         raw = self._read_json(self.state_path)
         return {k: v for k, v in raw.items() if isinstance(v, dict)}
@@ -396,6 +471,7 @@ class Launcher:
                         root / "ComfyUI_windows_portable" / "ComfyUI"]
         else:
             out += [Path("/opt/ComfyUI"), Path("/srv/ComfyUI")]
+        out.extend(directory / "ComfyUI" for directory in self.tool_dirs)
         seen, uniq = set(), []
         for p in out:
             key = str(p).lower() if IS_WIN else str(p)
@@ -452,16 +528,40 @@ class Launcher:
         except OSError:
             return ""
 
-    def comfy_service(self, port: int = DEFAULT_COMFY_PORT, gpu: Any = None) -> Service:
+    def comfy_service(self, port: int = DEFAULT_COMFY_PORT, gpu: Any = None,
+                      *, profile: tuple[str, dict[str, Any]] | None = None) -> Service:
         url = f"http://127.0.0.1:{port}"
         svc = Service(id=f"comfyui@{port}", kind="comfyui", label=f"ComfyUI :{port}",
                       capabilities=list(COMFY_CAPABILITIES), url=url, health=url + "/system_stats", port=port)
-        folder, python, problem = self.comfy_install()
+        if profile is not None:
+            profile_name, cfg = profile
+            folder, python = Path(cfg["directory"]), Path(cfg["python"])
+            svc.id = f"comfyui:{profile_name}"
+            svc.label = f"ComfyUI · {profile_name}"
+            svc.capabilities = ["image"]
+            version_path = folder / "comfyui_version.py"
+            version = None
+            try:
+                match = re.search(r"(?m)^__version__\s*=\s*['\x22]([^'\x22]+)", version_path.read_text(encoding="utf-8"))
+                version = match[1] if match else None
+            except (OSError, UnicodeError):
+                pass
+            models = [{"name": Path(model).name, "available": (folder / model).is_file()} for model in cfg["models"]]
+            svc.profile = {"name": profile_name, "version": version, "templates": cfg["templates"], "models": models}
+            problem = None
+            if not ((folder / "main.py").is_file() and (folder / "comfy").is_dir() and python.is_file()):
+                problem = "ComfyUI folder or Python unavailable / Falta la carpeta de ComfyUI o su Python"
+            elif cfg["model_paths_config"] and not Path(cfg["model_paths_config"]).is_file():
+                problem = "Model paths file unavailable / Falta el archivo de rutas de modelos"
+            elif missing := [model["name"] for model in models if not model["available"]]:
+                problem = "Missing models / Faltan modelos: " + ", ".join(missing)
+        else:
+            cfg = self.comfy_config(svc.id)
+            folder, python, problem = self.comfy_install()
         svc.problem = problem
         if folder is None or python is None:
             svc.install = str(folder) if folder else None
             return svc
-        cfg = self.config().get("comfyui") or {}
         flags = self._comfy_flags(folder)
         argv = [str(python), "main.py", "--listen", "127.0.0.1", "--port", str(port)]
         if "--disable-auto-launch" in flags:
@@ -472,12 +572,17 @@ class Launcher:
             argv += ["--cuda-device", str(gpu)]
         if port != DEFAULT_COMFY_PORT:
             own = self.home / "backends" / f"comfyui-{port}"
-            for flag, sub in (("--output-directory", "output"), ("--temp-directory", "temp"), ("--user-directory", "user")):
+            for flag, sub in COMFY_DIRECTORIES:
                 if flag in flags:
                     argv += [flag, str(own / sub)]
             if "--database-url" in flags:
                 argv += ["--database-url", "sqlite:///" + (own / "comfyui.db").as_posix()]
         extra = cfg.get("args") or []
+        if profile is not None:
+            if cfg["model_paths_config"]:
+                extra += ["--extra-model-paths-config", cfg["model_paths_config"]]
+            if cfg["disable_custom_nodes"]:
+                extra.append("--disable-all-custom-nodes")
         if isinstance(extra, str):
             extra = shlex.split(extra, posix=not IS_WIN)
         # With "fast disk" a model bigger than the free VRAM is read back from
@@ -529,6 +634,10 @@ class Launcher:
             out.append(svc)
         return out
 
+    def comfy_profile_services(self) -> list[Service]:
+        return [self.comfy_service(profile["port"], profile=(name, profile))
+                for name, profile in self.comfy_profiles().items()]
+
     def services(self, comfy_ports: Optional[list[int]] = None) -> list[Service]:
         ports = [DEFAULT_COMFY_PORT] if comfy_ports is None else list(dict.fromkeys(comfy_ports))
         for sid in self._state():  # anything the family started stays visible
@@ -539,9 +648,18 @@ class Launcher:
                     continue
                 if p not in ports:
                     ports.append(p)
-        return [*(self.comfy_service(p) for p in ports), self.ollama_service(), *self.command_services()]
+        profiles = self.comfy_profile_services()
+        named_ports = {service.port for service in profiles}
+        return [*(self.comfy_service(p) for p in ports if p not in named_ports), *profiles,
+                self.ollama_service(), *self.command_services()]
 
     def get(self, service_id: str, gpu: Any = None) -> Service:
+        if service_id.startswith("comfyui:"):
+            name = service_id.partition(":")[2]
+            profile = self.comfy_profiles().get(name)
+            if profile is None:
+                raise KeyError(service_id)
+            return self.comfy_service(profile["port"], gpu=gpu, profile=(name, profile))
         if service_id.startswith("comfyui@"):
             try:
                 port = int(service_id.split("@", 1)[1])
@@ -549,7 +667,8 @@ class Launcher:
                 raise KeyError(service_id) from None
             if not 1 <= port <= 65535:
                 raise KeyError(service_id)
-            return self.comfy_service(port, gpu=gpu)
+            profile = next(((name, p) for name, p in self.comfy_profiles().items() if p["port"] == port), None)
+            return self.comfy_service(port, gpu=gpu, profile=profile)
         if service_id == "comfyui":
             return self.comfy_service(DEFAULT_COMFY_PORT, gpu=gpu)
         if service_id == "ollama":
@@ -590,8 +709,8 @@ class Launcher:
                   "startable": state in ("down",) and svc.argv is not None})
         return d
 
-    def statuses(self, comfy_ports: Optional[list[int]] = None) -> list[dict[str, Any]]:
-        services = self.services(comfy_ports)
+    def statuses(self, comfy_ports: Optional[list[int]] = None, *, named_only: bool = False) -> list[dict[str, Any]]:
+        services = (self.comfy_profile_services() if named_only else self.services(comfy_ports))
         results: list[Optional[dict[str, Any]]] = [None] * len(services)
 
         def one(i: int, s: Service) -> None:
@@ -614,16 +733,18 @@ class Launcher:
             return ""
         return data.decode("utf-8", errors="replace")[-chars:]
 
+    def comfy_gpus(self) -> set[int]:
+        return {int(st["gpu"]) for sid, st in self._state().items()
+                if sid.startswith(("comfyui@", "comfyui:")) and st.get("gpu") is not None
+                and process_alive(int(st.get("pid") or 0), st.get("created"))}
+
     def pick_gpu(self, exclude: Optional[set[int]] = None) -> Optional[int]:
         """The GPU with the most free memory, skipping ones another ComfyUI
         the family started already uses (when there is any other left)."""
         gpus = list_gpus()
         if not gpus:
             return None
-        busy = set(exclude or ())
-        for sid, st in self._state().items():
-            if sid.startswith("comfyui@") and st.get("gpu") is not None and process_alive(int(st.get("pid") or 0), st.get("created")):
-                busy.add(int(st["gpu"]))
+        busy = set(exclude or ()) | self.comfy_gpus()
         pool = [g for g in gpus if g["index"] not in busy] or gpus
         return max(pool, key=lambda g: g["free_mb"])["index"]
 
@@ -634,7 +755,7 @@ class Launcher:
         with self._lock:
             chosen_gpu: Optional[int] = None
             if service_id.startswith("comfyui"):
-                want = gpu if gpu is not None else (self.config().get("comfyui") or {}).get("gpu", "auto")
+                want = gpu if gpu is not None else self.comfy_config(service_id).get("gpu", "auto")
                 if want in (None, "auto", ""):
                     chosen_gpu = self.pick_gpu()
                 else:
@@ -657,7 +778,7 @@ class Launcher:
             log_path = self.log_path(svc.id)
             log_path.parent.mkdir(parents=True, exist_ok=True)
             if svc.kind == "comfyui" and svc.port != DEFAULT_COMFY_PORT:
-                for sub in ("output", "temp", "user"):
+                for _, sub in COMFY_DIRECTORIES:
                     (self.home / "backends" / f"comfyui-{svc.port}" / sub).mkdir(parents=True, exist_ok=True)
             env = dict(os.environ)
             env.update(svc.env)
@@ -704,7 +825,7 @@ class Launcher:
     def _run_stop_script(self, svc: Service) -> dict[str, Any]:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if IS_WIN else 0
         try:
-            out = subprocess.run(svc.stop_argv or [], cwd=svc.cwd or None, capture_output=True, text=True, timeout=120,
+            out = run_hidden(svc.stop_argv or [], cwd=svc.cwd or None, capture_output=True, text=True, timeout=120,
                                  stdin=subprocess.DEVNULL, creationflags=flags)
         except (OSError, subprocess.SubprocessError) as exc:
             return {"ok": False, "service": svc.id, "error": f"its stop command failed: {exc}"}
@@ -723,14 +844,16 @@ class Launcher:
         with self._lock:
             if service_id == "comfyui":
                 service_id = f"comfyui@{DEFAULT_COMFY_PORT}"
-            if service_id != "ollama" and not service_id.startswith(("comfyui@", "cmd:")):
+            if service_id != "ollama" and not service_id.startswith(("comfyui@", "comfyui:", "cmd:")):
                 service_id = f"cmd:{service_id}"
-            own = self._owned(service_id)
-            state = self._state()
             try:
                 svc = self.get(service_id)
             except KeyError:
                 svc = None
+            if svc is not None:
+                service_id = svc.id
+            own = self._owned(service_id)
+            state = self._state()
             # A configured stop command owns the supervisor as well as the listener.
             # Killing only the listener (or only our recorded launcher) can respawn it.
             if svc is not None and svc.stop_argv:
@@ -774,7 +897,7 @@ def _listeners() -> dict[int, int]:
     try:
         if IS_WIN:
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            text = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+            text = run_hidden(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
                                   creationflags=flags).stdout
             for line in text.splitlines():
                 parts = line.split()
@@ -783,7 +906,7 @@ def _listeners() -> dict[int, int]:
                     if port.isdigit() and parts[4].isdigit():
                         out.setdefault(int(port), int(parts[4]))
         elif shutil.which("ss"):
-            text = subprocess.run(["ss", "-ltnpH"], capture_output=True, text=True, timeout=10).stdout
+            text = run_hidden(["ss", "-ltnpH"], capture_output=True, text=True, timeout=10).stdout
             for line in text.splitlines():
                 m = re.search(r":(\d+)\s.*pid=(\d+)", line)
                 if m:
@@ -802,7 +925,7 @@ def _gpu_processes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
 
     def q(args: list[str]) -> list[list[str]]:
         try:
-            text = subprocess.run([exe, *args, "--format=csv,noheader,nounits"], capture_output=True, text=True,
+            text = run_hidden([exe, *args, "--format=csv,noheader,nounits"], capture_output=True, text=True,
                                   timeout=10, stdin=subprocess.DEVNULL, creationflags=flags).stdout
         except (OSError, subprocess.SubprocessError):
             return []

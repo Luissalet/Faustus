@@ -3,3 +3,77 @@ Vendored from HoardLink (https://github.com/Luissalet/HoardLink), version 0.8.2
 Byte-identical copy of the upstream hoard_link/ package (every .py file except the
 hub/ subpackage, which only the hub itself runs) plus its LICENSE. Do not edit these
 files; run scripts/sync_vendored.py in the HoardLink repository to update every copy.
+
+Faustus is not in the automatic copy (scripts/sync_vendored.py). On 2026-12-09 the files Faustus
+imports, plus fam_know.py, fam_open.py, uri_links_element.py, fam_related.py, the closure of their
+relative imports and _data/family-services.json, were refreshed by hand from the master copy
+(Hoard Hub hoard_link/, commit 361260b). Other files keep the 0.8.2 copy; nothing in Faustus
+imports them. How to refresh: FAUSTUS.md, "Copia vendorizada de src/hoard_link".
+
+Refreshed from the master copy (66 files in the closure, byte-identical to it):
+  __init__.py
+  _chat_routing.py
+  _chat_timing.py
+  _comfy.py
+  _famsvc.py
+  _faustus.py
+  _hubclient.py
+  _private_file_windows.py
+  _probes.py
+  _process.py
+  _sync.py
+  atomic.py
+  browser_lane.py
+  config.py
+  coordination/__init__.py
+  coordination/base.py
+  coordination/council_contracts.py
+  coordination/council_store.py
+  coordination/groups.py
+  coordination/rpc.py
+  coordination/spaces.py
+  docs/__init__.py
+  docs/readers_lite.py
+  docs/sniff.py
+  docs/textclean.py
+  errors.py
+  fam_docs.py
+  fam_know.py
+  fam_media.py
+  fam_open.py
+  fam_related.py
+  fam_web.py
+  fam_workspace.py
+  family.py
+  gpu.py
+  ics.py
+  idcheck.py
+  launch.py
+  lease.py
+  link.py
+  livefeed.py
+  mail_helper.py
+  media/__init__.py
+  media/bins.py
+  media/stt.py
+  proc.py
+  reasoning.py
+  related_element.py
+  routes.py
+  service_contracts.py
+  text.py
+  tokens.py
+  types.py
+  uri_links_element.py
+  waiting.py
+  web/__init__.py
+  web/blocks.py
+  web/browser.py
+  web/feeds.py
+  web/fetch.py
+  web/htmltext.py
+  web/meta.py
+  web/robots.py
+  web/safety.py
+  web/urls.py
+  where.py

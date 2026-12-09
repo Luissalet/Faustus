@@ -35,6 +35,8 @@ const requests = [];
 let relay = {};
 globalThis.fetch = async (path, init = {}) => {
   const method = init.method || 'GET';
+  // Link labels (/describe) are checked in family-describe.check.mjs; here they are not part of opening.
+  if (String(path).startsWith('/api/family/open/describe')) return { ok: false, status: 404, json: async () => ({ ok: false }) };
   requests.push({ method, path: String(path), body: init.body ? JSON.parse(init.body) : null });
   const key = `${method} ${String(path).split('?')[0]}`;
   const answer = typeof relay[key] === 'function' ? relay[key](init.body ? JSON.parse(init.body) : null) : relay[key];

@@ -686,6 +686,105 @@ def open_item(uri: Any, locator: Any = None, *, start: bool = False, mode: Optio
     return 200, {"ok": True, **_trim(body)}
 
 
+
+# -- what an item is, for a link's label (the relay behind /api/family/open/describe) --------------
+
+#: How long a link's label may wait for the memory: it is asked while the link is on screen.
+DESCRIBE_DEADLINE_S = 1.5
+DESCRIBE_CACHE_S = 300.0
+DESCRIBE_FAIL_CACHE_S = 15.0
+DESCRIBE_MAX_INFLIGHT = 8
+DESCRIBE_CACHE_SIZE = 512
+WHERE_TOOL = "mopple_where"
+
+_describe_lock = threading.Lock()
+_describe_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_describe_slots = threading.BoundedSemaphore(DESCRIBE_MAX_INFLIGHT)
+
+
+def _default_where(uri: str, timeout_s: float) -> Dict[str, Any]:
+    from src.brain import mopple_shadow as core
+    return core.mopple_call(WHERE_TOOL, {"thing": uri}, timeout_s)
+
+
+#: replaced by tests: same contract as `mopple_shadow.mopple_call` ({"ok", "kind", "error", "data"})
+where_call: Callable[[str, float], Dict[str, Any]] = _default_where
+
+
+def _where_title(envelope: Any) -> Tuple[str, Optional[str]]:
+    """``(reason, title)`` from the memory's ``where`` answer: ``("ok", title)``, ``("not_found", None)``,
+    ``("timeout" | "memory_unavailable", None)``."""
+    if not isinstance(envelope, dict):
+        return "memory_unavailable", None
+    data = envelope.get("data")
+    if envelope.get("ok"):
+        for _ in range(2):
+            if isinstance(data, dict) and "title" not in data and isinstance(data.get("result"), dict):
+                data = data["result"]
+        if isinstance(data, dict) and data.get("ok") is not False:
+            title = _clean(data.get("title"), TITLE_CHARS)
+            return ("ok", title) if title else ("not_found", None)
+        return "not_found", None
+    kind = str(envelope.get("kind") or "")
+    if kind == "timeout":
+        return "timeout", None
+    if kind == "tool_error":
+        return "not_found", None
+    return "memory_unavailable", None
+
+
+def describe(uri: Any) -> Tuple[int, Dict[str, Any]]:
+    """``(http status, body)`` for ``GET /api/family/open/describe``: what a hoard:// link names, for its label.
+
+    ``{ok, uri, app, kind, id, title, app_name, known, reason}``: ``title`` comes from the memory's ``where`` (one cheap
+    call by URI) and ``app_name`` from the Hub's app list; both may be null, and ``reason`` says why (``not_found``,
+    ``timeout``, ``busy``, ``memory_unavailable``). The whole answer waits at most `DESCRIBE_DEADLINE_S` (the work runs
+    in a daemon thread, at most `DESCRIBE_MAX_INFLIGHT` at once) and is kept `DESCRIBE_CACHE_S` seconds per URI (a miss
+    or a failure `DESCRIBE_FAIL_CACHE_S`). Never raises; a URI that is not a family link is a 400."""
+    uri, _locator = _checked(uri, None)
+    match = valid_uri(uri) if uri else None
+    if not match:
+        return 400, {"ok": False, "error": "bad_uri"}
+    now = time.monotonic()
+    with _describe_lock:
+        saved = _describe_cache.get(uri)
+        if saved and saved[0] > now:
+            return 200, {**saved[1], "cached": True}
+    base: Dict[str, Any] = {"ok": True, "uri": uri, "app": match.group(1), "kind": match.group(2),
+                            "id": urllib.parse.unquote(match.group(3))}
+    if not _describe_slots.acquire(blocking=False):
+        return 200, {**base, "title": None, "app_name": None, "known": False, "reason": "busy"}
+    box: Dict[str, Any] = {}
+
+    def work() -> None:
+        try:
+            box["where"] = _where_title(where_call(uri, DESCRIBE_DEADLINE_S))
+            box["names"] = app_names(timeout=max(0.2, DESCRIBE_DEADLINE_S - (time.monotonic() - now)))
+        except Exception:  # noqa: BLE001
+            box.setdefault("where", ("memory_unavailable", None))
+        finally:
+            _describe_slots.release()
+
+    worker = threading.Thread(target=work, name="family-describe", daemon=True)
+    worker.start()
+    worker.join(DESCRIBE_DEADLINE_S)
+    reason, title = box.get("where") or ("timeout", None)
+    names = box.get("names") or {}
+    out = {**base, "title": title, "app_name": names.get(base["app"]) or None, "known": reason == "ok",
+           "reason": None if reason == "ok" else reason}
+    ttl = DESCRIBE_CACHE_S if reason == "ok" else DESCRIBE_FAIL_CACHE_S
+    with _describe_lock:
+        if len(_describe_cache) >= DESCRIBE_CACHE_SIZE:
+            _describe_cache.pop(next(iter(_describe_cache)))
+        _describe_cache[uri] = (time.monotonic() + ttl, out)
+    return 200, out
+
+
+def forget_descriptions() -> None:
+    """Drop the cached link labels (tests; the memory changed)."""
+    with _describe_lock:
+        _describe_cache.clear()
+
 #: The one line the tool's own description carries to tell the model when to use it (its cost is measured in
 #: tests/test_family_memory.py).
 WHEN_TO_USE = ("Search the person's own family memory (papers, saved links, notes, minutes, people, designs...) "
@@ -706,6 +805,6 @@ def request_cues(text: Any) -> bool:
     return bool(_CUES.search(str(text or "")[:4000]))
 
 
-__all__ = ["TOOL_NAME", "SETTING_KEY", "search", "parse_args", "scope_for", "render", "normalize_hit", "source_of",
+__all__ = ["TOOL_NAME", "SETTING_KEY", "search", "describe", "parse_args", "scope_for", "render", "normalize_hit", "source_of",
            "available", "status", "probe", "mark_down", "resolve", "open_item", "app_names", "estimate_tokens",
            "query_tag", "SearchError", "WHEN_TO_USE"]

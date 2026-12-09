@@ -12,28 +12,49 @@ import asyncio
 import base64
 import dataclasses
 import logging
+import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
+from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
 import httpx
 
-from . import _faustus, _probes
+from ._process import run_hidden
+from . import _chat_timing, _faustus, _probes, where
+from ._chat_routing import ChatRouting
 from ._comfy import ComfyClient
 from ._sync import SyncFacade
 from .config import CapabilityConfig, LinkConfig
-from .errors import BackendError, Unavailable
+from .errors import BackendError, InvalidModel, Unavailable
 from .gpu import GpuMemory, gpu_free_mb
 from .lease import Lease, LeaseError, LeaseTimeout
 from . import reasoning as _reasoning
 from . import routes as _routes
 from .types import CAPABILITIES, ChatResult, Resolution, Usage
+
+# Keep extension hooks callable with their historical argument lists. Context
+# follows this chat task (including super() calls), never another concurrent call.
+_CHAT_DEADLINE: ContextVar[Optional[float]] = ContextVar("hoard_link_chat_deadline", default=None)
+_STARTUP_REGISTRY_TTL_S = 3.0
+
+
+@asynccontextmanager
+async def _chat_deadline(deadline: Optional[float]):
+    token = _CHAT_DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        _CHAT_DEADLINE.reset(token)
 
 _THINK_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 _THINK_OPEN_RE = re.compile(r"<think>", re.IGNORECASE)
@@ -54,10 +75,15 @@ def _remember_registry(data: dict) -> None:
 
 def _remembered_registry() -> Optional[tuple[dict, float]]:
     """``(registry, age_s)`` while the last registry is recent enough to try, else None."""
-    if _last_registry is None:
+    return _registry_snapshot(_last_registry)
+
+
+def _registry_snapshot(snapshot: Optional[tuple[dict, float]]) -> Optional[tuple[dict, float]]:
+    if snapshot is None:
         return None
-    age = time.monotonic() - _last_registry[1]
-    return (_last_registry[0], age) if age <= _REGISTRY_MEMORY_TTL_S else None
+    data, observed = snapshot
+    age = time.monotonic() - observed
+    return (data, age) if age <= _REGISTRY_MEMORY_TTL_S else None
 
 
 _log = logging.getLogger("hoard_link")
@@ -85,6 +111,24 @@ def _host(url: Optional[str]) -> str:
     return parts.netloc or url
 
 
+def _receipt_endpoint(url: str) -> Optional[str]:
+    """Identify the contacted server without copying URL credentials or paths."""
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if not re.fullmatch(r"[\w.:-]+", host):
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return f"{host}:{port}"
+
+
 def _strip_endpoint(url: str) -> str:
     """``http://h:1/v1/chat/completions`` -> ``http://h:1/v1`` (keeps ``/v1``)."""
     u = url.rstrip("/")
@@ -100,6 +144,17 @@ def _server_root(url: str) -> str:
     if u.lower().endswith("/v1"):
         u = u[:-3]
     return u.rstrip("/")
+
+
+# An 8x8 white PNG: the smallest image every vision runner accepts.
+_PROBE_PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP8//8/A27AhFtqBAD/"
+    "1QMPDVr0nAAAAABJRU5ErkJggg=="
+)
+_IMAGE_PROBE_TTL_S = 3600.0
+_IMAGE_PROBE_TIMEOUT_S = 25.0
+# (chat completions url, model) -> (accepts images, expiry on the monotonic clock). Definite answers only.
+_image_probe_cache: dict[tuple[str, str], tuple[bool, float]] = {}
 
 
 def _openai_endpoint(url: str, path: str) -> str:
@@ -323,14 +378,20 @@ def _promoted(model: Optional[str], ranked: list[str], base: list[str]) -> bool:
 class Link:
     """Resolves and calls the shared model backend for one app."""
 
-    def __init__(self, config: LinkConfig, client: Optional[httpx.AsyncClient] = None):
+    def __init__(self, config: LinkConfig, client: Optional[httpx.AsyncClient] = None, *,
+                 chat_routing: Optional[ChatRouting] = None,
+                 placement: Optional[Callable[[], dict]] = None):
         self.config = config
         # trust_env=False: loopback traffic must never be routed through an
         # HTTP(S)_PROXY from the environment (a proxy would answer instead
         # of "connection refused", and nothing here should leave the box).
         self._client = client or httpx.AsyncClient(trust_env=False)
         self._owns_client = client is None
-        self._cache: dict[str, tuple[float, "asyncio.Future[Any]", Any]] = {}
+        self._chat_routing = chat_routing
+        self._placement = placement
+        self._cache: dict[str | tuple, tuple[float, asyncio.Future[Any], Any]] = (
+            chat_routing.probes if chat_routing is not None else {}
+        )
         # Overridable by tests: replace with a fake clock / no-op sleep to
         # test wait_idle() timing without real delays.
         self._now = time.monotonic
@@ -352,7 +413,7 @@ class Link:
     # caching of probes (30 s, single-flight)
     # ------------------------------------------------------------------
 
-    async def _cached(self, key: str, factory: Any, ttl_s: float | None = None) -> Any:
+    async def _cached(self, key: str | tuple, factory: Any, ttl_s: float | None = None) -> Any:
         """Cache a probe; concurrent callers share one in-flight probe.
 
         Without single-flight, ``status()`` resolving eight capabilities in
@@ -405,6 +466,26 @@ class Link:
             "openai_compat", lambda: _probes.probe_openai_compat(self._client)
         )
 
+    async def reasoning_controls(self, res: Resolution) -> Optional[dict[str, Any]]:
+        """Read-only, cached model/schema verification; provider labels are insufficient."""
+        if (not res.resolved or res.capability not in ("llm", "vision") or res.api != "openai"
+                or not res.url or not _reasoning.glm53_flash(res.model)):
+            return None
+        base = _server_root(res.url)
+
+        async def probe():
+            try:
+                models, schema = await asyncio.gather(
+                    self._client.get(_openai_endpoint(res.url, "/models"), timeout=2),
+                    self._client.get(base + "/openapi.json", timeout=2))
+                if models.status_code != 200 or schema.status_code != 200:
+                    return None
+                return _reasoning.native_glm_controls(res.model, models.json(), schema.json())
+            except (httpx.HTTPError, ValueError):
+                return None
+
+        return await self._cached(f"glm_controls:{base}:{res.model}", probe)
+
     async def _probe_comfy(self, url: str) -> Optional[dict]:
         return await self._cached(f"comfy:{url}", lambda: _probes.probe_comfy(self._client, url))
 
@@ -413,10 +494,58 @@ class Link:
         return await self._cached("gpu", lambda: asyncio.to_thread(gpu_free_mb))
 
     async def _faustus_url(self) -> Optional[str]:
-        return await self._cached(
-            "faustus_url",
-            lambda: _faustus.find_reachable(self._client, self.config.faustus_urls),
-        )
+        async def find() -> Optional[str]:
+            configured = self.config.faustus_urls
+            if self._placement is not None:
+                with _chat_timing.stage("placement"):
+                    placed = where.placed("faustus", self._placement())
+                if placed:
+                    with _chat_timing.stage("discovery_health"):
+                        if url := await _faustus.find_reachable(self._client, (placed,)):
+                            return url
+                    configured = tuple(url for url in configured if url.rstrip("/") != placed)
+            with _chat_timing.stage("discovery_health"):
+                if url := await _faustus.find_reachable(self._client, configured):
+                    return url
+
+            if self._placement is None:
+                # Standalone clients retain their explicitly configured sources before asking their Hub.
+                with _chat_timing.stage("placement"):
+                    moved = await _faustus.placement_urls(self._client, self.config.hub_url)
+                if moved:
+                    with _chat_timing.stage("discovery_health"):
+                        return await _faustus.find_reachable(self._client, moved)
+            return None
+
+        url = await self._cached("faustus_url", find)
+        if self._chat_routing is not None and url is None:
+            self._drop_cached("faustus_url", None)
+        return url
+
+    async def _faustus_registry(self, url: str, *, startup: bool = False) -> tuple[int | None, Any]:
+        token = self.config.faustus_token
+
+        async def read():
+            if startup and await self._faustus_url() != url:
+                return None, None
+            return await _faustus.get(self._client, f"{url}/api/models", headers=_faustus.auth_headers(token))
+
+        key = ("faustus_registry", url, token)
+        entry = self._cache.get(key)
+        if not startup:
+            if entry is None:
+                return await read()
+            if entry[1].done() and self._now() - entry[0] >= _STARTUP_REGISTRY_TTL_S:
+                self._cache.pop(key)
+                return await read()
+        result = await self._cached(key, read, ttl_s=_STARTUP_REGISTRY_TTL_S)
+        if result[0] != 200:
+            self._drop_cached(key, result)
+        return result
+
+    async def warm_placed_registry(self, placed: str) -> None:
+        """Read metadata during Hub startup using the same probes as the first request."""
+        await self._faustus_registry(placed, startup=True)
 
     # ------------------------------------------------------------------
     # resolution
@@ -449,12 +578,48 @@ class Link:
             return base, base
         return _prefer(_prefer_many(names, list(ctx.prefs)), preferred), base
 
-    async def resolve(self, capability: str, task: Optional[str] = None) -> Resolution:
+    async def _resolve_chat(self, capability, task, model):
+        async def resolve():
+            return await self.resolve(capability, task, **({"model": model} if model is not None else {}))
+
+        with _chat_timing.stage("resolution"):
+            if self._chat_routing is None:
+                return await resolve()
+            return await self._chat_routing.resolve((capability, task, model), resolve, self._now)
+
+    def _drop_cached(self, key, result):
+        entry = self._cache.get(key)
+        if entry is not None and entry[1].done() and not entry[1].cancelled() and entry[1].exception() is None:
+            if entry[1].result() is result:
+                del self._cache[key]
+
+    def _chat_failure(self, capability, task, model, result, status, body=""):
+        if self._chat_routing is None:
+            return
+        missing_model = False
+        if status == 400 and body:
+            try:
+                payload = json.loads(body)
+            except ValueError:
+                payload = None
+            error = payload.get("error") if isinstance(payload, dict) else None
+            missing_model = isinstance(error, dict) and error.get("code") == "model_not_found"
+        if missing_model or status in (0, 401, 403, 404, 410, 421, 429) or status >= 500:
+            self._chat_routing.invalidate((capability, task, model), result)
+
+    def _known_registry(self):
+        if self._chat_routing is None:
+            return _remembered_registry()
+        return _registry_snapshot(self._chat_routing.registry)
+
+    async def resolve(self, capability: str, task: Optional[str] = None, *, model: Optional[str] = None) -> Resolution:
         """Which server and model to use for ``capability``.
 
         ``task`` (e.g. ``"code"``) names a measured route from
         ``~/.hoard/routes.json``: among the candidates resolution already
-        considers, the model measured best for that task is preferred."""
+        considers, the model measured best for that task is preferred.
+        An explicit model is restricted to the capability's configured model
+        or an exact, compatible registry entry. It never falls back to another model."""
         if capability not in CAPABILITIES:
             raise ValueError(f"unknown capability {capability!r}, expected one of {CAPABILITIES}")
 
@@ -463,26 +628,30 @@ class Link:
 
         explicit = self._resolve_explicit(capability)
         if explicit is not None:
+            if model is not None and explicit.model != model:
+                raise InvalidModel(model, capability)
             return explicit
 
+        requested = {"model": model} if model is not None else {}
         faustus_url = await self._faustus_url()
         if faustus_url:
-            res = await self._resolve_from_faustus(capability, faustus_url, reasons, ctx)
+            res = await self._resolve_from_faustus(capability, faustus_url, reasons, ctx, **requested)
             if res is not None:
                 return res
-        elif _remembered_registry() is not None:
+        elif self._known_registry() is not None:
             # Faustus did not answer its health check in time (a long turn can hold it), but it listed its
             # servers recently: try those (each one is verified) before loading anything on this PC.
             reasons.append("Faustus not reachable on configured/default ports right now")
-            res = await self._resolve_from_faustus(capability, None, reasons, ctx)
+            res = await self._resolve_from_faustus(capability, None, reasons, ctx, **requested)
             if res is not None:
                 return res
         else:
             reasons.append("Faustus not reachable on configured/default ports")
 
-        res = await self._resolve_from_loopback(capability, reasons, ctx)
-        if res is not None:
-            return res
+        if model is None:
+            res = await self._resolve_from_loopback(capability, reasons, ctx)
+            if res is not None:
+                return res
 
         return Resolution(
             capability=capability,
@@ -527,19 +696,25 @@ class Link:
         )
 
     async def _resolve_from_faustus(
-        self, capability: str, faustus_url: Optional[str], reasons: list[str], ctx: Optional[_RouteCtx] = None
+        self, capability: str, faustus_url: Optional[str], reasons: list[str], ctx: Optional[_RouteCtx] = None,
+        *, model: Optional[str] = None,
     ) -> Optional[Resolution]:
         """``faustus_url`` None means Faustus did not answer its health check: only a recent registry is tried."""
         token = self.config.faustus_token
         headers = _faustus.auth_headers(token)
         if faustus_url:
-            status, data = await _faustus.get(self._client, f"{faustus_url}/api/models", headers=headers)
+            with _chat_timing.stage("registry"):
+                status, data = await self._faustus_registry(faustus_url)
         else:
             status, data = None, None
+        fresh_catalogue = status == 200 and isinstance(data, dict) and isinstance(data.get("items"), list)
         if status == 200 and isinstance(data, dict):
-            _remember_registry(data)
+            if self._chat_routing is None:
+                _remember_registry(data)
+            else:
+                self._chat_routing.registry = (data, time.monotonic())
         elif status is None:
-            remembered = _remembered_registry()
+            remembered = self._known_registry()
             if remembered is not None:
                 # A busy Faustus can miss the short timeout; the servers it listed a moment ago are still
                 # verified one by one below, so a stale entry is skipped rather than trusted.
@@ -551,6 +726,13 @@ class Link:
         if status == 200 and isinstance(data, dict):
             matches = _faustus.find_model_items(_faustus.model_items(data), capability)
             local = [i for i in matches if _faustus.is_local_item(i)]
+            if fresh_catalogue and self._chat_routing is not None:
+                self._chat_routing.observe_registry(local)
+            if model is not None:
+                local = [{**item, "models": [model]} for item in local
+                         if isinstance(item.get("models"), list) and model in item["models"]]
+                if not local and fresh_catalogue:
+                    raise InvalidModel(model, capability)
             # A model another of the person's machines is already serving (the Sparks) goes before anything this
             # PC would have to hold or load on its own GPUs; the registry's order decides within each group.
             local.sort(key=lambda i: 0 if _faustus.is_lan_item(i) else 1)
@@ -562,8 +744,12 @@ class Link:
             elif not matches:
                 reasons.append(f"Faustus registry has no server for capability '{capability}'")
             for item in local:
-                res = await self._resolution_from_registry_item(capability, item, reasons, ctx)
+                with _chat_timing.stage("provider_catalogue"):
+                    res = await self._resolution_from_registry_item(capability, item, reasons, ctx)
                 if res is not None:
+                    if (capability == "llm" and model is None and (ctx is None or ctx.task is None)
+                            and fresh_catalogue and self._chat_routing is not None):
+                        res.details["verified_registry_origin"] = faustus_url
                     return res
         elif status in (401, 403):
             if token:
@@ -623,6 +809,35 @@ class Link:
                 reasons.append(f"Faustus {capability}/capabilities returned HTTP {svc_status}")
 
         return None
+
+    async def _accepts_images(self, url: str, model: str) -> Optional[bool]:
+        """Whether an OpenAI-compatible server takes images for ``model``: one 1-token request with an 8x8 PNG.
+        2xx = yes; 400/422 that talks about images or multimodal input = no; anything else (down, slow) = unknown,
+        asked again next time. Definite answers are kept for an hour."""
+        target = _openai_endpoint(url, "/chat/completions")
+        key = (target, model)
+        hit = _image_probe_cache.get(key)
+        if hit and hit[1] > time.monotonic():
+            return hit[0]
+        body = {
+            "model": model, "max_tokens": 1, "temperature": 0,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": "ok"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," + _PROBE_PNG}},
+            ]}],
+        }
+        try:
+            resp = await self._client.post(target, json=body, timeout=_IMAGE_PROBE_TIMEOUT_S)
+        except Exception:  # noqa: BLE001 - down or slow: unknown
+            return None
+        if 200 <= resp.status_code < 300:
+            answer = True
+        elif resp.status_code in (400, 422) and any(w in resp.text.lower() for w in ("image", "multimodal", "multi-modal", "vision")):
+            answer = False
+        else:
+            return None
+        _image_probe_cache[key] = (answer, time.monotonic() + _IMAGE_PROBE_TTL_S)
+        return answer
 
     async def _resolution_from_registry_item(
         self, capability: str, item: dict, reasons: list[str], ctx: Optional[_RouteCtx] = None
@@ -690,11 +905,22 @@ class Link:
             # Any other OpenAI-compatible server (vLLM on the Sparks, a server on this PC Faustus only knows by URL): it is
             # only worth choosing while it answers and still serves the model Faustus lists, and then it is resident by
             # definition (nothing loads). A registry entry left behind by a stopped server is skipped instead of called.
-            status, served_data = await _faustus.get(self._client, _openai_endpoint(url, "/models"))
-            served = [m.get("id") for m in (served_data or {}).get("data", []) if isinstance(m, dict) and m.get("id")] \
-                if status == 200 and isinstance(served_data, dict) else []
+            models_url = _openai_endpoint(url, "/models")
+            if self._chat_routing is not None and capability in ("llm", "vision"):
+                status, served_data = await self._chat_routing.catalogue(
+                    models_url, lambda: _faustus.get(self._client, models_url), self._now,
+                )
+            else:
+                status, served_data = await _faustus.get(self._client, models_url)
+            rows = served_data.get("data") if status == 200 and isinstance(served_data, dict) else None
+            served = [row["id"] for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)
+                      and row["id"]] if isinstance(rows, list) else []
+            if self._chat_routing is not None and isinstance(rows, list) and len(rows) == len(served):
+                self._chat_routing.observe_catalogue(url, served)
             if not served:
-                reasons.append(f"Faustus registry names {backend} at {_host(url)} but it does not answer /v1/models")
+                outcome = ("no HTTP response" if status is None else f"HTTP {status}" if status != 200
+                           else "no model IDs returned")
+                reasons.append(f"{backend} at {_host(url)}: /v1/models verification failed ({outcome})")
                 return None
             matching = [m for m in listed if m in served] or ([] if listed else served)
             if not matching:
@@ -704,6 +930,14 @@ class Link:
             model = ranked[0]
             by_routes = _promoted(model, ranked, base)
             resident = True
+            if capability == "vision" and item.get("vision_probe"):
+                sees = await self._accepts_images(url, model)
+                if sees is not True:
+                    reasons.append(
+                        f"{model} at {_host(url)} refused a test image" if sees is False
+                        else f"could not check whether {model} at {_host(url)} accepts images (no answer to a test image)"
+                    )
+                    return None
         else:
             ranked, base = self._rank(listed, preferred, ctx)
             model = ranked[0] if listed else None
@@ -992,7 +1226,8 @@ class Link:
         typically a stale explicit URL or a server that just went away.
         """
         try:
-            resp = await self._client.post(url, json=payload, headers=headers, timeout=timeout)
+            resp = await self._client.post(url, json=payload, headers=headers, timeout=timeout,
+                                           **_chat_timing.http_options())
         except httpx.HTTPError as exc:
             raise BackendError(provider, 0, f"{type(exc).__name__} at {_host(url)}: {exc}"[:200]) from exc
         if resp.status_code >= 400:
@@ -1002,32 +1237,43 @@ class Link:
         return resp
 
     async def _post_chat(
-        self, provider: Optional[str], url: str, payload: dict[str, Any], level: Optional[str]
+        self, provider: Optional[str], url: str, payload: dict[str, Any], level: Optional[str],
     ) -> httpx.Response:
         """A chat POST whose timeout grows with the reasoning asked for; a
         server that refuses the reasoning fields (400 naming them) gets the
         call once more without them, at its own default."""
+        deadline = _CHAT_DEADLINE.get()
+
+        def remaining():
+            if deadline is None:
+                return _reasoning.timeout_for(120.0, level)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("total timeout")
+            return left
+
         try:
-            return await self._post_json(provider, url, payload, timeout=_reasoning.timeout_for(120.0, level))
+            return await self._post_json(provider, url, payload, timeout=remaining())
         except BackendError as exc:
             body = getattr(exc, "body", None) or exc.body_excerpt
-            if level is None or not _reasoning.looks_like_reasoning_error(exc.status, body):
+            if not _reasoning.looks_like_reasoning_error(exc.status, body):
                 raise
             # A chat template that only knows some effort names says which;
             # ask again with the nearest one before giving the reasoning up.
             if _reasoning.remap_effort(payload, _reasoning.supported_efforts(body)):
                 try:
                     return await self._post_json(provider, url, payload,
-                                                 timeout=_reasoning.timeout_for(120.0, level))
+                                                 timeout=remaining())
                 except BackendError as exc2:
                     body2 = getattr(exc2, "body", None) or exc2.body_excerpt
                     if not _reasoning.looks_like_reasoning_error(exc2.status, body2):
                         raise
             if not _reasoning.strip(payload):
                 raise
-            return await self._post_json(provider, url, payload, timeout=_reasoning.timeout_for(120.0, level))
+            return await self._post_json(provider, url, payload, timeout=remaining())
 
     @staticmethod
+    @_chat_timing.measure("backend_decode")
     def _json(provider: Optional[str], resp: httpx.Response) -> Any:
         try:
             return resp.json()
@@ -1044,6 +1290,10 @@ class Link:
         response_format: Optional[dict[str, Any]] = None,
         effort: Optional[str] = None,
         task: Optional[str] = None,
+        chat_template_kwargs: Optional[dict[str, Any]] = None,
+        timeout: Optional[float] = None,
+        *,
+        model: Optional[str] = None,
     ) -> ChatResult:
         """One chat call to the resolved model.
 
@@ -1056,42 +1306,263 @@ class Link:
         capability's configured default (``HOARD_LLM_EFFORT``), and with none
         configured the server's own. Quality work (a graded answer, a report,
         a plan) should ask for ``max``; titles and tags ``off``. See
-        :mod:`hoard_link.reasoning`."""
+        :mod:`hoard_link.reasoning`.
+
+        ``timeout`` optionally bounds the whole call, including resolution,
+        loading and reasoning negotiation. Omitted, the existing backend
+        timeout chosen for the reasoning effort remains in effect.
+        """
+        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                                    or not math.isfinite(timeout) or timeout <= 0):
+            raise ValueError("timeout must be a positive finite number")
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        async with asyncio.timeout_at(deadline), _chat_deadline(deadline):
+            level = _reasoning.normalize(effort)
+            if level is None and (effort is None or str(effort).strip().lower() in ("", "auto")):
+                level = _reasoning.normalize(self.config.capability(capability).effort)
+            res = await self._resolve_chat(capability, task, model)
+            if not res.resolved:
+                raise Unavailable(capability, res.details.get("reasons", [res.reason]))
+            if not res.url:
+                raise Unavailable(capability, [f"resolved provider '{res.provider}' has no URL to chat with"])
+
+            start = self._now()
+            resolved_endpoint = _receipt_endpoint(res.url)
+            controls_meta = None
+            try:
+                async with AsyncExitStack() as stack:
+                    with _chat_timing.stage("lease"):
+                        await stack.enter_async_context(self._load_lease(res))
+                    if res.api == "ollama":
+                        text, extra_reasoning, raw = await self._chat_ollama(
+                            res, messages, images, max_tokens, temperature, response_format, level
+                        )
+                    else:
+                        text, extra_reasoning, raw, controls_meta = await self._chat_openai(
+                            res, messages, images, max_tokens, temperature, response_format, level, chat_template_kwargs
+                        )
+            except BackendError as exc:
+                exc.model = res.model
+                exc.resolved_endpoint = resolved_endpoint
+                self._chat_failure(capability, task, model, res, exc.status, getattr(exc, "body", ""))
+                raise
+            elapsed_ms = (self._now() - start) * 1000.0
+
+            clean_text, think = _strip_think(text)
+            usage = _extract_usage(raw, res.api)
+            if self._chat_routing is not None:
+                self._chat_routing.record_success((capability, task, model), res)
+            return ChatResult(
+                text=clean_text,
+                model=res.model,
+                provider=res.provider,
+                usage=usage,
+                elapsed_ms=elapsed_ms,
+                reasoning=_join_reasoning(extra_reasoning, think),
+                effort=level,
+                reasoning_controls=controls_meta,
+                resolved_endpoint=resolved_endpoint,
+                finish_reason=(raw.get("done_reason") if res.api == "ollama" else
+                               ((raw.get("choices") or [{}])[0].get("finish_reason"))),
+            )
+
+    async def stream_chat(
+        self, messages: list[dict[str, Any]], images: Optional[list[bytes]] = None,
+        max_tokens: Optional[int] = None, temperature: Optional[float] = None,
+        capability: str = "llm", response_format: Optional[dict[str, Any]] = None,
+        effort: Optional[str] = None, task: Optional[str] = None,
+        timeout: float = 300.0, idle_timeout: float = 120.0,
+        tools: Optional[list[dict[str, Any]]] = None, tool_choice: Any = None,
+        chat_template_kwargs: Optional[dict[str, Any]] = None,
+        *,
+        model: Optional[str] = None,
+    ):
+        """Yield real status/text/reasoning/tool_call/usage/finish events.
+
+        Closing this async iterator closes the upstream response and its lease.
+        No request is retried. ``timeout`` covers resolution and generation;
+        ``idle_timeout`` bounds upstream inactivity after its first real data,
+        independently of Hub heartbeats. Initial prefill uses the total budget.
+        A finish with ``completed=False`` retains a truncated/filtered response.
+        """
+        if not math.isfinite(timeout) or not math.isfinite(idle_timeout) or timeout <= 0 or idle_timeout <= 0:
+            raise ValueError("timeout and idle_timeout must be positive")
         level = _reasoning.normalize(effort)
         if level is None and (effort is None or str(effort).strip().lower() in ("", "auto")):
             level = _reasoning.normalize(self.config.capability(capability).effort)
-        res = await self.resolve(capability, task)
-        if not res.resolved:
+        started = time.monotonic()
+        text, reasoning, calls, usage = [], [], {}, None
+        finish_reason = None
+        deadline = started + timeout
+
+        def remaining():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("total timeout")
+            return left
+
+        async def bounded(awaitable):
+            # Do not keep a task timeout active across a yield to the caller.
+            async with asyncio.timeout_at(deadline):
+                return await awaitable
+
+        remaining()
+        yield {"type": "status", "state": "resolving"}
+        res = await bounded(self._resolve_chat(capability, task, model))
+        if not res.resolved or not res.url:
             raise Unavailable(capability, res.details.get("reasons", [res.reason]))
-        if not res.url:
-            raise Unavailable(capability, [f"resolved provider '{res.provider}' has no URL to chat with"])
+        meta = {"model": res.model, "provider": res.provider, "effort": level}
+        resolved_endpoint = _receipt_endpoint(res.url)
+        controls = await bounded(self.reasoning_controls(res))
+        payload = self._chat_payload(res, messages, images, max_tokens, temperature, response_format, level,
+                                     controls, chat_template_kwargs)
+        controls_meta = _reasoning.applied_controls(payload, level, controls)
+        if controls_meta:
+            meta["reasoning_controls"] = controls_meta
+        payload["stream"] = True
+        if tools is not None:
+            payload["tools"] = tools
+        if tool_choice is not None:
+            payload["tool_choice"] = tool_choice
+        if res.api != "ollama":
+            payload["stream_options"] = {"include_usage": True}
+        endpoint = (_ollama_endpoint(res.url, "/api/chat") if res.api == "ollama" else
+                    _openai_endpoint(res.url, "/chat/completions"))
+        remaining()
+        yield {"type": "status", "state": "waiting_backend", **meta}
+        try:
+            async with AsyncExitStack() as stack:
+                remaining()
+                with _chat_timing.stage("lease"):
+                    await bounded(stack.enter_async_context(self._load_lease(res)))
+                remaining()
+                response = await bounded(stack.enter_async_context(self._client.stream("POST", endpoint, json=payload,
+                    timeout=httpx.Timeout(None, connect=min(idle_timeout, 15.0)), **_chat_timing.http_options())))
+                if response.status_code >= 400:
+                    raw = (await bounded(response.aread())).decode("utf-8", "replace")
+                    error = BackendError(res.provider, response.status_code, raw[:300])
+                    error.body = raw[:4000]
+                    raise error
+                data_lines = []
+                lines = response.aiter_lines()
+                last_activity = None
+                while True:
+                    try:
+                        left = remaining()
+                        budget = left
+                        if last_activity is not None:
+                            idle_left = idle_timeout - (time.monotonic() - last_activity)
+                            if idle_left <= 0:
+                                raise TimeoutError("upstream inactivity timeout")
+                            budget = min(idle_left, left)
+                        line = await asyncio.wait_for(anext(lines), budget)
+                    except StopAsyncIteration:
+                        break
+                    except TimeoutError as exc:
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("total timeout") from exc
+                        raise TimeoutError("upstream inactivity timeout") from exc
+                    if res.api == "ollama":
+                        raw = line.strip()
+                    else:
+                        if line.startswith("data:"):
+                            data_lines.append(line[5:].lstrip())
+                            continue
+                        if line or not data_lines:
+                            continue
+                        raw = "\n".join(data_lines)
+                        data_lines.clear()
+                    if raw == "[DONE]":
+                        break
+                    if not raw:
+                        continue
+                    try:
+                        chunk = json.loads(raw)
+                    except ValueError as exc:
+                        raise BackendError(res.provider, 200, "invalid streaming JSON") from exc
+                    if not isinstance(chunk, dict) or chunk.get("error"):
+                        raise BackendError(res.provider, 200, str(chunk.get("error") if isinstance(chunk, dict) else chunk)[:300])
+                    if res.api == "ollama":
+                        delta = chunk.get("message") or {}
+                        if chunk.get("done"):
+                            finish_reason = chunk.get("done_reason") or "stop"
+                            usage = _extract_usage(chunk, res.api).to_dict()
+                    else:
+                        choices = chunk.get("choices") or []
+                        choice = next((c for c in choices if c.get("index", 0) == 0), {})
+                        delta = choice.get("delta") or {}
+                        finish_reason = choice.get("finish_reason") or finish_reason
+                        if chunk.get("usage") is not None:
+                            usage = chunk["usage"]
+                    content = delta.get("content")
+                    think = delta.get("reasoning_content") or delta.get("reasoning") or delta.get("thinking")
+                    # Empty JSON/role frames are keepalives, not generation.
+                    # Count real fields before yielding so a paused consumer
+                    # cannot postpone the activity timestamp.
+                    activity = (any(isinstance(value, str) and value for value in (content, think))
+                                or bool(chunk.get("done") if res.api == "ollama" else choice.get("finish_reason"))
+                                or isinstance(chunk.get("usage"), dict) and bool(chunk["usage"]))
+                    for tool in delta.get("tool_calls") or []:
+                        function = tool.get("function") or {}
+                        activity = activity or bool(tool.get("id")) or any(
+                            isinstance(function.get(key), (str, dict)) and bool(function[key])
+                            for key in ("name", "arguments"))
+                    if activity:
+                        if last_activity is None:
+                            _chat_timing.first_activity()
+                        last_activity = time.monotonic()
+                    for kind, value, parts in (("text", content, text), ("reasoning", think, reasoning)):
+                        if isinstance(value, str) and value:
+                            parts.append(value)
+                            remaining()
+                            yield {"type": kind, "delta": value, **meta}
+                    for ordinal, tool in enumerate(delta.get("tool_calls") or []):
+                        index = tool.get("index", ordinal)
+                        saved = calls.setdefault(index, {"index": index, "function": {"name": "", "arguments": ""}})
+                        for key in ("id", "type"):
+                            if key in tool:
+                                saved[key] = tool[key]
+                        for key in ("name", "arguments"):
+                            value = (tool.get("function") or {}).get(key)
+                            if isinstance(value, str):
+                                saved["function"][key] += value
+                            elif key == "arguments" and isinstance(value, dict):
+                                saved["function"][key] = value
+                        remaining()
+                        yield {"type": "tool_call", "delta": tool, **meta}
+                    if chunk.get("usage") is not None or (res.api == "ollama" and chunk.get("done")):
+                        remaining()
+                        yield {"type": "usage", "usage": usage, **meta}
+                    if res.api == "ollama" and chunk.get("done"):
+                        break
+        except httpx.ReadTimeout as exc:
+            self._chat_failure(capability, task, model, res, 0)
+            raise TimeoutError("upstream inactivity timeout") from exc
+        except httpx.HTTPError as exc:
+            self._chat_failure(capability, task, model, res, 0)
+            error = BackendError(res.provider, 0, f"{type(exc).__name__}: {exc}"[:200])
+            error.resolved_endpoint = resolved_endpoint
+            raise error from exc
+        except BackendError as exc:
+            exc.resolved_endpoint = resolved_endpoint
+            self._chat_failure(capability, task, model, res, exc.status, getattr(exc, "body", ""))
+            raise
+        if finish_reason is None:
+            error = BackendError(res.provider, 200, "stream ended without a finish reason")
+            error.resolved_endpoint = resolved_endpoint
+            raise error
+        remaining()
+        if self._chat_routing is not None:
+            self._chat_routing.record_success((capability, task, model), res)
+        if resolved_endpoint is not None:
+            meta["resolved_endpoint"] = resolved_endpoint
+        yield {"type": "finish", "ok": True, "text": "".join(text), "reasoning": "".join(reasoning),
+               "tool_calls": list(calls.values()), "usage": usage, "finish_reason": finish_reason,
+               "completed": finish_reason in ("stop", "tool_calls", "function_call"),
+               "ms": int((time.monotonic() - started) * 1000), **meta}
 
-        start = self._now()
-        async with self._load_lease(res):
-            if res.api == "ollama":
-                text, extra_reasoning, raw = await self._chat_ollama(
-                    res, messages, images, max_tokens, temperature, response_format, level
-                )
-            else:
-                text, extra_reasoning, raw = await self._chat_openai(
-                    res, messages, images, max_tokens, temperature, response_format, level
-                )
-        elapsed_ms = (self._now() - start) * 1000.0
-
-        clean_text, think = _strip_think(text)
-        usage = _extract_usage(raw, res.api)
-        return ChatResult(
-            text=clean_text,
-            model=res.model,
-            provider=res.provider,
-            usage=usage,
-            elapsed_ms=elapsed_ms,
-            reasoning=_join_reasoning(extra_reasoning, think),
-            effort=level,
-        )
-
-    async def _chat_openai(
-        self,
+    @staticmethod
+    def _chat_payload(
         res: Resolution,
         messages: list[dict[str, Any]],
         images: Optional[list[bytes]],
@@ -1099,7 +1570,9 @@ class Link:
         temperature: Optional[float],
         response_format: Optional[dict[str, Any]],
         level: Optional[str] = None,
-    ) -> tuple[str, Optional[str], dict]:
+        controls: Optional[dict[str, Any]] = None,
+        chat_template_kwargs: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
         msgs = [dict(m) for m in messages]
         if images:
             content: list[dict[str, Any]] = []
@@ -1116,16 +1589,31 @@ class Link:
                 content.append({"type": "text", "text": existing})
             elif isinstance(existing, list):
                 content.extend(existing)
-            for img in images:
+            for img in images if res.api != "ollama" else []:
                 content.append(
                     {
                         "type": "image_url",
                         "image_url": {"url": f"data:{_image_mime(img)};base64,{_b64_image(img)}"},
                     }
                 )
-            last_user["content"] = content
+            last_user["content"] = content if res.api != "ollama" else existing
+            if res.api == "ollama":
+                last_user["images"] = [_b64_image(img) for img in images]
 
         payload: dict[str, Any] = {"model": res.model, "messages": msgs, "stream": False}
+        if res.api == "ollama":
+            options = {}
+            if max_tokens is not None:
+                options["num_predict"] = max_tokens
+            if temperature is not None:
+                options["temperature"] = temperature
+            if options:
+                payload["options"] = options
+            fmt = _ollama_format(response_format)
+            if fmt is not None:
+                payload["format"] = fmt
+            _reasoning.apply_ollama(payload, level)
+            return payload
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         if temperature is not None:
@@ -1133,8 +1621,20 @@ class Link:
         if response_format is not None:
             payload["response_format"] = response_format
 
-        _reasoning.apply_openai(payload, level)
+        if chat_template_kwargs is not None:
+            payload["chat_template_kwargs"] = dict(chat_template_kwargs)
+        _reasoning.apply_openai(payload, level, controls)
+        return payload
 
+    async def _chat_openai(
+        self, res: Resolution, messages: list[dict[str, Any]], images: Optional[list[bytes]],
+        max_tokens: Optional[int], temperature: Optional[float], response_format: Optional[dict[str, Any]],
+        level: Optional[str] = None,
+        chat_template_kwargs: Optional[dict[str, Any]] = None,
+    ) -> tuple[str, Optional[str], dict, Optional[dict[str, Any]]]:
+        controls = await self.reasoning_controls(res)
+        payload = self._chat_payload(res, messages, images, max_tokens, temperature, response_format, level,
+                                     controls, chat_template_kwargs)
         endpoint = _openai_endpoint(res.url or "", "/chat/completions")
         resp = await self._post_chat(res.provider, endpoint, payload, level)
         data = self._json(res.provider, resp)
@@ -1148,7 +1648,8 @@ class Link:
         # llama-server --reasoning-format and several OpenAI-compatible
         # servers return the thinking out of band rather than in <think>.
         extra = message.get("reasoning_content") or message.get("reasoning")
-        return (text if isinstance(text, str) else ""), (extra if isinstance(extra, str) else None), data
+        return ((text if isinstance(text, str) else ""), (extra if isinstance(extra, str) else None), data,
+                _reasoning.applied_controls(payload, level, controls))
 
     async def _chat_ollama(
         self,
@@ -1290,7 +1791,7 @@ class Link:
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
             def run() -> subprocess.CompletedProcess:
-                return subprocess.run(
+                return run_hidden(
                     argv,
                     input=None if uses_text_arg else text.encode("utf-8"),
                     stdin=subprocess.DEVNULL if uses_text_arg else None,
@@ -1358,5 +1859,9 @@ class Link:
         ``tasks``, ``problem``)."""
         results = await asyncio.gather(*(self.resolve(cap, task) for cap in CAPABILITIES))
         out: dict[str, Any] = {cap: res.to_dict() for cap, res in zip(CAPABILITIES, results)}
+        for cap, res in zip(CAPABILITIES, results):
+            controls = await self.reasoning_controls(res)
+            if controls:
+                out[cap]["details"]["reasoning_controls"] = controls
         out["routes"] = self._routes().summary()
         return out

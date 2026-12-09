@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import datetime as _dt
 import json
+import logging
 import os
 import secrets
 import threading
@@ -38,6 +39,8 @@ PathLike = Union[str, "os.PathLike[str]"]
 
 #: Windows error codes that mean "somebody else holds the file for a moment": access denied, sharing and lock violations.
 RETRYABLE_WINERRORS = (5, 32, 33)
+
+_log = logging.getLogger(__name__)
 
 
 def tmp_path_for(path: PathLike) -> Path:
@@ -96,25 +99,45 @@ def _fsync_dir(folder: Path) -> None:
         os.close(fd)
 
 
-def write_bytes_atomic(path: PathLike, data: bytes, *, fsync: bool = True, mode: Optional[int] = None) -> None:
+def write_bytes_atomic(path: PathLike, data: bytes, *, fsync: bool = True, mode: Optional[int] = None,
+                       private_fallback: bool = False) -> None:
     """Write ``data`` to a sibling temp file and replace ``path`` with it (retrying on Windows locks).
 
     ``fsync=True`` (default) flushes the file (and, where supported, its folder) before and after the rename so a
     power cut cannot leave an empty file. ``mode`` (for example ``0o600``) is applied to the temp file before the
-    replace where the platform supports it. The temp file is removed if anything fails.
+    replace where the platform supports it. On Windows, ``0o600`` creates the temp file with a protected
+    DACL before any bytes are written. The sibling rename retains that DACL. The temp file is removed if anything fails.
+    By default a protected DACL that cannot be set (a volume without persistent ACLs, an API failure) raises and leaves
+    ``path`` untouched. ``private_fallback=True`` instead logs a warning and writes the file as before that DACL existed
+    (inherited ACL, ``chmod`` best effort): for writes that must not start failing, such as an app's token at startup.
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = tmp_path_for(target)
+    private_windows = os.name == "nt" and mode == 0o600
     try:
-        # 0o666 lets the umask decide, like open(); an explicit mode is also applied with chmod below
-        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666 if mode is None else mode)
+        fd = None
+        if private_windows:
+            try:
+                from ._private_file_windows import open_private_file
+
+                fd = open_private_file(str(tmp))
+            except (OSError, ImportError) as exc:
+                if not private_fallback:
+                    raise
+                _unlink_quiet(tmp)  # CreateFileW may have created it before the volume check refused
+                _log.warning("Could not protect %s with a private ACL (%s); writing it with the inherited ACL",
+                             target, exc)
+                private_windows = False
+        if fd is None:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+            fd = os.open(str(tmp), flags, 0o666 if mode is None else mode)
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
             fh.flush()
             if fsync:
                 os.fsync(fh.fileno())
-        if mode is not None:
+        if mode is not None and not private_windows:
             try:
                 os.chmod(tmp, mode)
             except OSError:

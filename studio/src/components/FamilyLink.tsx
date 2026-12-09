@@ -1,6 +1,6 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { Children, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../i18n';
-import { openFamilyItem, resolveFamilyItem, type FamilyOpenAnswer } from '../adapters/family';
+import { describeFamilyItem, familyLabel, openFamilyItem, resolveFamilyItem, type FamilyOpenAnswer } from '../adapters/family';
 
 /**
  * A link to an item of the family memory (hoard://<app>/<kind>/<id>), in a reply's text or in its sources.
@@ -10,6 +10,10 @@ import { openFamilyItem, resolveFamilyItem, type FamilyOpenAnswer } from '../ada
  * a question with «Start and open» and «Cancel». When the app has no deep link the home page opens and the note
  * says so («home page»). The anchor keeps the hoard:// URI as its href and its text as its children, so copying the
  * text or the link gives the URI itself.
+ *
+ * With `describe`, a link whose text is its bare URI asks Faustus once (lazily, `GET /api/family/open/describe`) what
+ * the item is and shows «app · title» instead. The URI stays the anchor's text (visually hidden) and the label is drawn
+ * by CSS from `data-label`, so copying still gives the URI; the accessible name is the label.
  */
 
 type State =
@@ -38,7 +42,17 @@ export function familyError(error: string | undefined, answer?: FamilyOpenAnswer
   }
 }
 
-export function FamilyLink({ uri, locator, title, appName, className, children, testId }: {
+/** The plain text of `children` when it is only text, else null. */
+function plainText(children: ReactNode): string | null {
+  let out = '';
+  for (const child of Children.toArray(children)) {
+    if (typeof child === 'string' || typeof child === 'number') out += String(child);
+    else return null;
+  }
+  return out;
+}
+
+export function FamilyLink({ uri, locator, title, appName, className, children, testId, describe = false }: {
   uri: string;
   locator?: string;
   title?: string;
@@ -46,8 +60,19 @@ export function FamilyLink({ uri, locator, title, appName, className, children, 
   className?: string;
   children: ReactNode;
   testId?: string;
+  /** Show «app · title» instead of a bare URI (the text of the link is the URI itself). */
+  describe?: boolean;
 }) {
   const [state, setState] = useState<State>({ kind: 'idle' });
+  const raw = describe ? plainText(children)?.trim() : null;
+  const bare = !!raw && (raw === uri || raw.split('#')[0].toLowerCase() === uri.toLowerCase());
+  const [label, setLabel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bare) return undefined;
+    let alive = true;
+    void describeFamilyItem(uri).then((answer) => { if (alive) setLabel(familyLabel(answer)); });
+    return () => { alive = false; };
+  }, [bare, uri]);
 
   const open = async (start: boolean) => {
     setState({ kind: 'busy' });
@@ -78,10 +103,14 @@ export function FamilyLink({ uri, locator, title, appName, className, children, 
         title={title || uri}
         data-family-uri={uri}
         data-testid={testId}
+        data-described={label ? 'true' : undefined}
+        aria-label={label || undefined}
         aria-busy={state.kind === 'busy' || undefined}
         onClick={(event) => void onClick(event)}
       >
-        {children}
+        {label
+          ? <><span className="fs-family-link__label" data-label={label} aria-hidden="true" /><span className="fs-family-link__raw">{children}</span></>
+          : children}
       </a>
       {state.kind === 'busy' && <span className="fs-family-link__note" role="status">{t('Opening…')}</span>}
       {state.kind === 'confirm' && (

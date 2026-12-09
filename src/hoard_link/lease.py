@@ -28,6 +28,22 @@ off with ``HOARD_HUB_AUTOSTART=0``), the lease falls back to the old local
 check: it reads ``gpu_free_mb()``, picks a GPU that has the room when
 there is one, logs a warning, and lets the caller proceed. ``l.via`` says
 which path was taken (``"hub"`` or ``"local"``).
+
+The client reports ``state == "lost"`` when the last confirmed grant expires,
+including during a renewal connection drop. Successful renewals update the
+confirmed deadline. A renewal refused with the hub's own 404 for this lease
+(the answer names the lease) also means lost at once: the hub has reaped it and
+may already have handed its memory to someone else, so renewals stop and no
+release is sent. Any other 404 (a proxy, another server on the port) only
+stops the renewals; the lease is still released when it ends.
+
+When the hub stops answering while a request is queued, the client releases
+that queued request before falling back to the local check, so the hub cannot
+grant it later to nobody.
+
+If a queued request is reaped, the client only asks for a new reservation
+while its original ``timeout_s`` still allows one. If the deadline has passed,
+it raises ``LeaseTimeout`` with the last known queue position.
 """
 
 from __future__ import annotations
@@ -97,7 +113,7 @@ class Lease:
 
     After entering: ``gpu`` (index or None), ``lease_id`` (hub path only),
     ``via`` (``"hub"`` | ``"local"``), ``state`` (``granted`` | ``local`` |
-    ``released``), ``info`` (the hub's last answer) and ``warning`` (why
+    ``lost`` | ``released``), ``info`` (the hub's last answer) and ``warning`` (why
     the local fallback was used)."""
 
     def __init__(
@@ -128,12 +144,25 @@ class Lease:
         self.lease_id: Optional[str] = None
         self.gpu: Optional[int] = None
         self.via: Optional[str] = None
-        self.state = "new"
+        self._state = "new"
+        self._expiry_deadline: Optional[float] = None
         self.info: dict[str, Any] = {}
         self.warning: Optional[str] = None
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._task: Optional[asyncio.Task] = None
+
+    @property
+    def state(self) -> str:
+        # A renewal can still be in flight when the last confirmed grant expires.
+        state, deadline = self._state, self._expiry_deadline
+        if state == "granted" and deadline is not None and time.monotonic() >= deadline:
+            return "lost"
+        return state
+
+    @state.setter
+    def state(self, value: str) -> None:
+        self._state = value
 
     def __repr__(self) -> str:
         return f"<Lease {self.lease_id or '-'} {self.state} via={self.via} gpu={self.gpu} {self.vram_mb}MiB>"
@@ -146,6 +175,16 @@ class Lease:
                 "gpu": "any" if self.gpu_request is None else self.gpu_request, "priority": self.priority,
                 "ttl_s": self.ttl_s, "wait": False, "pid": os.getpid()}
 
+    def _renewal_refused(self, reply: Any) -> None:
+        """A 404 on renewal. Only the hub's own answer for this lease (it names the lease) means it was reaped:
+        then it is lost and there is nothing to release. Any other 404 stops the renewals, and the lease is still
+        released when it ends."""
+        if isinstance(reply, dict) and reply.get("lease_id") == self.lease_id:
+            self.state = "lost"
+            log.warning("GPU lease %s was reaped by the hub while in use (%s)", self.lease_id, self.purpose)
+        else:
+            log.warning("GPU lease %s renewal got an unexpected 404 (%s); renewals stop", self.lease_id, self.purpose)
+
     def _renew_every(self) -> float:
         return max(2.0, min(self.ttl_s / 3.0, 300.0))
 
@@ -154,10 +193,22 @@ class Lease:
             return None
         return float(self.timeout_s) - (time.monotonic() - started)
 
-    def _apply(self, body: dict[str, Any]) -> None:
+    def _record_reply(self, body: dict[str, Any]) -> None:
         self.info = body
+        if "expires_at" in body:
+            expires_at = body["expires_at"]
+            # The hub replies with a Unix timestamp. Keep the remaining time on
+            # the monotonic clock so wall-clock adjustments cannot extend it.
+            self._expiry_deadline = (
+                time.monotonic() + (expires_at - time.time())
+                if isinstance(expires_at, (int, float)) and expires_at > 0 else None
+            )
+
+    def _apply(self, body: dict[str, Any]) -> None:
+        self._expiry_deadline = None
+        self._record_reply(body)
         self.lease_id = body.get("lease_id") or self.lease_id
-        self.state = body.get("state") or self.state
+        self.state = body.get("state") or self._state
         self.gpu = body.get("gpu")
 
     def _fallback(self, reason: str) -> None:
@@ -222,42 +273,49 @@ class Lease:
             status, reply = self._post("/api/lease/request", body, timeout=POLL_WAIT_S + 10)
             problem = self._check(status, reply)
             if problem == "lost":
-                body = self._body()          # reaped while queued: ask again from scratch
-                continue
-            if problem:
+                self.lease_id = None  # The hub has already reaped the queued entry.
+                body = self._body()
+            elif problem:
+                if self.lease_id:
+                    self.release()  # The hub may still hold the queued request.
                 self._fallback(problem)
                 return self
-            self._apply(reply)
-            if self.state == "granted":
-                self.via = "hub"
-                self._start_renewer_thread()
-                return self
+            else:
+                self._apply(reply)
+                if self._state == "granted":
+                    self.via = "hub"
+                    self._start_renewer_thread()
+                    return self
+                body = {"lease_id": self.lease_id, "wait": True}
             left = self._remaining(started)
             if left is not None and left <= 0:
-                position = reply.get("position")
+                position = self.info.get("position")
                 self.release()
                 raise LeaseTimeout(f"GPU lease for {self.vram_mb} MiB still queued (position {position}) "
                                    f"after {self.timeout_s}s", position)
-            body = {"lease_id": self.lease_id, "wait": True}
 
     def _start_renewer_thread(self) -> None:
         self._stop.clear()
 
         def loop() -> None:
             while not self._stop.wait(self._renew_every()):
+                if self.state == "lost":
+                    return
                 status, reply = self._post("/api/lease/renew", {"lease_id": self.lease_id, "ttl_s": self.ttl_s})
+                if self._stop.is_set():
+                    return  # Released while the renewal was in flight: its answer no longer applies.
                 if status == 404:
-                    log.warning("GPU lease %s was reaped by the hub while in use (%s)", self.lease_id, self.purpose)
+                    self._renewal_refused(reply)
                     return
                 if isinstance(reply, dict) and reply.get("ok"):
-                    self.info = reply
+                    self._record_reply(reply)
 
         self._thread = threading.Thread(target=loop, name=f"hoard-lease-{self.lease_id}", daemon=True)
         self._thread.start()
 
     def release(self) -> None:
         self._stop.set()
-        if self.lease_id and self.via != "local":
+        if self.lease_id and self.via != "local" and self._state != "lost":  # nothing to give back once reaped
             self._post("/api/lease/release", {"lease_id": self.lease_id}, timeout=5.0)
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join(timeout=2.0)
@@ -311,23 +369,26 @@ class Lease:
                 status, reply = await asyncio.shield(pending)
                 problem = self._check(status, reply)
                 if problem == "lost":
+                    self.lease_id = None  # The hub has already reaped the queued entry.
                     body = self._body()
-                    continue
-                if problem:
+                elif problem:
+                    if self.lease_id:
+                        await self.arelease()  # The hub may still hold the queued request.
                     await asyncio.to_thread(self._fallback, problem)
                     return self
-                self._apply(reply)
-                if self.state == "granted":
-                    self.via = "hub"
-                    self._task = asyncio.ensure_future(self._arenew_loop())
-                    return self
+                else:
+                    self._apply(reply)
+                    if self._state == "granted":
+                        self.via = "hub"
+                        self._task = asyncio.ensure_future(self._arenew_loop())
+                        return self
+                    body = {"lease_id": self.lease_id, "wait": True}
                 left = self._remaining(started)
                 if left is not None and left <= 0:
-                    position = reply.get("position")
+                    position = self.info.get("position")
                     await self.arelease()
                     raise LeaseTimeout(f"GPU lease for {self.vram_mb} MiB still queued (position {position}) "
                                        f"after {self.timeout_s}s", position)
-                body = {"lease_id": self.lease_id, "wait": True}
         except asyncio.CancelledError:
             # Cancelled while queued: leave the queue (fire and forget, the
             # loop may be going away). If the cancellation landed while the
@@ -350,12 +411,14 @@ class Lease:
     async def _arenew_loop(self) -> None:
         while True:
             await asyncio.sleep(self._renew_every())
+            if self.state == "lost":
+                return
             status, reply = await self._apost("/api/lease/renew", {"lease_id": self.lease_id, "ttl_s": self.ttl_s})
             if status == 404:
-                log.warning("GPU lease %s was reaped by the hub while in use (%s)", self.lease_id, self.purpose)
+                self._renewal_refused(reply)
                 return
             if isinstance(reply, dict) and reply.get("ok"):
-                self.info = reply
+                self._record_reply(reply)
 
     async def arelease(self) -> None:
         if self._task is not None:
@@ -365,7 +428,7 @@ class Lease:
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
             self._task = None
-        if self.lease_id and self.via != "local":
+        if self.lease_id and self.via != "local" and self._state != "lost":  # nothing to give back once reaped
             await self._apost("/api/lease/release", {"lease_id": self.lease_id}, timeout=5.0)
         if self._own_client and self._client is not None:
             await self._client.aclose()

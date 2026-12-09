@@ -162,7 +162,7 @@ function RichLink({ href, children }: { href: string; children: ReactNode }) {
   const docId = documentLinkId(href);
   if (source) return <SourceLink source={source} href={href}>{children}</SourceLink>;
   const family = familyUri(href);
-  if (family) return <FamilyLink uri={family} locator={familyLocator(href)}>{children}</FamilyLink>;
+  if (family) return <FamilyLink uri={family} locator={familyLocator(href)} describe>{children}</FamilyLink>;
   if (docId !== null) {
     return <a className="fs-link" href={href} onClick={event => {
       event.preventDefault();

@@ -65,7 +65,7 @@ def read_or_create_token(path: PathLike, *, min_len: int = 32) -> str:
         # first wins; the loser adopts the winner's token instead of overwriting it.
         tmp = tmp_path_for(target)
         try:
-            write_bytes_atomic(tmp, token.encode("ascii"), mode=0o600)
+            write_bytes_atomic(tmp, token.encode("ascii"), mode=0o600, private_fallback=True)
             try:
                 os.link(tmp, target)
                 return token
@@ -80,7 +80,7 @@ def read_or_create_token(path: PathLike, *, min_len: int = 32) -> str:
                 os.unlink(tmp)
             except OSError:
                 pass
-    write_bytes_atomic(target, token.encode("ascii"), mode=0o600)
+    write_bytes_atomic(target, token.encode("ascii"), mode=0o600, private_fallback=True)
     return token
 
 
