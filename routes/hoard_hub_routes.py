@@ -313,6 +313,12 @@ def setup_hoard_hub_routes() -> APIRouter:
                                                  start=body.start, mode=body.mode or None)
         return JSONResponse(status_code=status, content=answer)
 
+    @router.get("/api/family/library/search")
+    async def library_search(request: Request, q: str):
+        require_admin(request)
+        from src.family_library import search
+        return await asyncio.to_thread(search, q)
+
     @router.get("/api/family/memory/status")
     async def family_memory_status(request: Request, refresh: bool = False):
         require_admin(request)

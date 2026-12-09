@@ -202,6 +202,17 @@ async def list_tools() -> list[Tool]:
                 "required": ["action"],
             },
         ),
+        Tool(
+            name="family_library",
+            description="Search passages in the active sphere's central memory or resolve a family address without opening its app.",
+            inputSchema={"type": "object", "required": ["action"], "properties": {
+                "action": {"type": "string", "enum": ["search", "resolve"]},
+                "query": {"type": "string", "description": "Words to search for."},
+                "uri": {"type": "string", "description": "Family address to resolve."},
+                "locator": {"type": "string", "description": "Optional exact passage."},
+            }},
+            annotations={"readOnlyHint": True},
+        ),
     ]
 
 
@@ -323,6 +334,10 @@ def _memory_changes(arguments: dict) -> list[TextContent]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name == "family_library":
+        from src.family_library import lookup
+        result = await asyncio.to_thread(lookup, arguments.get("action", ""), arguments)
+        return _text_result(json.dumps(result, ensure_ascii=False))
     if name == "memory_changes":
         try:
             return _memory_changes(arguments if isinstance(arguments, dict) else {})

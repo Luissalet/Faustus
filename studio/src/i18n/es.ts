@@ -12394,4 +12394,9 @@ export const es: Record<string, string> = {
   "The central memory of your applications as a source the agent can search and cite: papers, saved links, notes, minutes, people. Each citation opens the item in its own app.": "La memoria central de tus aplicaciones como fuente que el agente puede consultar y citar: papeles, enlaces guardados, apuntes, actas, personas. Cada cita abre el elemento en su propia app.",
   "Search the family memory": "Consultar la memoria de la familia",
   "Offer the agent the family_memory_search tool. It is only offered while the Hub and the memory app answer, and it searches the chat's project or, outside a project, the active sphere. Read-only.": "Ofrece al agente la herramienta family_memory_search. Solo se ofrece mientras el Hub y la app de memoria responden, y busca en el proyecto del chat o, fuera de un proyecto, en la esfera activa. Solo lectura.",
+  "Search passages or paste a family address": "Buscar pasajes o pegar una dirección de la familia",
+  "The central memory could not answer.": "La memoria central no ha podido contestar.",
+  "No passages match in the active sphere.": "No hay pasajes que coincidan en la esfera activa.",
+  "Direct link to this item": "Enlace al sitio exacto",
+  "The app has no direct link to this item.": "La aplicación abre su portada para este elemento.",
 };

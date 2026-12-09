@@ -8,6 +8,7 @@ import { ChatsLibrary } from './library/Chats';
 import { ResearchLibrary } from './library/Research';
 import { HistoryLibrary } from './library/History';
 import { MeetingsLibrary } from './library/Meetings';
+import { FamilyLibrary } from './library/FamilyLibrary';
 import { LibraryNavigation } from './library/LibraryNavigation';
 import { loadLibrary, type Artifact } from '../adapters/library';
 import { relativeTime } from '../adapters/home';
@@ -41,6 +42,7 @@ export function LibraryScreen() {
   const query = params.get('q') ?? '';
   const archiveKind = params.get('kind') ?? 'documento';
   const federated = type === 'todo';
+  const family = type === 'family';
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | null>(null);
   const say = useCallback((msg: string) => {
@@ -50,15 +52,17 @@ export function LibraryScreen() {
   }, []);
 
   useEffect(() => {
+    if (family) return;
     const controller = new AbortController();
+    setFailed(false);
     loadLibrary(controller.signal)
       .then((result) => {
         setArtifacts(result.artifacts);
         setDegraded(result.degraded);
       })
-      .catch(() => setFailed(true));
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, []);
+  }, [family]);
 
   const visible = useMemo(() => {
     if (!artifacts) return [];
@@ -84,6 +88,8 @@ export function LibraryScreen() {
     next.delete('type');
     return <Navigate replace to={{ pathname: '/memory', search: next.size ? `?${next}` : '' }} />;
   }
+
+  if (family) return <FamilyLibrary />;
 
   if (failed) {
     return (

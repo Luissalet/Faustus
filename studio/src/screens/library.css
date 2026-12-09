@@ -873,3 +873,24 @@
 .fs-his__messages .fs-lib__msg {
   max-width: none;
 }
+
+.fs-family-library {
+  display: grid;
+  gap: var(--fs-space-4);
+  min-width: 0;
+  max-width: 56rem;
+  overflow-wrap: anywhere;
+}
+.fs-family-library__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fs-space-2);
+}
+.fs-family-library__form .fs-search {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.fs-family-library__form .fs-search input {
+  width: 100%;
+  min-width: 0;
+}

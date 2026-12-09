@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 
 const TYPES = [
   { id: 'todo', label: 'All' },
+  { id: 'family', label: 'Family' },
   { id: 'imagen', label: 'Images' },
   { id: 'documento', label: 'Documents' },
   { id: 'chats', label: 'Chats' },
