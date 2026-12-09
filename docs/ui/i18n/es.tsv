@@ -688,6 +688,7 @@ Before the fix round:	Antes de la ronda de arreglo:
 Before the fix rounds:	Antes de las rondas de arreglo:
 Before this turn	Antes de este turno
 Before writing anything, the agent switches to its own branch instead of the one you had checked out.	Antes de escribir nada, el agente cambia a su propia rama en vez de la que tenías activa.
+Behaves as Shadow for now.	Por ahora se comporta como Sombra.
 Behaviour mode	Modo de comportamiento
 Behaviour mode: {label}	Modo de comportamiento: {label}
 Behaviour mode: {name}	Modo de comportamiento: {name}
@@ -835,6 +836,9 @@ Category	Categoría
 Caveats	Advertencias
 Center layer	Centrar capa
 Center on canvas	Centrar en el lienzo
+Central memory	Memoria central
+Central memory responds	La memoria central responde
+Central memory unreachable	Memoria central inalcanzable
 Centre on the canvas	Centrar en el lienzo
 Certainty	Certeza
 Change	Cambiar
@@ -1076,6 +1080,7 @@ Compare: the same prompt to several models side by side, blind, with a vote.	Com
 Compare: {model}	Comparar: {model}
 Compared again.	Comparado otra vez.
 Compared.	Comparado.
+Compares four knowledge reads with the central memory of the app family. Answers still come from the local store.	Compara cuatro lecturas de conocimiento con la memoria central de la familia de apps. Las respuestas siguen saliendo del almacén local.
 Comparing the repeats	Comparando las repeticiones
 Comparison	Comparativa
 Comparison copied as Markdown.	Comparativa copiada como Markdown.
@@ -2848,6 +2853,7 @@ Lasso	Lazo
 Last activity	Última actividad
 Last audit	Última auditoría
 Last checked {time}	Última consulta: {time}
+Last comparison	Última comparación
 Last error	Último error
 Last indexed	Última indexación
 Last known activity	Última actividad conocida
@@ -3209,6 +3215,7 @@ Maximize window	Maximizar ventana
 Maximum reply tokens.	Máximo de tokens de respuesta.
 May edit files within inherited permissions	Puede editar archivos dentro de los permisos heredados
 May split its work between further workers, up to the depth ceiling.	Puede repartir su trabajo entre más workers, hasta el techo de profundidad.
+Mean overlap	Coincidencia media
 Measure a configuration that is already running, on the suites below, before deciding anything. Opening this screen never starts a benchmark by itself — only "Start benchmark" does, after you have seen the plan.	Mide una configuración que ya está en marcha, con las suites de abajo, antes de decidir nada. Abrir esta pantalla nunca inicia un banco de pruebas por sí sola: solo lo hace «Start benchmark», después de ver el plan.
 Measured here, from the stream. The server gives its own figure when the turn ends.	Medido aquí, a partir del stream. El servidor da su propia cifra al terminar el turno.
 Measures this model against the free VRAM and fills num_ctx and num_gpu.	Mide este modelo contra la VRAM libre y rellena num_ctx y num_gpu.
@@ -3218,6 +3225,7 @@ Medium	Media
 Meeting notes ready	Notas de la reunión listas
 Meets requirements	Cumple los requisitos
 Memories	Recuerdos
+Memories#lane	Memorias
 Memory	Memoria
 Memory & skills	Memoria y skills
 Memory budget per GPU	Presupuesto de memoria por GPU
@@ -3324,6 +3332,7 @@ Models without a price (contribute $0 to this estimate)	Modelos sin precio (apor
 Models, defaults, voice, search, reminders, the whole agent and the shortcuts. Saved per section, only what changes.	Modelos, valores por defecto, voz, búsqueda, recordatorios, el agente entero y los atajos. Se guarda por sección, solo lo que cambia.
 Models: the endpoints, local or remote, and everything they serve.	Modelos: los endpoints, locales o remotos, y todo lo que sirven.
 Moderate	Moderado
+Modes	Modos
 Modify existing documents	Modifica documentos existentes
 Mon	Lun
 Monday	lunes
@@ -3585,6 +3594,7 @@ No judge available — ranked by a deterministic tiebreak	Sin juez disponible: o
 No key yet; the app needs one to reach servers without a password.	Aún no hay clave; la app la necesita para llegar a los servidores sin contraseña.
 No known deployments yet	Todavía no hay despliegues conocidos
 No known deployments yet.	Aún no hay deployments conocidos.
+No lane is compared yet. Choose Shadow on a lane to start comparing it.	Aún no se compara ningún carril. Elige Sombra en un carril para empezar a compararlo.
 No launch profiles yet.	Todavía no hay perfiles de arranque.
 No lessons yet.	Aún no hay lecciones.
 No links yet.	Todavía no hay enlaces.
@@ -3746,9 +3756,11 @@ Not answering	Sin responder
 Not applicable	No aplicable
 Not applied on this target	No aplicado en este destino
 Not asked for, but the change could not be made without it.	No se pidió, pero el cambio no se podía hacer sin ello.
+Not asked yet	Aún sin consultar
 Not available	No disponible
 Not checked	Sin comprobar
 Not checked. Your existing sign-in stays with the official client.	Sin comprobar. Tu sesión se mantiene en el cliente oficial.
+Not compared	Sin comparar
 Not configured yet.	Aún no configurado.
 Not connected to anything now.	Ahora no está conectado a nada.
 Not connected: the account is saved first, then Google asks for consent.	Sin conectar: primero se guarda la cuenta y luego Google pide permiso.
@@ -3762,6 +3774,7 @@ Not installed	No instalado
 Not loaded yet — starting…	Aún no está cargado: arrancando…
 Not now	Ahora no
 Not responding	No responde
+Not saved: {error}	No guardado: {error}
 Not scanned yet.	Aún sin escanear.
 Not sealed as complete	No se da por terminado
 Not spam	No es spam
@@ -3794,8 +3807,13 @@ Nothing blocked waiting for you. Pick up where you left off or start something.	
 Nothing cached here yet	Aún no hay nada en caché aquí
 Nothing came back; the detail above is the current answer.	No ha vuelto nada; el detalle de arriba es la respuesta de ahora.
 Preparing the final answer	Preparando la respuesta final
+Reading the comparison counters	Leyendo los contadores de comparación
+Recent errors	Errores recientes
 Remove exception	Quitar excepción
+Responding	Responde
+Skipped (queue full)	Descartadas (cola llena)
 Still failing: {names}.	Siguen fallando: {names}.
+The comparison counters could not be read: {error}	No se pudieron leer los contadores de comparación: {error}
 The design module did not start: {reason}	El módulo de diseño no ha arrancado: {reason}
 The design workshop answers at {url}.	El taller de diseño responde en {url}.
 The design workshop is running but its design module is off: the check stays silent until it is turned on.	El taller de diseño está en marcha pero su módulo de diseño está apagado: el control no hace nada hasta que lo enciendas.
@@ -3804,9 +3822,14 @@ The exception for {rule} needs a reason of {n} characters or more	La excepción 
 The graph was larger: narrow it to export the rest.	El grafo era mayor: acótalo para exportar el resto.
 The reason needs {n} characters or more.	El motivo necesita {n} caracteres o más.
 Turn on the design module	Encender el módulo de diseño
+Updated {when}. Refreshes on its own every {n} s while visible.	Actualizado {when}. Se refresca solo cada {n} s mientras está visible.
+Waiting for the first comparison	Esperando la primera comparación
 Waiting for the models	Esperando a los modelos
 Why it is fine in this project	Por qué es correcto en este proyecto
 document RAG	RAG de documentos
+meant to let the central memory answer; for now it behaves exactly like Shadow.	pensado para que responda la memoria central; por ahora se comporta exactamente como Sombra.
+only the local store is read; the central memory is never asked.	solo se lee el almacén local; nunca se consulta la memoria central.
+the local store answers and the same read is repeated against the central memory in the background, to compare them.	responde el almacén local y la misma lectura se repite en segundo plano contra la memoria central para compararlas.
 vector memory	memoria vectorial
 Nothing came out worth saving.	No ha salido nada que valga la pena guardar.
 Nothing changed here; the count came from the server.	Aquí no cambió nada; la cuenta viene del servidor.

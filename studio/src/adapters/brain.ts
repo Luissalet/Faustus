@@ -100,6 +100,8 @@ export interface BrainStatus {
   extractionPending: number;
   llmExtractionEnabled: boolean;
   wikiEnabled: boolean;
+  /** The four central-memory lanes, in a fixed order. */
+  centralMemory: CentralMemoryLane[];
 }
 
 export function statusFrom(raw: unknown): BrainStatus {
@@ -116,6 +118,7 @@ export function statusFrom(raw: unknown): BrainStatus {
     extractionPending: num(extraction.pending),
     llmExtractionEnabled: bool(extraction.llm_enabled),
     wikiEnabled: bool(wiki.enabled),
+    centralMemory: centralMemoryLanesFrom(r.mopple_lanes),
   };
 }
 
@@ -755,6 +758,106 @@ export function loadBrainSettings(signal?: AbortSignal): Promise<BrainSettings> 
 
 export async function saveBrainSettings(patch: Partial<BrainSettings>): Promise<BrainSettings> {
   return brainSettingsFrom(await send(`${BASE}/settings`, 'PUT', patch));
+}
+
+/* ── Central memory lanes (`mopple_lanes` on the status) ────────────────
+ * Four knowledge reads can be compared "in shadow" with the family's
+ * central memory app: the vault (brain), memories, documents and project
+ * concepts. Each lane has its own setting (`local` | `shadow` | `mopple`,
+ * saved through `PUT /api/brain/settings`) and its own counters, computed
+ * server-side from the comparison log. `mopple` is accepted but still runs
+ * as `shadow`: the cutover does not exist yet. */
+
+export type LaneKey = 'brain' | 'memory' | 'rag' | 'context';
+export type LaneBackend = 'local' | 'shadow' | 'mopple';
+export type LaneSetting = 'brain_backend' | 'memory_backend' | 'rag_backend' | 'context_backend';
+
+export const LANE_KEYS: readonly LaneKey[] = ['brain', 'memory', 'rag', 'context'];
+export const LANE_BACKENDS: readonly LaneBackend[] = ['local', 'shadow', 'mopple'];
+export const LANE_SETTINGS: Record<LaneKey, LaneSetting> = {
+  brain: 'brain_backend',
+  memory: 'memory_backend',
+  rag: 'rag_backend',
+  context: 'context_backend',
+};
+
+export interface CentralMemoryLane {
+  key: LaneKey;
+  setting: LaneSetting;
+  backend: LaneBackend;
+  /** What actually runs: `mopple` is reported as `shadow` until the cutover. */
+  effective: 'local' | 'shadow';
+  comparisons: number;
+  /** 0..1, null before the first successful comparison. */
+  meanOverlap: number | null;
+  errors: number;
+  lastError: { ts: string; error: string } | null;
+  /** null = never asked (no comparison in the log yet). */
+  reachable: boolean | null;
+  dropped: number;
+  queueMax: number;
+  /** When the last comparison in the log was made, if any. */
+  lastTs: string | null;
+}
+
+export type LaneAttention = 'off' | 'idle' | 'unreachable' | 'errors' | 'ok';
+
+export function laneBackendFrom(value: unknown): LaneBackend {
+  const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return (LANE_BACKENDS as readonly string[]).includes(v) ? (v as LaneBackend) : 'local';
+}
+
+export function centralMemoryLaneFrom(key: LaneKey, raw: unknown): CentralMemoryLane {
+  const r = obj(raw);
+  const backend = laneBackendFrom(r.backend);
+  const lastError = r.last_error && typeof r.last_error === 'object' ? obj(r.last_error) : null;
+  const overlap = r.mean_overlap;
+  return {
+    key,
+    setting: LANE_SETTINGS[key],
+    backend,
+    effective: r.effective === 'local' || r.effective === 'shadow' ? r.effective : backend === 'local' ? 'local' : 'shadow',
+    comparisons: Math.max(0, num(r.comparisons)),
+    meanOverlap: typeof overlap === 'number' && Number.isFinite(overlap) ? Math.min(1, Math.max(0, overlap)) : null,
+    errors: Math.max(0, num(r.errors)),
+    lastError: lastError ? { ts: str(lastError.ts), error: str(lastError.error) } : null,
+    reachable: typeof r.mopple_reachable === 'boolean' ? r.mopple_reachable : null,
+    dropped: Math.max(0, num(r.dropped)),
+    queueMax: Math.max(0, num(r.queue_max)),
+    lastTs: strOrNull(r.last_ts),
+  };
+}
+
+/** The four lanes, always in the same order. A lane the server did not
+ *  report comes back as a `local` lane with no counters (an older server). */
+export function centralMemoryLanesFrom(raw: unknown): CentralMemoryLane[] {
+  const r = obj(raw);
+  return LANE_KEYS.map((key) => centralMemoryLaneFrom(key, r[key]));
+}
+
+/** What a row should draw attention to. A `local` lane asks nothing of the
+ *  central memory, so old counters in the log are not an alarm for it. */
+export function laneAttention(lane: CentralMemoryLane): LaneAttention {
+  if (lane.backend === 'local') return 'off';
+  if (lane.reachable === false) return 'unreachable';
+  if (lane.errors > 0) return 'errors';
+  if (lane.comparisons === 0) return 'idle';
+  return 'ok';
+}
+
+/** A one-line error, short enough for a row. */
+export function summarizeLaneError(error: string, max = 120): string {
+  const line = String(error || '').replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** "62 %" style; an em dash before the first successful comparison. */
+export function formatOverlap(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value * 100)} %`;
+}
+
+export async function saveLaneBackend(lane: LaneKey, backend: LaneBackend): Promise<Record<string, unknown>> {
+  return obj(await send(`${BASE}/settings`, 'PUT', { [LANE_SETTINGS[lane]]: backend }));
 }
 
 /* ── Composing a note's file text client-side ───────────────────────────

@@ -4,6 +4,7 @@ import { IconButton, Skeleton } from '../../components';
 import { Field, SaveBar, Text, Toggle } from '../settings/fields';
 import { loadBrainSettings, saveBrainSettings, type BrainSettings } from '../../adapters/brain';
 import { t } from '../../i18n';
+import { CentralMemory } from './CentralMemory';
 
 /**
  * The vault's own settings drawer (`GET`/`PUT /api/brain/settings`) — a
@@ -90,6 +91,9 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
             <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} />
           </div>
         )}
+
+        {/* Saved on its own, lane by lane: not part of this drawer's draft. */}
+        <CentralMemory />
       </aside>
     </div>
   );

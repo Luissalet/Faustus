@@ -13,6 +13,7 @@ export const en: Record<string, string> = {
   'Research#work': 'Research',
   'Operations#work': 'Operations',
   'Conversation#work': 'Conversation',
+  'Memories#lane': 'Memories',
   '{n} archived.#': '{n} archived.',
   'All#f': 'All',
   '{n} pinned#': '{n} pinned',

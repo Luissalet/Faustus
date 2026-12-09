@@ -407,5 +407,38 @@ const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   assert(graphSim.nodeRadius(8) > graphSim.nodeRadius(1), 'a busier node still draws bigger than a quieter one');
 }
 
+/* ── Central memory lanes (`mopple_lanes` on the status) ────────────── */
+{
+  const empty = brain.statusFrom({});
+  assert(deepEqual(empty.centralMemory.map((l) => l.key), ['brain', 'memory', 'rag', 'context']), 'statusFrom always yields the four lanes, in a fixed order');
+  assert(empty.centralMemory.every((l) => l.backend === 'local' && l.comparisons === 0 && l.reachable === null && l.lastTs === null), 'a lane the server did not report is a quiet local lane');
+  assert(empty.centralMemory.map((l) => l.setting).join() === 'brain_backend,memory_backend,rag_backend,context_backend', 'each lane names the setting the PUT writes');
+
+  const status = brain.statusFrom({
+    mopple_lanes: {
+      brain: { backend: 'shadow', effective: 'shadow', comparisons: 7, mean_overlap: 0.6234, errors: 0, last_error: null, mopple_reachable: true, dropped: 2, queue_max: 64, last_ts: '2026-12-09T10:00:00Z' },
+      memory: { backend: 'mopple', comparisons: 3, mean_overlap: null, errors: 3, last_error: { ts: '2026-12-09T10:01:00Z', error: 'hub unreachable' }, mopple_reachable: false, dropped: 0 },
+      rag: { backend: 'weird', comparisons: 'many', mean_overlap: 7, mopple_reachable: 'yes' },
+      context: { backend: 'shadow', comparisons: 4, errors: 1, last_error: { ts: '2026-12-09T10:02:00Z', error: 'tool_error' }, mopple_reachable: true },
+    },
+  });
+  const [b, m, r, c] = status.centralMemory;
+  assert(b.backend === 'shadow' && b.comparisons === 7 && b.meanOverlap === 0.6234 && b.reachable === true && b.dropped === 2 && b.queueMax === 64 && b.lastTs === '2026-12-09T10:00:00Z', 'a full brain lane is read field by field');
+  assert(m.backend === 'mopple' && m.effective === 'shadow', '`mopple` is kept as the setting and reported as running in shadow');
+  assert(m.lastError && m.lastError.error === 'hub unreachable' && m.reachable === false, 'the last error and reachability come through');
+  assert(r.backend === 'local' && r.comparisons === 0 && r.meanOverlap === 1 && r.reachable === null, 'bad types fall back (unknown backend -> local, overlap clamped to 1, non-boolean reachability -> unknown)');
+
+  assert(brain.laneAttention(b) === 'ok', 'a responding shadow lane with no errors is ok');
+  assert(brain.laneAttention(m) === 'unreachable', 'an unreachable central memory outranks the error count');
+  assert(brain.laneAttention(c) === 'errors', 'errors in the window are flagged when the central memory still answers');
+  assert(brain.laneAttention({ ...c, backend: 'local' }) === 'off', 'a local lane is never an alarm, whatever its old counters say');
+  assert(brain.laneAttention({ ...b, comparisons: 0, reachable: null }) === 'idle', 'a shadow lane with no comparison yet is waiting, not ok');
+
+  assert(brain.formatOverlap(null) === '—' && brain.formatOverlap(0.6234) === '62 %' && brain.formatOverlap(1) === '100 %', 'formatOverlap rounds to a whole percentage, dash when unknown');
+  const long = brain.summarizeLaneError('line one\n   line two ' + 'x'.repeat(300));
+  assert(long.length === 120 && long.endsWith('…') && !long.includes('\n'), 'summarizeLaneError keeps one line, cut to the limit with an ellipsis');
+  assert(brain.summarizeLaneError('  short  ') === 'short', 'a short error is only trimmed');
+  assert(brain.laneBackendFrom(' Shadow ') === 'shadow' && brain.laneBackendFrom(undefined) === 'local', 'laneBackendFrom normalises case and falls back to local');
+}
 console.log(failed === 0 ? 'ok brain' : `FAIL: ${failed} assertion(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

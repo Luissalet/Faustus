@@ -48,6 +48,7 @@ def test_the_files_this_lot_owns_exist():
         "studio/src/screens/brain/graphSim.ts",
         "studio/src/screens/brain/QuickSwitcher.tsx",
         "studio/src/screens/brain/SettingsDrawer.tsx",
+        "studio/src/screens/brain/CentralMemory.tsx",
         "studio/src/screens/brain/TrashPanel.tsx",
         "studio/src/screens/brain/SyncBar.tsx",
         "studio/src/adapters/brain.ts",
@@ -73,6 +74,7 @@ def test_adapters_brain_has_an_api_error_and_no_direct_fetch_in_screens():
         "studio/src/screens/brain/graphSim.ts",
         "studio/src/screens/brain/QuickSwitcher.tsx",
         "studio/src/screens/brain/SettingsDrawer.tsx",
+        "studio/src/screens/brain/CentralMemory.tsx",
         "studio/src/screens/brain/TrashPanel.tsx",
         "studio/src/screens/brain/SyncBar.tsx",
         "studio/src/screens/brain/Properties.tsx",
@@ -135,3 +137,20 @@ def test_i18n_es_has_the_brain_label():
     assert "\nBrain\tCerebro\n" in es_tsv or es_tsv.startswith("Brain\tCerebro\n"), (
         "docs/ui/i18n/es.tsv should translate the 'Brain' label to 'Cerebro'"
     )
+
+
+def test_central_memory_section_is_wired_into_the_vault_settings():
+    """The "Central memory" section (one row per shadow lane) lives in the
+    vault settings drawer, saves each lane through the existing
+    `PUT /api/brain/settings` and reads its counters from the status's
+    `mopple_lanes`; the four lanes and their settings are named once, in the
+    adapter."""
+    drawer = (_REPO / "studio" / "src" / "screens" / "brain" / "SettingsDrawer.tsx").read_text(encoding="utf-8")
+    assert "<CentralMemory />" in drawer
+    section = (_REPO / "studio" / "src" / "screens" / "brain" / "CentralMemory.tsx").read_text(encoding="utf-8")
+    for needed in ("saveLaneBackend", "loadStatus", "laneAttention", "IntersectionObserver", "role=\"status\"", "htmlFor={selectId}"):
+        assert needed in section, f"CentralMemory.tsx should use {needed}"
+    adapter = (_REPO / "studio" / "src" / "adapters" / "brain.ts").read_text(encoding="utf-8")
+    assert "centralMemoryLanesFrom(r.mopple_lanes)" in adapter
+    for setting in ("brain_backend", "memory_backend", "rag_backend", "context_backend"):
+        assert f"'{setting}'" in adapter, f"adapters/brain.ts should name {setting}"
