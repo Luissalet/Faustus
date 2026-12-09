@@ -1,5 +1,6 @@
 import { ChevronDown, Globe, Library } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { saveFamilyPassage } from '../adapters/family';
 import { t } from '../i18n';
 import { safeExternal } from '../lib/markdown';
 import { familyLocator, familyUri, sourceDomain, sourceKey, type ResponseSource } from '../lib/responsePresentation';
@@ -32,7 +33,17 @@ export function SourceLink({ source, href = source.url, children }: { source: Re
 }
 
 /** One line of the list for an item of the family memory: app, title, kind and date, and its excerpt. */
-function FamilySourceItem({ source }: { source: ResponseSource }) {
+function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessionId?: string | null }) {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  async function save() {
+    setFailed(false);
+    setSaving(true);
+    try { setSaved(await saveFamilyPassage(source, sessionId)); }
+    catch { setFailed(true); }
+    finally { setSaving(false); }
+  }
   const f = source.family!;
   const meta = [f.kind, f.date].filter(Boolean).join(' · ');
   return (
@@ -40,16 +51,22 @@ function FamilySourceItem({ source }: { source: ResponseSource }) {
       <SourceLink source={source}>{source.title}</SourceLink>
       {meta && <small>{meta}</small>}
       {f.snippet && <p className="fs-response-sources__snippet">{f.snippet}</p>}
+      {f.snippet && <div>
+        {saved ? <FamilyLink uri={saved} testId="saved-family-passage">{t('Open saved passage')}</FamilyLink>
+          : <button type="button" className="fs-btn" data-size="sm" data-variant="ghost" disabled={saving}
+              data-testid="save-family-passage" onClick={() => void save()}>{saving ? t('Saving…') : t('Save passage')}</button>}
+        {failed && <span role="alert">{t('The central memory could not confirm the save. Try again.')}</span>}
+      </div>}
     </li>
   );
 }
 
 /** Keep the complete observed list available, including sources beyond the first six. */
-export function ResponseSources({ sources, expanded = false }: { sources: readonly ResponseSource[]; expanded?: boolean }) {
+export function ResponseSources({ sources, expanded = false, sessionId }: { sources: readonly ResponseSource[]; expanded?: boolean; sessionId?: string | null }) {
   sources = sources.filter(source => sourceKey(source.url));
   if (!sources.length) return null;
   const links = <ul className="fs-response-sources__list">{sources.map((source, i) => source.family
-    ? <FamilySourceItem key={`${source.url}-${i}`} source={source} />
+    ? <FamilySourceItem key={`${source.url}-${i}`} source={source} sessionId={sessionId} />
     : <li key={`${source.url}-${i}`}><SourceLink source={source}>{source.title || sourceDomain(source)}</SourceLink><small>{sourceDomain(source)}</small></li>,
   )}</ul>;
   if (expanded) return <div className="fs-response-sources" data-testid="response-reading-sources">{links}</div>;

@@ -213,6 +213,15 @@ async def list_tools() -> list[Tool]:
             }},
             annotations={"readOnlyHint": True},
         ),
+        Tool(
+            name="family_save_passage",
+            description="Save a quotation and its exact source address to the active sphere's central memory. Repeating the same passage returns its saved address.",
+            inputSchema={"type": "object", "required": ["uri", "title", "excerpt"], "properties": {
+                "uri": {"type": "string"}, "locator": {"type": "string"},
+                "title": {"type": "string"}, "excerpt": {"type": "string"},
+            }},
+            annotations={"destructiveHint": False, "idempotentHint": True},
+        ),
     ]
 
 
@@ -334,6 +343,11 @@ def _memory_changes(arguments: dict) -> list[TextContent]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name == "family_save_passage":
+        from src.family_library import save_passage
+        result = await asyncio.to_thread(save_passage, arguments["uri"], arguments.get("locator", ""),
+                                         arguments["title"], arguments["excerpt"])
+        return _text_result(json.dumps(result, ensure_ascii=False))
     if name == "family_library":
         from src.family_library import lookup
         result = await asyncio.to_thread(lookup, arguments.get("action", ""), arguments)

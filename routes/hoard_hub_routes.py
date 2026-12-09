@@ -35,6 +35,14 @@ class FamilyOpen(BaseModel):
     mode: Literal['', 'window', 'browser'] = ''
 
 
+class FamilyPassage(BaseModel):
+    uri: str
+    locator: str = ""
+    title: str
+    excerpt: str
+    session_id: str = ""
+
+
 class ProjectTaskCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     title: str = Field(min_length=1, max_length=300)
@@ -318,6 +326,14 @@ def setup_hoard_hub_routes() -> APIRouter:
         require_admin(request)
         from src.family_library import search
         return await asyncio.to_thread(search, q)
+
+    @router.post("/api/family/library/passages")
+    async def library_save_passage(request: Request, body: FamilyPassage):
+        require_admin(request)
+        from src.auth_helpers import effective_user
+        from src.family_library import save_passage
+        ctx = {"session_id": body.session_id, "owner": effective_user(request)}
+        return await asyncio.to_thread(save_passage, body.uri, body.locator, body.title, body.excerpt, ctx)
 
     @router.get("/api/family/memory/status")
     async def family_memory_status(request: Request, refresh: bool = False):

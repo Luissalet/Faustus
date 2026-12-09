@@ -12399,4 +12399,7 @@ export const es: Record<string, string> = {
   "No passages match in the active sphere.": "No hay pasajes que coincidan en la esfera activa.",
   "Direct link to this item": "Enlace al sitio exacto",
   "The app has no direct link to this item.": "La aplicación abre su portada para este elemento.",
+  "Save passage": "Guardar pasaje",
+  "Open saved passage": "Abrir pasaje guardado",
+  "The central memory could not confirm the save. Try again.": "La memoria central no ha confirmado el guardado. Vuelve a intentarlo.",
 };

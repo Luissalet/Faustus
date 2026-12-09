@@ -764,7 +764,7 @@ function ToolRail({
       <div className="fs-trace fs-studio__tools-body">
         {sources && sources.length > 0 && (
           <div className="fs-studio__reading-row" data-testid="reading-row">
-            <ResponseSources sources={sources} expanded />
+            <ResponseSources sources={sources} sessionId={sessionId} expanded />
           </div>
         )}
         {nestedThoughts.map((thought) => (
@@ -2281,7 +2281,7 @@ function AssistantTurn({
         {turn.images.map((url) => (
           <img key={url} className="fs-studio__image" src={url} alt={t('Generated image')} loading="lazy" />
         ))}
-        <ResponseSources sources={turn.sources} />
+        <ResponseSources sources={turn.sources} sessionId={sessionId} />
         {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
         {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
         {!turn.streaming && <ContextReceiptCard turn={turn} />}

@@ -6,6 +6,7 @@
  * stopped app is started only with `start: true`, so the screen can ask first. The Hub being down is an answer
  * (`{ok: false, error: 'hub unreachable'}`), never a thrown error: every function here resolves.
  */
+import type { ResponseSource } from '../lib/responsePresentation';
 import { CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from './api';
 
 export interface FamilyOpenAnswer {
@@ -153,6 +154,19 @@ export function describeFamilyItem(uri: string): Promise<FamilyDescription | nul
 export function familyLabel(d: FamilyDescription | null | undefined): string | null {
   if (!d || !d.title) return null;
   return `${d.appName || d.app} \u00b7 ${d.title}`;
+}
+
+/** Store the observed excerpt together with the original passage address. */
+export async function saveFamilyPassage(source: ResponseSource, sessionId?: string | null): Promise<string> {
+  const f = source.family!;
+  const response = await fetch('/api/family/library/passages', {
+    method: 'POST', credentials: 'same-origin', headers: { ...HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uri: f.uri, locator: f.locator || '', title: source.title,
+      excerpt: f.snippet, session_id: sessionId || '' }),
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok || !result.uri) throw Error('save_unconfirmed');
+  return result.uri;
 }
 
 export async function getFamilyMemoryStatus(refresh = false): Promise<FamilyMemoryStatus | null> {
