@@ -64,4 +64,3 @@ def lookup(action: str, arguments: dict) -> dict:
     if action == "resolve":
         return family_memory.resolve(arguments.get("uri"), arguments.get("locator"))[1]
     return {"ok": False, "error": "unknown_action"}
-

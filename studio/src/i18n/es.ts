@@ -12462,4 +12462,7 @@ export const es: Record<string, string> = {
   "Next step": "Siguiente paso",
   "Continue this example in chat": "Continuar este ejemplo en el chat",
   "Blocked step": "Paso bloqueado",
+  "Link to this example": "Enlace a este ejemplo",
+  "This procedure example is unavailable.": "Este ejemplo de procedimiento no está disponible.",
+  "All procedure examples": "Todos los ejemplos de procedimientos",
 };

@@ -640,14 +640,18 @@ def _checked(uri: Any, locator: Any) -> Tuple[Optional[str], Optional[str]]:
     return uri, (_clean(locator, LOCATOR_CHARS) or None)
 
 
-def _studio_note(uri: str, locator: Optional[str]) -> Optional[Dict[str, Any]]:
-    """Studio owns the opaque note address even before a Hub has registered its route."""
+def _studio_item(uri: str, locator: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Resolve Studio's own records directly on this installation."""
     match = re.fullmatch(r"hoard://faustus/note/([0-9a-f]{64})", uri)
-    if not match:
+    if match:
+        url = "/api/brain/family-note/" + match.group(1)
+        if locator:
+            url += "?" + urllib.parse.urlencode({"locator": locator})
+    elif uri.startswith("hoard://faustus/example/"):
+        key = urllib.parse.unquote(uri[len("hoard://faustus/example/"):])
+        url = "/library?" + urllib.parse.urlencode({"type": "family", "example": key})
+    else:
         return None
-    url = "/api/brain/family-note/" + match.group(1)
-    if locator:
-        url += "?" + urllib.parse.urlencode({"locator": locator})
     return {"ok": True, "uri": uri, "app": "faustus", "app_name": "Faustus", "action": "open",
             "mode": "studio", "url": url, "exact": True, "locator_used": not bool(locator)}
 
@@ -657,7 +661,7 @@ def resolve(uri: Any, locator: Any = None) -> Tuple[int, Dict[str, Any]]:
     uri, locator = _checked(uri, locator)
     if not uri:
         return 400, {"ok": False, "error": "bad_uri"}
-    if local := _studio_note(uri, locator):
+    if local := _studio_item(uri, locator):
         return 200, local
     query = urllib.parse.urlencode({"uri": uri, **({"locator": locator} if locator else {})})
     status, body = hub_call("GET", "/api/open?" + query, None, 4.0)
@@ -679,7 +683,7 @@ def open_item(uri: Any, locator: Any = None, *, start: bool = False, mode: Optio
     uri, locator = _checked(uri, locator)
     if not uri:
         return 400, {"ok": False, "error": "bad_uri"}
-    if local := _studio_note(uri, locator):
+    if local := _studio_item(uri, locator):
         return 200, {**local, "opened": False}
     payload: Dict[str, Any] = {"uri": uri, "start": bool(start)}
     if locator:

@@ -63,7 +63,7 @@ def _archived_example(tmp_path, monkeypatch):
     payload = {"run": run, "procedure": procedure, "cases": [{"key": "amber", "input": project, "expected": run}],
                "checks": [{"key": "amber", "field": "/value", "op": "eq", "expected": 3}], "outputs": [run]}
     packet = dict(v=1, request_id="sample", flow_id="amber", origin=run, project=project, scope={}, payload=payload)
-    monkeypatch.setattr(family_deliveries, "_archive", lambda item: {"status": "done", "request_id": "sample", "result": archive})
+    monkeypatch.setattr(family_deliveries, "_archive", lambda item: {"status": "done", "request_id": item["request_id"], "result": archive})
     family_deliveries.call("learn_from_run", packet)
     return payload, archive
 
@@ -148,3 +148,25 @@ def test_conversation_recovers_the_example_and_resumes_only_the_pending_step(tmp
     assert ctx["current_procedure"]["skill"]["version"] == "new" and ctx["payload"] == example
     assert ctx["last_result"] == archive and ctx["next_step"]["arguments"]["variants"]["right"] == other
     assert ctx["next_step"]["receipt"] == waiting == call("family_delivery_resume", {"request_id": waiting["request_id"]})
+
+
+def test_family_address_opens_an_example_outside_the_recent_list(tmp_path, monkeypatch):
+    from urllib.parse import parse_qs, quote, urlsplit
+
+    _archived_example(tmp_path, monkeypatch)
+    packet = family_deliveries.review("sample")
+    keys = ("v", "flow_id", "origin", "scope", "project", "payload")
+    key = "a receipt #3"
+    for rid in [key, *(f"following-{i}" for i in range(50))]:
+        family_deliveries.call("learn_from_run", {**{k: packet[k] for k in keys}, "request_id": rid})
+    assert key not in [r["receipt"]["request_id"] for r in family_deliveries.recent()]
+    uri = "hoard://faustus/example/" + quote(key, safe="")
+    reply = json.loads(asyncio.run(memory_server.call_tool("family_library", {"action": "resolve", "uri": uri}))[0].text)
+    parts = urlsplit(reply["url"])
+    assert reply["exact"] and parts.path == "/library" and parse_qs(parts.query) == {"type": ["family"], "example": [key]}
+    monkeypatch.setattr(hoard_hub_routes, "require_admin", lambda request: None)
+    app = FastAPI()
+    app.include_router(hoard_hub_routes.setup_hoard_hub_routes())
+    client = TestClient(app)
+    assert client.get("/api/family/library/deliveries", params={"request_id": key}).json()["deliveries"][0]["receipt"]["request_id"] == key
+    assert client.get("/api/family/library/deliveries", params={"request_id": "unknown"}).json()["deliveries"] == []

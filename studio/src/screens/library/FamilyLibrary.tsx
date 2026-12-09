@@ -81,7 +81,6 @@ export function FamilyLibrary() {
         <RelatedSources key={result.uri} uri={result.uri} />
       </div>}
     </section>
-    <FamilyDeliveries />
+    <FamilyDeliveries selected={params.get('example') || undefined} initialOpen={params.has('examples')} />
   </div>;
 }
-

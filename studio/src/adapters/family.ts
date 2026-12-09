@@ -51,7 +51,7 @@ export function parseOpenAnswer(body: unknown, status = 200): FamilyOpenAnswer {
     ok: b.ok === true,
     error: text(b.error),
     needsStart: b.needs_start === true,
-    url: url && (/^https?:\/\//i.test(url) || (b.mode === 'studio' && /^\/api\/brain\/family-note\/[a-f0-9]{64}(?:\?|$)/.test(url))) ? url : undefined,
+    url: url && (/^https?:\/\//i.test(url) || (b.mode === 'studio' && (/^\/api\/brain\/family-note\/[a-f0-9]{64}(?:\?|$)/.test(url) || url.startsWith('/library?type=family&example=')))) ? url : undefined,
     app: text(b.app),
     appName: text(b.app_name),
     state: text(b.state),

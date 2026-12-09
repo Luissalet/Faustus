@@ -357,9 +357,9 @@ def setup_hoard_hub_routes() -> APIRouter:
         return {"ok": True, "result": result}
 
     @router.get("/api/family/library/deliveries")
-    def family_incoming(request: Request):
+    def family_incoming(request: Request, request_id: str | None = None):
         require_admin(request)
-        return {"deliveries": family_deliveries.recent()}
+        return {"deliveries": family_deliveries.recent(request_id)}
 
     @router.post("/api/family/library/deliveries/resume")
     def family_resume(request: Request, request_id: str):

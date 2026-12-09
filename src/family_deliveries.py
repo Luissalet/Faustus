@@ -76,11 +76,12 @@ def get(request_id: str) -> dict:
     return json.loads(row[0]) if row[0] else _pending(request_id)
 
 
-def recent() -> list[dict]:
+def recent(request_id: str | None = None) -> list[dict]:
+    selected = "SELECT id FROM deliveries WHERE id=?" if request_id is not None else "SELECT id FROM deliveries ORDER BY rowid DESC LIMIT 50"
+    args = (request_id,) if request_id is not None else ()
     with _store() as db:
-        rows = db.execute("SELECT request, receipt FROM deliveries ORDER BY rowid DESC LIMIT 50").fetchall()
-        actions = db.execute("""SELECT parent, tool, id, receipt FROM actions WHERE parent IN
-            (SELECT id FROM deliveries ORDER BY rowid DESC LIMIT 50) ORDER BY rowid""").fetchall()
+        rows = db.execute(f"SELECT request, receipt FROM deliveries WHERE id IN ({selected}) ORDER BY rowid DESC", args).fetchall()
+        actions = db.execute(f"SELECT parent, tool, id, receipt FROM actions WHERE parent IN ({selected}) ORDER BY rowid", args).fetchall()
     children: dict[str, list] = {}
     for parent, tool, rid, receipt in actions:
         children.setdefault(parent, []).append({"tool": tool, "receipt": json.loads(receipt) if receipt else _pending(rid)})
@@ -350,4 +351,3 @@ def learn(request: ExampleRequest) -> dict:
         if saved[0] != raw:
             return _failed(request.request_id, "request_mismatch", False)
     return resume(request.request_id)
-

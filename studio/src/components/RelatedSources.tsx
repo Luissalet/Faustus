@@ -34,4 +34,3 @@ export function RelatedSources({ uri }: { uri: string }) {
         {row.title}</FamilyLink></li>)}</ul>)}
   </details>;
 }
-
