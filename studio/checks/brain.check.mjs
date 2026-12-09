@@ -440,5 +440,33 @@ const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   assert(brain.summarizeLaneError('  short  ') === 'short', 'a short error is only trimmed');
   assert(brain.laneBackendFrom(' Shadow ') === 'shadow' && brain.laneBackendFrom(undefined) === 'local', 'laneBackendFrom normalises case and falls back to local');
 }
+/* ── Central memory real read (`read_available` / `read` on a lane) ───── */
+{
+  const status = brain.statusFrom({
+    mopple_lanes: {
+      brain: { backend: 'mopple', effective: 'shadow', read_available: false, read_unavailable_code: 'brain_live_vault', read_unavailable_reason: 'a sentence' },
+      memory: {
+        backend: 'mopple', effective: 'mopple', read_available: true,
+        read: { reads: 5, served_by_mopple: 3, fallbacks: 2, local_only: 0, last_fallback_reason: 'timeout', last_fallback_ts: '2026-12-09T10:00:00Z',
+          mopple_ms_p50: 41.5, mopple_ms_p95: 120, last_ts: '2026-12-09T10:01:00Z', last_outcome: 'mopple', timeout_ms: 800, breaker: 'closed' },
+      },
+      rag: { backend: 'shadow', effective: 'shadow', read_available: false, read_unavailable_code: 'rag_scores', read: { reads: 9 } },
+      context: { backend: 'mopple', effective: 'mopple', read_available: true, read: { reads: 2, last_outcome: 'fallback', breaker: 'weird' } },
+    },
+  });
+  const [b, m, r, c] = status.centralMemory;
+  assert(b.effective === 'shadow' && b.readAvailable === false && b.readUnavailableCode === 'brain_live_vault' && b.read === null, 'a lane without a real read keeps its code and has no read counters');
+  assert(m.effective === 'mopple' && m.readAvailable === true && m.read && m.read.servedByMopple === 3 && m.read.fallbacks === 2, 'the real-read counters are read');
+  assert(m.read.lastFallbackReason === 'timeout' && m.read.moppleMsP50 === 41.5 && m.read.moppleMsP95 === 120 && m.read.timeoutMs === 800, 'reason, latencies and deadline come through');
+  assert(r.read === null && r.readUnavailableReason === null, 'a read block on a lane without a real read is ignored');
+  assert(c.read && c.read.breaker === 'closed' && c.read.lastFallbackReason === null && c.read.moppleMsP50 === null, 'bad read fields fall back');
+  assert(brain.laneAttention(m) === 'ok', 'a real read whose last read was served is ok');
+  assert(brain.laneAttention(c) === 'fallback', 'a real read whose last read fell back draws attention');
+  assert(brain.laneAttention({ ...m, read: { ...m.read, breaker: 'open' } }) === 'unreachable', 'an open breaker is unreachable');
+  assert(brain.laneAttention({ ...m, read: { ...m.read, reads: 0 } }) === 'idle', 'no read yet is idle');
+  assert(brain.laneAttention({ ...m, backend: 'local', effective: 'local' }) === 'off', 'a local lane is off');
+  const older = brain.statusFrom({ mopple_lanes: { memory: { backend: 'mopple' } } }).centralMemory[1];
+  assert(older.readAvailable === null && older.effective === 'shadow' && older.read === null, 'an older server that says nothing about the read is read as shadow');
+}
 console.log(failed === 0 ? 'ok brain' : `FAIL: ${failed} assertion(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

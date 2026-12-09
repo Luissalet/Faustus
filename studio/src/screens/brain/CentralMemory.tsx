@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, CircleSlash, Clock, RefreshCw, WifiOff, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleSlash, Clock, RefreshCw, RotateCcw, WifiOff, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Skeleton } from '../../components';
 import { relativeTime } from '../../adapters/home';
@@ -48,19 +48,76 @@ const ATTENTION_ICON: Record<LaneAttention, LucideIcon> = {
   idle: Clock,
   unreachable: WifiOff,
   errors: AlertTriangle,
+  fallback: RotateCcw,
   ok: CheckCircle2,
 };
 
-function attentionLabel(attention: LaneAttention): string {
+/** Why a lane has no real read yet, from the server's stable code. */
+function unavailableLabel(lane: CentralMemoryLane): string {
+  switch (lane.readUnavailableCode) {
+    case 'brain_live_vault':
+      return t('the vault search is an instant index of your live notes, with a snippet the central memory cannot give, and the central memory only holds a one-off copy of the vault that is not kept up to date.');
+    case 'rag_scores':
+      return t('document results carry similarity scores that the chat filters with fixed thresholds; the central memory scores on another scale, and a search over every owner cannot be limited to one scope.');
+    default:
+      return lane.readUnavailableReason ?? t('this lane has no real read yet.');
+  }
+}
+
+/** A fallback reason, as the server records it (`timeout`, `hub_down`, `client_error: X`...), in words. */
+function fallbackReasonLabel(reason: string | null): string {
+  const key = String(reason ?? '').split(':')[0].trim();
+  switch (key) {
+    case 'timeout':
+      return t('too slow (past the deadline)');
+    case 'hub_down':
+      return t('hub unreachable');
+    case 'app_down':
+    case 'app_missing':
+      return t('central memory not running');
+    case 'auth':
+      return t('not authorised');
+    case 'empty':
+      return t('found nothing');
+    case 'unmapped':
+      return t('nothing that matches the local data');
+    case 'breaker_open':
+      return t('paused after repeated failures');
+    case 'busy':
+      return t('too many reads at once');
+    case 'mixed_owners':
+      return t('the read mixed owners');
+    case 'bad_answer':
+      return t('unexpected answer');
+    case '':
+      return '—';
+    default:
+      return t('error');
+  }
+}
+
+function breakerLabel(state: 'closed' | 'open' | 'half_open'): string {
+  if (state === 'open') return t('Paused');
+  if (state === 'half_open') return t('Trying again');
+  return t('Active');
+}
+
+function ms(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value)} ms`;
+}
+
+function attentionLabel(attention: LaneAttention, realRead: boolean): string {
   switch (attention) {
     case 'off':
       return t('Not compared');
     case 'idle':
-      return t('Waiting for the first comparison');
+      return realRead ? t('Waiting for the first read') : t('Waiting for the first comparison');
     case 'unreachable':
       return t('Central memory unreachable');
     case 'errors':
       return t('Recent errors');
+    case 'fallback':
+      return t('Last read answered locally');
     default:
       return t('Responding');
   }
@@ -151,7 +208,9 @@ export function CentralMemory() {
       const saved = await saveLaneBackend(key, backend);
       if (!alive.current) return;
       const now = laneBackendFrom(saved[LANE_SETTINGS[key]] ?? backend);
-      setLanes((current) => current?.map((lane) => (lane.key === key ? { ...lane, backend: now, effective: now === 'local' ? 'local' : 'shadow' } : lane)) ?? current);
+      setLanes((current) => current?.map((lane) => (lane.key === key
+        ? { ...lane, backend: now, effective: now === 'local' ? 'local' : now === 'mopple' && lane.readAvailable ? 'mopple' : 'shadow' }
+        : lane)) ?? current);
       setSaves((s) => ({ ...s, [key]: { state: 'saved' } }));
       savedTimers.current[key] = window.setTimeout(() => {
         if (alive.current) setSaves((s) => (s[key]?.state === 'saved' ? { ...s, [key]: undefined } : s));
@@ -178,7 +237,7 @@ export function CentralMemory() {
         <h3 id="brain-central-memory-title">{t('Central memory')}</h3>
         <Button variant="ghost" size="sm" icon={RefreshCw} label={t('Refresh')} loading={refreshing} onClick={() => void refresh()} testId="central-memory-refresh" />
       </header>
-      <p className="fs-muted">{t('Compares four knowledge reads with the central memory of the app family. Answers still come from the local store.')}</p>
+      <p className="fs-muted">{t('Four knowledge reads can be compared with, or answered by, the central memory of the app family. The local store is always the fallback.')}</p>
       <ul className="fs-brain__cm-modes" aria-label={t('Modes')}>
         <li>
           <strong>{t('Local')}</strong>: {t('only the local store is read; the central memory is never asked.')}
@@ -187,7 +246,7 @@ export function CentralMemory() {
           <strong>{t('Shadow')}</strong>: {t('the local store answers and the same read is repeated against the central memory in the background, to compare them.')}
         </li>
         <li>
-          <strong>{t('Central memory')}</strong>: {t('meant to let the central memory answer; for now it behaves exactly like Shadow.')}
+          <strong>{t('Central memory')}</strong>: {t('where the lane has a real read, the central memory answers within a short deadline and the local store answers whenever it fails, is slow or finds nothing; elsewhere it behaves like Shadow.')}
         </li>
       </ul>
 
@@ -217,7 +276,7 @@ export function CentralMemory() {
                 <div className="fs-brain__cm-lane-head">
                   <h4 id={titleId}>{laneLabel(lane.key)}</h4>
                   <span className="fs-brain__cm-badge" data-attention={attention} data-testid={`central-memory-attention-${lane.key}`}>
-                    <Icon size={13} aria-hidden="true" /> {attentionLabel(attention)}
+                    <Icon size={13} aria-hidden="true" /> {attentionLabel(attention, lane.effective === 'mopple')}
                   </span>
                 </div>
                 <div className="fs-brain__cm-mode">
@@ -240,8 +299,50 @@ export function CentralMemory() {
                     {save?.state === 'error' && t('Not saved: {error}', { error: summarizeLaneError(save.message ?? '') })}
                   </span>
                 </div>
-                {value === 'mopple' && <p className="fs-muted">{t('Behaves as Shadow for now.')}</p>}
-                <dl className="fs-brain__cm-stats">
+                {lane.readAvailable === true && (
+                  <p className="fs-brain__cm-read" data-available="true" data-testid={`central-memory-read-${lane.key}`}>
+                    {t('Real read available: with Central memory, this lane is answered by the central memory.')}
+                  </p>
+                )}
+                {lane.readAvailable === false && (
+                  <p className="fs-brain__cm-read" data-available="false" data-testid={`central-memory-read-${lane.key}`}>
+                    {value === 'mopple' ? t('Still as Shadow') : t('No real read yet')}: {unavailableLabel(lane)}
+                  </p>
+                )}
+                {lane.effective === 'mopple' && lane.read && (
+                  <dl className="fs-brain__cm-stats" data-testid={`central-memory-read-stats-${lane.key}`}>
+                    <div>
+                      <dt>{t('Served by the central memory')}</dt>
+                      <dd data-testid={`central-memory-served-${lane.key}`}>{lane.read.servedByMopple}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Answered locally instead')}</dt>
+                      <dd data-testid={`central-memory-fallbacks-${lane.key}`}>{lane.read.fallbacks}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Last reason')}</dt>
+                      <dd data-testid={`central-memory-fallback-reason-${lane.key}`} title={lane.read.lastFallbackReason ?? undefined}>
+                        {fallbackReasonLabel(lane.read.lastFallbackReason)}
+                        {lane.read.lastFallbackTs && ` (${relativeTime(lane.read.lastFallbackTs) || lane.read.lastFallbackTs})`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('Central memory latency (median / p95)')}</dt>
+                      <dd>{ms(lane.read.moppleMsP50)} / {ms(lane.read.moppleMsP95)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Deadline')}</dt>
+                      <dd>{ms(lane.read.timeoutMs)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Central memory reads')}</dt>
+                      <dd data-testid={`central-memory-breaker-${lane.key}`}>{breakerLabel(lane.read.breaker)}</dd>
+                    </div>
+                  </dl>
+                )}
+                {/* Under a real read no comparison is made: the comparison counters show only when there is history. */}
+                {!(lane.effective === 'mopple' && lane.read && lane.comparisons === 0) && (
+                <dl className="fs-brain__cm-stats" data-testid={`central-memory-compare-stats-${lane.key}`}>
                   <div>
                     <dt>{t('Comparisons')}</dt>
                     <dd data-testid={`central-memory-comparisons-${lane.key}`}>{lane.comparisons}</dd>
@@ -267,6 +368,7 @@ export function CentralMemory() {
                     <dd>{lane.lastTs ? relativeTime(lane.lastTs) || lane.lastTs : t('never')}</dd>
                   </div>
                 </dl>
+                )}
                 {lane.lastError && (
                   <p className="fs-brain__cm-last-error" title={lane.lastError.error} data-testid={`central-memory-last-error-${lane.key}`}>
                     <strong>{t('Last error')}</strong>

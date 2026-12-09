@@ -417,10 +417,16 @@ class ChatProcessor:
             remaining_memory_slots = max(self.MEMORY_CONTEXT_LIMIT - len(self._last_used_memories), 0)
             if extended and remaining_memory_slots:
                 _memory_started = time.perf_counter()
-                relevant = self._hybrid_retrieve(message, extended, k=remaining_memory_slots)
-                from src.memory import shadow_observe_memory
-                shadow_observe_memory("context", owner, message, relevant, remaining_memory_slots,
-                                      _memory_started, extended)
+                from src.memory import recall_from_mopple, shadow_observe_memory
+                # `memory_backend = mopple`: Mopple ranks these same candidates; the local
+                # recall runs only when it cannot answer (src/mopple_read.py).
+                relevant = recall_from_mopple(
+                    "context", owner, message, extended, remaining_memory_slots,
+                    lambda: self._hybrid_retrieve(message, extended, k=remaining_memory_slots))
+                if relevant is None:
+                    relevant = self._hybrid_retrieve(message, extended, k=remaining_memory_slots)
+                    shadow_observe_memory("context", owner, message, relevant, remaining_memory_slots,
+                                          _memory_started, extended)
                 if relevant:
                     ext_text = "\n".join([f"- {m['text']}" for m in relevant])
                     preface.append(untrusted_context_message(

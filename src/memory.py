@@ -31,6 +31,20 @@ def shadow_observe_memory(op: str, owner, query: str, chosen: list, k: int, star
         pass
 
 
+def recall_from_mopple(op: str, owner, query: str, candidates: list, k: int, local):
+    """`memory_backend = mopple`: the recall answered by Mopple's Hoard from ``candidates`` (the local recall,
+    ``local()``, is the fallback and runs only when Mopple cannot answer; src/mopple_read.py). None under any
+    other value: the caller runs its local recall as today. One setting read; nothing imported otherwise."""
+    try:
+        from src.settings import get_setting
+        if str(get_setting("memory_backend", "local") or "local").strip().lower() != "mopple":
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    from src import mopple_read
+    return mopple_read.serve_memory(op, owner, query, candidates, k, local)
+
+
 class MemoryStoreUnreadable(RuntimeError):
     """memory.json exists on disk but could not be read or parsed.
 
@@ -435,7 +449,14 @@ class MemoryManager:
         """Get memories that are relevant to the query based on text similarity and semantic keyword matching."""
         if not memories or not query.strip():
             return []
-            
+        served = recall_from_mopple("search", None, query, memories, max_items,
+                                    lambda: self._relevant_memories_local(query, memories, threshold, max_items))
+        if served is not None:
+            return served
+        return self._relevant_memories_local(query, memories, threshold, max_items)
+
+    def _relevant_memories_local(self, query: str, memories: list, threshold: float = 0.05, max_items: int = 8):
+        """The local recall of :meth:`get_relevant_memories` (and its shadow comparison)."""
         started = time.perf_counter()
         # Define keyword categories for semantic matching
         identity_words = ["name", "who", "i", "am", "called", "identity", "myself", "me", "my"]

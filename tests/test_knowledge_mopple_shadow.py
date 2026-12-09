@@ -89,14 +89,19 @@ def test_setting_validation():
             assert app_settings._validate_patch({key: value}) == {key: value}
 
 
-def test_mopple_is_shadow_until_the_cutover_exists(isolated):
+def test_mopple_reads_memories_for_real_and_is_shadow_for_documents(isolated):
+    # the real read itself: tests/test_mopple_read.py
     state, _ = isolated
     state["memory_backend"] = "mopple"
-    assert ks.effective_backend("memory") == "shadow"
+    assert ks.effective_backend("memory") == "mopple"
     st = ks.status("memory")
-    assert st["setting"] == "memory_backend" and st["backend"] == "mopple" and st["effective"] == "shadow"
-    assert "not implemented" in st["note"]
+    assert st["setting"] == "memory_backend" and st["backend"] == "mopple" and st["effective"] == "mopple"
+    assert st["note"] == ""
+    assert ks.observe_memory("search", OWNER, "q", [{"id": "m1"}]) is False  # no comparison under a real read
     assert ks.status("rag")["effective"] == "local"
+    state["rag_backend"] = "mopple"
+    assert ks.effective_backend("rag") == "shadow"
+    assert "not implemented" in ks.status("rag")["note"]
 
 
 def test_uris_match_the_importer_digests():

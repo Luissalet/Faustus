@@ -247,6 +247,15 @@ def _shadow_observe_context(op: str, project: str, query: Any, k: Any, result: M
         pass
 
 
+def _reads_from_mopple() -> bool:
+    """`context_backend = mopple`: one setting read; the module behind it is imported only then. Never raises."""
+    try:
+        from src.settings import get_setting
+        return str(get_setting("context_backend", "local") or "local").strip().lower() == "mopple"
+    except Exception:  # noqa: BLE001
+        return False
+
+
 class Store:
     """Stateless-safe wrapper: cheap to build fresh per call, like
     ``project_board.Store``/``requirements.store.Store``."""
@@ -524,6 +533,13 @@ class Store:
 
     def understand(self, query: str, k: int = DEFAULT_UNDERSTAND_K, *,
                    shadow_op: str = "understand") -> Dict[str, Any]:
+        if _reads_from_mopple():
+            # `context_backend = mopple`: Mopple ranks, this project's own concepts answer; the local read is
+            # the fallback and runs only when Mopple cannot answer (src/mopple_read.py).
+            from src import mopple_read
+            k_read = max(1, min(int(k or DEFAULT_UNDERSTAND_K), MAX_UNDERSTAND_K))
+            return mopple_read.serve_concepts(self, shadow_op, str(query or "").strip(), k_read,
+                                              lambda: self._understand_local(query, k))
         started = time.perf_counter()
         result = self._understand_local(query, k)
         _shadow_observe_context(shadow_op, Path(self.path).stem, query, k, result, started)
@@ -551,6 +567,15 @@ class Store:
         floor = max(UNDERSTAND_MIN_SCORE, best * UNDERSTAND_RELATIVE_FLOOR)
         top = [(sc, c) for sc, c in scored[:k] if sc >= floor] or scored[:1]
         top_ids = {c["id"] for _, c in top}
+        return {
+            "query": query,
+            "concepts": [{"score": round(score, 4), **c} for score, c in top],
+            "neighbors": self.neighbors(top_ids),
+        }
+
+    def neighbors(self, top_ids) -> List[Dict[str, Any]]:
+        """The live concepts one edge away from ``top_ids`` (not in it), in edge order."""
+        top_ids = set(top_ids or ())
         neighbors: Dict[str, Dict[str, Any]] = {}
         if top_ids:
             with self._conn() as db:
@@ -566,11 +591,7 @@ class Store:
                     orow = self._get_row(db, other)
                     if orow is not None and not orow["removed_at"]:
                         neighbors[other] = self._row_to_concept(orow)
-        return {
-            "query": query,
-            "concepts": [{"score": round(score, 4), **c} for score, c in top],
-            "neighbors": list(neighbors.values()),
-        }
+        return list(neighbors.values())
 
     def history(self, concept_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         with self._conn() as db:

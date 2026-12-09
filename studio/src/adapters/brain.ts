@@ -765,8 +765,10 @@ export async function saveBrainSettings(patch: Partial<BrainSettings>): Promise<
  * central memory app: the vault (brain), memories, documents and project
  * concepts. Each lane has its own setting (`local` | `shadow` | `mopple`,
  * saved through `PUT /api/brain/settings`) and its own counters, computed
- * server-side from the comparison log. `mopple` is accepted but still runs
- * as `shadow`: the cutover does not exist yet. */
+ * server-side from the comparison log. Under `mopple`, the lanes the server
+ * marks `read_available` (memories, project concepts) are answered by the
+ * central memory with the local store as the fallback, and report `read`
+ * counters; the others still run as `shadow` and say why. */
 
 export type LaneKey = 'brain' | 'memory' | 'rag' | 'context';
 export type LaneBackend = 'local' | 'shadow' | 'mopple';
@@ -781,12 +783,36 @@ export const LANE_SETTINGS: Record<LaneKey, LaneSetting> = {
   context: 'context_backend',
 };
 
+/** The real read of a lane set to `mopple` (`read` on the lane's status). */
+export interface LaneRead {
+  reads: number;
+  servedByMopple: number;
+  fallbacks: number;
+  localOnly: number;
+  lastFallbackReason: string | null;
+  lastFallbackTs: string | null;
+  moppleMsP50: number | null;
+  moppleMsP95: number | null;
+  lastTs: string | null;
+  /** How the newest read in the window was answered. */
+  lastOutcome: 'mopple' | 'fallback' | 'local_only' | null;
+  timeoutMs: number;
+  breaker: 'closed' | 'open' | 'half_open';
+}
+
 export interface CentralMemoryLane {
   key: LaneKey;
   setting: LaneSetting;
   backend: LaneBackend;
-  /** What actually runs: `mopple` is reported as `shadow` until the cutover. */
-  effective: 'local' | 'shadow';
+  /** What actually runs: `mopple` only on a lane with a real read, else `shadow`. */
+  effective: 'local' | 'shadow' | 'mopple';
+  /** Can `mopple` read for real on this lane? null = the server did not say (an older one). */
+  readAvailable: boolean | null;
+  /** Why not, when `readAvailable` is false: a stable code and the server's sentence. */
+  readUnavailableCode: string | null;
+  readUnavailableReason: string | null;
+  /** The real-read counters (only on a lane with a real read). */
+  read: LaneRead | null;
   comparisons: number;
   /** 0..1, null before the first successful comparison. */
   meanOverlap: number | null;
@@ -800,11 +826,35 @@ export interface CentralMemoryLane {
   lastTs: string | null;
 }
 
-export type LaneAttention = 'off' | 'idle' | 'unreachable' | 'errors' | 'ok';
+export type LaneAttention = 'off' | 'idle' | 'unreachable' | 'errors' | 'fallback' | 'ok';
 
 export function laneBackendFrom(value: unknown): LaneBackend {
   const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return (LANE_BACKENDS as readonly string[]).includes(v) ? (v as LaneBackend) : 'local';
+}
+
+function numOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function laneReadFrom(raw: unknown): LaneRead | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = obj(raw);
+  const breaker = r.breaker === 'open' || r.breaker === 'half_open' ? r.breaker : 'closed';
+  return {
+    reads: Math.max(0, num(r.reads)),
+    servedByMopple: Math.max(0, num(r.served_by_mopple)),
+    fallbacks: Math.max(0, num(r.fallbacks)),
+    localOnly: Math.max(0, num(r.local_only)),
+    lastFallbackReason: strOrNull(r.last_fallback_reason),
+    lastFallbackTs: strOrNull(r.last_fallback_ts),
+    moppleMsP50: numOrNull(r.mopple_ms_p50),
+    moppleMsP95: numOrNull(r.mopple_ms_p95),
+    lastTs: strOrNull(r.last_ts),
+    lastOutcome: r.last_outcome === 'mopple' || r.last_outcome === 'fallback' || r.last_outcome === 'local_only' ? r.last_outcome : null,
+    timeoutMs: Math.max(0, num(r.timeout_ms)),
+    breaker,
+  };
 }
 
 export function centralMemoryLaneFrom(key: LaneKey, raw: unknown): CentralMemoryLane {
@@ -812,11 +862,16 @@ export function centralMemoryLaneFrom(key: LaneKey, raw: unknown): CentralMemory
   const backend = laneBackendFrom(r.backend);
   const lastError = r.last_error && typeof r.last_error === 'object' ? obj(r.last_error) : null;
   const overlap = r.mean_overlap;
+  const readAvailable = typeof r.read_available === 'boolean' ? r.read_available : null;
   return {
     key,
     setting: LANE_SETTINGS[key],
     backend,
-    effective: r.effective === 'local' || r.effective === 'shadow' ? r.effective : backend === 'local' ? 'local' : 'shadow',
+    effective: r.effective === 'local' || r.effective === 'shadow' || r.effective === 'mopple' ? r.effective : backend === 'local' ? 'local' : 'shadow',
+    readAvailable,
+    readUnavailableCode: readAvailable === false ? strOrNull(r.read_unavailable_code) : null,
+    readUnavailableReason: readAvailable === false ? strOrNull(r.read_unavailable_reason) : null,
+    read: readAvailable === true ? laneReadFrom(r.read) : null,
     comparisons: Math.max(0, num(r.comparisons)),
     meanOverlap: typeof overlap === 'number' && Number.isFinite(overlap) ? Math.min(1, Math.max(0, overlap)) : null,
     errors: Math.max(0, num(r.errors)),
@@ -839,6 +894,14 @@ export function centralMemoryLanesFrom(raw: unknown): CentralMemoryLane[] {
  *  central memory, so old counters in the log are not an alarm for it. */
 export function laneAttention(lane: CentralMemoryLane): LaneAttention {
   if (lane.backend === 'local') return 'off';
+  if (lane.effective === 'mopple' && lane.read) {
+    // A real read: what matters is whether the central memory answers the reads.
+    const read = lane.read;
+    if (read.breaker === 'open') return 'unreachable';
+    if (read.reads === 0) return 'idle';
+    if (read.lastOutcome === 'fallback') return 'fallback';
+    return 'ok';
+  }
   if (lane.reachable === false) return 'unreachable';
   if (lane.errors > 0) return 'errors';
   if (lane.comparisons === 0) return 'idle';

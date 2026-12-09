@@ -1197,17 +1197,26 @@ DEFAULT_SETTINGS = {
     "brain_context_source": True,
     # Where the brain's reads are answered: "local" (today), "shadow" (local
     # answers, the same read is also asked to Mopple and compared in
-    # data/brain/mopple-shadow.jsonl) or "mopple" (cutover, not built yet:
-    # behaves as shadow). See src/brain/mopple_shadow.py.
+    # data/brain/mopple-shadow.jsonl) or "mopple" (no real read for this lane
+    # yet: behaves as shadow). See src/brain/mopple_shadow.py.
     "brain_backend": "local",
     # The same three values for document search and memory recall: "shadow"
     # answers locally and compares the same read against Mopple in
     # data/brain/mopple-shadow-<lane>.jsonl. See src/knowledge_shadow.py.
+    # "mopple" reads memories from Mopple for real (src/mopple_read.py) and
+    # behaves as shadow for documents.
     "rag_backend": "local",
     "memory_backend": "local",
     # The same three values for the project concepts (src/project_concepts.py,
     # the per-project context the turn injects): see src/context_shadow.py.
     "context_backend": "local",
+    # `mopple` on the memory and concepts lanes reads from Mopple for real
+    # (src/mopple_read.py): the deadline of that read (clamped 100-5000 ms;
+    # past it the local read answers), and the circuit breaker (opens after
+    # this many failures in a row, retries after this many seconds).
+    "mopple_read_timeout_ms": 800,
+    "mopple_read_breaker_failures": 3,
+    "mopple_read_breaker_cooldown_s": 60,
     # How the brain names the owner's own entity (the "yo"/"the user" node).
     # Empty = "Yo". Set it and a person node with that name folds into it.
     "owner_display_name": "",

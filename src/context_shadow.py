@@ -14,7 +14,8 @@ values:
   which asks ``mopple_recall`` for ``kinds`` ``["concept"]`` in the project's
   scope and appends one JSON line per comparison to
   ``data/brain/mopple-shadow-context.jsonl``.
-* ``mopple`` - accepted; behaves as ``shadow`` until the cutover exists.
+* ``mopple`` - the concepts are read from Mopple for real, the local read as
+  the fallback (`src/mopple_read.py`); no comparison is made then.
 
 A line holds ids, URIs, counts, overlap and times: never the query or a
 concept's text (the query is kept as a short hash and its length).
@@ -57,8 +58,10 @@ def configured_backend() -> str:
 
 
 def effective_backend(configured: Optional[str] = None) -> str:
-    """What actually runs: ``mopple`` is shadow until the cutover exists."""
+    """What actually runs: ``mopple`` reads the concepts from Mopple (`src/mopple_read.py`)."""
     value = core.normalize_backend(configured if configured is not None else configured_backend())
+    if value == "mopple" and LANE in core.READ_LANES:
+        return "mopple"
     return "local" if value == "local" else "shadow"
 
 
@@ -163,9 +166,10 @@ def status() -> Dict[str, Any]:
         configured = configured_backend()
     except Exception:  # noqa: BLE001
         configured = core.DEFAULT_BACKEND
+    effective = effective_backend(configured)
     out: Dict[str, Any] = {
-        "setting": SETTING_KEY, "backend": configured, "effective": effective_backend(configured),
-        "note": ("the cutover is not implemented: `mopple` behaves as `shadow`" if configured == "mopple" else ""),
+        "setting": SETTING_KEY, "backend": configured, "effective": effective,
+        "note": (core.shadow_note(LANE) if configured == "mopple" and effective == "shadow" else ""),
         "comparisons": 0, "mean_overlap": None, "errors": 0, "last_error": None,
         "mopple_reachable": None, "dropped": _counters["dropped"], "queue_max": core.QUEUE_MAX,
     }

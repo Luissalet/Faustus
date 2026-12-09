@@ -123,13 +123,15 @@ def test_setting_validation():
     for value in ("local", "shadow", "mopple"):
         assert app_settings._validate_patch({"context_backend": value}) == {"context_backend": value}
 
-def test_mopple_is_shadow_until_the_cutover_exists(isolated):
+def test_mopple_reads_the_concepts_for_real(isolated):
+    # the real read itself: tests/test_mopple_read.py
     state, _ = isolated
     state["context_backend"] = "mopple"
-    assert cs.effective_backend() == "shadow"
+    assert cs.effective_backend() == "mopple"
     st = cs.status()
-    assert st["setting"] == "context_backend" and st["backend"] == "mopple" and st["effective"] == "shadow"
-    assert "not implemented" in st["note"]
+    assert st["setting"] == "context_backend" and st["backend"] == "mopple" and st["effective"] == "mopple"
+    assert st["note"] == ""
+    assert cs.observe("understand", PROJECT, "q", [{"id": "a"}]) is False  # no comparison under a real read
 
 
 def test_uris_match_the_importer_digests():

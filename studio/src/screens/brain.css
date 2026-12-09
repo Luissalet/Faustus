@@ -1155,6 +1155,10 @@
 .fs-brain__cm-badge[data-attention='unreachable'] { color: var(--fs-danger); font-weight: 600; }
 .fs-brain__cm-badge[data-attention='errors'] { color: var(--fs-warning); font-weight: 600; }
 .fs-brain__cm-badge[data-attention='ok'] { color: var(--fs-success); }
+.fs-brain__cm-lane[data-attention='fallback'] { border-inline-start-color: var(--fs-warning); }
+.fs-brain__cm-badge[data-attention='fallback'] { color: var(--fs-warning); font-weight: 600; }
+.fs-brain__cm-read { margin: 0; font-size: var(--fs-label-size); color: var(--fs-text-2); overflow-wrap: anywhere; }
+.fs-brain__cm-read[data-available='true'] { color: var(--fs-success); }
 .fs-brain__cm-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2); font-size: var(--fs-label-size); }
 .fs-brain__cm-mode .fs-field { inline-size: auto; min-inline-size: 11rem; flex: 0 1 auto; }
 .fs-brain__cm-save { color: var(--fs-text-3); }

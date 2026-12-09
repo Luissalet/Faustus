@@ -12,8 +12,8 @@ its own setting and the same three values:
 ``local`` runs nothing. ``shadow`` answers locally exactly as before and hands
 the answered read to a background worker of its own (a bounded queue of the
 same size as the brain lane's, same timeout, same hub transport, separate
-counters); ``mopple`` is accepted and behaves as
-``shadow``. One JSON line per comparison goes to
+counters). ``mopple`` reads memories from Mopple for real (`src/mopple_read.py`,
+no comparison is made then) and behaves as ``shadow`` for documents. One JSON line per comparison goes to
 ``data/brain/mopple-shadow-<lane>.jsonl``. A line holds ids, URIs, counts,
 overlap and times: never the query, a passage or a memory text (the query is
 kept as a short hash and its length).
@@ -66,8 +66,11 @@ def configured_backend(lane: str) -> str:
 
 
 def effective_backend(lane: str, configured: Optional[str] = None) -> str:
-    """What actually runs for ``lane``: ``mopple`` is shadow until the cutover exists."""
+    """What actually runs for ``lane``: ``mopple`` reads from Mopple on the memory lane (`src/mopple_read.py`) and
+    is shadow on the document lane (`core.READ_UNAVAILABLE`)."""
     value = core.normalize_backend(configured if configured is not None else configured_backend(lane))
+    if value == "mopple" and lane in core.READ_LANES:
+        return "mopple"
     return "local" if value == "local" else "shadow"
 
 
@@ -291,9 +294,10 @@ def status(lane: str) -> Dict[str, Any]:
         configured = configured_backend(lane)
     except Exception:  # noqa: BLE001
         configured = core.DEFAULT_BACKEND
+    effective = effective_backend(lane, configured)
     out: Dict[str, Any] = {
-        "setting": SETTING_KEYS[lane], "backend": configured, "effective": effective_backend(lane, configured),
-        "note": ("the cutover is not implemented: `mopple` behaves as `shadow`" if configured == "mopple" else ""),
+        "setting": SETTING_KEYS[lane], "backend": configured, "effective": effective,
+        "note": (core.shadow_note(lane) if configured == "mopple" and effective == "shadow" else ""),
         "comparisons": 0, "mean_overlap": None, "errors": 0, "last_error": None,
         "mopple_reachable": None, "dropped": _counters[lane]["dropped"], "queue_max": core.QUEUE_MAX,
     }
