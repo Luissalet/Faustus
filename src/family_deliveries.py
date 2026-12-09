@@ -5,6 +5,8 @@ import base64
 from contextlib import closing, contextmanager
 import hashlib
 import json
+import mimetypes
+import re
 from pathlib import Path
 import sqlite3
 from typing import Any, Literal
@@ -147,12 +149,20 @@ def resume(request_id: str) -> dict:
     return json.loads(stored[0])
 
 
-_ACTIONS = {"evaluate_procedure_pair": ("pygmalion", "hoard://galton/run/")}
+_ACTIONS = {"evaluate_procedure_pair": ("pygmalion", "hoard://galton/run/"),
+            "prepare_reading_excerpt": ("gargantua", "hoard://atlas/file/")}
 
 
 class Comparison(BaseModel):
     example_id: str
     other: Reference
+
+
+class ReadingExcerpt(BaseModel):
+    example_id: str
+    file: Reference
+    first_line: int = Field(ge=1)
+    last_line: int = Field(ge=1)
 
 
 def _remote(app: str, tool: str, args: dict) -> dict:
@@ -183,6 +193,21 @@ def _dispatch(tool: str, packet: dict) -> dict:
     if reply.get("request_id") != rid:
         return _failed(rid, "receiver_unconfirmed", True)
     if reply.get("status") == "missing" or (reply.get("status") == "failed" and reply.get("retryable") is True):
+        if tool == "prepare_reading_excerpt":
+            file_ref = packet["payload"]["source"]["file"]
+            file_id = unquote(family_memory.valid_uri(file_ref["uri"]).group(3))
+            resolved = _remote("atlas", "atlas_file_resolve", {"file_id": file_id}).get("file") or {}
+            if resolved.get("uri") != file_ref["uri"] or resolved.get("state", "available") != "available":
+                return _failed(rid, "source_unavailable", True)
+            if resolved.get("revision") != file_ref["revision"]:
+                return _failed(rid, "revision_unavailable", True)
+            digest = str(resolved.get("sha256") or file_ref["revision"].removeprefix("sha256:"))
+            size = resolved.get("size")
+            if not re.fullmatch(r"[a-fA-F0-9]{64}", digest) or type(size) is not int:
+                return _failed(rid, "source_unverified", True)
+            name = resolved.get("relative_path") or resolved.get("title") or ""
+            packet["payload"]["source"].update(sha256=digest, size_bytes=size,
+                mime=resolved.get("mime") or mimetypes.guess_type(name)[0] or "application/octet-stream")
         reply = _remote(app, tool, packet)
     if reply.get("request_id") == rid:
         if reply.get("status") == "done":
@@ -243,6 +268,18 @@ def compare(request: Comparison) -> dict:
                  "variants": {"left": example["procedure"], "right": other}, "success": example["checks"]})
 
 
+def excerpt(request: ReadingExcerpt) -> dict:
+    item, archive = _example(request.example_id)
+    ref = request.file.model_dump(exclude_none=True)
+    uri = family_memory.valid_uri(ref["uri"])
+    if not uri or uri.groups()[:2] != ("atlas", "file"):
+        raise ValueError("Choose a project file")
+    if request.last_line < request.first_line:
+        raise ValueError("The last line precedes the first line")
+    return _send(item, archive, "prepare_reading_excerpt", {"source": {"file": ref}, "revision": ref["revision"],
+                 "first_line": request.first_line, "last_line": request.last_line})
+
+
 def tool_specs() -> list[dict]:
     return [
         {"name": "learn_from_run", "description": "Archive a procedure example with its run, expected cases, checks and output references in the project's shared files.",
@@ -252,6 +289,8 @@ def tool_specs() -> list[dict]:
          "annotations": {"readOnlyHint": True}},
         {"name": "family_compare_procedures", "description": "Compare another procedure revision against an archived example with identical cases and checks. Repeat to resume.",
          "inputSchema": Comparison.model_json_schema(), "annotations": {"idempotentHint": True}},
+        {"name": "family_reading_excerpt", "description": "Prepare an inclusive range of original lines from a project file revision and retain the result with its example. Repeat to resume.",
+         "inputSchema": ReadingExcerpt.model_json_schema(), "annotations": {"idempotentHint": True}},
     ]
 
 
@@ -262,6 +301,8 @@ def call(name: str, arguments: dict) -> dict:
         return get(arguments["request_id"])
     if name == "family_compare_procedures":
         return compare(Comparison.model_validate(arguments))
+    if name == "family_reading_excerpt":
+        return excerpt(ReadingExcerpt.model_validate(arguments))
     raise ValueError("Unknown family delivery tool")
 
 

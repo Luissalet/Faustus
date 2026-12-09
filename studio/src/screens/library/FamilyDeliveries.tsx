@@ -62,6 +62,7 @@ export function FamilyDeliveries() {
             {receipt.retryable !== false && <button className="fs-btn" disabled={busy !== undefined} onClick={() => void resume(receipt.request_id)}>
               {busy === receipt.request_id ? t('Saving…') : t('Resume')}</button>}</p>}
         {receipt.status === 'done' && receipt.result && <ExampleActions parent={receipt.request_id} actions={actions || []}
+          archive={receipt.result} outputs={example.outputs}
           onChange={() => refresh(n => n + 1)} />}
         {retryError === receipt.request_id && <p role="alert">{t('Could not resume the archive. Try again.')}</p>}
       </article>)}

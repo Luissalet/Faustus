@@ -95,3 +95,38 @@ def test_comparison_recovers_the_receivers_result_and_keeps_the_criteria(tmp_pat
     done = json.loads(asyncio.run(memory_server.call_tool("family_compare_procedures", args))[0].text)
     assert done == family_deliveries.recent()[0]["actions"][0]["receipt"] == remote[first["request_id"]]
     assert len(sent) == 1
+
+
+def test_excerpt_uses_the_selected_revision_and_inclusive_lines(tmp_path, monkeypatch):
+    _archived_example(tmp_path, monkeypatch)
+    digest = hashlib.sha256(b"one\\ntwo\\nthree").hexdigest()
+    ref = {"uri": "hoard://atlas/file/reading", "revision": "sha256:" + digest, "locator": "line:2"}
+    metadata = {**ref, "revision": "outdated", "relative_path": "reading.txt", "size": 13}
+    sent = []
+    def relay(method, path, body, timeout):
+        if method == "GET":
+            assert "/gargantua/" in path
+            return 200, {"tools": [{"name": t} for t in ("prepare_reading_excerpt", "family_delivery_get")]}
+        args = body["arguments"]
+        if body["tool"] == "atlas_file_resolve":
+            assert args == {"file_id": "reading"}
+            answer = {"file": metadata}
+        elif body["tool"] == "family_delivery_get":
+            answer = {"status": "missing", "request_id": args["request_id"]}
+        else:
+            assert body["tool"] == "prepare_reading_excerpt"
+            sent.append(args["payload"])
+            answer = {"status": "done", "request_id": args["request_id"],
+                      "result": {"uri": "hoard://atlas/file/excerpt", "revision": "r3", "locator": "line:2"}}
+        return 200, {"ok": True, "result": answer}
+    monkeypatch.setattr(family_memory, "hub_call", relay)
+    args = {"example_id": "sample", "file": ref, "first_line": 2, "last_line": 3}
+    first = family_deliveries.call("family_reading_excerpt", args)
+    assert first["code"] == "revision_unavailable" and not sent
+    metadata["revision"] = ref["revision"]
+    done = family_deliveries.resume(first["request_id"])
+    assert done["result"]["locator"] == "line:2"
+    assert sent == [{"source": {"file": ref, "sha256": digest, "size_bytes": 13, "mime": "text/plain"},
+                     "revision": ref["revision"], "first_line": 2, "last_line": 3}]
+    assert json.loads(asyncio.run(memory_server.call_tool("family_reading_excerpt", args))[0].text) == done
+    assert len(sent) == 1

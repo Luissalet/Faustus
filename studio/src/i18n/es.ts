@@ -12449,4 +12449,13 @@ export const es: Record<string, string> = {
   "The comparison has no confirmed result yet.": "La comparación sigue sin un resultado confirmado.",
   "Contacting the receiver…": "Contactando con la aplicación de destino…",
   "Could not send this action. Check the addresses and revisions and retry.": "No se ha podido enviar la acción. Revisa las direcciones y revisiones y vuelve a intentarlo.",
+  "Prepare a reading excerpt": "Preparar un fragmento de lectura",
+  "Source file": "Archivo de origen",
+  "Archived example": "Ejemplo archivado",
+  "First line": "Primera línea",
+  "Last line": "Última línea",
+  "Prepare these lines": "Preparar estas líneas",
+  "Open reading excerpt": "Abrir fragmento de lectura",
+  "The source revision is unavailable.": "La revisión de origen no está disponible.",
+  "Waiting for the reading excerpt.": "Esperando el fragmento de lectura.",
 };
