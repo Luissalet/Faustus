@@ -85,6 +85,8 @@ const INLINE = new RegExp(
     '\\*(?=\\S)[^*\\n]*?\\S\\*',
     '(?<![\\w\\\\])_(?=\\S)[^_\\n]*?\\S_(?![\\w])',
     'https?://[^\\s<>()\\[\\]]+',
+    // A family memory link (hoard://<app>/<kind>/<id>): Studio opens it in its app (components/FamilyLink.tsx).
+    'hoard://[a-z0-9][a-z0-9_-]*/[^\\s<>()\\[\\]`"\']+',
   ].join('|'),
   'g',
 );
@@ -97,7 +99,7 @@ export function safeHref(href: string): string {
   if (/^[a-z]:[\\/]/i.test(local)) return '#workspace-file=' + encodeURIComponent(local);
   if (/^[^:/]+\.[a-z0-9]+:\d+(?::\d+)?$/i.test(local)) return '#workspace-file=' + encodeURIComponent(local);
   const value = href.trim().split(/\s+/)[0] ?? '';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return /^(?:https?|mailto):/i.test(value) ? value : '#';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return /^(?:https?|mailto|hoard):/i.test(value) ? value : '#';
   return value || '#';
 }
 
@@ -142,6 +144,7 @@ export function safeExternal(url: unknown): string | null {
 export function safeSrc(src: string): string {
   const value = src.trim();
   if (/^data:/i.test(value)) return /^data:image\/(?:png|jpe?g|gif|webp);/i.test(value) ? value : '#';
+  if (/^hoard:/i.test(value)) return '#';
   return safeHref(value);
 }
 

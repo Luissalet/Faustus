@@ -82,6 +82,7 @@ import { AppearanceSection } from './settings/Appearance';
 import { ThisDeviceSection } from './settings/ThisDevice';
 import { ChatBridgeStatus } from './settings/ChatBridgeStatus';
 import { AgentImportSection, DelegationRoutesPanel, SpotifyStatusCard, XChatStatusCard } from './settings/AgentSetup';
+import { FamilyMemoryStatus } from '../components/FamilyMemoryStatus';
 import { BehaviorModesSection } from './settings/BehaviorModes';
 import { PiperVoices } from './settings/PiperVoices';
 import { ProsperoVoice } from './settings/ProsperoVoice';
@@ -1574,6 +1575,7 @@ function AgentSection({ settings, onSave, say }: { settings: Settings | null; on
             </summary>
             {g.help && <p className="fs-set__help">{t(g.help)}</p>}
             {g.id === 'subagents' && <DelegationRoutesPanel />}
+            {g.id === 'family_memory' && <FamilyMemoryStatus savedKey={JSON.stringify(settings.agent_family_memory)} />}
             {g.id === 'spotify' && <SpotifyStatusCard savedKey={JSON.stringify([settings.spotify_client_id, settings.spotify_redirect_uri])} />}
             {g.id === 'xchat' && <XChatStatusCard savedKey={JSON.stringify([settings.xchat_bridge_enabled, settings.xchat_access_token, settings.xchat_user_id])} />}
             {g.id === 'chat_bridges' && <ChatBridgeStatus savedKey={JSON.stringify([settings.telegram_bridge_enabled, settings.telegram_bot_token, settings.telegram_allowed_chat_ids])} />}

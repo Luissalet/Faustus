@@ -9197,6 +9197,19 @@ async def _stream_agent_loop_body(
     disabled_tools.update(_feature_off)
     _note_denials(_feature_off, DENIAL_ORIGIN_FEATURE_DISABLED)
 
+    # The family memory (src/family_memory.py) is offered only while its
+    # setting is on and the Hub and the memory app answer (a cached probe; the
+    # first one of the process waits at most a second, off the event loop).
+    if "family_memory_search" not in disabled_tools:
+        try:
+            from src import family_memory as _family_memory
+            _family_ok = await asyncio.to_thread(_family_memory.available)
+        except Exception:  # noqa: BLE001 - a probe never costs the turn
+            _family_ok = False
+        if not _family_ok:
+            disabled_tools.add("family_memory_search")
+            _note_denials({"family_memory_search"}, DENIAL_ORIGIN_FEATURE_DISABLED)
+
     if plan_mode:
         # Plan mode: investigate read-only, propose a plan, don't execute. The
         # route also unions the read-only-disabled set, but enforce here too so
@@ -10256,6 +10269,21 @@ async def _stream_agent_loop_body(
                 logger.info("[tool-rag] request names an installed plugin: plugin tools added")
         except Exception as _plugin_err:  # noqa: BLE001 - selection must not fail on this
             logger.debug("plugin name scan failed: %s", _plugin_err)
+
+    # A request that reads like a question for the family memory ("qué guardé
+    # sobre…", "mis papeles", "what did I save…", a hoard:// link) brings its
+    # search tool with it, when the tool is on offer this turn.
+    if (not guide_only and _relevant_tools is not None and _retrieval_query
+            and "family_memory_search" not in disabled_tools):
+        try:
+            from src.family_memory import request_cues as _family_cues
+            if _family_cues(_retrieval_query):
+                _relevant_tools.add("family_memory_search")
+                if _hot_seed is not None:
+                    _hot_seed.add("family_memory_search")
+                logger.info("[tool-rag] request reads like a family-memory question: tool added")
+        except Exception as _family_err:  # noqa: BLE001 - selection must not fail on this
+            logger.debug("family memory cue scan failed: %s", _family_err)
 
     # An image edit/generation request is held to its evidence like a coding
     # turn: "se ha añadido un bigote" with no image tool run is a false claim
@@ -19322,6 +19350,18 @@ async def _stream_agent_loop_body(
                 _fetched_sources = result.get("web_sources")
                 if isinstance(_fetched_sources, list) and _fetched_sources:
                     yield f'data: {json.dumps({"type": "web_sources", "data": _enrich_web_sources(_fetched_sources)})}\n\n'
+
+            # The family memory's results are sources of the turn too, on the
+            # same event: `url` is the item's hoard:// URI (#locator for a
+            # passage), `kind: "family"` and the app, kind, date and excerpt
+            # let Studio draw them with their app and open the exact place.
+            if block.tool_type == "family_memory_search" and tool_result_is_successful(result):
+                _family_sources = [
+                    s for s in (result.get("family_sources") or [])
+                    if isinstance(s, dict) and str(s.get("url") or "").startswith("hoard://")
+                ]
+                if _family_sources:
+                    yield f'data: {json.dumps({"type": "web_sources", "data": _family_sources})}\n\n'
 
             # Only a successful, authorized document execution may affect the
             # editor.  Start the authorized stream before any completed-document

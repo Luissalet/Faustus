@@ -12,6 +12,7 @@ import {
 import { vramBlockedFrom, type VramBlocked } from './vramAdmission';
 import { agentMessageFrom, type AgentMessageInfo } from './agentMailbox';
 import type { EvidenceRef } from './evidence';
+import type { FamilySourceInfo } from '../lib/responsePresentation';
 
 /**
  * ARCH-01: the server's version of the last stream this tab saw, once it has
@@ -372,6 +373,35 @@ export interface WebSource {
    *  (a neutral placeholder SVG on failure), so the activity rail can show
    *  it directly with no extra round trip to the source site. */
   favicon?: string;
+  /** An item of the family memory (`family_memory_search`): `url` is its hoard:// URI. */
+  family?: FamilySourceInfo;
+}
+
+/** One source row of a `web_sources` event or of a saved message, as the transcript keeps it: a web page (domain
+ *  and favicon), or an item of the family memory (`kind: "family"`: its app, kind, date and excerpt). */
+export function toWebSource(raw: Record<string, unknown>): WebSource {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  const url = text(raw.url);
+  if (raw.kind === 'family' && /^hoard:\/\//i.test(url)) {
+    const uri = text(raw.uri) || url.split('#')[0];
+    const appName = text(raw.app_name) || text(raw.app);
+    return {
+      title: text(raw.title) || uri,
+      url,
+      domain: appName || undefined,
+      family: {
+        uri,
+        locator: text(raw.locator) || undefined,
+        app: text(raw.app),
+        appName,
+        kind: text(raw.item_kind) || undefined,
+        snippet: text(raw.snippet) || undefined,
+        date: text(raw.date) || undefined,
+      },
+    };
+  }
+  const domain = text(raw.domain) || domainOf(url);
+  return { title: text(raw.title) || url, url, domain: domain || undefined, favicon: text(raw.favicon) || faviconUrlFor(domain) };
 }
 
 /** Best-effort hostname extraction for a source URL, used when the server
@@ -2081,16 +2111,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
       return {
         type: 'sources',
         sources: asArray<Record<string, unknown>>(raw.data)
-          .map((s) => {
-            const url = str(s.url);
-            const domain = str(s.domain) || domainOf(url);
-            return {
-              title: str(s.title) || url,
-              url,
-              domain: domain || undefined,
-              favicon: str(s.favicon) || faviconUrlFor(domain),
-            };
-          })
+          .map(toWebSource)
           .filter((s) => s.url),
       };
     case 'context_receipts':

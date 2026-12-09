@@ -5,8 +5,9 @@ import { createContext, useContext, useEffect, useId, useMemo, useState, type Re
 import { findSensitive, getDisplay, stripEmojis, useDisplay } from '../shell/display';
 import { writeClipboardText } from '../lib/clipboard-write';
 import { parseMarkdown, safeHref, safeSrc, workspaceLink, type Block, type Footnote, type Inline } from '../lib/markdown';
-import { findResponseSource, parsePresentation, PRESENTATION_LANGS, type ResponseSource } from '../lib/responsePresentation';
+import { familyLocator, familyUri, findResponseSource, parsePresentation, PRESENTATION_LANGS, type ResponseSource } from '../lib/responsePresentation';
 import { SourceLink } from '../components/ResponseSources';
+import { FamilyLink } from '../components/FamilyLink';
 import './response-quality.css';
 import { replaceShortcodesInProse } from '../lib/emoji';
 import { CHART_FENCE_LANGS, parseChartSpec } from '../lib/chartSpec';
@@ -160,6 +161,8 @@ function RichLink({ href, children }: { href: string; children: ReactNode }) {
   const path = workspaceLink(href);
   const docId = documentLinkId(href);
   if (source) return <SourceLink source={source} href={href}>{children}</SourceLink>;
+  const family = familyUri(href);
+  if (family) return <FamilyLink uri={family} locator={familyLocator(href)}>{children}</FamilyLink>;
   if (docId !== null) {
     return <a className="fs-link" href={href} onClick={event => {
       event.preventDefault();

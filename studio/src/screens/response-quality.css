@@ -53,3 +53,39 @@
   .fs-response-sources__list > li { display: grid; gap: var(--fs-space-1); }
   .fs-response-sources__list .fs-response-source { width: fit-content; min-height: 44px; box-sizing: border-box; }
 }
+
+/* Family memory citations (components/FamilyLink.tsx, components/ResponseSources.tsx). */
+.fs-family-link { display: inline; }
+.fs-family-link__a { cursor: pointer; }
+.fs-family-link[data-state='busy'] > a { opacity: 0.7; cursor: progress; }
+.fs-family-link__note {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2);
+  margin-inline-start: var(--fs-space-2); padding: 2px var(--fs-space-2);
+  border-radius: var(--fs-radius-control); background: var(--fs-surface-3);
+  color: var(--fs-text-2); font-size: var(--fs-label-size); line-height: 1.5; vertical-align: baseline;
+}
+.fs-family-link__note--error { color: var(--fs-danger); }
+.fs-family-link__ask .fs-btn { min-height: 32px; }
+.fs-family-badge {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  padding: 0 var(--fs-space-1); border-radius: var(--fs-radius-pill);
+  background: color-mix(in srgb, var(--fs-brand) 16%, transparent);
+  color: color-mix(in srgb, var(--fs-brand) 75%, var(--fs-text-1));
+  font-size: var(--fs-label-size); font-weight: 600; white-space: nowrap;
+}
+.fs-family-badge--home { background: var(--fs-surface-2); color: var(--fs-text-2); }
+.fs-response-source--family { gap: var(--fs-space-2); }
+.fs-response-sources__family { align-items: baseline; }
+.fs-response-sources__snippet {
+  flex-basis: 100%; margin: 0; color: var(--fs-text-3); font-size: var(--fs-label-size);
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fs-family-dot {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--fs-radius-control);
+  background: color-mix(in srgb, var(--fs-brand) 22%, var(--fs-surface-3)); color: var(--fs-text-1);
+  font-size: 10px; font-weight: 700; line-height: 1;
+}
+@media (max-width: 480px) {
+  .fs-family-link__note { display: flex; margin: var(--fs-space-1) 0 0; }
+  .fs-family-link__ask .fs-btn { min-height: 44px; }
+}

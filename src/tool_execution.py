@@ -2872,7 +2872,11 @@ async def _execute_tool_block_impl(
         result = {"output": "" if result is None else str(result), "exit_code": 0}
     if _arg_policy_advisory is not None:
         result["argument_policy_advisory"] = _arg_policy_advisory
-    logger.info(f"Tool executed: {desc} -> exit_code={result.get('exit_code', 'n/a')}")
+    if tool == "family_memory_search":
+        # The family memory's own log keeps a hash of the query, never its text (src/family_memory.py).
+        logger.info(f"Tool executed: {tool} -> exit_code={result.get('exit_code', 'n/a')}")
+    else:
+        logger.info(f"Tool executed: {desc} -> exit_code={result.get('exit_code', 'n/a')}")
     return desc, result
 
 

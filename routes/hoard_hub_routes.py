@@ -27,6 +27,14 @@ class ActiveSphere(BaseModel):
     id: str = Field(default="", max_length=64)
 
 
+class FamilyOpen(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    uri: str = Field(min_length=1, max_length=600)
+    locator: str = Field('', max_length=200)
+    start: bool = False
+    mode: Literal['', 'window', 'browser'] = ''
+
+
 class ProjectTaskCreate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     title: str = Field(min_length=1, max_length=300)
@@ -277,6 +285,30 @@ def setup_hoard_hub_routes() -> APIRouter:
         from src.fleet_status import build
         with SessionLocal() as db:
             return build(db)
+
+    # The family memory's citations (src/family_memory.py). Studio never calls the Hub: it asks here where a
+    # hoard:// item lives (GET, opens nothing) and asks here to open it in its app's usual window (POST; a stopped
+    # app starts only with start=true, so Studio asks first). The memory and the windows are the machine owner's.
+    @router.get("/api/family/open")
+    async def family_open_resolve(request: Request, uri: str = "", locator: str = ""):
+        require_admin(request)
+        from src import family_memory
+        status, body = await asyncio.to_thread(family_memory.resolve, uri, locator or None)
+        return JSONResponse(status_code=status, content=body)
+
+    @router.post("/api/family/open")
+    async def family_open(body: FamilyOpen, request: Request):
+        require_admin(request)
+        from src import family_memory
+        status, answer = await asyncio.to_thread(family_memory.open_item, body.uri, body.locator or None,
+                                                 start=body.start, mode=body.mode or None)
+        return JSONResponse(status_code=status, content=answer)
+
+    @router.get("/api/family/memory/status")
+    async def family_memory_status(request: Request, refresh: bool = False):
+        require_admin(request)
+        from src import family_memory
+        return await asyncio.to_thread(family_memory.status, refresh)
 
     @router.post("/api/hoard/spheres/active")
     async def set_active_sphere(body: ActiveSphere, request: Request):

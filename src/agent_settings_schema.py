@@ -1312,6 +1312,17 @@ GROUPS: list[dict[str, Any]] = [
         ],
     ),
     _group(
+        "family_memory", "Family memory",
+        "The central memory of your applications as a source the agent can search and cite: papers, saved links, "
+        "notes, minutes, people. Each citation opens the item in its own app.",
+        [
+            _bool("agent_family_memory", "Search the family memory",
+                  "Offer the agent the family_memory_search tool. It is only offered while the Hub and the "
+                  "memory app answer, and it searches the chat's project or, outside a project, the active "
+                  "sphere. Read-only."),
+        ],
+    ),
+    _group(
         "project_concepts", "Project concepts",
         "The agent's own persistent, per-project graph of architecture concepts — queried "
         "semantically before a task so understanding survives across sessions instead of being "

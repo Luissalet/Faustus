@@ -5,8 +5,7 @@ import {
   toContextReceipt,
   adviceFrom,
   toolEventsFrom,
-  domainOf,
-  faviconUrlFor,
+  toWebSource,
   type AdvisorAdvice,
   type AskUser,
   type ChatEvent,
@@ -1612,16 +1611,8 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
   const rawSources = Array.isArray(meta.web_sources) ? meta.web_sources : Array.isArray(meta.research_sources) ? meta.research_sources : null;
   const sources = rawSources
     ? (rawSources as Record<string, unknown>[])
-        .map((x) => {
-          const url = s(x.url);
-          const domain = s(x.domain) || domainOf(url);
-          return {
-            title: s(x.title) || url,
-            url,
-            domain: domain || undefined,
-            favicon: s(x.favicon) || faviconUrlFor(domain),
-          };
-        })
+        .filter((x) => x && typeof x === 'object')
+        .map((x) => toWebSource(x))
         .filter((x) => x.url)
     : turn.sources;
   // The server appends the gate's question to the message's own text. Once

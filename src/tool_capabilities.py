@@ -797,6 +797,12 @@ _register(set(_COORDINATION_TOOLS) - {name for name, action in _COORDINATION_TOO
 _register({"agora_read"}, ToolEffect.READ_PRIVATE, ToolEffect.BROKERED_NETWORK_READ,
           result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 _register({"agora_write"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# The family's central memory (src/agent_tools/family_memory_tools.py): a read of the owner's own records through
+# the hub, in the chat's scope; nothing is written. Same class as agora_read. The records were written by the
+# family's apps (and the pages they saved), so the result is untrusted; src/context_tool_gate.py lets it past the
+# external-context gate like the brain's read-only actions.
+_register({"family_memory_search"}, ToolEffect.READ_PRIVATE, ToolEffect.BROKERED_NETWORK_READ,
+          result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 # Isolated, comparable alternatives (CMP-13, W2-G, src/agent_tools/
 # alternatives_tools.py). `alt_compare` only reads a diff against the base
 # (same class as git_diff) -- READ_WORKSPACE, workspace-sourced content.

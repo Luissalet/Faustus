@@ -782,6 +782,13 @@ TOOL_TAGS |= {"agora_read", "agora_write"}
 TOOL_HANDLERS["agora_read"] = AgoraTool(write=False).execute
 TOOL_HANDLERS["agora_write"] = AgoraTool(write=True).execute
 
+# The family's central memory as a source the agent searches and cites, in the chat's own scope --
+# src/agent_tools/family_memory_tools.py, src/family_memory.py.
+from .family_memory_tools import FamilyMemorySearchTool  # noqa: E402
+
+TOOL_TAGS |= {"family_memory_search"}
+TOOL_HANDLERS["family_memory_search"] = FamilyMemorySearchTool().execute
+
 # ---------------------------------------------------------------------------
 # Re-exports from sub-modules
 # ---------------------------------------------------------------------------

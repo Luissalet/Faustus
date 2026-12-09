@@ -4111,6 +4111,28 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "family_memory_search",
+            "description": "Search the person's own family memory (papers, saved links, notes, minutes, people, designs...) when they ask about their papers, what they saved, or what is known about someone or something. The chat sets the scope. Each result has a hoard:// URI: cite it next to the claim. Read-only.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "apps": {"type": "array", "items": {"type": "string"}, "description": "App ids, e.g. kafka, links (max 4)"},
+                    "kinds": {"type": "array", "items": {"type": "string"}, "description": "e.g. document, link, person"},
+                    "mode": {"type": "string", "enum": ["passages", "documents"]},
+                    "match": {"type": "string", "enum": ["any", "all", "text", "phrase", "substring"]},
+                    "order": {"type": "string", "enum": ["relevance", "recent"]},
+                    "since": {"type": "string", "description": "YYYY-MM-DD or e.g. 30d"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 10}
+                },
+                "required": ["query"],
+                "additionalProperties": False
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "run_report",
             "description": "Durable run facts. views: effects (egress actions; unresolved=true re-checks destinations, never resends), ledger (turn call-by-call), cost (time/tokens by cause; unknowns stay unknown), steering (applied/dropped), orphans (workers whose parent is gone). Use before resending unknown outcomes or explaining slow/expensive turns.",
             "parameters": {

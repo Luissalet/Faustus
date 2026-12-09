@@ -1487,6 +1487,14 @@ EXAMPLES: Dict[str, List[str]] = {
         "abre una tarea en el tablero del Ágora y reclámala",
         "post the build log as a file in the channel",
     ],
+    "family_memory_search": [
+        "¿qué guardé sobre la caldera?",
+        "busca en mis papeles el contrato del alquiler",
+        "qué sabemos de Ada Lovelace en la familia",
+        "what did I save about the bike trip?",
+        "find my notes from last month's meeting minutes",
+        "abre el documento que tengo guardado sobre el seguro",
+    ],
     "agent_message": [
         "tell the other agent's chat that the build is ready",
         "avisa al otro agente de que he terminado la migración",

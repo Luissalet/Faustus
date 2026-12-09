@@ -1310,6 +1310,10 @@ DEFAULT_SETTINGS = {
     # them into reviewable procedures. Off prevents capture/compilation and
     # lifecycle mutations; existing demonstrations remain readable.
     "agent_teach_mode": False,
+    # The family's central memory as an agent source (src/family_memory.py): the
+    # `family_memory_search` tool, offered while this is on AND the Hub and the
+    # memory app answer (a cached probe). Off hides the tool everywhere.
+    "agent_family_memory": True,
     # Project concepts (src/project_concepts.py): automatic injection of a
     # semantic-search result over the project's own concept graph into
     # context at the start of a turn. Off by default -- the agent can always

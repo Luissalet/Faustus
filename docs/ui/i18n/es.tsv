@@ -12320,3 +12320,31 @@ The command guard failed.	Ha fallado la guarda de comandos.
 In enforce mode, commands without a classification require confirmation.	En modo de aplicación, los comandos sin clasificar requieren confirmación.
 The command guard requires a separate confirmation.	La guarda de comandos requiere una confirmación por separado.
 Skips general approvals. The command guard still applies.	Omite las aprobaciones generales. Se mantiene la protección frente a comandos peligrosos.
+its app	su app
+The Hub is not answering, so the item cannot be opened now.	El Hub no responde, así que ahora no se puede abrir.
+This is not a family memory link.	Esto no es un enlace de la memoria de la familia.
+No app of the family owns this link.	Ninguna app de la familia es dueña de este enlace.
+The Hub refused to open it.	El Hub se ha negado a abrirlo.
+{app} is stopped and the Hub cannot start it.	{app} está parada y el Hub no puede arrancarla.
+Could not open it ({error}).	No se ha podido abrir ({error}).
+Start the app?	¿Arrancar la app?
+{app} is not running. Start it and open this?	{app} no está en marcha. ¿La arranco y abro esto?
+Start and open	Arrancar y abrir
+home page	portada
+Opened the home page of {app}: it has no direct link to this item.	Abierta la portada de {app}: no tiene enlace directo a este elemento.
+Opened in {app}.	Abierto en {app}.
+Open in a browser tab	Abrir en una pestaña del navegador
+the Hub cannot be reached	no se llega al Hub
+the memory app is not running	la app de memoria no está en marcha
+the memory app is not installed	la app de memoria no está instalada
+no answer in time	no responde a tiempo
+the Hub refused the request	el Hub ha rechazado la petición
+Checking the family memory…	Comprobando la memoria de la familia…
+Could not read the family memory status.	No se ha podido leer el estado de la memoria de la familia.
+Turned off: the agent does not see the tool.	Desactivada: el agente no ve la herramienta.
+The Hub and the family memory answer: the agent can search it.	El Hub y la memoria de la familia responden: el agente puede buscar en ella.
+The family memory is not answering ({reason}): the agent does not see the tool until it does.	La memoria de la familia no responde ({reason}): el agente no ve la herramienta hasta que responda.
+Family memory	Memoria de la familia
+The central memory of your applications as a source the agent can search and cite: papers, saved links, notes, minutes, people. Each citation opens the item in its own app.	La memoria central de tus aplicaciones como fuente que el agente puede consultar y citar: papeles, enlaces guardados, apuntes, actas, personas. Cada cita abre el elemento en su propia app.
+Search the family memory	Consultar la memoria de la familia
+Offer the agent the family_memory_search tool. It is only offered while the Hub and the memory app answer, and it searches the chat's project or, outside a project, the active sphere. Read-only.	Ofrece al agente la herramienta family_memory_search. Solo se ofrece mientras el Hub y la app de memoria responden, y busca en el proyecto del chat o, fuera de un proyecto, en la esfera activa. Solo lectura.

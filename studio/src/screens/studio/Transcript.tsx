@@ -695,6 +695,11 @@ function FaviconStrip({ sources, max = 6 }: { sources: WebSource[]; max?: number
             height={16}
             loading="lazy"
           />
+        ) : s.family ? (
+          // An item of the family memory: the initial of its app instead of a favicon.
+          <span key={s.url} className="fs-studio__favicon fs-family-dot" title={`${s.family.appName}: ${s.title}`} aria-hidden="true">
+            {(s.family.appName || s.family.app || '?').charAt(0).toUpperCase()}
+          </span>
         ) : null
       ))}
       {extra > 0 && <span className="fs-studio__favicon-more">+{extra}</span>}

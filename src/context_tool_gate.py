@@ -73,6 +73,8 @@ ALLOW_RULES: Tuple[GateAllowRule, ...] = (
                   why="recalls an item this turn's packet listed as omitted"),
     GateAllowRule("brain", actions=("search", "read", "entity", "timeline", "neighbors", "facts"),
                   why="read-only lookups in the owner's note vault and entity graph"),
+    GateAllowRule("family_memory_search",
+                  why="read-only search of the owner's family memory, in the scope the chat sets"),
 )
 
 #: The only gated effect a rule may lift (see the module docstring).

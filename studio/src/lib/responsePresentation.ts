@@ -6,9 +6,39 @@ export interface ResponseSource {
   title: string;
   domain?: string;
   favicon?: string;
+  /** Set when the source is an item of the family memory (`url` is its hoard:// URI). */
+  family?: FamilySourceInfo;
+}
+
+/** An item of the family's central memory, as `family_memory_search` cited it (src/family_memory.py). */
+export interface FamilySourceInfo {
+  uri: string;
+  locator?: string;
+  app: string;
+  appName: string;
+  kind?: string;
+  snippet?: string;
+  date?: string;
+}
+
+const FAMILY_URI = /^hoard:\/\/([a-z0-9][a-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})\/([^\s#]{1,400})(?:#(.*))?$/i;
+
+/** The canonical hoard://<app>/<kind>/<id> of a family link, without its #locator; null for anything else. */
+export function familyUri(raw: string): string | null {
+  const m = FAMILY_URI.exec(String(raw ?? '').trim());
+  return m ? `hoard://${m[1].toLowerCase()}/${m[2]}/${m[3]}` : null;
+}
+
+/** The passage locator a family link carries after `#`, decoded. */
+export function familyLocator(raw: string): string | undefined {
+  const m = FAMILY_URI.exec(String(raw ?? '').trim());
+  if (!m || !m[4]) return undefined;
+  try { return decodeURIComponent(m[4]) || undefined; } catch { return m[4]; }
 }
 
 export function sourceKey(raw: string): string | null {
+  const family = familyUri(raw);
+  if (family) return family;
   const href = safeExternal(raw);
   if (!href) return null;
   try {
@@ -19,6 +49,7 @@ export function sourceKey(raw: string): string | null {
 }
 
 export function sourceDomain(source: ResponseSource): string {
+  if (source.family) return source.family.appName || source.family.app;
   try { return new URL(source.url).hostname.replace(/^www\./, ''); }
   catch { return source.domain || source.title || source.url; }
 }
