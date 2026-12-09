@@ -1,7 +1,7 @@
 import { ChevronDown, Globe, Library } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { saveFamilyPassage } from '../adapters/family';
-import { t } from '../i18n';
+import { locale, t } from '../i18n';
 import { safeExternal } from '../lib/markdown';
 import { familyLocator, familyUri, sourceDomain, sourceKey, type ResponseSource } from '../lib/responsePresentation';
 import { RelatedSources } from './RelatedSources';
@@ -33,6 +33,22 @@ export function SourceLink({ source, href = source.url, children }: { source: Re
     : <span className="fs-response-source">{content}</span>;
 }
 
+function passageLabel(locator?: string) {
+  if (!locator) return '';
+  const match = /^(page|chunk|section|line|version):(.+)$/i.exec(locator);
+  if (!match) return locator;
+  const labels: Record<string, string> = { page: 'page {n}', chunk: 'passage {n}', section: 'section {n}', line: 'line {n}', version: 'version {n}' };
+  return t(labels[match[1].toLowerCase()], { n: match[2] });
+}
+
+function sourceDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(locale(), {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
 /** One line of the list for an item of the family memory: app, title, kind and date, and its excerpt. */
 function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessionId?: string | null }) {
   const [saving, setSaving] = useState(false);
@@ -46,7 +62,7 @@ function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessi
     finally { setSaving(false); }
   }
   const f = source.family!;
-  const meta = [f.kind, f.date].filter(Boolean).join(' · ');
+  const meta = [f.kind && t(f.kind === 'minutes' ? 'Meeting minutes' : f.kind), passageLabel(f.locator), sourceDate(f.date)].filter(Boolean).join(' · ');
   return (
     <li className="fs-response-sources__family" data-testid="family-source">
       <SourceLink source={source}>{source.title}</SourceLink>

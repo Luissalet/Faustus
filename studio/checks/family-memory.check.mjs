@@ -55,6 +55,8 @@ const row = { url: 'hoard://kafka/document/7#page%3A3', title: 'Boiler invoice',
 const fam = mod.toWebSource(row);
 assert.equal(fam.url, row.url); assert.equal(fam.family.appName, "Kafka's Hoard"); assert.equal(fam.family.locator, 'page:3');
 assert.equal(fam.favicon, undefined); ok('toWebSource keeps a family row with its app, kind, date, excerpt and locator');
+const secondPassage = mod.toWebSource({ ...row, url: row.uri + '#page:8', locator: 'page:8', title: 'Amber appendix' });
+assert.equal(mod.findResponseSource(row.uri + '#page%3A8', [fam, secondPassage]), secondPassage);
 const web = mod.toWebSource({ url: 'https://www.example.com/a', title: 'A page' });
 assert.equal(web.domain, 'example.com'); assert.equal(web.family, undefined); ok('a web row is unchanged');
 const ev = mod.decode({ type: 'web_sources', data: [row, { url: 'hoard://links/link/2', title: 'No kind' }] });
@@ -87,7 +89,7 @@ assert.equal(document.querySelector('.fs-rich code').querySelector('a'), null);
 assert.equal(document.querySelector('.fs-rich__code').querySelector('a'), null); ok('code spans and code blocks never become links');
 const item = document.querySelector('[data-testid="family-source"]');
 assert.match(item.querySelector('[data-testid="family-badge"]').textContent, /Kafka's Hoard/);
-assert.match(item.textContent, /Boiler invoice/); assert.match(item.querySelector('small').textContent, /document · 2026-11-03/);
+assert.match(item.textContent, /Boiler invoice/); assert.match(item.querySelector('small').textContent, /document · page 3 · 3 Nov 2026/);
 assert.match(item.querySelector('.fs-response-sources__snippet').textContent, /Invented excerpt/);
 ok('the sources list shows the app badge, title, kind, date and excerpt');
 

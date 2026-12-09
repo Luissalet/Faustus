@@ -56,7 +56,13 @@ export function sourceDomain(source: ResponseSource): string {
 
 export function findResponseSource(href: string, sources: readonly ResponseSource[]): ResponseSource | undefined {
   const key = sourceKey(href);
-  return key ? sources.find(source => sourceKey(source.url) === key) : undefined;
+  if (!key) return undefined;
+  const place = familyLocator(href);
+  if (place) {
+    const exact = sources.find(source => sourceKey(source.url) === key && (familyLocator(source.url) || source.family?.locator) === place);
+    if (exact) return exact;
+  }
+  return sources.find(source => sourceKey(source.url) === key);
 }
 
 export type Presentation =
