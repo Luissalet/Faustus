@@ -280,6 +280,32 @@ def excerpt(request: ReadingExcerpt) -> dict:
                  "first_line": request.first_line, "last_line": request.last_line})
 
 
+def review(example_id: str, include_procedure: bool = False) -> dict:
+    with _store() as db:
+        row = db.execute("SELECT request, receipt FROM deliveries WHERE id=?", (example_id,)).fetchone()
+        actions = db.execute("SELECT tool, request, receipt FROM actions WHERE parent=? ORDER BY rowid", (example_id,)).fetchall()
+    if not row:
+        return {"status": "missing", "request_id": example_id}
+    example = json.loads(row[0])
+    receipt = json.loads(row[1]) if row[1] else _pending(example_id)
+    steps = [{"operation": "learn_from_run", "receipt": receipt}]
+    for tool, raw, stored in actions:
+        action = json.loads(raw)
+        steps.append({"operation": tool, "arguments": action["payload"],
+                      "receipt": json.loads(stored) if stored else _pending(action["request_id"])})
+    confirmed = [s["receipt"].get("result") for s in steps if s["receipt"]["status"] == "done"]
+    next_step = next((s for s in steps if s["receipt"]["status"] != "done"), None)
+    context = {**example, "steps": steps, "last_result": confirmed[-1] if confirmed else None, "next_step": next_step}
+    if include_procedure:
+        ref = example["payload"]["procedure"]
+        uri = family_memory.valid_uri(ref["uri"])
+        if uri and uri.groups()[:2] == ("mopple", "skill"):
+            reply = _remote("mopple", "mopple_skill_read", {"slug": unquote(uri.group(3)), "app": "faustus"})
+            skill = reply.get("skill")
+            context["current_procedure"] = {"available": isinstance(skill, dict), "skill": skill, "requested": ref}
+    return context
+
+
 def tool_specs() -> list[dict]:
     return [
         {"name": "learn_from_run", "description": "Archive a procedure example with its run, expected cases, checks and output references in the project's shared files.",
@@ -291,6 +317,12 @@ def tool_specs() -> list[dict]:
          "inputSchema": Comparison.model_json_schema(), "annotations": {"idempotentHint": True}},
         {"name": "family_reading_excerpt", "description": "Prepare an inclusive range of original lines from a project file revision and retain the result with its example. Repeat to resume.",
          "inputSchema": ReadingExcerpt.model_json_schema(), "annotations": {"idempotentHint": True}},
+        {"name": "family_example_context", "description": "Reopen a saved example with the original criteria, changes, confirmed outputs and next unfinished step. Optionally read the current procedure from the central skill bank.",
+         "inputSchema": {"type": "object", "properties": {"example_id": {"type": "string"}, "include_procedure": {"type": "boolean"}}, "required": ["example_id"]},
+         "annotations": {"readOnlyHint": True}},
+        {"name": "family_delivery_resume", "description": "Resume the outstanding receipt by its request ID and return the receiver's confirmed result.",
+         "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string"}}, "required": ["request_id"]},
+         "annotations": {"idempotentHint": True}},
     ]
 
 
@@ -303,6 +335,10 @@ def call(name: str, arguments: dict) -> dict:
         return compare(Comparison.model_validate(arguments))
     if name == "family_reading_excerpt":
         return excerpt(ReadingExcerpt.model_validate(arguments))
+    if name == "family_example_context":
+        return review(arguments["example_id"], arguments.get("include_procedure", False))
+    if name == "family_delivery_resume":
+        return resume(arguments["request_id"])
     raise ValueError("Unknown family delivery tool")
 
 

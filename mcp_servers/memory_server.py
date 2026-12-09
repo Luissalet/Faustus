@@ -345,7 +345,8 @@ def _memory_changes(arguments: dict) -> list[TextContent]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    if name in {"learn_from_run", "family_delivery_get", "family_compare_procedures", "family_reading_excerpt"}:
+    if name in {"learn_from_run", "family_delivery_get", "family_compare_procedures", "family_reading_excerpt",
+                "family_example_context", "family_delivery_resume"}:
         from src.family_deliveries import call
         result = await asyncio.to_thread(call, name, arguments)
         return _text_result(json.dumps(result, ensure_ascii=False))

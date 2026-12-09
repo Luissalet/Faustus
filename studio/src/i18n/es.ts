@@ -12458,4 +12458,8 @@ export const es: Record<string, string> = {
   "Open reading excerpt": "Abrir fragmento de lectura",
   "The source revision is unavailable.": "La revisión de origen no está disponible.",
   "Waiting for the reading excerpt.": "Esperando el fragmento de lectura.",
+  "Confirmed result": "Resultado confirmado",
+  "Next step": "Siguiente paso",
+  "Continue this example in chat": "Continuar este ejemplo en el chat",
+  "Blocked step": "Paso bloqueado",
 };

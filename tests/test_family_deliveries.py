@@ -130,3 +130,21 @@ def test_excerpt_uses_the_selected_revision_and_inclusive_lines(tmp_path, monkey
                      "revision": ref["revision"], "first_line": 2, "last_line": 3}]
     assert json.loads(asyncio.run(memory_server.call_tool("family_reading_excerpt", args))[0].text) == done
     assert len(sent) == 1
+
+
+def test_conversation_recovers_the_example_and_resumes_only_the_pending_step(tmp_path, monkeypatch):
+    example, archive = _archived_example(tmp_path, monkeypatch)
+    def relay(method, path, body, timeout):
+        if path.endswith("/mopple/call"):
+            assert body["tool"] == "mopple_skill_read" and body["arguments"]["slug"] == "amber"
+            return 200, {"ok": True, "result": {"skill": {"slug": "amber", "version": "new"}}}
+        return 503, {}
+    monkeypatch.setattr(family_memory, "hub_call", relay)
+    other = {**example["procedure"], "revision": "new"}
+    waiting = family_deliveries.call("family_compare_procedures", {"example_id": "sample", "other": other})
+    def call(tool, args):
+        return json.loads(asyncio.run(memory_server.call_tool(tool, args))[0].text)
+    ctx = call("family_example_context", {"example_id": "sample", "include_procedure": True})
+    assert ctx["current_procedure"]["skill"]["version"] == "new" and ctx["payload"] == example
+    assert ctx["last_result"] == archive and ctx["next_step"]["arguments"]["variants"]["right"] == other
+    assert ctx["next_step"]["receipt"] == waiting == call("family_delivery_resume", {"request_id": waiting["request_id"]})

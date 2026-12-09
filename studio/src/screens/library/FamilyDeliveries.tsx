@@ -16,6 +16,24 @@ export function ReferenceLink({ item, label }: { item: Ref; label: string }) {
   return <FamilyLink uri={item.uri} locator={item.locator} title={item.uri}>{label}</FamilyLink>;
 }
 
+function exampleDraft(row: Delivery) {
+  const steps = [{ tool: 'learn_from_run', receipt: row.receipt }, ...(row.actions || [])];
+  const pending = steps.find(step => step.receipt.status !== 'done');
+  const confirmed = steps.filter(step => step.receipt.status === 'done').at(-1)?.receipt.result;
+  const reference = (ref: Ref) => ref.uri + (ref.locator ? '#' + encodeURIComponent(ref.locator) : '') + ' (' + ref.revision + ')';
+  const lines = [row.flow_id, t('Origin') + ' · ' + reference(row.origin),
+    t('Procedure') + ' · ' + reference(row.example.procedure)];
+  if (confirmed) lines.push(t('Confirmed result') + ' · ' + reference(confirmed));
+  if (pending) {
+    const next = pending.receipt.retryable === false
+      ? t('Blocked step') + ' · ' + pending.tool + ' · ' + (pending.receipt.code || pending.receipt.status)
+      : t('Next step') + ' · ' + pending.tool + ' · family_delivery_resume ' + JSON.stringify({ request_id: pending.receipt.request_id });
+    lines.push(next);
+  }
+  lines.push('family_example_context ' + JSON.stringify({ example_id: row.receipt.request_id, include_procedure: true }));
+  return '/studio?' + new URLSearchParams({ draft: lines.join('\n') });
+}
+
 export function FamilyDeliveries() {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Delivery[]>();
@@ -51,7 +69,9 @@ export function FamilyDeliveries() {
       {failed ? <p role="alert">{t('Could not read the procedure examples.')} {' '}
         <button className="fs-btn" onClick={() => refresh(n => n + 1)}>{t('Retry')}</button></p>
         : !rows ? <p role="status">{t('Loading…')}</p> : !rows.length && <p>{t('No procedure examples received yet.')}</p>}
-      {rows?.map(({ flow_id, origin, receipt, example, actions }) => <article key={receipt.request_id} className="fs-card">
+      {rows?.map(row => {
+        const { flow_id, origin, receipt, example, actions } = row;
+        return <article key={receipt.request_id} className="fs-card">
         <h3>{flow_id}</h3>
         <p><ReferenceLink item={origin} label={t('Origin')} /> · <ReferenceLink item={example.procedure} label={t('Procedure')} /> · <ReferenceLink item={example.run} label={t('Run')} /></p>
         <p>{tn(example.cases.length, '{n} case', '{n} cases')} · {tn(example.checks.length, '{n} check', '{n} checks')}</p>
@@ -65,7 +85,8 @@ export function FamilyDeliveries() {
           archive={receipt.result} outputs={example.outputs}
           onChange={() => refresh(n => n + 1)} />}
         {retryError === receipt.request_id && <p role="alert">{t('Could not resume the archive. Try again.')}</p>}
-      </article>)}
+        <a className="fs-btn" href={exampleDraft(row)}>{t('Continue this example in chat')}</a>
+      </article>; })}
     </>}
   </details>;
 }
