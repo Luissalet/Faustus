@@ -8,6 +8,7 @@ configurable embedding endpoint via EMBEDDING_URL env var.
 
 import os
 import hashlib
+import time as _time
 import re
 import logging
 import numpy as np
@@ -84,6 +85,22 @@ def _redaction_meta(redactions: Dict[str, int]) -> Dict[str, Any]:
         return {}
     kinds = ",".join(f"{k}:{int(v)}" for k, v in sorted(redactions.items()))
     return {"redactions": kinds, "redaction_count": int(sum(int(v) for v in redactions.values()))}
+
+
+def _shadow_observe_rag(query: Any, k: int, owner: Optional[str], rows: List[Dict[str, Any]], started: float) -> None:
+    """`rag_backend` shadow: hand the answered search to the Mopple comparison.
+    Under `local` (the default) this reads one setting and returns: nothing is
+    imported, no thread, no network. Never raises."""
+    try:
+        if not isinstance(query, str) or not query.strip():
+            return
+        if str(get_setting("rag_backend", "local") or "local").strip().lower() == "local":
+            return
+        from src import knowledge_shadow
+        knowledge_shadow.observe_rag("search", owner, query, rows, k=k,
+                                     local_ms=(_time.perf_counter() - started) * 1000.0)
+    except Exception:  # noqa: BLE001 - the shadow never touches the answer
+        pass
 
 
 class VectorRAG:
@@ -375,6 +392,12 @@ class VectorRAG:
     # ------------------------------------------------------------------
 
     def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
+        started = _time.perf_counter()
+        rows = self._search_local(query, k, owner, strict=strict)
+        _shadow_observe_rag(query, k, owner, rows, started)
+        return rows
+
+    def _search_local(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
         if not self.healthy:
             if strict:
                 raise RuntimeError("strict document search is unavailable")

@@ -12,6 +12,25 @@ from src.memory_attribution import unquoted_memory_text
 logger = logging.getLogger(__name__)
 
 
+def shadow_observe_memory(op: str, owner, query: str, chosen: list, k: int, started: float,
+                          candidates=()) -> None:
+    """`memory_backend` shadow: hand the answered recall to the Mopple comparison.
+    Under `local` (the default) this reads one setting and returns: nothing is
+    imported, no thread, no network. ``owner`` falls back to the candidates'
+    owner. Never raises."""
+    try:
+        from src.settings import get_setting
+        if str(get_setting("memory_backend", "local") or "local").strip().lower() == "local":
+            return
+        if not owner:
+            owner = next((m.get("owner") for m in list(candidates or []) if isinstance(m, dict) and m.get("owner")), None)
+        from src import knowledge_shadow
+        knowledge_shadow.observe_memory(op, owner, query, chosen, k=k,
+                                        local_ms=(time.perf_counter() - started) * 1000.0)
+    except Exception:  # noqa: BLE001 - the shadow never touches the answer
+        pass
+
+
 class MemoryStoreUnreadable(RuntimeError):
     """memory.json exists on disk but could not be read or parsed.
 
@@ -417,6 +436,7 @@ class MemoryManager:
         if not memories or not query.strip():
             return []
             
+        started = time.perf_counter()
         # Define keyword categories for semantic matching
         identity_words = ["name", "who", "i", "am", "called", "identity", "myself", "me", "my"]
         contact_words = ["phone", "email", "address", "contact", "number", "where", "located", "reach"]
@@ -508,4 +528,6 @@ class MemoryManager:
         
         # Sort by final score (descending) and return top matches
         relevant.sort(key=lambda x: x[0], reverse=True)
-        return [mem for _, mem in relevant[:max_items]]
+        chosen = [mem for _, mem in relevant[:max_items]]
+        shadow_observe_memory("search", None, query, chosen, max_items, started, memories)
+        return chosen

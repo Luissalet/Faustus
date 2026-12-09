@@ -20,6 +20,10 @@ gave it the URI ``hoard://faustus/note/<sha256 of [owner, path]>`` in the
 staging world ``legacy-brain-<sha256 of [owner]>``. The digest is one way, so
 the reverse map is built by hashing the local notes of that owner.
 
+Document search and memory recall are further lanes (:func:`register_lane`,
+`src/knowledge_shadow.py`), each with its own bounded queue, worker and
+counters; the brain lane keeps its queue, log and format.
+
 Standard library only at import time.
 """
 
@@ -282,6 +286,83 @@ _queue: "queue.Queue[Dict[str, Any]]" = queue.Queue(maxsize=QUEUE_MAX)
 _worker: Optional[threading.Thread] = None
 _worker_lock = threading.Lock()
 _counters = {"queued": 0, "dropped": 0}
+_STOP = object()
+
+
+class Lane:
+    """Another read compared against Mopple, with its own bounded queue, worker
+    thread and counters, so its traffic never fills the brain's queue or
+    counts in the brain's drops. Same queue size, log helpers and transport."""
+
+    def __init__(self, name: str, process: Callable[[Dict[str, Any]], Dict[str, Any]],
+                 path: Callable[[], str]):
+        self.name, self.process, self.path = str(name), process, path
+        self.queue: "queue.Queue[Any]" = queue.Queue(maxsize=QUEUE_MAX)
+        self.worker: Optional[threading.Thread] = None
+        self.lock = threading.Lock()
+        self.counters = {"queued": 0, "dropped": 0}
+
+    def _run(self, q: "queue.Queue[Any]") -> None:
+        while True:
+            item = q.get()
+            try:
+                if item is _STOP:
+                    return
+                _append(self.process(item), self.path())
+            except Exception:  # noqa: BLE001 - a bad sample never kills the worker
+                logger.debug("mopple shadow: %s sample lost", self.name, exc_info=True)
+            finally:
+                q.task_done()
+
+    def enqueue(self, item: Dict[str, Any]) -> bool:
+        """Queue one prepared item without blocking; False (and counted) when the queue is full."""
+        with self.lock:
+            if self.worker is None or not self.worker.is_alive():
+                self.worker = threading.Thread(target=self._run, args=(self.queue,),
+                                               name=f"mopple-shadow-{self.name}", daemon=True)
+                self.worker.start()
+        try:
+            self.queue.put_nowait(item)
+        except queue.Full:
+            self.counters["dropped"] += 1
+            return False
+        self.counters["queued"] += 1
+        return True
+
+    def idle(self) -> bool:
+        return self.queue.unfinished_tasks == 0
+
+    def reset(self, timeout: float = 2.0) -> None:
+        """Stop the worker, drop what is queued and zero the counters (tests and tooling)."""
+        with self.lock:
+            old_queue, worker = self.queue, self.worker
+            self.queue = queue.Queue(maxsize=QUEUE_MAX)
+            self.worker = None
+            self.counters.update(queued=0, dropped=0)
+        while True:
+            try:
+                old_queue.get_nowait()
+                old_queue.task_done()
+            except queue.Empty:
+                break
+        if worker is not None and worker.is_alive():
+            old_queue.put(_STOP)
+            worker.join(timeout)
+
+
+#: further lanes (document search, memory recall): name -> Lane
+_lanes: Dict[str, Lane] = {}
+
+
+def register_lane(name: str, process: Callable[[Dict[str, Any]], Dict[str, Any]],
+                  path: Callable[[], str]) -> Lane:
+    """A lane of its own for another read (a re-registration replaces the old one)."""
+    old = _lanes.get(str(name))
+    if old is not None:
+        old.reset()
+    lane = Lane(name, process, path)
+    _lanes[lane.name] = lane
+    return lane
 
 
 def _run() -> None:
@@ -334,13 +415,27 @@ def wait_idle(timeout: float = 5.0) -> bool:
     """Block until the queue is drained (tests and tooling only)."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if _queue.unfinished_tasks == 0:
+        if _queue.unfinished_tasks == 0 and all(lane.idle() for lane in list(_lanes.values())):
             return True
         time.sleep(0.01)
     return False
 
 
 # -- status -----------------------------------------------------------------
+
+def summarize(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Comparisons, mean overlap, errors, last error and reachability of a non-empty run of log records."""
+    overlaps = [r["overlap"] for r in records if isinstance(r.get("overlap"), (int, float))]
+    errors = [r for r in records if r.get("error")]
+    return {
+        "comparisons": len(records),
+        "mean_overlap": round(sum(overlaps) / len(overlaps), 4) if overlaps else None,
+        "errors": len(errors),
+        "last_error": {"ts": errors[-1].get("ts"), "error": errors[-1].get("error")} if errors else None,
+        "mopple_reachable": records[-1].get("error_kind") not in UNREACHABLE_KINDS,
+        "last_ts": records[-1].get("ts"),
+    }
+
 
 def status(path: Optional[str] = None) -> Dict[str, Any]:
     """Backend value, comparisons made, mean overlap, last error, Mopple reachable or not.
@@ -364,12 +459,5 @@ def status(path: Optional[str] = None) -> Dict[str, Any]:
         records = []
     if not records:
         return out
-    overlaps = [r["overlap"] for r in records if isinstance(r.get("overlap"), (int, float))]
-    errors = [r for r in records if r.get("error")]
-    out["comparisons"] = len(records)
-    out["mean_overlap"] = round(sum(overlaps) / len(overlaps), 4) if overlaps else None
-    out["errors"] = len(errors)
-    out["last_error"] = {"ts": errors[-1].get("ts"), "error": errors[-1].get("error")} if errors else None
-    out["mopple_reachable"] = records[-1].get("error_kind") not in UNREACHABLE_KINDS
-    out["last_ts"] = records[-1].get("ts")
+    out.update(summarize(records))
     return out

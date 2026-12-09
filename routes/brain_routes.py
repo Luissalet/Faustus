@@ -210,7 +210,7 @@ _SETTINGS_KEYS = (
     "memory_temporal_parse", "memory_temporal_supersede", "brain_enabled",
     "brain_vault_dir", "brain_vault_sync_seconds", "brain_entity_extraction",
     "brain_llm_extraction", "brain_wiki_summaries", "brain_context_source",
-    "owner_display_name", "brain_backend",
+    "owner_display_name", "brain_backend", "rag_backend", "memory_backend",
 )
 
 
@@ -336,6 +336,7 @@ def setup_brain_routes() -> APIRouter:
 
     @router.get("/status")
     async def get_status(request: Request, _u: str = Depends(require_user)) -> Dict[str, Any]:
+        from src import knowledge_shadow
         from src.brain import entities, extract, mopple_shadow, notes, vault
         from src.settings import get_setting
 
@@ -358,6 +359,7 @@ def setup_brain_routes() -> APIRouter:
             },
             "wiki": {"enabled": bool(get_setting("brain_wiki_summaries", True))},
             "mopple_shadow": mopple_shadow.status(),
+            "mopple_lanes": knowledge_shadow.all_status(),
         }
 
     @router.post("/sync")

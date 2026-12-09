@@ -1200,6 +1200,11 @@ DEFAULT_SETTINGS = {
     # data/brain/mopple-shadow.jsonl) or "mopple" (cutover, not built yet:
     # behaves as shadow). See src/brain/mopple_shadow.py.
     "brain_backend": "local",
+    # The same three values for document search and memory recall: "shadow"
+    # answers locally and compares the same read against Mopple in
+    # data/brain/mopple-shadow-<lane>.jsonl. See src/knowledge_shadow.py.
+    "rag_backend": "local",
+    "memory_backend": "local",
     # How the brain names the owner's own entity (the "yo"/"the user" node).
     # Empty = "Yo". Set it and a person node with that name folds into it.
     "owner_display_name": "",
@@ -2453,7 +2458,11 @@ def _type_matches(value: Any, default: Any) -> bool:
 
 
 #: string settings that only accept a fixed set of values
-_ENUM_SETTINGS = {"brain_backend": ("local", "shadow", "mopple")}
+_ENUM_SETTINGS = {
+    "brain_backend": ("local", "shadow", "mopple"),
+    "rag_backend": ("local", "shadow", "mopple"),
+    "memory_backend": ("local", "shadow", "mopple"),
+}
 
 
 def _validate_patch(patch: Mapping[str, Any]) -> dict:
