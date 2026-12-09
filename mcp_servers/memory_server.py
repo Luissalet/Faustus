@@ -124,6 +124,7 @@ def _ensure_init():
 
 @server.list_tools()
 async def list_tools() -> list[Tool]:
+    from src.family_deliveries import tool_specs
     return [
         Tool(
             name="manage_memory",
@@ -222,6 +223,7 @@ async def list_tools() -> list[Tool]:
             }},
             annotations={"destructiveHint": False, "idempotentHint": True},
         ),
+        *(Tool(**spec) for spec in tool_specs()),
     ]
 
 
@@ -343,6 +345,10 @@ def _memory_changes(arguments: dict) -> list[TextContent]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name in {"learn_from_run", "family_delivery_get"}:
+        from src.family_deliveries import call
+        result = await asyncio.to_thread(call, name, arguments)
+        return _text_result(json.dumps(result, ensure_ascii=False))
     if name == "family_save_passage":
         from src.family_library import save_passage
         result = await asyncio.to_thread(save_passage, arguments["uri"], arguments.get("locator", ""),

@@ -9,6 +9,7 @@ import { RelatedSources } from '../../components/RelatedSources';
 import { ResponseSources } from '../../components/ResponseSources';
 import { t } from '../../i18n';
 import { familyLocator, familyUri, type ResponseSource } from '../../lib/responsePresentation';
+import { FamilyDeliveries } from './FamilyDeliveries';
 import { LibraryNavigation } from './LibraryNavigation';
 
 type Result = { query: string } & (
@@ -80,6 +81,7 @@ export function FamilyLibrary() {
         <RelatedSources key={result.uri} uri={result.uri} />
       </div>}
     </section>
+    <FamilyDeliveries />
   </div>;
 }
 

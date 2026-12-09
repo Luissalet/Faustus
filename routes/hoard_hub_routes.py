@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, ConfigDict, StrictInt
 
 from core.middleware import AGORA_DEVELOPMENT_PANEL, require_admin
 from routes.agora_routes import browser_hub, hub_request, studio_panel_can_write
-from src import hoard_hub
+from src import family_deliveries, hoard_hub
 
 
 class ActiveSphere(BaseModel):
@@ -340,6 +340,31 @@ def setup_hoard_hub_routes() -> APIRouter:
         from src.family_library import save_passage
         ctx = {"session_id": body.session_id, "owner": effective_user(request)}
         return await asyncio.to_thread(save_passage, body.uri, body.locator, body.title, body.excerpt, ctx)
+
+    @router.get("/api/agent/tools")
+    def family_delivery_tools(request: Request):
+        require_admin(request)
+        return {"tools": family_deliveries.tool_specs()}
+
+    @router.post("/api/agent/call")
+    async def family_delivery_call(request: Request, body: dict):
+        require_admin(request)
+        name = body.get("tool") or body.get("name")
+        try:
+            result = await asyncio.to_thread(family_deliveries.call, name, body.get("arguments") or {})
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "result": result}
+
+    @router.get("/api/family/library/deliveries")
+    def family_incoming(request: Request):
+        require_admin(request)
+        return {"deliveries": family_deliveries.recent()}
+
+    @router.post("/api/family/library/deliveries/resume")
+    def family_resume(request: Request, request_id: str):
+        require_admin(request)
+        return family_deliveries.resume(request_id)
 
     @router.get("/api/family/memory/status")
     async def family_memory_status(request: Request, refresh: bool = False):

@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react';
+import { getJson, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from '../../adapters/api';
+import { FamilyLink } from '../../components/FamilyLink';
+import { t, tn } from '../../i18n';
+
+interface Ref { uri: string; revision: string; locator?: string }
+interface Receipt { status: string; request_id: string; result?: Ref; retryable?: boolean }
+interface Delivery {
+  flow_id: string; origin: Ref; project: Ref; receipt: Receipt;
+  example: { procedure: Ref; run: Ref; outputs: Ref[]; cases: unknown[]; checks: unknown[] };
+}
+
+function ReferenceLink({ item, label }: { item: Ref; label: string }) {
+  return <FamilyLink uri={item.uri} locator={item.locator} title={item.uri}>{label}</FamilyLink>;
+}
+
+export function FamilyDeliveries() {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Delivery[]>();
+  const [failed, setFailed] = useState(false);
+  const [revision, refresh] = useState(0);
+  const [busy, setBusy] = useState<string>();
+  const [retryError, setRetryError] = useState<string>();
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setFailed(false);
+    void getJson<{ deliveries: Delivery[] }>('/api/family/library/deliveries', controller.signal)
+      .then(answer => { if (!controller.signal.aborted) setRows(answer.deliveries); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open, revision]);
+
+  async function resume(id: string) {
+    setBusy(id);
+    setRetryError(undefined);
+    try {
+      const response = await fetch('/api/family/library/deliveries/resume?' + new URLSearchParams({ request_id: id }), {
+        method: 'POST', headers: { [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
+      });
+      if (!response.ok) throw Error('unavailable');
+      refresh(n => n + 1);
+    } catch { setRetryError(id); }
+    finally { setBusy(undefined); }
+  }
+  return <details className="fs-family-library" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary data-testid="family-examples">{t('Procedure examples')}</summary>
+    {open && <>
+      {failed ? <p role="alert">{t('Could not read the procedure examples.')} {' '}
+        <button className="fs-btn" onClick={() => refresh(n => n + 1)}>{t('Retry')}</button></p>
+        : !rows ? <p role="status">{t('Loading…')}</p> : !rows.length && <p>{t('No procedure examples received yet.')}</p>}
+      {rows?.map(({ flow_id, origin, receipt, example }) => <article key={receipt.request_id} className="fs-card">
+        <h3>{flow_id}</h3>
+        <p><ReferenceLink item={origin} label={t('Origin')} /> · <ReferenceLink item={example.procedure} label={t('Procedure')} /> · <ReferenceLink item={example.run} label={t('Run')} /></p>
+        <p>{tn(example.cases.length, '{n} case', '{n} cases')} · {tn(example.checks.length, '{n} check', '{n} checks')}</p>
+        <ul>{example.outputs.map((item, i) => <li key={i}><ReferenceLink item={item} label={t('Output {n}', { n: i + 1 })} /></li>)}</ul>
+        {receipt.status === 'done' && receipt.result
+          ? <p><ReferenceLink item={receipt.result} label={t('Open archived example')} /> <small>{receipt.result.revision}</small></p>
+          : <p role="status">{receipt.retryable === false ? t('The archive could not be verified.') : t('Pending step: archive the example in its project.')} {' '}
+            {receipt.retryable !== false && <button className="fs-btn" disabled={busy !== undefined} onClick={() => void resume(receipt.request_id)}>
+              {busy === receipt.request_id ? t('Saving…') : t('Resume')}</button>}</p>}
+        {retryError === receipt.request_id && <p role="alert">{t('Could not resume the archive. Try again.')}</p>}
+      </article>)}
+    </>}
+  </details>;
+}
+
