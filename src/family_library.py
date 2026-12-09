@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from src import family_memory
 
@@ -37,9 +37,30 @@ def save_passage(uri: str, locator: str, title: str, excerpt: str, ctx: dict | N
     return {"ok": True, "uri": record["uri"], "source": source}
 
 
+def related(uri: str) -> dict:
+    """Read the first ring of explicit family links using the configured Hub connection."""
+    address, _ = family_memory._checked(uri, None)
+    if not address:
+        return {"ok": False, "error": "bad_uri"}
+    status, graph = family_memory.hub_call("GET", "/api/refs?" + urlencode({"uri": address, "depth": 1}), None, 5)
+    if status != 200 or not isinstance(graph, dict) or graph.get("ok") is False or not isinstance(graph.get("nodes"), list):
+        return {"ok": False, "error": "hub_unavailable"}
+    sources = []
+    for node in graph["nodes"]:
+        if not isinstance(node, dict):
+            continue
+        target, place = family_memory._checked(node.get("uri"), None)
+        if target and target != address:
+            row = family_memory.normalize_hit({"uri": target, "title": node.get("label"), "locator": place}, {})
+            sources.append(family_memory.source_of(row))
+    return {"ok": True, "sources": sources}
+
+
 def lookup(action: str, arguments: dict) -> dict:
     if action == "search":
         return search(arguments.get("query", ""))
+    if action == "related":
+        return related(arguments.get("uri", ""))
     if action == "resolve":
         return family_memory.resolve(arguments.get("uri"), arguments.get("locator"))[1]
     return {"ok": False, "error": "unknown_action"}

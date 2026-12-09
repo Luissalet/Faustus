@@ -5,6 +5,7 @@ import { getJson } from '../../adapters/api';
 import { toWebSource } from '../../adapters/chat';
 import { resolveFamilyItem, type FamilyOpenAnswer } from '../../adapters/family';
 import { FamilyLink, familyError } from '../../components/FamilyLink';
+import { RelatedSources } from '../../components/RelatedSources';
 import { ResponseSources } from '../../components/ResponseSources';
 import { t } from '../../i18n';
 import { familyLocator, familyUri, type ResponseSource } from '../../lib/responsePresentation';
@@ -75,7 +76,8 @@ export function FamilyLibrary() {
         : <p role="status">{t('No passages match in the active sphere.')}</p>)}
       {result?.query === query && result.kind === 'address' && <div>
         <FamilyLink uri={result.uri} locator={familyLocator(query)} describe>{query}</FamilyLink>
-        <p>{result.answer.exact ? t('Direct link to this item') : t('The app has no direct link to this item.')}</p>
+        {result.answer.exact !== undefined && <p>{result.answer.exact ? t('Direct link to this item') : t('The app has no direct link to this item.')}</p>}
+        <RelatedSources key={result.uri} uri={result.uri} />
       </div>}
     </section>
   </div>;

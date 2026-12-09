@@ -204,9 +204,9 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="family_library",
-            description="Search passages in the active sphere's central memory or resolve a family address without opening its app.",
+            description="Search passages in the active sphere's central memory, list an item's linked records or resolve a family address without opening its app.",
             inputSchema={"type": "object", "required": ["action"], "properties": {
-                "action": {"type": "string", "enum": ["search", "resolve"]},
+                "action": {"type": "string", "enum": ["search", "resolve", "related"]},
                 "query": {"type": "string", "description": "Words to search for."},
                 "uri": {"type": "string", "description": "Family address to resolve."},
                 "locator": {"type": "string", "description": "Optional exact passage."},

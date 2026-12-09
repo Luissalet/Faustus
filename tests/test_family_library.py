@@ -59,3 +59,17 @@ def test_save_confirms_the_same_scoped_passage_on_retry(client, monkeypatch):
     assert saved["source"] in calls[0]["item"]["text"]
     monkeypatch.setattr(mopple_shadow, "mopple_call", lambda *args: {"ok": True, "data": {}})
     assert not mcp("family_save_passage", **passage)["ok"]
+
+
+def test_related_reads_direct_neighbors_and_distinguishes_empty_from_failure(client, monkeypatch):
+    uri = "hoard://atlas/file/amber"
+    other = "hoard://demo/document/quartz"
+    graph = {"nodes": [{"uri": uri}, {"uri": other, "label": "Quartz"}]}
+    monkeypatch.setattr(family_memory, "hub_call", lambda *args: (200, graph))
+    answer = client.get("/api/family/library/related", params={"uri": uri}).json()
+    assert answer == mcp("family_library", action="related", uri=uri)
+    assert [(row["uri"], row["title"]) for row in answer["sources"]] == [(other, "Quartz")]
+    graph["nodes"] = [{"uri": uri}]
+    assert mcp("family_library", action="related", uri=uri) == {"ok": True, "sources": []}
+    monkeypatch.setattr(family_memory, "hub_call", lambda *args: (None, None))
+    assert not mcp("family_library", action="related", uri=uri)["ok"]

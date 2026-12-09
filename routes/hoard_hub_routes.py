@@ -327,6 +327,12 @@ def setup_hoard_hub_routes() -> APIRouter:
         from src.family_library import search
         return await asyncio.to_thread(search, q)
 
+    @router.get("/api/family/library/related")
+    async def library_related(request: Request, uri: str):
+        require_admin(request)
+        from src.family_library import related
+        return await asyncio.to_thread(related, uri)
+
     @router.post("/api/family/library/passages")
     async def library_save_passage(request: Request, body: FamilyPassage):
         require_admin(request)

@@ -12402,4 +12402,8 @@ export const es: Record<string, string> = {
   "Save passage": "Guardar pasaje",
   "Open saved passage": "Abrir pasaje guardado",
   "The central memory could not confirm the save. Try again.": "La memoria central no ha confirmado el guardado. Vuelve a intentarlo.",
+  "Related across the family": "Relacionado en la familia",
+  "Looking for linked items…": "Buscando elementos enlazados…",
+  "No linked items in the family.": "No hay elementos enlazados en la familia.",
+  "The Hub could not read this item's links.": "El Hub no ha podido consultar los enlaces de este elemento.",
 };

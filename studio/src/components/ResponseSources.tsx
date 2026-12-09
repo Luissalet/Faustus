@@ -4,6 +4,7 @@ import { saveFamilyPassage } from '../adapters/family';
 import { t } from '../i18n';
 import { safeExternal } from '../lib/markdown';
 import { familyLocator, familyUri, sourceDomain, sourceKey, type ResponseSource } from '../lib/responsePresentation';
+import { RelatedSources } from './RelatedSources';
 import { FamilyLink } from './FamilyLink';
 
 /** The app an item of the family memory lives in, as a small badge. */
@@ -57,6 +58,7 @@ function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessi
               data-testid="save-family-passage" onClick={() => void save()}>{saving ? t('Saving…') : t('Save passage')}</button>}
         {failed && <span role="alert">{t('The central memory could not confirm the save. Try again.')}</span>}
       </div>}
+      <RelatedSources uri={f.uri} />
     </li>
   );
 }
