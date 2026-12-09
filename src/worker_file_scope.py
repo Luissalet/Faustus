@@ -70,7 +70,10 @@ _TASK_WRITES = {
     _HUB_PREFIX + "agora_task_update": {"status", "note"},
     _HUB_PREFIX + "agora_task_submit": {"summary", "reviewer"},
 }
-_HUB_TOOLS = frozenset({
+# Family discovery reads the Hub's catalogue, search index and daily overview.
+# open_uri resolves an address; opening a window is a separate Hub operation.
+_FAMILY_READS = {"open_uri", "search", "today_home"}
+_HUB_TOOLS = frozenset(_FAMILY_READS | {
     "agora_board", "agora_inbox", "agora_task", "agora_tasks", "agora_task_claim",
     "agora_task_update", "agora_task_submit", "agora_task_review", "agora_task_done",
     "agora_checkpoint", "agora_checkpoints", "agora_heartbeat", "agora_lock", "agora_unlock",
@@ -81,7 +84,7 @@ _HUB_TOOLS = frozenset({
     "piece_validate", "piece_validate_record", "piece_gate_checked", "eyes_look",
     "list_apps", "app_tools",
 })
-_HUB_READS = frozenset({
+_HUB_READS = frozenset(_FAMILY_READS | {
     "agora_board", "agora_inbox", "agora_task", "agora_tasks", "agora_checkpoints",
     "agora_job", "agora_order", "agora_orders", "agora_thread", "agora_thread_recent",
     "agora_channel_read", "agora_ranks", "agora_pending_decisions",

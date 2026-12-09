@@ -42,6 +42,24 @@ async def call(name, fields, fake_workspace):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tool, arguments", [
+    ("open_uri", {"uri": "hoard://atlas/file/sample", "locator": "page:3"}),
+    ("search", {"q": "amber sample", "sources": "memory"}),
+    ("today_home", {"period": "24h"}),
+])
+async def test_worker_reads_family_through_its_hub_connector(scoped, monkeypatch, tool, arguments):
+    from unittest.mock import AsyncMock, Mock
+    name = "mcp__agora__hub_" + tool
+    manager = Mock()
+    manager.call_tool = AsyncMock(return_value={"output": "sample receipt", "exit_code": 0})
+    monkeypatch.setattr("src.tool_execution.get_mcp_manager", lambda: manager)
+    assert worker_file_scope.permits_unattended_io(name, arguments)
+    result = await call(name, arguments, scoped[0])
+    manager.call_tool.assert_awaited_once_with(name, arguments)
+    assert result["output"] == "sample receipt"
+
+
+@pytest.mark.asyncio
 async def test_worker_can_read_declared_piece_and_write_output(scoped):
     workspace, assets, output, other, separate_file = scoped
     assert tool_approval_mode() == "auto"
