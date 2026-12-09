@@ -206,8 +206,26 @@ def read_log(limit: int = STATUS_WINDOW, path: Optional[str] = None) -> List[Dic
 # -- the Mopple call --------------------------------------------------------
 
 def _hub_call(tool: str, args: Dict[str, Any], timeout_s: float) -> Dict[str, Any]:
-    from src.hoard_link import _famsvc
-    return _famsvc.call_tool(MOPPLE_APP, tool, args, timeout_s=timeout_s)
+    """Ask the memory app through the hub, at the address Faustus uses for the hub from wherever it runs (the link
+    towards the PC when Faustus is on another machine). Same answer shape as the family clients."""
+    from src import hoard_hub, hub_link
+    try:
+        where = hub_link.location()
+    except Exception:  # noqa: BLE001 - no link configured: the hub's own default address
+        where = None
+    status, body, _ = hoard_hub._call("POST", f"/api/apps/{MOPPLE_APP}/call",  # noqa: SLF001
+                                      {"tool": tool, "arguments": args, "timeout_s": timeout_s},
+                                      timeout=timeout_s + 2.0, where=where)
+    if status is None:
+        return {"ok": False, "kind": "hub_down", "error": "hub unreachable", "data": None}
+    if not isinstance(body, dict) or not body.get("ok"):
+        error = str((body or {}).get("error") or f"HTTP {status}")[:200] if isinstance(body, dict) else f"HTTP {status}"
+        return {"ok": False, "kind": "app_down" if status in (502, 503, 504) else "tool_error", "error": error, "data": None}
+    data = body.get("result")
+    for _ in range(2):
+        if isinstance(data, dict) and "hits" not in data and isinstance(data.get("result"), dict):
+            data = data["result"]
+    return {"ok": True, "kind": None, "error": None, "data": data}
 
 
 #: replaced by tests; same contract as `_famsvc.call_tool`: {"ok", "data", "error", "kind"}
