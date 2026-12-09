@@ -227,6 +227,26 @@ UNDERSTAND_MIN_SCORE = 0.2
 UNDERSTAND_RELATIVE_FLOOR = 0.4
 
 
+def _shadow_observe_context(op: str, project: str, query: Any, k: Any, result: Mapping[str, Any],
+                            started: float) -> None:
+    """`context_backend` shadow: hand the answered concepts read to the Mopple comparison.
+    Under `local` (the default) this reads one setting and returns: nothing is
+    imported, no thread, no network. ``project`` is the key the concepts
+    database is named after. Never raises."""
+    try:
+        if not isinstance(query, str) or not query.strip():
+            return
+        from src.settings import get_setting
+        if str(get_setting("context_backend", "local") or "local").strip().lower() == "local":
+            return
+        from src import context_shadow
+        context_shadow.observe(op, project, query, result.get("concepts") or [], k=k,
+                               neighbors=result.get("neighbors") or [],
+                               local_ms=(time.perf_counter() - started) * 1000.0)
+    except Exception:  # noqa: BLE001 - the shadow never touches the answer
+        pass
+
+
 class Store:
     """Stateless-safe wrapper: cheap to build fresh per call, like
     ``project_board.Store``/``requirements.store.Store``."""
@@ -502,7 +522,14 @@ class Store:
             n["degree"] = degree.get(n["id"], 0)
         return {"nodes": nodes, "edges": edges}
 
-    def understand(self, query: str, k: int = DEFAULT_UNDERSTAND_K) -> Dict[str, Any]:
+    def understand(self, query: str, k: int = DEFAULT_UNDERSTAND_K, *,
+                   shadow_op: str = "understand") -> Dict[str, Any]:
+        started = time.perf_counter()
+        result = self._understand_local(query, k)
+        _shadow_observe_context(shadow_op, Path(self.path).stem, query, k, result, started)
+        return result
+
+    def _understand_local(self, query: str, k: int = DEFAULT_UNDERSTAND_K) -> Dict[str, Any]:
         k = max(1, min(int(k or DEFAULT_UNDERSTAND_K), MAX_UNDERSTAND_K))
         query = str(query or "").strip()
         if not query:

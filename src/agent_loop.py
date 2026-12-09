@@ -9369,7 +9369,7 @@ async def _stream_agent_loop_body(
             _pc_key = _pc.resolve_project_key(workspace=workspace)
             _pc_store = _pc.Store(_pc_key)
             _pc_k = int(get_setting("agent_project_concepts_inject_k", 4) or 4)
-            _pc_result = _pc_store.understand(_last_user or "", k=_pc_k)
+            _pc_result = _pc_store.understand(_last_user or "", k=_pc_k, shadow_op="context")
             _pc_concepts = _pc_result.get("concepts") or []
         except Exception:
             logger.debug("[project-concepts] injection failed", exc_info=True)

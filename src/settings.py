@@ -1205,6 +1205,9 @@ DEFAULT_SETTINGS = {
     # data/brain/mopple-shadow-<lane>.jsonl. See src/knowledge_shadow.py.
     "rag_backend": "local",
     "memory_backend": "local",
+    # The same three values for the project concepts (src/project_concepts.py,
+    # the per-project context the turn injects): see src/context_shadow.py.
+    "context_backend": "local",
     # How the brain names the owner's own entity (the "yo"/"the user" node).
     # Empty = "Yo". Set it and a person node with that name folds into it.
     "owner_display_name": "",
@@ -2462,6 +2465,7 @@ _ENUM_SETTINGS = {
     "brain_backend": ("local", "shadow", "mopple"),
     "rag_backend": ("local", "shadow", "mopple"),
     "memory_backend": ("local", "shadow", "mopple"),
+    "context_backend": ("local", "shadow", "mopple"),
 }
 
 
