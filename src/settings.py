@@ -1195,6 +1195,11 @@ DEFAULT_SETTINGS = {
     "brain_wiki_summaries": True,
     # Offer entity cards and vault notes to the Context Engine as a source.
     "brain_context_source": True,
+    # Where the brain's reads are answered: "local" (today), "shadow" (local
+    # answers, the same read is also asked to Mopple and compared in
+    # data/brain/mopple-shadow.jsonl) or "mopple" (cutover, not built yet:
+    # behaves as shadow). See src/brain/mopple_shadow.py.
+    "brain_backend": "local",
     # How the brain names the owner's own entity (the "yo"/"the user" node).
     # Empty = "Yo". Set it and a person node with that name folds into it.
     "owner_display_name": "",
@@ -2447,6 +2452,10 @@ def _type_matches(value: Any, default: Any) -> bool:
     return isinstance(value, type(default))
 
 
+#: string settings that only accept a fixed set of values
+_ENUM_SETTINGS = {"brain_backend": ("local", "shadow", "mopple")}
+
+
 def _validate_patch(patch: Mapping[str, Any]) -> dict:
     """Per-key validation, so a write cannot invent a key or change its type."""
     checked = {}
@@ -2456,6 +2465,8 @@ def _validate_patch(patch: Mapping[str, Any]) -> dict:
             raise SettingsError(f"{REVISION_KEY} is managed by the store, not by callers")
         if name not in DEFAULT_SETTINGS:
             raise SettingsError(f"unknown setting {name!r}")
+        if name in _ENUM_SETTINGS and value is not None and value not in _ENUM_SETTINGS[name]:
+            raise SettingsError(f"{name} must be one of {', '.join(_ENUM_SETTINGS[name])}")
         if not _type_matches(value, DEFAULT_SETTINGS[name]):
             raise SettingsError(
                 f"{name} expects {type(DEFAULT_SETTINGS[name]).__name__}, "

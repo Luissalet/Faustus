@@ -525,11 +525,29 @@ async def list_tools() -> list[Tool]:
 
 # ── the handlers ───────────────────────────────────────────────────────────
 
+def _shadow_observe(op: str, owner: str, query: str, ids: list, started: float) -> None:
+    """`brain_backend` shadow: hand the answered read to the Mopple comparison.
+    Under `local` (the default) this reads one setting and returns: nothing is
+    imported, no thread, no network. Never raises."""
+    try:
+        from src.settings import get_setting
+        if str(get_setting("brain_backend", "local") or "local").strip().lower() == "local":
+            return
+        import time
+        from src.brain import mopple_shadow
+        mopple_shadow.observe(op, owner, query, ids, local_ms=(time.perf_counter() - started) * 1000.0)
+    except Exception:  # noqa: BLE001 - the shadow never touches the answer
+        pass
+
+
 def _tool_search(owner: str, args: dict) -> list[TextContent]:
     notes, entities = _engine["notes"], _engine["entities"]
     query = str(args.get("query") or "")
     limit = _limit(args.get("limit"), 20, 50)
+    import time
+    started = time.perf_counter()
     note_hits = notes.search(owner, query, limit=limit)
+    _shadow_observe("search", owner, query, [h.get("path") for h in note_hits], started)
     entity_hits = entities.list_entities(owner, q=query, limit=limit)
     return _json_result({
         "ok": True,
@@ -543,7 +561,10 @@ def _tool_search(owner: str, args: dict) -> list[TextContent]:
 
 
 def _tool_read_note(owner: str, args: dict) -> list[TextContent]:
+    import time
+    started = time.perf_counter()
     note = _engine["notes"].read_note(owner, str(args.get("path") or ""))
+    _shadow_observe("read_note", owner, str(note.get("title") or ""), [note.get("path")], started)
     return _json_result({"ok": True, "note": note})
 
 

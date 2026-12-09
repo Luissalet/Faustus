@@ -1,0 +1,357 @@
+"""Shadow read of the second brain against Mopple's Hoard (`brain_backend`).
+
+`brain_backend` has three values:
+
+* ``local``  - today's behaviour. Nothing here runs: no thread, no network.
+* ``shadow`` - the local brain answers exactly as before. After the answer is
+  computed, the same question is handed to a background worker that asks
+  Mopple and appends one JSON line per comparison to
+  ``data/brain/mopple-shadow.jsonl``.
+* ``mopple`` - reserved for the cutover, which does not exist yet. For now it
+  behaves as ``shadow`` and the status says so.
+
+Only the read paths of `brain_search` and `brain_read_note` call
+:func:`observe`. It never raises, never blocks and drops the sample when the
+queue is full. The Mopple call goes through the PC Hub proxy
+(`hoard_link._famsvc.call_tool`), the same transport family clients use.
+
+A legacy note is identified by ``(owner, vault path)``. The import into Mopple
+gave it the URI ``hoard://faustus/note/<sha256 of [owner, path]>`` in the
+staging world ``legacy-brain-<sha256 of [owner]>``. The digest is one way, so
+the reverse map is built by hashing the local notes of that owner.
+
+Standard library only at import time.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import queue
+import threading
+import time
+from hashlib import sha256
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+
+logger = logging.getLogger(__name__)
+
+BACKENDS = ("local", "shadow", "mopple")
+DEFAULT_BACKEND = "local"
+MOPPLE_APP = "mopple"
+MOPPLE_TOOL = "mopple_recall"
+URI_PREFIX = "hoard://faustus/note/"
+
+QUEUE_MAX = 64
+CALL_TIMEOUT_S = 5.0
+READ_TOP_K = 10
+LOG_NAME = "mopple-shadow.jsonl"
+LOG_MAX_BYTES = 1_000_000
+LOG_KEEP_LINES = 2000
+STATUS_WINDOW = 500
+INDEX_TTL_S = 300.0
+INDEX_MISS_REFRESH_S = 30.0
+UNREACHABLE_KINDS = ("hub_down", "app_down", "app_missing", "timeout", "auth")
+
+
+# -- the setting ------------------------------------------------------------
+
+def normalize_backend(value: Any) -> str:
+    """The backend a stored value means; anything unknown reads as ``local``."""
+    text = str(value or "").strip().lower()
+    return text if text in BACKENDS else DEFAULT_BACKEND
+
+
+def validate_backend(value: Any) -> str:
+    """Strict form for writers: ValueError unless the value is one of :data:`BACKENDS`."""
+    text = str(value if value is not None else "").strip().lower()
+    if text not in BACKENDS:
+        raise ValueError(f"brain_backend must be one of {', '.join(BACKENDS)}; got {value!r}")
+    return text
+
+
+def configured_backend() -> str:
+    from src.settings import get_setting
+    return normalize_backend(get_setting("brain_backend", DEFAULT_BACKEND))
+
+
+def effective_backend(configured: Optional[str] = None) -> str:
+    """What actually runs: ``mopple`` is shadow until the cutover exists."""
+    value = normalize_backend(configured if configured is not None else configured_backend())
+    return "local" if value == "local" else "shadow"
+
+
+# -- id mapping -------------------------------------------------------------
+
+def _digest(*parts: Any) -> str:
+    encoded = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def note_uri(owner: str, path: str) -> str:
+    """The Mopple URI the brain import gave the legacy note ``(owner, path)``."""
+    return f"{URI_PREFIX}{_digest(str(owner or ''), str(path or ''))}"
+
+
+def legacy_world(owner: str) -> str:
+    return f"legacy-brain-{_digest(str(owner or ''))}"
+
+
+def _local_paths(owner: str) -> List[str]:
+    from src.brain import notes
+    return [str(n["path"]) for n in (notes.tree(owner).get("notes") or [])]
+
+
+class ReverseIndex:
+    """URI -> vault path for one owner, rebuilt from the local notes (the digest is one way)."""
+
+    def __init__(self, paths_provider: Callable[[str], Iterable[str]] = _local_paths):
+        self._provider = paths_provider
+        self._lock = threading.Lock()
+        self._maps: Dict[str, Dict[str, str]] = {}
+        self._built: Dict[str, float] = {}
+
+    def _build(self, owner: str) -> Dict[str, str]:
+        mapping = {note_uri(owner, p): p for p in self._provider(owner)}
+        self._maps[owner] = mapping
+        self._built[owner] = time.monotonic()
+        return mapping
+
+    def resolve(self, owner: str, uris: Sequence[str]) -> List[Optional[str]]:
+        with self._lock:
+            mapping = self._maps.get(owner)
+            age = time.monotonic() - self._built.get(owner, 0.0)
+            if mapping is None or age > INDEX_TTL_S:
+                mapping = self._build(owner)
+            elif any(u not in mapping for u in uris) and age > INDEX_MISS_REFRESH_S:
+                mapping = self._build(owner)  # a note created since the last build
+            return [mapping.get(u) for u in uris]
+
+    def clear(self) -> None:
+        with self._lock:
+            self._maps.clear()
+            self._built.clear()
+
+
+# -- the comparison ---------------------------------------------------------
+
+def overlap_at_k(local: Sequence[str], remote: Sequence[Optional[str]], k: Optional[int] = None) -> Optional[float]:
+    """Share of the local ids found in the first ``k`` remote ids (``k`` defaults to the local count)."""
+    wanted = list(dict.fromkeys(local))
+    if not wanted:
+        return None
+    k = len(local) if k is None else k
+    top = {r for r in list(remote)[:k] if r}
+    return round(len([i for i in wanted if i in top]) / len(wanted), 4)
+
+
+def compare(local: Sequence[str], remote_uris: Sequence[str], remote_ids: Sequence[Optional[str]],
+            k: Optional[int] = None) -> Dict[str, Any]:
+    k = len(local) if k is None else k
+    top = [r for r in list(remote_ids)[:k] if r]
+    return {
+        "overlap": overlap_at_k(local, remote_ids, k),
+        "k": k,
+        "missing_in_mopple": [i for i in local if i not in set(top)],
+        "missing_in_local": [i for i in top if i not in set(local)],
+        "unmapped_mopple": [u for u, i in zip(remote_uris, remote_ids) if i is None][:20],
+    }
+
+
+# -- the log ----------------------------------------------------------------
+
+def log_path() -> str:
+    from src.brain import db
+    return os.path.join(db.brain_dir(), LOG_NAME)
+
+
+_log_lock = threading.Lock()
+
+
+def _append(record: Dict[str, Any], path: Optional[str] = None) -> None:
+    path = path or log_path()
+    line = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
+    with _log_lock:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(line)
+        try:
+            if os.path.getsize(path) > LOG_MAX_BYTES:
+                with open(path, "r", encoding="utf-8") as fh:
+                    tail = fh.readlines()[-LOG_KEEP_LINES:]
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.writelines(tail)
+                os.replace(tmp, path)
+        except OSError:
+            logger.debug("mopple shadow: log not trimmed", exc_info=True)
+
+
+def read_log(limit: int = STATUS_WINDOW, path: Optional[str] = None) -> List[Dict[str, Any]]:
+    path = path or log_path()
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            lines = fh.readlines()[-max(1, int(limit)):]
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+# -- the Mopple call --------------------------------------------------------
+
+def _hub_call(tool: str, args: Dict[str, Any], timeout_s: float) -> Dict[str, Any]:
+    from src.hoard_link import _famsvc
+    return _famsvc.call_tool(MOPPLE_APP, tool, args, timeout_s=timeout_s)
+
+
+#: replaced by tests; same contract as `_famsvc.call_tool`: {"ok", "data", "error", "kind"}
+mopple_call: Callable[[str, Dict[str, Any], float], Dict[str, Any]] = _hub_call
+#: replaced by tests; the vault paths of one owner
+paths_provider: Callable[[str], Iterable[str]] = _local_paths
+_index = ReverseIndex(lambda owner: paths_provider(owner))
+
+
+def _ask_mopple(owner: str, query: str, limit: int) -> Dict[str, Any]:
+    args = {"query": query, "kinds": ["note"], "limit": max(1, min(50, int(limit))),
+            "scope": {"sphere": "personal", "world": legacy_world(owner)}}
+    return mopple_call(MOPPLE_TOOL, args, CALL_TIMEOUT_S)
+
+
+def _process(item: Dict[str, Any]) -> Dict[str, Any]:
+    local = list(item["local_ids"])
+    record: Dict[str, Any] = {
+        "ts": item["ts"], "op": item["op"], "owner": item["owner"], "query": item["query"],
+        "local_ids": local, "local_ms": item.get("local_ms"),
+    }
+    k = READ_TOP_K if item["op"] == "read_note" else max(1, len(local))
+    t0 = time.monotonic()
+    try:
+        res = _ask_mopple(item["owner"], item["query"], k)
+    except Exception as exc:  # noqa: BLE001 - the call contract is "never raises"; be safe anyway
+        res = {"ok": False, "kind": "client_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+    record["mopple_ms"] = round((time.monotonic() - t0) * 1000.0, 1)
+    data = res.get("data") if res.get("ok") else None
+    hits = data.get("hits") if isinstance(data, dict) else None
+    if not res.get("ok") or not isinstance(hits, list):
+        record["error"] = str(res.get("error") or res.get("kind") or "unexpected Mopple answer")[:200]
+        record["error_kind"] = str(res.get("kind") or "bad_answer")
+        record["mopple_uris"] = []
+        record["mopple_ids"] = []
+        record["overlap"] = None
+        return record
+    uris = [str(h.get("uri") or "") for h in hits if isinstance(h, dict)]
+    try:
+        ids = _index.resolve(item["owner"], uris)
+    except Exception as exc:  # noqa: BLE001
+        ids = [None] * len(uris)
+        record["error"] = f"reverse map failed: {type(exc).__name__}"[:200]
+        record["error_kind"] = "reverse_map"
+    record["mopple_uris"] = uris
+    record["mopple_ids"] = ids
+    record.update(compare(local, uris, ids, k))
+    return record
+
+
+# -- the worker -------------------------------------------------------------
+
+_queue: "queue.Queue[Dict[str, Any]]" = queue.Queue(maxsize=QUEUE_MAX)
+_worker: Optional[threading.Thread] = None
+_worker_lock = threading.Lock()
+_counters = {"queued": 0, "dropped": 0}
+
+
+def _run() -> None:
+    while True:
+        item = _queue.get()
+        try:
+            _append(_process(item))
+        except Exception:  # noqa: BLE001 - a bad sample never kills the worker
+            logger.debug("mopple shadow: sample lost", exc_info=True)
+        finally:
+            _queue.task_done()
+
+
+def _ensure_worker() -> None:
+    global _worker
+    with _worker_lock:
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_run, name="mopple-shadow", daemon=True)
+            _worker.start()
+
+
+def observe(op: str, owner: str, query: str, local_ids: Sequence[str], *,
+            local_ms: Optional[float] = None, backend: Optional[str] = None) -> bool:
+    """Hand one answered read to the shadow worker. True when it was queued.
+
+    Never raises, never blocks. Does nothing at all unless the effective
+    backend is ``shadow``.
+    """
+    try:
+        if effective_backend(backend) != "shadow":
+            return False
+        item = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "op": str(op),
+                "owner": str(owner or ""), "query": str(query or "")[:500],
+                "local_ids": [str(i) for i in list(local_ids)[:50]],
+                "local_ms": None if local_ms is None else round(float(local_ms), 1)}
+        _ensure_worker()
+        try:
+            _queue.put_nowait(item)
+        except queue.Full:
+            _counters["dropped"] += 1
+            return False
+        _counters["queued"] += 1
+        return True
+    except Exception:  # noqa: BLE001
+        logger.debug("mopple shadow: observe failed", exc_info=True)
+        return False
+
+
+def wait_idle(timeout: float = 5.0) -> bool:
+    """Block until the queue is drained (tests and tooling only)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _queue.unfinished_tasks == 0:
+            return True
+        time.sleep(0.01)
+    return False
+
+
+# -- status -----------------------------------------------------------------
+
+def status(path: Optional[str] = None) -> Dict[str, Any]:
+    """Backend value, comparisons made, mean overlap, last error, Mopple reachable or not.
+
+    Computed from the log (the last :data:`STATUS_WINDOW` lines), so it is
+    right across processes: the MCP server writes, the HTTP route reads.
+    """
+    try:
+        configured = configured_backend()
+    except Exception:  # noqa: BLE001
+        configured = DEFAULT_BACKEND
+    out: Dict[str, Any] = {
+        "backend": configured, "effective": effective_backend(configured),
+        "note": ("the cutover is not implemented: `mopple` behaves as `shadow`" if configured == "mopple" else ""),
+        "comparisons": 0, "mean_overlap": None, "errors": 0, "last_error": None,
+        "mopple_reachable": None, "dropped": _counters["dropped"], "queue_max": QUEUE_MAX,
+    }
+    try:
+        records = read_log(STATUS_WINDOW, path)
+    except Exception:  # noqa: BLE001
+        records = []
+    if not records:
+        return out
+    overlaps = [r["overlap"] for r in records if isinstance(r.get("overlap"), (int, float))]
+    errors = [r for r in records if r.get("error")]
+    out["comparisons"] = len(records)
+    out["mean_overlap"] = round(sum(overlaps) / len(overlaps), 4) if overlaps else None
+    out["errors"] = len(errors)
+    out["last_error"] = {"ts": errors[-1].get("ts"), "error": errors[-1].get("error")} if errors else None
+    out["mopple_reachable"] = records[-1].get("error_kind") not in UNREACHABLE_KINDS
+    out["last_ts"] = records[-1].get("ts")
+    return out
