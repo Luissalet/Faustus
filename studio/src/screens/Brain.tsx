@@ -58,7 +58,7 @@ export function BrainScreen() {
   const viewParam = params.get('view');
   const view = viewParam === 'graph' || viewParam === 'bases' || viewParam === 'galaxy' || viewParam === 'review' ? viewParam : 'note';
   const [reviewCount, setReviewCount] = useState(0);
-  const [mobilePane, setMobilePane] = useState<'files' | 'note' | 'graph' | 'info'>('files');
+  const [mobilePane, setMobilePane] = useState<'files' | 'note' | 'graph' | 'info'>(activePath ? 'note' : 'files');
 
   const [status, setStatus] = useState<BrainStatus | null>(null);
   const [tree, setTree] = useState<NoteTree | null>(null);
@@ -88,6 +88,18 @@ export function BrainScreen() {
   const [focusToken, setFocusToken] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const autoOpened = useRef(false);
+  const familyArrival = params.get('arrival');
+  useEffect(() => {
+    if (familyArrival !== 'family' || !note || note.path !== activePath) return;
+    const target = document.querySelector<HTMLElement>('[data-testid="brain-note-view"]');
+    if (!target) return;
+    target.tabIndex = -1;
+    target.dataset.hoardArrived = '';
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+    const timer = window.setTimeout(() => { delete target.dataset.hoardArrived; }, 4000);
+    return () => { window.clearTimeout(timer); delete target.dataset.hoardArrived; };
+  }, [familyArrival, activePath, note?.path]);
 
   const reloadStatus = useCallback(() => void loadStatus().then(setStatus).catch(() => undefined), []);
   const reloadTree = useCallback(() => {
@@ -116,11 +128,11 @@ export function BrainScreen() {
   // Home.md, when there is one, is the vault's own front page — open it the
   // first time the screen has a tree and nothing is already selected.
   useEffect(() => {
-    if (autoOpened.current || activePath || !tree) return;
+    if (autoOpened.current || activePath || !tree || familyArrival === 'missing') return;
     autoOpened.current = true;
     const home = tree.notes.find((n) => n.path === 'Home.md');
     if (home) setParams((p) => { const next = new URLSearchParams(p); next.set('note', home.path); return next; }, { replace: true });
-  }, [tree, activePath, setParams]);
+  }, [tree, activePath, setParams, familyArrival]);
 
   useEffect(() => {
     if (!activePath) {
@@ -178,7 +190,7 @@ export function BrainScreen() {
   const openNote = useCallback(
     (path: string, nextMode: NoteMode = 'read') => {
       guardedNavigate(() => {
-        setParams((p) => { const next = new URLSearchParams(p); next.set('note', path); next.delete('view'); return next; });
+        setParams((p) => { const next = new URLSearchParams(p); next.set('note', path); next.delete('view'); next.delete('arrival'); return next; });
         setMode(nextMode);
         if (platform === 'mobile') setMobilePane('note');
       });
@@ -216,6 +228,10 @@ export function BrainScreen() {
 
   return (
     <div className="fs-brain" data-testid="brain-screen" data-platform-pane={platform === 'mobile' ? mobilePane : undefined}>
+      {familyArrival === 'missing' && <p role="status">{t('This note is no longer available.')} {' '}
+        <button type="button" className="fs-btn" onClick={() => { setParams({}); setMobilePane('files'); }}>{t('Back to notes')}</button></p>}
+      {familyArrival === 'family' && params.get('locator') && note?.path === activePath && <p role="status">{t('Opened the note. Original passage: {locator}', { locator: params.get('locator')! })}</p>}
+      {familyArrival === 'family' && note && note.path === activePath && <span className="fs-sr-only" role="status">{t('Opened from the family: {title}', { title: note.title })}</span>}
       <SyncBar
         status={status}
         syncing={syncing}

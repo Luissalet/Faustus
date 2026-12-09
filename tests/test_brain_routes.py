@@ -363,3 +363,23 @@ def test_put_settings_is_admin_only(client):
 
 def _raise_403():
     raise HTTPException(status_code=403, detail="Admin only")
+
+
+def test_family_note_reopens_from_browser_and_mcp(client, monkeypatch):
+    import asyncio
+    import json
+    from urllib.parse import parse_qs, urlparse
+    from mcp_servers import brain_server
+    from src import family_memory
+    from src.brain import notes
+    note = notes.create_note(OWNER, "Amber notebook", content="An invented passage")
+    uri = note["family_uri"]
+    status, where = family_memory.resolve(uri)
+    assert status == 200 and where["mode"] == "studio"
+    destination = client.get(where["url"], headers=_hdr(), follow_redirects=False)
+    assert destination.status_code == 303
+    assert parse_qs(urlparse(destination.headers["location"]).query)["note"] == [note["path"]]
+    monkeypatch.setenv("ODYSSEUS_MCP_BRAIN_OWNER", OWNER)
+    read = asyncio.run(brain_server.call_tool("brain_read_note", {"path": uri}))
+    assert json.loads(read[0].text)["note"]["content"] == note["content"]
+    assert client.get(where["url"], headers=_hdr(OTHER), follow_redirects=False).headers["location"] == "/brain?arrival=missing"

@@ -142,7 +142,7 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="brain_read_note",
             description=(
-                "Read one note by its vault path, with its frontmatter, tags, "
+                "Read one note by its vault path or family address, with its frontmatter, tags, "
                 "links and backlinks. Lee una nota del segundo cerebro / read "
                 "a note from the second brain. Use it after `brain_search` "
                 "finds the path you want in full. Read-only."
@@ -151,7 +151,7 @@ async def list_tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     "path": {"type": "string",
-                              "description": "Vault-relative path, e.g. "
+                              "description": "Family note URI or vault-relative path, e.g. "
                                              "'Notes/Coffee ideas.md'."},
                 },
                 "required": ["path"],
@@ -563,7 +563,13 @@ def _tool_search(owner: str, args: dict) -> list[TextContent]:
 def _tool_read_note(owner: str, args: dict) -> list[TextContent]:
     import time
     started = time.perf_counter()
-    note = _engine["notes"].read_note(owner, str(args.get("path") or ""))
+    from src.brain.mopple_shadow import URI_PREFIX, note_path
+    path = str(args.get("path") or "")
+    if path.startswith(URI_PREFIX):
+        path = note_path(owner, path)
+        if not path:
+            return _json_result({"ok": False, "error": "note_not_found"})
+    note = _engine["notes"].read_note(owner, path)
     _shadow_observe("read_note", owner, str(note.get("title") or ""), [note.get("path")], started)
     return _json_result({"ok": True, "note": note})
 

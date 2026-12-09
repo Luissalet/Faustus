@@ -12423,4 +12423,10 @@ export const es: Record<string, string> = {
   "history": "historial",
   "clipping": "recorte",
   "Meeting minutes": "Acta de reunión",
+  "Copy family address": "Copiar dirección de la familia",
+  "Address copied": "Dirección copiada",
+  "This note is no longer available.": "Esta nota ya no está disponible.",
+  "Back to notes": "Volver a las notas",
+  "Opened from the family: {title}": "Abierto desde la familia: {title}",
+  "Opened the note. Original passage: {locator}": "Nota abierta. Localizador de origen: {locator}",
 };

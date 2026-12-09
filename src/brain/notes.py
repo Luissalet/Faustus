@@ -166,6 +166,7 @@ def tree(owner: str) -> Dict[str, Any]:
 
 
 def read_note(owner: str, path: str) -> Dict[str, Any]:
+    from .mopple_shadow import note_uri
     owner = str(owner or "")
     rel_path = vault.validate_path(path)
     text = vault._read(vault.abs_path(owner, rel_path))
@@ -191,7 +192,7 @@ def read_note(owner: str, path: str) -> Dict[str, Any]:
     ]
 
     return {
-        "path": rel_path, "title": title, "kind": kind, "source": source,
+        "path": rel_path, "title": title, "kind": kind, "source": source, "family_uri": note_uri(owner, rel_path),
         "frontmatter": fm_data, "user_zone": user_zone, "generated": generated,
         "content": text, "links": links, "backlinks": backlinks(owner, rel_path),
         "tags": wikilinks.tags(body, fm_data),

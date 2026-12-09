@@ -143,13 +143,13 @@ class ReverseIndex:
         self._built[owner] = time.monotonic()
         return mapping
 
-    def resolve(self, owner: str, uris: Sequence[str]) -> List[Optional[str]]:
+    def resolve(self, owner: str, uris: Sequence[str], *, refresh_misses: bool = False) -> List[Optional[str]]:
         with self._lock:
             mapping = self._maps.get(owner)
             age = time.monotonic() - self._built.get(owner, 0.0)
             if mapping is None or age > INDEX_TTL_S:
                 mapping = self._build(owner)
-            elif any(u not in mapping for u in uris) and age > INDEX_MISS_REFRESH_S:
+            elif any(u not in mapping for u in uris) and (refresh_misses or age > INDEX_MISS_REFRESH_S):
                 mapping = self._build(owner)  # a note created since the last build
             return [mapping.get(u) for u in uris]
 
@@ -169,6 +169,13 @@ def overlap_at_k(local: Sequence[str], remote: Sequence[Optional[str]], k: Optio
     k = len(local) if k is None else k
     top = {r for r in list(remote)[:k] if r}
     return round(len([i for i in wanted if i in top]) / len(wanted), 4)
+
+
+def note_path(owner: str, uri: str) -> Optional[str]:
+    """Resolve the imported note address against this owner's current vault."""
+    if not uri.startswith(URI_PREFIX):
+        return None
+    return _index.resolve(owner, [uri], refresh_misses=True)[0]
 
 
 def compare(local: Sequence[str], remote_uris: Sequence[str], remote_ids: Sequence[Optional[str]],

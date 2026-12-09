@@ -1,5 +1,7 @@
-import { ChevronRight, Eye, FilePenLine, Save, Trash2 } from 'lucide-react';
+import { ChevronRight, Link2, Eye, FilePenLine, Save, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { writeClipboardText } from '../../lib/clipboard-write';
+import { RelatedSources } from '../../components/RelatedSources';
 import { Button, Dialog, EmptyState, IconButton, Skeleton } from '../../components';
 import { composeNoteContent, writeNote, type NoteSummary, type ReadNote } from '../../adapters/brain';
 import { activeWikiAutocomplete, applyWikiAutocomplete, fuzzySearch, type TitleIndex } from '../../lib/wikilinks';
@@ -61,10 +63,12 @@ export function NoteView({
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copyState, setCopyState] = useState<boolean>();
   const [autocomplete, setAutocomplete] = useState<{ start: number; end: number; query: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    setCopyState(undefined);
     setDraft(note?.userZone ?? '');
     setFrontmatterPatch({});
     setSaveError(null);
@@ -190,8 +194,11 @@ export function NoteView({
           {mode === 'edit' && (
             <Button variant="primary" size="sm" icon={Save} label={saving ? t('Saving…') : t('Save')} disabled={!dirty} loading={saving} onClick={() => void save()} testId="brain-save" />
           )}
+          {note.familyUri && <IconButton icon={Link2} size="sm" label={t('Copy family address')} testId="brain-copy-family-address"
+            onClick={() => void writeClipboardText(note.familyUri!).then(setCopyState)} />}
           <IconButton icon={Trash2} label={t('Delete this note')} size="sm" onClick={() => setConfirmDelete(true)} testId="brain-delete" />
         </div>
+        {copyState !== undefined && <p role="status">{copyState ? t('Address copied') : note.familyUri}</p>}
         {!note.editable && <p className="fs-notice" data-tone="warning">{t('This note is read-mostly: only its free annotation is editable, if any.')}</p>}
         {saveError != null && <p className="fs-notice" data-tone="danger">{String((saveError as Error)?.message ?? saveError)}</p>}
       </header>
@@ -248,6 +255,7 @@ export function NoteView({
         </div>
       )}
 
+      {mode === 'read' && note.familyUri && <RelatedSources key={note.familyUri} uri={note.familyUri} />}
       <Dialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

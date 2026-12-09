@@ -1169,3 +1169,5 @@
 .fs-brain__cm-stats dt { font-size: 0.75rem; color: var(--fs-text-3); }
 .fs-brain__cm-stats dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fs-brain__cm-last-error { margin: 0; font-size: var(--fs-label-size); color: var(--fs-text-2); overflow-wrap: anywhere; }
+
+.fs-brain__note[data-hoard-arrived] { outline: 2px solid var(--fs-focus); outline-offset: -2px; }

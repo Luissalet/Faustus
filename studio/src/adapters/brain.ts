@@ -265,6 +265,7 @@ export interface Backlink {
 
 export interface ReadNote {
   path: string;
+  familyUri?: string;
   title: string;
   kind: string;
   source: string;
@@ -296,6 +297,7 @@ export function readNoteFrom(raw: unknown): ReadNote {
   const path = str(r.path);
   return {
     path,
+    familyUri: str(r.family_uri) || undefined,
     title: str(r.title) || path.split('/').pop()?.replace(/\.md$/, '') || path,
     kind: str(r.kind, 'note'),
     source: str(r.source),

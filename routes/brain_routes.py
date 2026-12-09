@@ -66,7 +66,10 @@ import logging
 import threading
 from typing import Any, Dict, Optional
 
+from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 
 from core.middleware import require_admin
 from src.auth_helpers import effective_user, require_user
@@ -378,6 +381,15 @@ def setup_brain_routes() -> APIRouter:
         from src.brain import notes
 
         return await asyncio.to_thread(notes.tree, _owner(request))
+
+    @router.get("/family-note/{key}")
+    async def open_family_note(key: str, request: Request, locator: str = "", _u: str = Depends(require_user)):
+        from src.brain.mopple_shadow import URI_PREFIX, note_path
+        path = await asyncio.to_thread(note_path, _owner(request), URI_PREFIX + key)
+        params = {"note": path, "arrival": "family"} if path else {"arrival": "missing"}
+        if path and locator:
+            params["locator"] = locator
+        return RedirectResponse("/brain?" + urlencode(params), status_code=303)
 
     @router.get("/note")
     async def get_note(request: Request, path: str = "",

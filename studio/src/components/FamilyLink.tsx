@@ -88,6 +88,10 @@ export function FamilyLink({ uri, locator, title, appName, className, children, 
     setState({ kind: 'busy' });
     const where = await resolveFamilyItem(uri, locator);
     if (!where.ok) return setState({ kind: 'error', message: familyError(where.error, where) });
+    if (where.mode === 'studio' && where.url) {
+      window.location.assign(where.url);
+      return;
+    }
     if (where.action === 'unavailable') return setState({ kind: 'error', message: familyError('unavailable', where) });
     if (where.action === 'start') return setState({ kind: 'confirm', answer: where });
     await open(false);
