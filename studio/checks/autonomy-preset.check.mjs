@@ -12,8 +12,7 @@
 //      consequence — the "tres opciones con una línea de consecuencia" the
 //      selector renders.
 //
-// Run by tests/test_autonomy_budget.py (node studio/checks/autonomy-preset.check.mjs),
-// or by hand:
+// Run by pytest or by hand:
 //   node studio/checks/autonomy-preset.check.mjs
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
@@ -60,12 +59,12 @@ capturedForm = null;
 await drain(sendTurn({ sessionId: 's1', message: 'hi', mode: 'chat' }));
 assert.equal(capturedForm.get('autonomy_preset'), null);
 
-console.log('chat.ts: autonomy_preset travels exactly when set, absent otherwise (3 sends checked)');
+console.log('chat.ts: autonomy_preset travels exactly when set, absent otherwise (4 sends checked)');
 
 // ── 2. Composer.tsx: the three choices ─────────────────────────────────
 const composerBundle = await build({
   entryPoints: ['studio/src/screens/studio/Composer.tsx'],
-  bundle: true, platform: 'node', format: 'esm', write: false, jsx: 'automatic', logLevel: 'silent',
+  bundle: true, platform: 'node', format: 'esm', write: false, jsx: 'automatic', loader: { '.css': 'empty' }, logLevel: 'silent',
 });
 const { AUTONOMY_PRESET_CHOICES } = await import(
   'data:text/javascript;base64,' + Buffer.from(composerBundle.outputFiles[0].text).toString('base64')

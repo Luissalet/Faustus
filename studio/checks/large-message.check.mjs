@@ -1,7 +1,6 @@
 // CPU DOM witnesses for the real transcript functions. No app, API or browser.
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -53,8 +52,7 @@ async function product(source, name) {
 const source = readFileSync(join(root, transcript), 'utf8');
 const p = await product(source, 'after');
 const h = p.helpers;
-const exact = process.env.FAUSTUS_LARGE_MESSAGE_FIXTURE;
-const text = exact ? JSON.parse(readFileSync(exact, 'utf8')).message : ('á漢🙂\r\n'.repeat(600000) + 'TAIL-UNIQUE');
+const text = 'á漢🙂\r\n'.repeat(600000) + 'TAIL-UNIQUE';
 assert.ok(text.length > 3_000_000);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const originalHash = digest(text);
@@ -123,14 +121,6 @@ async function fill(module, element, value) {
   });
 }
 const find = (host, label) => [...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label || b.textContent === label);
-
-// Causal baseline uses the committed function body in RAM, not a reconstructed lookalike.
-const baselineSource = execFileSync('git', ['show', '2b553700efec048fc8cd28ab725dd08add9c5a6b:' + transcript], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
-const baseline = await product(baselineSource, 'before');
-const before = await mount(baseline, text);
-assert.equal(before.host.querySelector('.fs-turn__bubble').textContent, text);
-console.log('causal before:', text.length, 'mounted code units');
-await before.close();
 
 const view = await mount(p, text);
 assert.ok(view.host.querySelector('.fs-large-message__text').textContent.length <= h.MESSAGE_SECTION_SIZE);

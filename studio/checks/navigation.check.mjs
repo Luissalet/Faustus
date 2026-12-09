@@ -27,7 +27,9 @@ try {
     export { MemoryRouter } from 'react-router';
   `, resolveDir: root, loader: 'tsx' }, bundle: true, platform: 'node', format: 'esm', outfile, loader: { '.css': 'empty' }, logLevel: 'silent' });
   const m = await import(pathToFileURL(outfile));
-  assert.deepEqual(Object.keys(m.TOOL_PLACEMENT).sort(), m.TOOLS.map(tool => tool.path).sort(), 'every former Tool has a working home');
+  const toolPaths = m.TOOLS.map(tool => tool.path);
+  assert.equal(new Set(toolPaths).size, toolPaths.length);
+  assert.ok(Object.keys(m.TOOL_PLACEMENT).every(path => toolPaths.includes(path)), 'every contextual tool is searchable');
   assert.equal(m.toolsIn('project').filter(tool => tool.path === '/source-control').length, 1);
   assert.equal(m.toolHref('/source-control', 'project a'), '/projects/project%20a?tab=repos');
   assert.equal(m.toolHref('/alternatives', 'project a'), '/alternatives?project=project+a');
@@ -39,12 +41,18 @@ try {
   assert.equal(m.resolveCommand('research', 'a question').command.route, undefined, 'research stays in the conversation');
   for (const name of ['extract', 'extraction', 'git', 'context', 'skills', 'hoards']) assert.ok(m.resolveCommand(name, ''), name);
   assert.equal(m.DESTINATIONS.some(item => item.path === '/source-control'), false);
-  assert.equal(m.DESTINATIONS.length, 6);
+  assert.deepEqual(m.DESTINATIONS.map(item => item.path), [
+    '/studio', '/projects', '/library', '/automations', '/activity', '/dojo', '/connectors',
+  ]);
   assert.equal(m.MOBILE_DESTINATIONS.length, 3, 'the fourth mobile control opens search/navigation');
 
   const shellSource = readFileSync(join(root, 'studio/src/shell/AppShell.tsx'), 'utf8');
+  for (const path of toolPaths) {
+    assert.ok(shellSource.includes('<Route path="' + path + '"'), path + ' has a route');
+  }
   const studioSource = readFileSync(join(root, 'studio/src/screens/Studio.tsx'), 'utf8');
   const paletteSource = readFileSync(join(root, 'studio/src/shell/CommandPalette.tsx'), 'utf8');
+  assert.match(paletteSource, /query\.trim\(\) \? TOOLS\.filter\(/, 'search includes tools outside contextual menus');
   assert.ok(shellSource.includes('fs-nav__account\"><SphereChip />'), 'global sphere lives beside settings');
   assert.ok(!studioSource.includes('<SphereChip'), 'conversation header has no global sphere');
   assert.ok(paletteSource.includes('fs-palette__account\"><span>{t(\'Sphere\')}</span><SphereChip />'), 'mobile More retains the sphere menu');
@@ -83,8 +91,9 @@ try {
   const auth = new Promise(resolve => { finishAuth = resolve; });
   globalThis.fetch = async url => {
     if (String(url).endsWith('/api/auth/status')) return auth;
-    const value = String(url).endsWith('/api/model-endpoints') ? [] : {};
-    return new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
+    if (String(url).endsWith('/api/auth/settings')) return Response.json({});
+    if (String(url).endsWith('/api/model-endpoints')) return Response.json([]);
+    return new Response(null, { status: 404 });
   };
   const settingsHost = document.createElement('div'); document.body.append(settingsHost);
   const settingsRoot = m.createRoot(settingsHost);

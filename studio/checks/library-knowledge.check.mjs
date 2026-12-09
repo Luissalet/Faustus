@@ -21,7 +21,9 @@ globalThis.fetch=async(input,init={})=>{
   if(url==='/api/memory')return Response.json({memory:[{id:'kept',text:'Original stored memory',category:'fact',timestamp:1}]});
   if(url==='/api/gallery/library')return Response.json({items:[]});
   if(url==='/api/documents/library')return Response.json({documents:[]});
-  return Response.json({});
+  if(url==='/api/pizarra?session=')return Response.json({boards:[]});
+  if(url==='/api/hoja?session=')return Response.json({sheets:[]});
+  return new Response(null, {status:404});
 };
 function proof(){const loc=m.useLocation();return m.createElement('output',{'data-testid':'location'},loc.pathname+loc.search+loc.hash);}
 function harness(){return m.createElement('div',null,m.createElement(proof),m.createElement(m.ContextualTools),m.createElement(m.Routes,null,

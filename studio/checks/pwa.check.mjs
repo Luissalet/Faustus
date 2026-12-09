@@ -75,10 +75,12 @@ assert.match(platform, /export function usePlatform/, 'usePlatform is exported')
 
 const routes = readFileSync(new URL('../src/shell/routes.ts', import.meta.url), 'utf8');
 assert.match(routes, /export const MOBILE_DESTINATIONS/, 'routes.ts exports MOBILE_DESTINATIONS');
-assert.match(routes, /MOBILE_DESTINATIONS: Destination\[\] = \[[\s\S]{0,400}\/settings/, 'MOBILE_DESTINATIONS includes /settings');
+const palette = readFileSync(new URL('../src/shell/CommandPalette.tsx', import.meta.url), 'utf8');
+assert.match(palette, /onSelect=\{\(\) => go\('\/settings'\)\}/, 'the navigation palette opens Settings');
 
 const appShell = readFileSync(new URL('../src/shell/AppShell.tsx', import.meta.url), 'utf8');
 assert.match(appShell, /platform === 'mobile' \? MOBILE_DESTINATIONS : DESTINATIONS/, "Rail switches to MOBILE_DESTINATIONS on mobile");
+assert.match(appShell, /onClick=\{\(\) => setPaletteOpen\(true\)\} data-testid="nav-more"/, 'the mobile navigation button opens the palette');
 assert.match(appShell, /platform !== 'mobile' && \(\s*<Suspense fallback=\{null\}>\s*<Tour/, 'the tour is hidden on mobile');
 
 console.log('pwa: ALL OK');

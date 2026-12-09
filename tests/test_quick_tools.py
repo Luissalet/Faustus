@@ -36,5 +36,5 @@ assert.equal(p('Explícame cómo calcular una distancia'), null);
 assert.equal(p('a'.repeat(2001)), null);
 console.log('quick tools: deterministic arithmetic, units, bounded timers, exact cents and contrast passed');
 '''
-    result = subprocess.run([node, '--experimental-strip-types', '--input-type=module'], input=script, text=True, capture_output=True, timeout=20)
+    result = subprocess.run([node, '--experimental-strip-types', '--input-type=module'], input=script, encoding='utf-8', capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr

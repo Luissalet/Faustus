@@ -1,28 +1,30 @@
-// Remote documentation presets in "New MCP server": GitMCP for one GitHub
-// repository ({repo} filled from owner/repo or a pasted address) and DeepWiki
-// for any public repository, both Streamable HTTP, no key. The owner/repo
-// parser is exercised here on the source's own regex.
+// Check the documentation presets without contacting either endpoint.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { githubRepo, MCP_PRESETS, presetUrl } from '../src/lib/mcpPresets.ts';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const lib = read('../src/lib/mcpPresets.ts');
-assert.match(lib, /url: 'https:\/\/gitmcp\.io\/\{repo\}'/, 'GitMCP preset');
-assert.match(lib, /url: 'https:\/\/mcp\.deepwiki\.com\/mcp'/, 'DeepWiki preset');
-assert.equal((lib.match(/transport: 'http'/g) || []).length, 2, 'both over Streamable HTTP');
-const src = lib.match(/const m = raw\.match\((\/.*\/)\);/)[1];
-const re = new Function(`return ${src}`)();
-const parse = (text) => {
-  const raw = text.trim().replace(/\.git$/, '');
-  const m = raw.match(re);
-  return m && m[2] !== '.' && m[2] !== '..' ? `${m[1]}/${m[2]}` : null;
-};
-assert.equal(parse('idosal/git-mcp'), 'idosal/git-mcp');
-assert.equal(parse('https://github.com/idosal/git-mcp.git'), 'idosal/git-mcp');
-assert.equal(parse('https://github.com/fastapi/fastapi/tree/master/docs'), 'fastapi/fastapi');
-assert.equal(parse('not a repo'), null);
-assert.equal(parse('https://evil.example.com/a/b'), null);
-assert.equal(parse('owner/..'), null);
+const scoped = MCP_PRESETS.find(preset => preset.url?.endsWith('/{repo}'));
+const universal = MCP_PRESETS.find(preset => preset.url === 'https://mcp.deepwiki.com/mcp');
+assert.equal(scoped?.url, 'https://gitmcp.io/{repo}');
+assert.ok(universal, 'the universal documentation preset is available');
+for (const preset of [scoped, universal]) {
+  assert.equal(preset.transport, 'http');
+  assert.equal(preset.command, '');
+  assert.deepEqual(preset.args, []);
+  assert.deepEqual(preset.env, {});
+}
+
+assert.equal(githubRepo('example/sample'), 'example/sample');
+assert.equal(githubRepo('https://github.com/example/sample.git'), 'example/sample');
+assert.equal(githubRepo('https://github.com/example/sample/tree/main/docs'), 'example/sample');
+assert.equal(githubRepo('not a repo'), null);
+assert.equal(githubRepo('https://invalid.example/a/b'), null);
+assert.equal(githubRepo('owner/..'), null);
+assert.equal(presetUrl(scoped, 'https://github.com/example/sample.git'), 'https://gitmcp.io/example/sample');
+assert.equal(presetUrl(scoped, ''), null);
+assert.equal(presetUrl(universal, ''), universal.url);
+
+const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const form = read('../src/screens/settings/IntegrationsMore.tsx');
 assert.match(form, /if \(p\.url\) \{[\s\S]*?setTransport\(p\.transport \?\? 'http'\)/, 'a remote preset sets URL and transport, no command');
 assert.match(form, /data-testid="mcp-repo"/, 'the repository field');

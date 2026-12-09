@@ -128,7 +128,7 @@ for (const p of [
 
     const harnessPath = join(tmp, 'harness.mjs');
     const harness = `
-      import * as m from ${JSON.stringify(bundlePath)};
+      import * as m from ${JSON.stringify(pathToFileURL(bundlePath).href)};
 
       const calls = [];
       globalThis.fetch = async (url, init) => {

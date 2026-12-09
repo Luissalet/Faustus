@@ -120,6 +120,12 @@ EXAMPLES: Dict[str, List[str]] = {
         "what does the README say",
         "enséñame las primeras 50 líneas de este archivo",
     ],
+    "inspect_text": [
+        "¿cuántas líneas tiene este fichero?",
+        "cuenta las veces que aparece esta frase en el informe",
+        "¿cuántas pruebas pasaron y cuántas fallaron según este registro?",
+        "compare these two lists and show which entries are unique to each",
+    ],
     "inspect_media": [
         "¿de qué tamaño es esta imagen?",
         "how long is this video",
