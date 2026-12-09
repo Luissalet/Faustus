@@ -73,7 +73,7 @@ export function FamilyLibrary() {
       {result?.query === query && result.kind === 'error' && <div role="alert">{result.message}{' '}
         <button type="button" className="fs-btn" onClick={() => retry(n => n + 1)}>{t('Retry')}</button></div>}
       {result?.query === query && result.kind === 'sources' && (result.sources.length
-        ? <ResponseSources sources={result.sources} expanded />
+        ? <ResponseSources sources={result.sources} expanded allowDraft />
         : <p role="status">{t('No passages match in the active sphere.')}</p>)}
       {result?.query === query && result.kind === 'address' && <div>
         <FamilyLink uri={result.uri} locator={familyLocator(query)} describe>{query}</FamilyLink>

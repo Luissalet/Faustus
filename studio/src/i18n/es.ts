@@ -12439,4 +12439,5 @@ export const es: Record<string, string> = {
   "The archive could not be verified.": "No se ha podido verificar el archivo.",
   "Pending step: archive the example in its project.": "Paso pendiente: archivar el ejemplo en su proyecto.",
   "Could not resume the archive. Try again.": "No se ha podido reanudar el archivado. Vuelve a intentarlo.",
+  "Use in a chat": "Usar en un chat",
 };

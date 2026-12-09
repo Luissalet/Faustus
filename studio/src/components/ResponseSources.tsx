@@ -50,7 +50,7 @@ function sourceDate(value?: string) {
 }
 
 /** One line of the list for an item of the family memory: app, title, kind and date, and its excerpt. */
-function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessionId?: string | null }) {
+function FamilySourceItem({ source, sessionId, allowDraft }: { source: ResponseSource; sessionId?: string | null; allowDraft: boolean }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -74,17 +74,20 @@ function FamilySourceItem({ source, sessionId }: { source: ResponseSource; sessi
               data-testid="save-family-passage" onClick={() => void save()}>{saving ? t('Saving…') : t('Save passage')}</button>}
         {failed && <span role="alert">{t('The central memory could not confirm the save. Try again.')}</span>}
       </div>}
+      {allowDraft && <a className="fs-btn" data-size="sm" href={'/studio?' + new URLSearchParams({
+        draft: [f.snippet, source.url].filter(Boolean).join('\n\n'),
+      })}>{t('Use in a chat')}</a>}
       <RelatedSources uri={f.uri} />
     </li>
   );
 }
 
 /** Keep the complete observed list available, including sources beyond the first six. */
-export function ResponseSources({ sources, expanded = false, sessionId }: { sources: readonly ResponseSource[]; expanded?: boolean; sessionId?: string | null }) {
+export function ResponseSources({ sources, expanded = false, sessionId, allowDraft = false }: { sources: readonly ResponseSource[]; expanded?: boolean; sessionId?: string | null; allowDraft?: boolean }) {
   sources = sources.filter(source => sourceKey(source.url));
   if (!sources.length) return null;
   const links = <ul className="fs-response-sources__list">{sources.map((source, i) => source.family
-    ? <FamilySourceItem key={`${source.url}-${i}`} source={source} sessionId={sessionId} />
+    ? <FamilySourceItem key={`${source.url}-${i}`} source={source} sessionId={sessionId} allowDraft={allowDraft} />
     : <li key={`${source.url}-${i}`}><SourceLink source={source}>{source.title || sourceDomain(source)}</SourceLink><small>{sourceDomain(source)}</small></li>,
   )}</ul>;
   if (expanded) return <div className="fs-response-sources" data-testid="response-reading-sources">{links}</div>;

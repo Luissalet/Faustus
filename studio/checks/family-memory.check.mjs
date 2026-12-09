@@ -20,7 +20,7 @@ export {apply, blankTurn} from './studio/src/screens/studio/model';
 export {familyUri, familyLocator, sourceKey, findResponseSource} from './studio/src/lib/responsePresentation';
 export {safeHref, safeSrc} from './studio/src/lib/markdown';
 export {parseOpenAnswer} from './studio/src/adapters/family';
-export function mount(text,sources){const r=createRoot(document.getElementById('root'));flushSync(()=>r.render(<><Rich text={text} sources={sources}/><ResponseSources sources={sources} expanded/></>));return r;}`;
+export function mount(text,sources){const r=createRoot(document.getElementById('root'));flushSync(()=>r.render(<><Rich text={text} sources={sources}/><ResponseSources sources={sources} expanded allowDraft/></>));return r;}`;
 const bundled = await build({ stdin: { contents: harness, resolveDir: root, loader: 'tsx' }, bundle: true, platform: 'browser', format: 'esm', write: false, loader: { '.css': 'empty' }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
 const dir = mkdtempSync(join(tmpdir(), 'family-memory-'));
 writeFileSync(join(dir, 'check.mjs'), bundled.outputFiles[0].text);
@@ -91,6 +91,10 @@ const item = document.querySelector('[data-testid="family-source"]');
 assert.match(item.querySelector('[data-testid="family-badge"]').textContent, /Kafka's Hoard/);
 assert.match(item.textContent, /Boiler invoice/); assert.match(item.querySelector('small').textContent, /document · page 3 · 3 Nov 2026/);
 assert.match(item.querySelector('.fs-response-sources__snippet').textContent, /Invented excerpt/);
+const draft = new URL(item.querySelector('a[href^="/studio?"]').href);
+assert.equal(draft.searchParams.get('draft'), row.snippet + '\n\n' + row.url);
+assert.equal(draft.searchParams.has('send'), false);
+ok('a chat draft keeps the passage and its exact address');
 ok('the sources list shows the app badge, title, kind, date and excerpt');
 
 // ── opening: running app, exact place ──
