@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from mcp_servers import memory_server
 from routes import hoard_hub_routes
-from src import constants, family_memory
+from src import constants, family_deliveries, family_memory
 
 
 def test_resume_archives_the_original_example_once(tmp_path, monkeypatch):
@@ -52,3 +52,46 @@ def test_resume_archives_the_original_example_once(tmp_path, monkeypatch):
     assert client.get("/api/family/library/deliveries").json()["deliveries"][0]["receipt"] == done
     assert tool("learn_from_run", {**packet, "flow_id": "different"})["code"] == "request_mismatch"
 
+
+
+def _archived_example(tmp_path, monkeypatch):
+    monkeypatch.setattr(constants, "DATA_DIR", str(tmp_path))
+    project = {"uri": "hoard://atlas/project/amber", "revision": "r1"}
+    run = {"uri": "hoard://galton/run/amber", "revision": "r3"}
+    procedure = {"uri": "hoard://mopple/skill/amber", "revision": "r1"}
+    archive = {"uri": "hoard://atlas/file/example", "revision": "r1"}
+    payload = {"run": run, "procedure": procedure, "cases": [{"key": "amber", "input": project, "expected": run}],
+               "checks": [{"key": "amber", "field": "/value", "op": "eq", "expected": 3}], "outputs": [run]}
+    packet = dict(v=1, request_id="sample", flow_id="amber", origin=run, project=project, scope={}, payload=payload)
+    monkeypatch.setattr(family_deliveries, "_archive", lambda item: {"status": "done", "request_id": "sample", "result": archive})
+    family_deliveries.call("learn_from_run", packet)
+    return payload, archive
+
+
+def test_comparison_recovers_the_receivers_result_and_keeps_the_criteria(tmp_path, monkeypatch):
+    example, archive = _archived_example(tmp_path, monkeypatch)
+    remote = {}
+    sent = []
+    def relay(method, path, body, timeout):
+        assert "/pygmalion/" in path
+        if method == "GET":
+            return 200, {"tools": [{"name": t} for t in ("evaluate_procedure_pair", "family_delivery_get")]}
+        args = body["arguments"]
+        rid = args["request_id"]
+        if body["tool"] == "family_delivery_get":
+            return 200, {"ok": True, "result": remote.get(rid, {"status": "missing", "request_id": rid})}
+        sent.append(args)
+        remote[rid] = {"status": "done", "request_id": rid, "result": {"uri": "hoard://galton/run/pair", "revision": "r2"},
+                       "details": {"cases": [{"key": "amber", "left_pass": True, "right_pass": False}]}}
+        return 503, {}
+    monkeypatch.setattr(family_memory, "hub_call", relay)
+    other = {**example["procedure"], "revision": "r2"}
+    args = {"example_id": "sample", "other": other}
+    first = family_deliveries.call("family_compare_procedures", args)
+    assert first["retryable"] and len(sent) == 1
+    assert sent[0]["origin"] == archive
+    assert sent[0]["payload"] == {"cases": example["cases"], "variants": {"left": example["procedure"], "right": other},
+                                  "success": example["checks"]}
+    done = json.loads(asyncio.run(memory_server.call_tool("family_compare_procedures", args))[0].text)
+    assert done == family_deliveries.recent()[0]["actions"][0]["receipt"] == remote[first["request_id"]]
+    assert len(sent) == 1

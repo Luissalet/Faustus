@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { getJson, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from '../../adapters/api';
 import { FamilyLink } from '../../components/FamilyLink';
+import { ExampleActions } from './ExampleActions';
 import { t, tn } from '../../i18n';
 
-interface Ref { uri: string; revision: string; locator?: string }
-interface Receipt { status: string; request_id: string; result?: Ref; retryable?: boolean }
+export interface Ref { uri: string; revision: string; locator?: string }
+export interface Receipt { status: string; request_id: string; result?: Ref; retryable?: boolean; code?: string }
 interface Delivery {
+  actions?: { tool: string; receipt: Receipt }[];
   flow_id: string; origin: Ref; project: Ref; receipt: Receipt;
   example: { procedure: Ref; run: Ref; outputs: Ref[]; cases: unknown[]; checks: unknown[] };
 }
 
-function ReferenceLink({ item, label }: { item: Ref; label: string }) {
+export function ReferenceLink({ item, label }: { item: Ref; label: string }) {
   return <FamilyLink uri={item.uri} locator={item.locator} title={item.uri}>{label}</FamilyLink>;
 }
 
@@ -49,7 +51,7 @@ export function FamilyDeliveries() {
       {failed ? <p role="alert">{t('Could not read the procedure examples.')} {' '}
         <button className="fs-btn" onClick={() => refresh(n => n + 1)}>{t('Retry')}</button></p>
         : !rows ? <p role="status">{t('Loading…')}</p> : !rows.length && <p>{t('No procedure examples received yet.')}</p>}
-      {rows?.map(({ flow_id, origin, receipt, example }) => <article key={receipt.request_id} className="fs-card">
+      {rows?.map(({ flow_id, origin, receipt, example, actions }) => <article key={receipt.request_id} className="fs-card">
         <h3>{flow_id}</h3>
         <p><ReferenceLink item={origin} label={t('Origin')} /> · <ReferenceLink item={example.procedure} label={t('Procedure')} /> · <ReferenceLink item={example.run} label={t('Run')} /></p>
         <p>{tn(example.cases.length, '{n} case', '{n} cases')} · {tn(example.checks.length, '{n} check', '{n} checks')}</p>
@@ -59,6 +61,8 @@ export function FamilyDeliveries() {
           : <p role="status">{receipt.retryable === false ? t('The archive could not be verified.') : t('Pending step: archive the example in its project.')} {' '}
             {receipt.retryable !== false && <button className="fs-btn" disabled={busy !== undefined} onClick={() => void resume(receipt.request_id)}>
               {busy === receipt.request_id ? t('Saving…') : t('Resume')}</button>}</p>}
+        {receipt.status === 'done' && receipt.result && <ExampleActions parent={receipt.request_id} actions={actions || []}
+          onChange={() => refresh(n => n + 1)} />}
         {retryError === receipt.request_id && <p role="alert">{t('Could not resume the archive. Try again.')}</p>}
       </article>)}
     </>}

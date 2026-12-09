@@ -51,6 +51,9 @@ def _store():
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("""CREATE TABLE IF NOT EXISTS deliveries
             (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS actions
+            (id TEXT PRIMARY KEY, parent TEXT NOT NULL, tool TEXT NOT NULL, request TEXT NOT NULL, receipt TEXT)""")
+        db.execute("CREATE INDEX IF NOT EXISTS actions_parent ON actions(parent)")
         yield db
 
 
@@ -64,7 +67,8 @@ def _failed(request_id: str, code: str, retryable: bool) -> dict:
 
 def get(request_id: str) -> dict:
     with _store() as db:
-        row = db.execute("SELECT receipt FROM deliveries WHERE id=?", (request_id,)).fetchone()
+        row = db.execute("""SELECT receipt FROM deliveries WHERE id=?
+                            UNION ALL SELECT receipt FROM actions WHERE id=?""", (request_id, request_id)).fetchone()
     if not row:
         return {"status": "missing", "request_id": request_id}
     return json.loads(row[0]) if row[0] else _pending(request_id)
@@ -73,11 +77,17 @@ def get(request_id: str) -> dict:
 def recent() -> list[dict]:
     with _store() as db:
         rows = db.execute("SELECT request, receipt FROM deliveries ORDER BY rowid DESC LIMIT 50").fetchall()
+        actions = db.execute("""SELECT parent, tool, id, receipt FROM actions WHERE parent IN
+            (SELECT id FROM deliveries ORDER BY rowid DESC LIMIT 50) ORDER BY rowid""").fetchall()
+    children: dict[str, list] = {}
+    for parent, tool, rid, receipt in actions:
+        children.setdefault(parent, []).append({"tool": tool, "receipt": json.loads(receipt) if receipt else _pending(rid)})
     result = []
     for raw, stored in rows:
         item = json.loads(raw)
         result.append({"flow_id": item["flow_id"], "origin": item["origin"], "project": item["project"],
-                       "example": item["payload"], "receipt": json.loads(stored) if stored else _pending(item["request_id"])})
+                       "example": item["payload"], "actions": children.get(item["request_id"], []),
+                       "receipt": json.loads(stored) if stored else _pending(item["request_id"])})
     return result
 
 
@@ -123,7 +133,7 @@ def resume(request_id: str) -> dict:
     with _store() as db:
         row = db.execute("SELECT request, receipt FROM deliveries WHERE id=?", (request_id,)).fetchone()
     if not row:
-        return {"status": "missing", "request_id": request_id}
+        return _resume_action(request_id)
     previous = json.loads(row[1]) if row[1] else {}
     if previous.get("status") == "done" or previous.get("retryable") is False:
         return previous
@@ -137,6 +147,102 @@ def resume(request_id: str) -> dict:
     return json.loads(stored[0])
 
 
+_ACTIONS = {"evaluate_procedure_pair": ("pygmalion", "hoard://galton/run/")}
+
+
+class Comparison(BaseModel):
+    example_id: str
+    other: Reference
+
+
+def _remote(app: str, tool: str, args: dict) -> dict:
+    status, body = family_memory.hub_call("POST", f"/api/apps/{app}/call",
+        {"tool": tool, "arguments": args, "timeout_s": 15}, 17)
+    if status == 200 and isinstance(body, dict) and body.get("ok") and isinstance(body.get("result"), dict):
+        return body["result"]
+    return {}
+
+
+def _dispatch(tool: str, packet: dict) -> dict:
+    rid = packet["request_id"]
+    app, prefix = _ACTIONS[tool]
+    status, catalogue = family_memory.hub_call("GET", f"/api/apps/{app}/tools", None, 10)
+    if status != 200 or not isinstance(catalogue, dict):
+        return _failed(rid, "receiver_unavailable", True)
+    schemas = {row["name"]: row.get("inputSchema") or {} for row in catalogue.get("tools") or []
+               if isinstance(row, dict) and row.get("name")}
+    for name, args in ((tool, packet), ("family_delivery_get", {"request_id": rid})):
+        if name not in schemas:
+            return _failed(rid, "tool_unavailable", True)
+        schema = schemas[name]
+        if set(schema.get("required", [])) - args.keys() or (
+            schema.get("additionalProperties") is False and args.keys() - schema.get("properties", {}).keys()
+        ):
+            return _failed(rid, "schema_changed", True)
+    reply = _remote(app, "family_delivery_get", {"request_id": rid})
+    if reply.get("request_id") != rid:
+        return _failed(rid, "receiver_unconfirmed", True)
+    if reply.get("status") == "missing" or (reply.get("status") == "failed" and reply.get("retryable") is True):
+        reply = _remote(app, tool, packet)
+    if reply.get("request_id") == rid:
+        if reply.get("status") == "done":
+            ref = reply.get("result")
+            if isinstance(ref, dict) and str(ref.get("uri", "")).startswith(prefix) and ref.get("revision"):
+                return reply
+        elif reply.get("status") == "pending" and reply.get("job_id"):
+            return reply
+        elif reply.get("status") == "failed" and reply.get("code"):
+            return reply
+    return _failed(rid, "receiver_unconfirmed", True)
+
+
+def _resume_action(rid: str) -> dict:
+    with _store() as db:
+        row = db.execute("SELECT tool, request, receipt FROM actions WHERE id=?", (rid,)).fetchone()
+    if not row:
+        return {"status": "missing", "request_id": rid}
+    previous = json.loads(row[2]) if row[2] else {}
+    if previous.get("status") == "done" or previous.get("retryable") is False:
+        return previous
+    receipt = _dispatch(row[0], json.loads(row[1]))
+    with _store() as db:
+        db.execute("""UPDATE actions SET receipt=? WHERE id=?
+                   AND (receipt IS NULL OR json_extract(receipt, '$.status') != 'done')""", (_json(receipt), rid))
+    return get(rid)
+
+
+def _example(rid: str) -> tuple[dict, dict]:
+    with _store() as db:
+        row = db.execute("SELECT request, receipt FROM deliveries WHERE id=?", (rid,)).fetchone()
+    if not row:
+        raise ValueError("Unknown procedure example")
+    receipt = json.loads(row[1]) if row[1] else {}
+    if receipt.get("status") != "done":
+        raise ValueError("The example has not been archived")
+    return json.loads(row[0]), receipt["result"]
+
+
+def _send(item: dict, archive: dict, tool: str, payload: dict) -> dict:
+    parent = item["request_id"]
+    rid = "action-" + hashlib.sha256(_json([parent, tool, payload]).encode()).hexdigest()
+    packet = {**{k: item[k] for k in ("v", "flow_id", "scope", "project")}, "origin": archive,
+              "request_id": rid, "payload": payload}
+    with _store() as db:
+        db.execute("INSERT OR IGNORE INTO actions(id, parent, tool, request) VALUES(?, ?, ?, ?)",
+                   (rid, parent, tool, _json(packet)))
+    return _resume_action(rid)
+
+
+def compare(request: Comparison) -> dict:
+    item, archive = _example(request.example_id)
+    example = item["payload"]
+    other = request.other.model_dump(exclude_none=True)
+    if (other["uri"], other["revision"]) == (example["procedure"]["uri"], example["procedure"]["revision"]):
+        raise ValueError("Choose a different procedure or revision")
+    return _send(item, archive, "evaluate_procedure_pair", {"cases": example["cases"],
+                 "variants": {"left": example["procedure"], "right": other}, "success": example["checks"]})
+
+
 def tool_specs() -> list[dict]:
     return [
         {"name": "learn_from_run", "description": "Archive a procedure example with its run, expected cases, checks and output references in the project's shared files.",
@@ -144,6 +250,8 @@ def tool_specs() -> list[dict]:
         {"name": "family_delivery_get", "description": "Read the last confirmed state of a family delivery by request ID.",
          "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string"}}, "required": ["request_id"]},
          "annotations": {"readOnlyHint": True}},
+        {"name": "family_compare_procedures", "description": "Compare another procedure revision against an archived example with identical cases and checks. Repeat to resume.",
+         "inputSchema": Comparison.model_json_schema(), "annotations": {"idempotentHint": True}},
     ]
 
 
@@ -152,6 +260,8 @@ def call(name: str, arguments: dict) -> dict:
         return learn(ExampleRequest.model_validate(arguments))
     if name == "family_delivery_get":
         return get(arguments["request_id"])
+    if name == "family_compare_procedures":
+        return compare(Comparison.model_validate(arguments))
     raise ValueError("Unknown family delivery tool")
 
 

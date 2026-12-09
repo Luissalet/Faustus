@@ -12440,4 +12440,13 @@ export const es: Record<string, string> = {
   "Pending step: archive the example in its project.": "Paso pendiente: archivar el ejemplo en su proyecto.",
   "Could not resume the archive. Try again.": "No se ha podido reanudar el archivado. Vuelve a intentarlo.",
   "Use in a chat": "Usar en un chat",
+  "Compare procedures": "Comparar procedimientos",
+  "Other procedure address": "Dirección del otro procedimiento",
+  "Other revision": "Otra revisión",
+  "Compare with the same cases": "Comparar con los mismos casos",
+  "Open comparison": "Abrir comparación",
+  "Waiting for the comparison.": "Esperando la comparación.",
+  "The comparison has no confirmed result yet.": "La comparación sigue sin un resultado confirmado.",
+  "Contacting the receiver…": "Contactando con la aplicación de destino…",
+  "Could not send this action. Check the addresses and revisions and retry.": "No se ha podido enviar la acción. Revisa las direcciones y revisiones y vuelve a intentarlo.",
 };
