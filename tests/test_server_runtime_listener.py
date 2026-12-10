@@ -195,7 +195,8 @@ def test_young_or_listening_server_is_not_unreachable(monkeypatch):
     assert runtime._unreachable_server(old_record(),7000) is False
 
 
-def test_start_replaces_a_deaf_server(monkeypatch):
+def test_start_replaces_a_deaf_server(monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "RUNTIME", tmp_path)
     monkeypatch.setattr(runtime,"launch_lock",nullcontext)
     records=[old_record(),{}]
     monkeypatch.setattr(runtime,"read_record",lambda:records.pop(0) if len(records)>1 else records[0])
