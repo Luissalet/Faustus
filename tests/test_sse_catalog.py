@@ -84,6 +84,8 @@ _NOT_SSE_FRAME_TYPES = frozenset({
     # `thinking: {"type": "disabled"}` in a request llm_core sends to a
     # provider that takes an explicit thinking switch.
     "disabled",
+    "message_stop",  # provider stop event consumed by its stream adapter
+    "provider_repetition_reset",  # chat routes translate this into response_replace
 })
 
 # `"type": "x"`, `'type': 'x'`, or the kwarg form `type="x"` — never
