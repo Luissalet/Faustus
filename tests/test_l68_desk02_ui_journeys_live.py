@@ -42,6 +42,7 @@ def _playwright_chromium_available() -> bool:
 pytestmark = pytest.mark.slow
 
 
+@pytest.mark.timeout(190)  # let the subprocess report its own 170-second timeout
 @pytest.mark.skipif(not _playwright_chromium_available(),
                     reason="Playwright Chromium is not available in this environment")
 def test_ui_journeys_script_passes_against_a_real_studio(tmp_path):

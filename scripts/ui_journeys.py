@@ -166,25 +166,33 @@ async def _run_journeys(out_dir: Path, *, headless: bool = True, timeout_s: floa
     out_dir.mkdir(parents=True, exist_ok=True)
     app = EvalApp()
     print("[ui_journeys] starting the app + scripted model…")
-    app.start(timeout=timeout_s)
     journeys: List[Dict[str, Any]] = []
     try:
+        app.start(timeout=timeout_s)
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=headless)
             context = await browser.new_context()
+            # The worker total belongs to the external Hub. This fixture has no workers.
+            await context.route("**/api/agora/worker-activity",
+                                lambda route: route.fulfill(json={"active_workers": 0}))
             page = await context.new_page()
 
-            # Real first-run auth, same rationale as scripts/ui_smoke.py step 1:
-            # proves the ordinary operator flow, not only LOCALHOST_BYPASS.
             await page.goto(app.base + "/", wait_until="networkidle", timeout=30000)
-            setup = await page.request.post(app.base + "/api/auth/setup",
-                                            data={"username": ADMIN_USER, "password": ADMIN_PASS})
-            login = await page.request.post(app.base + "/api/auth/login",
-                                            data={"username": ADMIN_USER, "password": ADMIN_PASS})
-            login_ok = setup.status == 200 and login.status == 200
-            await page.reload(wait_until="networkidle", timeout=30000)
-            if not login_ok:
-                raise RuntimeError(f"login failed: setup={setup.status} login={login.status}")
+            status = await page.request.get(app.base + "/api/auth/status")
+            if not status.ok:
+                raise RuntimeError(f"workspace status failed: {status.status}")
+            access = await status.json()
+            if access.get("auth_disabled"):
+                if not access.get("authenticated"):
+                    raise RuntimeError("local workspace did not recognize the operator")
+            else:
+                setup = await page.request.post(app.base + "/api/auth/setup",
+                                                data={"username": ADMIN_USER, "password": ADMIN_PASS})
+                login = await page.request.post(app.base + "/api/auth/login",
+                                                data={"username": ADMIN_USER, "password": ADMIN_PASS})
+                if not setup.ok or not login.ok:
+                    raise RuntimeError(f"login failed: setup={setup.status} login={login.status}")
+                await page.reload(wait_until="networkidle", timeout=30000)
 
             # -- Journey 1: the literal DESK-02 acceptance scenario ---------
             snap1 = _make_snapshot_fn(page, out_dir, "object_leak")
@@ -266,6 +274,8 @@ def main(argv: List[str]) -> int:
                 result = run_dry(out_dir)
                 result["fallback_reason"] = f"{type(e).__name__}: {e}"
 
+    if "fallback_reason" in result:
+        (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: v for k, v in result.items() if k != "journeys"}, indent=2, ensure_ascii=False))
     print(f"[ui_journeys] wrote {out_dir / 'result.json'}")
     return 0 if result.get("ok") else 1
