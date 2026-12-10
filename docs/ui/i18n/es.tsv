@@ -12348,3 +12348,116 @@ Family memory	Memoria de la familia
 The central memory of your applications as a source the agent can search and cite: papers, saved links, notes, minutes, people. Each citation opens the item in its own app.	La memoria central de tus aplicaciones como fuente que el agente puede consultar y citar: papeles, enlaces guardados, apuntes, actas, personas. Cada cita abre el elemento en su propia app.
 Search the family memory	Consultar la memoria de la familia
 Offer the agent the family_memory_search tool. It is only offered while the Hub and the memory app answer, and it searches the chat's project or, outside a project, the active sphere. Read-only.	Ofrece al agente la herramienta family_memory_search. Solo se ofrece mientras el Hub y la app de memoria responden, y busca en el proyecto del chat o, fuera de un proyecto, en la esfera activa. Solo lectura.
+Apps that can read and send	Apps que pueden leer y enviar
+Apps use their existing sphere permissions. Changes here take effect immediately.	Las apps usan sus permisos de esfera actuales. Los cambios se aplican al instante.
+Four knowledge reads can be compared with, or answered by, the central memory of the app family. The local store is always the fallback.	Cuatro lecturas de conocimiento pueden compararse con la memoria central de la familia de apps o servirse desde ella. El almacén local es siempre el respaldo.
+where the lane has a real read, the central memory answers within a short deadline and the local store answers whenever it fails, is slow or finds nothing; elsewhere it behaves like Shadow.	donde el carril tiene lectura real, responde la memoria central dentro de un plazo corto y el almacén local responde siempre que falle, tarde o no encuentre nada; en los demás se comporta como Sombra.
+Real read available: with Central memory, this lane is answered by the central memory.	Lectura real disponible: con Memoria central, este carril lo responde la memoria central.
+Still as Shadow	Aún como Sombra
+No real read yet	Aún sin lectura real
+the vault search is an instant index of your live notes, with a snippet the central memory cannot give, and the central memory only holds a one-off copy of the vault that is not kept up to date.	la búsqueda de la bóveda es un índice instantáneo de tus notas vivas, con un fragmento que la memoria central no puede dar, y la memoria central solo guarda una copia puntual de la bóveda que no se mantiene al día.
+document results carry similarity scores that the chat filters with fixed thresholds; the central memory scores on another scale, and a search over every owner cannot be limited to one scope.	los resultados de documentos llevan puntuaciones de similitud que el chat filtra con umbrales fijos; la memoria central puntúa en otra escala, y una búsqueda sobre todos los dueños no se puede limitar a un solo ámbito.
+this lane has no real read yet.	este carril aún no tiene lectura real.
+too slow (past the deadline)	demasiado lenta (fuera de plazo)
+hub unreachable	Hub inalcanzable
+central memory not running	la memoria central no está en marcha
+not authorised	sin autorización
+found nothing	no encontró nada
+nothing that matches the local data	nada que coincida con los datos locales
+paused after repeated failures	en pausa tras fallos seguidos
+too many reads at once	demasiadas lecturas a la vez
+the read mixed owners	la lectura mezclaba dueños
+unexpected answer	respuesta inesperada
+Trying again	Reintentando
+Waiting for the first read	Esperando la primera lectura
+Last read answered locally	La última lectura respondió en local
+Served by the central memory	Servidas por la memoria central
+Answered locally instead	Respondidas en local
+Last reason	Último motivo
+Central memory latency (median / p95)	Latencia de la memoria central (mediana / p95)
+Deadline	Plazo
+Central memory reads	Lecturas de la memoria central
+Could not load mail apps. Check that the Hub is available.	No se han podido cargar las apps de correo. Comprueba que el Hub esté disponible.
+Could not update mail access for {app}.	No se ha podido cambiar el acceso al correo de {app}.
+There are no registered apps.	No hay apps registradas.
+Deleting a sentence by voice is disabled. Your draft is unchanged.	El borrado de frases por voz está desactivado. El borrador se conserva.
+The correction target is ambiguous. Your draft is unchanged.	No queda claro qué parte quieres corregir. El borrador se conserva.
+The correction target was not found. Your draft is unchanged.	No se ha encontrado el texto que quieres corregir. El borrador se conserva.
+The draft already has the requested text.	El borrador ya tiene el texto solicitado.
+The previous voice change is unavailable for this draft.	La corrección anterior por voz no está disponible para este borrador.
+Exam images	Imágenes del examen
+Model without vision	Modelo sin visión
+Not sent to the model	No enviada al modelo
+Sent to the model as an image	Enviada al modelo como imagen
+The selected model does not accept images, so the exam images were not sent to it.	El modelo elegido no admite imágenes, así que no se le enviaron las imágenes del examen.
+Search passages or paste a family address	Buscar pasajes o pegar una dirección de la familia
+The central memory could not answer.	La memoria central no ha podido contestar.
+No passages match in the active sphere.	No hay pasajes que coincidan en la esfera activa.
+Direct link to this item	Enlace al sitio exacto
+The app has no direct link to this item.	La aplicación abre su portada para este elemento.
+Save passage	Guardar pasaje
+Open saved passage	Abrir pasaje guardado
+The central memory could not confirm the save. Try again.	La memoria central no ha confirmado el guardado. Vuelve a intentarlo.
+Related across the family	Relacionado en la familia
+Looking for linked items…	Buscando elementos enlazados…
+No linked items in the family.	No hay elementos enlazados en la familia.
+The Hub could not read this item's links.	El Hub no ha podido consultar los enlaces de este elemento.
+passage {n}	fragmento {n}
+section {n}	sección {n}
+line {n}	línea {n}
+version {n}	versión {n}
+link	enlace
+person	persona
+minutes	acta
+digest	resumen
+capture	captura
+skill	procedimiento
+dataset	conjunto de datos
+proposal	propuesta
+gap	carencia
+palette	paleta
+history	historial
+clipping	recorte
+Meeting minutes	Acta de reunión
+Copy family address	Copiar dirección de la familia
+Address copied	Dirección copiada
+This note is no longer available.	Esta nota ya no está disponible.
+Back to notes	Volver a las notas
+Opened from the family: {title}	Abierto desde la familia: {title}
+Opened the note. Original passage: {locator}	Nota abierta. Localizador de origen: {locator}
+Procedure examples	Ejemplos de procedimientos
+Could not read the procedure examples.	No se han podido leer los ejemplos de procedimientos.
+No procedure examples received yet.	Todavía no se han recibido ejemplos de procedimientos.
+{n} check	{n} comprobación
+{n} checks	{n} comprobaciones
+Output {n}	Salida {n}
+Open archived example	Abrir ejemplo archivado
+The archive could not be verified.	No se ha podido verificar el archivo.
+Pending step: archive the example in its project.	Paso pendiente: archivar el ejemplo en su proyecto.
+Could not resume the archive. Try again.	No se ha podido reanudar el archivado. Vuelve a intentarlo.
+Use in a chat	Usar en un chat
+Compare procedures	Comparar procedimientos
+Other procedure address	Dirección del otro procedimiento
+Other revision	Otra revisión
+Compare with the same cases	Comparar con los mismos casos
+Open comparison	Abrir comparación
+Waiting for the comparison.	Esperando la comparación.
+The comparison has no confirmed result yet.	La comparación sigue sin un resultado confirmado.
+Contacting the receiver…	Contactando con la aplicación de destino…
+Could not send this action. Check the addresses and revisions and retry.	No se ha podido enviar la acción. Revisa las direcciones y revisiones y vuelve a intentarlo.
+Prepare a reading excerpt	Preparar un fragmento de lectura
+Source file	Archivo de origen
+Archived example	Ejemplo archivado
+First line	Primera línea
+Last line	Última línea
+Prepare these lines	Preparar estas líneas
+Open reading excerpt	Abrir fragmento de lectura
+The source revision is unavailable.	La revisión de origen no está disponible.
+Waiting for the reading excerpt.	Esperando el fragmento de lectura.
+Confirmed result	Resultado confirmado
+Next step	Siguiente paso
+Continue this example in chat	Continuar este ejemplo en el chat
+Blocked step	Paso bloqueado
+Link to this example	Enlace a este ejemplo
+This procedure example is unavailable.	Este ejemplo de procedimiento no está disponible.
+All procedure examples	Todos los ejemplos de procedimientos
