@@ -69,6 +69,8 @@ ALLOWED_CALLERS = frozenset({
     # llm_core's, with the same private CA when that endpoint sits behind
     # a TLS reverse proxy (23-09-2026).
     "src/typed_decision.py",
+    # The training inventory reads model status from configured LLM provider endpoints.
+    "src/dojo/runner.py",
 })
 
 
@@ -76,7 +78,7 @@ ALLOWED_CALLERS = frozenset({
 #: Windows install keeps `venv/` there) made a whole-tree `rglob` read tens
 #: of thousands of third-party files and time out.
 _SKIP_DIRS = {".git", "venv", ".venv", "env", "node_modules", "__pycache__", "data",
-              "logs", ".claude", "dist", "build", ".mypy_cache", ".pytest_cache"}
+              "logs", ".claude", "worktrees", "dist", "build", ".mypy_cache", ".pytest_cache"}
 
 
 def _repo_python_files():
