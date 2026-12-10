@@ -7,6 +7,7 @@
     "presentation-decks",
     "source-documents",
     "outline-generation",
+    "conclusion-titles",
     "slide-generation",
     "per-slide-review",
     "slide-revisions",
@@ -19,7 +20,25 @@
     "theme-from-design-system",
     "image-studio",
     "native-vectorcraft-mcp",
-    "designcraft-handouts"
+    "designcraft-handouts",
+    "visual-composition-variants",
+    "native-mcp-render-images",
+    "measured-visual-correction-loop",
+    "paired-composition-evaluation",
+    "three-scenes-camera-paths",
+    "local-audience-polls",
+    "chart-series-point-data-animation",
+    "local-sql-linked-snapshots",
+    "local-yjs-text-collaboration",
+    "autonomous-multimodal-design-loop",
+    "end-to-end-blind-workflow-benchmark",
+    "content-led-compositions",
+    "offline-gltf-models-textures-lights-clips",
+    "fourteen-chart-motion-types",
+    "granular-yjs-object-field-order-collaboration",
+    "deck-design-audit-vitruvius-slop",
+    "theme-from-vitruvius-preset",
+    "theme-delete-saved"
   ],
   "placeholders": [
     "CICERO_DIR",
@@ -85,6 +104,45 @@
       "CICERO_DESIGNCRAFT_CLI"
     ]
   },
-  "notes": "Keep the app running (python -m cicero_hoard): the MCP bridge proxies every call to the local server, never opens the database, and starts the app itself when it is not answering. Tools that change or delete something: deck_create, deck_update, deck_delete, source_add, source_remove, outline_generate, outline_update, slides_generate, slide_update, slide_regenerate, slide_approve, slide_revert, slide_add, slide_delete, slides_reorder, slides_add, slide_edit_text, slide_set_image, asset_import, deck_template, deck_theme (with a theme), theme_from_tokens (saves a theme and can apply it), deck_export (writes a file), slide_image, craft_call (runs native VectorCraft or DesignCraft commands), vector_figure_create (adds an editable SVG figure to a slide), deck_handout_designcraft (writes an editable document and PNG previews). Deletes need confirm=true and only when the user asks; outline_generate, outline_update and slides_generate replace what the outline or the draft slides held. Approving a slide is the person's decision. PDF export needs Chromium (python -m playwright install chromium); without it deck_export with format pdf fails with pdf_unavailable and the other formats still work. Configure CICERO_VECTORCRAFT_CLI and CICERO_DESIGNCRAFT_CLI to enable their local MCP tools.",
-  "skills": {"slugs": ["presentation-from-brief", "diagram-authoring", "image-composition", "deep-research"], "limit": 4}
+  "notes": "Keep the app running (python -m cicero_hoard): the MCP bridge proxies every call to the local server, never opens the database, and starts the app itself when it is not answering. Tools that change or delete something: deck_create, deck_update, deck_delete, source_add, source_remove, outline_generate, outline_update, slides_generate, slide_update, slide_regenerate, slide_approve, slide_revert, slide_add, slide_delete, slides_reorder, slides_add, slide_edit_text, slide_set_image, asset_import, deck_template, deck_theme (with a theme), theme_from_tokens (saves a theme and can apply it), deck_theme_from_preset (saves a theme from a Vitruvius preset and can apply it), theme_delete (deletes a saved theme; its decks move to Claro or Oscuro), deck_design_audit (runs the Vitruvius slop audit and keeps it; can start Vitruvius through the Hub), deck_export (writes a file), slide_image, craft_call (runs native VectorCraft or DesignCraft commands), vector_figure_create (adds an editable SVG figure to a slide), deck_handout_designcraft (writes an editable document and PNG previews), deck_defects_receive (records the slide defects a rehearsal sends back; undoable). Deletes need confirm=true and only when the user asks; outline_generate, outline_update and slides_generate replace what the outline or the draft slides held. Approving a slide is the person's decision. PDF export needs Chromium (python -m playwright install chromium); without it deck_export with format pdf fails with pdf_unavailable and the other formats still work. Configure CICERO_VECTORCRAFT_CLI and CICERO_DESIGNCRAFT_CLI to enable their local MCP tools.",
+  "x-family": {
+    "status_path": "/api/health",
+    "isolated_instance": {
+      "data_env": "CICERO_DATA_DIR",
+      "port_env": "CICERO_PORT"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "data-chart", "produces": ["editable-deck"], "skill": "presentation-from-brief", "check": {"en": "Connect the figures with dataset_connect kind=nightingale (chart_id or dataset), bind them with dataset_bind and run deck_check: every figure on the slide comes from that source, with its dataset, version and fingerprint.", "es": "Conecta las cifras con dataset_connect kind=nightingale (chart_id o dataset), vincúlalas con dataset_bind y ejecuta deck_check: cada cifra de la diapositiva sale de esa fuente, con su conjunto de datos, versión y huella."}},
+        {"accepts": "data-table", "produces": ["editable-deck"], "skill": "presentation-from-brief", "check": {"en": "Connect the figures with dataset_connect kind=nightingale (chart_id or dataset), bind them with dataset_bind and run deck_check: every figure on the slide comes from that source, with its dataset, version and fingerprint.", "es": "Conecta las cifras con dataset_connect kind=nightingale (chart_id o dataset), vincúlalas con dataset_bind y ejecuta deck_check: cada cifra de la diapositiva sale de esa fuente, con su conjunto de datos, versión y huella."}},
+        {"accepts": "editable-report", "produces": ["editable-deck"], "skill": "presentation-from-brief", "check": {"en": "Run deck_check and compare cited sources, editable blocks and notes with the report.", "es": "Ejecuta deck_check y coteja las fuentes, los bloques editables y las notas con el informe."}},
+        {"accepts": "editable-deck", "produces": ["rehearsal-notes", "presentation-pptx", "presentation-pdf"], "skill": "presentation-from-brief", "check": {"en": "Record the timed run, or reopen the export and verify slide count, content and PPTX notes.", "es": "Guarda el ensayo cronometrado, o abre la exportación y comprueba las diapositivas, su contenido y las notas del PPTX."}},
+        {"accepts": "slide-defects", "produces": ["editable-deck"], "skill": "presentation-from-brief", "check": {"en": "Read deck_defects, fix each slide so it answers its objection with the cited evidence, then run the rehearsal check again: the defect closes.", "es": "Lee deck_defects, corrige cada diapositiva para que responda a su objeción con la evidencia citada y repite la comprobación del ensayo: el defecto se cierra."}}
+      ]
+    },
+    "copilot": {
+      "provider": "faustus",
+      "project_tools": {
+        "list": "deck_list",
+        "describe": "deck_get",
+        "resolve": "slide_get"
+      },
+      "contract": "1.0",
+      "context": [
+        "deck",
+        "slide",
+        "selection",
+        "unsaved-changes"
+      ],
+      "panel": "/api/copilot/panel.js"
+    },
+    "open": [
+      {"uri": "hoard://cicero/deck/{id}", "path": "/#/deck/{id}?family=1"},
+      {"uri": "hoard://cicero/slide/{id}", "path": "/#/slide/{id}"},
+      {"uri": "hoard://cicero/theme/{id}", "path": "/#/theme/{id}"},
+      {"uri": "hoard://cicero/source/{id}", "locator": "chars:{from}-{to}", "path": "/#/source/{id}?from={from}&to={to}"},
+      {"uri": "hoard://cicero/source/{id}", "path": "/#/source/{id}"}
+    ]
+  },
+  "skills": {"slugs": ["presentation-from-brief", "diagram-authoring", "image-composition", "deep-research", "studio-cicero-deck-and-rehearsal"], "limit": 5}
 }

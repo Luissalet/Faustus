@@ -1,32 +1,73 @@
 {
   "schema": 1,
   "id": "babel",
-  "name": "Babel's Hoard",
+  "name": "Babel's Hoard · Vitruvius's Hoard",
   "purpose": "Gives the model the exact, version-installed API signatures and docs for this project instead of its training-data guesses, and can check code it wrote for hallucinated APIs.",
-  "capabilities": ["api-lookup", "code-check", "docs-search", "docsets", "environments", "localization-audit"],
-  "placeholders": ["BABEL_DIR", "APP_URL"],
-  "defaults": { "APP_URL": "http://127.0.0.1:8811" },
+  "capabilities": [
+    "api-lookup",
+    "code-check",
+    "docs-search",
+    "docsets",
+    "environments",
+    "localization-audit"
+  ],
+  "placeholders": [
+    "VITRUVIUS_DIR",
+    "OWNER_URL",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "PYTHON"
+  ],
+  "defaults": {
+    "OWNER_URL": "http://127.0.0.1:5191",
+    "APP_URL": "{OWNER_URL}/compat/babel",
+    "TOKEN_FILE": "{VITRUVIUS_DIR}/data/design/mcp-token",
+    "DATA_DIR": "{VITRUVIUS_DIR}/data/babel",
+    "PYTHON": "{VITRUVIUS_DIR}/venv/Scripts/python.exe"
+  },
   "app": {
-    "url_default": "http://127.0.0.1:8811",
-    "ui_url": "{APP_URL}",
-    "health": { "path": "/api/health", "expect": { "service": "babels-hoard" } },
-    "identify": { "service": ["babels-hoard"], "title": ["babel's hoard"] },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{BABEL_DIR}/.venv/Scripts/python.exe",
-      "argv": ["-m", "babels_hoard", "--no-browser"],
-      "cwd": "{BABEL_DIR}",
-      "readiness": { "url": "{APP_URL}/api/health", "timeout_s": 30 }
+    "url_default": "{APP_URL}",
+    "ui_url": null,
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "vitruvius-hoard"
+      }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{BABEL_DIR}/.venv/Scripts/python.exe",
-    "args": ["{BABEL_DIR}/babels_hoard/mcp_server.py"],
-    "env": { "BABEL_URL": "{APP_URL}" },
-    "optional_env": []
+    "command": "{PYTHON}",
+    "args": [
+      "-I",
+      "-m",
+      "vitruvius_hoard.compat_mcp",
+      "--module",
+      "babel"
+    ],
+    "env": {
+      "VITRUVIUS_URL": "{OWNER_URL}",
+      "VITRUVIUS_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
-  "provides": { "skills": ["skills/version-exact-apis/SKILL.md"] },
-  "notes": "Local, read-mostly documentation index over the interpreters and node_modules folders you register. Runs on 127.0.0.1 only; the docset catalogue/install features are the only ones that touch the network.",
-  "skills": {"slugs": ["documentation-lookup", "code-impact-analysis", "learn-this-repo"], "limit": 3}
+  "x-family": {
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "vitruvius",
+      "module": "babel",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/VitruviusHoard"
+    }
+  },
+  "notes": "Capabilities and native data belong to Vitruvius's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "documentation-lookup",
+      "code-impact-analysis",
+      "learn-this-repo"
+    ],
+    "limit": 3
+  }
 }

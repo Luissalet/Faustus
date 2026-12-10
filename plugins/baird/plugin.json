@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "baird",
+  "name": "Baird's Hoard",
+  "purpose": "Shows a live HDMI capture or a selected monitor in the opt-in Windows monitor profile. Saves screenshots, recent clips and pausable MP4 recordings. Assistants can list available sources, prepare a choice, look at the live picture and guide the person. The person turns on a local display in Baird.",
+  "capabilities": [
+    "hdmi-capture",
+    "monitor-capture",
+    "source-selection",
+    "system-audio-loopback",
+    "optional-microphone-track",
+    "live-view",
+    "screenshot",
+    "instant-replay",
+    "recording",
+    "recording-pause",
+    "document-transcription",
+    "drag-and-drop",
+    "clipboard",
+    "light-copy",
+    "screen-look",
+    "copilot",
+    "live-guidance",
+    "avermedia-lgp"
+  ],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "BAIRD_DATA_DIR",
+      "port_env": "BAIRD_PORT",
+      "env": {"BAIRD_ISOLATED_INSTANCE": "1"}
+    },
+    "copilot": true,
+    "auto_start": false
+  },
+  "placeholders": [
+    "BAIRD_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5232",
+    "TOKEN_FILE": "{BAIRD_DIR}/data/mcp-token",
+    "PYTHON": "{BAIRD_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5232",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "bairds-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "bairds-hoard"
+      ],
+      "title": [
+        "baird's hoard"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-m",
+        "baird_hoard",
+        "--no-browser"
+      ],
+      "cwd": "{BAIRD_DIR}",
+      "env": {
+        "PORT_STRICT": "1",
+        "BAIRD_PORT": "5232"
+      },
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 40
+      }
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "{BAIRD_DIR}/mcp_server.py"
+    ],
+    "env": {
+      "BAIRD_URL": "{APP_URL}",
+      "BAIRD_TOKEN_FILE": "{TOKEN_FILE}"
+    },
+    "optional_env": [
+      "BAIRD_BRIDGE_AUTOSTART",
+      "BAIRD_DATA_DIR"
+    ]
+  },
+  "notes": "source_list reports the current mode and available monitor identities. source_select prepares a source and returns an undo token on changes. The person enables the selected local screen with its switch and Windows shortcut in Baird Settings. Live agent calls return source_off while the selected screen is off. Revocation discards pending snapshots, clips and copilot looks. Capture and copilot tools can check a requested source. screen_look returns an image and saves a screenshot unless save=false. record_start, record_pause, record_resume and record_stop save the active spans as MP4. The monitor profile offers system audio and an optional microphone track. Saved media is available through media_list and media_look. HDMI requires the capture card driver. The shared selector, privacy policy and desktop overlay have separate integration work.",
+  "skills": {"slugs": ["screen-capture-evidence", "systematic-debugging"], "limit": 2},
+  "x-knowledge": {
+    "writes": [],
+    "events": [
+      "baird.recording.published"
+    ]
+  }
+}

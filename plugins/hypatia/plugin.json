@@ -2,9 +2,36 @@
   "schema": 1,
   "id": "hypatia",
   "name": "Hypatia's Hoard",
-  "purpose": "The user's exam-prep bank (Exam Coach) on their PC: subjects, topics and questions with spaced repetition, quizzes and mock exams in chat, answer grading, and a notebook of their own sources with cited answers, study guides, podcast, mind maps and a Socratic tutor. A teacher role adds classes, exams generated from the teacher's bank and sources with citations and versions, rubrics, batch correction with model proposals the teacher confirms, grades and class analysis (student data stays local). The Exam Coach PWA served by the same app shows and syncs the same data.",
-  "capabilities": ["exam-prep", "question-bank", "spaced-repetition", "quiz", "mock-exams", "answer-grading", "weak-topics", "key-concepts", "deliverables", "question-suggestions", "notebook-sources", "citations", "study-guides", "podcast", "mind-map", "tutor", "search", "stats", "symbolic-math", "teacher-classes", "exam-generation", "rubrics", "batch-grading", "class-analysis", "family-agenda", "job-events", "card-source-refs"],
-  "x-family": { "agenda": true },
+  "purpose": "The user's exam-prep bank (Exam Coach) on their PC: subjects, topics and questions with spaced repetition, quizzes and mock exams in chat, a day-by-day study plan until the exam (reviews, new cards, timed mocks on the weak topics), oral review (the question is read aloud and the spoken answer is transcribed and graded by meaning), answer grading, and a notebook of their own sources with cited answers, study guides, podcast, mind maps and a Socratic tutor. A teacher role adds classes, exams generated from the teacher's bank and sources with citations and versions, rubrics, batch correction with model proposals the teacher confirms, grades and class analysis (student data stays local). The Exam Coach PWA served by the same app shows and syncs the same data.",
+  "capabilities": ["exam-prep", "question-bank", "spaced-repetition", "oral-review", "quiz", "mock-exams", "answer-grading", "weak-topics", "study-plan", "key-concepts", "deliverables", "question-suggestions", "notebook-sources", "citations", "study-guides", "podcast", "mind-map", "tutor", "search", "stats", "symbolic-math", "linear-systems", "exact-decimal-math", "teacher-classes", "exam-generation", "rubrics", "batch-grading", "class-analysis", "family-agenda", "job-events", "card-source-refs", "objection-rehearsal"],
+  "x-family": {
+    "open": [
+      {"uri": "hoard://hypatia/document/{id}", "locator": "ord:{ord}/chunk:{chunk}/page:{page}", "path": "/#/open/source/{id}?chunk={chunk}&page={page}"},
+      {"uri": "hoard://hypatia/document/{id}", "locator": "ord:{ord}/chunk:{chunk}", "path": "/#/open/source/{id}?chunk={chunk}"},
+      {"uri": "hoard://hypatia/document/{id}", "path": "/#/open/source/{id}"},
+      {"uri": "hoard://hypatia/source/{id}", "path": "/#/open/source/{id}"},
+      {"uri": "hoard://hypatia/citation/{ref}", "path": "/#/open/citation/{ref}"},
+      {"uri": "hoard://hypatia/question/{id}", "path": "/#/open/question/{id}"},
+      {"uri": "hoard://hypatia/subject/{id}", "path": "/#/open/subject/{id}"},
+      {"uri": "hoard://hypatia/topic/{id}", "path": "/#/open/topic/{id}"},
+      {"uri": "hoard://hypatia/concept/{id}", "path": "/#/open/concept/{id}"},
+      {"uri": "hoard://hypatia/exam/{id}", "path": "/#/open/exam/{id}"},
+      {"uri": "hoard://hypatia/session/{id}", "path": "/#/open/session/{id}"},
+      {"uri": "hoard://hypatia/deliverable/{id}", "path": "/#/open/deliverable/{id}"},
+      {"uri": "hoard://hypatia/chat/{id}", "path": "/#/open/chat/{id}"},
+      {"uri": "hoard://hypatia/studio/{id}", "path": "/#/open/studio/{id}"}
+    ],
+    "isolated_instance": {
+      "data_env": "HYPATIA_DATA_DIR",
+      "port_env": "HYPATIA_PORT"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "rehearsal-notes", "produces": ["oral-practice-result"], "skill": "hoard-study-cards", "check": {"en": "Put the question and reference answer in a subject, then read back the oral practice result.", "es": "Registra la pregunta y la respuesta de referencia en una asignatura y vuelve a leer la evaluación oral."}},
+        {"accepts": "editable-deck", "produces": ["slide-defects"], "skill": "hoard-study-cards", "check": {"en": "Run rehearsal_check and read the verdict per slide: each weak slide must reach deck_defects in Cicero with its objection and evidence. When a source the slide cites changed, the answer lists the objections written again (refreshed); those still pending a redraft (pending_redraft) keep their defect in Cicero until a check with the model writes them again.", "es": "Ejecuta rehearsal_check y lee el veredicto por diapositiva: cada diapositiva floja debe llegar a deck_defects de Cicero con su objeción y su evidencia. Si cambió una fuente que cita la diapositiva, la respuesta enumera las objeciones reescritas (refreshed); las que siguen pendientes de reescribir (pending_redraft) conservan su defecto en Cicero hasta que una comprobación con el modelo las reescriba."}}
+      ]
+    },
+    "agenda": true, "copilot": { "contract_version": "1.0", "info": "/api/copilot/info", "context": "native-records" } },
   "placeholders": ["HYPATIA_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5187",

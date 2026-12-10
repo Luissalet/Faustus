@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "dantzig",
+  "name": "Dantzig's Hoard",
+  "purpose": "Native resource scheduling and product configuration with explicit constraints and verified results.",
+  "capabilities": [
+    "resource-scheduling",
+    "resource-calendars",
+    "alternative-resources",
+    "precedence",
+    "deadlines",
+    "family-change-gaps",
+    "verified-schedules",
+    "persistent-problems",
+    "product-configuration",
+    "compatibility-propagation",
+    "minimal-repair",
+    "conflict-explanation",
+    "bill-of-materials",
+    "planning-editor",
+    "schedule-comparison",
+    "schedule-timeline",
+    "problem-validation",
+    "durable-json-export"
+  ],
+  "placeholders": [
+    "DANTZIG_DIR",
+    "PYTHON",
+    "APP_URL"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5241",
+    "PYTHON": "{DANTZIG_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5241",
+    "ui_url": "{APP_URL}/",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "dantzig-hoard"
+      }
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-m",
+        "dantzig"
+      ],
+      "cwd": "{DANTZIG_DIR}",
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 20
+      },
+      "port_argument": "--port"
+    },
+    "identify": {
+      "service": [
+        "dantzig-hoard"
+      ],
+      "title": [
+        "dantzig"
+      ]
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "-m",
+      "dantzig.mcp_server"
+    ],
+    "env": {
+      "PYTHONPATH": "{DANTZIG_DIR}",
+      "DANTZIG_DATA": "{DANTZIG_DIR}/data"
+    }
+  },
+  "notes": "Explicit startup only. MCP stdio exposes the native planner, resource calendars and finite configurator; discovery starts no HTTP app. Copilot uses the canonical family relay, without a separate conversation loop. Review and integration states are recorded in the dantzig Agora space.",
+  "x-family": {
+    "handoffs": [
+      {"v": 1, "tool": "plan_from_parts", "accepts": ["shannon/design", "vulcan/model", "nikias/project"], "result_kind": "dantzig/plan"}
+    ],
+    "open": [
+      {"uri": "hoard://dantzig/plan/{id}", "locator": "job:{job}", "path": "/#/record/{id}?job={job}"},
+      {"uri": "hoard://dantzig/plan/{id}", "locator": "material:{line}", "path": "/#/record/{id}?material={line}"},
+      {"uri": "hoard://dantzig/plan/{id}", "path": "/#/record/{id}"},
+      {"uri": "hoard://dantzig/run/{id}", "locator": "job:{job}", "path": "/#/record/{id}?job={job}"},
+      {"uri": "hoard://dantzig/run/{id}", "path": "/#/record/{id}"},
+      {"uri": "hoard://dantzig/catalog/{id}", "path": "/configurator#/catalog/{id}"},
+      {"uri": "hoard://dantzig/configuration/{id}", "path": "/configurator#/run/{id}"},
+      {"uri": "hoard://dantzig/configuration/{id}/part/{part}", "path": "/configurator#/run/{id}?part={part}"},
+      {"uri": "hoard://dantzig/comparison/{id}", "path": "/#/record/{id}"},
+      {"uri": "hoard://dantzig/export/{id}", "path": "/#/export/{id}"}
+    ],
+    "isolated_instance": {
+      "data_env": "DANTZIG_DATA",
+      "argv": [
+        "-m",
+        "dantzig",
+        "--port",
+        "{PORT}"
+      ]
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy",
+      "launcher": "/api/copilot/launcher.js"
+    },
+    "agent_contract": false
+  },
+  "skills": {"slugs": ["constraint-scheduling", "spec-driven-development", "verification-loop"], "limit": 3},
+  "x-knowledge": {
+    "writes": ["plan", "run", "catalog", "configuration", "comparison"],
+    "catalog": {
+      "engine": "sqlite",
+      "path": "{DATA_DIR}/dantzig.db",
+      "tables": [
+        "records"
+      ],
+      "hidden_columns": [
+        "records.body"
+      ]
+    }
+  }
+}

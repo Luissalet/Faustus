@@ -7,6 +7,8 @@
     "household-inventory",
     "item-location",
     "local-search",
+    "packing-list-check",
+    "reusable-packing-kits",
     "appliance-card",
     "warranty",
     "maintenance",
@@ -15,7 +17,10 @@
     "papers-link",
     "purchase-intake",
     "family-agenda",
-    "prefilled-add-form"
+    "prefilled-add-form",
+    "warranty-overview",
+    "home-assistant-gateway",
+    "home-assistant-rules"
   ],
   "placeholders": [
     "HOMEHOARD_DIR",
@@ -79,14 +84,42 @@
     ]
   },
   "x-family": {
-    "agenda": true
+    "isolated_instance": {
+      "data_env": "HOMEHOARD_DATA_DIR",
+      "port_env": "HOMEHOARD_PORT"
+    },
+    "agenda": true,
+    "handoffs": [
+      {"v": 1, "tool": "reserve_inventory", "accepts": ["dantzig/plan"], "result_kind": "homehoard/collection"},
+      {"v": 1, "tool": "receive_delivery_lines", "accepts": ["hermes/shipment"], "result_kind": "homehoard/item"}
+    ],
+    "open": [
+      {"uri": "hoard://homehoard/item/{id}", "locator": "delivery:{receipt}:line:{line}", "path": "/item/{id}?delivery={receipt}&line={line}&from=hoard"},
+      {"uri": "hoard://homehoard/item/{id}", "locator": "delivery:{receipt}", "path": "/item/{id}?delivery={receipt}&from=hoard"},
+      {"uri": "hoard://homehoard/item/{id}", "path": "/item/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/restock/{id}", "path": "/restock?order={id}&from=hoard"},
+      {"uri": "hoard://homehoard/delivery/{id}", "path": "/deliveries?receipt={id}&from=hoard"},
+      {"uri": "hoard://homehoard/location/room-{id}", "path": "/room/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/location/container-{id}", "path": "/container/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/room/{id}", "path": "/room/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/container/{id}", "path": "/container/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/task/{id}", "path": "/maintenance?task={id}&from=hoard"},
+      {"uri": "hoard://homehoard/kit/{id}", "path": "/kits?kit={id}&from=hoard"},
+      {"uri": "hoard://homehoard/loan/{id}", "path": "/loans?loan={id}&from=hoard"},
+      {"uri": "hoard://homehoard/collection/{id}", "path": "/kits?collection={id}&from=hoard"},
+      {"uri": "hoard://homehoard/search/{id}", "path": "/search?saved={id}&from=hoard"}
+    ],
+    "copilot": {
+      "provider": "faustus",
+      "contract": "1.0",
+      "panel": "/api/copilot/panel.js",
+      "context": ["project", "active_objects", "view.editor"]
+    }
   },
-  "notes": "El servidor (python bridge/server.py, solo en 127.0.0.1) guarda la casa en data/home.json y las fotos en data/photos; la web se sincroniza con él y el puente MCP le reenvía cada llamada con el token de data/mcp-token y lo arranca si no responde. home_add_item, item_add_from_purchase, home_update_item, home_move_item, home_item_details con set y maintenance_* escriben; maintenance_delete necesita confirm:true. Papeles, garantías y manuales se consultan en Kafka's Hoard a través del Hoard Hub; cada tarea de mantenimiento activa se refleja como plazo en Kafka. Solo las tareas con basis law son obligaciones legales y citan su norma. item_add_from_purchase archiva una compra que llega de otro Hoard (sin sitio va a «Por colocar») y la web abre #/add?name=…&source_ref=… con el formulario precargado. Responde a GET /api/family/agenda con las tareas de mantenimiento y emite homehoard.item.created y homehoard.maintenance.due.",
+  "notes": "El servidor (python bridge/server.py, solo en 127.0.0.1) guarda la casa en data/home.json y las fotos en data/photos; la web se sincroniza con él y el puente MCP le reenvía cada llamada con el token de data/mcp-token y lo arranca si no responde. home_add_item, item_add_from_purchase, home_update_item, home_move_item, home_item_details con set y maintenance_* escriben; maintenance_delete necesita confirm:true. Papeles, garantías y manuales se consultan en Kafka's Hoard a través del Hoard Hub; cada tarea de mantenimiento activa se refleja como plazo en Kafka. Solo las tareas con basis law son obligaciones legales y citan su norma. item_add_from_purchase archiva una compra que llega de otro Hoard (sin sitio va a «Por colocar») y la web abre #/add?name=…&source_ref=… con el formulario precargado. Home Assistant se conecta con ha_url y ha_token (el token nunca se devuelve al navegador): ha_list_entities y ha_get_state leen, ha_call_service actúa y ha_watch guarda las reglas «cuando X cambie a Y, avisa o haz Z», que escuchan el bus de eventos por WebSocket y avisan por las notificaciones de la familia; la página /homeassistant lo edita todo. Responde a GET /api/family/agenda con las tareas de mantenimiento y emite homehoard.item.created, homehoard.maintenance.due y homehoard.homeassistant.rule. Cada página de la web lleva el botón flotante de Faustus (copiloto con el contexto de lo que se está viendo; HOARD_COPILOT=0 lo apaga).",
   "skills": {"slugs": ["household-inventory-and-maintenance"], "limit": 1},
   "x-knowledge": {
-    "writes": [
-      "appliance"
-    ],
+    "writes": ["appliance", "location"],
     "events": [
       "homehoard.item.created",
       "homehoard.maintenance.done"

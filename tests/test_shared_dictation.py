@@ -569,5 +569,5 @@ def test_natural_audio_cleans_configured_reserve_and_preserves_recognizer_text(s
     assert response.status_code == 200
     result = response.json()
     assert (result["text"], result["raw_text"]) == (clean, original)
-    assert result.get("stt_source") == ("funes" if provider == "funes" else None)
+    assert result.get("stt_source") == ("family" if provider == "funes" else None)
     assert calls == (["speech_transcribe"] if settings["stt_provider"] == "local" else []) + ["dictation_understand"]

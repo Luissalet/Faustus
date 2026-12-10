@@ -1,4 +1,28 @@
 {
+  "x-family": {
+    "isolated_instance": {
+      "unsupported": {
+        "en": "Start the Hub directly with --port and --data-dir to create an isolated catalog.",
+        "es": "Arranca el Hub directamente con --port y --data-dir para crear un catálogo aislado."
+      }
+    },
+    "production": {
+      "handoffs": [
+        {
+          "accepts": "code_branch",
+          "produces": ["integrated_code"],
+          "skill": "team-agent-orchestration",
+          "check": {"en": "Compare focused contract tests and repeat the original case after merging.", "es": "Compara las pruebas de contrato afectadas y repite el caso de origen tras fusionar."}
+        }
+      ]
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy"
+    }
+  },
   "schema": 1,
   "id": "hoardhub",
   "name": "Hoard Hub",
@@ -24,8 +48,11 @@
     "app-proxy",
     "family-audit",
     "family-capability-discovery",
+    "family-mcp-relay",
     "live-tool-schema-discovery",
-    "cross-hoard-recipes"
+    "cross-hoard-recipes",
+    "agora-debates-with-findings",
+    "software-integration"
   ],
   "placeholders": [
     "HOARDLINK_DIR",

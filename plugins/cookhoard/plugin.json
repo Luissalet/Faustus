@@ -6,6 +6,7 @@
   "capabilities": [
     "recipes",
     "cooking steps",
+    "cooking history",
     "fridge",
     "shopping list",
     "seasonal recommendations",
@@ -13,6 +14,7 @@
     "daily servings",
     "scaled menu ingredient totals",
     "pantry stock deficits",
+    "single recipe quantity check",
     "video-recipe-import",
     "reel-import",
     "recipe-text-import",
@@ -100,8 +102,106 @@
       "COOKHOARD_FFMPEG",
       "COOKHOARD_PYTHON",
       "COOKHOARD_SCHEDULER",
-      "COOKHOARD_ALLOWED_HOSTS"
+      "COOKHOARD_ALLOWED_HOSTS",
+      "COOKHOARD_ALLOW_PRIVATE_URLS"
     ]
+  },
+  "x-family": {
+    "agenda": true,
+    "handoffs": [
+      {
+        "v": 1,
+        "tool": "receive_delivery_lines",
+        "accepts": ["shipment"],
+        "result_kind": "pantry-place"
+      }
+    ],
+    "open": [
+      {
+        "uri": "hoard://cookhoard/recipe/{id}",
+        "path": "/?family=1#/recipes/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/recipe-draft/{id}",
+        "path": "/?family=1#/import/drafts/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-item/{id}",
+        "path": "/?family=1#/pantry/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/price-history/{id}",
+        "path": "/?family=1#/prices/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/ticket/{id}",
+        "path": "/?family=1#/prices/ticket/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/shopping/current",
+        "locator": "item:{item}",
+        "path": "/?family=1#/shopping/item/{item}"
+      },
+      {
+        "uri": "hoard://cookhoard/shopping/current",
+        "path": "/?family=1#/shopping"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-day/{id}",
+        "path": "/?family=1#/menu/date/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "receipt:{receipt}",
+        "path": "/?family=1#/shopping/orders/{id}/receipt/{receipt}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "receive",
+        "path": "/?family=1#/shopping/orders/{id}/receive"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "line:{line}",
+        "path": "/?family=1#/shopping/orders/{id}/{line}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "path": "/?family=1#/shopping/orders/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-place/{id}",
+        "locator": "item:{item}",
+        "path": "/?family=1#/pantry/{item}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-place/{id}",
+        "path": "/?family=1#/pantry/place/{id}"
+      }
+    ],
+    "isolated_instance": {
+      "data_env": "COOKHOARD_DATA_DIR",
+      "port_env": "COOKHOARD_PORT"
+    },
+    "copilot": {
+      "provider": "faustus",
+      "contract": "1.0",
+      "panel": "/api/copilot/panel.js",
+      "context": [
+        "view.page",
+        "view.tab",
+        "view.filters",
+        "view.object_id",
+        "view.cook",
+        "view.editor",
+        "recipe",
+        "draft",
+        "pantry_item",
+        "shopping_item",
+        "price",
+        "menu"
+      ]
+    }
   },
   "x-events": [
     "cookhoard.pantry.expiring",
@@ -109,8 +209,11 @@
     "cookhoard.menu.planned"
   ],
   "x-links": {
+    "atlas": "select a family project for purchase tracking and reconciliation (atlas_projects)",
+    "hermes": "track purchases, read package quantities and bring their deliveries into the pantry (track_purchase_lines, shipment_purchase_lines, shipment_send_receipts_inventory)",
     "funes": "audio transcription for video recipes (scribe_import_file)",
-    "kafka": "ticket OCR (doc_add_file) and mail receipts (docs_list)",
+    "links": "extract from saved links (read_link)",
+    "kafka": "ticket OCR (doc_add_file), mail receipts (docs_list) and kitchen documents (doc_add_text, doc_get)",
     "tantalus": "price watching (target_add)",
     "ledger": "food spending (silent when absent)",
     "hub": "local chat and vision models through Hoard Link chat()"

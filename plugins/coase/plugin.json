@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "coase",
+  "name": "Coase's Hoard",
+  "purpose": "Company dossiers, evidence-backed reports and a market research laboratory with frozen snapshots, theses, backtests and portfolios.",
+  "capabilities": [
+    "company-dossiers",
+    "corporate-due-diligence",
+    "banking-reports",
+    "local-ai-research",
+    "shared-web-search",
+    "shared-browser-crawling",
+    "source-provenance",
+    "document-import",
+    "deterministic-financial-ratios",
+    "report-review",
+    "report-exports",
+    "company-comparison",
+    "market-snapshots",
+    "falsifiable-theses",
+    "strategy-backtests",
+    "portfolio-analysis",
+    "research-references",
+    "global-model-research"
+  ],
+  "placeholders": [
+    "COASE_DIR",
+    "PYTHON",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR"
+  ],
+  "defaults": {
+    "PYTHON": "{COASE_DIR}/.venv/Scripts/python.exe",
+    "APP_URL": "http://127.0.0.1:5219",
+    "TOKEN_FILE": "{COASE_DIR}/data/dossiers/mcp-token",
+    "DATA_DIR": "{COASE_DIR}/data"
+  },
+  "app": {
+    "url_default": "{APP_URL}",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "coases-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "coases-hoard"
+      ],
+      "title": [
+        "coase's hoard",
+        "coase"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-I",
+        "-m",
+        "coase_hoard"
+      ],
+      "cwd": "{COASE_DIR}",
+      "env": {
+        "COASE_HOST": "127.0.0.1",
+        "COASE_PORT": "5219",
+        "COASE_PROFILE_DIR": "{DATA_DIR}",
+        "COASE_TOKEN_FILE": "{TOKEN_FILE}"
+      },
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 25
+      }
+    }
+  },
+  "x-family": {
+    "open": [
+      {"uri": "hoard://coase/case/{id}", "path": "/dossiers/?case={id}"},
+      {"uri": "hoard://coase/report/{id}", "path": "/dossiers/?report={id}"},
+      {"uri": "hoard://coase/source/{id}", "locator": "chars:{from}-{to}", "path": "/dossiers/?source={id}&from={from}&to={to}"},
+      {"uri": "hoard://coase/source/{id}", "path": "/dossiers/?source={id}"},
+      {"uri": "hoard://coase/hypothesis/{id}", "path": "/dossiers/?hypothesis={id}"},
+      {"uri": "hoard://coase/anomaly/{id}", "path": "/dossiers/?anomaly={id}"},
+      {"uri": "hoard://coase/job/{id}", "path": "/dossiers/?job={id}"}
+    ],
+    "status_path": {"dossiers": "/dossiers/api/health"},
+    "isolated_instance": {
+      "data_env": "COASE_PROFILE_DIR",
+      "port_env": "COASE_PORT",
+      "token_env": "COASE_TOKEN_FILE"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "production-brief", "produces": ["research-dossier"], "skill": "company-dossier-evidence", "check": {"en": "Reread the case and verify the source records, citations and missing evidence before exporting.", "es": "Relee el dosier y comprueba los registros de fuentes, las citas y las lagunas antes de exportarlo."}}
+      ]
+    },
+    "module_controls": {
+      "research": {"list": "coase_modules", "set": "coase_module_set"}
+    },
+    "agent_contract": true,
+    "copilot": true,
+    "stack": "python"
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "-I",
+      "-m",
+      "mcp_server"
+    ],
+    "env": {
+      "HOARD_APP_ID": "coase",
+      "HOARD_TOKEN_FILE": "{TOKEN_FILE}",
+      "COASE_PROFILE_DIR": "{DATA_DIR}",
+      "COASE_URL": "{APP_URL}",
+      "COASE_TOKEN_FILE": "{TOKEN_FILE}"
+    },
+    "optional_env": [
+      "HOARD_HUB_URL"
+    ]
+  },
+  "notes": "Two independent modules default OFF. Cold MCP discovery never starts apps or engines. Global model inference uses exact Faustus selection and credentials through the stateless proxy; no local fallback or model lifecycle. Research and simulations retain sources, dates, revisions and limitations. No real financial actions.",
+  "skills": {"slugs": ["company-dossier-evidence", "deep-research", "entity-investigation", "historical-evidence-research", "measured-improvement"], "limit": 5}
+}

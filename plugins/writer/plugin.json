@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "writer",
   "name": "Writer's Hoard",
-  "purpose": "Draft, edit and query manuscripts through the Writer's Hoard AI bridge: projects, chapters, notes, outline, search, worldbuilding.",
+  "purpose": "Draft, edit and query manuscripts, plus interactive-fiction world state, continuity, sessions, dice, threads and clocks in Writer.",
   "capabilities": [
     "documents",
     "notes",
@@ -10,17 +10,32 @@
     "search",
     "manuscripts",
     "worldbuilding",
-    "ai-bridge"
+    "ai-bridge",
+    "interactive-fiction",
+    "continuity",
+    "dice",
+    "story-worlds",
+    "document-library",
+    "web-library",
+    "paperwork",
+    "mail",
+    "pdf-tools",
+    "editable-publications",
+    "hosted-reading-links",
+    "markdown-document-check"
   ],
   "placeholders": [
     "WRITER_DIR",
     "APP_URL",
-    "TOKEN_FILE"
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "WRITER_ADAPTER"
   ],
   "defaults": {
     "APP_URL": "http://127.0.0.1:8766",
     "TOKEN_FILE": "%APPDATA%/writers-hoard/aibridge/token",
-    "DATA_DIR": "%APPDATA%/writers-hoard/backups"
+    "DATA_DIR": "%APPDATA%/writers-hoard/backups",
+    "WRITER_ADAPTER": "{WRITER_DIR}/dist-electron/aibridge/mcpStdio.cjs"
   },
   "app": {
     "url_default": "http://127.0.0.1:8766",
@@ -42,16 +57,14 @@
     },
     "launch_hint": {
       "kind": "process",
-      "executable": [
-        "%LOCALAPPDATA%/Programs/Writers Hoard/Writers Hoard.exe",
-        "%LOCALAPPDATA%/Programs/writers-hoard/Writers Hoard.exe",
-        "{WRITER_DIR}/release/win-unpacked/Writers Hoard.exe"
-      ],
-      "argv": [],
+      "opens_window": true,
+      "executable": "node",
+      "argv": ["{WRITER_DIR}/scripts/dev-desktop.mjs", "--hub"],
+      "port_argument": "--bridge-port",
       "cwd": "{WRITER_DIR}",
       "readiness": {
         "url": "{APP_URL}/api/health",
-        "timeout_s": 40
+        "timeout_s": 120
       }
     }
   },
@@ -59,20 +72,90 @@
     "transport": "stdio",
     "command": "node",
     "args": [
-      "{WRITER_DIR}/dist-electron/aibridge/mcpStdio.cjs"
+      "{WRITER_ADAPTER}"
     ],
     "env": {
       "WH_BRIDGE_URL": "{APP_URL}",
-      "WH_BRIDGE_TOKEN_FILE": "{TOKEN_FILE}"
+      "WH_BRIDGE_TOKEN_FILE": "{TOKEN_FILE}",
+      "WH_SKILLS_DIR": "{DATA_DIR}/skills"
     },
     "optional_env": [
       "WH_BRIDGE_GROUPS"
     ]
   },
   "x-family": {
+    "isolated_instance": {
+      "data_env": "WH_USER_DATA_DIR",
+      "port_env": "WH_AIBRIDGE_PORT"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "production-brief", "produces": ["scene-brief", "editable-report"], "skill": "writing-plans", "check": {"en": "Reread the chapter, world date and character details, or reopen the exported report and compare citations with its sources.", "es": "Relee el capítulo, la fecha del mundo y los detalles del personaje, o abre el informe exportado y coteja las citas con sus fuentes."}},
+        {"accepts": "production-brief", "produces": ["editorial-dossier"], "skill": "studio-writer-production-brief", "check": {"en": "Open the dossier and verify the brief, required details and story state are recorded.", "es": "Abre el expediente y verifica que recoge el encargo, los detalles obligatorios y el estado de la historia."}},
+        {"accepts": "editorial-dossier", "produces": ["manuscript"], "skill": "writing-plans", "check": {"en": "Reopen the chapter and compare the narrative with its dossier and target length.", "es": "Vuelve a abrir el capítulo y coteja el relato con el expediente y la extensión pedida."}},
+        {"accepts": "manuscript", "produces": ["reviewed-manuscript"], "skill": "manuscript-continuity-edit", "check": {"en": "Compare the manuscript with the dossier and state ledger. Return reproducible defects to writing and record the reviewed revision.", "es": "Coteja el manuscrito con el expediente y el libro de estado. Devuelve a redacción los defectos reproducibles y registra la revisión cotejada."}},
+        {"accepts": "reviewed-manuscript", "produces": ["pdf", "epub"], "skill": "manuscript-continuity-edit", "check": {"en": "Reopen the export and compare it with the reviewed manuscript. Check pagination and embedded fonts in PDF.", "es": "Abre la exportación y cotéjala con el manuscrito revisado. Comprueba la paginación y las fuentes incrustadas en el PDF."}},
+        {"accepts": "research-dossier", "produces": ["editable-report"], "skill": "notes-from-templates", "check": {"en": "File it with wh_import_evidence (coaseReportId) so each claim keeps its quote; reopen the report and check that cited sources, links and tables survived export.", "es": "Archívalo con wh_import_evidence (coaseReportId) para que cada afirmación conserve su cita; abre el informe y comprueba que la exportación conserva las citas, los enlaces y las tablas."}},
+        {"accepts": "data-table", "produces": ["editable-report"], "skill": "notes-from-templates", "check": {"en": "File it with wh_import_evidence (nightingale) and insert it with insertDataTable; reopen the chapter and check that the table cites its Nightingale source, version and rows.", "es": "Archívala con wh_import_evidence (nightingale) e insértala con insertDataTable; vuelve a abrir el capítulo y comprueba que la tabla cita su fuente de Nightingale, su versión y sus filas."}},
+        {"accepts": "evidence-pack", "produces": ["editable-report"], "skill": "notes-from-templates", "check": {"en": "Call wh_get_research_evidence and check that every claim kept its source and verbatim quote; cite one with insertCitation and reread the paragraph.", "es": "Llama a wh_get_research_evidence y comprueba que cada afirmación conserva su fuente y su cita literal; cita una con insertCitation y relee el párrafo."}}
+      ]
+    },
+    "module_controls": {
+      "publishing": {"list": "wh_publishing_modules", "set": "wh_publishing_module_set", "name_field": "id"},
+      "story": {"list": "wh_story_modules", "set": "wh_story_module_set", "name_field": "id", "automatic": false}
+    },
     "stack": "node",
-    "note": "A desktop app: the port answers only while the AI bridge is switched on in Settings. The token lives under the user's profile, not in the repository folder. DATA_DIR is the app's own archive folder (the ZIP snapshots it rotates itself): a consistent copy of every project, small, never the live IndexedDB store or the media cache."
+    "status_path": {"library": "/api/knowledge"},
+    "open_route": "/api/family/open",
+    "open": [
+      {"uri": "hoard://borges/document/{id}", "locator": "unit/{unit}/chunk/{chunk}", "path": "/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://borges/document/{id}", "locator": "unit/{unit}", "path": "/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://borges/document/{id}", "path": "/#/open?uri={uri}"},
+      {"uri": "hoard://writer/project/{id}", "path": "/#/open?uri={uri}"}
+    ],
+    "copilot": {
+      "contract_version": "1.0",
+      "panel": "faustus-chat",
+      "context_tool": "wh_get_context",
+      "projects_tool": "wh_list_projects",
+      "instructions_tool": "wh_get_editorial_context",
+      "transport": "electron-ipc",
+      "object_types": [
+        "writings",
+        "codex",
+        "notes",
+        "outline",
+        "maps",
+        "worldgen"
+      ],
+      "native_undo": true
+    },
+    "note": "A desktop app: the Hub launch enables the AI bridge on a new profile. Existing profiles keep their bridge setting. The token lives under the user's profile. DATA_DIR is the app's own archive folder, containing rotating project ZIP snapshots.",
+    "absorbs": [
+      "scheherazade",
+      "borges",
+      "gutenberg"
+    ],
+    "uses": [
+      "links",
+      "kafka"
+    ],
+    "fiction": {
+      "modules": [
+        "fiction",
+        "narration",
+        "voice",
+        "illustrations"
+      ],
+      "default_enabled": [],
+      "api_prefix": "/api/fiction",
+      "runtime": "owned private stdio worker",
+      "data": "in-place selectable directory; no automatic migration"
+    }
   },
-  "notes": "The AI bridge is off by default; turn it on in Writers Hoard → Settings → AI bridge. /api/health answers without a token; every other route needs the bridge token as a Bearer.",
-  "skills": {"slugs": ["manuscript-continuity-edit", "writing-plans", "notes-from-templates"], "limit": 3}
+  "notes": "Set up the source checkout before starting it from the Hub. The source launcher and MCP adapter use the repository build.",
+  "provides": {
+    "skills": {"slugs": ["manuscript-continuity-edit", "writing-plans", "notes-from-templates", "studio-writer-production-brief", "studio-writer-report"], "limit": 5}
+  },
+  "skills": {"slugs": ["manuscript-continuity-edit", "writing-plans", "notes-from-templates", "studio-writer-production-brief", "studio-writer-report"], "limit": 5}
 }

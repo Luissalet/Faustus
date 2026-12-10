@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "shannon",
+  "name": "Shannon's Hoard",
+  "purpose": "Small electronics and mechatronics: wiring, electrical limits and firmware pin use checked together; sensor accuracy with tolerances; firmware lookup tables; physical test bands; enclosure specs for the 3D studio.",
+  "capabilities": [
+    "netlist-checks",
+    "kicad-netlist-import",
+    "pin-capabilities",
+    "pin-voltage-limits",
+    "power-budget",
+    "regulator-checks",
+    "firmware-pin-coherence",
+    "dc-operating-point",
+    "sensor-transfer",
+    "tolerance-monte-carlo",
+    "worst-case-analysis",
+    "firmware-lookup-table",
+    "physical-test-bands",
+    "measurement-evaluation",
+    "enclosure-cad-spec",
+    "missing-data-questions",
+    "persistent-checks"
+  ],
+  "placeholders": ["SHANNON_DIR", "PYTHON", "APP_URL"],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5245",
+    "PYTHON": "{SHANNON_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5245",
+    "ui_url": "{APP_URL}/",
+    "health": {"path": "/api/health", "expect": {"service": "shannon-hoard"}},
+    "launch_hint": {
+      "kind": "process", "executable": "{PYTHON}",
+      "argv": ["-m", "shannon"], "cwd": "{SHANNON_DIR}",
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20},
+      "port_argument": "--port"
+    },
+    "identify": {"service": ["shannon-hoard"], "title": ["shannon"]}
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": ["-m", "shannon.mcp_server"],
+    "env": {"PYTHONPATH": "{SHANNON_DIR}", "SHANNON_DATA": "{SHANNON_DIR}/data"}
+  },
+  "notes": "Integrated in main. Explicit startup only; MCP discovery starts no HTTP app. The canonical family copilot relays the conversation to Faustus; no separate model or loop.",
+  "x-family": {
+    "open": [
+      {
+        "uri": "hoard://shannon/record/{id}",
+        "path": "/?record={id}"
+      },
+      {
+        "uri": "hoard://shannon/example/{id}",
+        "path": "/?example={id}"
+      }
+    ],
+    "isolated_instance": {
+      "data_env": "SHANNON_DATA",
+      "argv": [
+        "-m",
+        "shannon",
+        "--port",
+        "{PORT}"
+      ]
+    },
+    "copilot": {"contract_version": "1.0", "info": "/api/copilot/info", "panel": "/api/copilot/panel.js", "proxy": "/api/copilot/proxy", "launcher": "/api/copilot/launcher.js"},
+    "agent_contract": false
+  },
+  "skills": {"slugs": ["electronics-wiring-check", "spec-driven-development", "verification-loop"], "limit": 3},
+  "x-knowledge": {
+    "writes": []
+  }
+}

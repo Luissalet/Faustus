@@ -1,6 +1,14 @@
 {
   "schema": 1,
   "x-family": {
+    "isolated_instance": {
+      "data_env": "LINKS_DATA_DIR",
+      "port_env": "LINKS_PORT",
+      "env": {
+        "LINKS_MEDIA_DIR": "{DATA_DIR}/downloads",
+        "LINKS_SESSIONS_DIR": "{DATA_DIR}/sessions"
+      }
+    },
     "copilot": {
       "version": 1,
       "info": "/api/copilot/info",
@@ -9,11 +17,26 @@
       "launcher": "/api/copilot/launcher.js",
       "context": "window.hoardCopilot.context",
       "refresh": "window.hoardCopilot.onTurnEnd"
-    }
+    },
+    "handoffs": [
+      {"v": 1, "tool": "reading_from_reference", "accepts": ["link", "document", "source", "idea"], "result_kind": "link"}
+    ],
+    "open": [
+      {"uri": "hoard://links/collection/{id}", "path": "/#/colecciones/{id}?family=1"},
+      {"uri": "hoard://links/link/{id}", "path": "/#/link/{id}?family=1"},
+      {"uri": "hoard://links/document/article-{id}", "locator": "p-{para}", "path": "/#/link/{id}?paragraph=p-{para}&family=1"},
+      {"uri": "hoard://links/document/article-{id}", "locator": "translation:{lang}:p-{para}", "path": "/#/link/{id}?paragraph=p-{para}&translation={lang}&family=1"},
+      {"uri": "hoard://links/document/article-{id}", "path": "/#/link/{id}?family=1"},
+      {"uri": "hoard://links/document/digest-{id}", "locator": "s{segment}", "path": "/#/link/{id}?segment={segment}&family=1"},
+      {"uri": "hoard://links/document/digest-{id}", "path": "/#/link/{id}?family=1"},
+      {"uri": "hoard://links/digest/{id}", "path": "/#/link/{id}?family=1"},
+      {"uri": "hoard://links/highlight/{id}", "path": "/#/highlight/{id}?family=1"}
+    ]
   },
+  "x-knowledge": { "writes": ["link", "highlight"] },
   "id": "links",
   "name": "Links Hoard",
-  "purpose": "Read-later bookmark library with extracted article text, tags and highlights, stored locally; downloads the video, audio or photos behind a link (YouTube, X, Instagram, TikTok…) to disk, signs in to sites from the app, and leaves a layered text digest of a video (speech, frames, on-screen text, what it sounds like) that an assistant can read, search and question; listens to audio locally (what a sound is, music and effects by section, loudness, recorded or synthesized) with its Sentidos engine.",
+  "purpose": "Read-later bookmark library with extracted article text, tags and highlights, stored locally; downloads the video, audio or photos behind a link (YouTube, X, Instagram, TikTok…) to disk, signs in to sites from the app, and leaves a layered text digest of a video (speech, frames, on-screen text, what it sounds like) that an assistant can read, search and question; reads a saved link aloud through the family voice studio (narrated MP3 kept with the link, resume point, a «listen later» queue; a digested video is narrated from its summary); listens to audio locally (what a sound is, music and effects by section, loudness, recorded or synthesized) with its Sentidos engine.",
   "capabilities": [
     "bookmarks",
     "read-later",
@@ -27,6 +50,7 @@
     "feeds",
     "github-releases",
     "page-changes",
+    "list-watches",
     "event-bus",
     "media-download",
     "video-download",
@@ -37,6 +61,8 @@
     "daily-digest",
     "job-events",
     "video-digest",
+    "listen-to-links",
+    "listen-queue",
     "video-insight",
     "article-questions",
     "site-sign-in",
@@ -45,6 +71,9 @@
     "soundtrack-timeline",
     "audio-measurement",
     "soundtrack-digest",
+    "site-map",
+    "site-crawl",
+    "site-crawl-history",
     "faustus-copilot"
   ],
   "placeholders": [

@@ -3,8 +3,33 @@
   "id": "people",
   "name": "People's Hoard",
   "purpose": "Personal CRM: who people are, what to remember about them, when you last talked and what to follow up on, all stored locally.",
-  "capabilities": ["people", "aliases", "facts", "interactions", "reminders", "birthdays", "circles", "search", "conversation_brief", "commitments", "commitments_from_meetings", "commitments_from_text", "commitments_from_messages", "commitments_digest", "people_from_minutes", "last_contact_from_mail", "gift_ideas", "gift_watch", "family_agenda"],
-  "x-family": { "agenda": true },
+  "capabilities": ["people", "aliases", "facts", "interactions", "reminders", "birthdays", "circles", "search", "conversation_brief", "commitments", "commitments_from_meetings", "commitments_from_text", "commitments_from_messages", "commitments_digest", "people_from_minutes", "last_contact_from_mail", "gift_ideas", "gift_watch", "family_agenda", "duplicate_people", "special_dates", "daily_nudges", "cooling_contacts", "prepare_to_meet", "vcard_import", "last_contact_from_whatsapp", "contexts", "context_capture", "context_reminders"],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "PEOPLE_DATA_DIR",
+      "port_env": "PEOPLE_PORT"
+    },
+    "agenda": true,
+    "copilot": {
+      "provider": "faustus",
+      "contract": "1.0",
+      "panel": "/api/copilot/panel.js",
+      "context": ["view.page", "view.filters", "view.editor", "person", "fact", "reminder", "commitment", "gift", "context"]
+    },
+    "open": [
+      {"uri": "hoard://people/person/{id}", "path": "/#/personas/{id}?marcar=person-{id}"},
+      {"uri": "hoard://people/context/{id}", "path": "/#/contextos/{id}?marcar=context-{id}"},
+      {"uri": "hoard://people/commitment/{id}", "path": "/#/abrir/commitment/{id}"},
+      {"uri": "hoard://people/gift/{id}", "path": "/#/abrir/gift/{id}"},
+      {"uri": "hoard://people/context-item/{id}", "path": "/#/abrir/context-item/{id}"},
+      {"uri": "hoard://people/alias/{id}", "path": "/#/abrir/alias/{id}"},
+      {"uri": "hoard://people/fact/{id}", "path": "/#/abrir/fact/{id}"},
+      {"uri": "hoard://people/birthday/{id}", "path": "/#/abrir/birthday/{id}"},
+      {"uri": "hoard://people/interaction/{id}", "path": "/#/abrir/interaction/{id}"},
+      {"uri": "hoard://people/reminder/{id}", "path": "/#/abrir/reminder/{id}"},
+      {"uri": "hoard://people/person-date/{id}", "path": "/#/abrir/person-date/{id}"}
+    ]
+  },
   "placeholders": ["PEOPLE_DIR", "APP_URL", "TOKEN_FILE"],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5182",
@@ -30,6 +55,6 @@
     "env": { "PEOPLE_URL": "{APP_URL}", "PEOPLE_TOKEN_FILE": "{TOKEN_FILE}" },
     "optional_env": []
   },
-  "notes": "Keep the app running (npm start) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database itself. Names can be ambiguous; the assistant should ask when a tool returns several candidates. Commitments (who promised what to whom) also come from Funes meeting minutes through the Hoard Link hub: the app reads them by itself while the hub answers (PEOPLE_COMMITMENTS_AUTO=0 turns that off); proposals that need a decision wait in commitments_review. Meeting attendees get a timeline line from Funes minutes (people_from_minutes); the last contact is kept from the hub's mail (contacts_sync_mail, every 30 min, subjects only); gift ideas can be watched by Tantalus; birthdays, follow-ups and commitments with a day go on the family agenda.",
+  "notes": "Keep the app running (npm start) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database itself. Names can be ambiguous; the assistant should ask when a tool returns several candidates. Commitments (who promised what to whom) also come from Funes meeting minutes through the Hoard Link hub: the app reads them by itself while the hub answers (PEOPLE_COMMITMENTS_AUTO=0 turns that off); proposals that need a decision wait in commitments_review. Promises made in WhatsApp chats arrive through commitments_from_messages (the caller hands over the messages it read; this app never reads WhatsApp and keeps only the sentence that makes each promise). Meeting attendees get a timeline line from Funes minutes (people_from_minutes); the last contact is kept from the hub's mail (contacts_sync_mail, every 30 min, subjects only, bulk mail ignored); find_duplicate_people lists likely duplicates (it never merges); gift ideas can be watched by Tantalus; birthdays, special dates, reminders, follow-ups and commitments with a day go on the family agenda; due and overdue commitments, birthdays, special dates and cooling contacts reach the daily digest once each; prepare_to_meet writes a catch-up with the family model; import_people_vcard previews before importing. Contexts are one living card per person or group (gift ideas and wishes, plans with a day, pending things, tastes and places): context_capture files one with only its text, a plan or a pending thing with a day reaches the digest from remind_days_before days before (21 by default) and the family agenda, and a capture with no person and no context waits in «Sin asignar».",
   "skills": {"slugs": ["personal-crm-follow-ups", "hoard-meeting-prep"], "limit": 2}
 }

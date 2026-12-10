@@ -1,35 +1,148 @@
 {
   "schema": 1,
   "id": "borges",
-  "name": "Borges's Hoard",
-  "purpose": "The user's personal library: folders of their own documents, and their own Faustus conversations and the links they saved in Links Hoard, indexed locally so the assistant can answer 'where did I read/write/decide X' with exact page, section and chat-turn citations.",
-  "capabilities": ["library", "documents", "hybrid-search", "citations", "passages", "pdf", "docx", "markdown", "epub", "html", "collections", "folder-watch", "reindex", "similar-passages", "local-embeddings", "faustus-conversations", "saved-links", "sources", "date-range-search"],
-  "placeholders": ["BORGES_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "name": "Borges's Hoard · Writer's Hoard",
+  "purpose": "Personal library, saved articles and paperwork: cited document search, read-later, media, original files, OCR, PDF workshop, deadlines and reminders. Independent native modules and automation switches, all OFF initially; explicit launch only.",
+  "capabilities": [
+    "library",
+    "documents",
+    "hybrid-search",
+    "citations",
+    "passages",
+    "pdf",
+    "docx",
+    "markdown",
+    "epub",
+    "html",
+    "collections",
+    "folder-watch",
+    "reindex",
+    "similar-passages",
+    "local-embeddings",
+    "faustus-conversations",
+    "saved-links",
+    "sources",
+    "date-range-search",
+    "pptx",
+    "slide-citations",
+    "paperwork",
+    "document-text-comparison",
+    "deadlines",
+    "invoices",
+    "contracts",
+    "insurance",
+    "warranties",
+    "fines",
+    "renewals",
+    "working-days",
+    "ocr",
+    "pdf-tools",
+    "owned-pdf-engine",
+    "pdf-paragraph-editing",
+    "pdf-artifact-revisions",
+    "pdf-merge",
+    "pdf-compress",
+    "image-compress",
+    "mail-import",
+    "reminders",
+    "notifications",
+    "windows-toast",
+    "ntfy",
+    "telegram",
+    "email",
+    "price-changes",
+    "search",
+    "dashboard",
+    "family-agenda",
+    "hub-notifications",
+    "hub-mail",
+    "tax-pack",
+    "ledger-link",
+    "minutes-deadlines",
+    "bookmarks",
+    "read-later",
+    "extraction",
+    "tags",
+    "highlights",
+    "digest",
+    "import",
+    "watches",
+    "feeds",
+    "github-releases",
+    "page-changes",
+    "event-bus",
+    "media-download",
+    "video-download",
+    "audio-download",
+    "highlights-to-flashcards",
+    "resurface",
+    "time-budgeted-reading-plan",
+    "daily-digest",
+    "job-events",
+    "independent-module-switches",
+    "default-off",
+    "shared-native-search"
+  ],
+  "placeholders": [
+    "WRITER_DIR",
+    "OWNER_URL",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "WRITER_EXE",
+    "WRITER_ADAPTER"
+  ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5184",
-    "TOKEN_FILE": "{BORGES_DIR}/data/mcp-token",
-    "PYTHON": "{BORGES_DIR}/venv/Scripts/python.exe"
+    "OWNER_URL": "http://127.0.0.1:8766",
+    "APP_URL": "{OWNER_URL}/compat/borges",
+    "TOKEN_FILE": "%APPDATA%/writers-hoard/aibridge/token",
+    "DATA_DIR": "%APPDATA%/writers-hoard/publishing/data/library",
+    "WRITER_EXE": "%LOCALAPPDATA%/Programs/Writers Hoard/Writers Hoard.exe",
+    "WRITER_ADAPTER": "{WRITER_DIR}/dist-electron/aibridge/mcpStdio.cjs"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5184",
-    "ui_url": "{APP_URL}",
-    "health": { "path": "/api/health", "expect": { "service": "borges-hoard" } },
-    "identify": { "service": ["borges-hoard"], "title": ["borges's hoard", "biblioteca personal"] },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PYTHON}",
-      "argv": ["-m", "borges"],
-      "cwd": "{BORGES_DIR}",
-      "readiness": { "url": "{APP_URL}/api/health", "timeout_s": 30 }
+    "url_default": "{APP_URL}",
+    "ui_url": null,
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "writers-hoard-ai-bridge"
+      }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{PYTHON}",
-    "args": ["{BORGES_DIR}/mcp_server.py"],
-    "env": { "BORGES_URL": "{APP_URL}", "BORGES_TOKEN_FILE": "{TOKEN_FILE}" },
-    "optional_env": []
+    "command": "{WRITER_EXE}",
+    "args": [
+      "{WRITER_ADAPTER}",
+      "--publishing-module",
+      "borges"
+    ],
+    "env": {
+      "ELECTRON_RUN_AS_NODE": "1",
+      "WH_BRIDGE_URL": "{OWNER_URL}",
+      "WH_BRIDGE_TOKEN_FILE": "{TOKEN_FILE}",
+      "WH_SKILLS_DIR": "{DATA_DIR}/skills"
+    }
   },
-  "notes": "Keep the app running (python -m borges) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database. The first start downloads a ~240 MB multilingual embedding model into data/models; until it is ready, search is keyword-only.",
-  "skills": {"slugs": ["read-later-digest", "deep-research", "web-to-clean-markdown", "notes-from-templates"], "limit": 4}
+  "x-family": {
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "writer",
+      "module": "borges",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/Writers-Hoard-Desktop"
+    }
+  },
+  "notes": "Capabilities and native data belong to Writer's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "read-later-digest",
+      "deep-research",
+      "web-to-clean-markdown",
+      "notes-from-templates"
+    ],
+    "limit": 4
+  }
 }

@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "heron",
-  "name": "Heron's Hoard",
-  "purpose": "Measured parametric CAD: declarative solid primitives, Boolean operations, rotations, fillets, editable recipes and verified STEP/STL exports with three orthographic/isometric views. Complements artistic modelling and model catalogues.",
+  "name": "Heron's Hoard · Vulcan's Hoard",
+  "purpose": "Measured parametric CAD: declarative solid primitives, Boolean operations, rotations, fillets, editable recipes and verified STEP/STL exports with three orthographic/isometric views; assemblies with explicit relations between semantic references, rigid-body solve with residuals and remaining degrees of freedom, and interference checks. Complements artistic modelling and model catalogues.",
   "capabilities": [
     "parametric-cad",
     "measured-solids",
@@ -12,49 +12,34 @@
     "stl-export",
     "stl-watertight-check",
     "step-roundtrip",
-    "cad-views"
+    "cad-views",
+    "cad-assemblies",
+    "assembly-relations",
+    "interference-check",
+    "assembly-export-roundtrip"
   ],
   "placeholders": [
-    "HERON_DIR",
+    "VULCAN_DIR",
+    "OWNER_URL",
     "APP_URL",
     "TOKEN_FILE",
+    "DATA_DIR",
     "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5204",
-    "TOKEN_FILE": "{HERON_DIR}/data/mcp-token",
-    "PYTHON": "{HERON_DIR}/.venv/Scripts/python.exe"
+    "OWNER_URL": "http://127.0.0.1:5186",
+    "APP_URL": "{OWNER_URL}/compat/heron",
+    "TOKEN_FILE": "{VULCAN_DIR}/data/mcp-token",
+    "DATA_DIR": "{VULCAN_DIR}/data/native/heron/data",
+    "PYTHON": "{VULCAN_DIR}/venv/Scripts/python.exe"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5204",
-    "ui_url": "{APP_URL}",
+    "url_default": "{APP_URL}",
+    "ui_url": null,
     "health": {
       "path": "/api/health",
       "expect": {
-        "service": "herons-hoard"
-      }
-    },
-    "identify": {
-      "service": [
-        "herons-hoard"
-      ],
-      "title": [
-        "heron's hoard",
-        "heron"
-      ]
-    },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PYTHON}",
-      "argv": [
-        "-m",
-        "heron",
-        "--no-browser"
-      ],
-      "cwd": "{HERON_DIR}",
-      "readiness": {
-        "url": "{APP_URL}/api/health",
-        "timeout_s": 30
+        "service": "vulcan-hoard"
       }
     }
   },
@@ -62,16 +47,34 @@
     "transport": "stdio",
     "command": "{PYTHON}",
     "args": [
-      "{HERON_DIR}/mcp_server.py"
+      "-I",
+      "-m",
+      "vulcan.compat_mcp",
+      "--module",
+      "heron"
     ],
     "env": {
-      "HERON_URL": "{APP_URL}",
-      "HERON_TOKEN_FILE": "{TOKEN_FILE}"
-    },
-    "optional_env": [
-      "HERON_DATA_DIR"
-    ]
+      "VULCAN_URL": "{OWNER_URL}",
+      "VULCAN_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
-  "notes": "Local CPU CAD; no GPU or model downloads. Every recipe revision uses a new request_id; reuse IDs after uncertainty to avoid duplicates. Files served only after hash/geometry checks. Manufacturing strength and printer settings are not certified. Install sibling HoardLink editable alongside requirements.",
-  "skills": {"slugs": ["print-ready-3d-model", "spec-driven-development", "verification-loop"], "limit": 3}
+  "x-family": {
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "vulcan",
+      "module": "heron",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/VulcanHoard"
+    }
+  },
+  "notes": "Capabilities and native data belong to Vulcan's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "print-ready-3d-model",
+      "spec-driven-development",
+      "verification-loop"
+    ],
+    "limit": 3
+  }
 }

@@ -25,6 +25,7 @@
     "health": {
       "path": "/api/session",
       "expect": {
+        "service": "dorian",
         "mode": "local"
       }
     },
@@ -64,9 +65,44 @@
     "optional_env": []
   },
   "x-family": {
+    "isolated_instance": {
+      "argv": [
+        "-m",
+        "selfhoard",
+        "--port",
+        "{PORT}",
+        "--data-dir",
+        "{DATA_DIR}"
+      ]
+    },
+    "open": [
+      {"uri": "hoard://dorian/claim/{id}", "path": "/#/claim/{id}"},
+      {"uri": "hoard://dorian/source/{id}", "path": "/#/source/{id}"},
+      {"uri": "hoard://dorian/source-reference/{id}", "path": "/#/source/{id}"},
+      {"uri": "hoard://dorian/review/{id}", "path": "/#/review/{id}"},
+      {"uri": "hoard://dorian/subject/{id}", "path": "/#/subject/{id}"},
+      {"uri": "hoard://dorian/persona/{id}", "path": "/#/persona/{id}"},
+      {"uri": "hoard://dorian/person/{id}", "path": "/#/person/{id}"},
+      {"uri": "hoard://dorian/card/{id}", "path": "/#/card/{id}"},
+      {"uri": "hoard://dorian/comparison/{id}", "locator": "case:{case_id}", "path": "/#/comparison/{id}?case={case_id}"},
+      {"uri": "hoard://dorian/comparison/{id}", "locator": "against:{comparison_id}", "path": "/#/comparison/{id}?against={comparison_id}"},
+      {"uri": "hoard://dorian/comparison/{id}", "path": "/#/comparison/{id}"},
+      {"uri": "hoard://dorian/conversation/{id}", "path": "/#/conversation/{id}"},
+      {"uri": "hoard://dorian/turn/{id}", "path": "/#/turn/{id}"},
+      {"uri": "hoard://dorian/trial/{id}", "path": "/#/trial/{id}"},
+      {"uri": "hoard://dorian/decision-example/{id}", "path": "/#/decision-example/{id}"},
+      {"uri": "hoard://dorian/decision-trial/{id}", "path": "/#/decision-trial/{id}"}
+    ],
+    "copilot": true,
+    "handoffs": [
+      {"v": 1, "tool": "attach_style_comparison", "accepts": ["atlas/file"], "result_kind": "dorian/card"}
+    ],
     "agent_contract": false,
     "stack": "python",
     "note": "Its MCP server authenticates with per-client credential files, not a bearer token, so the hub proxy does not call it; the hub lists, starts and backs it up (data/ holds the credential store: keep backups local)."
+  },
+  "x-knowledge": {
+    "writes": ["source-reference"]
   },
   "notes": "Knowledge about the user rather than tools over a domain: this is the plugin that widens what Faustus knows about who it works for.",
   "skills": {"slugs": ["personal-context-consult", "pretask-interview"], "limit": 2}

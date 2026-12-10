@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "midas",
-  "name": "Midas's Hoard",
+  "name": "Midas's Hoard · Coase's Hoard",
   "purpose": "A local market-research lab: frozen, provenance-tagged market snapshots from free providers, falsifiable investment theses with invalidation rules, an honest backtester with sealed holdout and overfitting checks, a number-checked advocate/risk/arbiter committee, and portfolio analysis. Research only: no trading, no advice.",
   "capabilities": [
     "market-data-snapshots",
@@ -21,52 +21,36 @@
     "committee-review",
     "number-ledger",
     "portfolio-analysis",
-    "report-export"
+    "report-export",
+    "saved-watchlists",
+    "snapshot-screening",
+    "partial-watchlist-refresh",
+    "lab-report-contract",
+    "data-health",
+    "duplicate-experiments"
   ],
   "placeholders": [
-    "MIDAS_DIR",
+    "COASE_DIR",
+    "OWNER_URL",
     "APP_URL",
     "TOKEN_FILE",
+    "DATA_DIR",
     "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5192",
-    "TOKEN_FILE": "{MIDAS_DIR}/data/mcp-token",
-    "PYTHON": "{MIDAS_DIR}/venv/Scripts/python.exe"
+    "OWNER_URL": "http://127.0.0.1:5219",
+    "APP_URL": "{OWNER_URL}/compat/markets",
+    "TOKEN_FILE": "{COASE_DIR}/data/dossiers/mcp-token",
+    "DATA_DIR": "{COASE_DIR}/data/markets",
+    "PYTHON": "{COASE_DIR}/.venv/Scripts/python.exe"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5192",
-    "ui_url": "{APP_URL}",
+    "url_default": "{APP_URL}",
+    "ui_url": null,
     "health": {
       "path": "/api/health",
       "expect": {
-        "service": "midas-hoard"
-      }
-    },
-    "identify": {
-      "service": [
-        "midas-hoard"
-      ],
-      "title": [
-        "midas's hoard",
-        "laboratorio de mercados"
-      ]
-    },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PYTHON}",
-      "argv": [
-        "-m",
-        "midas_hoard"
-      ],
-      "cwd": "{MIDAS_DIR}",
-      "env": {
-        "PORT_STRICT": "1",
-        "MIDAS_PORT": "5192"
-      },
-      "readiness": {
-        "url": "{APP_URL}/api/health",
-        "timeout_s": 30
+        "service": "coases-hoard"
       }
     }
   },
@@ -74,17 +58,34 @@
     "transport": "stdio",
     "command": "{PYTHON}",
     "args": [
-      "{MIDAS_DIR}/mcp_server.py"
+      "-I",
+      "-m",
+      "coase_hoard.compat_mcp",
+      "--module",
+      "markets"
     ],
     "env": {
-      "MIDAS_URL": "{APP_URL}",
-      "MIDAS_TOKEN_FILE": "{TOKEN_FILE}"
-    },
-    "optional_env": [
-      "MIDAS_BRIDGE_AUTOSTART",
-      "MIDAS_DATA_DIR"
-    ]
+      "COASE_URL": "{OWNER_URL}",
+      "COASE_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
-  "notes": "Keep the app running (python -m midas_hoard); the MCP bridge proxies every call to the local server, never opens the database, and starts the app itself when it is not answering. Everything is historical analysis for research, never investment advice. market_fetch, thesis_create/update/evidence_add, strategy_save, portfolio_set and the committee write to the local store; deletes need confirm:true on the owning tool and only when the user asks.",
-  "skills": {"slugs": ["company-dossier-evidence", "deep-research", "measured-improvement"], "limit": 3}
+  "x-family": {
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "coase",
+      "module": "markets",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/CoasesHoard"
+    }
+  },
+  "notes": "Capabilities and native data belong to Coase's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "company-dossier-evidence",
+      "deep-research",
+      "measured-improvement"
+    ],
+    "limit": 3
+  }
 }

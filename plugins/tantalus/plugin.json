@@ -71,7 +71,7 @@
     "health": {
       "path": "/api/health",
       "expect": {
-        "service": "absorbed-tantalus"
+        "service": "tantalus-hoard"
       }
     },
     "identify": {

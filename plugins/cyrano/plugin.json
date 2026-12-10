@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "id": "cyrano",
+  "name": "Boltagon's Hoard",
+  "purpose": "Local voice input with natural dictation and structured extraction.",
+  "capabilities": [
+    "dictation",
+    "voice-input",
+    "speech-to-text",
+    "text-to-speech",
+    "structured-dictation"
+  ],
+  "x-family": {
+    "copilot": true,
+    "canonical_id": "boltagon",
+    "stream_routes": [
+      {"route": "voice/speak", "method": "POST", "path": "/api/voice/speak", "body": "json"},
+      {"route": "voice/jobs/{job_id}/stream", "method": "GET", "path": "/api/voice/jobs/{job_id}/stream", "response": "ndjson", "cancel": "voice/jobs/{job_id}/cancel"},
+      {"route": "voice/jobs/{job_id}/cancel", "method": "DELETE", "path": "/api/voice/jobs/{job_id}"},
+      {"route": "dictation/understand", "method": "POST", "path": "/api/dictation/understand", "body": "audio"}
+    ]
+  },
+  "placeholders": [
+    "CYRANO_DIR",
+    "BOLTAGON_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5253",
+    "TOKEN_FILE": "{CYRANO_DIR}/data/mcp-token",
+    "PYTHON": "{CYRANO_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5253",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "cyrano-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "cyrano-hoard"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-m",
+        "boltagon_hoard",
+        "--no-browser"
+      ],
+      "cwd": "{CYRANO_DIR}",
+      "env": {
+        "PORT_STRICT": "1",
+        "BOLTAGON_PORT": "5253"
+      },
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 30
+      }
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "{CYRANO_DIR}/mcp_server.py"
+    ],
+    "env": {
+      "BOLTAGON_URL": "{APP_URL}"
+    },
+    "optional_env": [
+      "BOLTAGON_DATA_DIR",
+      "BOLTAGON_TOKEN_FILE",
+      "CYRANO_DATA_DIR",
+      "CYRANO_TOKEN_FILE"
+    ]
+  },
+  "notes": "Use speech_transcribe for a turn, transcribe_file/status/cancel for file jobs, and voice_tts for a WAV. Use dictation_understand, dictation_audio or dictation_session_open for structured dictation. The caller chooses follow-up questions and application actions.",
+  "x-knowledge": {
+    "writes": [],
+    "events": []
+  }
+}

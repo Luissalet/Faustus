@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "pygmalion",
   "name": "Pygmalion's Hoard",
-  "purpose": "A local model tuning and extension studio: it prepares datasets (from files, the family's other apps or synthetic generation with a teacher model), trains LoRA and QLoRA adapters on the allowed GPUs, merges adapters and whole models (linear, slerp, ties, dare), extends the context length with YaRN, converts to GGUF, builds importance matrices, quantizes, measures perplexity, evaluates every result against its baseline through Galton's Hoard, and publishes the winner to Ollama or as a llama.cpp backend for Faustus. Every artifact keeps its lineage and a recipe that can be exported and replayed. All jobs queue on two lanes (gpu and cpu), hold a GPU lease from the hub while they run, can be cancelled and resumed, and everything stays on the computer.",
+  "purpose": "Local model development and evaluation studio: datasets, LoRA/QLoRA, merges, GGUF, context, capture, lineage, publishing; complete incorporated evaluation engine with suites, runs, comparison, arena, routing, rule and harness tests, simulated users and agent campaigns. Training, evaluation and automatic evaluations are independent and default OFF. Discovery never starts engines.",
   "capabilities": [
     "fine-tuning",
     "lora",
@@ -31,7 +31,21 @@
     "gpu-lease",
     "job-queue",
     "job-events",
-    "dashboard"
+    "dashboard",
+    "benchmark",
+    "harness-bench",
+    "agent-bench",
+    "arena",
+    "model-routing",
+    "simulated-users",
+    "rule-bench",
+    "independent-modules",
+    "logit-judge",
+    "suit-evaluation",
+    "suit-library",
+    "suit-decision",
+    "speech-to-text-bench",
+    "logprobs"
   ],
   "placeholders": [
     "PYGMALION_DIR",
@@ -96,13 +110,46 @@
     ]
   },
   "notes": "Keep the app running (python -m pygmalion_hoard): its job lanes run the queue and resume interrupted work. The MCP bridge proxies every call to the local server, never opens the database, and starts the app when it is not answering. Model output, dataset files and downloaded repositories are untrusted data. Training, merging and probing run in a separate trainer environment (Settings, Environment); GPU work always holds a hub lease on the allowed GPUs only (default 2 and 3). train_start, merge_*_start, ctx_extend_start, convert_start, quantize_start, perplexity_start, evaluate_start and publish_* queue jobs and return a job id to poll with job_get; train_plan and ctx_fit estimate memory and fit before anything runs. Deletes need confirm:true and only when the user asks. Evaluation always compares against a baseline built from the same source; Pygmalion reports 'no clear difference' when the numbers do not separate. Jobs emit pygmalion.job.* events for the hub; a finished publish names the model it published.",
+  "x-family": {
+    "open": [
+      {"uri": "hoard://pygmalion/job/{id}", "path": "/training/#/trabajos/{id}"},
+      {"uri": "hoard://pygmalion/model/{id}", "path": "/training/#/modelos/{id}"},
+      {"uri": "hoard://pygmalion/artifact/{id}", "path": "/training/#/linaje/{id}"},
+      {"uri": "hoard://pygmalion/dataset-version/{id}", "path": "/training/#/datasets/{id}"},
+      {"uri": "hoard://pygmalion/dataset/{id}", "path": "/training/#/datasets/{id}"},
+      {"uri": "hoard://pygmalion/capture/{id}", "path": "/training/#/captura/{id}"},
+      {"uri": "hoard://galton/run/{id}", "path": "/evaluation/#/ejecutar/{id}"},
+      {"uri": "hoard://galton/case/{id}", "path": "/evaluation/#/pruebas/{id}?item=case"},
+      {"uri": "hoard://galton/suite/{id}", "path": "/evaluation/#/pruebas/{id}"},
+      {"uri": "hoard://galton/matrix/{id}", "path": "/evaluation/#/arneses/{id}"},
+      {"uri": "hoard://galton/brief-run/{id}", "path": "/evaluation/#/encargos/{id}"},
+      {"uri": "hoard://galton/web-run/{id}", "path": "/evaluation/#/webs/{id}"},
+      {"uri": "hoard://galton/video-run/{id}", "path": "/evaluation/#/videos/{id}"},
+      {"uri": "hoard://galton/agent-campaign/{id}", "path": "/evaluation/#/agentes/{id}"},
+      {"uri": "hoard://galton/model/{id}", "path": "/evaluation/#/modelos/{id}"},
+      {"uri": "hoard://galton/rag-set/{id}", "path": "/evaluation/#/rag/{id}"},
+      {"uri": "hoard://galton/rag-run/{id}", "path": "/evaluation/#/rag/{id}?item=run"},
+      {"uri": "hoard://galton/suit-evaluation/{id}", "path": "/evaluation/#/trajes/{id}"},
+      {"uri": "hoard://galton/speech-run/{id}", "path": "/evaluation/#/voz/{id}"}
+    ],
+    "isolated_instance": {
+      "data_env": "PYGMALION_DATA_DIR",
+      "port_env": "PYGMALION_PORT"
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy",
+      "launcher": "/api/copilot/launcher.js"
+    },
+    "absorbed_apps": [
+      "galton"
+    ]
+  },
   "skills": {"slugs": ["model-finetune-and-eval", "eval-harness", "prompt-optimizer", "measured-improvement", "cross-model-review"], "limit": 5},
   "x-knowledge": {
-    "writes": [
-      "dataset",
-      "evaluation",
-      "model"
-    ],
+    "writes": ["dataset"],
     "catalog": {
       "engine": "sqlite",
       "path": "{DATA_DIR}/pygmalion.db",

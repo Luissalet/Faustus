@@ -55,8 +55,44 @@ def download(url, **kwargs):
     return fam_media.download(url, **kwargs)
 
 
+def _transcribe_with_owner(owner, path, *, language="auto", model=None, word_timestamps=True, initial_prompt="",
+                           timeout_s=600.0, progress=None, vad=True, **_ignored):
+    """Speech to text from the registered owner of the family `stt` service.
+
+    The shared client addresses the previous owner's id, which the Hub serves
+    as itself (Funes's compatibility identity inside Talos) even while the
+    registered owner (Boltagon's Hoard) is running. Asking the registered owner
+    first keeps the transcript where the family says it belongs."""
+    src = _famsvc.as_path(path)
+    if not src:
+        return None
+    args = _famsvc.clean_args(path=src, language=str(language or "auto").strip() or "auto", model=model,
+                              word_timestamps=bool(word_timestamps), initial_prompt=str(initial_prompt or ""), vad=bool(vad))
+    res = _famsvc.run_job(owner, "transcribe_file", args, "transcribe_status", timeout_s=float(timeout_s),
+                          on_data=fam_media._progress_from(progress))
+    if not res.get("ok"):
+        # Unavailable (stopped, missing, no such tool) and no job accepted: let the
+        # shared client try the compatibility owner and its local fallback.
+        return None if (_famsvc.is_unavailable(res) and not res.get("job_id")) else _famsvc.public_error(res, owner)
+    data = res["data"] if isinstance(res.get("data"), dict) else {}
+    via = res.get("service_owner", owner)
+    if str(data.get("status") or "done").lower() not in ("done", "completed", "ok"):
+        out = _famsvc.public_error(_famsvc.fail("tool_error", str(data.get("error") or f"transcription {data.get('status')}")), via)
+        out.update({"status": data.get("status"), "job_id": data.get("job_id")})
+        return out
+    return fam_media._transcript(data, via)
+
+
 def transcribe(path, **kwargs):
     configure()
+    owner = _famsvc.owner_of("stt")
+    if owner and owner != fam_media.FUNES:
+        try:
+            got = _transcribe_with_owner(owner, path, **kwargs)
+        except Exception:
+            got = None
+        if got is not None:
+            return got
     return fam_media.transcribe(path, **kwargs)
 
 

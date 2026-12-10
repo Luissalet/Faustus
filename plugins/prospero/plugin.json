@@ -1,11 +1,67 @@
 {
   "schema": 1,
+  "x-family": {
+    "open": [
+      {"uri": "hoard://prospero/project/{id}", "path": "/generation/?from=hoard#/p/{id}"},
+      {"uri": "hoard://prospero/production/{slug}", "path": "/generation/?from=hoard#/productions/{slug}"},
+      {"uri": "hoard://prospero/asset/{id}", "path": "/generation/?from=hoard#/asset/{id}"},
+      {"uri": "hoard://prospero/character/{id}", "path": "/family/character/{id}"},
+      {"uri": "hoard://prospero/space/{id}", "path": "/family/space/{id}"},
+      {"uri": "hoard://prospero/timeline/{id}", "path": "/family/timeline/{id}"},
+      {"uri": "hoard://prospero/board/{id}", "path": "/family/board/{id}"},
+      {"uri": "hoard://prospero/studio-project/{id}", "path": "/?manage&from=hoard&project={id}"},
+      {"uri": "hoard://lumiere/project/{id}", "path": "/editing/?from=hoard#/p/{id}"},
+      {"uri": "hoard://lumiere/render/{id}", "path": "/editing/?from=hoard#/render/{id}"}
+    ],
+    "isolated_instance": {
+      "argv": [
+        "-I",
+        "-m",
+        "prosperos_hoard",
+        "--no-browser",
+        "--data-dir",
+        "{DATA_DIR}",
+        "--port",
+        "{PORT}"
+      ],
+      "data_env": "PROSPERO_DATA_DIR",
+      "token_env": "PROSPERO_TOKEN_FILE"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "scene-brief", "produces": ["concept-image"], "skill": "image-composition", "check": {"en": "Open the image and check the explicit continuity details in the brief.", "es": "Abre la imagen y comprueba los detalles de continuidad indicados en el expediente."},
+         "draft": {
+           "how": {"es": "Usa la profundidad del bloqueo para pose, cámara y escalones, y la misma lámina o vista de la hoja para la identidad. Para objetos con silueta exacta, añade sus capas visibles con template_params.object_asset_ids. Con draft_grip, usa profundidad sin accesorios y pasa el color y las partes visibles del mismo fotograma para repintar el agarre.",
+                   "en": "Use blocking depth for pose, camera and stairs and the same concept image or sheet view for identity. Supply visible layers in template_params.object_asset_ids to preserve prop silhouettes. With draft_grip, use depth without accessories and supply the blocking color and visible parts from the same frame to repaint the grip."},
+           "seconds": 100, "gpu": true, "tool": "studio_generate_image",
+           "settings": {"template": "qwen21_depth", "count": 1},
+           "produces": "draft-image", "anchors": ["composition"]
+         }},
+        {"accepts": "concept-image", "produces": ["character-sheet"], "skill": "character-consistency-pack", "check": {"en": "Compare front, side and back; check that each intended view is in the exported package.", "es": "Compara el frente, el perfil y la espalda y comprueba que cada vista prevista esté en el paquete exportado."}},
+        {"accepts": "character-sheet", "produces": ["video-clip"], "skill": "revision-aware-media", "check": {"en": "Play the cut, verify its duration and shot fingerprints, and check that studio_scene reports review_status checked for the mounted takes.", "es": "Reproduce el montaje, comprueba su duración y las huellas de los planos y verifica que studio_scene devuelve review_status checked para las tomas del montaje."}}
+      ]
+    },
+    "module_controls": {
+      "studio": {"list": "studio_modules", "set": "studio_module_set", "name_field": "id"}
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy"
+    }
+  },
   "id": "prospero",
   "name": "Prospero's Hoard",
-  "purpose": "Directs a media studio (ComfyUI, ffmpeg, TTS) to produce consistent characters (model sheets, local LoRA training, portable character packs), photocards, album art, beat-cut music videos as resumable productions and reusable recipes, narrated vertical shorts from a topic or a script (voice-over, word-by-word captions, stock or generated pictures, ducked music), cloned voices, audiobooks and dubbed video.",
+  "purpose": "Directs a media studio (ComfyUI, ffmpeg, TTS) to produce consistent characters (model sheets, local LoRA training, portable character packs), photocards, album art, beat-cut music videos as resumable productions and reusable recipes, narrated vertical shorts from a topic or a script (voice-over, word-by-word captions, stock or generated pictures, ducked music), cloned voices, audiobooks and dubbed video. Owns complete native timeline editing, subtitle and text editing, creative engines and revisioned audiovisual project transfer, with independent demand-start modules.",
   "capabilities": [
     "image generation",
+    "scene video with anchored shots, continuity reviews and targeted retakes",
     "video editing",
+    "QR films with exhaustive decoding of every encoded frame",
+    "manim scenes (2D maths and 3D animation drawn by code)",
+    "promo videos from a web page (brand scan, checked contact sheet, numpy sound)",
+    "real website walkthrough recordings with navigation, captions and contact sheets",
     "local frame interpolation",
     "graphic design",
     "audio analysis",
@@ -36,14 +92,44 @@
     "outpainting",
     "expanded-canvas-mask",
     "audio.cpp-local-tts",
-    "yovoice-adapter"
+    "yovoice-adapter",
+    "kittentts-cpu-voice",
+    "voxcpm2-gpu-voice",
+    "camera-orbit-variations",
+    "native multitrack editing",
+    "native creative engines",
+    "revisioned audiovisual projects",
+    "independent demand-start modules",
+    "edit plans as fingerprinted ffmpeg commands (plan, run, verify, delete)",
+    "delete HTML motion compositions with every revision and render",
+    "platform delivery verification (Shorts, Reels, TikTok, YouTube; EBU R128 loudness)",
+    "video contact sheets",
+    "ComfyUI workflow preflight (missing nodes and model files)",
+    "treatment-first productions (logline, structures, shot list, beat sheet, approve and render)",
+    "storyboard sheets",
+    "anti-slideshow lint for HTML motion",
+    "continuity bible with revisions and stale shots",
+    "continuity bible deletion (clips kept)",
+    "segment repair with frame-identical untouched GOPs",
+    "staleness per repaired range (a repair with the current revisions clears only the range it replaced)",
+    "region repair (a rectangle or a correction's region) with region review",
+    "a line in a bible voice spoken in a repaired range",
+    "regenerate stale shots: plan, new take, spliced only over the stale ranges",
+    "join review (black, frozen, colour jump, audio click and level jump) with seam strips",
+    "colour-signature consistency warnings"
   ],
   "placeholders": [
     "PROSPERO_DIR",
-    "APP_URL"
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:8815"
+    "APP_URL": "http://127.0.0.1:8815",
+    "DATA_DIR": "{PROSPERO_DIR}/data",
+    "TOKEN_FILE": "{PROSPERO_DIR}/data/mcp-token",
+    "PYTHON": "{PROSPERO_DIR}/.venv/Scripts/python.exe"
   },
   "app": {
     "url_default": "http://127.0.0.1:8815",
@@ -64,27 +150,38 @@
     },
     "launch_hint": {
       "kind": "process",
-      "executable": "{PROSPERO_DIR}/.venv/Scripts/python.exe",
+      "executable": "{PYTHON}",
       "argv": [
+        "-I",
         "-m",
         "prosperos_hoard",
-        "--no-browser"
+        "--no-browser",
+        "--data-dir",
+        "{DATA_DIR}"
       ],
       "cwd": "{PROSPERO_DIR}",
       "readiness": {
         "url": "{APP_URL}/api/health",
         "timeout_s": 30
+      },
+      "env": {
+        "PROSPERO_DATA_DIR": "{DATA_DIR}",
+        "PROSPERO_TOKEN_FILE": "{TOKEN_FILE}"
       }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{PROSPERO_DIR}/.venv/Scripts/python.exe",
+    "command": "{PYTHON}",
     "args": [
-      "{PROSPERO_DIR}/prosperos_hoard/mcp_server.py"
+      "-I",
+      "-m",
+      "prosperos_hoard.mcp_server"
     ],
     "env": {
-      "PROSPERO_URL": "{APP_URL}"
+      "PROSPERO_URL": "{APP_URL}",
+      "PROSPERO_DATA_DIR": "{DATA_DIR}",
+      "PROSPERO_TOKEN_FILE": "{TOKEN_FILE}"
     },
     "optional_env": [
       "YOVOICE_URL",
@@ -99,19 +196,12 @@
     ]
   },
   "provides": {
-    "skills": [
-      "skills/idol-production/SKILL.md",
-      "skills/voice-studio/SKILL.md",
-      "skills/narrated-shorts/SKILL.md"
-    ]
+    "skills": {"slugs": ["character-consistency-pack", "image-composition", "source-explainer-production", "deterministic-motion-production", "ffmpeg-video-editing", "revision-aware-media", "local-voice-comparison", "browser-motion-graphics", "studio-prospero-character-sheet", "studio-prospero-short-video"], "limit": 10}
   },
   "notes": "A media studio: characters, generated photocards/covers, songs, beat-cut music videos as resumable productions and reusable recipes, narrated shorts with stock or generated pictures, cloned voices, audiobooks and dubbed video, driven through ComfyUI/ffmpeg/TTS/STT. Does not host any model itself. It tells the family hub when a production waits for a take or the animatic, finishes or fails (notify.via auto|hub|off, GPU jobs hold the hub's lease unless PROSPERO_GPU_LEASE=0), can open a production's cut in the video editor (production_export_lumiere), and takes cast members, storyboards and text-to-speech from the other apps.",
-  "skills": {"slugs": ["character-consistency-pack", "image-composition", "source-explainer-production", "deterministic-motion-production", "ffmpeg-video-editing", "revision-aware-media", "local-voice-comparison", "browser-motion-graphics"], "limit": 8},
+  "skills": {"slugs": ["character-consistency-pack", "image-composition", "source-explainer-production", "deterministic-motion-production", "ffmpeg-video-editing", "revision-aware-media", "local-voice-comparison", "browser-motion-graphics", "studio-prospero-character-sheet", "studio-prospero-short-video"], "limit": 10},
   "x-knowledge": {
-    "writes": [
-      "character",
-      "procedure"
-    ],
+    "writes": ["project"],
     "catalog": {
       "engine": "sqlite",
       "path": "{DATA_DIR}/prosperos.sqlite3",

@@ -59,7 +59,11 @@ def world(monkeypatch):
 # ── finding what was meant ──────────────────────────────────────────────────
 
 def test_a_plugin_can_be_named_by_id_by_name_or_by_connection(world):
-    for ref in ("platos", "Plato's Hoard", "c-editor"):
+    from src import plugins as plugins_mod
+
+    # Plato's Hoard is now a compatibility identity of Vulcan's Hoard; its
+    # name carries the owner's ("Plato's Hoard · Vulcan's Hoard").
+    for ref in ("platos", plugins_mod.get("platos").name, "c-editor"):
         found = plugin_runtime.resolve(ref)
         assert found["connector"]["id"] == "c-editor", ref
 
@@ -181,7 +185,9 @@ def test_the_list_tool_names_what_is_not_connected(world):
 
     out = asyncio.run(PluginsListTool().execute("{}", {}))
     assert "NOT CONNECTED" in out["output"]
-    assert "Plato's Hoard (platos)" in out["output"]
+    from src import plugins as plugins_mod
+
+    assert f"{plugins_mod.get('platos').name} (platos)" in out["output"]
 
 
 def test_the_app_tool_needs_to_be_told_which_plugin(world):

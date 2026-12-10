@@ -27,6 +27,20 @@
     "round-preview"
   ],
   "x-family": {
+    "open": [
+      {"uri": "hoard://seurat/model/{id}", "path": "/#/model/{id}"},
+      {"uri": "hoard://seurat/export/{id}", "path": "/#/export/{id}"},
+      {"uri": "hoard://seurat/export/{id}/{format}", "path": "/#/export/{id}/{format}"},
+      {"uri": "hoard://seurat/reference/{id}", "locator": "frames", "path": "/#/reference/{id}/frames"},
+      {"uri": "hoard://seurat/reference/{id}", "path": "/#/reference/{id}"},
+      {"uri": "hoard://seurat/version/{id}/{version}", "path": "/#/version/{id}/{version}"},
+      {"uri": "hoard://seurat/generation/{id}", "path": "/#/generation/{id}"},
+      {"uri": "hoard://seurat/round/{id}/{round}", "path": "/#/round/{id}/{round}"}
+    ],
+    "isolated_instance": {
+      "data_env": "SEURAT_DATA_DIR",
+      "port_env": "SEURAT_PORT"
+    },
     "copilot": true
   },
   "placeholders": [
@@ -95,9 +109,6 @@
   "skills": {"slugs": ["voxel-model-from-sprites", "web-3d-asset-pipeline", "blender-asset-production", "image-composition", "verification-loop"], "limit": 5},
   "x-knowledge": {
     "writes": [],
-    "events": [
-      "seurat.model.saved",
-      "seurat.export.completed"
-    ]
+    "events": []
   }
 }

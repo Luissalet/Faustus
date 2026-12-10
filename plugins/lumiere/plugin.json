@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "lumiere",
-  "name": "Lumiere's Hoard",
-  "purpose": "A local video editor: media library with proxies, a multitrack timeline (cuts, ripple edits, speed and speed curves, nested sequences, shape masks, transitions, titles, picture-in-picture, keyframes, effects, multicam synced by sound), text-based editing on word-level transcripts with speaker separation, automatic tools (silence and filler-word removal, scene cuts, vertical reframing that follows faces, captions, cuts on the beat, highlights of long videos read by the local model, background music picking, b-roll suggestions, loudness matching, stabilization), project templates with slots, edit plans written from plain language, translated subtitles, several formats in one export and frame-exact ffmpeg renders with GPU encoding, for people and for assistants over MCP.",
+  "name": "Lumiere's Hoard · Prospero's Hoard",
+  "purpose": "A local video editor: media library with proxies, a multitrack timeline (cuts, ripple edits, speed and speed curves, nested sequences, shape masks, transitions, titles, picture-in-picture, keyframes, effects, multicam synced by sound), text-based editing on word-level transcripts with speaker separation, automatic tools (silence and filler-word removal, scene cuts, vertical reframing that follows faces, captions, cuts on the beat, highlights of long videos read by the local model, background music picking, b-roll suggestions, loudness matching, stabilization), project templates with slots, edit plans written from plain language, translated subtitles, several formats in one export and frame-exact ffmpeg renders with GPU encoding, GPU video enhancement of saved clips (noise reduction, upscaling, sharpening, frame interpolation, HDR10), for people and for assistants over MCP. Editable HTML motion compositions with exact-time PNG review, source revisions and silent H.264 export into the ordinary timeline.",
   "capabilities": [
     "video-editing",
     "multitrack-timeline",
@@ -37,6 +37,11 @@
     "loudness-normalization",
     "audio-ducking",
     "stabilization",
+    "video-enhancement",
+    "super-resolution",
+    "denoise",
+    "frame-interpolation",
+    "hdr",
     "freeze-frame",
     "natural-language-edit-plans",
     "undo-history",
@@ -64,52 +69,41 @@
     "fcp7-xml-import",
     "edl-import",
     "family-job-events",
-    "hub-notifications"
+    "hub-notifications",
+    "html-motion-compositions",
+    "html-motion-starters",
+    "exact-time-html-frames",
+    "editable-motion-revisions",
+    "html-to-video",
+    "incorporated-compositor",
+    "incorporated-editing-engine",
+    "saved-native-compositions",
+    "native-source-snapshots",
+    "html-motion-storyboard",
+    "multi-frame-visual-review"
   ],
   "placeholders": [
-    "LUMIERE_DIR",
+    "PROSPERO_DIR",
+    "OWNER_URL",
     "APP_URL",
     "TOKEN_FILE",
+    "DATA_DIR",
     "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5198",
-    "TOKEN_FILE": "{LUMIERE_DIR}/data/mcp-token",
-    "PYTHON": "{LUMIERE_DIR}/venv/Scripts/python.exe"
+    "OWNER_URL": "http://127.0.0.1:8815",
+    "APP_URL": "{OWNER_URL}/compat/editing",
+    "TOKEN_FILE": "{PROSPERO_DIR}/data/mcp-token",
+    "DATA_DIR": "{PROSPERO_DIR}/data/editing",
+    "PYTHON": "{PROSPERO_DIR}/.venv/Scripts/python.exe"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5198",
-    "ui_url": "{APP_URL}",
+    "url_default": "{APP_URL}",
+    "ui_url": null,
     "health": {
       "path": "/api/health",
       "expect": {
-        "service": "lumiere-hoard"
-      }
-    },
-    "identify": {
-      "service": [
-        "lumiere-hoard"
-      ],
-      "title": [
-        "lumière's hoard",
-        "editor de vídeo"
-      ]
-    },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PYTHON}",
-      "argv": [
-        "-m",
-        "lumiere_hoard"
-      ],
-      "cwd": "{LUMIERE_DIR}",
-      "env": {
-        "PORT_STRICT": "1",
-        "LUMIERE_PORT": "5198"
-      },
-      "readiness": {
-        "url": "{APP_URL}/api/health",
-        "timeout_s": 30
+        "service": "prosperos-hoard"
       }
     }
   },
@@ -117,17 +111,35 @@
     "transport": "stdio",
     "command": "{PYTHON}",
     "args": [
-      "{LUMIERE_DIR}/mcp_server.py"
+      "-I",
+      "-m",
+      "prosperos_hoard.compat_mcp",
+      "--module",
+      "editing"
     ],
     "env": {
-      "LUMIERE_URL": "{APP_URL}",
-      "LUMIERE_TOKEN_FILE": "{TOKEN_FILE}"
-    },
-    "optional_env": [
-      "LUMIERE_BRIDGE_AUTOSTART",
-      "LUMIERE_DATA_DIR"
-    ]
+      "PROSPERO_URL": "{OWNER_URL}",
+      "PROSPERO_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
-  "notes": "Keep the app running (python -m lumiere_hoard): it holds the job queue (proxies, analyses, transcription, renders); the MCP bridge proxies every call, never opens the database and starts the app when it is not answering. Media are imported by path and never copied or modified; renders go to the app's renders folder or a folder the user names. timeline_edit, edit_command, text_cut, plan_apply and the history actions change a project (each change is one undo step); project_delete and media_delete need confirm=true and only when the user asks. Smart edits that need an analysis queue it and say so: follow job_status and repeat. Transcription needs faster-whisper (pip install faster-whisper) and uses the GPU when there is one; renders use the NVIDIA encoder when it works. project_from_timeline brings an edit from another app (FCP7 XML, EDL or a plan of clips and markers) as a new project in one undo step; renders send job events (lumiere.job.queued|started|progress|cancelled, lumiere.render.done|failed with job_id, title, kind render, url and, when done, ref hoard://lumiere/render/<id>) and ask the family hub to notify the person (setting notify.via: auto, hub, off).",
-  "skills": {"slugs": ["ffmpeg-video-editing", "revision-aware-media", "deterministic-motion-production", "source-explainer-production"], "limit": 4}
+  "x-family": {
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "prospero",
+      "module": "editing",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/ProsperosHoard"
+    }
+  },
+  "notes": "Capabilities and native data belong to Prospero's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "ffmpeg-video-editing",
+      "revision-aware-media",
+      "deterministic-motion-production",
+      "source-explainer-production"
+    ],
+    "limit": 4
+  }
 }

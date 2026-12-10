@@ -595,39 +595,24 @@ def test_dorian_is_a_native_stdio_preset(tmp_path):
     assert resolved["app_url"] == "http://127.0.0.1:8741"
     assert resolved["ui_url"] == "http://127.0.0.1:8741"
     assert preset.health_path == "/api/session"
-    assert preset.health_expect == {"mode": "local"}
+    assert preset.health_expect.get("mode") == "local"
 
 
-def test_gepetto_and_platos_run_faustus_own_rest_bridge(tmp_path):
-    d = tmp_path / "gepetto"
+def test_gepetto_and_platos_are_compatibility_identities_of_vulcan(tmp_path):
+    """Gepetto's and Plato's Hoard live inside Vulcan's Hoard now: the preset is
+    the owner's compatibility identity (Vulcan's manifest declares it), started
+    through the owner's bridge with the module named."""
+    d = tmp_path / "vulcan"
     d.mkdir()
-    preset = connectors.get_preset("gepetto")
-    assert preset.name == "Gepetto's Hoard"
-    resolved = connectors.resolve_preset_values(preset, {"GEPETTO_DIR": str(d)})
-    assert resolved["ok"], resolved
-    # {FAUSTUS_PYTHON} and {FAUSTUS_DIR} are filled in automatically — never
-    # user-supplied, never reported as missing.
-    import sys
-    from src.constants import BASE_DIR
-    assert resolved["command"] == sys.executable
-    assert [a.replace("\\", "/") for a in resolved["args"]] == [BASE_DIR.rstrip("/\\").replace("\\", "/") + "/bridges/rest_mcp/server.py"]
-    assert resolved["env"]["REST_BASE_URL"] == "http://127.0.0.1:8767"
-    assert resolved["env"]["REST_OPENAPI_URL"] == "http://127.0.0.1:8767/openapi.json"
-    assert resolved["env"]["REST_MANIFEST"].endswith("manifests/gepetto.json")
-    assert resolved["ui_url"] == "http://127.0.0.1:8767"
-    assert preset.health_expect == {"application": "sculptors-hoard"}
-
-    d2 = tmp_path / "platos"
-    d2.mkdir()
-    preset2 = connectors.get_preset("platos")
-    assert preset2.name == "Plato's Hoard"
-    resolved2 = connectors.resolve_preset_values(preset2, {"PLATOS_DIR": str(d2)})
-    assert resolved2["ok"], resolved2
-    assert resolved2["env"]["REST_BASE_URL"] == "http://127.0.0.1:5000"
-    assert "REST_OPENAPI_URL" not in resolved2["env"]
-    assert resolved2["env"]["REST_MANIFEST"].endswith("manifests/platos.json")
-    assert preset2.health_path == "/"
-    assert preset2.health_expect == {}
+    for preset_id, module in (("gepetto", "gepetto"), ("platos", "plato")):
+        preset = connectors.get_preset(preset_id)
+        assert preset.name.endswith("Vulcan's Hoard")
+        resolved = connectors.resolve_preset_values(preset, {"VULCAN_DIR": str(d)})
+        assert resolved["ok"], resolved
+        assert resolved["args"][-2:] == ["--module", module]
+        assert resolved["env"]["VULCAN_URL"] == "http://127.0.0.1:5186"
+        assert preset.health_expect == {"service": "vulcan-hoard"}
+        assert not preset.launch_profile_hint, "no server of its own to start"
 
 
 def test_faustus_placeholders_are_never_missing():
@@ -638,15 +623,14 @@ def test_faustus_placeholders_are_never_missing():
     assert "FAUSTUS_PYTHON" not in preset.placeholders
     resolved = connectors.resolve_preset_values(preset, {})
     assert resolved["ok"] is False
-    assert resolved["missing"] == ["GEPETTO_DIR"]
+    assert resolved["missing"] == ["VULCAN_DIR"]
 
 
 def test_new_presets_carry_their_own_launch_profile_hint():
-    for preset_id, dir_key in (("dorian", "DORIAN_DIR"), ("gepetto", "GEPETTO_DIR"), ("platos", "PLATOS_DIR")):
-        preset = connectors.get_preset(preset_id)
-        hint = preset.launch_profile_hint
-        assert hint["cwd"] == "{" + dir_key + "}"
-        assert hint.get("executable") or hint.get("argv") is not None
+    preset = connectors.get_preset("dorian")
+    hint = preset.launch_profile_hint
+    assert hint["cwd"] == "{DORIAN_DIR}"
+    assert hint.get("executable") or hint.get("argv") is not None
 
 
 def test_list_presets_includes_the_three_apps_presets():

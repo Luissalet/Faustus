@@ -128,7 +128,8 @@ class STTService:
             if shared.get("ok"):
                 if metadata is not None:
                     metadata["language"] = shared.get("language") or language
-                    metadata["stt_source"] = "funes"
+                    metadata["stt_source"] = "family"
+                    metadata["stt_owner"] = shared.get("via") or ""
                 return [{"start": s.get("start_s", 0), "end": s.get("end_s", 0), "text": s.get("text", "")} for s in shared.get("segments", [])]
         except Exception:
             logger.debug("Family STT unavailable; using Faustus's local backend", exc_info=True)

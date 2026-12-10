@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "gepetto",
-  "name": "Gepetto's Hoard",
+  "name": "Gepetto's Hoard · Vulcan's Hoard",
   "purpose": "Drive Gepetto's Hoard's 3D projects, analysis and jobs through its REST API.",
   "capabilities": [
     "projects",
@@ -9,63 +9,61 @@
     "jobs"
   ],
   "placeholders": [
-    "GEPETTO_DIR",
-    "APP_URL"
+    "VULCAN_DIR",
+    "OWNER_URL",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:8767",
-    "DATA_DIR": "{GEPETTO_DIR}/data"
+    "OWNER_URL": "http://127.0.0.1:5186",
+    "APP_URL": "{OWNER_URL}/compat/gepetto",
+    "TOKEN_FILE": "{VULCAN_DIR}/data/mcp-token",
+    "DATA_DIR": "{VULCAN_DIR}/data/native/gepetto/data",
+    "PYTHON": "{VULCAN_DIR}/venv/Scripts/python.exe"
   },
   "app": {
-    "url_default": "http://127.0.0.1:8767",
-    "ui_url": "{APP_URL}",
+    "url_default": "{APP_URL}",
+    "ui_url": null,
     "health": {
       "path": "/api/health",
       "expect": {
-        "application": "sculptors-hoard"
-      }
-    },
-    "identify": {
-      "application": [
-        "sculptors-hoard"
-      ],
-      "title": [
-        "gepetto's hoard",
-        "sculptor's hoard"
-      ]
-    },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{FAUSTUS_PYTHON}",
-      "argv": [
-        "start.py"
-      ],
-      "cwd": "{GEPETTO_DIR}",
-      "readiness": {
-        "url": "{APP_URL}/api/health",
-        "timeout_s": 40
+        "service": "vulcan-hoard"
       }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{FAUSTUS_PYTHON}",
+    "command": "{PYTHON}",
     "args": [
-      "{FAUSTUS_DIR}/bridges/rest_mcp/server.py"
+      "-I",
+      "-m",
+      "vulcan.compat_mcp",
+      "--module",
+      "gepetto"
     ],
     "env": {
-      "REST_BASE_URL": "{APP_URL}",
-      "REST_OPENAPI_URL": "{APP_URL}/openapi.json",
-      "REST_MANIFEST": "{FAUSTUS_DIR}/bridges/rest_mcp/manifests/gepetto.json",
-      "REST_NAME": "Gepetto's Hoard"
-    },
-    "optional_env": []
+      "VULCAN_URL": "{OWNER_URL}",
+      "VULCAN_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
   "x-family": {
-    "agent_contract": false,
-    "events": true,
-    "stack": "python",
-    "note": "REST API (OpenAPI) reached from Faustus through its generic REST bridge; no /api/agent/call. It writes data/mcp-token at start and emits gepetto.export.done {path, ref, title} when an evaluation finishes with figure-ready.stl. start.py picks the venv when present."
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "vulcan",
+      "module": "gepetto",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/VulcanHoard"
+    }
   },
-  "skills": {"slugs": ["print-ready-3d-model", "web-3d-asset-pipeline"], "limit": 2}
+  "notes": "Capabilities and native data belong to Vulcan's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "print-ready-3d-model",
+      "web-3d-asset-pipeline"
+    ],
+    "limit": 2
+  }
 }

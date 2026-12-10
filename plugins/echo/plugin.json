@@ -1,34 +1,69 @@
 {
   "schema": 1,
   "id": "echo",
-  "name": "Echo's Hoard",
-  "purpose": "Everything the user copies, kept on their own PC, searchable, with frequent copies pinned; the assistant can search the clipboard history and set the clipboard.",
-  "capabilities": ["clipboard-history", "search", "pin", "sensitive-detection", "images"],
-  "placeholders": ["ECHO_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "name": "Echo's Hoard · Talos",
+  "purpose": "Absorbed by Talos's Hoard. Compatibility identity only; no standalone server. Everything the user copies, kept on their own PC, searchable, with frequent copies pinned; the assistant can search the clipboard history and set the clipboard.",
+  "capabilities": [
+    "clipboard-history",
+    "search",
+    "pin",
+    "sensitive-detection",
+    "images"
+  ],
+  "placeholders": [
+    "TALOS_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5188",
-    "TOKEN_FILE": "{ECHO_DIR}/data/mcp-token",
-    "PYTHON": "{ECHO_DIR}/venv/Scripts/python.exe"
+    "APP_URL": "http://127.0.0.1:5220/clipboard",
+    "TOKEN_FILE": "{TALOS_DIR}/data/native/clipboard/data/mcp-token",
+    "PYTHON": "{TALOS_DIR}/.venv/Scripts/python.exe",
+    "DATA_DIR": "{TALOS_DIR}/data/native/clipboard/data"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5188",
-    "ui_url": "{APP_URL}",
-    "health": { "path": "/api/health", "expect": { "service": "echo-hoard" } },
-    "identify": { "service": ["echo-hoard"], "title": ["echo's hoard", "portapapeles"] },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PYTHON}",
-      "argv": ["-m", "echo"],
-      "cwd": "{ECHO_DIR}",
-      "readiness": { "url": "{APP_URL}/api/health", "timeout_s": 20 }
+    "url_default": "http://127.0.0.1:5220/clipboard",
+    "ui_url": "http://127.0.0.1:5220/",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "absorbed-echo"
+      }
+    },
+    "identify": {
+      "service": [
+        "echo-hoard"
+      ],
+      "title": [
+        "echo's hoard",
+        "portapapeles"
+      ]
     }
   },
   "mcp": {
     "transport": "stdio",
     "command": "{PYTHON}",
-    "args": ["{ECHO_DIR}/mcp_server.py"],
-    "env": { "ECHO_URL": "{APP_URL}", "ECHO_TOKEN_FILE": "{TOKEN_FILE}" },
+    "args": [
+      "{TALOS_DIR}/compatibility/mcp_server.py"
+    ],
+    "env": {
+      "HOARD_COMPAT_ID": "echo",
+      "HOARD_COMPAT_URL": "http://127.0.0.1:5220"
+    },
     "optional_env": []
   },
-  "notes": "Keep the app running (python -m echo) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database. Sensitive clips (passwords, tokens, cards, IBANs) are never sent to the assistant."
+  "x-family": {
+    "copilot": true,
+    "absorbed_by": {
+      "id": "talos",
+      "repository": "https://github.com/Luissalet/TalosHoard",
+      "module": "clipboard",
+      "standalone": false
+    },
+    "standalone": false,
+    "compatibility": true,
+    "source_data": "Moved into the merged application; no dependency on the retired repository."
+  },
+  "notes": "Native compatibility identity owned by Talos's Hoard. Data, tokens and all runtime files belong to the merged application. No retired repository is required. Start the owner explicitly and enable its module."
 }

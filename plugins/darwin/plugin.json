@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "id": "darwin",
+  "name": "Darwin's Hoard",
+  "purpose": "Keeps every discovery (GitHub repository, article, paper, video, idea) that could improve Faustus or a Hoard with where it came from, what was proposed for which app, what was delivered (commits, Ágora tasks) and the capability tree of the family (Faustus > Hoard Hub > Hoards > modules > capabilities > tools). Assistants check here before analysing a repository again, ask which app already does something, and record proposals, state changes and gaps.",
+  "capabilities": [
+    "discovery-history",
+    "radar-import",
+    "source-provenance",
+    "dedupe-by-canonical-url",
+    "proposals-per-app",
+    "delivery-tracking",
+    "delivery-skill-map",
+    "state-history",
+    "capability-tree",
+    "capability-find",
+    "live-tool-map",
+    "gaps",
+    "changes-since",
+    "faustus-copilot",
+    "screenshot-ocr",
+    "coverage-check",
+    "gap-driven-radar",
+    "saved-questions",
+    "proposals-list",
+    "saved-filters",
+    "faustus-project-panel",
+    "delivery-equivalence",
+    "repository-alias-map"
+  ],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "DARWIN_DATA_DIR",
+      "port_env": "DARWIN_PORT"
+    },
+    "copilot": true,
+    "open": [
+      {"uri": "hoard://darwin/source/{id}", "path": "/?open={id}#history"},
+      {"uri": "hoard://darwin/capture/{id}", "path": "/?item=capture:{id}#history"},
+      {"uri": "hoard://darwin/document/capture-{id}", "path": "/?item=capture:{id}#history"},
+      {"uri": "hoard://darwin/idea/{id}", "path": "/?item=idea:{id}#history"},
+      {"uri": "hoard://darwin/proposal/{id}", "path": "/?item=proposal:{id}#history"},
+      {"uri": "hoard://darwin/delivery/{id}", "path": "/?item=delivery:{id}#history"},
+      {"uri": "hoard://darwin/gap/{id}", "path": "/?item=gap:{id}#gaps"},
+      {"uri": "hoard://darwin/entity/{id}", "path": "/?item=entity:{id}#tree"},
+      {"uri": "hoard://darwin/suit/{id}", "path": "/?item=suit:{id}#suits"},
+      {"uri": "hoard://darwin/suit-evaluation/{id}", "path": "/?item=suit-evaluation:{id}#suits"},
+      {"uri": "hoard://darwin/watch/{id}", "path": "/?item=watch:{id}#research"},
+      {"uri": "hoard://darwin/history/{id}", "path": "/?item=history:{id}#changes"},
+      {"uri": "hoard://darwin/import/{id}", "path": "/?item=import:{id}#overview"}
+    ]
+  },
+  "placeholders": [
+    "DARWIN_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5233",
+    "TOKEN_FILE": "{DARWIN_DIR}/data/mcp-token",
+    "PYTHON": "{DARWIN_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5233",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "darwins-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "darwins-hoard"
+      ],
+      "title": [
+        "darwin's hoard"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-m",
+        "darwin_hoard",
+        "--no-browser"
+      ],
+      "cwd": "{DARWIN_DIR}",
+      "env": {
+        "PORT_STRICT": "1",
+        "DARWIN_PORT": "5233"
+      },
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 40
+      }
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "{DARWIN_DIR}/mcp_server.py"
+    ],
+    "env": {
+      "DARWIN_URL": "{APP_URL}",
+      "DARWIN_TOKEN_FILE": "{TOKEN_FILE}"
+    },
+    "optional_env": [
+      "DARWIN_DATA_DIR",
+      "DARWIN_HUB_URL"
+    ]
+  },
+  "notes": "Python 3.11+ with FastAPI and the vendored Hoard Link copy (darwin_hoard/hoard_link). Data in data/darwin.db (SQLite). Reads, never writes, the radar Markdown files, the hub (apps and Ágora tasks) and Faustus's tool catalogue; works with every other app stopped (last snapshot of the tree).",
+  "skills": {"slugs": ["discovery-to-capability", "learn-this-repo", "codebase-onboarding", "search-first", "reuse-before-you-write", "deep-research"], "limit": 6}
+}

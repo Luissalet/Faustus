@@ -60,7 +60,7 @@
     "health": {
       "path": "/api/health",
       "expect": {
-        "service": "absorbed-phileas"
+        "service": "phileas-hoard"
       }
     },
     "identify": {

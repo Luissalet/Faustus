@@ -2,24 +2,55 @@
   "schema": 1,
   "id": "nikias",
   "name": "Nikias's Hoard",
-  "purpose": "Colouring studio for multi-material 3D printing: takes a finished single-colour print figure (STL) and gives every triangle one of a few filament colours (3-4 by default). Colour comes from a textured model of the same figure (OBJ, GLB, DAE, FBX, .blend), laid over the figure by itself and passed face by face when the shapes agree; or from reference pictures and textures read by the family's vision model, which chooses the palette, assigns a colour to each region of the figure (regions follow the folds where parts meet and the engraved lines), cuts finer the regions it finds mixed and corrects its own result after looking at it. Palettes are reduced in CIELAB and matched to the filaments on the shelf; borders are straightened and patches too small to print are absorbed; regions, patches and brush spots can be repainted by hand. Writes painted 3MF for Bambu Studio / OrcaSlicer and for PrusaSlicer, standard-colour 3MF, OBJ with one material per colour and the list of filaments, also for the figure's flat and pivot variants. Assistants can browse the library, open figures, add and look at references, colour, look at the result from any side, repaint and export.",
+  "purpose": "Colouring studio for multi-colour 3D printing: takes a finished single-colour print figure (STL) and gives every triangle one of a few colours (3-4 by default). Colour comes from a textured model of the same figure (OBJ, GLB, DAE, FBX, .blend), laid over the figure by itself and passed face by face when the shapes agree; or from reference pictures and textures read by the family's vision model, which chooses the palette, assigns a colour to each region of the figure (regions follow the folds where parts meet and the engraved lines), cuts finer the regions it finds mixed and corrects its own result after looking at it. A figure with no reference gets a picture of the character looked up on the web by its name and collection. Palettes are reduced in CIELAB; borders are straightened and patches under a share of the figure's size are absorbed, so it colours the same at any scale; regions, patches and brush spots can be repainted by hand. Writes painted 3MF for Bambu Studio / OrcaSlicer and for PrusaSlicer, standard-colour 3MF, OBJ with one material per colour and the list of colours, also for the figure's flat and pivot variants; and a multicolour 3MF with one closed solid per colour (as parts for Bambu Studio / OrcaSlicer, as volumes for PrusaSlicer, or standard 3MF), after checking and repairing the surface (open edges, normals, repeated faces, dust, loose pieces), with each separate piece also writable as its own STL. Assistants can browse the library, open figures, add and look at references, colour, look at the result from any side, repaint and export.",
   "capabilities": [
     "figure-library",
     "region-segmentation",
     "texture-model-color-transfer",
     "model-registration",
     "vision-directed-coloring",
+    "web-character-reference",
     "palette-reduction",
-    "filament-matching",
     "region-and-brush-painting",
     "printable-color-cleanup",
     "painted-3mf-export",
     "standard-color-3mf-export",
     "obj-color-export",
+    "one-solid-per-color-3mf-export",
+    "printability-check-and-repair",
     "variant-color-transfer",
-    "figure-look"
+    "figure-look",
+    "painted-3mf-import",
+    "batch-coloring",
+    "coloring-versions",
+    "print-height-export",
+    "family-file-exchange",
+    "central-memory-publishing",
+    "colour-variants",
+    "versioned-mesh-handoff",
+    "production-planning"
   ],
   "x-family": {
+    "open": [
+      {"uri": "hoard://nikias/project/{id}", "path": "/#/project/{id}"},
+      {"uri": "hoard://nikias/figure/{id}", "path": "/#/figure/{id}"},
+      {"uri": "hoard://nikias/reference/{project}/{id}", "path": "/#/project/{project}/reference/{id}"},
+      {"uri": "hoard://nikias/export/{project}/{id}", "path": "/#/project/{project}/export/{id}"},
+      {"uri": "hoard://nikias/part/{project}/{id}", "path": "/#/project/{project}/part/{id}"},
+      {"uri": "hoard://nikias/export/{id}", "path": "/#/project/{id}/export"}
+    ],
+    "handoffs": [
+      {"v": 1, "tool": "colour_mesh", "accepts": ["phidias/project", "phidias/export", "vulcan/model"], "result_kind": "nikias/project"}
+    ],
+    "isolated_instance": {
+      "data_env": "NIKIAS_DATA_DIR",
+      "port_env": "NIKIAS_PORT"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "closed-print-mesh", "produces": ["coloured-3mf"], "skill": "studio-nikias-print-color", "check": {"en": "Check the colour regions, supports and geometry. For multiple filaments, export the painted orca 3MF and verify deposited colours with hub_print_slice and profiles in palette order. For one filament, use a standard one-colour 3MF.", "es": "Comprueba las zonas de color, los soportes y la geometría. Para varios filamentos, exporta el 3MF pintado orca y comprueba los colores depositados con hub_print_slice y los perfiles en orden de paleta. Para un filamento, usa un 3MF estándar de un color."}}
+      ]
+    },
     "copilot": true
   },
   "placeholders": [
@@ -84,12 +115,23 @@
       "NIKIAS_DATA_DIR"
     ]
   },
-  "notes": "library_scan lists the figures (query, group); project_create opens one and cuts it into regions. source_find proposes references by the figure's name; source_add takes a textured model, a picture or a folder and, for a model, says how well it fits the figure (fit under about 0.012 = same pose, colours pass directly; otherwise it is only a reference for the vision model). color_start mode auto|model|ai colours in the background (job_status); colors sets how many print colours; wish is free text for the vision model. figure_look what=clay|regions|color|filament|compare|model|sources returns a picture from a named view, several views, a yaw/pitch or a close-up region [x, y, z, radius] in millimetres; regions are numbered in the picture and those numbers are what paint regions takes. palette_set edits colours by position, count, merge [keep, remove], base (filament 1) and snap (nearest filaments); paint fills regions, patches around faces or brush spots; clean absorbs patches narrower than min_detail_mm; paint_undo takes back the last change. result_export writes into a Multicolor folder next to the figure. Palette indexes are 0-based, filaments 1-based (index 0 = filament 1). Z is up.",
-  "skills": {"slugs": ["blender-asset-production", "web-3d-asset-pipeline", "verification-loop"], "tags": ["3d", "print"], "limit": 4},
+  "notes": "library_scan lists the figures (query, group); project_create opens an STL or painted 3MF and cuts it into regions. batch_start queues multiple library figures. version_save and version_restore keep palettes and face colours. result_export accepts height_mm. family_import and family_send_export transfer files through family apps. publish_to_memory saves palettes and dimensions with family addresses. source_find proposes references by the figure's name in the user's folders and source_fetch looks the character up on the web; source_add takes a textured model, a picture or a folder and, for a model, says how well it fits the figure (fit under about 0.012 = same pose, colours pass directly; otherwise it is only a reference for the vision model). color_start mode auto|model|ai colours in the background (job_status); colors sets how many print colours; wish is free text for the vision model. figure_look what=clay|regions|color|compare|model|sources returns a picture from a named view, several views, a yaw/pitch or a close-up region [x, y, z, radius] in the figure's units; regions are numbered in the picture and those numbers are what paint regions takes. palette_set edits colours by position, count, merge [keep, remove], and base (colour 1); paint fills regions, patches around faces or brush spots; clean absorbs patches narrower than min_patch % of the figure's size; paint_undo takes back the last change. result_export writes into a Multicolor folder next to the figure; formats parts, parts-bambu and parts-prusa write one closed solid per colour (skin_depth in % of the figure's size, repair on by default, split also writes each separate piece as an STL). print_check says whether the figure is a closed, outward-facing solid and lists its loose pieces (repair: what the repair would leave). Palette indexes are 0-based (index 0 = colour 1, the object's own). Z is up.",
+  "skills": {
+    "slugs": [
+      "blender-asset-production",
+      "web-3d-asset-pipeline",
+      "verification-loop",
+      "studio-nikias-print-color",
+      "studio-figure-print-and-slice"
+    ],
+    "tags": [
+      "3d",
+      "print"
+    ],
+    "limit": 6
+  },
   "x-knowledge": {
-    "writes": [],
-    "events": [
-      "nikias.export.completed"
-    ]
+    "writes": ["project", "export"],
+    "events": []
   }
 }

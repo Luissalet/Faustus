@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "gargantua",
+  "name": "Gargantua's Hoard",
+  "purpose": "Presenta repositorios por pantallas para capturarlos con Baird.",
+  "capabilities": ["repository-reader", "overlapping-pages", "text-export"],
+  "placeholders": ["GARGANTUA_DIR", "APP_URL", "PYTHON"],
+  "defaults": {"APP_URL": "http://127.0.0.1:5284", "PYTHON": "python"},
+  "app": {
+    "url_default": "http://127.0.0.1:5284",
+    "ui_url": "{APP_URL}",
+    "health": {"path": "/api/health", "expect": {"service": "gargantuas-hoard"}},
+    "identify": {"service": ["gargantuas-hoard"], "title": ["gargantua"]},
+    "launch_hint": {
+      "kind": "process", "executable": "{PYTHON}", "argv": ["server.py"],
+      "cwd": "{GARGANTUA_DIR}",
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 15}
+    }
+  },
+  "mcp": {"transport": "stdio", "command": "{PYTHON}", "args": ["{GARGANTUA_DIR}/mcp_server.py"], "env": {}},
+  "x-family": {"auto_start": false}
+}

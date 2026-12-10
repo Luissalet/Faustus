@@ -23,6 +23,26 @@
     "added-detail-patterns"
   ],
   "x-family": {
+    "open": [
+      {"uri": "hoard://phidias/project/{id}", "path": "/#/project/{id}"},
+      {"uri": "hoard://phidias/export/{id}", "path": "/#/project/{id}"},
+      {"uri": "hoard://phidias/export/{id}/{result}", "path": "/#/project/{id}/result/{result}"},
+      {"uri": "hoard://phidias/material/{id}/{material}", "path": "/#/project/{id}/material/{material}"},
+      {"uri": "hoard://phidias/source/{id}", "path": "/#/source/{id}"}
+    ],
+    "isolated_instance": {
+      "data_env": "PHIDIAS_DATA_DIR",
+      "port_env": "PHIDIAS_PORT"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "scenery-mesh", "produces": ["remodelled-scenery"], "skill": "game-scenery-remodel", "check": {"en": "Compare the profile and an isometric view, then verify axis orientation and dimensions.", "es": "Compara el perfil y una vista isométrica y comprueba la orientación de los ejes y las dimensiones."}},
+        {"accepts": "posed-figure-mesh", "produces": ["closed-print-mesh"], "skill": "studio-figure-print-and-slice", "check": {"en": "Import the pose revision and solid base. Check edge incidence in the closed mesh and contacts in the slicer. For multiple filaments, use the painted orca 3MF and verify deposition with hub_print_slice and profiles in palette order. For one filament, use a standard one-colour 3MF.", "es": "Importa la revisión de la pose y su peana sólida. Comprueba las aristas de la malla cerrada y los apoyos en el laminador. Para varios filamentos, usa el 3MF pintado orca y comprueba la deposición con hub_print_slice y los perfiles en orden de paleta. Para un filamento, usa un 3MF estándar de un color."}}
+      ]
+    },
+    "handoffs": [
+      {"v": 1, "tool": "remodel_mesh", "accepts": ["scenery-mesh", "scan-mesh"], "result_kind": "project"}
+    ],
     "copilot": true
   },
   "placeholders": [
@@ -88,9 +108,9 @@
     ]
   },
   "notes": "remodel_plan lists the piece types with their guessed kind; remodel_set changes kind (roof, tiled, body, block, lathe, sweep, stairs, organic = a faceted figure rounded into small quads with its texture's drawing, keep, drop; only the ones listed as allowed for the type) and params per type (lathe sides = prism, emboss 0 = leave out what the textures draw); remodel_start builds the .blend and the quad OBJ (job_status), with direct=true the vision model chooses the kinds, looks and corrects; model_look result=remodel shows it with its edges; result_export result=remodel copies both files. library_scan lists game models in the user's folders; project_create opens one and guesses a recipe per material; material_look returns a picture (texture | normal map | height map: white raised, black carved); material_set changes recipe (normal, relief, lines, flat, drop, auto), depth_mm, invert, smooth ('*' = every material); project_set changes size_mm (longest side), min_edge_mm (finest detail), max_faces, ground, base_mm, plinth; material_set enrich {pattern, size_mm, depth_mm} adds sculpted detail the texture does not hold (no_enrich removes it), cutout cuts by transparency, steps turns drawn stairs into steps; direct_start (optional wish in words, rounds) lets the family's vision model decide every material, sculpt a test, look at it and redo it before the final sculpt, and leaves its reasons in project.director; sculpt_start, direct_start and close_start run in the background (job_status); model_look returns a picture of before, sculpt or closed from any yaw/pitch, zoomed on region [x, y, z, radius] in print millimetres, or with compare=true next to the original; result_export writes the STL (millimetres, base at z = 0) next to the source model in a Phidias folder or in the given folder. Z is up.",
-  "skills": {"slugs": ["game-scenery-remodel", "blender-asset-production", "web-3d-asset-pipeline", "verification-loop"], "limit": 4},
+  "skills": {"slugs": ["game-scenery-remodel", "blender-asset-production", "web-3d-asset-pipeline", "verification-loop", "studio-phidias-scenery", "studio-figure-print-and-slice"], "limit": 6},
   "x-knowledge": {
-    "writes": [],
+    "writes": ["project", "export"],
     "events": [
       "phidias.export.completed"
     ]

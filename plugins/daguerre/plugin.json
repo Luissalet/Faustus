@@ -3,30 +3,140 @@
   "id": "daguerre",
   "name": "Daguerre's Hoard",
   "purpose": "Lets the assistant search, look at and organize the user's local photo library by content, place and time.",
-  "capabilities": ["photo search", "visual similarity", "duplicate detection", "EXIF and places", "albums", "contact sheets"],
-  "placeholders": ["DAGUERRE_DIR", "APP_URL"],
-  "defaults": {"APP_URL": "http://127.0.0.1:8814"},
+  "capabilities": [
+    "photo search",
+    "visual similarity",
+    "duplicate detection",
+    "EXIF and places",
+    "albums",
+    "contact sheets",
+    "incorporated Daguerre layered-image and development engines",
+    "editable layered raster projects",
+    "ordered local gallery export",
+    "ratings, labels, keywords and retouch recipes with standard XMP sidecars"
+  ],
+  "placeholders": [
+    "DAGUERRE_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "PYTHON"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:8814",
+    "DATA_DIR": "{DAGUERRE_DIR}/data",
+    "TOKEN_FILE": "{DAGUERRE_DIR}/data/mcp-token",
+    "PYTHON": "{DAGUERRE_DIR}/.venv/Scripts/python.exe"
+  },
   "app": {
     "url_default": "http://127.0.0.1:8814",
     "ui_url": "{APP_URL}",
-    "health": {"path": "/api/health", "expect": {"service": "daguerres-hoard"}},
-    "identify": {"service": ["daguerres-hoard"], "title": ["daguerre's hoard"]},
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "daguerres-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "daguerres-hoard"
+      ],
+      "title": [
+        "daguerre's hoard"
+      ]
+    },
     "launch_hint": {
       "kind": "process",
-      "executable": "{DAGUERRE_DIR}/.venv/Scripts/python.exe",
-      "argv": ["-m", "daguerre_hoard", "--no-browser"],
+      "executable": "{PYTHON}",
+      "argv": [
+        "-I",
+        "-m",
+        "daguerre_hoard",
+        "--no-browser",
+        "--data-dir",
+        "{DATA_DIR}"
+      ],
       "cwd": "{DAGUERRE_DIR}",
-      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 30}
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 30
+      },
+      "env": {
+        "DAGUERRE_DATA_DIR": "{DATA_DIR}",
+        "DAGUERRE_TOKEN_FILE": "{TOKEN_FILE}"
+      }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{DAGUERRE_DIR}/.venv/Scripts/python.exe",
-    "args": ["{DAGUERRE_DIR}/daguerre_hoard/mcp_server.py"],
-    "env": {"DAGUERRE_URL": "{APP_URL}"},
+    "command": "{PYTHON}",
+    "args": [
+      "-I",
+      "-m",
+      "daguerre_hoard.mcp_server"
+    ],
+    "env": {
+      "DAGUERRE_URL": "{APP_URL}",
+      "DAGUERRE_DATA_DIR": "{DATA_DIR}",
+      "DAGUERRE_TOKEN_FILE": "{TOKEN_FILE}"
+    },
     "optional_env": []
   },
-  "provides": {"skills": ["skills/find-photos/SKILL.md"]},
+  "x-family": {
+    "handoffs": [
+      {"v": 1, "tool": "album_from_stills", "accepts": ["prospero/production"], "result_kind": "album"}
+    ],
+    "open": [
+      {
+        "uri": "hoard://daguerre/photo/{id}",
+        "path": "/photos/?photo={id}"
+      },
+      {
+        "uri": "hoard://daguerre/album/{id}",
+        "path": "/photos/?album={id}"
+      },
+      {
+        "uri": "hoard://daguerre/board/{id}",
+        "locator": "revision:{revision}/shot:{shot}",
+        "path": "/photos/?board={id}&revision={revision}&shot={shot}"
+      },
+      {
+        "uri": "hoard://daguerre/board/{id}",
+        "locator": "revision:{revision}",
+        "path": "/photos/?board={id}&revision={revision}"
+      },
+      {
+        "uri": "hoard://daguerre/board-revision/{id}-{revision}",
+        "path": "/photos/?board={id}&revision={revision}"
+      },
+      {
+        "uri": "hoard://daguerre/board/{id}",
+        "path": "/photos/?board={id}"
+      },
+      {
+        "uri": "hoard://daguerre/place/{id}",
+        "path": "/photos/?place={id}"
+      }
+    ],
+    "isolated_instance": {
+      "argv": [
+        "-I",
+        "-m",
+        "daguerre_hoard",
+        "--no-browser",
+        "--data-dir",
+        "{DATA_DIR}",
+        "--port",
+        "{PORT}"
+      ],
+      "data_env": "DAGUERRE_DATA_DIR",
+      "token_env": "DAGUERRE_TOKEN_FILE"
+    },
+    "copilot": true
+  },
+  "provides": {
+    "skills": {"slugs": ["photo-library-curation", "image-composition", "revision-aware-media"], "limit": 3}
+  },
   "notes": "Indexes local photo folders with CLIP embeddings and hands the model compact search results plus contact-sheet images. Never modifies, moves or deletes originals.",
   "skills": {"slugs": ["photo-library-curation", "image-composition", "revision-aware-media"], "limit": 3}
 }

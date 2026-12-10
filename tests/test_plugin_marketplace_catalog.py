@@ -79,12 +79,11 @@ def test_cookhoard_is_a_real_app_with_a_stdio_bridge():
     assert plugin.args[0].endswith("apps/mcp/bootstrap.mjs")
 
 
-@pytest.mark.parametrize("plugin_id,entrypoint", [("gamerhoard", "mcp/server.mjs")])
-def test_direct_stdio_toolpacks_have_no_fabricated_background_app(plugin_id, entrypoint):
-    raw = json.loads((ROOT / plugin_id / "plugin.json").read_text(encoding="utf-8"))
+def test_gamerhoard_is_a_real_app_with_a_stdio_bridge():
+    # GamerHoard ships its own local web app (port 5207) and keeps the stdio bridge over its library file.
+    raw = json.loads((ROOT / "gamerhoard" / "plugin.json").read_text(encoding="utf-8"))
     plugin = plugins.parse_manifest(raw)
-    assert "app" not in raw
-    assert plugin.app_url_default == "" and plugin.health_path == ""
-    assert plugin.identify == {} and plugin.launch_hint == {}
+    assert plugin.app_url_default == "http://127.0.0.1:5207" and plugin.health_path == "/api/health"
+    assert plugin.identify.get("service") == ["gamerhoard"] and plugin.launch_hint
     assert plugin.transport == "stdio" and plugin.command == "node"
-    assert plugin.args[0].endswith(entrypoint)
+    assert plugin.args[0].endswith("mcp/server.mjs")

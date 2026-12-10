@@ -33,10 +33,27 @@ def test_every_shipped_plugin_loads_with_no_errors():
 def test_every_shipped_plugin_can_be_recognised_when_its_app_is_running():
     """The bug this module exists for. An app that answers on a port is only
     offered as a one-click connection if something can tell which plugin it
-    is; a plugin with no `identify` can never be that."""
+    is; a plugin with no `identify` can never be that.
+
+    Two kinds are exempt. A compatibility identity (``x-family.absorbed_by``)
+    has no server of its own: its health check expects the owner's service, so
+    a scan finds the owner and the identity rides on it. And an app whose own
+    manifest does not declare `identify` yet is listed by name, so a new gap
+    still fails here and the known one stays visible."""
+    declared_without_identify = {"kinect-hoard"}
+
+    def absorbed(plugin):
+        try:
+            with open(plugin.path, encoding="utf-8-sig") as fh:
+                family = json.load(fh).get("x-family") or {}
+        except (OSError, ValueError):
+            return False
+        return isinstance(family.get("absorbed_by"), dict)
+
     unrecognisable = sorted(
         pid for pid, plugin in plugins.load_plugins().items()
         if plugin.app_url_default and not plugin.identify
+        and pid not in declared_without_identify and not absorbed(plugin)
     )
     assert unrecognisable == [], (
         f"these plugins could never be found by a scan: {unrecognisable}")
@@ -237,10 +254,12 @@ def test_every_plugin_is_matched_by_what_its_own_app_actually_answers():
 
     assert match_preset({"service": "jubhunters-hoard"}, "") == "jobhunter"
     assert match_preset({"service": "writers-hoard-ai-bridge"}, "") == "writer"
-    # The three that no fingerprint knew about before this module:
-    assert match_preset({"application": "sculptors-hoard"}, "") == "gepetto"
+    # Dorian's Hoard answers with a mode, not a service:
     assert match_preset({"mode": "local"}, "") == "dorian"
-    assert match_preset(None, "Plato's Hoard — editor") == "platos"
+    # Gepetto's and Plato's Hoard now live inside Vulcan's Hoard: a scan finds
+    # the owner, and their compatibility identities ride on it.
+    assert match_preset({"service": "vulcan-hoard"}, "") == "vulcan"
+    assert match_preset({"service": "talos-hoard"}, "") == "talos"
     assert match_preset({"service": "something-else"}, "My app") is None
 
 

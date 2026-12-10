@@ -1,65 +1,73 @@
 {
   "schema": 1,
   "id": "platos",
-  "name": "Plato's Hoard",
-  "purpose": "Create, edit and export documents through Plato's Hoard's editor API.",
+  "name": "Plato's Hoard · Vulcan's Hoard",
+  "purpose": "Turn 2D images into editable layered silhouettes and printable 3D relief; export PNG, SVG and extruded STL through the native editor.",
   "capabilities": [
     "documents",
     "editor",
-    "exports"
+    "exports",
+    "silhouette-editor",
+    "layered-relief",
+    "svg-export",
+    "stl-export"
   ],
   "placeholders": [
-    "PLATOS_DIR",
-    "APP_URL"
+    "VULCAN_DIR",
+    "OWNER_URL",
+    "APP_URL",
+    "TOKEN_FILE",
+    "DATA_DIR",
+    "PYTHON"
   ],
   "defaults": {
-    "APP_URL": "http://127.0.0.1:5000",
-    "DATA_DIR": "{PLATOS_DIR}/data"
+    "OWNER_URL": "http://127.0.0.1:5186",
+    "APP_URL": "{OWNER_URL}/compat/plato",
+    "TOKEN_FILE": "{VULCAN_DIR}/data/mcp-token",
+    "DATA_DIR": "{VULCAN_DIR}/data/native/plato/data",
+    "PYTHON": "{VULCAN_DIR}/venv/Scripts/python.exe"
   },
   "app": {
-    "url_default": "http://127.0.0.1:5000",
-    "ui_url": "{APP_URL}",
+    "url_default": "{APP_URL}",
+    "ui_url": null,
     "health": {
-      "path": "/",
-      "expect": {}
-    },
-    "identify": {
-      "title": [
-        "plato's hoard",
-        "platos hoard"
-      ]
-    },
-    "launch_hint": {
-      "kind": "process",
-      "executable": "{PLATOS_DIR}/.venv/Scripts/python.exe",
-      "argv": [
-        "app.py"
-      ],
-      "cwd": "{PLATOS_DIR}",
-      "readiness": {
-        "url": "{APP_URL}/",
-        "timeout_s": 20
+      "path": "/api/health",
+      "expect": {
+        "service": "vulcan-hoard"
       }
     }
   },
   "mcp": {
     "transport": "stdio",
-    "command": "{FAUSTUS_PYTHON}",
+    "command": "{PYTHON}",
     "args": [
-      "{FAUSTUS_DIR}/bridges/rest_mcp/server.py"
+      "-I",
+      "-m",
+      "vulcan.compat_mcp",
+      "--module",
+      "plato"
     ],
     "env": {
-      "REST_BASE_URL": "{APP_URL}",
-      "REST_MANIFEST": "{FAUSTUS_DIR}/bridges/rest_mcp/manifests/platos.json",
-      "REST_NAME": "Plato's Hoard"
-    },
-    "optional_env": []
+      "VULCAN_URL": "{OWNER_URL}",
+      "VULCAN_TOKEN_FILE": "{TOKEN_FILE}"
+    }
   },
   "x-family": {
-    "agent_contract": false,
-    "events": true,
-    "stack": "python",
-    "note": "REST API reached from Faustus through its generic REST bridge; no /api/agent/call. With python app.py it writes data/mcp-token and emits plato.export.done {path, ref, title} for every STL of a finished export bundle (files unpacked under data/exports/). The hub lists, starts and backs it up."
+    "standalone": false,
+    "agent_contract": true,
+    "absorbed_by": {
+      "id": "vulcan",
+      "module": "plato",
+      "standalone": false,
+      "repository": "https://github.com/Luissalet/VulcanHoard"
+    }
   },
-  "skills": {"slugs": ["print-ready-3d-model", "image-composition"], "limit": 2}
+  "notes": "Capabilities and native data belong to Vulcan's Hoard. Modules are enabled explicitly in the owner.",
+  "skills": {
+    "slugs": [
+      "print-ready-3d-model",
+      "image-composition"
+    ],
+    "limit": 2
+  }
 }

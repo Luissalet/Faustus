@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "hyde",
+  "name": "Hyde's Hoard",
+  "purpose": "Local written and spoken conversations and blind style review with audience-scoped demo evidence.",
+  "capabilities": ["written-double", "persona-sheet", "cited-recall", "blind-style-review", "voice-conversation"],
+  "placeholders": ["HYDE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5254",
+    "TOKEN_FILE": "{HYDE_DIR}/data/mcp-token",
+    "PYTHON": "{HYDE_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5254",
+    "ui_url": "{APP_URL}",
+    "health": {"path": "/api/health", "expect": {"service": "hyde"}},
+    "identify": {"service": ["hyde"]},
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": ["-m", "hyde_hoard", "--no-browser"],
+      "cwd": "{HYDE_DIR}",
+      "env": {"PORT_STRICT": "1", "HYDE_PORT": "5254"},
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 30}
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": ["{HYDE_DIR}/mcp_server.py"],
+    "env": {"HYDE_URL": "{APP_URL}", "HYDE_TOKEN_FILE": "{TOKEN_FILE}"},
+    "optional_env": ["HYDE_DATA_DIR"]
+  }
+}

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "vitruvius",
   "name": "Vitruvius's Hoard",
-  "purpose": "A local frontend-design workbench: a criterion library ingested from open design-skill repos, a render-capture-critique loop on real Chromium, a design-system (tokens) generator with a live playground, and a reference gallery of captured websites.",
+  "purpose": "Software workbench with design/source projects, version-exact API documentation and existing reverse-engineering capabilities; independent modules under demand.",
   "capabilities": [
     "design-criterion-library",
     "design-rules",
@@ -15,8 +15,26 @@
     "scroll-video-capture",
     "design-lint",
     "design-critique",
+    "design-rules-registry",
+    "design-tiers-and-waivers",
+    "design-system-rules",
+    "clean-context-review",
+    "theme-dealing-with-memory",
+    "slop-audit-multi-width",
+    "unslop-rules",
+    "slop-fix-plan",
+    "design-rules-spanish",
+    "design-direction-brief",
+    "design-presets",
+    "preset-partial-apply",
+    "shadcn-registry-items",
+    "figma-frame-import",
+    "kept-elements-check",
     "vision-critique",
     "render-diff",
+    "visual-parity",
+    "versioned-reconstruction-benchmark",
+    "frozen-reference-evaluation",
     "design-tokens",
     "oklch-palettes",
     "tailwind-export",
@@ -26,24 +44,40 @@
     "motion-compositions",
     "motion-timeline",
     "motion-mp4",
-    "motion-html",
+    "motion-html", "motion-sound-events", "motion-sound-mix", "site-audit-seo", "site-audit-web-vitals", "site-audit-ai-crawlers", "site-audit-reports", "logo-audit", "logo-test-sheet",
     "composition-revisions",
     "diagrams",
     "diagram-brand-profiles",
+    "isometric-diagrams",
     "mermaid-import",
     "excalidraw-import",
-    "drawio-import"
+    "drawio-import",
+    "reference-collections",
+    "original-html-patterns",
+    "application-projects",
+    "standalone-application-export",
+    "typed-application-actions",
+    "owned-local-previews",
+    "owned-functional-page-checker",
+    "explicit-page-behavior-criteria",
+    "version-exact-api-docs",
+    "native-api-checker",
+    "source-environment-links",
+    "retained-analysis-results",
+    "existing-reverse-engineering"
   ],
   "placeholders": [
     "VITRUVIUS_DIR",
     "APP_URL",
     "TOKEN_FILE",
-    "PYTHON"
+    "PYTHON",
+    "DATA_DIR"
   ],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5191",
-    "TOKEN_FILE": "{VITRUVIUS_DIR}/data/mcp-token",
-    "PYTHON": "{VITRUVIUS_DIR}/venv/Scripts/python.exe"
+    "TOKEN_FILE": "{VITRUVIUS_DIR}/data/design/mcp-token",
+    "PYTHON": "{VITRUVIUS_DIR}/venv/Scripts/python.exe",
+    "DATA_DIR": "{VITRUVIUS_DIR}/data"
   },
   "app": {
     "url_default": "http://127.0.0.1:5191",
@@ -60,20 +94,23 @@
       ],
       "title": [
         "vitruvius's hoard",
-        "taller de diseño de interfaces"
+        "taller de dise\u00f1o de interfaces"
       ]
     },
     "launch_hint": {
       "kind": "process",
       "executable": "{PYTHON}",
       "argv": [
+        "-I",
         "-m",
         "vitruvius_hoard"
       ],
       "cwd": "{VITRUVIUS_DIR}",
       "env": {
         "PORT_STRICT": "1",
-        "VITRUVIUS_PORT": "5191"
+        "VITRUVIUS_PORT": "5191",
+        "VITRUVIUS_PROFILE_DIR": "{DATA_DIR}",
+        "VITRUVIUS_TOKEN_FILE": "{TOKEN_FILE}"
       },
       "readiness": {
         "url": "{APP_URL}/api/health",
@@ -85,17 +122,61 @@
     "transport": "stdio",
     "command": "{PYTHON}",
     "args": [
-      "{VITRUVIUS_DIR}/mcp_server.py"
+      "-I",
+      "-m",
+      "mcp_server"
     ],
     "env": {
       "VITRUVIUS_URL": "{APP_URL}",
-      "VITRUVIUS_TOKEN_FILE": "{TOKEN_FILE}"
+      "VITRUVIUS_TOKEN_FILE": "{TOKEN_FILE}",
+      "VITRUVIUS_PROFILE_DIR": "{DATA_DIR}"
     },
     "optional_env": [
       "VITRUVIUS_BRIDGE_AUTOSTART",
       "VITRUVIUS_DATA_DIR"
     ]
   },
-  "notes": "Keep the app running (python -m vitruvius_hoard) so it can render and critique pages: the MCP bridge proxies every call to the local server, never opens the database, and starts the app itself when it is not answering. render_preview, design_critique and tokens_preview change nothing on disk (they only read/render); reference_add, source_add, source_ingest, tokens_delete and reference_delete are the only tools that change or delete something, and are only for when the user asks.",
-  "skills": {"slugs": ["hoard-design-loop", "product-ui-visual-direction", "unslop-interface", "hallmark-page-design", "web-accessibility-design", "elephant-goldfish-design", "panel-builder", "diagram-authoring", "documentation-lookup", "reverse-engineering-workflow", "code-impact-analysis"], "limit": 11}
+  "notes": "Three independent modules and automatic work start OFF. Cold110-tool discovery never instantiates factories/stores or workers. Global LLM uses exact Sparks selection through Faustus938. Theseus development is incomplete and in progress, resumed on 20 October 2026; this incorporation does not complete its pending reverse-engineering scope.",
+  "x-family": {
+    "status_path": {"design": "/design/api/health", "docs": "/babel/api/health"},
+    "open": [
+      {"uri": "hoard://vitruvius/project/{id}", "path": "/design/#/projects/{id}?from=hoard"},
+      {"uri": "hoard://vitruvius/document/{id}", "locator": "section:{section}", "path": "/design/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://vitruvius/source/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/document/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/style/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/palette/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/font-pairing/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/rule/{id}", "path": "/design/#/open?uri={uri}"},
+      {"uri": "hoard://babel/document/{id}", "locator": "symbol:{symbol}", "path": "/babel/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://babel/document/{id}", "path": "/babel/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/library/{id}", "path": "/babel/#/open?uri={uri}"},
+      {"uri": "hoard://vitruvius/docset/{id}", "path": "/babel/#/open?uri={uri}"},
+      {"uri": "hoard://babel/library/{id}", "path": "/babel/#/open?uri={uri}"},
+      {"uri": "hoard://babel/docset/{id}", "path": "/babel/#/open?uri={uri}"}
+    ],
+    "isolated_instance": {
+      "data_env": "VITRUVIUS_PROFILE_DIR",
+      "port_env": "VITRUVIUS_PORT",
+      "token_env": "VITRUVIUS_TOKEN_FILE"
+    },
+    "production": {
+      "handoffs": [
+        {"accepts": "production-brief", "produces": ["interface-brief"], "skill": "product-ui-visual-direction", "check": {"en": "Check the design direction against the brief, including target widths and keyboard use.", "es": "Coteja la dirección de diseño con el expediente, incluidas las anchuras previstas y el manejo con teclado."}},
+        {"accepts": "interface-brief", "produces": ["web-page", "web-package"], "skill": "hoard-design-loop", "check": {"en": "Build the booking project, exercise its filter and export the publishable ZIP.", "es": "Crea el proyecto de reservas, prueba su filtro y exporta el ZIP publicable."}},
+        {"accepts": "web-page", "produces": ["responsive-captures"], "skill": "hoard-design-loop", "check": {"en": "Inspect every requested width; run design critique and test filters, focus and other interactions with page_assay.", "es": "Inspecciona cada anchura solicitada, realiza la crítica de diseño y prueba los filtros, el foco y las demás interacciones con page_assay."}}
+      ]
+    },
+    "module_controls": {
+      "software": {"list": "software_modules", "set": "software_module_set"}
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy",
+      "launcher": "/api/copilot/launcher.js"
+    }
+  },
+  "skills": {"slugs": ["hoard-design-loop", "product-ui-visual-direction", "unslop-interface", "hallmark-page-design", "web-accessibility-design", "elephant-goldfish-design", "panel-builder", "diagram-authoring", "documentation-lookup", "reverse-engineering-workflow", "code-impact-analysis", "studio-vitruvius-design-critique"], "limit": 12}
 }

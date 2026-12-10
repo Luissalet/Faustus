@@ -2,9 +2,36 @@
   "schema": 1,
   "id": "nightingale",
   "name": "Nightingale's Hoard",
-  "purpose": "The user's own data workbench: ingest files/folders/URLs into a local DuckDB workbench, clean data with versioned steps (undo/redo, lineage, replay), run quality rules, build charts and dashboards, and train quick models — every operation recorded and explained.",
-  "capabilities": ["ingest", "transform", "quality-rules", "charts", "dashboards", "dashboards-as-code", "models", "forecasting", "sql-query", "analysis-log", "ask-your-data"],
-  "placeholders": ["NIGHTINGALE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
+  "purpose": "The user's own data workbench: ingest files/folders/URLs into a local DuckDB workbench, clean data with versioned steps (undo/redo, lineage, replay), run quality rules, build charts and dashboards, and train quick models — every operation recorded and explained. Includes independent exact arithmetic, symbolic math, units, dates, statistics and SQL-over-files calculation modules, all OFF by default.",
+  "capabilities": [
+    "ingest",
+    "transform",
+    "quality-rules",
+    "charts",
+    "story",
+    "dashboards",
+    "dashboards-as-code",
+    "models",
+    "forecasting",
+    "sql-query",
+    "analysis-log",
+    "ask-your-data",
+    "workbook-inventory",
+    "workbook-preserving-export",
+    "multisheet-export",
+    "exact-arithmetic",
+    "symbolic-math",
+    "units",
+    "dates",
+    "calculation-history",
+    "independent-modules"
+  ],
+  "placeholders": [
+    "NIGHTINGALE_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5189",
     "TOKEN_FILE": "{NIGHTINGALE_DIR}/data/mcp-token",
@@ -13,23 +40,163 @@
   "app": {
     "url_default": "http://127.0.0.1:5189",
     "ui_url": "{APP_URL}",
-    "health": { "path": "/api/health", "expect": { "service": "nightingale-hoard" } },
-    "identify": { "service": ["nightingale-hoard"], "title": ["nightingale's hoard", "data workbench"] },
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "nightingale-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "nightingale-hoard"
+      ],
+      "title": [
+        "nightingale's hoard",
+        "data workbench"
+      ]
+    },
     "launch_hint": {
       "kind": "process",
       "executable": "{PYTHON}",
-      "argv": ["-m", "nightingale"],
+      "argv": [
+        "-m",
+        "nightingale"
+      ],
       "cwd": "{NIGHTINGALE_DIR}",
-      "readiness": { "url": "{APP_URL}/api/health", "timeout_s": 20 }
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 20
+      }
     }
   },
   "mcp": {
     "transport": "stdio",
     "command": "{PYTHON}",
-    "args": ["{NIGHTINGALE_DIR}/mcp_server.py"],
-    "env": { "NIGHTINGALE_URL": "{APP_URL}", "NIGHTINGALE_TOKEN_FILE": "{TOKEN_FILE}" },
+    "args": [
+      "{NIGHTINGALE_DIR}/mcp_server.py"
+    ],
+    "env": {
+      "NIGHTINGALE_URL": "{APP_URL}",
+      "NIGHTINGALE_TOKEN_FILE": "{TOKEN_FILE}"
+    },
     "optional_env": []
   },
-  "notes": "Keep the app running (python -m nightingale) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database directly. data_ingest kind=hoard calls another app's tool through Hoard Hub (presets ledger_transactions, phileas_shipments, argus_app_time [unverified]); it needs the hub and that app running.",
+  "notes": "Start explicitly from Hoard Hub. Data and Calculation default OFF. MCP discovery reads the static catalog without starting the server or engines. Full native tools and data remain available after explicit activation.",
+  "x-family": {
+    "handoffs": [
+      {"v": 1, "tool": "dataset_from_revision", "accepts": ["file", "dataset"], "result_kind": "dataset"}
+    ],
+    "open": [
+      {"uri": "hoard://nightingale/figure/{id}", "locator": "query", "path": "/data/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://nightingale/figure/{id}", "locator": "rows", "path": "/data/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://nightingale/figure/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/chart/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/dashboard/{slug}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/dataset/{id}", "locator": "revision:{revision}", "path": "/data/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://nightingale/dataset/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/term/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/source/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/story/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/saved-dashboard/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/model/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/workbook/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/scenario/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/quote/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/migration/{id}", "path": "/data/#/open?uri={uri}"},
+      {"uri": "hoard://nightingale/twin/{id}", "path": "/data/#/open?uri={uri}"}
+    ],
+    "isolated_instance": {
+      "data_env": "NIGHTINGALE_DATA_DIR",
+      "port_env": "NIGHTINGALE_PORT"
+    },
+    "copilot": {
+      "contract_version": "1.0",
+      "info": "/api/copilot/info",
+      "panel": "/api/copilot/panel.js",
+      "proxy": "/api/copilot/proxy",
+      "launcher": "/api/copilot/launcher.js"
+    },
+    "absorbs": [
+      "laplace"
+    ],
+    "modules": [
+      "data",
+      "calculation"
+    ],
+    "production": {
+      "handoffs": [
+        {
+          "accepts": "production-brief",
+          "produces": ["data-table", "data-chart"],
+          "skill": "data-cleaning-with-lineage",
+          "requires": [
+            {"id": "data-sources", "es": "Indica de dónde salen los datos: la herramienta del Hub, la app o la carpeta, y el periodo.",
+             "en": "Name where the data comes from: the hub tool, the app or the folder, and the period."},
+            {"id": "data-questions", "es": "Enuncia las preguntas que deben responder las cifras, con su unidad.",
+             "en": "State the questions the figures must answer, with their unit."}
+          ],
+          "check": {
+            "en": "Run data_quality on the dataset, then hand the chart or table over with data_handoff and compare its version and fingerprint with data_list and data_log.",
+            "es": "Ejecuta data_quality sobre el conjunto de datos, pasa el gráfico o la tabla con data_handoff y coteja su versión y su huella con data_list y data_log."
+          }
+        }
+      ]
+    }
+  },
+  "x-knowledge": {
+    "writes": ["dataset", "figure"],
+    "catalog": {
+      "engine": "sqlite",
+      "path": "{DATA_DIR}/nightingale-meta.sqlite",
+      "tables": [
+        "sources",
+        "datasets",
+        "versions",
+        "quality_rules",
+        "quality_results",
+        "charts",
+        "dashboards",
+        "models",
+        "stories",
+        "log"
+      ],
+      "hidden_columns": [
+        "sources.name",
+        "sources.path",
+        "sources.options_json",
+        "sources.incremental_key",
+        "datasets.name",
+        "versions.params_json",
+        "versions.sql",
+        "versions.table_name",
+        "versions.columns_json",
+        "quality_rules.name",
+        "quality_rules.params_json",
+        "quality_results.sample_json",
+        "quality_results.message",
+        "charts.name",
+        "charts.spec_json",
+        "dashboards.name",
+        "dashboards.spec_json",
+        "models.name",
+        "models.target",
+        "models.features_json",
+        "models.params_json",
+        "models.metrics_json",
+        "models.artifact_path",
+        "stories.dataset",
+        "stories.title",
+        "stories.spec_json",
+        "log.dataset",
+        "log.input_json",
+        "log.output_summary",
+        "log.error"
+      ]
+    },
+    "events": []
+  },
+  "provides": {
+    "skills": {"slugs": ["data-cleaning-with-lineage", "measured-improvement", "verification-loop"], "limit": 3}
+  },
   "skills": {"slugs": ["data-cleaning-with-lineage", "measured-improvement", "verification-loop"], "limit": 3}
 }

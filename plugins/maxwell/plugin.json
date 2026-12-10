@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "maxwell",
+  "name": "Maxwell's Hoard",
+  "purpose": "Physical engineering on plate-like parts: steady heat conduction and plane-stress linear elasticity with stated conditions, analytical reference checks, mesh refinement, variant comparison and parametric design search with held-out checks.",
+  "capabilities": [
+    "steady-heat-conduction",
+    "linear-elasticity",
+    "plane-stress",
+    "finite-elements",
+    "heat-sources",
+    "convection",
+    "supports-and-loads",
+    "energy-balance",
+    "force-equilibrium",
+    "analytical-references",
+    "mesh-refinement",
+    "variant-comparison",
+    "design-search",
+    "held-out-load-cases",
+    "trade-off-frontier",
+    "missing-data-questions",
+    "stl-profile-import",
+    "vulcan-geometry",
+    "persistent-studies"
+  ],
+  "placeholders": [
+    "MAXWELL_DIR",
+    "PYTHON",
+    "APP_URL"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5243",
+    "PYTHON": "{MAXWELL_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5243",
+    "ui_url": "{APP_URL}/",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "maxwell-hoard"
+      }
+    },
+    "launch_hint": {
+      "kind": "process", "executable": "{PYTHON}",
+      "argv": ["-m", "maxwell"], "cwd": "{MAXWELL_DIR}",
+      "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20},
+      "port_argument": "--port"
+    },
+    "identify": {"service": ["maxwell-hoard"], "title": ["maxwell"]}
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "-m",
+      "maxwell.mcp_server"
+    ],
+    "env": {
+      "PYTHONPATH": "{MAXWELL_DIR}",
+      "MAXWELL_DATA": "{MAXWELL_DIR}/data",
+      "VULCAN_URL": "http://127.0.0.1:5186"
+    }
+  },
+  "notes": "Integrated in main. Explicit startup only; MCP discovery starts no HTTP app. The canonical family copilot relays the conversation to Faustus; no separate model or loop.",
+  "x-family": {
+    "open": [
+      {
+        "uri": "hoard://maxwell/record/{id}",
+        "path": "/?record={id}"
+      },
+      {"uri": "hoard://maxwell/example/{id}", "path": "/?example={id}"},
+      {"uri": "hoard://maxwell/reference/{id}", "path": "/?reference={id}"}
+    ],
+    "handoffs": [
+      {"v": 1, "tool": "maxwell_from_variant", "accepts": ["vulcan/model"], "result_kind": "record"}
+    ],
+    "isolated_instance": {
+      "data_env": "MAXWELL_DATA",
+      "argv": [
+        "-m",
+        "maxwell",
+        "--port",
+        "{PORT}"
+      ]
+    },
+    "copilot": {"contract_version": "1.0", "info": "/api/copilot/info", "panel": "/api/copilot/panel.js", "proxy": "/api/copilot/proxy", "launcher": "/api/copilot/launcher.js"},
+    "agent_contract": true
+  },
+  "skills": {"slugs": ["plate-thermal-stress-check", "measured-improvement", "verification-loop"], "limit": 3},
+  "x-knowledge": {
+    "writes": ["record"],
+    "events": []
+  }
+}

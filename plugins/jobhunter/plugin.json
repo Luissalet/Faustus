@@ -30,10 +30,80 @@
     "env": { "JOBHUNT_URL": "{APP_URL}", "JOBHUNT_TOKEN_FILE": "{TOKEN_FILE}" },
     "optional_env": []
   },
-  "x-family": { "stack": "node" },
+  "x-family": {
+    "agenda": true,
+    "handoffs": [
+      { "v": 1, "tool": "application_capture_offer", "accepts": ["job", "posting"], "result_kind": "job" },
+      { "v": 1, "tool": "application_capture_response", "accepts": ["mail", "message", "document"], "result_kind": "job" },
+      { "v": 1, "tool": "application_attach_record", "accepts": ["document", "deliverable"], "result_kind": "job" },
+      { "v": 1, "tool": "agenda_apply_change", "accepts": ["reminder"], "result_kind": "job" }
+    ],
+    "open": [
+      {
+        "uri": "hoard://jobhunter/job/{id}",
+        "path": "/#/job/{id}?at={locator}",
+        "locator": "response:{response}"
+      },
+      {
+        "uri": "hoard://jobhunter/job/{id}",
+        "path": "/#/job/{id}?at={locator}",
+        "locator": "document:{record}"
+      },
+      {
+        "uri": "hoard://jobhunter/job/{id}",
+        "path": "/#/job/{id}?at={locator}",
+        "locator": "task:{task}"
+      },
+      {
+        "uri": "hoard://jobhunter/job/{id}",
+        "path": "/#/job/{id}?at={locator}",
+        "locator": "section:{section}"
+      },
+      {
+        "uri": "hoard://jobhunter/job/{id}",
+        "path": "/#/job/{id}"
+      },
+      {
+        "uri": "hoard://jobhunter/agenda/{view}",
+        "path": "/#/agenda/{view}"
+      },
+      {
+        "uri": "hoard://jobhunter/context/{id}",
+        "path": "/#/context/{id}"
+      },
+      {
+        "uri": "hoard://jobhunter/source/{context}/{id}",
+        "path": "/#/source/{context}/{id}?at={locator}",
+        "locator": "offset:{offset}"
+      },
+      {
+        "uri": "hoard://jobhunter/source/{context}/{id}",
+        "path": "/#/source/{context}/{id}"
+      },
+      {
+        "uri": "hoard://jobhunter/answer/{context}/{id}",
+        "path": "/#/answer/{context}/{id}"
+      },
+      {
+        "uri": "hoard://jobhunter/letter/{context}/{id}",
+        "path": "/#/letter/{context}/{id}"
+      }
+    ],
+    "isolated_instance": {
+      "data_env": "JOBHUNT_DATA_DIR",
+      "port_env": "PORT"
+    },
+    "stack": "node",
+    "copilot": {
+      "provider": "faustus",
+      "contract": "1.0",
+      "panel": "/api/copilot/panel.js",
+      "context": ["job", "context", "answer", "project", "view.page", "view.job_id", "view.detail_tab", "view.filters", "view.section", "view.editor"]
+    }
+  },
   "skills": {"slugs": ["job-application-tracking", "pretask-interview"], "limit": 2},
   "x-knowledge": {
-    "writes": [],
+    "writes": ["job"],
     "events": []
   }
 }

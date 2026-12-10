@@ -1,0 +1,43 @@
+{
+  "x-family": {
+    "isolated_instance": {
+      "unsupported": {
+        "en": "The launcher uses a fixed port and a shared capture directory and camera runtime.",
+        "es": "El lanzador usa un puerto fijo y comparte la carpeta de capturas y el servicio de cámara."
+      }
+    }
+  },
+  "schema": 1,
+  "id": "kinect-hoard",
+  "name": "Kinect Hoard",
+  "purpose": "Estudio local de cámaras, profundidad, seguimiento corporal, geometría y audio Kinect con código documentado para adaptar a otras aplicaciones.",
+  "capabilities": ["kinect-camera", "depth", "infrared", "body-tracking", "point-cloud", "audio", "diagnostics", "code-examples", "live-scanner", "live-colour-icp-tracking", "live-loop-closure", "live-replay", "turn-scan-refinement", "textured-obj", "fixed-camera", "moving-camera", "skeleton-blender", "avatar", "face-tracking", "gestures", "recording", "replay", "speech", "opencv", "matlab", "obs-source", "markerless-mocap"],
+  "placeholders": ["KINECT_HOARD_DIR"],
+  "defaults": {"DATA_DIR": "{KINECT_HOARD_DIR}/captures", "TOKEN_FILE": "{KINECT_HOARD_DIR}/data/mcp-token"},
+  "app": {
+    "ui_url": "{APP_URL}",
+    "url_default": "http://127.0.0.1:64321",
+    "health": {"path": "/api/health", "expect": {"service": "kinect-hoard"}},
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{KINECT_HOARD_DIR}/.venv/Scripts/python.exe",
+      "argv": ["{KINECT_HOARD_DIR}/hoard_server.py"],
+      "cwd": "{KINECT_HOARD_DIR}"
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{KINECT_HOARD_DIR}/.venv/Scripts/python.exe",
+    "args": ["{KINECT_HOARD_DIR}/mcp_server.py"],
+    "env": {},
+    "optional_env": []
+  },
+  "notes": "Ejecuta setup-mcp.ps1 una vez. El Hub abre el menu de once modos con logo, acciones, guias y 27 referencias. Camara, cuerpo/Blender, escaner, rostro, audio/voz, interaccion, geometria, sesiones, integraciones y diagnostico. 39 herramientas MCP y API compartidas. El escáner en directo sigue al sujeto con ICP con color contra vistas clave (máscara del sujeto, descarte de brazos que se mueven, recolocación, cierre de la vuelta con grafo de poses y volumen rehecho); replay_live_capture, list_live_replays y replay_score llevan una toma guardada o la persona sintética por el mismo motor a su ritmo y la miden (botón Reproducir como en directo). Conectar abre el sensor bajo demanda. One fija y Persona son la selección inicial. list_live_captures, refine_live_scan y refine_status refinan sin cámara una toma guardada (máscara del sujeto, ICP con color, cierre de vuelta, descarte de brazos movidos) y devuelven métricas nativo/refinado; botón Refinar giro en el escáner. Giro humano físico completo pendiente de la prueba de PENDIENTES.md; sin campo de deformación. El MCP stdio no inicia cámaras al conectarse.",
+  "skills": {"slugs": ["depth-camera-capture", "web-3d-asset-pipeline"], "limit": 2},
+  "x-knowledge": {
+    "writes": [],
+    "events": [
+      "kinect.scan.exported"
+    ]
+  }
+}
