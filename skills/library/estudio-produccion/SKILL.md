@@ -36,7 +36,8 @@ Para un XLSX con una hoja por tabla, llama a `data_export` con `mode: "sheets"` 
 `format: "xlsx"`: `dataset` es la primera hoja (`sheet_name`, `totals`) y
 `extra_sheets` lleva el resto, cada una con `dataset` y, si quieres, `version`,
 `sheet_name` y `totals`. Todos los conjuntos deben ser de tu encargo. Con
-`mode: "flat"` no se admiten `sheet_name`, `totals` ni `extra_sheets`. El recibo
+`mode: "flat"` no se admiten `sheet_name`, `totals` ni `extra_sheets`. `lang`
+(`"es"` o `"en"`) fija el idioma de la fila de totales y de los errores. El recibo
 de `data_export` sirve para `data_export_undo`.
 
 Para un DOCX, crea una sesión con `wh_document_new` y guarda en una ruta nueva
@@ -52,6 +53,7 @@ Para dar título, encabezados, listas o tablas al DOCX, declara también
 `thead`/`tbody`/`tr`/`th`/`td`, `strong`, `em`, enlaces `http(s)`). Devuelve una sesión
 nueva, o reemplaza el contenido de una tuya si pasas `sessionId`. No admite imágenes,
 estilos, scripts ni `assets`; el mensaje nombra la etiqueta o el atributo que sobra.
+`colspan` y `rowspan` van de 1 a 50, `start` de 0 a 10 000 y el HTML no pasa de 512 KB.
 Después guarda con `wh_document_save_new`.
 
 Registra el XLSX con `hub_agora_piece_add`, indicando también su `order_id`.

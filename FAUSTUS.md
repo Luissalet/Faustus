@@ -9649,6 +9649,14 @@ Al continuar un encargo con proyecto de Vitruvius, el trabajador confinado recib
 
 Al llamar a `hub_piece_validate`, `hub_piece_validate_record` o `hub_piece_gate_checked`, el conector de un trabajador confinado manda al Hub, además de `_worker_read_files`, sus carpetas declaradas como `_worker_read_paths` y `_worker_write_paths`. Con eso un enlace de un DOCX (o de un PDF, una presentación, un Markdown) a un fichero dentro de una carpeta suya se mide; uno fuera sigue como «fuera del ámbito declarado» sin mirar el disco. Los argumentos que empiezan por `_` que ponga el trabajador se descartan: solo cuenta lo que declaró el lanzamiento. Pruebas: `tests/test_worker_file_scope.py`.
 
+## Trabajador confinado: libro de varias hojas con Nightingale
+
+El ámbito de apps de un trabajador confinado admite `data_export` con `mode: "sheets"` (siempre `format: "xlsx"`): un libro nuevo con una hoja por conjunto de datos. Acepta `sheet_name`, `totals` y `extra_sheets=[{dataset, version?, sheet_name?, totals?}]`, y cada conjunto (el principal y los de `extra_sheets`) se valida como cualquier otro del encargo, dentro del espacio de nombres de la tarea. La ruta sigue dentro de sus `write_paths` y con extensión `.xlsx`. Esas tres claves con `mode: "flat"` se rechazan nombrándolas; `preserve_workbook`, `inventory` y `version` de primer nivel siguen fuera. `lang` (solo `"es"` o `"en"`, en cualquier modo) fija el idioma de la fila de totales y de los errores de Nightingale. Pruebas: `tests/test_worker_app_scope_sheets.py`.
+
+## Trabajador confinado: DOCX con títulos, listas y tablas
+
+El ámbito de Writer del trabajador confinado admite `wh_document_import` con `{html}` y, si se da, `{sessionId}` de una sesión suya (la que devolvió `new`, `open` o `import`; una ajena se rechaza). El HTML se valida con una lista cerrada: `h1`–`h6`, `p`, `br`, `hr`, `ul`/`ol`/`li`, `blockquote`, `pre`, `code`, `strong`/`b`/`em`/`i`/`u`/`s`/`sub`/`sup`, `a` (solo `href` http(s), `mailto` o ancla) y `table`/`caption`/`thead`/`tbody`/`tfoot`/`tr`/`th`/`td`. Todo lo demás (otras etiquetas, atributos, doctype, CDATA, instrucciones de proceso) se rechaza y el mensaje, en castellano y en inglés, nombra lo que sobra. Topes: `colspan` y `rowspan` de 1 a 50, `start` de 0 a 10 000 y 512 KB de HTML; el rechazo nombra el límite. No admite recursos (`assets`). `wh_document_execute` y `wh_document_batch` siguen sin poder declararse. Pruebas: `tests/test_worker_app_scope_html.py`.
+
 # Modelos, inferencia local y las Sparks
 
 ## Pruebas y migraciones del esquema

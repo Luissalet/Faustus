@@ -112,3 +112,21 @@ def test_sheets_export_path_stays_inside_the_write_paths(scope):
 def test_unknown_keys_still_fail_for_the_export_itself(scope):
     message = denial(scope, version=1)
     assert 'Unexpected argument "version"' in message
+
+
+@pytest.mark.parametrize("mode", ["flat", "sheets"])
+@pytest.mark.parametrize("lang", ["es", "en"])
+def test_export_language_is_forwarded_for_both_modes(scope, mode, lang):
+    call = export(scope, mode=mode, lang=lang)
+    assert not worker_file_scope.call_denial(TOOL, call)
+    assert worker_file_scope.connector_arguments(TOOL, call)["arguments"]["lang"] == lang
+
+
+def test_export_without_a_language_sends_none(scope):
+    assert "lang" not in worker_file_scope.connector_arguments(TOOL, export(scope))["arguments"]
+
+
+@pytest.mark.parametrize("lang", ["fr", "ES", "", None, 1, ["es"]])
+def test_export_language_is_only_es_or_en(scope, lang):
+    message = worker_file_scope.call_denial(TOOL, export(scope, lang=lang))
+    assert message and '"es"' in message and '"en"' in message and " / " in message

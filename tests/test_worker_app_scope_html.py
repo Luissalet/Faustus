@@ -123,3 +123,38 @@ def test_import_is_refused_when_the_task_does_not_declare_it(scope, monkeypatch)
         "apps": {"writer": ["wh_document_new"]},
     })
     assert worker_file_scope.call_denial(TOOL, importing(html=REPORT))
+
+
+@pytest.mark.parametrize("html", [
+    '<table><tr><td colspan="1" rowspan="1">a</td><td colspan="50" rowspan="50">b</td></tr></table>',
+    '<ol start="0"><li>a</li></ol>', '<ol start="10000"><li>a</li></ol>', '<td colspan="007">x</td>',
+])
+def test_table_spans_and_list_start_inside_their_caps_are_accepted(scope, html):
+    assert not worker_file_scope.call_denial(TOOL, importing(html=html))
+
+
+@pytest.mark.parametrize("html, named", [
+    ('<td colspan="51">x</td>', "<td colspan> (1-50)"),
+    ('<th colspan="999999999">x</th>', "<th colspan> (1-50)"),
+    ('<td rowspan="0">x</td>', "<td rowspan> (1-50)"),
+    ('<td rowspan="51">x</td>', "<td rowspan> (1-50)"),
+    ('<ol start="10001"><li>x</li></ol>', "<ol start> (0-10000)"),
+    ('<ol start="' + "9" * 5000 + '"><li>x</li></ol>', "<ol start> (0-10000)"),
+])
+def test_table_spans_and_list_start_over_their_caps_are_refused_naming_the_limit(scope, html, named):
+    message = worker_file_scope.call_denial(TOOL, importing(html=html))
+    assert message and named in message and " / " in message and "rango" in message and "range" in message
+
+
+def test_a_digit_that_is_not_a_number_is_refused_as_an_attribute_not_a_crash(scope):
+    message = worker_file_scope.call_denial(TOOL, importing(html='<td colspan="²">x</td>'))
+    assert message and "<td colspan>" in message
+
+
+def test_the_html_size_is_capped_in_bytes_and_the_message_names_the_limit(scope):
+    limit = 512 * 1024
+    assert not worker_file_scope.call_denial(TOOL, importing(html="<p>" + "a" * (limit - 7) + "</p>"))
+    over = worker_file_scope.call_denial(TOOL, importing(html="<p>" + "a" * (limit - 6) + "</p>"))
+    assert over and "512 KB" in over and " / " in over and "límite" in over
+    # Two-byte characters count for what they weigh, not for how many there are.
+    assert worker_file_scope.call_denial(TOOL, importing(html="<p>" + "é" * (limit // 2) + "</p>"))

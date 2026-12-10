@@ -15,7 +15,7 @@ _SUPPORTED = {
     "nightingale": {
         "data_ingest": ({"path", "name"}, {"action", "kind"}),
         "data_query": ({"dataset", "sql"}, {"limit"}),
-        "data_export": ({"dataset", "path"}, {"format", "mode", "sheet_name", "totals", "extra_sheets"}),
+        "data_export": ({"dataset", "path"}, {"format", "mode", "sheet_name", "totals", "extra_sheets", "lang"}),
         "data_export_undo": ({"token"}, set()),
         "data_undo": ({"dataset"}, set()),
     },
@@ -61,6 +61,10 @@ _HTML_TAGS = {
     "tr", "th", "td",
 }
 _HTML_ATTRIBUTES = {"th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}, "ol": {"start"}, "a": {"href"}}
+# Numbers a table cell or a list may ask for, and the size of the whole fragment: a worker cannot ask Writer for a
+# table or a list of any size.
+_HTML_LIMITS = {"colspan": (1, 50), "rowspan": (1, 50), "start": (0, 10_000)}
+_HTML_MAX_BYTES = 512 * 1024
 _DOCUMENT_SESSION_DENIAL = ('Use an active document session belonging to this worker in "sessionId". '
                             '/ Indica en "sessionId" una sesión de documento activa de este trabajador.')
 _QUERY_DATASET_DENIAL = ('Use a dataset you ingested in this task in "dataset". '
@@ -91,6 +95,7 @@ class _Markup(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refused = []
+        self.out_of_range = []
 
     def handle_starttag(self, tag, attrs):
         if tag not in _HTML_TAGS:
@@ -102,7 +107,12 @@ class _Markup(HTMLParser):
             if allowed and name == "href":
                 allowed = bool(re.fullmatch(r"(https?://|mailto:|#)[^\s\x00-\x1f]*", value, re.I))
             elif allowed:
-                allowed = value.isdigit()
+                allowed = value.isascii() and value.isdigit()
+                if allowed:
+                    low, high = _HTML_LIMITS[name]
+                    if len(value) > 12 or not low <= int(value) <= high:
+                        self.out_of_range.append(f"<{tag} {name}> ({low}-{high})")
+                        continue
             if not allowed:
                 self.refused.append(f"<{tag} {name}>")
 
@@ -232,6 +242,10 @@ class WorkerApps:
                                  '/ Usa "flat" o "sheets" en "mode" y xlsx, csv, parquet o json en "format".')
             prepared = {"dataset": self._dataset(args["dataset"]), "format": fmt, "mode": mode,
                         "path": self._file(scope, args["path"], {"." + fmt}, write=True)}
+            if "lang" in args:
+                if args["lang"] not in ("es", "en"):
+                    raise ValueError('Use "es" or "en" in "lang". / Usa "es" o "en" en "lang".')
+                prepared["lang"] = args["lang"]
             sheet_keys = args.keys() & {"sheet_name", "totals", "extra_sheets"}
             if mode == "flat":
                 if sheet_keys:
@@ -315,6 +329,9 @@ class WorkerApps:
             raise ValueError('Use HTML text in "html". / Usa texto HTML en "html".')
         if "sessionId" in args and (not isinstance(args["sessionId"], str) or args["sessionId"] not in self.documents):
             raise ValueError(_DOCUMENT_SESSION_DENIAL)
+        if len(html.encode("utf-8", "replace")) > _HTML_MAX_BYTES:
+            raise ValueError(f'The "html" is over the limit of {_HTML_MAX_BYTES // 1024} KB. '
+                             f'/ El "html" supera el límite de {_HTML_MAX_BYTES // 1024} KB.')
         markup = _Markup()
         markup.feed(html)
         markup.close()
@@ -324,6 +341,10 @@ class WorkerApps:
                              f'paragraphs, lists, tables, emphasis and http(s) links only. / El "html" usa {names}, '
                              f'que un trabajador no puede dar a su documento. Usa solo títulos, párrafos, listas, '
                              f'tablas, énfasis y enlaces http(s).')
+        if markup.out_of_range:
+            names = ", ".join(dict.fromkeys(markup.out_of_range))
+            raise ValueError(f'The "html" has a value outside the allowed range: {names}. '
+                             f'/ El "html" tiene un valor fuera del rango permitido: {names}.')
         return args
 
     def _document(self, scope, tool, args):
