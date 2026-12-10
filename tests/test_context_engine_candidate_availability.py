@@ -190,6 +190,8 @@ async def test_native_context_api_and_health_remain_responsive(monkeypatch):
         return {'status': 'healthy'}
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://qa') as client:
+        # Initialize the ledger before timing requests that overlap the slow source.
+        assert (await client.get('/api/context/diagnostics')).status_code == 200
         compiling = asyncio.create_task(client.post('/api/context/compile', json={
             'task': {'intent': 'code_change', 'phase': 'verify', 'query': 'synthetic'},
         }))
