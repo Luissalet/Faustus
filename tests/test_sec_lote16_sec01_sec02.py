@@ -17,6 +17,7 @@ attempt is both blocked and kept as evidence.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -52,10 +53,18 @@ def test_a_fabricated_authorization_ref_is_never_consulted_by_the_deployed_code(
 
     pattern = re.compile(r"\.authorization_ref\b")
     offenders = []
-    for path in REPO_ROOT.rglob("*.py"):
+    def source_files():
+        local_dirs = {"tests", "node_modules", "venv", ".venv", ".git", "data", "worktrees"}
+        for directory, children, names in os.walk(REPO_ROOT):
+            if Path(directory) == REPO_ROOT:
+                children[:] = [name for name in children if name not in local_dirs]
+            children[:] = [name for name in children if name != "__pycache__"]
+            for name in names:
+                if name.endswith(".py"):
+                    yield Path(directory) / name
+
+    for path in source_files():
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if rel.startswith(("tests/", "node_modules/", "venv/")) or "__pycache__" in rel:
-            continue
         if rel == "src/contracts/tool.py":
             continue  # the field's own definition/serialization
         try:
