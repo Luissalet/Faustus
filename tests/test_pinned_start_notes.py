@@ -82,9 +82,10 @@ def test_nothing_changes_when_the_request_fits():
 
 
 def test_the_route_budget_counts_the_pinned_notes_as_required():
-    # src/agent_loop.py _trim_route_request_messages adds the pinned notes that
-    # sit before the current request to what must fit; guard the wiring.
-    from pathlib import Path
-    import src.agent_loop as al
-    source = Path(al.__file__).read_text(encoding="utf-8")
-    assert "[m for m in convo[:anchor] if is_pinned_note(m)]" in source
+    from src.context_compactor import prepare_current_request_input
+
+    messages = _history(turns=2, size=20) + [CONTRACT, PLAN, TASK]
+    _, allowance = prepare_current_request_input(
+        messages, 1, 8192, output_reserve=512, tool_reserve=0, explicit=False,
+    )
+    assert allowance == estimate_tokens([CONTRACT, PLAN, TASK])
