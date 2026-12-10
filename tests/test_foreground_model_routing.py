@@ -27,6 +27,11 @@ from src.foreground_model_routing import (
 
 
 @pytest.fixture(autouse=True)
+def no_live_studio_lessons(monkeypatch):
+    monkeypatch.setattr("src.instincts.tutor_rules", lambda owner: "")
+
+
+@pytest.fixture(autouse=True)
 def no_real_tool_index(monkeypatch):
     """Route provenance is the subject here, not tool retrieval.
 
@@ -2764,6 +2769,7 @@ def test_direct_low_signal_fallback_estimates_winning_route_prompt(
     monkeypatch,
     terminal_error,
 ):
+    monkeypatch.setattr("src.instincts.tutor_rules", lambda owner: "Use short paragraphs.")
     primary = ("https://selected.example/v1", "generic-model", {})
     backup = ("https://backup.example/v1", "odysseus-qwen-backup", {})
     candidate_requests = []

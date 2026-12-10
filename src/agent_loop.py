@@ -2279,6 +2279,9 @@ def _user_turn_count(messages: List[Dict]) -> int:
     """Count real user turns in the message list."""
     count = 0
     for msg in messages or []:
+        metadata = msg.get("metadata")
+        if isinstance(metadata, dict) and metadata.get("studio_tutor_lessons"):
+            continue
         if (msg.get("role") == "user" and msg.get("_harness_note") is not True
                 and not msg.get("_agent_injected")):
             count += 1
