@@ -83,6 +83,7 @@ CAUSES: Mapping[str, Cause] = {
     "objective_apply": Cause("correction", "the user asked to change the project objectives and no apply call ran"),
     "answer_rewrite": Cause("correction", "the answer failed a factual check (weekday, calculation, figures) and is rewritten"),
     "target_substitution": Cause("correction", "other files were changed while the named file does not exist"),
+    "text_tool_retry": Cause("correction", "the model supplied an unusable text tool call; one retry"),
     "fenced_tool_retry": Cause("correction", "an API provider returned a tool call as fenced text; one retry through the native channel"),
     "undelivered_message": Cause("correction", "an unattended conversation answered in plain text that nobody reads; one nudge to use the relay tool"),
     "editorial_review": Cause("correction", "a researched draft is reviewed once against the evidence already collected"),

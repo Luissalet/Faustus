@@ -15903,6 +15903,7 @@ async def _stream_agent_loop_body(
                 if (not _text_tool_retry_used and not _force_answer and not guide_only
                         and round_num < _rounds_budget):
                     _text_tool_retry_used = True
+                    _xr.event("text_tool_retry", used=1, limit=1, round_num=round_num)
                     yield "data: " + json.dumps({
                         "type": "agent_step", "round": round_num + 1,
                     }) + "\n\n"
