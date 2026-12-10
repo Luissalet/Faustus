@@ -36,12 +36,16 @@ ORIGIN_TOOL_LIMIT = 12
 
 _CANVAS_TOOLS = {
     "app_project_canvas_view",
+    "app_project_selection",
+    # Layout and appearance on the selected pieces (material, size, scroll, pinning, nesting): the same
+    # operations as the canvas handles. Without it in the first round the model patches HTML instead.
+    "app_project_canvas_operate",
     "app_project_canvas_edit",
     "app_project_edit_source",
     "app_project_patch",
 }
 
-_CANVAS_EDITS = (_CANVAS_TOOLS - {"app_project_canvas_view"}) | {
+_CANVAS_EDITS = (_CANVAS_TOOLS - {"app_project_canvas_view", "app_project_selection"}) | {
     "app_project_update",
     "app_project_edit_template_data",
 }

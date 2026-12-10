@@ -877,6 +877,24 @@ def mcp_session_closed(exc: BaseException) -> bool:
     )
 
 
+def _session_rejected(exc: BaseException) -> bool:
+    """The server answered "Session terminated" (HTTP 404 for an unknown session id, as after its restart).
+    Streamable HTTP servers reject such a request before running it, so it is safe to replay once."""
+    try:
+        from mcp.shared.exceptions import McpError
+    except Exception:  # pragma: no cover - the mcp SDK is a dependency
+        return False
+    seen = set()
+    cur: Optional[BaseException] = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, McpError):
+            return cur.error.code == 32600 and cur.error.message == "Session terminated"
+        group = getattr(cur, "exceptions", None)
+        cur = group[0] if isinstance(group, (list, tuple)) and len(group) == 1 else None
+    return False
+
+
 def _remote_transport_failed(exc: BaseException) -> bool:
     """Recognize transport loss without treating a tool error as disconnect."""
     import anyio
@@ -2357,10 +2375,11 @@ class McpManager:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            if dispatched and _request_never_sent(e):
-                # The write stream was already closed: the request never left
-                # this process, so nothing can have happened on the server and
-                # a reconnect + single retry is safe even for a write.
+            if dispatched and (_request_never_sent(e) or _session_rejected(e)):
+                # The write stream was already closed, or the server refused the
+                # request's session id (it restarted): nothing can have happened
+                # on the server, so a reconnect + single retry is safe even for
+                # a write.
                 dispatched = False
             # Auto-reconnect for builtin servers whose subprocess may have died
             if self.is_builtin(server_id):
