@@ -257,6 +257,10 @@ def run(
 
     collector = AcceptanceCollector(case_filter=args.case)
     pytest_args = [args.target, "-m", "acceptance", "-p", "no:cacheprovider", "-q"]
+    target = Path(args.target.split("::", 1)[0]).resolve()
+    if target.exists() and not target.is_relative_to(REPO_ROOT):
+        tree = target if target.is_dir() else target.parent
+        pytest_args.append(f"--rootdir={tree}")
     print(f"[acceptance_run] running: pytest {' '.join(pytest_args)}")
     exit_code = int(pytest_main(pytest_args, plugins=[collector]))
     print(f"[acceptance_run] pytest exit code: {exit_code}")
@@ -275,6 +279,8 @@ def run(
     print(render_markdown_summary(rows))
 
     executed_failed = any(r["outcome"] == "failed" for r in rows)
+    if exit_code in (2, 3, 4):  # Interrupted, internal error, or invalid invocation.
+        return exit_code
     return 1 if executed_failed else 0
 
 
