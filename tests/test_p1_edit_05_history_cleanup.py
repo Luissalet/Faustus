@@ -14,9 +14,7 @@ from src.agent_tools import filesystem_tools as ft
 # ---- history is populated by the real EditFileTool/WriteFileTool paths ----
 
 def test_write_file_then_edit_file_populate_restorable_history(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "src.tool_execution._resolve_tool_path",
-        lambda raw: str(tmp_path / raw), raising=False)
+    monkeypatch.setattr("src.tool_execution.get_active_workspace", lambda: str(tmp_path))
     target = tmp_path / "notes.md"
 
     write_tool = ft.WriteFileTool()
@@ -59,9 +57,7 @@ def test_restore_refuses_a_tampered_snapshot(tmp_path):
 def test_edit_history_leaves_nothing_in_the_user_folder(tmp_path, monkeypatch):
     """A task that checks its folder holds exactly the files it asked for
     failed on Faustus's own `.faustus_edit_history/` alone."""
-    monkeypatch.setattr(
-        "src.tool_execution._resolve_tool_path",
-        lambda raw: str(tmp_path / raw), raising=False)
+    monkeypatch.setattr("src.tool_execution.get_active_workspace", lambda: str(tmp_path))
     asyncio.run(ft.WriteFileTool().execute("main.py.c\nint main(){return 0;}", {}))
     asyncio.run(ft.EditFileTool().execute(
         '{"path": "main.py.c", "old_string": "return 0", "new_string": "return 1"}', {}))
@@ -149,7 +145,7 @@ def test_read_file_returns_an_image_as_an_image(tmp_path, monkeypatch):
     import base64
     from src.tool_images import normalize_result_images
 
-    monkeypatch.setattr("src.tool_execution._resolve_tool_path", lambda raw: str(tmp_path / raw), raising=False)
+    monkeypatch.setattr("src.tool_execution.get_active_workspace", lambda: str(tmp_path))
     png = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
     (tmp_path / "grafico.png").write_bytes(png)
