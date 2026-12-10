@@ -41,7 +41,8 @@ def test_window_cannot_stop_another_launch(monkeypatch):
     stop.assert_not_called()
 
 
-def test_external_server_is_reused_not_adopted(monkeypatch):
+def test_external_server_is_reused_not_adopted(monkeypatch, tmp_path):
+    monkeypatch.setattr(runtime, "RUNTIME", tmp_path)
     monkeypatch.setattr(runtime,'launch_lock',nullcontext)
     monkeypatch.setattr(runtime,'read_record',lambda:{})
     monkeypatch.setattr(runtime,'owned_process',lambda _:None)
