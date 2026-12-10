@@ -107,7 +107,8 @@ def test_pages_site_owns_its_entrypoint_and_media():
     ENGINEERING = ("docs/ui/", "docs/design/", "docs/spec/", "docs/api/", "docs/adaptations/",
                    "docs/radar/", "docs/recipes/", "docs/evals/",
                    "docs/requirements-format.md", "docs/showcase.md",
-                   "docs/AGENT-FLOWS.md", "docs/GUIDED_TOOL_CALLS.md")
+                   "docs/AGENT-FLOWS.md", "docs/GUIDED_TOOL_CALLS.md",
+                   "docs/DOJO.md", "docs/agora-apprentice.md")
     stray = [
         p for p in docs_files
         if p.suffix.lower() in VIDEO_EXTS | {".md"}
