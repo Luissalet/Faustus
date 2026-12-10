@@ -168,7 +168,8 @@ def test_integrity_compaction_is_skipped_under_threshold_maybe_compact_unaffecte
 
     monkeypatch.setattr(agent_loop, "compact_with_integrity", fake_integrity)
     monkeypatch.setattr(agent_loop, "maybe_compact", fake_maybe_compact)
-    monkeypatch.setattr(agent_loop, "estimate_tokens", lambda messages: 1)  # tiny: well under threshold
+    monkeypatch.setattr("src.token_calibration.estimate_tokens_for", lambda messages, model: 1)
+    monkeypatch.setattr(agent_loop, "estimate_tokens", lambda messages: 1)
     _base_mocks(monkeypatch)
 
     primary = ("https://selected.example/v1", "selected-model", {})
