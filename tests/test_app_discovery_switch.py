@@ -47,7 +47,7 @@ def observed(monkeypatch):
             return httpx.Response(200, json={"service": "synthetic"})
 
         async def post(self, url, **kwargs):
-            if url.endswith("/connect"):
+            if url.endswith("/connect?automatic=true"):
                 calls["connect"] += 1
                 return httpx.Response(200, json={"connected": True})
             assert url.endswith("/adopt")
