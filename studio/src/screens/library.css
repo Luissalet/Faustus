@@ -881,6 +881,63 @@
   max-width: 56rem;
   overflow-wrap: anywhere;
 }
+.fs-family-library > article.fs-card {
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--fs-space-4);
+  cursor: auto;
+}
+.fs-family-library > article.fs-card:hover {
+  transform: none;
+}
+.fs-family-library > article :is(h3, p, ul) {
+  margin-block: 0;
+  overflow-wrap: anywhere;
+}
+.fs-family-library > article small {
+  white-space: normal;
+  word-break: break-all;
+}
+.fs-family-library > article summary {
+  cursor: pointer;
+  list-style: disclosure-closed inside;
+  padding-block: var(--fs-space-2);
+}
+.fs-family-library > article details[open] > summary {
+  list-style-type: disclosure-open;
+}
+.fs-family-library > article form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-3);
+}
+.fs-family-library > article form label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-1);
+}
+.fs-family-library > article :is(select, input) {
+  min-width: 0;
+  height: var(--fs-control-md);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
+  padding-inline: var(--fs-space-2);
+  background: var(--fs-surface-1);
+  color: inherit;
+  font: inherit;
+}
+.fs-family-library > article .fs-btn {
+  white-space: normal;
+  height: auto;
+  min-height: var(--fs-control-md);
+}
+.fs-family-library__lines {
+  margin-block: var(--fs-space-2);
+  padding: var(--fs-space-3);
+  border-inline-start: 2px solid var(--fs-border-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 18rem;
+  overflow: auto;
+}
 .fs-family-library__form {
   display: flex;
   flex-wrap: wrap;

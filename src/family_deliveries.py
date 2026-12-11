@@ -269,6 +269,34 @@ def compare(request: Comparison) -> dict:
                  "variants": {"left": example["procedure"], "right": other}, "success": example["checks"]})
 
 
+def preview_lines(request: ReadingExcerpt) -> dict:
+    item, archive = _example(request.example_id)
+    ref = request.file
+    uri = family_memory.valid_uri(ref.uri)
+    if not uri or uri.groups()[:2] != ("atlas", "file") or not any(
+        (source["uri"], source["revision"]) == (ref.uri, ref.revision)
+        for source in [archive, *item["payload"]["outputs"]]
+    ):
+        raise ValueError("Choose an archived file or output revision from this example")
+    if request.last_line < request.first_line:
+        raise ValueError("The last line precedes the first line")
+    file_id = unquote(uri.group(3))
+    result = _remote("atlas", "atlas_file_lines", {
+        "file_id": file_id, "revision": ref.revision,
+        "first_line": request.first_line, "last_line": request.last_line,
+    })
+    state = result.get("state")
+    if state in ("revision_unavailable", "unsupported"):
+        return {"state": state}
+    if (result.get("file_id"), result.get("revision")) != (file_id, ref.revision):
+        return {"state": "unavailable"}
+    if state == "out_of_range":
+        return {"state": state, "total_lines": result["total_lines"]}
+    if state != "ready" or result.get("first_line") != request.first_line or not isinstance(result.get("lines"), list):
+        return {"state": "unavailable"}
+    return result
+
+
 def excerpt(request: ReadingExcerpt) -> dict:
     item, archive = _example(request.example_id)
     ref = request.file.model_dump(exclude_none=True)
@@ -318,6 +346,8 @@ def tool_specs() -> list[dict]:
          "inputSchema": Comparison.model_json_schema(), "annotations": {"idempotentHint": True}},
         {"name": "family_reading_excerpt", "description": "Prepare an inclusive range of original lines from a project file revision and retain the result with its example. Repeat to resume.",
          "inputSchema": ReadingExcerpt.model_json_schema(), "annotations": {"idempotentHint": True}},
+        {"name": "family_preview_lines", "description": "Preview an inclusive line range of an archived example or one of its exact output revisions without sending a reading request. Returns numbered range, total lines and truncation status.",
+         "inputSchema": ReadingExcerpt.model_json_schema(), "annotations": {"readOnlyHint": True}},
         {"name": "family_example_context", "description": "Reopen a saved example with the original criteria, changes, confirmed outputs and next unfinished step. Optionally read the current procedure from the central skill bank.",
          "inputSchema": {"type": "object", "properties": {"example_id": {"type": "string"}, "include_procedure": {"type": "boolean"}}, "required": ["example_id"]},
          "annotations": {"readOnlyHint": True}},
@@ -336,6 +366,8 @@ def call(name: str, arguments: dict) -> dict:
         return compare(Comparison.model_validate(arguments))
     if name == "family_reading_excerpt":
         return excerpt(ReadingExcerpt.model_validate(arguments))
+    if name == "family_preview_lines":
+        return preview_lines(ReadingExcerpt.model_validate(arguments))
     if name == "family_example_context":
         return review(arguments["example_id"], arguments.get("include_procedure", False))
     if name == "family_delivery_resume":

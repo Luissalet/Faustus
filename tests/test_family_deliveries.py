@@ -97,6 +97,32 @@ def test_comparison_recovers_the_receivers_result_and_keeps_the_criteria(tmp_pat
     assert len(sent) == 1
 
 
+def test_preview_is_read_only_and_never_substitutes_a_different_revision(tmp_path, monkeypatch):
+    _, archive = _archived_example(tmp_path, monkeypatch)
+    monkeypatch.setattr(hoard_hub_routes, "require_admin", lambda request: None)
+    app = FastAPI()
+    app.include_router(hoard_hub_routes.setup_hoard_hub_routes())
+    client = TestClient(app)
+    result = {"file_id": "example", "revision": "r1", "state": "ready", "first_line": 2,
+              "last_line": 3, "total_lines": 3, "truncated": False, "lines": ["two", "three"]}
+
+    def relay(method, path, body, timeout):
+        assert path == "/api/apps/atlas/call" and body["tool"] == "atlas_file_lines"
+        assert body["arguments"] == {"file_id": "example", "revision": "r1", "first_line": 2, "last_line": 3}
+        return 200, {"ok": True, "result": result}
+
+    monkeypatch.setattr(family_memory, "hub_call", relay)
+    args = {"example_id": "sample", "file": archive, "first_line": 2, "last_line": 3}
+    packet = {"tool": "family_preview_lines", "arguments": args}
+    assert json.loads(asyncio.run(memory_server.call_tool("family_preview_lines", args))[0].text) == result
+    assert client.post("/api/agent/call", json=packet).json()["result"] == result
+    result.update(revision="r2")
+    assert client.post("/api/agent/call", json=packet).json()["result"] == {"state": "unavailable"}
+    args["file"] = {**archive, "revision": "r2"}
+    assert client.post("/api/agent/call", json=packet).status_code == 400
+    assert not family_deliveries.recent()[0]["actions"]
+
+
 def test_excerpt_uses_the_selected_revision_and_inclusive_lines(tmp_path, monkeypatch):
     _archived_example(tmp_path, monkeypatch)
     digest = hashlib.sha256(b"one\\ntwo\\nthree").hexdigest()

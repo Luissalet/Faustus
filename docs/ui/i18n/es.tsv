@@ -12468,3 +12468,9 @@ Blocked step	Paso bloqueado
 Link to this example	Enlace a este ejemplo
 This procedure example is unavailable.	Este ejemplo de procedimiento no está disponible.
 All procedure examples	Todos los ejemplos de procedimientos
+Could not preview these lines. Try again.	No se pudieron leer estas líneas. Vuelve a intentarlo.
+Lines {first}–{last} of {total}	Líneas {first}–{last} de {total}
+Outside the file. Total lines: {n}	Fuera de rango. Total de líneas: {n}
+Partial preview	Vista parcial
+Preview lines	Ver líneas
+This file has no text preview.	Este archivo no tiene vista previa de texto.
