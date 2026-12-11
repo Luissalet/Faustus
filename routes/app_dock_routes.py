@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from core.middleware import require_admin
 from src import app_dock
+from src.app_dock_contract import filter_catalog
 
 HEARTBEAT_S = 15.0
 
@@ -53,9 +54,9 @@ def setup_app_dock_routes() -> APIRouter:
         require_admin(request)
 
     @router.get("/api/app-dock/apps")
-    async def apps(request: Request):
+    async def apps(request: Request, query: str = "", running_only: bool = False):
         guard(request)
-        return await asyncio.to_thread(app_dock.list_apps)
+        return filter_catalog(await asyncio.to_thread(app_dock.list_apps), query, running_only)
 
     @router.get("/api/app-dock/icon/{app_id}")
     async def icon(request: Request, app_id: str):

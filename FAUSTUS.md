@@ -9417,6 +9417,10 @@ Encargo del usuario: «Prueba y haz todo lo pendiente, quédalo perfecto», sobr
 
 ## 11-11-2026 · App Dock: la interfaz completa de un Hoard junto al chat (Ágora #2779)
 
+La pestaña App permite fijar aplicaciones en el navegador, filtrar por las que están en marcha y buscar por varias palabras sin distinguir tildes, espacios ni signos en los nombres. Intro abre una coincidencia única. Al actualizar, la lista sigue visible y un aviso indica si el Hub solo pudo ofrecer datos anteriores.
+
+El agente y MCP pueden usar `app_view` con `scope: "catalog"`, `query` y `running_only` sin abrir ninguna aplicación. La ruta equivalente es `GET /api/app-dock/apps?query=...&running_only=true`. Si `stale` es verdadero, el estado corresponde a la última respuesta disponible.
+
 Un Hoard se abre entero en una pestaña del panel lateral, al lado de la conversación: la persona lo usa a mano y el agente ve la pantalla y actúa en ella con un cursor con nombre. Es la parte del anfitrión y del servidor del contrato `docs/APP_DOCK.md` del Hoard Hub; el puente que corre dentro de cada Hoard lo escribe otro agente.
 - Servidor: `src/app_dock.py` guarda por chat qué app está acoplada (`{app_id, name, url, tools, context, ready, updated}`) y hace de cita entre el agente y la página: `call()` emite `call` por SSE, espera el resultado que llega por `POST /api/app-dock/result` (45 s) y devuelve `no_app`, `no_host` (sin pestaña abierta, al instante), `not_ready`, `timeout` o `closed`. Si la pestaña se va o se cierra la app, las llamadas pendientes fallan en el acto. Las apps salen de `GET <hub>/api/apps` (se descartan las absorbidas y las que no se pueden lanzar estando paradas); si la app está parada se arranca por el Hub antes de acoplarla.
 - Rutas `routes/app_dock_routes.py` (admin): `/api/app-dock/apps`, `icon/{id}`, `open`, `close`, `state` (GET y POST), `events` (SSE con saludo y latido de 15 s, exento del tiempo máximo en `app.py`), `result` y `call` (para el servidor MCP). La CSP admite como marco `127.0.0.1:*`, `localhost:*` y el host del Hub si no es local.

@@ -287,6 +287,22 @@ def client(monkeypatch):
     return TestClient(app)
 
 
+def test_passive_catalog_across_agent_and_api_without_a_docked_app(client, monkeypatch):
+    rows = [*APPS, {**APPS[1], "id": "art", "name": "Graphic Studio", "purpose": "Diseño gráfico"}]
+    monkeypatch.setattr(app_dock, "list_apps", lambda: {"apps": rows, "available": True, "stale": True})
+    monkeypatch.setattr(app_dock, "start_through_hub", lambda *a: pytest.fail("passive catalogue started an app"))
+    agent = app_dock_tools.AppViewTool()
+    answer = run(agent.execute({"scope": "catalog", "query": "STUDIO diseno"}, {}))
+    result = client.get("/api/app-dock/apps", params={"query": "studio diseño"}).json()
+    assert answer["result"] == result and result["apps"] == [rows[2]] and result["stale"]
+    assert client.get("/api/app-dock/apps?running_only=true").json()["apps"] == [APPS[0]]
+    assert run(agent.execute({"scope": "catalog", "query": "darwin’s"}, {}))["result"]["apps"] == [APPS[0]]
+    assert len(client.get("/api/app-dock/apps").json()["apps"]) == 3
+    assert app_dock.get("s1")["app_id"] is None
+    monkeypatch.setattr(app_dock, "list_apps", lambda: {"apps": [], "available": False})
+    assert run(agent.execute({"scope": "catalog"}, {}))["error_class"] == "app_dock.hub_unavailable"
+
+
 def test_routes_apps_open_state_result_close(client):
     r = client.get("/api/app-dock/apps").json()
     assert r["available"] and [a["id"] for a in r["apps"]] == ["darwin", "links"]

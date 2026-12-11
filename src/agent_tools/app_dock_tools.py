@@ -9,11 +9,12 @@ call answers `no_host` at once.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, Dict, List, Optional
 
 from src import app_dock
-from src.app_dock_contract import _GENERIC, _own_tools, _page_args, _render_view
+from src.app_dock_contract import _GENERIC, _own_tools, _page_args, _render_view, filter_catalog
 
 def _args(content: Any) -> Dict[str, Any]:
     if isinstance(content, dict):
@@ -87,6 +88,12 @@ class AppOpenTool:
 class AppViewTool:
     async def execute(self, content: Any, ctx: dict) -> dict:
         a = _args(content)
+        if a.get("scope") == "catalog":
+            listing = filter_catalog(await asyncio.to_thread(app_dock.list_apps), str(a.get("query") or ""),
+                                     a.get("running_only") is True)
+            if not listing.get("available"):
+                return _fail("app_view", "hub_unavailable", listing.get("error") or "App catalogue unavailable")
+            return {"output": json.dumps(listing, ensure_ascii=False), "exit_code": 0, "result": listing}
         sid = app_dock.resolve_session((ctx or {}).get("session_id"))
         snap = app_dock.get(sid)
         if not snap.get("app_id"):

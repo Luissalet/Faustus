@@ -59,7 +59,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T,>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
-export const listApps = () => request<{ apps: DockApp[]; hub?: string; available: boolean; error?: string }>('/api/app-dock/apps');
+export const listApps = () => request<{ apps: DockApp[]; hub?: string; available: boolean; stale?: boolean; error?: string }>('/api/app-dock/apps');
 export const iconUrl = (id: string) => `/api/app-dock/icon/${encodeURIComponent(id)}`;
 /** Dock an app in the chat. The server starts it through the Hub when it is down, so this can take a while. */
 export const openApp = (session: string, app: string, project?: string) =>

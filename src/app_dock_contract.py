@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from typing import Any, Dict
 
 APP_DOCK_SCHEMAS = [
@@ -24,11 +25,13 @@ APP_DOCK_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "app_view",
-            "description": "See the app docked beside the chat: what the person has selected or is looking at, an outline of the visible page (headings, text and every control with a ref) and the app's own tools. Call it before app_act, and again after the person or an action changed the screen. scope=page outlines the whole page instead of the visible part. Answers no_host when the person has no window showing this chat (call app_open or tell them). Ver la app abierta al lado.",
+            "description": "Use scope=catalog to find available apps without opening them, even with no app docked. For a docked app, see the person's selection, an outline with a ref per control and the app's own tools. Call it before app_act and after the screen changes. scope=page outlines the whole page. Screen and page need a window showing this chat. Buscar aplicaciones o ver la app abierta al lado.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "scope": {"type": "string", "enum": ["screen", "page"], "description": "screen (default): what is visible; page: the whole page"}
+                    "scope": {"type": "string", "enum": ["screen", "page", "catalog"], "description": "screen (default) for the visible part, page for the whole page, catalog to find apps without opening or starting them"},
+                    "query": {"type": "string", "description": "For catalog, words in the app name, id or purpose"},
+                    "running_only": {"type": "boolean", "description": "For catalog, only apps reported as running. Check stale before relying on state."}
                 }
             }
         }
@@ -51,6 +54,22 @@ APP_DOCK_SCHEMAS = [
         }
     },
 ]
+
+
+def filter_catalog(listing: dict, query: str = "", running_only: bool = False) -> dict:
+    """Keep availability and freshness even for an empty match. Never change the Hub's cached rows."""
+    def fold(text: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if c.isalnum())
+
+    terms = [fold(term) for term in query.split()]
+    rows = []
+    for app in listing.get("apps", []):
+        if running_only and app.get("state") != "running":
+            continue
+        fields = [fold(str(app.get(k) or "")) for k in ("name", "id", "purpose")]
+        if all(any(term in value for value in fields) for term in terms):
+            rows.append(app)
+    return {**listing, "apps": rows}
 
 
 _GENERIC = {

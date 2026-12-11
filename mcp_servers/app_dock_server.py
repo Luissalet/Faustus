@@ -84,7 +84,12 @@ async def call_tool(name: str, arguments: dict):
     base = (os.environ.get("FAUSTUS_INTERNAL_API_URL") or os.environ.get("FAUSTUS_URL") or internal_api_base()).rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=70, trust_env=False) as client:
-            if name == "app_open":
+            if name == "app_view" and args.get("scope") == "catalog":
+                r = await client.get(base + "/api/app-dock/apps", headers=_headers(),
+                                     params={"query": args.get("query", ""), "running_only": args.get("running_only", False)})
+                payload = r.json()
+                error = not r.is_success or not payload.get("available")
+            elif name == "app_open":
                 r = await client.post(base + "/api/app-dock/open", headers=_headers(),
                                       json={"session": session, "app": args.get("app", ""), "wait": 4,
                                             "project": args.get("project")})

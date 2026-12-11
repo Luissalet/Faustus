@@ -11474,6 +11474,13 @@ Could not open {name}: {reason}	No he podido abrir {name}: {reason}
 Send a first message to open an app beside this conversation.	Envía un primer mensaje para abrir una app al lado de esta conversación.
 Loading the apps	Cargando las apps
 Filter apps	Filtrar apps
+All apps	Todas
+Pinned apps	Fijadas
+Running apps	En marcha
+Refresh apps	Actualizar aplicaciones
+Pin {name}	Fijar {name}
+Showing the last known list. App states may have changed.	Se muestra la última lista disponible. El estado de las aplicaciones puede haber cambiado.
+No pinned apps yet. Use the pin beside an app to keep it at the top.	No hay aplicaciones fijadas. Usa la chincheta junto a una aplicación para mantenerla arriba.
 No apps found.	No hay apps.
 Agent connected	Agente conectado
 Switch app	Cambiar de app

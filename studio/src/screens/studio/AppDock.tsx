@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, LayoutGrid, Maximize2, Minimize2, RotateCw, Undo2, X } from 'lucide-react';
+import { ExternalLink, LayoutGrid, Maximize2, Minimize2, Pin, RotateCw, Undo2, X } from 'lucide-react';
 import { Button, IconButton } from '../../components';
 import {
   closeApp, dockErrorNotice, iconUrl, listApps, openApp, postDockResult, postDockState, registerFrame,
@@ -54,8 +54,18 @@ function AppIcon({ app }: { app: Pick<DockApp, 'id' | 'name' | 'icon'> }) {
 function stateLabel(state: string): string {
   if (state === 'running') return t('Running');
   if (state === 'starting') return t('Starting');
-  return t('Stopped');
+  return state === 'stopped' || state === 'down' ? t('Stopped') : t('Unknown');
 }
+
+const PIN_KEY = 'faustus.dock.pins';
+function readPins(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PIN_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : [];
+  } catch { return []; }
+}
+
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
 
 function Picker({ sessionId, current, onPicked, onCancel }: {
   sessionId: string | null; current: string | null; onPicked: () => void; onCancel?: () => void;
@@ -65,21 +75,47 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
   const [filter, setFilter] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
+  const [pins, setPins] = useState(readPins);
+  const [group, setGroup] = useState<'all' | 'pins' | 'running'>('all');
+  const [stale, setStale] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
+
+  const togglePin = (id: string) => {
+    const next = pins.includes(id) ? pins.filter(p => p !== id) : [...pins, id];
+    setPins(next);
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(next)); } catch { /* in-memory pins still work */ }
+  };
 
   const load = useCallback(() => {
+    const version = ++request.current;
+    setLoading(true);
     setError('');
-    setApps(null);
     listApps()
-      .then(r => { if (r.available) setApps(r.apps); else setError(t('The Hoard Hub did not answer. Start it to open apps beside the chat.')); })
-      .catch(e => setError((e as Error).message));
+      .then(r => {
+        if (version !== request.current) return;
+        if (!r.available) throw Error(t('The Hoard Hub did not answer. Start it to open apps beside the chat.'));
+        setApps(r.apps);
+        setStale(Boolean(r.stale));
+      })
+      .catch(e => {
+        if (version === request.current) { setError((e as Error).message); setStale(true); }
+      })
+      .finally(() => { if (version === request.current) setLoading(false); });
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => { if (sessionId) load(); }, [load, sessionId]);
 
   const shown = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    const rows = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q) || a.purpose.toLowerCase().includes(q));
-    return rows.sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || a.name.localeCompare(b.name));
-  }, [apps, filter]);
+    const terms = filter.split(/\s+/).map(fold).filter(Boolean);
+    const rows = (apps ?? []).filter(a => {
+      if (group === 'pins' && !pins.includes(a.id)) return false;
+      if (group === 'running' && a.state !== 'running') return false;
+      const fields = [a.id, a.name, a.purpose].map(fold);
+      return terms.every(term => fields.some(value => value.includes(term)));
+    });
+    return rows.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id))
+      || Number(b.state === 'running') - Number(a.state === 'running') || a.name.localeCompare(b.name));
+  }, [apps, filter, group, pins]);
 
   const pick = async (app: DockApp) => {
     if (!sessionId || busyId) return;
@@ -107,7 +143,7 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
       </div>
       {!sessionId ? (
         <p className="fs-appdock__empty">{t('Send a first message to open an app beside this conversation.')}</p>
-      ) : error ? (
+      ) : error && apps === null ? (
         <div className="fs-appdock__empty" role="alert">
           <p>{error}</p>
           <Button size="sm" label={t('Try again')} onClick={load} />
@@ -118,13 +154,28 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
         </ul>
       ) : (
         <>
-          <input className="fs-appdock__filter" type="search" value={filter} onChange={e => setFilter(e.target.value)}
-            placeholder={t('Filter apps')} aria-label={t('Filter apps')} data-testid="app-dock-filter" />
+          <div className="fs-appdock__search">
+            <input className="fs-appdock__filter" type="search" value={filter} onChange={e => setFilter(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && fold(filter) && shown.length === 1 && !loading) {
+                  e.preventDefault();
+                  void pick(shown[0]);
+                }
+              }}
+              placeholder={t('Filter apps')} aria-label={t('Filter apps')} data-testid="app-dock-filter" />
+            <IconButton icon={RotateCw} label={t('Refresh apps')} size="sm" onClick={load} disabled={loading || !!busyId} />
+          </div>
+          <div className="fs-appdock__groups" role="group" aria-label={t('Filter apps')}>
+            {([['all', t('All apps')], ['pins', t('Pinned apps')], ['running', t('Running apps')]] as const).map(([id, label]) =>
+              <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label}</button>)}
+          </div>
+          {stale && <p className="fs-appdock__note" role="status">{t('Showing the last known list. App states may have changed.')}</p>}
           {failure && <p className="fs-appdock__fail" role="alert">{failure}</p>}
-          {shown.length === 0 ? <p className="fs-appdock__empty">{t('No apps found.')}</p> : (
+          {shown.length === 0 ? <p className="fs-appdock__empty">{group === 'pins' && !filter.trim()
+            ? t('No pinned apps yet. Use the pin beside an app to keep it at the top.') : t('No apps found.')}</p> : (
             <ul className="fs-appdock__list">
               {shown.map(app => (
-                <li key={app.id}>
+                <li key={app.id} className="fs-appdock__choice">
                   <button type="button" className="fs-appdock__row" data-state={app.state} data-current={app.id === current || undefined}
                     disabled={Boolean(busyId)} aria-busy={busyId === app.id || undefined}
                     onClick={() => void pick(app)} data-testid={'app-dock-app-' + app.id}>
@@ -136,6 +187,11 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
                     {busyId === app.id
                       ? <span className="fs-appdock__starting" role="status"><span className="fs-appdock__spin" aria-hidden="true" />{t('Starting {name}…', { name: app.name })}</span>
                       : <span className="fs-appdock__chip" data-state={app.state}>{stateLabel(app.state)}</span>}
+                  </button>
+                  <button type="button" className="fs-appdock__pin" aria-pressed={pins.includes(app.id)}
+                    title={pins.includes(app.id) ? t('Unpin {name}', { name: app.name }) : t('Pin {name}', { name: app.name })}
+                    aria-label={t('Pin {name}', { name: app.name })} onClick={() => togglePin(app.id)}>
+                    <Pin size={15} aria-hidden="true" />
                   </button>
                 </li>
               ))}
