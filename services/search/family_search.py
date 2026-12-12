@@ -8,7 +8,7 @@ def search(query, count, transport=None):
             from src import family_services
             family_services.configure()
             transport = family_services.fam_web.search
-        result = transport(query, limit=min(50, count), timeout=21)
+        result = transport(query, limit=min(50, count), engines=["magellan"], timeout=21)
         if result.get("via") != "magellan":
             return []
         return [{"url": h["url"], "title": h.get("title", ""), "snippet": h.get("snippet", ""),
