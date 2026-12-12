@@ -113,6 +113,12 @@ def _call_provider(provider_name: str, query: str, count: int, time_filter: str 
     if provider_name == "firecrawl":
         return firecrawl_search(query, count, time_filter)
     elif provider_name == "searxng":
+        from . import family_search
+        from .providers import _NEWS_HINTS
+        if not time_filter and not any(h in query.lower() for h in _NEWS_HINTS):
+            results = family_search.search(query, count)
+            if results:
+                return results
         return searxng_search_api(query, count, time_filter=time_filter)
     elif provider_name == "brave":
         return brave_search(query, count, time_filter)
