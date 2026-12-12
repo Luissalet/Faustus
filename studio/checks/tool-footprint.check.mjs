@@ -91,6 +91,16 @@ const sample = {
   assert(calls[0].url === '/api/tools/footprint', `empty filters dropped (got ${calls[0].url})`);
 }
 
+{
+  calls.length = 0;
+  const before = { result: { tools: [] } };
+  const after = { tools: [{ name: 'draft', inputSchema: { type: 'object' } }] };
+  reply({ changes: [{ name: 'draft' }] });
+  const difference = await mod.compareToolFootprints(before, after);
+  assert(calls.length === 1 && calls[0].method === 'POST' && calls[0].url === '/api/tools/footprint/compare', 'one comparison request');
+  assert(calls[0].body === JSON.stringify({ before, after }) && difference.changes[0].name === 'draft', 'preserves saved responses');
+}
+
 assert(mod.footprintSourceLabel('builtin') === 'Built-in', 'builtin label');
 assert(mod.footprintSourceLabel('email') === 'email', 'mcp source passthrough');
 assert(mod.footprintSourceLabel('context') === 'context', 'mcp id not remapped');

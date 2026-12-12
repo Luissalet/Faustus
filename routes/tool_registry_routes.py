@@ -23,6 +23,7 @@ from src.tool_footprint import (
     DEFAULT_SIMILARITY,
     DEFAULT_TOP,
     builtin_exposure,
+    compare_footprints,
     footprint_report,
     native_twin,
     source_of as footprint_source_of,
@@ -137,6 +138,15 @@ def setup_tool_registry_routes():
         report["fingerprint"] = catalog_fingerprint(rows)
         report["mcp_attached"] = mcp_manager is not None
         return report
+
+    @router.post("/footprint/compare")
+    def footprint_compare(request: Request, body: dict):
+        """Compare two saved tools/list responses without consulting the connected catalogue."""
+        require_admin(request)
+        try:
+            return compare_footprints(body.get("before"), body.get("after"))
+        except (ValueError, RecursionError) as error:
+            raise HTTPException(422, str(error)) from error
 
     @router.get("/footprint/turns")
     def footprint_turns(request: Request, session_id: str = "", message_id: str = "", limit: int = 5):

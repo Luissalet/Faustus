@@ -245,6 +245,85 @@ def near_duplicates(costs: Sequence[Mapping[str, Any]], *, similarity: float = D
     return pairs[:max(0, int(limit))]
 
 
+def _saved_catalogue(snapshot: Any) -> List[dict]:
+    """Unwrap complete tools/list responses without dropping malformed rows or partial pages."""
+    for key in ("result", "tools"):
+        if isinstance(snapshot, Mapping):
+            if snapshot.get("nextCursor") or "error" in snapshot:
+                raise ValueError("Provide complete tools/list responses without errors or a nextCursor.")
+            if key in snapshot:
+                snapshot = snapshot[key]
+    if not isinstance(snapshot, list) or len(snapshot) > 2000:
+        raise ValueError("Each catalogue must contain a list of up to 2000 tools.")
+    for index, tool in enumerate(snapshot, 1):
+        if not isinstance(tool, Mapping) or not isinstance(tool.get("name"), str) or not tool["name"].strip():
+            raise ValueError(f"Tool {index} needs a name.")
+        schema = tool.get("inputSchema")
+        if (not isinstance(schema, dict) or not isinstance(tool.get("description", ""), str)
+                or not isinstance(schema.get("required", []), list)
+                or any(not isinstance(p, str) for p in schema.get("required", []))):
+            raise ValueError(f"Tool {index} needs a valid inputSchema and an optional text description.")
+    # Sorting object keys keeps equivalent snapshots stable even for tokenizers sensitive
+    # to order. Lists, including repeated entries, retain their order and multiplicity.
+    canonical = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    if len(canonical.encode("utf-8")) > 8 * 1024 * 1024:
+        raise ValueError("Each catalogue must fit in 8 MiB.")
+    # Only feed MCP input fields to the shared adapter. Extension fields must not
+    # replace a saved definition with a nested OpenAI-style function or executor.
+    return rows_from_mappings({k: tool[k] for k in ("name", "description", "inputSchema", "server", "server_id", "source")
+                               if k in tool} for tool in json.loads(canonical))
+
+
+def compare_footprints(before: Any, after: Any, *, count: Optional[Counter] = None) -> Dict[str, Any]:
+    """Compare two saved MCP input catalogues. Never resolve a server or return raw definitions."""
+    count = count or default_counter()
+
+    def snapshot(value):
+        rows = _saved_catalogue(value)
+        costs = tool_costs(rows, count=count)
+        by_name = {}
+        for row, cost in zip(rows, costs):
+            schema = row["input_schema"]
+            cost["schema_bytes"] = len(_dumps(schema).encode("utf-8"))
+            cost["description_bytes"] = len(row["description"].encode("utf-8"))
+            by_name.setdefault(row["name"], []).append((row, cost))
+        collisions = {c["short_name"]: c["tools"] for c in name_collisions(costs)}
+        return by_name, costs, collisions
+
+    def totals(costs):
+        return {"count": len(costs), **{key: sum(c[key] for c in costs)
+                                        for key in ("tokens", "schema_bytes", "description_bytes")}}
+
+    old, old_cost, old_conflicts = snapshot(before)
+    new, new_cost, new_conflicts = snapshot(after)
+    changes = []
+    repeated = []
+    for name in sorted(old.keys() | new.keys()):
+        left, right = old.get(name, []), new.get(name, [])
+        if len(left) > 1 or len(right) > 1:
+            repeated.append({"name": name, "before": len(left), "after": len(right)})
+        if sorted(_dumps(r) for r, _ in left) == sorted(_dumps(r) for r, _ in right):
+            continue
+        previous, current = (totals([c for _, c in group]) for group in (left, right))
+        kind = "added" if not left else "removed" if not right else "changed"
+        row = {"name": name, "kind": kind, "before": previous, "after": current,
+               "token_delta": current["tokens"] - previous["tokens"]}
+        if len(left) == len(right) == 1:
+            a, b = left[0][0], right[0][0]
+            old_required, new_required = (set(r["input_schema"].get("required", [])) for r in (a, b))
+            row.update(schema_changed=_dumps(a["input_schema"]) != _dumps(b["input_schema"]),
+                       description_changed=a["description"] != b["description"],
+                       required_added=sorted(new_required - old_required),
+                       required_removed=sorted(old_required - new_required))
+        changes.append(row)
+    changes.sort(key=lambda c: (-abs(c["token_delta"]), c["name"]))
+    conflicts = [{"short_name": key, "before": old_conflicts.get(key, []), "after": new_conflicts.get(key, [])}
+                 for key in sorted(old_conflicts.keys() | new_conflicts.keys())
+                 if old_conflicts.get(key) != new_conflicts.get(key)]
+    return {"before": totals(old_cost), "after": totals(new_cost), "changes": changes,
+            "repeated_names": repeated, "collision_changes": conflicts}
+
+
 def footprint_report(rows: Sequence[Any], *, model: str = "", top: int = DEFAULT_TOP,
                      similarity: float = DEFAULT_SIMILARITY,
                      exposure_of: Optional[Callable[[str], Optional[str]]] = None,
@@ -330,5 +409,5 @@ __all__ = [
     "OVERSIZED_DESCRIPTION_TOKENS", "DEFAULT_SIMILARITY", "DEFAULT_TOP",
     "source_of", "short_name", "wire_schema", "default_counter", "description_words",
     "jaccard", "builtin_exposure", "native_twin", "rows_from_mappings", "tool_costs",
-    "name_collisions", "near_duplicates", "footprint_report",
+    "name_collisions", "near_duplicates", "footprint_report", "compare_footprints",
 ]

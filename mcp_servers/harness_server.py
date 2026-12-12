@@ -209,13 +209,17 @@ async def list_tools() -> list[Tool]:
                 "descriptions worth trimming, the same short name published by several servers, "
                 "and near-duplicate descriptions. Without `tools` it audits the built-in catalogue; "
                 "with `tools` (an MCP tools/list or OpenAI tool list, each item optionally with "
-                "`server`) it audits that list. Read-only, no model."
+                "`server`) it audits that list. Pass `compare` instead for differences between two saved "
+                "MCP catalogues, including input schemas and required parameters. Read-only, no model."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
                     "tools": {"type": "array", "items": {"type": "object"},
                               "description": "Optional catalogue to audit instead of the built-in one."},
+                    "compare": {"type": "object", "required": ["before", "after"],
+                                "properties": {side: {"type": ["array", "object"]} for side in ("before", "after")},
+                                "description": "Two complete saved tools/list responses or arrays of MCP tools."},
                     "top": {"type": "integer", "minimum": 1, "maximum": 200,
                             "description": "How many heaviest tools to list (default 15)."},
                     "similarity": {"type": "number", "minimum": 0.1, "maximum": 1,
@@ -662,6 +666,15 @@ def _load_builtin_catalogue():
 
 def _tool_footprint(args: dict) -> dict:
     from src import tool_footprint as tf
+
+    if "compare" in args:
+        pair = args["compare"]
+        if not isinstance(pair, dict) or "tools" in args:
+            return {"error": "Supply compare with before and after instead of tools."}
+        try:
+            return tf.compare_footprints(pair.get("before"), pair.get("after"))
+        except (ValueError, RecursionError) as error:
+            return {"error": str(error)}
 
     try:
         top = int(args.get("top") or tf.DEFAULT_TOP)

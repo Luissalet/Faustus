@@ -1,4 +1,4 @@
-import { getJson } from './api';
+import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER, getJson, responseReason } from './api';
 
 /**
  * Tool-catalogue footprint (FAUSTUS §277 / OBJ-56) — prompt cost by source,
@@ -77,6 +77,43 @@ export interface ToolFootprintFilter {
   top?: number;
   similarity?: number;
   model?: string;
+}
+
+interface SavedToolTotals {
+  count: number;
+  tokens: number;
+  schema_bytes: number;
+  description_bytes: number;
+}
+
+export interface FootprintComparison {
+  before: SavedToolTotals;
+  after: SavedToolTotals;
+  repeated_names: { name: string; before: number; after: number }[];
+  collision_changes: { short_name: string; before: string[]; after: string[] }[];
+  changes: {
+    name: string;
+    kind: 'added' | 'removed' | 'changed';
+    before: SavedToolTotals;
+    after: SavedToolTotals;
+    token_delta: number;
+    schema_changed?: boolean;
+    description_changed?: boolean;
+    required_added?: string[];
+    required_removed?: string[];
+  }[];
+}
+
+export async function compareToolFootprints(before: unknown, after: unknown): Promise<FootprintComparison> {
+  const path = '/api/tools/footprint/compare';
+  const response = await fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
+    body: JSON.stringify({ before, after }),
+  });
+  if (!response.ok) throw new ApiError(await responseReason(response, path), response.status);
+  return response.json();
 }
 
 function qs(params: Record<string, string | number | undefined>): string {

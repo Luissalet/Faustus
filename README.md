@@ -79,6 +79,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Inspect tool evidence, syntax checks, project tests and review results. Shadow-git checkpoints give diffs and restoration without touching the project's own repository.
 - Work with repositories from the Git panel, and track typed issues on a project board that agents can read and update.
 - A model router picks a local or remote model per turn from measured speed and history, and never moves to a paid route without an explicit allowance. See the [router API](docs/api/model_router.md).
+- In **Settings → Tools → Tool footprint**, choose **Compare saved catalogues** and select two complete MCP `tools/list` JSON responses. The comparison shows added and removed tools, input schema and description changes, changes to required parameters, name collisions, UTF-8 bytes and estimated token cost. Repeated names keep their counts without guessing which definitions match. The administrator API `POST /api/tools/footprint/compare` takes `before` and `after`. The harness MCP tool `tool_footprint` takes the same pair under `compare`. Each snapshot accepts a JSON-RPC response, a result object or an array of up to 2000 tools. The comparison neither connects to the listed servers nor saves the definitions.
 
 ### Project knowledge and memory
 
