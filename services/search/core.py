@@ -112,13 +112,13 @@ def _call_provider(provider_name: str, query: str, count: int, time_filter: str 
     """Call a search provider by name. Returns list of results or empty list."""
     if provider_name == "firecrawl":
         return firecrawl_search(query, count, time_filter)
-    elif provider_name == "searxng":
+    elif provider_name == "magellan":
         from . import family_search
         from .providers import _NEWS_HINTS
-        if not time_filter and not any(h in query.lower() for h in _NEWS_HINTS):
-            results = family_search.search(query, count)
-            if results:
-                return results
+        if time_filter or any(h in query.lower() for h in _NEWS_HINTS):
+            return []
+        return family_search.search(query, count)
+    elif provider_name == "searxng":
         return searxng_search_api(query, count, time_filter=time_filter)
     elif provider_name == "brave":
         return brave_search(query, count, time_filter)
@@ -140,8 +140,8 @@ _FALLBACK_ORDER = ["duckduckgo"]
 
 
 def _build_provider_chain(primary: str) -> List[str]:
-    """Build ordered list: primary first, then configured/default fallbacks."""
-    chain = [primary]
+    """Prefer family search for general keyless searches, retaining the configured provider as fallback."""
+    chain = ["magellan", primary] if primary in ("searxng", "duckduckgo") else [primary]
     settings = _get_search_settings()
     user_chain = settings.get("search_fallback_chain") or []
     if isinstance(user_chain, str):
@@ -198,7 +198,7 @@ def searxng_search_results(query: str, count: int = 10, time_filter: str = None)
 
     results: List[dict] = []
     for provider_name in provider_chain:
-        for attempt in range(2):
+        for attempt in range(1 if provider_name == "magellan" else 2):
             try:
                 logger.info(f"Attempting {provider_name} search (attempt {attempt + 1})")
                 results = _call_provider(provider_name, query, count, time_filter)
@@ -306,7 +306,7 @@ def comprehensive_web_search(
     for provider_name in provider_chain:
         last_err = None
         empty = False
-        for attempt in range(2):
+        for attempt in range(1 if provider_name == "magellan" else 2):
             try:
                 search_results = _call_provider(provider_name, query, fetch_count, time_filter)
                 if search_results:
