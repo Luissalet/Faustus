@@ -133,6 +133,19 @@ def search(query: str, *, limit: int = 10, freshness_days: Optional[int] = None,
         payload["freshness_days"] = int(freshness_days)
     if engines:
         payload["engines"] = list(engines)
+    # Older hubs can proxy registered tools but don't yet route web searches.
+    # Keep explicit providers, disabled web access and news on their original path.
+    if not news and (not engines or engines == ["magellan"]) and payload["query"].strip():
+        code, info = _get("/api/web/status", min(timeout, 2.0))
+        if (code == 200 and isinstance(info, dict) and info.get("enabled") is True
+                and "search_owner" not in info):
+            args = {k: v for k, v in payload.items() if k not in ("news", "engines")}
+            reply = _f.call("magellan", "magellan_search", args, timeout=min(timeout, 19.0))
+            result = reply.get("result") if reply.get("ok") else None
+            if isinstance(result, dict) and result.get("hits"):
+                return dict(result, ok=True, via="magellan", ms=reply.get("ms"))
+            if engines:
+                return {"ok": False, "hits": [], "errors": {"magellan": "no usable results"}}
     status, data = _post("/api/web/search", payload, timeout)
     return _answer(status, data)
 
