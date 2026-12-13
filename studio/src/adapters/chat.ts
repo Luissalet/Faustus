@@ -2824,6 +2824,8 @@ export interface CompactionPin {
  *  folded turn still points back to. */
 export interface CompactionEvent {
   kind: string;
+  tokensBefore: number;
+  tokensAfter: number;
   foldedCount: number;
   pinnedSkipped: number;
   evidenceRefs: string[];
@@ -2835,6 +2837,8 @@ function compactionEventFrom(raw: unknown): CompactionEvent | null {
   return {
     kind: str(r.kind),
     foldedCount: num(r.folded_count) ?? 0,
+    tokensBefore: num(r.tokens_before) ?? 0,
+    tokensAfter: num(r.tokens_after) ?? 0,
     pinnedSkipped: num(r.pinned_skipped) ?? 0,
     evidenceRefs: asArray<unknown>(r.evidence_refs).map(String).filter(Boolean),
   };

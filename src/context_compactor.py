@@ -1179,6 +1179,22 @@ async def summarize_rows(
     return guarded
 
 
+def _belongs_to_tool_batch(row: Any) -> bool:
+    if not isinstance(row, dict):
+        return False
+    meta = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    return row.get("role") == "tool" or (
+        row.get("role") == "user" and str(meta.get("source") or "").startswith(TOOL_IMAGE_SOURCE_PREFIX)
+    )
+
+
+def _before_tool_batch(rows: List[Dict], cut: int) -> int:
+    """Keep a parallel call and all its consecutive results on the same side."""
+    while cut > 0 and _belongs_to_tool_batch(rows[cut]):
+        cut -= 1
+    return cut
+
+
 async def maybe_compact(
     session,
     endpoint_url: str,
@@ -1200,8 +1216,9 @@ async def maybe_compact(
 
     Returns (messages, context_length, was_compacted).
     """
-    messages = refresh_compaction_approvals(messages)
+    source = messages
     context_length = await warm_context_length(endpoint_url, model, get_context_length)
+    messages = refresh_compaction_approvals(source)
     # Calibrated: `model` is known here, so the compaction-threshold gate
     # uses this model's real chars->tokens ratio instead of the generic
     # chars*0.3 guess (src/token_calibration.py).
@@ -1235,9 +1252,15 @@ async def maybe_compact(
         return messages, context_length, False
 
     # Split conversation: summarize older half, keep recent half
-    split_point = len(convo_msgs) // 2
+    split_point = _before_tool_batch(convo_msgs, len(convo_msgs) // 2)
+    if not split_point:
+        return messages, context_length, False
     older = convo_msgs[:split_point]
     recent = convo_msgs[split_point:]
+
+    # Approval refresh builds a separate list but shares message objects.
+    # A shallow copy misses in-place edits while the summarizer is running.
+    before = tuple(_text_fingerprint(row) for row in source)
 
     # Count prior compactions from existing summary messages
     compaction_count = sum(
@@ -1261,7 +1284,9 @@ async def maybe_compact(
                 # The last messages are pinned: the fold never reaches them.
                 pinned = len(convo_msgs) - decision_forks.PINNED_TAIL_MESSAGES
                 if 2 <= pinned < split_point:
-                    split_point = pinned
+                    split_point = _before_tool_batch(convo_msgs, pinned)
+                    if not split_point:
+                        return messages, context_length, False
                     older = convo_msgs[:split_point]
                     recent = convo_msgs[split_point:]
                 goal = next((_content_as_text(m.get("content")) for m in reversed(older + recent)
@@ -1282,12 +1307,14 @@ async def maybe_compact(
         if verbatim:
             digest = f"{digest}\n\n{verbatim}"
         summary, _report = guard_compaction_summary(digest, convo_text)
+        if not summary.strip() or before != tuple(_text_fingerprint(row) for row in source):
+            return refresh_compaction_approvals(source), context_length, False
         if kept_receipts and isinstance(compaction_state, dict):
             compaction_state["decision_receipts"] = kept_receipts
         return _finish_compaction(
             session, messages, system_msgs, older, recent, summary, used,
             context_length, owner, persist, compaction_state, split_point,
-            kind="extract", pinned_msgs=pinned_msgs,
+            kind="extract", pinned_msgs=pinned_msgs, model=model,
         )
 
     try:
@@ -1304,21 +1331,23 @@ async def maybe_compact(
         )
     except PrivacyPolicyError as e:
         logger.warning(f"Compaction summary blocked by privacy policy: {e.error_info.message}")
-        return messages, context_length, False
+        return refresh_compaction_approvals(source), context_length, False
     except Exception as e:
         logger.error(f"Compaction summary failed: {e}")
-        return messages, context_length, False
+        return refresh_compaction_approvals(source), context_length, False
 
+    if not summary.strip() or before != tuple(_text_fingerprint(row) for row in source):
+        return refresh_compaction_approvals(source), context_length, False
     return _finish_compaction(
         session, messages, system_msgs, older, recent, summary, used,
         context_length, owner, persist, compaction_state, split_point,
-        kind="llm_summary", pinned_msgs=pinned_msgs,
+        kind="llm_summary", pinned_msgs=pinned_msgs, model=model,
     )
 
 
 def _finish_compaction(session, messages, system_msgs, older, recent, summary, used,
                        context_length, owner, persist, compaction_state, split_point,
-                       *, kind: str, pinned_msgs=()):
+                       *, kind: str, pinned_msgs=(), model=None):
     """The part of ``maybe_compact`` after the summary text exists, shared by
     the model summary and the extractive digest."""
     # A14: what the LLM summary above must not be allowed to lose — built
@@ -1357,6 +1386,13 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
         "content": summary_content,
     }
 
+    # Measure the complete replacement with the same model calibration as the
+    # original, including the reminder and the pinned messages.
+    reminder = post_compact_reminder(session, owner)
+    compacted = (system_msgs + [summary_msg] + ([reminder] if reminder else [])
+                 + list(pinned_msgs) + recent)
+    new_used = estimate_tokens_for(compacted, model)
+
     # CTX-02: same log compact_with_integrity writes to, for the LLM-summary
     # fallback path — a session that never crosses the deterministic path
     # (few protected turns, or an error there) still leaves a record of what
@@ -1369,17 +1405,10 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
         compaction_pins.record_event(
             owner or "", str(session_id_for_log or ""), kind=kind,
             marker_text=summary, folded_count=len(older),
-            tokens_before=used, tokens_after=0,
+            tokens_before=used, tokens_after=new_used,
         )
     except Exception:  # noqa: BLE001 - the log is diagnostic, never load-bearing
         logger.debug("maybe_compact: could not record compaction event", exc_info=True)
-
-    # Post-compaction reminder (project objectives + standing instructions):
-    # the summary is lossy and the plan is the first thing it loses. Never
-    # allowed to break compaction — the helper returns None on any failure.
-    reminder = post_compact_reminder(session, owner)
-    compacted = (system_msgs + [summary_msg] + ([reminder] if reminder else [])
-                 + list(pinned_msgs) + recent)
 
     # Update the session history to match. The rows to delete are named
     # individually by the history stamps the prompt builder left on them
@@ -1408,7 +1437,6 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
         if compaction_state is not None:
             compaction_state["applied"] = True
 
-    new_used = estimate_tokens(compacted)
     logger.info(
         f"Compacted: {used} -> {new_used} tokens "
         f"({len(older)} messages summarized, {len(recent)} kept)"
@@ -2001,33 +2029,19 @@ def _tool_batch_starts(messages: List[Dict[str, Any]]) -> List[int]:
     return starts
 
 
+def _tool_batch(messages: List[Dict[str, Any]], start: int) -> range:
+    end = start + 1
+    while end < len(messages) and _belongs_to_tool_batch(messages[end]):
+        end += 1
+    return range(start, end)
+
+
 def _indices_in_last_tool_rounds(messages: List[Dict[str, Any]], keep_rounds: int) -> set:
     """Message indices belonging to the last ``keep_rounds`` tool batches."""
     starts = _tool_batch_starts(messages)
     if keep_rounds <= 0 or not starts:
         return set()
-    kept_starts = starts[-keep_rounds:]
-    protected: set = set()
-    for s in kept_starts:
-        protected.add(s)
-        j = s + 1
-        while j < len(messages):
-            msg = messages[j]
-            if not isinstance(msg, dict):
-                break
-            role = msg.get("role")
-            if role == "tool":
-                protected.add(j)
-                j += 1
-                continue
-            meta = msg.get("metadata") if isinstance(msg.get("metadata"), dict) else {}
-            source = str(meta.get("source") or "")
-            if role == "user" and source.startswith(TOOL_IMAGE_SOURCE_PREFIX):
-                protected.add(j)
-                j += 1
-                continue
-            break
-    return protected
+    return {i for start in starts[-keep_rounds:] for i in _tool_batch(messages, start)}
 
 
 def _overflow_stub(
@@ -2430,7 +2444,7 @@ async def apply_midturn_pressure(
     if used >= soft_pct * context_length:
         try:
             compacted, _ctx, was = await maybe_compact(
-                None,
+                {"id": session_id} if session_id else None,
                 endpoint_url,
                 model,
                 current,
@@ -2534,6 +2548,13 @@ def compact_with_integrity(
             if i not in protected_idx:
                 protected_idx.add(i)
                 pinned_skipped += 1
+
+    # A pin, a code fence or the tail can protect just one result in a
+    # parallel batch. Retain its parent and siblings as one valid exchange.
+    for start in _tool_batch_starts(convo):
+        batch = _tool_batch(convo, start)
+        if not protected_idx.isdisjoint(batch):
+            protected_idx.update(batch)
 
     older_idx = [i for i in range(len(convo)) if i not in protected_idx]
     if not older_idx:

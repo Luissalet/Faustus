@@ -476,7 +476,8 @@ async def list_tools() -> list[Tool]:
                 "and the first place the prompt prefix changed, and the hash "
                 "of the context configuration. Use it to explain why a turn "
                 "behaved differently from the one before it, or why a server "
-                "re-read a long prompt. Prompt text is never returned."
+                "re-read a long prompt. Includes the session's last compaction "
+                "counts and estimated tokens before and after. Prompt text is never returned."
             ),
             inputSchema={
                 "type": "object",
@@ -834,13 +835,17 @@ def _tool_diagnostics(owner: str, args: dict) -> list[TextContent]:
 
 
 def _tool_prompt_audit(owner: str, args: dict) -> list[TextContent]:
+    from src.context_engine import compaction_pins
     from src.context_engine.adapters.session_store import persisted_prompt_audits
     session_id = str(args.get("session_id") or "").strip()
     if not session_id:
         return _text_result("Error: session_id is required.")
     turns = persisted_prompt_audits(session_id, owner, limit=_limit(args.get("limit"), 3, 20))
+    event = compaction_pins.last_event(owner, session_id)
+    counts = {key: event[key] for key in ("kind", "created_at", "folded_count", "pinned_skipped",
+                                          "tokens_before", "tokens_after")} if event else None
     return _json_result({"ok": True, "session_id": session_id,
-                         "turns": list(turns), "count": len(turns)})
+                         "turns": list(turns), "count": len(turns), "last_compaction": counts})
 
 
 def _tool_continuity(owner: str, args: dict) -> list[TextContent]:

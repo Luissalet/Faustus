@@ -11593,7 +11593,7 @@ async def _stream_agent_loop_body(
                 pass
             if not was_compacted:
                 compacted_source, _candidate_context, was_compacted = await maybe_compact(
-                    None,
+                    {"id": session_id} if session_id else None,
                     candidate_url,
                     candidate_model,
                     compacted_source,
