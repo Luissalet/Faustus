@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, RefreshCw, RotateCcw } from 'lucide-react';
+import { Play, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '../../components';
 import { getJson, responseReason } from '../../adapters/api';
 import { getLang } from '../../i18n';
@@ -175,6 +175,7 @@ export function ImprovementCyclesPanel() {
         <ul className="fs-cycles__list">{cycles.map(c => <li key={c.id}><button type="button" onClick={() => setSelected(c.id)} aria-pressed={selected === c.id}><span>{c.name}</span><small>{new Date(c.created_at).toLocaleString()} · {statusLabel(c.status)}</small></button></li>)}</ul>
         {selected && !detail && <p role="status">{text('Loading results…', 'Cargando resultados…')}</p>}
         {detail && <div aria-live="polite"><h3>{detail.cycle.name}</h3><p>{statusLabel(detail.cycle.status)} · {text('Target', 'Objetivo')}: {detail.cycle.spec.target_group} · {text('Threshold', 'Umbral')}: {pct(detail.cycle.spec.regression_threshold)}{detail.cycle.frozen && <> · {text('Frozen battery', 'Batería congelada')} <code>{detail.cycle.frozen.digest.slice(0, 12)}</code></>}</p>{detail.cycle.error && <p role="alert">{detail.cycle.error}</p>}
+          {!['queued', 'running'].includes(detail.cycle.status) && <Button size="sm" variant="ghost" icon={Trash2} label={text('Remove from history', 'Quitar del historial')} disabled={!!busy} onClick={() => void action('delete', async () => { const r = await fetch(`${base}/${selected}`, { method: 'DELETE', credentials: 'same-origin' }); if (!r.ok) throw new Error(await responseReason(r, `${base}/${selected}`)); setSelected(''); setDetail(null); await reload(); })} />}
           {detail.cycle.failure_origins && Object.keys(detail.cycle.failure_origins).length > 0 && <p>{text('Baseline failures', 'Fallos de partida')}: {Object.entries(detail.cycle.failure_origins).map(([k, n]) => `${originLabel(k)} ${n}`).join(' · ')}</p>}
           {detail.cycle.candidates.map((c, i) => { const patch = detail.patches.find(p => p.patch_id === c.patch_id); const status = patch?.status === 'promoted' || patch?.status === 'reverted' ? patch.status : c.status;
             return <article className="fs-cycles__candidate" key={c.patch_id ?? i}><div className="fs-cycles__head"><h4>{text('Candidate', 'Candidato')} {i + 1}</h4><strong data-status={status}>{statusLabel(status)}</strong></div><p>{c.proposal.reason}</p><code>{c.proposal.edit.kind} / {c.proposal.edit.key}</code><pre>{typeof c.proposal.edit.value === 'string' ? c.proposal.edit.value : JSON.stringify(c.proposal.edit.value)}</pre>

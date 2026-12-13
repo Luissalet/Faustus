@@ -299,3 +299,15 @@ async def test_cycle_records_origins_and_refuses_a_battery_changed_after_creatio
     db.save(saved)
     refused = await cycles.run(changed["id"], "fixture", store=store, model_call=model, proposer_fn=proposals)
     assert refused["status"] == "error" and "cambiaron" in refused["error"]
+
+
+def test_a_finished_cycle_can_be_removed_from_history_but_not_a_running_one(store):
+    db = cycles.CycleStore(store)
+    record = cycles.create(spec(), "fixture", store=store)
+    with pytest.raises(ValueError):
+        db.delete(record["id"], "fixture")          # still queued
+    record["status"] = "done"
+    db.save(record)
+    assert not db.delete(record["id"], "stranger")
+    assert db.delete(record["id"], "fixture")
+    assert db.get(record["id"], "fixture") is None

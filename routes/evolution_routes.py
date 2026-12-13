@@ -159,6 +159,16 @@ def setup_evolution_routes() -> APIRouter:
             if patch: patches.append(patch.to_dict())
         return {"cycle": record, "patches": patches}
 
+    @router.delete("/cycles/{cycle_id}")
+    def delete_cycle(request: Request, cycle_id: str):
+        """Remove a finished cycle from the history; applied edits keep their own undo."""
+        try:
+            if not cycles.CycleStore().delete(cycle_id, cycle_owner(request)):
+                raise HTTPException(404, "No existe el ciclo.")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        return {"deleted": cycle_id}
+
     @router.post("/cycles")
     async def start_cycle(request: Request, body: cycles.CycleSpec):
         owner = cycle_owner(request)

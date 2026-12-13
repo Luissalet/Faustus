@@ -170,3 +170,7 @@ when the row passed). The cycle keeps the baseline counts in
 `failure_origins`; each candidate keeps `origins` with `before` and `after`
 counts and the case ids it `fixed`, `broke` or `changed` to another origin.
 The proposer receives the labelled baseline rows.
+
+`DELETE /api/harness/cycles/{id}` removes a finished cycle from the history
+(409 while it is queued or running). Edits it applied are not touched; each
+keeps its own revert.

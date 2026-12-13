@@ -247,6 +247,17 @@ class CycleStore:
             row = conn.execute("SELECT payload FROM improvement_cycles WHERE id=? AND owner=?", (ident, owner)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def delete(self, ident, owner):
+        """Forget a finished cycle's record (its applied edits stay, each with its own undo)."""
+        record = self.get(ident, owner)
+        if not record:
+            return False
+        if record.get("status") in ("queued", "running"):
+            raise ValueError("El ciclo sigue en marcha.")
+        with self.harness._conn() as conn:
+            conn.execute("DELETE FROM improvement_cycles WHERE id=? AND owner=?", (ident, owner))
+        return True
+
     def list(self, owner):
         with self.harness._conn() as conn:
             rows = conn.execute("SELECT payload FROM improvement_cycles WHERE owner=? ORDER BY rowid DESC LIMIT 100", (owner,)).fetchall()
