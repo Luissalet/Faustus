@@ -6069,7 +6069,7 @@ that the property held.*
 
 **Verificado.** Corrida base: hit@5 0.969, MRR 0.891, 0 fugas. `tests/test_bench_memory_recall.py` fija esos números (redondeados) como suelo para que una regresión futura falle el test en vez de pasar desapercibida.
 
-**No verificable sin la máquina en vivo.** El banco corre contra la búsqueda real pero con datos sintéticos aislados; no se ha corrido todavía contra la memoria real de una máquina en vivo.
+**Memoria entre sesiones.** En Cookbook → Optimizar, el [banco de recuperación](docs/api/bench.md#memoria-entre-sesiones) comprueba ocho preguntas sobre seis sesiones ficticias en español. Muestra qué hechos faltan para enlazar varias pistas y si la búsqueda devuelve recuerdos futuros o caducados. Se puede ejecutar con `python -m src.bench.memory_recall --sessions`, `POST /api/bench/memory-sessions` o la herramienta MCP `memory_bench_sessions`. Solo mide recuperación con fechas explícitas y datos sintéticos. No evalúa respuestas de un modelo ni lee recuerdos personales.
 
 **Ficheros.** `src/bench/memory_recall.py` (nuevo), `tests/test_bench_memory_recall.py` (nuevo).
 

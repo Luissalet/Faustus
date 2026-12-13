@@ -84,6 +84,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 
 ### Conocimiento de proyecto y memoria
 
+- En Cookbook → Optimizar, [prueba la recuperación de recuerdos](docs/api/bench.md#memoria-entre-sesiones) en seis conversaciones ficticias. Revisa qué hechos faltan entre los primeros resultados, con su fecha y sesión, sin cargar un modelo ni leer memorias personales.
 - Los proyectos guardan archivos, documentos, fuentes, objetivos e instrucciones con independencia del nombre de la carpeta en la barra lateral.
 - El motor de contexto recupera, ordena y presupuesta material de las fuentes del proyecto, el historial y la memoria, y enseña con qué se construyó cada turno. El almacenamiento persistente amplía lo que se puede recuperar, no la ventana de contexto nativa del modelo.
 - Biblioteca → Familia muestra también ejemplos de procedimientos recibidos de otras aplicaciones, con la ejecución, los criterios y las salidas. Se puede reanudar el archivado en su proyecto y abrir la revisión que devuelve el catálogo de archivos. En «Preparar un fragmento de lectura», pulsa «Ver líneas» para consultar el texto numerado de la revisión archivada o de una salida compartida antes de enviarlo.
