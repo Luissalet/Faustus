@@ -16052,6 +16052,10 @@ Dos capacidades más sobre el grafo de código (`src/code_graph/`), también sin
 - **Limits.** The per-turn skill selector still ranks only the skills installed in Faustus; the bank is consulted when the agent calls its tools.
 - **Adding a family connector away from the PC.** When the PC Hub serves an app's bridge, creating its connector no longer checks that the app folder and bridge script exist on the machine Faustus runs on (`resolve_preset_values(check_paths=False)`; `tests/test_connectors.py`).
 
+## Skill `verified-blocks`: trabajo por bloques con pre y poscondiciones — 13-12-2026 (Darwin 1192)
+
+`skills/library/verified-blocks/SKILL.md` toma el método de 100x-engineer-skill y lo reescribe para Faustus: partir un cambio de varios pasos en bloques, cada uno con una precondición que se comprueba antes de tocar nada y una poscondición observable (la orden exacta o la pantalla que la prueba), parar en el primer bloque que no la cumple y cerrar con un informe por bloque. Las pruebas, salidas y capturas van al informe y nunca al repositorio. Completa `verification-loop` (el repaso final) e `intent-driven-development` (los criterios de hecho). Se instala desde Skills → Biblioteca o `POST /api/skills/library/install`; `tests/test_skill_library.py` la valida con el resto.
+
 # Seguridad, permisos y aprobaciones
 
 ## 31. El sandbox de verdad: Fase 1 del masterplan (04-09-2026, mañana)
