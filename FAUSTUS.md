@@ -8018,7 +8018,7 @@ Cada conversación de Studio decide quién la trabaja (`src/thread_agents.py`, e
 - **Worktree del hilo.** Opcional: rama `thread/<id>` desde el HEAD (o la base que se pida) de un repo, en `DATA_DIR/thread_worktrees/`. Los turnos de los ejecutores trabajan dentro; el panel muestra ficheros cambiados, commits y el diff contra el commit de partida, y hace commit, push (publica la rama en `origin` la primera vez) y pull request (token de GitHub o `gh`). Quitar el worktree conserva la rama.
 - **Studio.** Botón «Agente del hilo» en la cabecera de la conversación (muestra el nombre del agente cuando no es Faustus); funciona igual en la vista móvil.
 - **API y MCP.** `GET /api/threads/agents`, `GET|PUT /api/threads/{id}/agent`, `POST /api/threads/{id}/turn`, `POST /api/threads/{id}/handoff`, `GET /api/threads/{id}/jobs/{job}`, `POST …/jobs/{job}/cancel`, `POST|GET|DELETE /api/threads/{id}/worktree`, `POST …/worktree/commit|push|pr`. Servidor integrado «Thread agents and worktrees» (`thread_agents`) con `thread_agents_list`, `thread_agent_get`, `thread_agent_set`, `thread_send`, `thread_handoff`, `thread_job`, `thread_job_cancel` y `thread_worktree_create|status|commit|push|pr|remove`.
-- **Límites.** Los ejecutores necesitan `agent_external_runners` activado y su binario instalado. Pasar una tarea al propio Faustus no existe todavía: los pases van a ejecutores de línea de comandos.
+- **Límites.** Los ejecutores de línea de comandos necesitan `agent_external_runners` activado y su binario instalado (el pase al propio Faustus no, ver «Pasar a…» arriba).
 
 ## 2. Arnés de fiabilidad del agente (31-08-2026, madrugada)
 
