@@ -35,6 +35,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { Close as ClosePopover } from '@radix-ui/react-popover';
+import { VoiceNoteTray } from './VoiceNote';
 import type { Dictation } from '../../adapters/speech';
 import {
   memo,
@@ -556,6 +558,8 @@ export function Composer({
     });
   }, [sessionId, onNotice]);
 
+  const voiceNote = useRef<{ open(): void }>(null);
+
   /* ── Dictation ── */
   const [dictation, setDictation] = useState<Dictation | null>(null);
   const [transcribing, setTranscribing] = useState(false);
@@ -889,6 +893,14 @@ export function Composer({
         </ul>
       )}
 
+      <VoiceNoteTray ref={voiceNote} key={JSON.stringify([sessionId, knobs.incognito])}
+        session={knobs.incognito ? null : sessionId}
+        onInsert={text => {
+          setDraft([draftRef.current.trimEnd(), text].filter(Boolean).join('\n\n'));
+          flushDraft();
+          textareaRef.current?.focus();
+        }} />
+
       {(attachments.length > 0 || pendingFiles.length > 0) && (
         <AttachmentList
           pendingFiles={pendingFiles}
@@ -1000,6 +1012,11 @@ export function Composer({
             }}
             data-testid="studio-file-input"
           />
+          <ClosePopover asChild>
+            <button type="button" className="fs-studio__chip" onClick={() => voiceNote.current?.open()} data-testid="studio-voice-note">
+              <AudioLines size={14} />{t('Voice note')}
+            </button>
+          </ClosePopover>
           <button type="button" className="fs-studio__chip" disabled={uploading} onClick={() => fileInputRef.current?.click()} data-testid="studio-attach"><Paperclip size={14} />{uploading ? t('Uploading…') : t('Attach files')}</button>
 
           <button
