@@ -83,6 +83,8 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 
 ### Project knowledge and memory
 
+- In Memory → Learned rules → View pack → Try a question, [preview grouped facts](docs/api/memory-pack-groups.md) without saving changes.
+
 - In Cookbook → Optimize, [test memory retrieval](docs/api/bench.md#memoria-entre-sesiones) across six fictional conversations. Inspect which dated facts are missing from the first results without loading a model or reading personal memories.
 - Projects hold files, documents, sources, objectives and instructions independently of the sidebar folder name.
 - The context engine retrieves, ranks and budgets material from project sources, history and memory, and shows what a turn was built from. Persistent storage extends what can be retrieved, not the model's native context window.
@@ -95,6 +97,8 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Search imported history from other assistants alongside local knowledge.
 
 ### Research, documents and everyday work
+
+- In Research → Web, [read a dynamic page](docs/api/reach-browser.md) in one visit, wait for a CSS selector and check what changed. The same operation is available through Reach and MCP `browse_and_extract`.
 
 - Research with source tracking, citation checks and report export; answers show source links beside their claims.
 - Write and edit documents and export them as source files, HTML, PDF or DOCX. Research reports also export to Markdown, text and JSON.
@@ -120,6 +124,8 @@ ComfyUI is a separate service; model weights, custom nodes and their licences ar
 Compose triggers, conditions, waits, human approvals, media steps, script steps and stored reports on a canvas. The server advances started workflows and wakes timed steps; attempts hold leases so a late result cannot overwrite a cancellation or a newer attempt. Script steps run in Docker with permissions bound to the exact code and command. See [script skill setup](docs/design/workflow-script-skills.md).
 
 ### Voice
+
+From the chat **+** menu, [Voice note](docs/ui/voice-notes.md) records or opens audio. Recover the recording in the same thread after a disconnect, transcribe it and add it to the draft before sending.
 
 A voice session with English and Spanish recognition, spoken replies, interruption and a reactive sphere. Choose a browser, system or local voice, or use the [shared voice service](docs/api/shared-voice.md) for manual reading and spoken replies with text fallback. Voice input goes through the same conversation and tool-permission flow as typed input. Natural dictation cleans fillers and spoken self-corrections, uses project vocabulary and keeps the original and final text in Voice settings. On the Windows desktop app, a global hotkey dictates into any program. When the family's speech-to-text service is used, Faustus asks its registered owner (Boltagon's Hoard) first and falls back to the previous owner's address and then to local recognition. Local speech recognition can require optional packages. See [`requirements-voice.txt`](requirements-voice.txt). See the [voice guide](docs/design/voice-jarvis.md).
 

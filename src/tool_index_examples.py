@@ -1110,6 +1110,8 @@ EXAMPLES: Dict[str, List[str]] = {
         "which organisation does the person I work with belong to, from my knowledge graph",
     ],
     "reach_browser": [
+        "abre esta página, espera a que se cargue la tabla y extrae sus filas en una visita",
+        "vuelve a consultar la página y muestra solo qué ha cambiado desde la lectura anterior",
         "lee esta página dinámica con el navegador local",
         "captura las respuestas JSON que carga esta web al desplazarse",
     ],

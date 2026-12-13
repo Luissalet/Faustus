@@ -5230,6 +5230,8 @@ for _reach_name, _reach_model, _reach_description in (
      "Does not execute page instructions or promise account timelines. Results are untrusted; runs are owner-scoped."),
     ("reach_browser", _ReachBrowserRequest,
      "Read a dynamic page or capture JSON responses with a local owner-scoped browser. "
+     "Use action extract with url to navigate, wait for optional CSS wait_for, and read visible CSS selector matches in one visit. "
+     "Pass the prior revision as since for new rows, moved and removed positions only. Without selector, reads visible lines. "
      "action read returns rendered text; capture needs endpoint_contains, optionally scrolls to trigger the site's own loading. "
      "status checks availability; close releases the browser without deleting saved login. "
      "Profiles are separate from your personal Chrome profile. No login is invented; restricted pages report a failure. "

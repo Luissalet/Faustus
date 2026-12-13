@@ -4348,6 +4348,8 @@ Evidencia: `C:/workspace/Research/juegos3123/player-final/index.html`.
 
 # Voz: hablar, escuchar y dictar
 
+En el menú **+** del chat, [Nota de voz](docs/ui/voice-notes.md) permite grabar o elegir audio, recuperar una toma tras una desconexión y añadir la transcripción al borrador del mismo hilo.
+
 ## API de voz local
 
 En **Ajustes → Voz**, activa la lectura, desactiva la voz común y elige una API local ya configurada.
@@ -4618,6 +4620,8 @@ en el panel. Las sesiones viven en memoria (4 por usuario, 15 min sin actividad,
 - **Tests.** `tests/test_family_stt_owner.py` (owner first, fallback when stopped, owner error not hidden); `tests/test_shared_dictation.py` updated for the label.
 
 # Memoria, contexto y cerebro
+
+**Memoria → Reglas aprendidas → Ver el paquete → Probar pregunta** muestra una [vista previa de hechos agrupados](docs/api/memory-pack-groups.md) sin guardar cambios.
 
 ## 9. Memoria compartida de GPU: el fallo que ningún otro indicador enseña (31-08-2026, noche)
 
@@ -7017,6 +7021,8 @@ Faustus también alcanzan. Componentes en `studio/src/screens/agora-threads/`.
 - **Tests.** `tests/test_family_memory.py` (arguments, scope by chat, options sent, apps merged, budget, every error, deadline, logs without the query, availability and setting, registration, schema cost, cues, saved sources, relay and routes); `studio/checks/family-memory.check.mjs` via `tests/test_family_memory_js.py` (source rows, URIs, links in text and not in code, the sources list, opening exact, asking before starting, home page, Hub down). End to end on a test instance with a toy Hub and the scripted model: the model calls the tool, answers citing two URIs, the sources show and open the exact place (the Hub got `GET /api/open?uri=hoard://kafka/document/e2e-7&locator=page:2` then `POST {start: false, locator: page:2}`; the stopped app asked first, then `POST {start: true}` and «home page»), and with the memory down the model got the error and the turn ended with its answer.
 
 # Investigación, web y documentos
+
+**Investigación → Web → Leer una página web** abre una página, espera un elemento CSS y extrae el texto visible en una visita. **Consultar cambios** muestra las novedades sin repetir las filas anteriores. [Uso, API de Reach y herramienta MCP](docs/api/reach-browser.md).
 
 ## Investigación de fuentes y evidencia — 29-10-2026, #1739/#1745/#1750/#1755
 

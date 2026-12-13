@@ -24,7 +24,7 @@ from src.browser_extraction import detect_restricted_access
 from src.constants import DATA_DIR
 from src.contracts.base import now_iso
 from src.hoard_link.web.browser import BrowserRung
-from src.reach.extract import MAX_BODY_BYTES, _safe_ref
+from src.reach.extract import MAX_BODY_BYTES, Selector, _safe_ref
 
 _BROWSERS = {}
 _LOCK = threading.Lock()
@@ -33,20 +33,25 @@ _PROFILE_LOCKS = {}
 
 class BrowserRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["read", "capture", "status", "close"] = "read"
+    action: Literal["read", "capture", "extract", "status", "close"] = "read"
     url: str | None = Field(default=None, max_length=2048)
     profile: str = Field(default="research", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     endpoint_contains: str | None = Field(default=None, min_length=1, max_length=2048)
     timeout_s: int = Field(default=25, ge=1, le=60)
     scrolls: int = Field(default=0, ge=0, le=20)
     max_responses: int = Field(default=10, ge=1, le=30)
+    selector: Selector | None = Field(default=None, description="Extract visible text for each CSS match. Default: body lines.")
+    wait_for: Selector | None = Field(default=None, description="Optional visible CSS readiness signal for extract.")
+    since: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$", description="Previous extract revision for changes only.")
 
     @model_validator(mode="after")
     def source(self):
-        if self.action in ("read", "capture") and (not self.url or urlsplit(self.url).scheme not in ("http", "https")):
+        if self.action in ("read", "capture", "extract") and (not self.url or urlsplit(self.url).scheme not in ("http", "https")):
             raise ValueError("an HTTP(S) URL is required")
         if self.action == "capture" and not self.endpoint_contains:
             raise ValueError("capture needs endpoint_contains")
+        if self.action != "extract" and any((self.selector, self.wait_for, self.since)):
+            raise ValueError("selector, wait_for and since need action extract")
         return self
 
 
@@ -183,6 +188,9 @@ def _capture(request: BrowserRequest, *, owner=None, remaining=25, cancel=None):
 
 
 async def run_browser(request: BrowserRequest, *, owner=None):
+    if request.action == "extract":
+        from src.reach.page_extract import browse_and_extract
+        return await _cancellable_thread(browse_and_extract, request, owner=owner)
     if request.action == "capture":
         return await _cancellable_thread(capture, request, owner=owner)
     browser = browser_for(owner, request.profile)

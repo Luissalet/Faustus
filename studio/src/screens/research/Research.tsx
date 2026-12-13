@@ -59,6 +59,7 @@ import { Rich } from '../rich';
 import { Vitals } from '../studio/Vitals';
 import { VramAdmissionDialog } from '../VramAdmissionDialog';
 import { PodcastPanel } from './Podcast';
+import { BrowsePage } from './BrowsePage';
 import { ConnectedSources, ConnectedTimeline, ConnectedReport, ConnectedSourceLabel } from './ConnectedResearch';
 import { connectedTitle, groupEntries, sourceGroup, sourceGroups, sourceLocation, splitConnectedBibliography } from './connectedSources';
 import { OfficialOnlyFilter, SourceAuthorityFlags, officialCountOf, visibleSources } from './SourceAuthority';
@@ -843,6 +844,10 @@ export function ResearchScreen() {
         <label className="fs-rs__setting"><span>{t('Research in')}</span><select className="fs-field" value={settings.dataScope ?? 'web'} onChange={e => setSettings(s => ({ ...s, dataScope: e.target.value as 'web' | 'connected' }))} data-testid="research-data-scope">
           <option value="web">{t('Web')}</option><option value="connected">{t('My connected data')}</option>
         </select></label>
+        {settings.dataScope !== 'connected' && <BrowsePage onAdd={url => {
+          setQuery(q => q.includes(url) ? q : [q.trimEnd(), url].filter(Boolean).join('\n'));
+          queryRef.current?.focus();
+        }} />}
         <div className="fs-rs__prompt-heading">
           <label htmlFor="research-prompt">{t('Research instructions')}</label>
           <span className="fs-spacer" />

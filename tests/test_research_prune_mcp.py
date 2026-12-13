@@ -20,7 +20,7 @@ def _call(name, arguments):
 def test_server_identity_and_tool_surface():
     assert srv.server.name == "research_prune"
     tools = asyncio.run(srv.list_tools())
-    assert [t.name for t in tools] == ["page_prune"]
+    assert [t.name for t in tools] == ["page_prune", "browse_and_extract"]
     schema = tools[0].inputSchema
     assert schema["required"] == ["query"]
     assert len(tools[0].description) > 60

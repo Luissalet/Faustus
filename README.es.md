@@ -84,6 +84,8 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 
 ### Conocimiento de proyecto y memoria
 
+- En Memoria → Reglas aprendidas → Ver el paquete → Probar pregunta, [consulta los hechos agrupados](docs/api/memory-pack-groups.md) sin guardar cambios.
+
 - En Cookbook → Optimizar, [prueba la recuperación de recuerdos](docs/api/bench.md#memoria-entre-sesiones) en seis conversaciones ficticias. Revisa qué hechos faltan entre los primeros resultados, con su fecha y sesión, sin cargar un modelo ni leer memorias personales.
 - Los proyectos guardan archivos, documentos, fuentes, objetivos e instrucciones con independencia del nombre de la carpeta en la barra lateral.
 - El motor de contexto recupera, ordena y presupuesta material de las fuentes del proyecto, el historial y la memoria, y enseña con qué se construyó cada turno. El almacenamiento persistente amplía lo que se puede recuperar, no la ventana de contexto nativa del modelo.
@@ -97,6 +99,8 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - El asistente puede usar `family_memory_search` como fuente si el Hub y la memoria central responden y `agent_family_memory` está activado. El proyecto del chat o la esfera activa acotan la búsqueda. Studio abre las citas `hoard://` en la app correspondiente y pide confirmación si tiene que iniciarla.
 
 ### Investigación, documentos y trabajo diario
+
+- En Investigación → Web, [lee una página dinámica](docs/api/reach-browser.md) en una visita, espera a un selector CSS y consulta los cambios. La misma operación está disponible en Reach y MCP con `browse_and_extract`.
 
 - Investiga con seguimiento de fuentes, comprobación de citas y exportación de informes; las respuestas enseñan los enlaces a las fuentes junto a lo que afirman.
 - Escribe y edita documentos y expórtalos como ficheros fuente, HTML, PDF o DOCX. Los informes de investigación también se exportan como Markdown, texto y JSON.
@@ -122,6 +126,8 @@ ComfyUI es un servicio aparte; los pesos de los modelos, los nodos personalizado
 Compón disparadores, condiciones, esperas, aprobaciones humanas, pasos de medios, pasos de script e informes guardados en un lienzo. El servidor hace avanzar los flujos iniciados y despierta los pasos con temporizador; los intentos llevan un arriendo para que un resultado tardío no pise una cancelación ni un intento más nuevo. Los pasos de script se ejecutan en Docker con permisos ligados al código y al comando exactos. Consulta la [configuración de skills con script](docs/design/workflow-script-skills.md).
 
 ### Voz
+
+En el menú **+** del chat, [Nota de voz](docs/ui/voice-notes.md) permite grabar o elegir un audio y recuperar la toma en el mismo hilo tras una desconexión. Transcribe, añade el texto al borrador y envía desde Studio.
 
 Una sesión de voz con reconocimiento en inglés y español, respuestas habladas, interrupción y una esfera reactiva. Elige una voz del navegador, del sistema o local, o usa el [servicio de voz compartido](docs/api/shared-voice.md) para leer texto en voz alta y escuchar las respuestas, que siguen disponibles por escrito. La entrada por voz pasa por el mismo flujo de conversación y de permisos que la escrita. El dictado natural limpia muletillas y autocorrecciones, usa el vocabulario del proyecto y conserva el texto original y el final en Ajustes de voz. En la aplicación de escritorio de Windows, un atajo global dicta en cualquier programa. Cuando se usa el servicio de voz a texto de la familia, Faustus lo pide primero a su dueño registrado (Boltagon's Hoard) y, si no responde, a la dirección del dueño anterior y después al reconocimiento local. El reconocimiento de voz local puede requerir paquetes opcionales. Consulta [`requirements-voice.txt`](requirements-voice.txt). Consulta la [guía de voz](docs/design/voice-jarvis.md).
 
