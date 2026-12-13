@@ -127,6 +127,12 @@ async def list_tools() -> list[Tool]:
     from src.family_deliveries import tool_specs
     return [
         Tool(
+            name="memory_bench_sessions",
+            description="Test cross-session evidence retrieval on synthetic Spanish memories. "
+                        "Reports missing facts at ranks 1, 3 and 5 and temporal leaks. No user data or models.",
+            inputSchema={"type": "object", "properties": {}, "additionalProperties": False},
+        ),
+        Tool(
             name="manage_memory",
             description="Manage the user's memory system: list, add, edit, delete, or search memories.",
             inputSchema={
@@ -345,6 +351,13 @@ def _memory_changes(arguments: dict) -> list[TextContent]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    if name == "memory_bench_sessions":
+        from src.bench.memory_sessions import run_sessions
+        try:
+            report = await asyncio.to_thread(run_sessions)
+        except RuntimeError as exc:
+            return _text_result(f"Error: {exc}")
+        return _text_result(json.dumps(report, ensure_ascii=False))
     if name in {"learn_from_run", "family_delivery_get", "family_compare_procedures", "family_reading_excerpt",
                 "family_preview_lines", "family_example_context", "family_delivery_resume"}:
         from src.family_deliveries import call

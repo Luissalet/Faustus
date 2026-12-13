@@ -297,6 +297,24 @@ export function listSuites(signal?: AbortSignal): Promise<Suite[]> {
   return get<{ suites: Suite[] }>('/api/bench/suites', signal).then((d) => d.suites);
 }
 
+export interface SessionReport {
+  complete: Record<string, number>;
+  leaks: number;
+  evidence: Record<string, { session: string; date: string; text: string }>;
+  cases: Array<{
+    key: string;
+    query: string;
+    as_of: string;
+    expected: string[];
+    missing: Record<string, string[]>;
+    leaks: string[];
+  }>;
+}
+
+export function testMemorySessions(): Promise<SessionReport> {
+  return post<SessionReport>('/api/bench/memory-sessions');
+}
+
 export interface ProfilesFor {
   current: InferenceProfile | null;
   saved: InferenceProfile[];

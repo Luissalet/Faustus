@@ -5,6 +5,7 @@ same reasoning `routes/inference_routes.py` already gave for INF-02).
 
 ```
 GET  /api/bench/suites                          -> {suites}
+POST /api/bench/memory-sessions                 -> synthetic cross-session evidence report
 GET  /api/bench/profiles?endpoint=&model=        -> {current, saved}
 POST /api/bench/plan                             -> {run}
 POST /api/bench/runs/{id}/start                  -> {run}   (202, background)
@@ -114,6 +115,15 @@ def _run_in_background(run_id: str) -> None:
 
 def setup_benchmark_routes() -> APIRouter:
     router = APIRouter(tags=["bench"])
+
+    @router.post("/api/bench/memory-sessions")
+    async def memory_sessions(request: Request):
+        require_admin(request)
+        from src.bench.memory_sessions import run_sessions
+        try:
+            return await asyncio.to_thread(run_sessions)
+        except RuntimeError as exc:
+            return _error(503, str(exc), "bench.unavailable")
 
     @router.get("/api/bench/suites")
     async def list_suites_route(request: Request):

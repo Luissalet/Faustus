@@ -13,6 +13,49 @@ velocidad de decodificación de este modelo exacto, una estimación de
 duración — y nunca toca un modelo, un proceso ni la puerta de admisión.
 Solo `start()`, una acción explícita posterior, llama al motor.
 
+## Memoria entre sesiones
+
+En **Cookbook → Optimizar → Memoria entre sesiones**, pulsa **Probar la
+recuperación de recuerdos**. Elige cuántos resultados examinar por pregunta
+(1, 3 o 5) y despliega una pregunta para ver los hechos recuperados y los
+ausentes, con la fecha y la sesión de origen. Cambiar el límite reutiliza el
+informe. La prueba funciona sin arrancar un modelo.
+
+El mismo informe se obtiene en una instalación Python de Faustus mediante
+`POST /api/bench/memory-sessions` (administración), la herramienta
+`memory_bench_sessions` del servidor MCP de memoria (sin argumentos) o
+`src.bench.memory_recall.run_sessions()`. La CLI admite otros límites de 1 a 15
+y escribe el informe solo si se indica un archivo.
+
+```sh
+python -m src.bench.memory_recall --sessions --k 1,3,5 --json sesiones.json
+```
+
+La serie `memory_sessions_es_v1` contiene 15 hechos inventados de seis
+sesiones en español y ocho preguntas. Algunas piden combinar varias pistas,
+como enlazar la obra con la sala y la sala con la entrada accesible. Otras
+repiten la misma pregunta a ambos lados de un cambio de preferencia o de
+turno. Cada consulta usa una sola búsqueda de `memory_engine.search`, con
+reloj fijo y fecha de consulta explícita (`as_of`) a mediodía UTC. La fecha
+final de validez también cuenta como válida.
+
+- `complete[k]` cuenta las preguntas con todos los hechos esperados entre
+  los primeros *k* resultados y sin hechos fuera de fecha en la lista completa.
+  Se divide por el número de casos para obtener la proporción. Una pregunta
+  con tres hechos necesarios nunca puede completarse con dos resultados.
+- `cases` detalla el orden hasta el mayor límite, los hechos esperados y los
+  ausentes en cada corte. Sus claves remiten a `evidence`, con sesión,
+  texto y fechas. `leaks` suma las apariciones de hechos futuros o caducados
+  en toda la lista devuelta por cada búsqueda, incluso fuera del corte visible.
+
+El proceso de prueba usa almacenamiento temporal y vectores deterministas
+de `src.hash_embed`, con un límite de 30 segundos. Mide recuperación de
+evidencias. Quedan fuera la extracción de recuerdos desde conversaciones,
+la interpretación de fechas en lenguaje natural y la generación de respuestas.
+Los ejemplos son originales, inspirados en LoCoMo. Para comparar ejecuciones
+usa la misma serie y los mismos cortes. La serie histórica de recuperación
+y su opción `--compare` siguen disponibles sin `--sessions`.
+
 ## Qué mide cada capa
 
 Dos capas, no una:

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, EmptyState, ExecutionTimeline } from '../../components';
 import { executionMetricsFrom } from '../../adapters/chat';
 import { endpointsFor } from '../../adapters/cookbook';
+import { MemorySessions } from './MemorySessions';
 import type { ModelEndpoint } from '../../adapters/settings';
 import {
   activateProfile,
@@ -605,6 +606,7 @@ export function Optimize({ say }: OptimizeProps) {
 
   return (
     <div className="fs-ck__opt" data-testid="bench-optimize">
+      <MemorySessions />
       <p className="fs-prose">
         {t(
           'Measure a configuration that is already running, on the suites below, before deciding anything. Opening this screen never starts a benchmark by itself — only "Start benchmark" does, after you have seen the plan.',

@@ -76,9 +76,10 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 from src import hash_embed
 from src import memory_engine
+from src.bench.memory_sessions import run_sessions
 
 __all__ = [
-    "ANCHOR", "CORPUS", "QUERIES", "run", "run_lifecycle", "compare", "score_ranked",
+    "ANCHOR", "CORPUS", "QUERIES", "run", "run_lifecycle", "run_sessions", "compare", "score_ranked",
 ]
 
 # A fixed instant, never wall-clock time — see module docstring.
@@ -641,6 +642,8 @@ def run_lifecycle() -> Dict[str, bool]:
 def compare(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     """Pure: deltas of ``b``'s aggregate metrics relative to ``a``'s. Never
     mutates either input, never touches the engine."""
+    if any(str(report.get("suite", "")).startswith("memory_sessions") for report in (a, b)):
+        raise ValueError("Compare the complete counts of session reports at matching cutoffs.")
     agg_a = a.get("aggregate", {}) or {}
     agg_b = b.get("aggregate", {}) or {}
     keys = sorted(set(agg_a.get("per_k", {})) | set(agg_b.get("per_k", {})),
@@ -713,8 +716,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--json", help="write the full report as JSON to this path")
     parser.add_argument("--k", default="1,3,5", help="comma-separated k values (default: 1,3,5)")
     parser.add_argument("--embedder", default="auto", choices=("auto", "hash"))
-    parser.add_argument("--compare", nargs=2, metavar=("A_JSON", "B_JSON"),
-                         help="compare two previously saved reports instead of running the suite")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare", nargs=2, metavar=("A_JSON", "B_JSON"),
+                      help="compare two previously saved baseline reports instead of running the suite")
+    mode.add_argument("--sessions", action="store_true", help="Spanish cross-session evidence probes")
     args = parser.parse_args(argv)
 
     if args.compare:
@@ -722,19 +727,34 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report_a = json.load(f)
         with open(args.compare[1], "r", encoding="utf-8") as f:
             report_b = json.load(f)
-        delta = compare(report_a, report_b)
+        try:
+            delta = compare(report_a, report_b)
+        except ValueError as exc:
+            parser.error(str(exc))
         _print_compare(delta)
         return 0
 
     k_values = tuple(int(part) for part in str(args.k).split(",") if part.strip())
-    report = run(k_values=k_values, embedder=args.embedder)
-    _print_report(report)
+    if args.sessions:
+        try:
+            report = run_sessions(k_values)
+        except (RuntimeError, ValueError) as exc:
+            parser.error(str(exc))
+        print(report["scope"])
+        for k, count in report["complete"].items():
+            print(f"complete@{k}: {count}/{len(report['cases'])}")
+        print(f"temporal leaks: {report['leaks']}")
+        for case in report["cases"]:
+            print(case["as_of"], case["key"], "missing", case["missing"], "leaks", case["leaks"])
+    else:
+        report = run(k_values=k_values, embedder=args.embedder)
+        _print_report(report)
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, sort_keys=True)
         print(f"wrote {args.json}")
-    else:
+    elif not args.sessions:
         saved = _save_under_data_dir(report)
         if saved:
             print(f"saved {saved}")

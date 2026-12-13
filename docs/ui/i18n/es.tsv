@@ -891,6 +891,7 @@ Check now	Comprobar ahora
 Check requirements	Comprobar requisitos
 Check segment times and text: ordered, non-overlapping, within 3 minutes.	Revisa los tiempos y el texto: ordenados, sin solapamientos y dentro de 3 minutos.
 Check the resource	Comprobar el recurso
+Check which facts a single search finds across six fictional conversations in Spanish. This local test uses no models or personal data.	Comprueba qué hechos recupera una sola búsqueda en seis conversaciones ficticias en español. La prueba se ejecuta en este equipo sin modelos ni datos personales.
 Check {name} connection	Comprobar conexión de {name}
 Checked on {where}	Comprobado en {where}
 Checking	Comprobando
@@ -2356,6 +2357,7 @@ Full rebuild — open every file, not only the changed ones	Reconstrucción comp
 Full screen	Pantalla completa
 Full-width transcript	Transcripción a todo el ancho
 Fun	Diversión
+Future or expired facts detected across all results: {n}.	Hechos futuros o caducados en el conjunto de resultados: {n}.
 GET /api/app-connectors failed — it may not be wired up yet on this build.	GET /api/app-connectors ha fallado; puede que esta build todavía no lo tenga conectado.
 GET /api/app-connectors/discover failed.	GET /api/app-connectors/discover falló.
 GET /api/auth/users failed.	GET /api/auth/users falló.
@@ -3228,6 +3230,7 @@ Memories	Recuerdos
 Memories#lane	Memorias
 Memory	Memoria
 Memory & skills	Memoria y skills
+Memory across sessions	Memoria entre sesiones
 Memory budget per GPU	Presupuesto de memoria por GPU
 Memory estimate	Estimación de memoria
 Memory estimate unavailable. Retry by reopening Options.	No se puede estimar la memoria. Vuelve a abrir Opciones para reintentar.
@@ -3289,6 +3292,7 @@ Mirror top to bottom	Espejo de arriba abajo
 Mismatch: requested {requested}, observed {observed}	Discrepancia: solicitado {requested}, observado {observed}
 Missed	Fallada
 Missing	Falta
+Missing fact	Falta este dato
 MoE env vars	Variables de entorno MoE
 MoE layers on CPU	Capas MoE en CPU
 Mode	Modo
@@ -3806,13 +3810,17 @@ Nothing archived	Nada archivado
 Nothing blocked waiting for you. Pick up where you left off or start something.	Nada bloqueado esperándote. Continúa donde lo dejaste o empieza algo.
 Nothing cached here yet	Aún no hay nada en caché aquí
 Nothing came back; the detail above is the current answer.	No ha vuelto nada; el detalle de arriba es la respuesta de ahora.
+Outside the date range	Fuera de fecha
 Preparing the final answer	Preparando la respuesta final
 Reading the comparison counters	Leyendo los contadores de comparación
 Recent errors	Errores recientes
 Remove exception	Quitar excepción
 Responding	Responde
+Retrieved fact	Recuperado
+Search results per question	Resultados de búsqueda por pregunta
 Skipped (queue full)	Descartadas (cola llena)
 Still failing: {names}.	Siguen fallando: {names}.
+Test memory retrieval	Probar la recuperación de recuerdos
 The comparison counters could not be read: {error}	No se pudieron leer los contadores de comparación: {error}
 The design module did not start: {reason}	El módulo de diseño no ha arrancado: {reason}
 The design workshop answers at {url}.	El taller de diseño responde en {url}.
@@ -3820,6 +3828,7 @@ The design workshop is running but its design module is off: the check stays sil
 The design workshop is stopped: start it from the Hub and the check applies from the next edit.	El taller de diseño está parado: arráncalo desde el Hub y el control se aplica desde la siguiente edición.
 The exception for {rule} needs a reason of {n} characters or more	La excepción de {rule} necesita un motivo de {n} caracteres o más
 The graph was larger: narrow it to export the rest.	El grafo era mayor: acótalo para exportar el resto.
+The memory test could not finish. Check the Python installation and try again.	La prueba de memoria no ha terminado. Comprueba la instalación de Python y vuelve a intentarlo.
 The reason needs {n} characters or more.	El motivo necesita {n} caracteres o más.
 Turn on the design module	Encender el módulo de diseño
 Updated {when}. Refreshes on its own every {n} s while visible.	Actualizado {when}. Se refresca solo cada {n} s mientras está visible.
@@ -4121,6 +4130,7 @@ Opens the document panel (with a title, creates a new one).	Abre el panel de doc
 Opens the endpoint manager.	Abre el gestor de endpoints.
 Opens the panel with the steps the agent is working through.	Abre el panel con los pasos que está cumpliendo el agente.
 Opens the panel with what the agent sees in the browser.	Abre el panel con lo que ve el agente en el navegador.
+Optimize	Optimizar
 Option	Opción
 Optional label (Work, Personal). Blank uses the address.	Etiqueta opcional (Trabajo, Personal). En blanco usa la dirección.
 Optional. The agent reads and changes files here.	Opcional. El agente lee y cambia archivos aquí.
@@ -7830,6 +7840,7 @@ you@mail	tu@correo
 your card	tu tarjeta
 yours	tuyo
 {"expert": {...}, "deltas": [...], "text": "the passage"}	{"expert": {...}, "deltas": [...], "text": "el pasaje"}
+{count} of {total} questions have all required facts and no date errors.	En {count} de {total} preguntas se recuperaron todos los hechos necesarios sin errores de fecha.
 {label} · {size}	{label} · {size}
 {amount} ago	hace {amount}
 {available} free / {waiting} waiting	{available} libres / {waiting} en espera
