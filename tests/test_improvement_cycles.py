@@ -249,3 +249,53 @@ async def test_blocked_tool_does_not_satisfy_required_tool_check(monkeypatch):
     row = await cycles._evaluate_case(case, [], cfg, ("url", "model", None), "fixture", None)
     assert row["score"] == 0
     assert any(not c["ok"] and c["check"].startswith("used one of") for c in row["checks"])
+
+
+def test_every_failure_is_labelled_by_origin_from_its_own_checks():
+    ok = {"score": 1.0, "error": "", "checks": [{"check": "answered", "ok": True}]}
+    assert cycles.failure_origin(ok) is None
+    assert cycles.failure_origin({"error": "ReadTimeout: timed out"}) == "timeout"
+    assert cycles.failure_origin({"error": "ValueError: Galton no ha devuelto una puntuación"}) == "judge_unavailable"
+    assert cycles.failure_origin({"error": "endpoint down"}) == "provider_error"
+
+    def failed(name):
+        return {"score": 0.0, "error": "", "checks": [{"check": name, "ok": False}]}
+    assert cycles.failure_origin(failed("answered")) == "empty_answer"
+    assert cycles.failure_origin(failed("served by selected model")) == "model_fallback"
+    assert cycles.failure_origin(failed("no raw text ^AI: ")) == "harness_leak"
+    assert cycles.failure_origin(failed("used one of web_search")) == "tool_choice"
+    assert cycles.failure_origin(failed("at most 3 tool calls")) == "tool_choice"
+    assert cycles.failure_origin(failed("at most 0 approval cards")) == "budget"
+    assert cycles.failure_origin(failed("answer !~ lo siento")) == "forbidden_content"
+    assert cycles.failure_origin(failed("answer ~ ^fixed$")) == "missing_content"
+    assert cycles.failure_origin({"score": 0.5, "error": "", "checks": []}) == "judge_rejected"
+
+
+@pytest.mark.asyncio
+async def test_cycle_records_origins_and_refuses_a_battery_changed_after_creation(store, monkeypatch):
+    monkeypatch.setattr(cycles, "collect_signals", lambda *a: [])
+
+    async def model(url, model, messages, **kwargs):
+        system, prompt = messages[0]["content"], messages[-1]["content"]
+        if prompt == "Other":
+            return "stable"
+        return "fixed" if "Fix target" in system else "wrong"
+
+    async def proposals(*args):
+        return [{"edit": {"kind": "system_section", "key": "response", "value": "Fix target"}, "reason": "fix"}]
+    record = cycles.create(spec(), "fixture", store=store)
+    assert len(record["frozen"]["digest"]) == 64
+    result = await cycles.run(record["id"], "fixture", store=store, model_call=model, proposer_fn=proposals)
+    assert result["failure_origins"] == {"missing_content": 1}
+    assert result["baseline"][0]["failure_origin"] == "missing_content"
+    shift = result["candidates"][0]["origins"]
+    assert shift["before"] == {"missing_content": 1} and shift["after"] == {}
+    assert shift["fixed"] == {"t:1": "missing_content"} and shift["broke"] == {}
+    # A battery edited behind the cycle's back is refused, not silently re-measured.
+    changed = cycles.create(spec(), "fixture", store=store)
+    db = cycles.CycleStore(store)
+    saved = db.get(changed["id"], "fixture")
+    saved["spec"]["cases"][0]["checks"] = {"answer_all": ["^anything$"]}
+    db.save(saved)
+    refused = await cycles.run(changed["id"], "fixture", store=store, model_call=model, proposer_fn=proposals)
+    assert refused["status"] == "error" and "cambiaron" in refused["error"]

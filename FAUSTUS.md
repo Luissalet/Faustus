@@ -17092,6 +17092,16 @@ Studio → Skills → Ciclos de mejora muestra historial, resultados por grupo, 
 
 Verificación del autor: ciclo sintético real mediante MCP con deepseek-v4.1-flash en las Sparks; tres propuestas del modelo, una aplicada (aritmética 0/2 a 2/2, geografía 2/2 conservada) y dos rechazadas por no aportar mejora adicional. Es una prueba pequeña del mecanismo, no evidencia de mejora general del arnés. Las pruebas deterministas cubren rechazo por regresión y reversión de una edición sin borrar cambios posteriores.
 
+## Ciclos de mejora: batería congelada y fallos por origen — 13-12-2026 (Darwin 1081)
+
+El método de titration (mejorar prompts midiendo contra una línea base y una rúbrica que no se mueven, y clasificar cada intento fallido por su origen) se aplica a los ciclos de mejora con los jueces que ya había aquí: las comprobaciones deterministas de la batería y, si se piden, los de Galton dentro de Pygmalion, ambos locales y ninguno es el modelo que se evalúa.
+
+- **Batería congelada.** Al crear un ciclo se guarda la huella SHA-256 de lo que lo juzga: casos, comprobaciones, referencias, grupo objetivo, umbral, repeticiones y juez (`frozen.digest`). Si la batería o su rúbrica cambian después, el ciclo se niega a correr en vez de medir con otra vara. Studio enseña la huella junto al objetivo y el umbral.
+- **Fallos por origen.** Cada fila de la línea base y de cada candidato lleva `failure_origin`, sacado de sus propias comprobaciones y de su error, sin preguntar a ningún modelo: se agotó el tiempo, falló el servicio del modelo, el juez no respondió, sin respuesta, respondió otro modelo, se coló texto del arnés, herramientas equivocadas o de más, dijo algo prohibido, le faltó lo pedido, pasó del tiempo o de las aprobaciones, o el juez no dio la nota completa (`FAILURE_ORIGINS` en `src/harness_evolution/cycles.py`). El ciclo guarda el recuento de la línea base (`failure_origins`) y cada candidato su `origins`: recuentos antes y después y qué casos arregló, rompió o cambió de origen. El modelo que propone ediciones recibe los orígenes con los resultados.
+- **Dónde se ve.** Skills → Ciclos de mejora: «Fallos de partida» en la cabecera del ciclo y la tabla «Fallos por origen» en cada candidato. Las mismas claves salen por `GET /api/harness/cycles/{id}` y por las herramientas MCP del arnés.
+- **Pruebas.** `tests/test_improvement_cycles.py` (cada origen desde sus comprobaciones, recuentos y arreglados en un ciclo completo, y la negativa cuando la batería cambió).
+- **Lo que no se copia.** Los jueces de pago o de suscripción de la fuente: aquí los jueces son las comprobaciones y Galton, locales.
+
 # Studio, escritorio y otros clientes
 
 ## Navegar la pestaña real como una persona — browser_session 1.2.0 (2026-11-06)

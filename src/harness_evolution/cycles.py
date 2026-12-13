@@ -122,6 +122,78 @@ def _valid_score(value):
     return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
 
 
+# Where a failed attempt went wrong, read from its own checks and error, never
+# from a model: the "titration" method of labelling every failure by origin so
+# a cycle shows *what* an edit fixed or broke, not only a score.
+FAILURE_ORIGINS = {
+    "timeout": ("The model or a tool ran out of time", "Se agotó el tiempo del modelo o de una herramienta"),
+    "provider_error": ("The model service failed", "Falló el servicio del modelo"),
+    "judge_unavailable": ("The judge did not answer", "El juez no respondió"),
+    "empty_answer": ("No answer", "Sin respuesta"),
+    "model_fallback": ("Another model answered", "Respondió otro modelo"),
+    "harness_leak": ("Harness text leaked into the answer", "Se coló texto del arnés en la respuesta"),
+    "tool_choice": ("Wrong, missing or too many tools", "Herramientas equivocadas, de menos o de más"),
+    "forbidden_content": ("Said something it must not", "Dijo algo prohibido"),
+    "missing_content": ("Missed what the answer needed", "Le faltó lo que la respuesta pedía"),
+    "budget": ("Over the time or approval budget", "Pasó del tiempo o de las aprobaciones permitidas"),
+    "judge_rejected": ("The judge scored it below full marks", "El juez no le dio la nota completa"),
+}
+
+
+def failure_origin(row: dict) -> str | None:
+    """The origin of a failed case row (`FAILURE_ORIGINS`), or None when it passed."""
+    error = str(row.get("error") or "")
+    if error:
+        low = error.lower()
+        if "timeout" in low or "timed out" in low:
+            return "timeout"
+        if "galton" in low or "judge" in low or "juez" in low:
+            return "judge_unavailable"
+        return "provider_error"
+    failed = [str(c.get("check") or "") for c in row.get("checks") or [] if c.get("ok") is False]
+    for prefix, origin in (("no_error", "provider_error"), ("answered", "empty_answer"),
+                           ("served by selected model", "model_fallback"), ("no model fallback", "model_fallback"),
+                           ("no raw text", "harness_leak"), ("used one of", "tool_choice"), ("first tool in", "tool_choice"),
+                           ("did not use", "tool_choice"), ("at most", None), ("answer !~", "forbidden_content"),
+                           ("answer ~", "missing_content"), ("within", "budget")):
+        for name in failed:
+            if name.startswith(prefix):
+                if origin is None:
+                    return "tool_choice" if "tool calls" in name else "budget"
+                return origin
+    if failed:
+        return "missing_content"
+    score = row.get("score")
+    if _valid_score(score) and score < 1:
+        return "judge_rejected"
+    return None
+
+
+def origin_counts(rows) -> dict:
+    counts: dict = {}
+    for row in rows or []:
+        origin = failure_origin(row)
+        if origin:
+            counts[origin] = counts.get(origin, 0) + 1
+    return counts
+
+
+def _label_origins(rows):
+    for row in rows or []:
+        row["failure_origin"] = failure_origin(row)
+    return rows
+
+
+def battery_digest(spec: "CycleSpec") -> str:
+    """Fingerprint of what the cycle is judged on: cases, checks, references, groups and threshold.
+    Frozen at creation; a run refuses a battery that changed underneath it."""
+    import hashlib
+    frozen = {"cases": [c.model_dump() for c in spec.cases], "target_group": spec.target_group,
+              "regression_threshold": spec.regression_threshold, "repeats": spec.repeats,
+              "galton_url": spec.galton_url}
+    return hashlib.sha256(json.dumps(frozen, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def gate(before, after, target_group, regression_threshold=.01):
     """Exact paired coverage, objective improvement, and a bound in EACH other group.
 
@@ -295,7 +367,18 @@ async def evaluate_cases(spec, edits, route, owner, model_call):
             row["case_id"] = row["id"]
             row["id"] += f":{repeat + 1}"
             rows.append(row)
-    return rows
+    return _label_origins(rows)
+
+
+def origin_shift(before, after) -> dict:
+    """Failure origins before and after an edit, and per case what it fixed or broke."""
+    a = {r.get("id"): r.get("failure_origin") for r in before or []}
+    b = {r.get("id"): r.get("failure_origin") for r in after or []}
+    fixed = {i: a[i] for i in a if a[i] and not b.get(i)}
+    broke = {i: b[i] for i in b if b[i] and not a.get(i)}
+    changed = {i: [a[i], b[i]] for i in a if a[i] and b.get(i) and a[i] != b[i]}
+    return {"before": origin_counts(before), "after": origin_counts(after),
+            "fixed": fixed, "broke": broke, "changed": changed}
 
 
 async def propose(spec, before, signals, route, model_call):
@@ -341,7 +424,8 @@ def create(spec: CycleSpec, owner, *, store=None):
         if not benchmark or benchmark["cases"] != [c.model_dump() for c in spec.cases]:
             raise ValueError("La batería debe coincidir con el benchmark personal guardado.")
     record = {"id": new_id("cycle"), "owner": owner, "name": spec.name, "spec": spec.model_dump(),
-              "created_at": now_iso(), "status": "queued", "phase": "queued", "candidates": []}
+              "created_at": now_iso(), "status": "queued", "phase": "queued", "candidates": [],
+              "frozen": {"digest": battery_digest(spec), "at": now_iso()}}
     db.save(record)
     return record
 
@@ -362,6 +446,9 @@ async def run(ident, owner, *, store=None, model_call=None, proposer_fn=None):
     svc = HarnessEvolutionService(db.harness)
     spec = CycleSpec.model_validate(record["spec"])
     try:
+        frozen = (record.get("frozen") or {}).get("digest")
+        if frozen and frozen != battery_digest(spec):
+            raise ValueError("La batería o su rúbrica cambiaron después de crear el ciclo; crea otro ciclo para medir con ellas.")
         route = _route(spec, owner)
         record["model"] = {"url": route[0], "model": route[1]}
         if spec.benchmark_id:
@@ -392,6 +479,7 @@ async def run(ident, owner, *, store=None, model_call=None, proposer_fn=None):
             edits = runtime.with_edit(edits, {"kind": "skill_text", "key": spec.text_target.key, "value": text})
         before = await evaluate_cases(spec, edits, route, owner, call)
         record["baseline"] = before
+        record["failure_origins"] = origin_counts(before)
         if any(r.get("error") for r in before):
             raise ValueError("La batería base no se ha podido completar; no se aplican ediciones.")
         record["phase"] = "proposing"
@@ -414,6 +502,7 @@ async def run(ident, owner, *, store=None, model_call=None, proposer_fn=None):
                 db.save(record)
                 after = await evaluate_cases(spec, runtime.with_edit(edits, edit.model_dump()), route, owner, call)
                 comparison = gate(before, after, spec.target_group, spec.regression_threshold)
+                entry["origins"] = origin_shift(before, after)
                 patch.evaluation = {"before": before, "after": after, "target_group": spec.target_group,
                     "regression_threshold": spec.regression_threshold, "comparison": comparison,
                     "base_revision": base_revision.revision_id, "reason": proposal.get("reason", "")}

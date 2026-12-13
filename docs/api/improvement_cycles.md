@@ -155,3 +155,18 @@ with the frozen prompts, references, regex checks, group/split tags and digest.
 The suite appears in Galton's normal view and can use its existing model
 measurement and comparison flow. Each export creates a suite and records its
 id. Exported suites have category `custom`.
+
+## Frozen battery and failure origins
+
+A cycle stores `frozen.digest`, the SHA-256 of its cases, checks, references,
+target group, threshold, repeats and judge URL, when it is created. `run`
+refuses a cycle whose battery no longer matches that fingerprint.
+
+Every evaluated row carries `failure_origin`, read from its own error and
+checks without any model: `timeout`, `provider_error`, `judge_unavailable`,
+`empty_answer`, `model_fallback`, `harness_leak`, `tool_choice`,
+`forbidden_content`, `missing_content`, `budget` or `judge_rejected` (null
+when the row passed). The cycle keeps the baseline counts in
+`failure_origins`; each candidate keeps `origins` with `before` and `after`
+counts and the case ids it `fixed`, `broke` or `changed` to another origin.
+The proposer receives the labelled baseline rows.

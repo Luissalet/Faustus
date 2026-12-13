@@ -8,8 +8,24 @@ import './improvement_cycles.css';
 const text = (en: string, es: string) => getLang() === 'es' ? es : en;
 type Case = { id: string; group: string; prompt: string; mode?: string; checks: object };
 type Comparison = { reason: string; groups: Record<string, { before: number; after: number; delta: number; cases: number }> };
-type Candidate = { patch_id?: string; status: string; error?: string; high_risk?: boolean; proposal: { edit: { kind: string; key: string; value: unknown }; reason: string }; comparison?: Comparison };
-type Cycle = { id: string; name: string; status: string; phase: string; created_at: string; error?: string; spec: { target_group: string; regression_threshold: number; repeats: number }; candidates: Candidate[] };
+type Origins = { before: Record<string, number>; after: Record<string, number>; fixed: Record<string, string>; broke: Record<string, string> };
+type Candidate = { patch_id?: string; status: string; error?: string; high_risk?: boolean; proposal: { edit: { kind: string; key: string; value: unknown }; reason: string }; comparison?: Comparison; origins?: Origins };
+type Cycle = { id: string; name: string; status: string; phase: string; created_at: string; error?: string; spec: { target_group: string; regression_threshold: number; repeats: number }; candidates: Candidate[]; failure_origins?: Record<string, number>; frozen?: { digest: string } };
+// Where each failed attempt went wrong (src/harness_evolution/cycles.py FAILURE_ORIGINS).
+const ORIGIN: Record<string, [string, string]> = {
+  timeout: ['Ran out of time', 'Se agotó el tiempo'], provider_error: ['Model service failed', 'Falló el servicio del modelo'],
+  judge_unavailable: ['Judge did not answer', 'El juez no respondió'], empty_answer: ['No answer', 'Sin respuesta'],
+  model_fallback: ['Another model answered', 'Respondió otro modelo'], harness_leak: ['Harness text in the answer', 'Texto del arnés en la respuesta'],
+  tool_choice: ['Wrong or missing tools', 'Herramientas equivocadas o de menos'], forbidden_content: ['Said something forbidden', 'Dijo algo prohibido'],
+  missing_content: ['Missed what was needed', 'Le faltó lo pedido'], budget: ['Over time or approvals', 'Pasó del tiempo o las aprobaciones'],
+  judge_rejected: ['Judge gave less than full marks', 'El juez no dio la nota completa'],
+};
+const originLabel = (key: string) => (ORIGIN[key] ? text(ORIGIN[key][0], ORIGIN[key][1]) : key);
+function OriginsTable({ origins }: { origins: Origins }) {
+  const keys = [...new Set([...Object.keys(origins.before), ...Object.keys(origins.after)])];
+  if (!keys.length) return <p>{text('No failures before or after.', 'Sin fallos antes ni después.')}</p>;
+  return <div className="fs-cycles__table"><table><caption>{text('Failures by origin', 'Fallos por origen')} · {text('fixed', 'arreglados')} {Object.keys(origins.fixed).length} · {text('broken', 'rotos')} {Object.keys(origins.broke).length}</caption><thead><tr><th>{text('Origin', 'Origen')}</th><th>{text('Before', 'Antes')}</th><th>{text('After', 'Después')}</th></tr></thead><tbody>{keys.map(k => <tr key={k}><th>{originLabel(k)}</th><td>{origins.before[k] ?? 0}</td><td>{origins.after[k] ?? 0}</td></tr>)}</tbody></table></div>;
+}
 type Patch = { patch_id: string; status: string; evaluation: { before: { id: string; group: string; answer?: string; score: number | null; error: string }[]; after: { id: string; group: string; answer?: string; score: number | null; error: string }[] } };
 type Benchmark = { id: string; name: string; digest: string; cases: Case[]; limitations: string; coverage: { examples: number; outcomes: Record<string, number>; splits: Record<string, number> }; measurements: { id: string; model: string; status: string; groups: Record<string, { score: number | null; cases: number; errors: number }> }[]; galton_exports: { suite: { name?: string; id?: string } }[] };
 const base = '/api/harness/cycles';
@@ -158,10 +174,12 @@ export function ImprovementCyclesPanel() {
         {!cycles.length && <p>{text('No cycles yet. Load or enter a battery to begin.', 'Todavía no hay ciclos. Carga o introduce una batería para empezar.')}</p>}
         <ul className="fs-cycles__list">{cycles.map(c => <li key={c.id}><button type="button" onClick={() => setSelected(c.id)} aria-pressed={selected === c.id}><span>{c.name}</span><small>{new Date(c.created_at).toLocaleString()} · {statusLabel(c.status)}</small></button></li>)}</ul>
         {selected && !detail && <p role="status">{text('Loading results…', 'Cargando resultados…')}</p>}
-        {detail && <div aria-live="polite"><h3>{detail.cycle.name}</h3><p>{statusLabel(detail.cycle.status)} · {text('Target', 'Objetivo')}: {detail.cycle.spec.target_group} · {text('Threshold', 'Umbral')}: {pct(detail.cycle.spec.regression_threshold)}</p>{detail.cycle.error && <p role="alert">{detail.cycle.error}</p>}
+        {detail && <div aria-live="polite"><h3>{detail.cycle.name}</h3><p>{statusLabel(detail.cycle.status)} · {text('Target', 'Objetivo')}: {detail.cycle.spec.target_group} · {text('Threshold', 'Umbral')}: {pct(detail.cycle.spec.regression_threshold)}{detail.cycle.frozen && <> · {text('Frozen battery', 'Batería congelada')} <code>{detail.cycle.frozen.digest.slice(0, 12)}</code></>}</p>{detail.cycle.error && <p role="alert">{detail.cycle.error}</p>}
+          {detail.cycle.failure_origins && Object.keys(detail.cycle.failure_origins).length > 0 && <p>{text('Baseline failures', 'Fallos de partida')}: {Object.entries(detail.cycle.failure_origins).map(([k, n]) => `${originLabel(k)} ${n}`).join(' · ')}</p>}
           {detail.cycle.candidates.map((c, i) => { const patch = detail.patches.find(p => p.patch_id === c.patch_id); const status = patch?.status === 'promoted' || patch?.status === 'reverted' ? patch.status : c.status;
             return <article className="fs-cycles__candidate" key={c.patch_id ?? i}><div className="fs-cycles__head"><h4>{text('Candidate', 'Candidato')} {i + 1}</h4><strong data-status={status}>{statusLabel(status)}</strong></div><p>{c.proposal.reason}</p><code>{c.proposal.edit.kind} / {c.proposal.edit.key}</code><pre>{typeof c.proposal.edit.value === 'string' ? c.proposal.edit.value : JSON.stringify(c.proposal.edit.value)}</pre>
               {c.comparison && <><p>{reasonLabel(c.comparison.reason)}</p><div className="fs-cycles__table"><table><caption>{text('Scores by group', 'Puntuaciones por grupo')}</caption><thead><tr><th>{text('Group', 'Grupo')}</th><th>{text('Before', 'Antes')}</th><th>{text('After', 'Después')}</th><th>Δ</th><th>{text('Cases', 'Casos')}</th></tr></thead><tbody>{Object.entries(c.comparison.groups).map(([group, score]) => <tr key={group}><th>{group}</th><td>{pct(score.before)}</td><td>{pct(score.after)}</td><td>{pct(score.delta)}</td><td>{score.cases}</td></tr>)}</tbody></table></div></>}
+              {c.origins && <OriginsTable origins={c.origins} />}
               {c.error && <p role="alert">{c.error}</p>}
               {patch && <details><summary>{text('Read before/after cases', 'Ver casos antes y después')}</summary>{patch.evaluation.before.map((before, index) => { const after = patch.evaluation.after[index]; return <div className="fs-cycles__case" key={before.id}><h5>{before.id} · {before.group}</h5><p>{text('Before', 'Antes')} ({before.score ?? '—'})</p><pre>{before.error || before.answer}</pre><p>{text('After', 'Después')} ({after?.score ?? '—'})</p><pre>{after?.error || after?.answer}</pre></div>; })}</details>}
               {(status === 'promoted' || status === 'awaiting_person') && <Button size="sm" variant="secondary" icon={RotateCcw} label={status === 'promoted' ? text('Revert this edit', 'Revertir esta edición') : text('Apply evaluated edit', 'Aplicar edición evaluada')} disabled={!!busy} onClick={() => void action(c.patch_id ?? '', async () => { await post(`${base}/patches/${c.patch_id}/${status === 'promoted' ? 'revert' : 'accept'}`, {}); setDetail(await getJson(`${base}/${selected}`)); await reload(); })} />}
