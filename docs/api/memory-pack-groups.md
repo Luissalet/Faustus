@@ -1,0 +1,9 @@
+# Query preview and grouped facts
+
+In Studio open **Knowledge → Memory → Learned rules → See the pack**. Enter a question, optionally supply the project folder used by the conversation, and choose **Try question**. The initial view preserves the existing rules preview. Trying a question without a project uses general memory. Trying it with a project includes general and project memories for the current user. This does not start a chat turn or mark facts as used.
+
+The same preview is available through the workers MCP tool `memory_pack` with `query` and optional `project`, and through `GET /api/memory-engine/pack?query=...&project=...`. For the general scope send an empty project parameter. The REST result includes the ordered lists of selected fact IDs in `fact_groups` and the number of repeated candidates skipped during selection in `folded_count`. This count is independent of the character budget. The MCP response prints the counts above the block. The ordinary search still returns individual items.
+
+When a turn uses learned memory, up to eight facts are selected from the first hundred matching candidates. A repeated fact can make room for a different clue. Duplicate detection uses literal stored text within the same owner, project, level, type, trust class, category and expiry. It keeps separate pins, truncated originals, different numbers, different spellings and negations. It does not merge paraphrases. Related facts share a paragraph when they have a common session, or an explicit category in the absence of a session. The source of a paragraph is never inferred from a similar name.
+
+The character budget is applied before regrouping. Each selected item retains its own identifier for feedback. Rules and anti-patterns retain their original ordering. Existing session snapshots remain frozen. No stored fact is deleted or rewritten by a preview.

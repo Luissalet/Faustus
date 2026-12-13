@@ -379,6 +379,8 @@ def setup_memory_engine_routes() -> APIRouter:
                 "snapshot_taken_at": detail.get("snapshot_taken_at"),
                 "dropped_count": int(detail.get("dropped_count") or 0),
                 "dropped_ids": detail.get("dropped_ids") or [],
+                "folded_count": int(detail.get("folded_count") or 0),
+                "fact_groups": detail.get("fact_groups") or [],
                 "cap_chars": int(detail.get("cap_chars") or engine.block_max_chars()),
                 "truncated_item": bool(detail.get("truncated_item")),
             }

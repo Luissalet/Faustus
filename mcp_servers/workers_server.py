@@ -425,6 +425,12 @@ def render_pack(data: Dict[str, Any]) -> str:
                 "outcomes, and the owner can add rules in the Brain page")
     else:
         head = f"learned memory · {data.get('chars')} of {data.get('budget')} chars"
+    if data.get("fact_groups"):
+        count = len(data["fact_groups"])
+        head += f" · {count} memory group" + ("s" if count != 1 else "")
+    if data.get("folded_count"):
+        count = data["folded_count"]
+        head += f" · {count} repeated fact" + ("s" if count != 1 else "") + " combined"
     if data.get("degraded"):
         head += " · semantic lane unavailable (lexical retrieval only)"
     return head + ("\n" + block if block else "")

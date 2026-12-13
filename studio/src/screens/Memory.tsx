@@ -81,7 +81,7 @@ import {
 } from '../adapters/memory';
 import './projects.css';
 import './memory.css';
-import { locale, t, tn } from '../i18n';
+import { locale, t, tn, useLang } from '../i18n';
 
 /**
  * Memoria (the previous interface's Brain modal, `/memory`).
@@ -505,6 +505,62 @@ function RuleRow({ rule, injected, onFeedback, onDelete, onForget, onEdit, onPin
   );
 }
 
+function QuestionPreview({ initial, close }: { initial: PackPreview; close: () => void }) {
+  const es = useLang() === 'es';
+  const [pack, setPack] = useState(initial);
+  const [question, setQuestion] = useState('');
+  const [project, setProject] = useState('');
+  const [shown, setShown] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+
+  async function submit() {
+    if (pending) return;
+    setPending(true);
+    setError(false);
+    const q = question.trim();
+    const scope = project.trim();
+    try {
+      setPack(await previewPack(q, scope));
+      setShown([q, scope].filter(Boolean).join(' · '));
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open) close(); }}
+      title={t('What the model sees')}
+      description={es ? 'Prueba una pregunta sin enviarla al chat. Deja el proyecto vacío para consultar la memoria general.' :
+        'Try a question without sending it to chat. Leave the project blank for general memory.'}
+      footer={<Button variant="ghost" size="sm" label={t('Close')} onClick={close} />}>
+      <form className="fs-rules__tools" onSubmit={e => { e.preventDefault(); void submit(); }}>
+        <input className="fs-field" style={{ flex: '1 1 14rem', minWidth: 0 }} data-testid="memory-question" value={question} onChange={e => setQuestion(e.target.value)}
+          aria-label={es ? 'Pregunta' : 'Question'} placeholder={es ? '¿Qué quieres recordar?' : 'What do you want to recall?'} />
+        <input className="fs-field" style={{ flex: '1 1 14rem', minWidth: 0 }} data-testid="memory-project" value={project} onChange={e => setProject(e.target.value)}
+          aria-label={es ? 'Ruta del proyecto' : 'Project path'} placeholder={es ? 'Ruta del proyecto (opcional)' : 'Project path (optional)'} />
+        <Button type="submit" size="sm" icon={Search} label={es ? 'Probar pregunta' : 'Try question'}
+          loading={pending} testId="memory-preview-run" />
+      </form>
+      {error && <p role="alert">{t('Could not build the pack.')}</p>}
+      <p role="status" className="fs-rules__report" data-testid="memory-preview-stats" style={{ overflowWrap: 'anywhere' }}>
+        {shown && <><strong>{shown}</strong><br /></>}
+        {[
+          t('{a} of {b} characters', { a: pack.chars, b: pack.budget }),
+          pack.factGroups.length ? pack.factGroups.length + (es ? (pack.factGroups.length === 1 ? ' grupo' : ' grupos') : (pack.factGroups.length === 1 ? ' group' : ' groups')) : '',
+          pack.foldedCount ? pack.foldedCount + (es ? (pack.foldedCount === 1 ? ' copia omitida' : ' copias omitidas') : (pack.foldedCount === 1 ? ' duplicate omitted' : ' duplicates omitted')) : '',
+          pack.degraded ? (es ? 'Búsqueda por palabras' : 'Keyword search') : '',
+          pack.droppedCount > 0 ? tn(pack.droppedCount, '{n} rule left out by the {cap}-character cap', '{n} rules left out by the {cap}-character cap', { cap: pack.capChars }) : '',
+          pack.truncatedItem ? t('the first rule was cut to fit') : '',
+        ].filter(Boolean).join(' · ')}
+      </p>
+      <pre className="fs-rules__pack">{pack.text || t('(empty)')}</pre>
+    </Dialog>
+  );
+}
+
 function LearnedRules({ say }: { say: (text: string) => void }) {
   const [rules, setRules] = useState<LearnedRule[] | null>(null);
   const [stats, setStats] = useState<RuleStats | null>(null);
@@ -608,7 +664,7 @@ function LearnedRules({ say }: { say: (text: string) => void }) {
           <Button
             variant="ghost"
             size="sm"
-            label={t('See the pack')}
+            label={t('See the pack')} testId="memory-preview-open"
             loading={busy === 'pack'}
             onClick={async () => {
               setBusy('pack');
@@ -725,24 +781,7 @@ function LearnedRules({ say }: { say: (text: string) => void }) {
         <Button type="submit" variant="secondary" size="sm" icon={Plus} label={t('Add')} disabled={!text.trim()} loading={busy === 'add'} />
       </form>
 
-      {pack && (
-        <Dialog
-          open
-          onOpenChange={(o) => {
-            if (!o) setPack(null);
-          }}
-          title={t('What the model sees')}
-          description={[
-            t('{a} of {b} characters', { a: pack.chars, b: pack.budget }),
-            pack.degraded ? t('degraded') : '',
-            pack.droppedCount > 0 ? tn(pack.droppedCount, '{n} rule left out by the {cap}-character cap', '{n} rules left out by the {cap}-character cap', { cap: pack.capChars }) : '',
-            pack.truncatedItem ? t('the first rule was cut to fit') : '',
-          ].filter(Boolean).join(' · ')}
-          footer={<Button variant="ghost" size="sm" label={t('Close')} onClick={() => setPack(null)} />}
-        >
-          <pre className="fs-rules__pack">{pack.text || t('(empty)')}</pre>
-        </Dialog>
-      )}
+      {pack && <QuestionPreview initial={pack} close={() => setPack(null)} />}
     </section>
   );
 }

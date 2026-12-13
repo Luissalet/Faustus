@@ -1976,6 +1976,48 @@ def _truncate_at_sentence(text: str, limit: int) -> str:
     return window
 
 
+def _pack_facts(candidates):
+    """Fill eight places with distinct facts, without changing search or storage.
+
+    Prefer a pin to an identical unpinned item. Never coalesce two pins,
+    different trust classes, distinct scopes or truncated originals. Comparing
+    the stored text literally preserves identifiers, numbers and negation.
+    """
+    chosen, seen = [], set()
+    folded = 0
+    for row in sorted(candidates, key=lambda r: not r.get("pinned")):
+        if row.get("suppressed") or not (row.get("pinned") or row["effective_score"] > 0):
+            continue
+        key = tuple(row.get(k) for k in ("owner", "project", "level", "trust_class",
+                                          "type", "category", "text", "valid_until"))
+        if not (row.get("provenance") or {}).get("truncated_from_chars"):
+            if key in seen and not row.get("pinned"):
+                folded += 1
+                continue
+            seen.add(key)
+        chosen.append(row)
+        if len(chosen) == 8:
+            break
+    chosen.sort(key=lambda r: (not r.get("pinned"), -r["effective_score"]))
+    return chosen, folded
+
+
+def _fact_blocks(rows):
+    """Keep distinct facts of one episode together, falling back to an explicit topic."""
+    groups = {}
+    for row in rows:
+        session = row.get("session_id")
+        if not session:
+            sessions = {e["session_id"] for e in row.get("evidence") or [] if e.get("session_id")}
+            if len(sessions) == 1:
+                session = next(iter(sessions))
+        key = (("session", session) if session else ("topic", row["category"])
+               if row.get("category") else ("item", row["id"]))
+        group = (row.get("owner"), row.get("project"), bool(row.get("pinned")), key)
+        groups.setdefault(group, []).append(row)
+    return list(groups.values())
+
+
 def pack_detail(
     owner: Optional[str] = None,
     project: Optional[str] = None,
@@ -2034,15 +2076,15 @@ def pack_detail(
     antis.sort(key=lambda row: (0 if row["pinned"] else 1, -row["effective_score"], row["id"]))
 
     hits: List[Dict[str, Any]] = []
+    folded = 0
+    fact_groups = []
     degraded = False
     if str(query or "").strip():
-        hits = search(query, owner, project, k=8, now=now,
+        hits = search(query, owner, project, k=100, now=now,
                       levels=("semantic", "episodic", "working"),
                       statuses=("active",), touch_hits=False)
-        hits = [row for row in hits if not row.get("suppressed")]
+        hits, folded = _pack_facts(hits)
         degraded = bool(hits and hits[0].get("degraded"))
-        hits = [row for row in hits if row.get("pinned") or row["effective_score"] > 0]
-        hits.sort(key=lambda row: (0 if row.get("pinned") else 1, -row["effective_score"]))
 
     sections = (
         (PACK_RULES_HEADER, rules),
@@ -2054,6 +2096,8 @@ def pack_detail(
     dropped_ids: List[str] = []
     truncated_item = False
     for header, entries in sections:
+        section_start = len(lines)
+        id_start = len(ids)
         pending_header = True
         for i, row in enumerate(entries):
             extra = ([""] if lines else []) + ([header] if pending_header else [])
@@ -2077,6 +2121,19 @@ def pack_detail(
             ids.append(row["id"])
             pending_header = False
 
+        if entries is hits and len(ids) > id_start:
+            # Decide what fits before grouping. Neighbours in the same episode
+            # share a paragraph, but cannot displace a higher-ranked fact.
+            blocks = _fact_blocks(hits[:len(ids) - id_start])
+            fact_groups = [[row["id"] for row in block] for block in blocks]
+            if any(len(block) > 1 for block in blocks):
+                ids[id_start:] = [mid for group in fact_groups for mid in group]
+                lines[section_start:] = ([""] if section_start else []) + [header]
+                for i, block in enumerate(blocks):
+                    if i:
+                        lines.append("")
+                    lines.extend(_pack_line(row) for row in block)
+
     if not ids:
         return {"text": "", "ids": [], "items": [], "degraded": degraded,
                "dropped_ids": dropped_ids, "dropped_count": len(dropped_ids),
@@ -2086,6 +2143,8 @@ def pack_detail(
         "ids": ids,
         "degraded": degraded,
         "items": [by_id[i] for i in ids if i in by_id],
+        "fact_groups": fact_groups,
+        "folded_count": folded,
         "dropped_ids": dropped_ids,
         "dropped_count": len(dropped_ids),
         "cap_chars": hard_cap,
