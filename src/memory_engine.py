@@ -2098,6 +2098,7 @@ def pack_detail(
     for header, entries in sections:
         section_start = len(lines)
         id_start = len(ids)
+        rendered = {}
         pending_header = True
         for i, row in enumerate(entries):
             extra = ([""] if lines else []) + ([header] if pending_header else [])
@@ -2111,6 +2112,7 @@ def pack_detail(
                     fallback = _truncate_at_sentence(_pack_line(row), budget - overhead)
                     if fallback:
                         lines.extend(prefix + [fallback])
+                        rendered[row["id"]] = fallback
                         ids.append(row["id"])
                         truncated_item = True
                         pending_header = False
@@ -2118,6 +2120,7 @@ def pack_detail(
                 dropped_ids.extend(r["id"] for r in entries[i:] if r["id"] not in ids)
                 break               # this section is full; a shorter one may still fit
             lines.extend(extra)
+            rendered[row["id"]] = extra[-1]
             ids.append(row["id"])
             pending_header = False
 
@@ -2132,7 +2135,8 @@ def pack_detail(
                 for i, block in enumerate(blocks):
                     if i:
                         lines.append("")
-                    lines.extend(_pack_line(row) for row in block)
+                    # The first line may already have been shortened to a sentence.
+                    lines.extend(rendered[row["id"]] for row in block)
 
     if not ids:
         return {"text": "", "ids": [], "items": [], "degraded": degraded,

@@ -112,3 +112,15 @@ def test_preview_matches_mcp_and_never_touches_hits(monkeypatch):
     output = render_pack(data)
     assert "1 repeated fact combined" in output and output.endswith(data["pack"])
     assert all(not engine.get_item(mid)["access_count"] for mid in ids)
+
+
+@pytest.mark.parametrize("limit", [100, 160, 300, 700])
+def test_regrouping_keeps_the_first_sentence_shortened_to_budget(limit):
+    first = fact("Faro Olmo. " + "Faro Olmo " * 70, session_id="shared")
+    next_fact = fact("Faro abre a las 16 horas.", session_id="shared")
+    detail = pack(char_budget=limit)
+    assert detail["truncated_item"]
+    assert detail["fact_groups"] == [[first, next_fact]]
+    assert len(detail["text"]) <= limit
+    assert detail["text"].count("Faro Olmo") == 1
+    assert "Faro abre a las 16 horas." in detail["text"]
