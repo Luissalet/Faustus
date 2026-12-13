@@ -18990,11 +18990,12 @@ Herramienta nueva `uncertainty_next_observation` (propuesta de investigación 42
 - **Límites.** Las observaciones se suponen independientes entre sí dado el diagnóstico; las repeticiones de una misma prueba se excluyen salvo `repeatable`. El coste se compara en bruto: no convierte minutos en dinero. Los intervalos de un mismo candidato no se pueden mezclar con distribuciones discretas. El modelo no inventa hipótesis: si la evidencia contradice a todas, solo avisa.
 - **Pruebas.** `tests/test_uncertainty_sensor.py` (12 casos: tres causas con cuatro pruebas, concentración del posterior y parada, intervalos numéricos, par indistinguible, priors, caso persistente, herramienta del chat y MCP).
 
-## Cuánto trabajo conserva una compactación (13-12-2026)
+## Cuánto trabajo conserva una compactación
 
-**Pedido.** Medir, en una misma tarea larga, cuántas instrucciones, citas y parejas de llamada y respuesta se conservan al
-resumir, y cuánto tiempo y contexto cuesta. La comparativa con una traza real de 124 mensajes y los arreglos del corte
-(parejas juntas, resumen vacío o desfasado descartado) se hicieron antes en `d444d5799`; esto deja la medida dentro del producto.
+Faustus mide cuántas instrucciones, citas y parejas de llamada y respuesta se conservan al resumir una conversación.
+Las instrucciones proceden de los mensajes de la persona. Las notas automáticas, la memoria aportada como contexto y
+los resultados de herramientas se distinguen de esas instrucciones. El corte mantiene juntas las llamadas y respuestas
+y descarta el resumen si está vacío o se ha editado la conversación durante su elaboración.
 
 - **Qué se mide.** `src/context_engine/compaction_retention.py`: instrucciones (frases de restricción de los mensajes del
   usuario y la primera petición), citas (URL e identificadores de `extract_protected_strings`, también los de los argumentos
@@ -19004,6 +19005,9 @@ resumir, y cuánto tiempo y contexto cuesta. La comparativa con una traza real d
 - **Dónde queda.** Cada compactación (la determinista de `compact_with_integrity` y la de resumen de `maybe_compact`) guarda su
   medida en la tabla `compaction_retention`, unida a su evento de `compaction_events`. `GET /api/context/compaction/{id}` y
   `context_prompt_audit` la devuelven en `retention`.
+- **Coste de contexto.** `retention.tokens` estima el contexto completo antes y después con el mismo cálculo que la
+  vista previa. Los campos `tokens_before` y `tokens_after` del evento mantienen su ámbito original. En el pliegue
+  determinista corresponden al tramo sustituido y su marcador. En los resúmenes incluyen la calibración del modelo.
 - **Medir sin compactar.** `compaction_retention.measure_session` ejecuta el pliegue determinista con `record=False`;
   `GET /api/session/{id}/compaction/measure?keep_recent=4` y la herramienta MCP `context_compaction_measure` lo exponen. En Studio,
   **Qué se compactó** muestra lo conservado en la última compactación y el botón **Medir qué conserva una compactación**.

@@ -477,7 +477,9 @@ async def list_tools() -> list[Tool]:
                 "of the context configuration. Use it to explain why a turn "
                 "behaved differently from the one before it, or why a server "
                 "re-read a long prompt. Includes the session's last compaction "
-                "counts and estimated tokens before and after. Prompt text is never returned."
+                "counts. Compare retention.tokens for whole prompts with context_compaction_measure. "
+                "Top-level event estimates cover the folded span for integrity folds or the model-calibrated "
+                "prompt for summaries. Prompt text is never returned."
             ),
             inputSchema={
                 "type": "object",

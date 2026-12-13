@@ -1500,7 +1500,7 @@ function CompactionInspector({ sessionId, role, content }: { sessionId: string; 
                   })
                 : t('Nothing has been folded away for this conversation yet.')}
               {event.pinnedSkipped > 0 && ` ${t('{n} pinned fragment(s) were kept untouched.', { n: event.pinnedSkipped })}`}
-              {event.tokensBefore > 0 && event.tokensAfter > 0 &&
+              {!event.retention && event.tokensBefore > 0 && event.tokensAfter > 0 &&
                 ` ≈ ${event.tokensBefore.toLocaleString()} → ${event.tokensAfter.toLocaleString()} tokens`}
             </p>
           )}

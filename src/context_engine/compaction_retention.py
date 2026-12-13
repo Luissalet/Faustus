@@ -45,10 +45,13 @@ def _instructions(messages: Sequence[Any]) -> List[str]:
     found: List[str] = []
     first = True
     for msg in messages:
-        if not isinstance(msg, dict) or msg.get("role") != "user" or msg.get("metadata", {}).get("compacted"):
+        if not _is_user_instruction_message(msg):
+            continue
+        metadata = msg.get("metadata")
+        if isinstance(metadata, dict) and metadata.get("compacted"):
             continue
         text = _text(msg)
-        if first and _is_user_instruction_message(msg):
+        if first:
             found.append(_norm(text)[:300])
             first = False
         found += [_norm(c) for c in _extract_constraints(text)]
@@ -82,7 +85,13 @@ def _exchanges(messages: Iterable[Any]) -> Dict[str, int]:
 
 def measure(before: Sequence[Any], after: Sequence[Any], *, tokens_before: int = 0, tokens_after: int = 0,
             ms: Optional[float] = None) -> Dict[str, Any]:
-    """What of ``before`` is still in ``after``. Counts only; no message text is returned."""
+    """Measure whole prompts with the same estimator as a session preview.
+
+    The legacy token arguments are still accepted for existing callers. They
+    describe the folded span or a model-specific estimate on the parent event,
+    not comparable totals for the two complete message lists.
+    """
+    from src.model_context import estimate_tokens
     kept_text = _norm("\n".join(_text(m) for m in after))
     instructions = _instructions(before)
     citations = _citations(before)
@@ -93,7 +102,7 @@ def measure(before: Sequence[Any], after: Sequence[Any], *, tokens_before: int =
         "tool_pairs": {"before": was["pairs"], "kept": now["pairs"]},
         "orphans": {"before": was["orphans"], "after": now["orphans"]},
         "messages": {"before": len(before), "after": len(after)},
-        "tokens": {"before": int(tokens_before or 0), "after": int(tokens_after or 0)},
+        "tokens": {"before": estimate_tokens(before), "after": estimate_tokens(after)},
     }
     if ms is not None:
         out["ms"] = round(float(ms), 2)
@@ -104,12 +113,11 @@ def measure_session(messages: List[Dict[str, Any]], *, keep_recent: int = 4, own
                     session_id: str = "") -> Dict[str, Any]:
     """Run the deterministic fold on ``messages`` without recording an event and say what it would keep."""
     from src.context_compactor import compact_with_integrity
-    from src.model_context import estimate_tokens
     started = time.perf_counter()
     after, refs = compact_with_integrity(messages, owner_id=owner_id, session_id=session_id,
                                          keep_recent=keep_recent, record=False)
     ms = (time.perf_counter() - started) * 1000
-    report = measure(messages, after, tokens_before=estimate_tokens(messages), tokens_after=estimate_tokens(after), ms=ms)
+    report = measure(messages, after, ms=ms)
     report["folded"] = bool(refs)
     report["keep_recent"] = keep_recent
     return report
