@@ -132,6 +132,12 @@ CATALOG: List[Dict[str, Any]] = [
        "Compact embedding model for on-device retrieval.",
        ["embedding"],
        [("300m", "300M", 0.6)]),
+    _m("embeddinggemma-2", "gemma", "Google",
+       "Second-generation compact embedding model: 768-dim vectors (Matryoshka 512/256/128); "
+       "the 440M and 740M sizes also embed images.",
+       ["embedding"],
+       [("270m", "270M", 0.4), ("440m", "440M", 0.7), ("570m", "570M", 1.0), ("740m", "740M", 1.3)],
+       default_tag="270m"),
     # ── DeepSeek ──
     _m("deepseek-r1", "deepseek", "DeepSeek",
        "DeepSeek-R1 reasoning models, including distilled Qwen/Llama variants.",
