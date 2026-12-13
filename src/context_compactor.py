@@ -1405,9 +1405,13 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
         if session_id_for_log is None and isinstance(session, dict):
             session_id_for_log = session.get("id")
         from src.context_engine import compaction_retention
-        retention = compaction_retention.measure(
-            messages, compacted, tokens_before=used, tokens_after=new_used,
-            ms=(time.perf_counter() - started) * 1000 if started is not None else None)
+        try:
+            retention = compaction_retention.measure(
+                messages, compacted, tokens_before=used, tokens_after=new_used,
+                ms=(time.perf_counter() - started) * 1000 if started is not None else None)
+        except Exception:  # noqa: BLE001 - a failed measurement never costs the event
+            logger.debug("maybe_compact: could not measure retention", exc_info=True)
+            retention = None
         compaction_pins.record_event(
             owner or "", str(session_id_for_log or ""), kind=kind,
             marker_text=summary, folded_count=len(older),
@@ -2667,9 +2671,13 @@ def compact_with_integrity(
     if record:
         try:
             from src.context_engine import compaction_pins, compaction_retention
-            retention = compaction_retention.measure(
-                original, compacted, tokens_before=tokens_before, tokens_after=tokens_after,
-                ms=(time.perf_counter() - started) * 1000)
+            try:
+                retention = compaction_retention.measure(
+                    original, compacted, tokens_before=tokens_before, tokens_after=tokens_after,
+                    ms=(time.perf_counter() - started) * 1000)
+            except Exception:  # noqa: BLE001 - a failed measurement never costs the event
+                logger.debug("compact_with_integrity: could not measure retention", exc_info=True)
+                retention = None
             compaction_pins.record_event(
                 owner_id, session_id, kind="integrity", marker_text=marker_text,
                 folded_count=len(older), tokens_before=tokens_before,

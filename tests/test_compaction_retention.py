@@ -48,6 +48,19 @@ def test_deterministic_fold_records_retention_and_measuring_records_nothing(tmp_
         event = compaction_pins.last_event("prueba", "s-prueba")
         kept = event["retention"]
         assert kept["tool_pairs"] == report["tool_pairs"] and kept["instructions"] == report["instructions"]
-        assert kept["tokens"]["before"] > 0 and "ms" in kept
+        assert kept["tokens"] == report["tokens"] and kept["tokens"]["before"] > kept["tokens"]["after"] > 0 and "ms" in kept
+    finally:
+        store.use_path(None)
+
+
+def test_a_failed_measurement_still_records_the_compaction(tmp_path, monkeypatch):
+    store.use_path(str(tmp_path / "ctx.sqlite3"))
+    try:
+        def broken(*args, **kwargs):
+            raise RuntimeError("prueba")
+        monkeypatch.setattr(compaction_retention, "measure", broken)
+        cc.compact_with_integrity(_trace(), owner_id="prueba", session_id="s-fallo", keep_recent=4)
+        event = compaction_pins.last_event("prueba", "s-fallo")
+        assert event is not None and event["folded_count"] > 0 and event["retention"] is None
     finally:
         store.use_path(None)
