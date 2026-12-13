@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field as dataclass_field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1216,6 +1217,7 @@ async def maybe_compact(
 
     Returns (messages, context_length, was_compacted).
     """
+    started = time.perf_counter()
     source = messages
     context_length = await warm_context_length(endpoint_url, model, get_context_length)
     messages = refresh_compaction_approvals(source)
@@ -1314,7 +1316,7 @@ async def maybe_compact(
         return _finish_compaction(
             session, messages, system_msgs, older, recent, summary, used,
             context_length, owner, persist, compaction_state, split_point,
-            kind="extract", pinned_msgs=pinned_msgs, model=model,
+            kind="extract", pinned_msgs=pinned_msgs, model=model, started=started,
         )
 
     try:
@@ -1341,13 +1343,13 @@ async def maybe_compact(
     return _finish_compaction(
         session, messages, system_msgs, older, recent, summary, used,
         context_length, owner, persist, compaction_state, split_point,
-        kind="llm_summary", pinned_msgs=pinned_msgs, model=model,
+        kind="llm_summary", pinned_msgs=pinned_msgs, model=model, started=started,
     )
 
 
 def _finish_compaction(session, messages, system_msgs, older, recent, summary, used,
                        context_length, owner, persist, compaction_state, split_point,
-                       *, kind: str, pinned_msgs=(), model=None):
+                       *, kind: str, pinned_msgs=(), model=None, started: Optional[float] = None):
     """The part of ``maybe_compact`` after the summary text exists, shared by
     the model summary and the extractive digest."""
     # A14: what the LLM summary above must not be allowed to lose — built
@@ -1402,10 +1404,14 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
         session_id_for_log = getattr(session, "id", None)
         if session_id_for_log is None and isinstance(session, dict):
             session_id_for_log = session.get("id")
+        from src.context_engine import compaction_retention
+        retention = compaction_retention.measure(
+            messages, compacted, tokens_before=used, tokens_after=new_used,
+            ms=(time.perf_counter() - started) * 1000 if started is not None else None)
         compaction_pins.record_event(
             owner or "", str(session_id_for_log or ""), kind=kind,
             marker_text=summary, folded_count=len(older),
-            tokens_before=used, tokens_after=new_used,
+            tokens_before=used, tokens_after=new_used, retention=retention,
         )
     except Exception:  # noqa: BLE001 - the log is diagnostic, never load-bearing
         logger.debug("maybe_compact: could not record compaction event", exc_info=True)
@@ -2490,6 +2496,7 @@ def compact_with_integrity(
     owner_id: str = "system",
     session_id: str = "",
     keep_recent: int = 4,
+    record: bool = True,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Deterministic, model-free compaction that never paraphrases identifiers away.
 
@@ -2508,10 +2515,13 @@ def compact_with_integrity(
     Returns ``(new_messages, evidence_refs)``; ``messages`` itself is never
     mutated. A no-op (returns ``messages`` unchanged, no evidence) when there
     are ``keep_recent`` or fewer conversation turns, or when everything
-    present is protected.
+    present is protected. ``record=False`` leaves no event (a measurement, see
+    ``compaction_retention.measure_session``).
     """
     if not messages:
         return list(messages or []), []
+    started = time.perf_counter()
+    original = messages
     messages = refresh_compaction_approvals(messages)
 
     system_msgs = [m for m in messages if isinstance(m, dict) and m.get("role") == "system"]
@@ -2561,8 +2571,13 @@ def compact_with_integrity(
         return list(messages), []
 
     older = [convo[i] for i in older_idx]
+    # Tool-call arguments count too: a path or URL the assistant only ever
+    # passed to a tool (read_file docs/x.md) is still an identifier the
+    # conversation depends on, and the fold must keep it verbatim.
     older_text = "\n".join(
         f"{m.get('role', 'user').upper()}: {_content_as_text(m.get('content'))}"
+        + "".join(f"\n{((c or {}).get('function') or {}).get('name', '')} {((c or {}).get('function') or {}).get('arguments', '')}"
+                  for c in (m.get("tool_calls") or []) if isinstance(c, dict))
         for m in older if isinstance(m, dict)
     )
     protected_strings = _dedupe_preserve_order(extract_protected_strings(older_text))
@@ -2633,21 +2648,6 @@ def compact_with_integrity(
         },
     }
 
-    # CTX-02: leave a record a route can read back later — "what did
-    # compaction do to this session, most recently" — without the caller
-    # (agent_loop.py) having to do anything beyond the compact_with_integrity
-    # call it already makes.
-    try:
-        from src.context_engine import compaction_pins
-        compaction_pins.record_event(
-            owner_id, session_id, kind="integrity", marker_text=marker_text,
-            folded_count=len(older), tokens_before=tokens_before,
-            tokens_after=tokens_after, evidence_refs=[evidence_mapping],
-            pinned_skipped=pinned_skipped,
-        )
-    except Exception:  # noqa: BLE001 - the log is diagnostic, never load-bearing
-        logger.debug("compact_with_integrity: could not record compaction event", exc_info=True)
-
     new_convo: List[Dict[str, Any]] = []
     inserted = False
     older_idx_set = set(older_idx)
@@ -2659,4 +2659,24 @@ def compact_with_integrity(
             continue
         new_convo.append(msg)
 
-    return system_msgs + new_convo, [evidence_mapping]
+    # CTX-02: leave a record a route can read back later — "what did
+    # compaction do to this session, most recently" — without the caller
+    # (agent_loop.py) having to do anything beyond the compact_with_integrity
+    # call it already makes.
+    compacted = system_msgs + new_convo
+    if record:
+        try:
+            from src.context_engine import compaction_pins, compaction_retention
+            retention = compaction_retention.measure(
+                original, compacted, tokens_before=tokens_before, tokens_after=tokens_after,
+                ms=(time.perf_counter() - started) * 1000)
+            compaction_pins.record_event(
+                owner_id, session_id, kind="integrity", marker_text=marker_text,
+                folded_count=len(older), tokens_before=tokens_before,
+                tokens_after=tokens_after, evidence_refs=[evidence_mapping],
+                pinned_skipped=pinned_skipped, retention=retention,
+            )
+        except Exception:  # noqa: BLE001 - the log is diagnostic, never load-bearing
+            logger.debug("compact_with_integrity: could not record compaction event", exc_info=True)
+
+    return compacted, [evidence_mapping]

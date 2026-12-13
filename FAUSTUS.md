@@ -18989,3 +18989,26 @@ Herramienta nueva `uncertainty_next_observation` (propuesta de investigación 42
 - **Superficies.** Catálogo del chat (`uncertainty_next_observation`, esquema, descripción, ejemplos, capacidad `write_private`) y herramienta MCP del servidor `prior_art` (`mcp_servers/prior_art_server.py`).
 - **Límites.** Las observaciones se suponen independientes entre sí dado el diagnóstico; las repeticiones de una misma prueba se excluyen salvo `repeatable`. El coste se compara en bruto: no convierte minutos en dinero. Los intervalos de un mismo candidato no se pueden mezclar con distribuciones discretas. El modelo no inventa hipótesis: si la evidencia contradice a todas, solo avisa.
 - **Pruebas.** `tests/test_uncertainty_sensor.py` (12 casos: tres causas con cuatro pruebas, concentración del posterior y parada, intervalos numéricos, par indistinguible, priors, caso persistente, herramienta del chat y MCP).
+
+## Cuánto trabajo conserva una compactación (13-12-2026)
+
+**Pedido.** Medir, en una misma tarea larga, cuántas instrucciones, citas y parejas de llamada y respuesta se conservan al
+resumir, y cuánto tiempo y contexto cuesta. La comparativa con una traza real de 124 mensajes y los arreglos del corte
+(parejas juntas, resumen vacío o desfasado descartado) se hicieron antes en `d444d5799`; esto deja la medida dentro del producto.
+
+- **Qué se mide.** `src/context_engine/compaction_retention.py`: instrucciones (frases de restricción de los mensajes del
+  usuario y la primera petición), citas (URL e identificadores de `extract_protected_strings`, también los de los argumentos
+  de las llamadas), parejas de llamada y resultado por identificador, mitades huérfanas, tokens antes y después y milisegundos.
+  Una instrucción o cita cuenta como conservada si su texto sigue literal en algún mensaje, el resumen o el bloque preservado.
+  Solo devuelve recuentos, nunca texto.
+- **Dónde queda.** Cada compactación (la determinista de `compact_with_integrity` y la de resumen de `maybe_compact`) guarda su
+  medida en la tabla `compaction_retention`, unida a su evento de `compaction_events`. `GET /api/context/compaction/{id}` y
+  `context_prompt_audit` la devuelven en `retention`.
+- **Medir sin compactar.** `compaction_retention.measure_session` ejecuta el pliegue determinista con `record=False`;
+  `GET /api/session/{id}/compaction/measure?keep_recent=4` y la herramienta MCP `context_compaction_measure` lo exponen. En Studio,
+  **Qué se compactó** muestra lo conservado en la última compactación y el botón **Medir qué conserva una compactación**.
+- **Arreglo encontrado al medir.** El pliegue determinista perdía las rutas y URL que solo aparecían en los argumentos de una
+  llamada (por ejemplo `read_file docs/x.md`): ahora los argumentos entran en el texto del que salen los identificadores preservados.
+- **Pruebas.** `tests/test_compaction_retention.py` (recuentos sin texto, huérfanas, medida sin evento, evento con medida y las
+  citas de los argumentos conservadas); `tests/test_context_engine_mcp.py` con la herramienta nueva.
+

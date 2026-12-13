@@ -10,7 +10,7 @@ import { TurnLoop } from '../../components/agentloop/TurnLoop';
 import { DebatePanel } from '../group/DebatePanel';
 import { ToolsOfferedLine } from './ToolsOfferedLine';
 import { AgentMessageTurn } from './AgentMessageTurn';
-import { fetchCompactionEvent, pinCompactionFragment, fetchLlmTraces, forkLlmTrace, faviconStripEntries, type AdvisorAdvice, type AskUser, type CompactionEvent, type ContextLedger, type ContextReceipt, type DelegationTask, type LlmTraceRow, type NetworkSummary, type WebSource } from '../../adapters/chat';
+import { fetchCompactionEvent, measureCompaction, pinCompactionFragment, fetchLlmTraces, forkLlmTrace, faviconStripEntries, type AdvisorAdvice, type AskUser, type CompactionEvent, type CompactionRetention, type ContextLedger, type ContextReceipt, type DelegationTask, type LlmTraceRow, type NetworkSummary, type WebSource } from '../../adapters/chat';
 import { createRecipeFromRun } from '../../adapters/strategy';
 import type { AnswerVersion } from '../../adapters/sessions';
 import type { EvidenceRef } from '../../adapters/evidence';
@@ -1446,11 +1446,25 @@ function sectionLabel(label: string): string {
  * an extra fetch, not free) so it costs nothing until someone actually
  * wonders "what did it throw away".
  */
+function RetentionLine({ label, r }: { label: string; r: CompactionRetention }) {
+  return (
+    <p className="fs-ctx__note" data-testid="compaction-retention">
+      {label}: {t('instructions {a}/{b}', { a: r.instructions.kept, b: r.instructions.before })}
+      {' · '}{t('citations {a}/{b}', { a: r.citations.kept, b: r.citations.before })}
+      {' · '}{t('tool exchanges {a}/{b}', { a: r.toolPairs.kept, b: r.toolPairs.before })}
+      {r.orphansAfter > 0 && ` · ${t('{n} orphaned', { n: r.orphansAfter })}`}
+      {r.tokensBefore > 0 && ` · ≈ ${r.tokensBefore.toLocaleString()} → ${r.tokensAfter.toLocaleString()} tokens`}
+      {r.ms !== null && ` · ${Math.round(r.ms).toLocaleString()} ms`}
+    </p>
+  );
+}
+
 function CompactionInspector({ sessionId, role, content }: { sessionId: string; role: string; content?: string }) {
   const [opened, setOpened] = useState(false);
   const [loading, setLoading] = useState(false);
   const [event, setEvent] = useState<CompactionEvent | null | 'error'>(null);
   const [pinned, setPinned] = useState<'idle' | 'pinning' | 'pinned' | 'failed'>('idle');
+  const [measured, setMeasured] = useState<CompactionRetention | null | 'busy' | 'error'>(null);
 
   const load = () => {
     if (loading) return;
@@ -1490,6 +1504,24 @@ function CompactionInspector({ sessionId, role, content }: { sessionId: string; 
                 ` ≈ ${event.tokensBefore.toLocaleString()} → ${event.tokensAfter.toLocaleString()} tokens`}
             </p>
           )}
+          {!loading && event && event !== 'error' && event.retention && (
+            <RetentionLine label={t('Kept by the last pass')} r={event.retention} />
+          )}
+          {measured && measured !== 'busy' && measured !== 'error' && (
+            <RetentionLine label={t('If it compacted now')} r={measured} />
+          )}
+          {measured === 'error' && <p className="fs-ctx__note" data-level="warn">{t('Could not measure this conversation.')}</p>}
+          <Button
+            size="sm"
+            label={measured === 'busy' ? t('Measuring…') : t('Measure what a compaction keeps')}
+            disabled={measured === 'busy'}
+            title={t('Counts instructions, citations and tool exchanges kept by a compaction now, without compacting.')}
+            onClick={() => {
+              setMeasured('busy');
+              measureCompaction(sessionId).then((r) => setMeasured(r)).catch(() => setMeasured('error'));
+            }}
+            testId="compaction-measure"
+          />
           {content && (
             <Button
               size="sm"

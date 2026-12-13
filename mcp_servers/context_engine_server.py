@@ -491,6 +491,24 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="context_compaction_measure",
+            description=(
+                "Measure how much of a chat session's work the deterministic compaction would keep now, "
+                "without compacting or recording anything: instructions, citations (URLs and identifiers) and "
+                "tool call/result pairs before and after, orphaned halves, estimated tokens and milliseconds. "
+                "Also returns what the session's last real compaction kept. Counts only; no message text."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "session_id": {"type": "string", "description": "Chat session to measure."},
+                    "keep_recent": {"type": "integer",
+                                    "description": "Recent conversation messages kept untouched (default 4)."},
+                },
+                "required": ["session_id"],
+            },
+        ),
+        Tool(
             name="context_continuity",
             description=(
                 "Read or check the continuity record of a chat session: the "
@@ -842,10 +860,44 @@ def _tool_prompt_audit(owner: str, args: dict) -> list[TextContent]:
         return _text_result("Error: session_id is required.")
     turns = persisted_prompt_audits(session_id, owner, limit=_limit(args.get("limit"), 3, 20))
     event = compaction_pins.last_event(owner, session_id)
-    counts = {key: event[key] for key in ("kind", "created_at", "folded_count", "pinned_skipped",
-                                          "tokens_before", "tokens_after")} if event else None
+    counts = {key: event.get(key) for key in ("kind", "created_at", "folded_count", "pinned_skipped",
+                                              "tokens_before", "tokens_after", "retention")} if event else None
     return _json_result({"ok": True, "session_id": session_id,
                          "turns": list(turns), "count": len(turns), "last_compaction": counts})
+
+
+_SESSIONS = None
+
+
+def _tool_compaction_measure(owner: str, args: dict) -> list[TextContent]:
+    """Measure on demand what the deterministic compaction would keep of a session; nothing is changed."""
+    global _SESSIONS
+    from src.context_engine import compaction_pins, compaction_retention
+    from src.context_engine.adapters.session_store import owner_may_read
+    session_id = str(args.get("session_id") or "").strip()
+    if not session_id:
+        return _text_result("Error: session_id is required.")
+    try:
+        keep_recent = max(0, min(int(args.get("keep_recent", 4)), 200))
+    except (TypeError, ValueError):
+        keep_recent = 4
+    from core.database import Session as DbSession, SessionLocal
+    db = SessionLocal()
+    try:
+        row = db.query(DbSession.owner).filter(DbSession.id == session_id).first()
+    finally:
+        db.close()
+    if row is None or not owner_may_read(row.owner, owner):
+        return _text_result("Error: no such session.")
+    if _SESSIONS is None:
+        from core.session_manager import SessionManager
+        _SESSIONS = SessionManager()
+    messages = _SESSIONS.get_session(session_id).get_context_messages()
+    report = compaction_retention.measure_session(messages, keep_recent=keep_recent, owner_id=owner,
+                                                  session_id=session_id)
+    event = compaction_pins.last_event(owner, session_id)
+    return _json_result({"ok": True, "session_id": session_id, "report": report,
+                         "last_compaction": (event or {}).get("retention")})
 
 
 def _tool_continuity(owner: str, args: dict) -> list[TextContent]:
@@ -885,6 +937,7 @@ _HANDLERS = {
     "context_instructions": _tool_instructions,
     "context_continuity": _tool_continuity,
     "context_prompt_audit": _tool_prompt_audit,
+    "context_compaction_measure": _tool_compaction_measure,
     "context_blocks": _tool_blocks,
     "context_capsule": _tool_capsule,
     "context_code_index": _tool_code_index,

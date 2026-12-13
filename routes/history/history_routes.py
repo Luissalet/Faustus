@@ -830,6 +830,22 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
             logger.error(f"Context usage error {session_id}: {e}")
             raise HTTPException(500, str(e))
 
+    @router.get("/api/session/{session_id}/compaction/measure")
+    async def measure_session_compaction(request: Request, session_id: str, keep_recent: int = 4) -> Dict[str, Any]:
+        """What the deterministic compaction would keep of this chat now: instructions, citations and tool
+        exchanges before and after, orphans, tokens and time. Nothing is compacted or recorded."""
+        _verify_session_owner(request, session_id)
+        try:
+            session = session_manager.get_session(session_id)
+        except KeyError:
+            raise HTTPException(404, "Session not found")
+        from src.auth_helpers import effective_user
+        from src.context_engine import compaction_retention
+        report = compaction_retention.measure_session(
+            session.get_context_messages(), keep_recent=max(0, min(int(keep_recent), 200)),
+            owner_id=effective_user(request) or "system", session_id=session_id)
+        return {"ok": True, "session_id": session_id, "report": report}
+
     async def compact_session(request: Request, session_id: str):
         """Manually trigger context compaction for a session."""
         _verify_session_owner(request, session_id)

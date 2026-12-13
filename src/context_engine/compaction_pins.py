@@ -64,6 +64,13 @@ _SCHEMA = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_compaction_events_scope "
     "ON compaction_events(owner, session_id, created_at)",
+    # What the compaction kept (compaction_retention.measure), one row per event.
+    """
+    CREATE TABLE IF NOT EXISTS compaction_retention (
+        event_id INTEGER PRIMARY KEY,
+        retention TEXT NOT NULL DEFAULT '{}'
+    )
+    """,
 )
 
 store.register_schema("compaction_pins", _SCHEMA)
@@ -145,8 +152,8 @@ def pinned_fingerprints(owner: str, session_id: str) -> set:
 def record_event(owner: str, session_id: str, *, kind: str, marker_text: str,
                   folded_count: int, tokens_before: int, tokens_after: int,
                   evidence_refs: Optional[Sequence[Dict[str, Any]]] = None,
-                  pinned_skipped: int = 0) -> None:
-    """Append one row to the compaction log. Best-effort: a caller mid-turn
+                  pinned_skipped: int = 0, retention: Optional[Dict[str, Any]] = None) -> None:
+    """Append one row to the compaction log, with what it kept (``retention``). Best-effort: a caller mid-turn
     (`context_compactor.py`) must never fail a compaction because the log
     could not be written."""
     sid = str(session_id or "").strip()
@@ -154,7 +161,7 @@ def record_event(owner: str, session_id: str, *, kind: str, marker_text: str,
         return
     try:
         with store.db() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO compaction_events(owner, session_id, kind, marker_text, "
                 "folded_count, pinned_skipped, tokens_before, tokens_after, evidence_refs, "
                 "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -163,6 +170,9 @@ def record_event(owner: str, session_id: str, *, kind: str, marker_text: str,
                  int(tokens_before or 0), int(tokens_after or 0),
                  store.dumps(list(evidence_refs or [])), store.now_iso()),
             )
+            if retention:
+                conn.execute("INSERT OR REPLACE INTO compaction_retention(event_id, retention) VALUES (?, ?)",
+                             (cur.lastrowid, store.dumps(dict(retention))))
     except Exception:  # noqa: BLE001 - the log is diagnostic, not load-bearing
         logger.debug("compaction_pins: could not record a compaction event", exc_info=True)
 
@@ -176,9 +186,10 @@ def last_event(owner: str, session_id: str) -> Optional[Dict[str, Any]]:
     try:
         with store.db() as conn:
             row = conn.execute(
-                "SELECT kind, marker_text, folded_count, pinned_skipped, tokens_before, "
-                "tokens_after, evidence_refs, created_at FROM compaction_events "
-                "WHERE owner=? AND session_id=? ORDER BY created_at DESC, id DESC LIMIT 1",
+                "SELECT e.kind, e.marker_text, e.folded_count, e.pinned_skipped, e.tokens_before, "
+                "e.tokens_after, e.evidence_refs, e.created_at, r.retention FROM compaction_events e "
+                "LEFT JOIN compaction_retention r ON r.event_id = e.id "
+                "WHERE e.owner=? AND e.session_id=? ORDER BY e.created_at DESC, e.id DESC LIMIT 1",
                 (owner or "", sid),
             ).fetchone()
     except Exception:  # noqa: BLE001
@@ -188,6 +199,7 @@ def last_event(owner: str, session_id: str) -> Optional[Dict[str, Any]]:
         return None
     out = dict(row)
     out["evidence_refs"] = store.loads_list(out.get("evidence_refs"))
+    out["retention"] = store.loads_dict(out.get("retention")) or None
     return out
 
 

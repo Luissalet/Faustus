@@ -2829,6 +2829,37 @@ export interface CompactionEvent {
   foldedCount: number;
   pinnedSkipped: number;
   evidenceRefs: string[];
+  retention: CompactionRetention | null;
+}
+
+/** What a compaction kept: counts before and after, never message text. */
+export interface CompactionRetention {
+  instructions: { before: number; kept: number };
+  citations: { before: number; kept: number };
+  toolPairs: { before: number; kept: number };
+  orphansAfter: number;
+  tokensBefore: number;
+  tokensAfter: number;
+  ms: number | null;
+}
+
+function retentionFrom(raw: unknown): CompactionRetention | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, Record<string, unknown> | number | undefined>;
+  const pair = (v: unknown, b: string, k: string) => {
+    const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    return { before: num(o[b]) ?? 0, kept: num(o[k]) ?? 0 };
+  };
+  const tokens = pair(r.tokens, 'before', 'after');
+  return {
+    instructions: pair(r.instructions, 'before', 'kept'),
+    citations: pair(r.citations, 'before', 'kept'),
+    toolPairs: pair(r.tool_pairs, 'before', 'kept'),
+    orphansAfter: pair(r.orphans, 'before', 'after').kept,
+    tokensBefore: tokens.before,
+    tokensAfter: tokens.kept,
+    ms: num(r.ms) ?? null,
+  };
 }
 
 function compactionEventFrom(raw: unknown): CompactionEvent | null {
@@ -2841,6 +2872,7 @@ function compactionEventFrom(raw: unknown): CompactionEvent | null {
     tokensAfter: num(r.tokens_after) ?? 0,
     pinnedSkipped: num(r.pinned_skipped) ?? 0,
     evidenceRefs: asArray<unknown>(r.evidence_refs).map(String).filter(Boolean),
+    retention: retentionFrom(r.retention),
   };
 }
 
@@ -2851,6 +2883,13 @@ export async function fetchCompactionEvent(sessionId: string): Promise<Compactio
     `/api/context/compaction/${encodeURIComponent(sessionId)}`,
   );
   return compactionEventFrom(raw.event);
+}
+
+/** What the deterministic compaction would keep of this chat now (`GET /api/session/{id}/compaction/measure`).
+ *  Nothing is compacted or recorded. */
+export async function measureCompaction(sessionId: string): Promise<CompactionRetention | null> {
+  const raw = await getJson<{ report?: unknown }>(`/api/session/${encodeURIComponent(sessionId)}/compaction/measure`);
+  return retentionFrom(raw.report);
 }
 
 /** Every fragment this owner pinned against compaction for this session. */
