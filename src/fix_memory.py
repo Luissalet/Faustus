@@ -521,13 +521,30 @@ async def record_from_turn(owner: Optional[str], *, project_key: str, user_messa
     return entry
 
 
+#: Starting standing of a past fix by how it ended, on the same scale as an
+#: instinct's confidence: a fix whose tests passed is as trusted as an
+#: approved instinct; one whose tests still failed starts low.
+OUTCOME_CONFIDENCE = {"fixed": 0.85, "unverified": 0.5, "partial": 0.3}
+
+
+def standing(entry: Mapping[str, Any], now: Optional[float] = None) -> float:
+    """How much a past fix is still worth, on the instinct curve: its outcome's
+    starting confidence, decayed per week since it was recorded with
+    `src.instincts.decayed` (one score and one decay for both stores)."""
+    from src.instincts import decayed
+    base = OUTCOME_CONFIDENCE.get(str(entry.get("outcome") or "unverified"), 0.5)
+    return decayed(base, entry.get("ts"), now)
+
+
 def recall(owner: Optional[str], project_key: str, query: str, *,
            files: Optional[Sequence[str]] = None,
            errors: Optional[Sequence[str]] = None,
            k: int = 5) -> List[Dict[str, Any]]:
     """Most relevant past fixes for `query` in this project. Score = lexical
     (Jaccard) overlap of `query` against each entry's task+solution+errors,
-    boosted when `files`/`errors` are shared, tied-broken by recency."""
+    boosted when `files`/`errors` are shared, then weighted by `standing`
+    (outcome confidence with the instincts' weekly decay), tie-broken by
+    recency. Each result carries `relevance` and `standing` as well."""
     if not owner:
         return []
     entries = _load_entries(owner, project_key)
@@ -539,6 +556,7 @@ def recall(owner: Optional[str], project_key: str, query: str, *,
     want_errors = {normalize_error(e) for e in (errors or []) if e}
 
     scored = []
+    now = time.time()
     for e in entries:
         text = f"{e.get('task', '')} {e.get('solution', '')} {' '.join(e.get('errors') or [])}"
         base = _jaccard(q_tokens, _tokenize(text))
@@ -550,16 +568,19 @@ def recall(owner: Optional[str], project_key: str, query: str, *,
             e_errs = set(e.get("errors") or [])
             if want_errors & e_errs:
                 boost += 0.25
-        score = round(base + boost, 4)
-        if score <= 0.0 and not (want_files or want_errors) and not q_tokens:
-            score = 0.0001  # empty query: still allow "most recent" to surface
-        scored.append((score, float(e.get("ts") or 0.0), e))
+        relevance = round(base + boost, 4)
+        if relevance <= 0.0 and not (want_files or want_errors) and not q_tokens:
+            relevance = 0.0001  # empty query: still allow "most recent" to surface
+        st = round(standing(e, now), 4)
+        scored.append((round(relevance * st, 6), float(e.get("ts") or 0.0), e, relevance, st))
 
     scored.sort(key=lambda t: (-t[0], -t[1]))
     out = []
-    for score, _ts, e in scored[:max(0, int(k or 0))]:
+    for score, _ts, e, relevance, st in scored[:max(0, int(k or 0))]:
         item = dict(e)
         item["score"] = score
+        item["relevance"] = relevance
+        item["standing"] = st
         out.append(item)
     return out
 

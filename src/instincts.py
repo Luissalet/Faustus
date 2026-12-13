@@ -120,17 +120,28 @@ def effective_confidence(item: Mapping[str, Any], now: Optional[float] = None) -
     `created`), floored at 0.1 and ceilinged at 0.95. Pure function — never
     mutates `item` or touches disk.
     """
-    now = now if now is not None else time.time()
     base = _to_float(item.get("confidence"), 0.3)
     last = item.get("last_observed")
     if last is None:
         last = item.get("updated")
     if last is None:
         last = item.get("created")
-    last = _to_float(last, now)
-    weeks = max(0.0, (now - last) / _WEEK_SECONDS)
-    value = base - weeks * DECAY_PER_WEEK
-    return max(CONFIDENCE_FLOOR, min(CONFIDENCE_CEILING, value))
+    return decayed(base, last, now)
+
+
+def decayed(base: Any, last: Any, now: Optional[float] = None) -> float:
+    """The one standing curve shared by learned behaviours: instincts here
+    and past fixes in `src/fix_memory.py` (`fix_memory.standing`).
+
+    `base` loses `DECAY_PER_WEEK` per week since `last` (a Unix time; a
+    missing or unreadable one counts as "now"), clamped to
+    [`CONFIDENCE_FLOOR`, `CONFIDENCE_CEILING`]. Pure function.
+    """
+    now = now if now is not None else time.time()
+    value = _to_float(base, 0.3)
+    last_ts = _to_float(last, now) if last is not None else now
+    weeks = max(0.0, (now - last_ts) / _WEEK_SECONDS)
+    return max(CONFIDENCE_FLOOR, min(CONFIDENCE_CEILING, value - weeks * DECAY_PER_WEEK))
 
 
 # ── identity: id, project key, project name ────────────────────────────────

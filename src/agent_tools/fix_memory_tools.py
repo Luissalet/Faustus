@@ -65,7 +65,8 @@ class RecallFixesTool:
         lines = []
         for it in items:
             files_bit = f" (files: {', '.join(it.get('files') or [])})" if it.get("files") else ""
-            lines.append(f"- [{it.get('outcome')}] {it.get('task', '')} -> {it.get('solution', '')}{files_bit}")
+            standing_bit = f" · standing {it['standing']:.2f}" if isinstance(it.get("standing"), (int, float)) else ""
+            lines.append(f"- [{it.get('outcome')}{standing_bit}] {it.get('task', '')} -> {it.get('solution', '')}{files_bit}")
         return {
             "output": "\n".join(lines),
             "exit_code": 0,
