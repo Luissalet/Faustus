@@ -493,6 +493,8 @@ export async function curateRules(): Promise<CuratorReport> {
 }
 
 export interface PackPreview {
+  factGroups: string[][];
+  foldedCount: number;
   text: string;
   chars: number;
   budget: number;
@@ -505,11 +507,13 @@ export interface PackPreview {
   truncatedItem: boolean;
 }
 
-export async function previewPack(query = ''): Promise<PackPreview> {
-  const data = await getJson<{ pack?: string; chars?: number; budget?: number; degraded?: boolean; ids?: string[]; dropped_count?: number; cap_chars?: number; truncated_item?: boolean }>(`/api/memory-engine/pack?query=${encodeURIComponent(query)}`);
+export async function previewPack(query = '', project?: string): Promise<PackPreview> {
+  const data = await getJson<{ fact_groups?: string[][]; folded_count?: number; pack?: string; chars?: number; budget?: number; degraded?: boolean; ids?: string[]; dropped_count?: number; cap_chars?: number; truncated_item?: boolean }>(`/api/memory-engine/pack?query=${encodeURIComponent(query)}${project === undefined ? '' : `&project=${encodeURIComponent(project)}`}`);
   return {
     text: data.pack ?? '', chars: data.chars ?? 0, budget: data.budget ?? 0, degraded: Boolean(data.degraded),
     ids: Array.isArray(data.ids) ? data.ids.map(String) : [],
+    factGroups: data.fact_groups ?? [],
+    foldedCount: data.folded_count ?? 0,
     droppedCount: Number(data.dropped_count) || 0, capChars: Number(data.cap_chars) || 0, truncatedItem: Boolean(data.truncated_item),
   };
 }
