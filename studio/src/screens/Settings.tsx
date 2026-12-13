@@ -587,13 +587,67 @@ function useSaver(onSave: (patch: Settings) => Promise<void>, say: (t: string) =
   return { saving, save };
 }
 
-const VOICE_KEYS = ['tts_enabled', 'tts_provider', 'tts_shared_enabled', 'tts_shared_transport', 'tts_shared_url', 'tts_shared_token', 'tts_model', 'tts_voice', 'tts_speed', 'tts_command_template', 'tts_prospero_engine', 'tts_prospero_url', 'stt_enabled', 'stt_provider', 'stt_model', 'stt_language', 'stt_device', 'stt_command_template', 'voice_stop_phrases', 'dictation_anywhere_enabled', 'dictation_global_hotkey', 'dictation_paste_method'];
+const VOICE_KEYS = ['tts_enabled', 'tts_provider', 'tts_shared_enabled', 'tts_shared_transport', 'tts_shared_url', 'tts_shared_token', 'tts_api_format', 'tts_model', 'tts_voice', 'tts_speed', 'tts_command_template', 'tts_prospero_engine', 'tts_prospero_url', 'stt_enabled', 'stt_provider', 'stt_model', 'stt_language', 'stt_device', 'stt_command_template', 'voice_stop_phrases', 'dictation_anywhere_enabled', 'dictation_global_hotkey', 'dictation_paste_method'];
+
+function LocalApiVoice({ provider, format, voice, blocked, set }: {
+  provider: string; format: string; voice: string; blocked: boolean; set: (k: string, v: unknown) => void;
+}) {
+  const [busy, setBusy] = useState('');
+  const [voices, setVoices] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const inspect = async (action: 'voices' | 'measure') => {
+    setBusy(action);
+    setMessage('');
+    if (action === 'voices') setVoices([]);
+    try {
+      const response = await fetch('/api/tts/api-voice', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, expected_provider: provider }),
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (action === 'voices') {
+        if (!result.voices.length) throw new Error();
+        setVoices(result.voices);
+      } else {
+        setMessage(t('First audio at {first} ms · response complete at {total} ms', { first: result.first_audio_ms, total: result.total_ms }));
+      }
+    } catch {
+      setMessage(action === 'voices' ? t('No catalog available. Enter the voice manually.') : t('No valid WAV received. Check the saved model and voice.'));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <Field label={t('Local speech API')} htmlFor="tts-format"
+      help={t('Use a shared local endpoint without credentials. Measuring sends one test phrase and times the first PCM frame received by Faustus.')}>
+      <div className="fs-set__inline">
+        <Select id="tts-format" value={format} onChange={(v) => set('tts_api_format', v)}
+          options={[{ value: 'mp3', label: 'MP3' }, { value: 'wav', label: 'WAV · PCM 16 bit' }]} />
+        <Button size="sm" testId="tts-voices" label={t('Get voices')} onClick={() => void inspect('voices')} loading={busy === 'voices'} disabled={blocked || !!busy} />
+        {format === 'wav' && <Button size="sm" testId="tts-measure" label={t('Measure first audio')} onClick={() => void inspect('measure')} loading={busy === 'measure'} disabled={blocked || !!busy} />}
+      </div>
+      {!!voices.length && <Field label={t('Available voices')} htmlFor="tts-catalog">
+        <Select id="tts-catalog" value={voices.includes(voice) ? voice : ''} allowEmpty={t('Enter manually')}
+          options={voices.map(v => ({ value: v, label: v }))} onChange={v => {
+            if (v) set('tts_voice', v);
+            else document.getElementById('tts-voice')?.focus();
+          }} />
+      </Field>}
+      <p className="fs-set__help" role="status" data-testid="tts-result">{blocked ? t('Enable read aloud and save your changes first.') : message}</p>
+    </Field>
+  );
+}
 
 function VoiceSection({ settings, endpoints, onSave, say }: { settings: Settings | null; endpoints: ModelEndpoint[]; onSave: (patch: Settings) => Promise<void>; say: (t: string) => void }) {
   const { draft, set, changed, dirty } = useDraft(settings, VOICE_KEYS);
   const { saving, save } = useSaver(onSave, say);
   if (!settings) return <Skeleton label={t('Loading')} count={3} height="56px" />;
   const apiOpts = endpoints.filter((e) => e.category !== 'local').map((e) => ({ value: `endpoint:${e.id}`, label: `${e.name || e.baseUrl} (API)` }));
+  const localApis = endpoints.filter(e => e.category === 'local' && e.enabled && !e.hasKey && !['api', 'proxy'].includes(e.kind) && e.modelType === 'llm')
+    .map(e => ({ value: `endpoint:${e.id}`, label: `${e.name || t('Local speech API')} (API)` }));
+  const speechApi = str(draft.tts_provider);
+  const format = str(draft.tts_api_format, 'mp3');
   return (
     <section className="fs-set__section" aria-labelledby="fs-set-voice">
       <header className="fs-set__section-head">
@@ -610,7 +664,7 @@ function VoiceSection({ settings, endpoints, onSave, say }: { settings: Settings
       <Field label={t('Read aloud')}>
         <div className="fs-set__inline">
           <Toggle id="tts-on" checked={bool(draft.tts_enabled)} onChange={(v) => set('tts_enabled', v)} label={t('On')} />
-          <Select id="tts-prov" value={str(draft.tts_provider, 'disabled')} onChange={(v) => set('tts_provider', v)} options={[{ value: 'disabled', label: t('Off') }, { value: 'browser', label: t('Browser') }, { value: 'system', label: t('Windows · installed voices (offline)') }, { value: 'local', label: 'Local (Kokoro)' }, { value: 'piper', label: t('Local (Piper)') }, { value: 'prospero', label: t('Prospero\'s Hoard (KittenTTS and more)') }, { value: 'command', label: t('Command (advanced)') }, ...apiOpts]} />
+          <Select id="tts-prov" value={str(draft.tts_provider, 'disabled')} onChange={(v) => { set('tts_provider', v); set('tts_api_format', 'mp3'); }} options={[{ value: 'disabled', label: t('Off') }, { value: 'browser', label: t('Browser') }, { value: 'system', label: t('Windows · installed voices (offline)') }, { value: 'local', label: 'Local (Kokoro)' }, { value: 'piper', label: t('Local (Piper)') }, { value: 'prospero', label: t('Prospero\'s Hoard (KittenTTS and more)') }, { value: 'command', label: t('Command (advanced)') }, ...localApis, ...apiOpts]} />
         </div>
       </Field>
       <Field label={sharedVoiceText('title')}>
@@ -652,10 +706,13 @@ function VoiceSection({ settings, endpoints, onSave, say }: { settings: Settings
         <Field label={t('Voice model')} htmlFor="tts-model">
           <Text id="tts-model" value={str(draft.tts_model)} onChange={(v) => set('tts_model', v)} placeholder="tts-1" />
         </Field>
-        <Field label='Voice' htmlFor="tts-voice" help={t('Local: af_heart and friends; API: alloy, nova…; browser: the system\'s if left empty.')}>
+        <Field label={t('Voice')} htmlFor="tts-voice" help={t('Local: af_heart and friends; API: alloy, nova…; browser: the system\'s if left empty.')}>
           <Text id="tts-voice" value={str(draft.tts_voice)} onChange={(v) => set('tts_voice', v)} />
         </Field>
       </div>
+      {!bool(draft.tts_shared_enabled) && speechApi.startsWith('endpoint:') && (format === 'wav' || localApis.some(e => e.value === speechApi)) &&
+        <LocalApiVoice key={JSON.stringify([speechApi, format, settings.tts_model, settings.tts_speed, settings.tts_voice])}
+          provider={speechApi} format={format} voice={str(draft.tts_voice)} blocked={!bool(draft.tts_enabled) || dirty || saving} set={set} />}
       <Field label={t('Speed')} htmlFor="tts-speed">
         <Select id="tts-speed" value={str(draft.tts_speed, '1')} onChange={(v) => set('tts_speed', v)} options={['0.5', '0.75', '1', '1.25', '1.5', '2'].map((s) => ({ value: s, label: `${s}×` }))} />
       </Field>

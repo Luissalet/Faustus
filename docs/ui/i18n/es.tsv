@@ -646,6 +646,7 @@ Auxiliary models	Modelos auxiliares
 Available	Disponible
 Available once a cut-out lands.	Disponible cuando llegue un recorte.
 Available once a result lands.	Disponible cuando llegue un resultado.
+Available voices	Voces disponibles
 Average packet	Paquete medio
 Avg. latency (s)	Latencia media (s)
 Avoids token loops (1.05)	Evita bucles de tokens (1.05)
@@ -1967,6 +1968,7 @@ Enable a speech output provider in Settings → Voice.	Activa un proveedor de s�
 Enable a speech recognition provider in Settings → Voice.	Activa un proveedor de reconocimiento en Ajustes → Voz.
 Enable external agent runners in Settings before connecting a client.	Activa los ejecutores de agentes externos en Ajustes antes de conectar un cliente.
 Enable notifications on this device	Activar notificaciones en este dispositivo
+Enable read aloud and save your changes first.	Activa la lectura en voz alta y guarda los cambios primero.
 Enable the router	Activar el router
 Enable web search	Activar la búsqueda web
 Enabled	Activado
@@ -1998,6 +2000,7 @@ Enhancing…	Mejorando…
 Enter	Intro
 Enter a context and use automatic GPU layers and placement to estimate memory.	Introduce un contexto y deja las capas y la selección de GPU en automático para estimar la memoria.
 Enter a project or session id first.	Indica primero un id de proyecto o sesión.
+Enter manually	Escribir a mano
 Enter the code.	Escribe el código.
 Enter your password.	Escribe tu contraseña.
 Entrants	Participantes
@@ -2266,6 +2269,7 @@ Firecrawl URL	URL de Firecrawl
 Firecrawl key	Clave de Firecrawl
 Fired by an external HTTP call	La dispara una llamada HTTP externa
 First GGUF found	Primer GGUF encontrado
+First audio at {first} ms · response complete at {total} ms	Primer audio en {first} ms · respuesta completa en {total} ms
 First sentence must not open with agreement	La primera frase no debe empezar dando la razón
 First time in {where}? There is a two-minute tour.	¿Primera vez en {where}? Hay un tour de dos minutos.
 Fit	Ajustar
@@ -2425,6 +2429,7 @@ Get	Traer
 Get a key from {provider}	Obtener una clave de {provider}
 Get plan	Obtener plan
 Get the SHA256 fingerprint from the server administrator or console through a trusted channel. Paste it here; do not simply copy the offered value.	Obtén la huella SHA256 del administrador o de la consola del servidor por un canal de confianza. Pégala aquí; no copies sin más el valor ofrecido.
+Get voices	Consultar voces
 GitHub CLI	CLI de GitHub
 GitHub CLI (gh) not found — install it and run `gh auth login` to create repositories from here.	No se encontró la CLI de GitHub (gh) — instálala y ejecuta `gh auth login` para crear repositorios desde aquí.
 GitHub Copilot	GitHub Copilot
@@ -3092,6 +3097,7 @@ Local models	Modelos locales
 Local only — every auxiliary (embeddings, the reranker, compaction) is blocked from reaching a non-local endpoint	Solo local — se bloquea a cada auxiliar (embeddings, reranker, compactación) el acceso a un destino no local
 Local preferred (default) — nothing blocked here; per-request safety checks still apply	Local preferido (por defecto) — nada se bloquea aquí; las comprobaciones de seguridad por petición siguen aplicando
 Local sampling	Muestreo local
+Local speech API	API de voz local
 Local tools:	Herramientas locales:
 Local video	Vídeo local
 Local video processing failed.	El procesamiento local de vídeo ha fallado.
@@ -3219,6 +3225,7 @@ May edit files within inherited permissions	Puede editar archivos dentro de los 
 May split its work between further workers, up to the depth ceiling.	Puede repartir su trabajo entre más workers, hasta el techo de profundidad.
 Mean overlap	Coincidencia media
 Measure a configuration that is already running, on the suites below, before deciding anything. Opening this screen never starts a benchmark by itself — only "Start benchmark" does, after you have seen the plan.	Mide una configuración que ya está en marcha, con las suites de abajo, antes de decidir nada. Abrir esta pantalla nunca inicia un banco de pruebas por sí sola: solo lo hace «Start benchmark», después de ver el plan.
+Measure first audio	Medir el primer audio
 Measured here, from the stream. The server gives its own figure when the turn ends.	Medido aquí, a partir del stream. El servidor da su propia cifra al terminar el turno.
 Measures this model against the free VRAM and fills num_ctx and num_gpu.	Mide este modelo contra la VRAM libre y rellena num_ctx y num_gpu.
 Media	Medios
@@ -3526,6 +3533,7 @@ No blocks yet	Todavía no hay bloques
 No branches match "{query}".	Ninguna rama coincide con «{query}».
 No branches match “{query}”.	Ninguna rama coincide con «{query}».
 No canvas content	Sin contenido de lienzo
+No catalog available. Enter the voice manually.	No hay catálogo disponible. Escribe la voz a mano.
 No change	Sin cambios
 No changes	Sin cambios
 No changes.	Sin cambios.
@@ -3719,6 +3727,7 @@ No tournaments yet	Aún no hay torneos
 No usable plan was made, so this answer comes from a plain search of the texts.	No se pudo hacer un plan utilizable, así que esta respuesta sale de una búsqueda simple en los textos.
 No usage data: the server did not answer /api/system/usage.	Sin datos de uso: el servidor no ha contestado a /api/system/usage.
 No users.	No hay usuarios.
+No valid WAV received. Check the saved model and voice.	No se recibió un WAV válido. Revisa el modelo y la voz guardados.
 No variables	Sin variables
 No verdict	Sin veredicto
 No verified duplicate pair.	Ningún par duplicado verificado.
@@ -3832,6 +3841,7 @@ The memory test could not finish. Check the Python installation and try again.	L
 The reason needs {n} characters or more.	El motivo necesita {n} caracteres o más.
 Turn on the design module	Encender el módulo de diseño
 Updated {when}. Refreshes on its own every {n} s while visible.	Actualizado {when}. Se refresca solo cada {n} s mientras está visible.
+Use a shared local endpoint without credentials. Measuring sends one test phrase and times the first PCM frame received by Faustus.	Usa un servidor local compartido sin credenciales. La medición envía una frase de prueba y registra cuándo recibe Faustus la primera muestra de audio PCM.
 Waiting for the first comparison	Esperando la primera comparación
 Waiting for the models	Esperando a los modelos
 Why it is fine in this project	Por qué es correcto en este proyecto

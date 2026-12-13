@@ -4348,6 +4348,26 @@ Evidencia: `C:/workspace/Research/juegos3123/player-final/index.html`.
 
 # Voz: hablar, escuchar y dictar
 
+## API de voz local
+
+En **Ajustes → Voz**, activa la lectura, desactiva la voz común y elige una API local ya configurada.
+Indica el modelo y guarda los cambios. **Consultar voces** pide el catálogo a `GET /audio/voices`
+sobre la base guardada (por ejemplo, `http://127.0.0.1:8000/v1`). Selecciona un identificador
+o escríbelo a mano si el servidor carece de catálogo. Guarda la voz para usarla al leer.
+
+`tts_api_format` vale `mp3` por defecto. Con `wav`, la lectura y **Medir el primer audio**
+usan el mismo `POST /audio/speech` con PCM de 16 bits, sin caché ni reintentos en otro formato.
+La prueba envía solo «Prueba de voz.» con el modelo, la voz y la velocidad guardados.
+Mide desde la petición HTTP hasta recibir una trama PCM completa (`first_audio_ms`) y hasta
+recibir todo el archivo (`total_ms`). La reproducción empieza con el archivo completo.
+
+Como administrador, usa `POST /api/tts/api-voice` o la herramienta MCP `voice_api_local`
+con `{"action":"voices"}` o `{"action":"measure"}`. El campo opcional `expected_provider`
+permite exigir que siga activo el mismo `endpoint:<id>`. El catálogo y la prueba se solicitan
+expresamente. Ambas acciones y la lectura WAV requieren un servidor local habilitado,
+sin claves ni sesión externa, compartido si hay varias cuentas. Se rechazan redirecciones,
+destinos públicos y conexiones clasificadas como API externa o proxy.
+
 ## Dictado libre
 
 El compositor y el panel de voz de Studio, y el dictado global de Windows, usan

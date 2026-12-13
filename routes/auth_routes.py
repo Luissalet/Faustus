@@ -27,6 +27,7 @@ from src.settings import (
     load_features as _load_features,
     save_features as _save_features,
     DEFAULT_SETTINGS,
+    TTS_API_FORMATS,
     RETIRED_SETTING_KEYS,
     without_retired_settings,
 )
@@ -961,6 +962,8 @@ def setup_auth_routes(auth_manager: AuthManager) -> APIRouter:
                     raise HTTPException(403, "Settings that send private data to another app can only be changed by a person, not by a tool call")
         if "tool_approval_mode" in body and body["tool_approval_mode"] not in ("ask", "auto", "full"):
             raise HTTPException(400, "tool_approval_mode must be ask, auto or full")
+        if "tts_api_format" in body and body["tts_api_format"] not in TTS_API_FORMATS:
+            raise HTTPException(400, "tts_api_format must be mp3 or wav")
         # Per-key validation for numeric settings: coerce to int and clamp to a
         # sane range so a bad value can't disable the agent or let it run away.
         _INT_RANGES = {

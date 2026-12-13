@@ -46,6 +46,12 @@ class SharedSpeechRequest(BaseModel):
 class PiperVoiceDownloadRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
+
+class ApiVoiceRequest(BaseModel, extra="forbid"):
+    action: Literal["voices", "measure"]
+    expected_provider: str = Field(default="", max_length=256)
+
+
 def setup_tts_routes(tts_service):
     """Setup TTS routes with the provided TTS service"""
     router = APIRouter(prefix="/api/tts", tags=["tts"])
@@ -54,6 +60,17 @@ def setup_tts_routes(tts_service):
     @router.get("/capabilities")
     async def get_capabilities():
         return capabilities(tts_service._load_settings(), "tts")
+
+    @router.post("/api-voice")
+    async def inspect_api_voice(body: ApiVoiceRequest, request: Request):
+        """An explicit local catalog lookup or one uncached WAV sample."""
+        require_admin(request)
+        from services.tts.api_voice import VoiceUnavailable
+        try:
+            return await anyio.to_thread.run_sync(
+                tts_service.inspect_api_voice, body.action, body.expected_provider, limiter=limiter)
+        except VoiceUnavailable:
+            raise HTTPException(503, "Local API voice unavailable. Check the saved speech endpoint.") from None
 
     @router.post("/stream")
     async def stream_speech(body: SharedSpeechRequest, request: Request):

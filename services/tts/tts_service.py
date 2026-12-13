@@ -65,6 +65,7 @@ class TTSService:
             "tts_shared_url": saved.get("tts_shared_url", ""),
             "tts_shared_token": saved.get("tts_shared_token", ""),
             "tts_model": saved.get("tts_model", "tts-1"),
+            "tts_api_format": saved.get("tts_api_format", "mp3"),
             "tts_voice": saved.get("tts_voice", "alloy"),
             "tts_speed": saved.get("tts_speed", "1"),
             "tts_command_template": saved.get("tts_command_template", ""),
@@ -252,6 +253,22 @@ class TTSService:
 
     # ── Public interface ──
 
+    def inspect_api_voice(self, action: str, expected_provider: str = "") -> dict:
+        """Explicit diagnostics using only the currently active, saved endpoint."""
+        from .api_voice import SAMPLE_TEXT, VoiceUnavailable, list_voices, synthesize_wav
+        settings = self._load_settings()
+        provider = effective_provider(settings)
+        if not provider.startswith("endpoint:") or (expected_provider and expected_provider != provider):
+            raise VoiceUnavailable
+        endpoint = provider.split(":", 1)[1]
+        if action == "voices":
+            return {"voices": list_voices(endpoint)}
+        if action != "measure" or settings.get("tts_api_format") != "wav":
+            raise VoiceUnavailable
+        _, timing = synthesize_wav(endpoint, SAMPLE_TEXT, settings["tts_model"], settings["tts_voice"],
+                                   _safe_speed(settings.get("tts_speed")))
+        return timing
+
     def synthesize(self, text: str, use_cache: bool = True, *, expected_provider: str = "", language: str = "") -> Optional[bytes]:
         return self.synthesize_with_hints(text, use_cache, expected_provider=expected_provider, language=language, want_hints=False)[0]
 
@@ -308,6 +325,18 @@ class TTSService:
                 text, url=settings.get("tts_prospero_url"),
                 engine=settings.get("tts_prospero_engine") or DEFAULT_ENGINE,
                 voice=voice, speed=speed, language=language), None
+
+        if provider.startswith("endpoint:") and settings.get("tts_api_format", "mp3") != "mp3":
+            # WAV is local-only. Never replay a cached MP3 or retry another format.
+            if settings.get("tts_api_format") != "wav":
+                return None, None
+            from .api_voice import VoiceUnavailable, synthesize_wav
+            try:
+                audio, _ = synthesize_wav(provider.split(":", 1)[1], text, model, voice, speed)
+                return audio, None
+            except VoiceUnavailable:
+                logger.warning("Local WAV speech unavailable")
+                return None, None
 
         if use_cache:
             key = self._cache_key(text, provider, model, voice, speed)
@@ -369,6 +398,7 @@ class TTSService:
             "available": is_available,
             "ready": is_available,
             "provider": provider,
+            "api_format": settings.get("tts_api_format", "mp3") if provider.startswith("endpoint:") else None,
             "model": settings["tts_model"],
             "voice": settings["tts_voice"],
             "speed": _safe_speed(settings.get("tts_speed", "1")),

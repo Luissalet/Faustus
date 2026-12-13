@@ -423,6 +423,7 @@ DEFAULT_SETTINGS = {
     "tts_shared_url": "",
     "tts_shared_token": "",
     "tts_model": "tts-1",
+    "tts_api_format": "mp3",
     "tts_voice": "alloy",
     "tts_speed": "1",
     # Command-template TTS (tts_provider = "command"): a local executable run
@@ -2474,7 +2475,10 @@ def _type_matches(value: Any, default: Any) -> bool:
 
 
 #: string settings that only accept a fixed set of values
+TTS_API_FORMATS = ("mp3", "wav")
+
 _ENUM_SETTINGS = {
+    "tts_api_format": TTS_API_FORMATS,
     "brain_backend": ("local", "shadow", "mopple"),
     "rag_backend": ("local", "shadow", "mopple"),
     "memory_backend": ("local", "shadow", "mopple"),
