@@ -6124,7 +6124,7 @@ def setup_chat_routes(
         return await asyncio.to_thread(chat_semantic.status)
 
     @router.post("/api/search/semantic/index")
-    async def search_semantic_index(request: Request, rounds: int = Query(4, ge=1, le=40)) -> Dict[str, Any]:
+    async def search_semantic_index(request: Request, rounds: int = Query(2, ge=1, le=8)) -> Dict[str, Any]:
         """Embed messages that have no vector yet, `rounds` batches of up to 256, newest first."""
         effective_user(request)
         from src import chat_semantic

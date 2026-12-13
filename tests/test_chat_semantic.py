@@ -37,7 +37,7 @@ def _seed(db):
 def test_meaning_lane_finds_other_words_and_keeps_owner_and_person_scope(tmp_path, monkeypatch):
     db = _db(with_fts=True)
     path = str(tmp_path / "sem.sqlite3")
-    monkeypatch.setattr(chat_semantic, "_family_embed", fake_embed)
+    monkeypatch.setattr(chat_semantic, "_pick", lambda: [fake_embed])
     monkeypatch.setattr(chat_semantic, "_db_path", lambda: path)
     try:
         _seed(db)
@@ -67,7 +67,7 @@ def test_meaning_lane_finds_other_words_and_keeps_owner_and_person_scope(tmp_pat
 
 def test_without_an_embedder_the_lane_answers_nothing_and_says_why(tmp_path, monkeypatch):
     db = _db(with_fts=False)
-    monkeypatch.setattr(chat_semantic, "_family_embed", lambda texts, kind: {"ok": False, "error": "hub unreachable"})
+    monkeypatch.setattr(chat_semantic, "_pick", lambda: [lambda texts, kind: {"ok": False, "error": "hub unreachable"}])
     monkeypatch.setattr(chat_semantic, "_db_path", lambda: str(tmp_path / "s.sqlite3"))
     try:
         _seed(db)
@@ -83,3 +83,30 @@ def test_native_call_keeps_bounds_person_and_mode():
     block = function_call_to_tool_block("search_chats", '{"query": "hotel", "after": "2026-10-01", '
                                                        '"person": "Marta", "mode": "semantic"}')
     assert _search_time_bounds(block.content) == {"after": "2026-10-01", "person": "Marta", "mode": "semantic"}
+
+
+def test_falls_back_to_faustus_own_model_and_keeps_one_space_per_model(tmp_path, monkeypatch):
+    db = _db(with_fts=False)
+    path = str(tmp_path / "f.sqlite3")
+    monkeypatch.setattr(chat_semantic, "_db_path", lambda: path)
+    family_down = lambda texts, kind: {"ok": False, "error": "borges unreachable"}  # noqa: E731
+
+    def own(texts, kind):
+        got = fake_embed(texts, kind)
+        return {**got, "model": "local:toy"}
+    try:
+        _seed(db)
+        monkeypatch.setattr(chat_semantic, "_pick", lambda: [family_down, own])
+        hits = [r.message_id for r in search_session_messages("coste", owner="alice", db=db, semantic="only")]
+        assert "a1" in hits and chat_semantic.status(path)["models"] == {"local:toy": 5}
+        # The family model comes back: it builds its own index, never compared with the local one.
+        monkeypatch.setattr(chat_semantic, "_pick", lambda: [fake_embed])
+        chat_semantic.index_pending(db, path=path)
+        assert chat_semantic.status(path)["models"] == {"local:toy": 5, "toy": 5}
+        # A deleted chat's vectors are pruned on the next pass.
+        db.execute(__import__("sqlalchemy").text("DELETE FROM chat_messages WHERE session_id = 'b'"))
+        db.commit()
+        chat_semantic.index_pending(db, path=path)
+        assert chat_semantic.status(path)["models"] == {"local:toy": 3, "toy": 3}
+    finally:
+        db.close()
