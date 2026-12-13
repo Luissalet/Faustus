@@ -6071,6 +6071,8 @@ that the property held.*
 
 **Memoria entre sesiones.** En Cookbook → Optimizar, el [banco de recuperación](docs/api/bench.md#memoria-entre-sesiones) comprueba ocho preguntas sobre seis sesiones ficticias en español. Muestra qué hechos faltan para enlazar varias pistas y si la búsqueda devuelve recuerdos futuros o caducados. Se puede ejecutar con `python -m src.bench.memory_recall --sessions`, `POST /api/bench/memory-sessions` o la herramienta MCP `memory_bench_sessions`. Solo mide recuperación con fechas explícitas y datos sintéticos. No evalúa respuestas de un modelo ni lee recuerdos personales.
 
+**Pistas relacionadas.** La búsqueda conserva el primer resultado y puede subir dos recuerdos que lo conecten con otra palabra de la pregunta. Busca dos frases compartidas distintas en los primeros 32 candidatos ya filtrados, dentro del mismo ámbito. Si encuentra varias cadenas posibles o una coincidencia directa de las dos pistas, conserva el orden original. El campo `phrase_link` indica el incremento de relevancia. Cada recuerdo mantiene su propia confianza y antigüedad. Es una heurística textual que no incorpora candidatos nuevos ni demuestra que dos hechos estén relacionados.
+
 **Ficheros.** `src/bench/memory_recall.py` (nuevo), `tests/test_bench_memory_recall.py` (nuevo).
 
 ## 145. Lint de respaldo: un recuerdo compilado no puede afirmar más de lo que su evidencia dice (19-09-2026)

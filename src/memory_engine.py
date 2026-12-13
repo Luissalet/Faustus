@@ -1687,12 +1687,93 @@ def _query_fields(items, query, lexical, semantic, degraded, semantic_enabled):
     return out
 
 
-def _rank_projections(rows, k):
-    """Pure final ranking; score uses unrounded relevance as legacy did."""
+_CONTENT_WORD = re.compile(r"\b[^\W\d_]{4,}\b")
+# Overlap is intentional. Keep an optional short connector as part of the
+# phrase, so "valley of flowers" and "valley with flowers" cannot join.
+_PHRASE = re.compile(r"(?=\b([^\W\d_]{4,})\s+(?:([^\W\d_]{1,3})\s+)?([^\W\d_]{4,})\b)")
+
+
+def _phrase_chain(rows, query):
+    """Find a unique pair of supporting hits for the highest ranked fact.
+
+    The first hit must match a query phrase. A second hit connects it to
+    a third hit covering another query word via two different phrases
+    absent from the query. Only inspect the existing, filtered shortlist.
+    """
+    if len(rows) < 3 or rows[0]['score'] == rows[1]['score'] or len(query) > 512:
+        return ()
+    first = rows[0]
+    if first['level'] == 'procedural' or not first['lexical']:
+        return ()
+    text = query.casefold()
+    terms = set(_CONTENT_WORD.findall(text))
+    if len(terms) < 3 or graph_keys(query) or two_tier_search.rare_terms(query, plain=False):
+        return ()
+    anchor = first['text'].casefold()
+    subject = set(_PHRASE.findall(text)).intersection(_PHRASE.findall(anchor))
+    if not subject:
+        return ()
+    # Allow a longer form of a word in the question, but never a short
+    # prefix or a substring inside another word.
+    anchor_words = _CONTENT_WORD.findall(anchor)
+    missing = tuple(t for t in terms if len(t) >= 5 and not any(
+        word.startswith(t) for word in anchor_words))
+    if not missing:
+        return ()
+    phrases = {}
+    ends = set()
+    for i, row in enumerate(rows[:32]):
+        if (row['status'] != 'active' or row['sensitivity'] != 'normal'
+                or row['open_conflict'] or row['suppressed'] or row['harmful_count']
+                or row['effective_score'] <= SCORE_FLOOR
+                or any(row[key] != first[key] for key in ('owner', 'project', 'scope', 'level'))):
+            continue
+        body = row['text'].casefold()
+        pairs = _PHRASE.findall(body)
+        phrases[i] = {p for p in pairs if p[0] not in terms and p[2] not in terms}
+        if any(word.startswith(missing) for word in _CONTENT_WORD.findall(body)):
+            if subject.intersection(pairs):
+                return ()  # a direct hit covers both clues
+            ends.add(i)
+    if not phrases.get(0):
+        return ()
+    found = ()
+    for mid, middle in phrases.items():
+        if mid == 0 or mid in ends:
+            continue
+        left = middle & phrases[0]
+        if not left:
+            continue
+        for end in ends:
+            if phrases[end] & phrases[0]:
+                continue  # already directly connected
+            right = middle & phrases[end]
+            if any({a[0], a[2]}.isdisjoint((b[0], b[2])) for a in left for b in right):
+                if found:
+                    return ()  # competing explanations: keep the original ranking
+                found = (rows[mid], rows[end])
+    return found
+
+
+def _rank_projections(rows, k, query=""):
+    """Direct scores use unrounded relevance before bounded phrase linking."""
     for row in rows:
         relevance = row.pop('_unrounded_relevance')
         row['score'] = round(relevance * max(row['effective_score'], SCORE_FLOOR), 6)
     rows.sort(key=lambda row: (-row['score'], row['id']))
+    support = _phrase_chain(rows, str(query or ""))
+    if support:
+        # A complete chain supplies the anchor's relevance, never its trust
+        # or freshness. Cap the score one rounding unit below the direct hit.
+        first = rows[0]
+        for row in support:
+            weight = row['effective_score']
+            relevance = min(first['relevance'], (first['score'] - 0.000001) / weight)
+            if relevance > row['relevance']:
+                row['phrase_link'] = round(relevance - row['relevance'], 6)
+                row['relevance'] = round(relevance, 6)
+                row['score'] = round(relevance * weight, 6)
+        rows.sort(key=lambda row: (-row['score'], row['id']))
     return rows[:max(1, min(100, int(k or 8)))]
 
 
@@ -1778,7 +1859,7 @@ def context_search(query: str, owner: str, project: str, k: int = 8, *,
     projections = {item['id']: projection for item, projection in pairs}
     rows = [dict(projections[item['id']], **fields) for item, fields in
             _query_fields(items, query, lexical, semantic, False, semantic_enabled)]
-    return _rank_projections(rows, k)
+    return _rank_projections(rows, k, query)
 
 
 def search(
@@ -1802,6 +1883,10 @@ def search(
     lane worth up to ``W_EXACT`` for the items that contain them verbatim; the
     row then also carries ``exact``. A query without identifiers is scored as
     before.
+
+    For prose, a unique chain of two phrases can raise two supporting hits
+    below the direct answer. Their additive relevance is in ``phrase_link``.
+    No other facts or scopes are fetched.
 
     With no vector store the lexical lane is renormalised to 0.90 and every
     row carries ``degraded: True`` — the caller can SEE the lane is missing
@@ -1850,7 +1935,7 @@ def search(
         row = public_item(item, now)
         row.update(fields)
         scored.append(row)
-    hits = _rank_projections(scored, k)
+    hits = _rank_projections(scored, k, query)
     if touch_hits and hits:
         with contextlib.suppress(Exception):
             touch([row["id"] for row in hits], now)
