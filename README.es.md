@@ -106,7 +106,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - Escribe y edita documentos y expórtalos como ficheros fuente, HTML, PDF o DOCX. Los informes de investigación también se exportan como Markdown, texto y JSON.
 - Notas, tareas y calendarios; correo por IMAP/SMTP y calendarios por CalDAV.
 - Conexiones de mensajería para leer y enviar en servicios de chat de equipo. Consulta las [conexiones de canales](docs/api/channel_connections.md).
-- Habla con Faustus desde Telegram o desde un chat de mensajes directos contigo mismo en X (requiere X Chat XDK y una identidad de cifrado para usar cifrado de extremo a extremo).
+- Habla con Faustus desde Telegram o desde un chat de mensajes directos contigo mismo en X (requiere X Chat XDK y una identidad de cifrado para usar cifrado de extremo a extremo). En un grupo de Telegram cada mensaje llega al agente con su autor y lo que el grupo pidió recordar sobre esa persona (`/remember`, `/about`, `/forget`); los agentes leen las mismas personas y notas con la herramienta MCP `telegram_people`.
 - Otros agentes de programación pueden listar y leer conversaciones de Faustus y WhatsApp, consultar o esperar eventos y enviar mensajes con el servidor MCP `conversations`. Obtén la configuración del cliente en `GET /api/conversations-mcp/config`.
 - Controla la reproducción, los dispositivos, la cola, la búsqueda, las listas, los álbumes y la biblioteca de Spotify mediante tu propia aplicación de desarrollador de Spotify.
 - Notas de reunión a partir de una grabación: resumen, decisiones, tareas y la transcripción con tiempos.

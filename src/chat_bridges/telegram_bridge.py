@@ -79,7 +79,11 @@ HELP_TEXT = (
     "Write a message and the agent answers it.\n\n"
     "/new - start a fresh conversation\n"
     "/status - model, conversation link and whether a turn is running\n"
+    "/remember <text> - remember something about you (/remember @user <text> about someone in the group)\n"
+    "/about [@user] - what is remembered about a person\n"
+    "/forget <id> - drop one of those notes\n"
     "/help - this text\n\n"
+    "In a group, every message reaches the agent with its author and what is remembered about them.\n"
     "Pending approvals include a code: reply <code> yes/no, <code> always yes/no or yes all. You can also answer in Studio."
 )
 
@@ -300,6 +304,7 @@ class TurnBackend:
 class _Item:
     kind: str                  # "text" | "new"
     text: str = ""
+    author: Optional[Dict[str, str]] = None   # set in group chats (src/chat_bridges/people.py)
 
 
 @dataclass
@@ -521,6 +526,12 @@ class TelegramBridge:
             state = self._chats[chat_id] = _Chat(chat_id, title)
         state.title = title
 
+        from src.chat_bridges import people as people_mod
+        author = people_mod.author_of(sender)
+        in_group = str(chat.get("type") or "") in people_mod.GROUP_TYPES
+        if in_group and author["user_id"]:
+            self.store.see_person(chat_id, author["user_id"], author["name"], author["username"])
+
         command = self._command(text)
         # Literal decisions bypass the model. Only private, original messages
         # from this already-allowed chat can answer its own session's cards.
@@ -551,9 +562,10 @@ class TelegramBridge:
             elif name == "new":
                 await self._enqueue(api, state, _Item("new"))
             else:
-                await self._say(api, chat_id, "Unknown command. Send /help.")
+                reply = people_mod.command(self.store, chat_id, author, name, arg)
+                await self._say(api, chat_id, reply if reply is not None else "Unknown command. Send /help.")
             return
-        await self._enqueue(api, state, _Item("text", text))
+        await self._enqueue(api, state, _Item("text", text, author if in_group else None))
 
     def _command(self, text: str):
         if not text.startswith("/"):
@@ -637,7 +649,11 @@ class TelegramBridge:
             return
         typing = asyncio.ensure_future(self._typing(api, chat_id))
         try:
-            request = turn_mod.TurnRequest(owner=owner, session_id=sid, text=item.text, mode=cfg.mode, model=cfg.model)
+            text = item.text
+            if item.author:
+                from src.chat_bridges import people as people_mod
+                text = people_mod.group_turn_text(self.store, chat_id, state.title, item.author, item.text)
+            request = turn_mod.TurnRequest(owner=owner, session_id=sid, text=text, mode=cfg.mode, model=cfg.model)
             try:
                 result = await self._backend.run_turn(request)
             except turn_mod.TurnUnavailable as exc:

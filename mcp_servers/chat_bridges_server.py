@@ -38,6 +38,13 @@ def _text_result(text: str) -> list[TextContent]:
     return [TextContent(type="text", text=text)]
 
 
+def people_report(arguments: dict, store=None) -> dict:
+    """`telegram_people`: people per group chat with their notes (src/chat_bridges/people.py)."""
+    from src.chat_bridges.people import report
+
+    return report(arguments, store)
+
+
 @server.list_tools()
 async def list_tools() -> list[Tool]:
     return [
@@ -53,6 +60,18 @@ async def list_tools() -> list[Tool]:
                 "so they can be added to the allow-list. Estado del puente de Telegram. Read-only."
             ),
             inputSchema={"type": "object", "properties": {}},
+        ),
+        Tool(
+            name="telegram_people",
+            description=(
+                "Who writes in the Telegram group chats connected to this agent and what each group "
+                "asked to remember about each person (/remember). Optional chat_id, person (name, "
+                "@username or user id) and query (words in the notes). Personas y notas por persona "
+                "de los grupos de Telegram. Read-only."
+            ),
+            inputSchema={"type": "object", "properties": {
+                "chat_id": {"type": "string"}, "person": {"type": "string"}, "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200}}},
         ),
         Tool(
             name="xchat_status",
@@ -72,6 +91,12 @@ async def list_tools() -> list[Tool]:
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     """Dispatch, and never raise -- an exception here would kill the server."""
+    if name == "telegram_people":
+        try:
+            out = await asyncio.to_thread(people_report, arguments or {})
+        except Exception as exc:  # noqa: BLE001
+            return _text_result(f"Error in telegram_people: {type(exc).__name__}: {exc}")
+        return _text_result(json.dumps(out, indent=2, ensure_ascii=False, default=str))
     if name == "xchat_status":
         try:
             from src.chat_bridges.xchat_bridge import XChatBridge

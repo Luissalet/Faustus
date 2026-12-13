@@ -17609,6 +17609,16 @@ La barra lateral de Studio se puede quitar de en medio con un botón, además de
 - **Lo que no cambia.** Arrastrar el borde para el ancho, estrechar hasta el carril y el doble clic para el ancho por defecto siguen igual. La barra oculta sigue montada, así que avisos e insignias no dejan de contar. Con la barra muy estrecha, el nombre cede el sitio al botón entero en vez de cortarse. En Ajustes → Atajos, `Ctrl+B` se llama ahora por lo que hace: «Mostrar u ocultar las conversaciones».
 - **Piezas.** `studio/src/shell/navSize.ts` (estado `hidden`, uno para toda la app), `shell/navToggle.tsx` (botón, atajo y foco), `AppShell.tsx`, `DesktopBar.tsx`, `CommandPalette.tsx` y `styles/shell.css`; `src/ai_interaction.py` (conmutador `sidebar`). Pruebas: `studio/checks/nav-hide.check.mjs` (`tests/test_nav_hide_js.py`) y `tests/test_ui_control_sidebar_toggle.py`.
 
+## Telegram en grupo: quién escribe y memoria por persona — 13-12-2026 (Darwin 1094)
+
+En un grupo de Telegram autorizado varias personas hablan con la misma conversación de Faustus. Hasta ahora el agente recibía el texto sin saber quién lo había escrito. Ahora, en un grupo (`group` o `supergroup`), cada mensaje llega al agente con una cabecera: el grupo, el autor (nombre, @usuario e id), lo que el grupo pidió recordar sobre esa persona y quién más escribe ahí. Un chat privado sigue recibiendo el texto tal cual.
+
+- **Memoria por persona, aparte de la del chat.** `/remember <texto>` (o `/recuerda`) guarda una nota sobre quien escribe; `/remember @usuario <texto>` sobre otra persona del grupo (tiene que haber escrito antes). `/about [@usuario|nombre]` (`/sobre`) enseña sus notas numeradas y `/forget <n>` (`/olvida`) quita una. Las notas son de cada grupo: lo que se recuerda de alguien en un grupo no sale en otro. Las ocho más recientes acompañan cada mensaje de esa persona.
+- **Dónde vive.** Tablas `people` (quién ha escrito, con nombre, usuario y número de mensajes) y `person_notes` en el sqlite del puente (`DATA_DIR/chat_bridges/telegram.sqlite3`); no se guarda el texto de los mensajes, solo lo que alguien pidió recordar. Código en `src/chat_bridges/people.py`, `store.py` y `telegram_bridge.py`.
+- **Para agentes y Studio.** Herramienta MCP `telegram_people` del servidor integrado `chat_bridges` (por grupo, persona o palabras de las notas, solo lectura) y `GET /api/chat-bridges/telegram/people`.
+- **Pruebas.** `tests/test_telegram_group_people.py` (notas por persona y por grupo, cabecera del turno, la misma conversación para todo el grupo, privados sin cambios, búsqueda) y las del puente.
+- **Lo que no hace.** El agente no escribe notas por su cuenta: las pide la gente con `/remember`; la memoria general del chat y la de Faustus siguen como estaban.
+
 # Imagen, vídeo, 3D y diseño
 
 ## Control de diseño, bloqueos del bucle de eventos y presets — 29-10-2026, #1695/#1725/#1723/#1741

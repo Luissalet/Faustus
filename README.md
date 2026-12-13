@@ -104,7 +104,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Write and edit documents and export them as source files, HTML, PDF or DOCX. Research reports also export to Markdown, text and JSON.
 - Notes, tasks and calendars; email through IMAP/SMTP and calendars through CalDAV.
 - Messaging connections for reading and sending in team chat services. See [channel connections](docs/api/channel_connections.md).
-- Talk to Faustus from Telegram, or from your own direct-message chat with yourself on X (requires X Chat XDK and an encryption identity for end-to-end encryption).
+- Talk to Faustus from Telegram, or from your own direct-message chat with yourself on X (requires X Chat XDK and an encryption identity for end-to-end encryption). In a Telegram group every message reaches the agent with its author and what the group asked to remember about that person (`/remember`, `/about`, `/forget`); agents read the same people and notes with the `telegram_people` MCP tool.
 - Other coding agents can list and read Faustus and WhatsApp conversations, check or wait for events and send messages through the `conversations` MCP server. Get the client configuration at `GET /api/conversations-mcp/config`.
 - Spotify playback, devices, queue, search, playlists, albums and library through your own Spotify developer app.
 - Meeting notes from a recording: summary, decisions, action items and the timestamped transcript.
