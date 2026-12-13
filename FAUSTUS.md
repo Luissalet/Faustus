@@ -12247,6 +12247,14 @@ no pudo verificar con suficiente confianza la URL de Brave. Las capturas en
 claro y oscuro siguen pendientes. Evidencia en `Research/trazas3125/`.
 Evidencia: `C:/workspace/Research/juegos3123/player-final/index.html`.
 
+## Solo modelos gratis en el selector — 13-12-2026 (Darwin 1071)
+
+El selector de modelos tiene un interruptor **Solo modelos gratis** (la primera fila de la lista; se recuerda en el navegador, `faustus.models.freeOnly`). Con él activo solo quedan los modelos que no cuestan nada por token: todo lo que sirve un endpoint de esta máquina o de la red local (Ollama, llama.cpp, las Sparks; se decide por la URL con `privacy_policy.is_local_destination`, como la insignia de privacidad) y, en una pasarela en la nube, las variantes sin coste que publica el proveedor con el sufijo `:free`. Esas variantes llevan la etiqueta «gratis» aunque el interruptor esté apagado. Si ningún endpoint ofrece nada gratis, la lista lo dice en vez de quedarse vacía.
+
+- La regla vive en `src/free_models.py` y la comparten Studio (`isFreeRoute` en `studio/src/adapters/fit.ts`) y el servidor: `GET /api/models` añade a cada endpoint `free_models` e `is_local`, y `GET /api/models?free_only=true` deja solo los gratis (con `models_display` y `models_extra` alineados). Un agente la consulta con `app_api`.
+- Pruebas: `tests/test_free_models.py` y `tests/test_model_routes.py`.
+- Lo que no hace: no consulta precios en vivo a los proveedores (la función acepta un precio publicado si se le pasa, pero el catálogo de modelos de hoy no lo guarda) y no cambia el enrutador automático, que ya no pasa a una ruta de pago sin permiso explícito.
+
 # Familia Hoard: apps, conectores y Hub
 
 ## Acceso de las apps al ayudante de correo

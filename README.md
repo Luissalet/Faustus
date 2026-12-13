@@ -52,7 +52,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 ### Chat and a persistent workbench
 
 - Open connected apps and live project canvases in the App tab beside a conversation. Use the same canvas with the agent, and undo its source edits from the tab when available. The `app_dock` MCP server offers `app_open`, `app_view` and `app_act`.
-- Switch between local and API models per conversation; connect cloud providers through guided setup with connection testing.
+- Switch between local and API models per conversation; connect cloud providers through guided setup with connection testing. **Free models only** in the model picker keeps what costs nothing per token: every model served on this machine or network, and the `:free` variants of cloud gateways. Agents get the same list from `GET /api/models?free_only=true`.
 - Paste screenshots, upload attachments and reference workspace files with `@`.
 - Read generated documents beside the chat, edit them and save with conflict detection.
 - Keep files, outputs, sources, project context, agent activity and browser captures in a resizable side panel.

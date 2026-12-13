@@ -310,6 +310,21 @@
   color: var(--fs-danger);
 }
 
+/* A cloud model published as a zero-cost variant (`:free`). */
+.fs-palette__free {
+  flex: 0 0 auto;
+  padding: 1px var(--fs-space-2);
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-surface-2);
+  font-size: var(--fs-label-size);
+  color: var(--fs-success);
+  white-space: nowrap;
+}
+
+.fs-palette__item[data-on] {
+  color: var(--fs-success);
+}
+
 /* Two tags, one model: said quietly, because it is a footnote, not a warning —
    and a footnote gives way before the name does when the row runs out of
    room, so it truncates instead of pushing. */

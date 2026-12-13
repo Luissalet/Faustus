@@ -224,6 +224,14 @@ export function useEndpointProfiles(active: boolean): Record<string, EndpointPro
   return profiles;
 }
 
+/** The picker's "Free models only" rule, the same as `src/free_models.py`:
+ *  an endpoint on this machine or network costs nothing per token, and on a
+ *  cloud gateway only the `:free` variants do. */
+export function isFreeRoute(route: { model: string }, cost: ModelCost | undefined): boolean {
+  if (cost === 'free_local') return true;
+  return route.model.trim().toLowerCase().endsWith(':free');
+}
+
 /** "no per-token cost" / "billed by the provider" / "no key stored — calls will likely fail". */
 export function costLabel(cost: ModelCost): string {
   if (cost === 'free_local') return t('Local — no per-token cost');

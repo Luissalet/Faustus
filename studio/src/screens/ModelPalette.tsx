@@ -5,12 +5,18 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { overlayRoot } from '../shell/overlayRoot';
 import type { ModelRoute } from '../adapters/chat';
 import {
-  aliasesOf, costLabel, FIT_EXPLAIN_CAP_LABEL, FIT_WORD, fetchFitExplain, fitOf, fitSize,
+  aliasesOf, costLabel, FIT_EXPLAIN_CAP_LABEL, FIT_WORD, fetchFitExplain, fitOf, fitSize, isFreeRoute,
   useEndpointProfiles, useFitHints,
   type FitExplain,
 } from '../adapters/fit';
 import { fmtGb, shortGpuName } from '../adapters/localModels';
 import '../shell/palette.css';
+
+const FREE_ONLY_KEY = 'faustus.models.freeOnly';
+
+function readFreeOnly(): boolean {
+  try { return localStorage.getItem(FREE_ONLY_KEY) === '1'; } catch { return false; }
+}
 
 /** Bottom of the chrome that paints over the stage (desktop title bar,
  *  then the chat header). The picker is z-index 60; the title bar is 1000,
@@ -123,8 +129,19 @@ export default function ModelPalette({
   }, [open, currentValue]);
   const composerBox = useComposerAnchor(open && anchor === 'composer');
   const onComposer = Boolean(composerBox);
+  // "Free only": the same rule as `GET /api/models?free_only=true`
+  // (src/free_models.py) — everything an endpoint on this machine or network
+  // serves, plus the `:free` variants a cloud gateway publishes.
+  const [freeOnly, setFreeOnly] = useState(readFreeOnly);
+  const toggleFreeOnly = () => {
+    const next = !freeOnly;
+    setFreeOnly(next);
+    try { localStorage.setItem(FREE_ONLY_KEY, next ? '1' : '0'); } catch { /* private mode: the switch still works for this open */ }
+  };
+  const isFree = (route: ModelRoute) => isFreeRoute(route, profiles[route.endpointId]?.cost);
+  const shown = freeOnly ? routes.filter(isFree) : routes;
   const byEndpoint = new Map<string, ModelRoute[]>();
-  for (const route of routes) {
+  for (const route of shown) {
     const list = byEndpoint.get(route.endpointName) ?? [];
     list.push(route);
     byEndpoint.set(route.endpointName, list);
@@ -157,7 +174,18 @@ export default function ModelPalette({
         {onConnect && <Command.Item value="connect conectar provider proveedor claude API" onSelect={onConnect} className="fs-palette__item">
           <Plus size={15} aria-hidden="true" />{t('Connect an AI provider')}
         </Command.Item>}
-        <Command.Empty className="fs-palette__empty">{routes.length ? t('No model matches.') : t('No endpoint responds.')}</Command.Empty>
+        <Command.Item
+          value={freeOnly ? 'free gratis show paid models de pago' : 'free gratis only solo gratis'}
+          onSelect={toggleFreeOnly}
+          className="fs-palette__item"
+          data-testid="model-free-only"
+          data-on={freeOnly || undefined}
+          aria-pressed={freeOnly}
+        >
+          <Coins size={15} aria-hidden="true" />
+          {freeOnly ? t('Free models only (on) — show paid ones too') : t('Free models only')}
+        </Command.Item>
+        <Command.Empty className="fs-palette__empty">{shown.length ? t('No model matches.') : (freeOnly && routes.length ? t('No free model: every endpoint here is billed.') : t('No endpoint responds.'))}</Command.Empty>
         {onRefresh && (
           <Command.Item value="refrescar modelos endpoints" onSelect={onRefresh} className="fs-palette__item" data-testid="model-refresh" disabled={refreshing}>
             <RefreshCw size={15} aria-hidden="true" />
@@ -177,7 +205,8 @@ export default function ModelPalette({
               const explain = caps[route.id];
               const reasons = explain?.reasons ?? [];
               const isCurrent = route.id === current?.id;
-              const hasTags = alias.length > 0 || Boolean(hint?.state) || Boolean(profile) || reasons.length > 0;
+              const freeVariant = !profile?.isLocal && route.model.toLowerCase().endsWith(':free');
+              const hasTags = alias.length > 0 || Boolean(hint?.state) || Boolean(profile) || reasons.length > 0 || freeVariant;
               return (
                 <Command.Item
                   key={route.id}
@@ -226,6 +255,11 @@ export default function ModelPalette({
                           >
                             {profile.isLocal ? <Lock size={12} aria-hidden="true" /> : <Cloud size={12} aria-hidden="true" />}
                             {profile.cost === 'paid' && <Coins size={12} aria-hidden="true" />}
+                          </span>
+                        )}
+                        {freeVariant && (
+                          <span className="fs-palette__free" title={t('Zero-cost variant published by the provider')}>
+                            {t('free')}
                           </span>
                         )}
                         {/* "who serves it" — Ollama vs llama.cpp vs a remote

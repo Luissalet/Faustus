@@ -52,7 +52,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 ### Chat y un banco de trabajo persistente
 
 - Abre aplicaciones conectadas y sus lienzos de proyecto en la pestaña App junto a una conversación. Trabaja en el mismo lienzo con el agente y deshaz sus cambios de código desde la pestaña cuando la opción esté disponible. El servidor MCP `app_dock` ofrece `app_open`, `app_view` y `app_act`.
-- Cambia entre modelos locales y de API en cada conversación; conecta proveedores en la nube con una configuración guiada que prueba la conexión.
+- Cambia entre modelos locales y de API en cada conversación; conecta proveedores en la nube con una configuración guiada que prueba la conexión. **Solo modelos gratis** en el selector deja lo que no cuesta nada por token: todo lo que se sirve en esta máquina o en la red local y las variantes `:free` de las pasarelas en la nube. Los agentes obtienen la misma lista con `GET /api/models?free_only=true`.
 - Pega capturas, sube adjuntos y menciona archivos del espacio de trabajo con `@`.
 - Lee los documentos generados junto al chat, edítalos y guárdalos con detección de conflictos.
 - Ten archivos, resultados, fuentes, contexto del proyecto, actividad de los agentes y capturas del navegador en un panel lateral redimensionable.

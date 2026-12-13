@@ -1983,9 +1983,19 @@ def setup_model_routes(model_discovery):
         return {"hosts": [], "items": items}
 
     @router.get("/models")
-    def api_models(request: Request, refresh: bool = False, background: bool = False):
+    def api_models(request: Request, refresh: bool = False, background: bool = False, free_only: bool = False):
         """Get available models — per-user (caller sees only their endpoints +
-        legacy/shared null-owner rows). Cached per-user for 30s."""
+        legacy/shared null-owner rows). Cached per-user for 30s.
+
+        Every item carries ``free_models`` (src/free_models.py: everything an
+        endpoint on this machine or network serves, plus ``:free`` variants on
+        cloud gateways); ``free_only=true`` keeps only those."""
+        result = _api_models_cached(request, refresh=refresh, background=background)
+        from src import free_models
+        return {**result, "items": free_models.annotate_items(result.get("items") or [], free_only=free_only),
+                "free_only": bool(free_only)}
+
+    def _api_models_cached(request: Request, refresh: bool = False, background: bool = False):
         # Require auth; "" is the unconfigured single-user mode, treated as
         # "see everything" by _fetch_models.
         try:
