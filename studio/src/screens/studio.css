@@ -212,6 +212,35 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-2);
+  /* The actions never shrink: below ~1900 px the PC and Spark vitals used to
+     push the thread-agent, app and whiteboard buttons out of the header. */
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+/* The vitals give way first and clip their tail instead of the actions. */
+.fs-studio__head > .fs-vitals {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .fs-studio__head {
+    flex-wrap: wrap;
+    row-gap: var(--fs-space-2);
+  }
+
+  .fs-studio__head > .fs-vitals {
+    flex: 1 1 90px;
+    max-inline-size: 140px;
+  }
+
+  .fs-studio__head-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .fs-studio__drawer-btn {
