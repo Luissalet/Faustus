@@ -7026,6 +7026,17 @@ Faustus también alcanzan. Componentes en `studio/src/screens/agora-threads/`.
 
 **Prueba.** `tests/test_fix_memory_standing.py` (curva compartida, límites, standing por resultado, orden de `recall`) y las suites de `fix_memory` e instintos: 121 en verde. En vivo en la Spark 3, con el código desplegado (d903b233) y una carpeta temporal: el arreglo «partial» de hace 30 semanas con más relevancia (0,71) queda con standing 0,1 y puntuación 0,07, detrás del «fixed» de hace una semana (standing 0,83, puntuación 0,46); un instinto de 0,7 tras 10 semanas da 0,5.
 
+## Buscar en los chats por persona y por significado — 13-12-2026 (Darwin 969)
+
+La búsqueda literal de transcripciones (`search_chats`, `/api/search`, con ventana `after`/`before` desde 03-11) gana los dos carriles que le faltaban, como en MemPalace: el ámbito por persona y un carril semántico sobre los mensajes literales.
+
+- **Por persona.** `person` («Marta», o varias grafías separadas por `|` o comas) deja solo las conversaciones que nombran a esa persona, en el texto de algún mensaje o en el nombre del chat. Vale en los dos carriles y se combina con la ventana de fechas, la carpeta del proyecto y el dueño.
+- **Por significado.** `src/chat_semantic.py` guarda un vector por mensaje de usuario y de asistente (`DATA_DIR/chat_semantic.sqlite3`) hecho con el modelo de incrustaciones común de la familia (Borges a través del Hub, `fam_embed`; sin el respaldo local, para no mezclar dos espacios de vectores). El índice se llena solo y por tandas: cada búsqueda semántica incrusta antes hasta 256 mensajes sin vector, del más nuevo al más viejo (tope 30 000), y `POST /api/search/semantic/index` adelanta tandas; `GET /api/search/semantic` dice cuántos hay, con qué modelo y el último error. Si cambia el modelo, el índice se rehace. Cada acierto lleva su parecido (`[≈0,62]`) y pasa por los mismos filtros de dueño, archivo, carpeta y fechas que el literal.
+- **Modos.** El agente usa `mode: auto` por defecto: primero las palabras y, si encuentran menos de tres mensajes, añade los que dicen lo mismo con otras palabras; `literal` y `semantic` fuerzan un carril. `/api/search` sigue literal salvo `mode=auto|semantic`.
+- **Error arreglado de paso.** La llamada nativa a `search_chats`/`search_project_chats` solo pasaba la consulta: `after` y `before` del esquema se perdían sin aviso. Ahora `function_call_to_tool_block` escribe cada límite en su línea (`after:`, `before:`, `person:`, `mode:`) y `_search_time_bounds` los lee.
+- **Pruebas.** `tests/test_chat_semantic.py` (espacio de vectores de juguete: otras palabras, dueño, persona, ventana, sin incrustador, llamada nativa) y las de `session_search`.
+- **Lo que no hace.** Sin el Hub o sin Borges el carril semántico no contesta (lo dice `last_error`) y la búsqueda sigue literal; el índice no guarda mensajes de herramientas ni de sistema, y la búsqueda de Ctrl+K sigue siendo literal.
+
 # Investigación, web y documentos
 
 **Investigación → Web → Leer una página web** abre una página, espera un elemento CSS y extrae el texto visible en una visita. **Consultar cambios** muestra las novedades sin repetir las filas anteriores. [Uso, API de Reach y herramienta MCP](docs/api/reach-browser.md).

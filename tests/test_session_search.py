@@ -311,7 +311,8 @@ def test_search_chats_formats_shared_results(monkeypatch):
     from src import session_search
     from src.tool_implementations import do_search_chats
 
-    def fake_search(query, limit=20, owner=None, include_archived=False, context_messages=1, db=None):
+    def fake_search(query, limit=20, owner=None, include_archived=False, context_messages=1, db=None, semantic=False):
+        assert semantic == "auto"           # the agent tool adds the meaning lane when words find little
         return [
             SessionSearchResult(
                 message_id="m2",

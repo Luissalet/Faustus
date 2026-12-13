@@ -279,7 +279,9 @@ FUNCTION_TOOL_SCHEMAS = [
                 "properties": {
                     "query": {"type": "string", "description": "Search keyword(s) to find in past conversations"},
                     "after": {"type": "string", "description": "Only messages from this date on (ISO date, e.g. 2026-10-01)"},
-                    "before": {"type": "string", "description": "As of: only messages written before this date (ISO date) -- what had been said by then"}
+                    "before": {"type": "string", "description": "As of: only messages written before this date (ISO date) -- what had been said by then"},
+                    "person": {"type": "string", "description": "Only chats that name this person"},
+                    "mode": {"type": "string", "enum": ["auto", "literal", "semantic"], "description": "auto: words, then same meaning if few hits"}
                 },
                 "required": ["query"]
             }
@@ -5418,7 +5420,14 @@ def function_call_to_tool_block(name: str, arguments: str) -> Optional[ToolBlock
     elif tool_type in ('hoard_project_search', 'hoard_project_recall'):
         content = json.dumps(args)
     elif tool_type in ("search_chats", "search_project_chats"):
-        content = args.get("query", "")
+        # The query, then one `key: value` line per optional bound
+        # (src/tool_execution.py `_search_time_bounds`).
+        # Before this the native call dropped `after`/`before` silently.
+        content = str(args.get("query", "") or "").split("\n")[0]
+        for key in ("after", "before", "person", "mode"):
+            value = str(args.get(key) or "").strip().replace("\n", " ")
+            if value:
+                content += f"\n{key}: {value}"
     elif tool_type == "project_context":
         content = json.dumps(args)
     elif tool_type in ("manage_project_context", "project_workspace"):

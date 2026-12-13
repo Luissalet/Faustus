@@ -6090,14 +6090,19 @@ def setup_chat_routes(
         after: str = Query("", max_length=40),
         before: str = Query("", max_length=40),
         folder: str = Query("", max_length=300),
+        person: str = Query("", max_length=120),
+        mode: str = Query("literal", pattern="^(literal|auto|semantic)$"),
     ) -> List[Dict[str, Any]]:
+        """`person` keeps the chats that name that person; `mode=semantic` searches
+        by meaning (src/chat_semantic.py), `auto` adds it when the words find little."""
         if not q or not q.strip():
             return []
 
         _user = effective_user(request)
         return [
             result.to_dict()
-            for result in search_session_messages(
+            for result in await asyncio.to_thread(
+                search_session_messages,
                 q,
                 limit=limit,
                 owner=_user,
@@ -6106,8 +6111,31 @@ def setup_chat_routes(
                 folder=folder or None,
                 after=after or None,
                 before=before or None,
+                person=person or None,
+                semantic={"semantic": "only", "auto": "auto"}.get(mode, False),
             )
         ]
+
+    @router.get("/api/search/semantic")
+    async def search_semantic_status(request: Request) -> Dict[str, Any]:
+        """How many messages the meaning lane holds, with which model, and its last error."""
+        effective_user(request)
+        from src import chat_semantic
+        return await asyncio.to_thread(chat_semantic.status)
+
+    @router.post("/api/search/semantic/index")
+    async def search_semantic_index(request: Request, rounds: int = Query(4, ge=1, le=40)) -> Dict[str, Any]:
+        """Embed messages that have no vector yet, `rounds` batches of up to 256, newest first."""
+        effective_user(request)
+        from src import chat_semantic
+        done = 0
+        last: Dict[str, Any] = {}
+        for _ in range(rounds):
+            last = await asyncio.to_thread(chat_semantic.index_pending)
+            done += int(last.get("indexed") or 0)
+            if not last.get("indexed"):
+                break
+        return {"indexed": done, **{k: last.get(k) for k in ("total", "model", "error")}}
 
     # ------------------------------------------------------------------ #
     # POST /api/rewrite — lightweight rewrite of last AI message (no tools)

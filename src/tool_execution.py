@@ -515,13 +515,16 @@ def _resolve_tool_path_in_roots(
 
 
 def _search_time_bounds(content: str) -> Dict[str, str]:
-    """`after: <date>` / `before: <date>` lines under a search_chats query."""
+    """`after: <date>` / `before: <date>` / `person: <name>` / `mode: literal|semantic|auto`
+    lines under a search_chats query."""
     out: Dict[str, str] = {}
     for line in (content or "").split("\n")[1:]:
         key, _, value = line.partition(":")
         key = key.strip().lower()
         if key in ("after", "before", "as_of") and value.strip():
             out["before" if key == "as_of" else key] = value.strip()[:40]
+        elif key in ("person", "mode") and value.strip():
+            out[key] = value.strip()[:120]
     return out
 
 

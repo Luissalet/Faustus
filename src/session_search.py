@@ -384,12 +384,20 @@ def search_session_messages(
     db=None,
     after: Any = None,
     before: Any = None,
+    person: str | None = None,
+    semantic: Any = False,
 ) -> list[SessionSearchResult]:
     """Search session transcripts using FTS5 when available.
 
     `owner=None` is deliberately treated as legacy/null-owner scope rather
     than global access. `after`/`before` bound the message time (ISO date or
     datetime); `before` is the "as of" view: only what had been said by then.
+
+    `person` scopes the search to the conversations where that person is
+    named ("Ana", or several spellings separated by `|` or `,`).
+    `semantic` adds the meaning lane (src/chat_semantic.py): `"auto"` fills
+    up a short literal answer with messages that say the same in other words,
+    `"only"` answers with the meaning lane alone, False keeps it literal.
     """
     query = (query or "").strip()
     if not query:
@@ -398,61 +406,134 @@ def search_session_messages(
     limit = max(1, min(int(limit or 20), 100))
     context_messages = max(0, min(int(context_messages or 0), 3))
     after_dt, before_dt = parse_when(after), parse_when(before)
+    mode = "only" if semantic == "only" else ("auto" if semantic in (True, "auto", "semantic") else "")
 
     owns_db = db is None
     if owns_db:
         db = SessionLocal()
     try:
-        fts_results = _search_fts(
-            db,
-            query,
-            limit,
-            owner,
-            include_archived,
-            context_messages,
-            restrict_owner,
-            include_legacy_owner,
-            folder,
-            after_dt,
-            before_dt,
-        )
-        if fts_results is not None:
-            like_results = _search_like(
-                db,
-                query,
-                limit,
-                owner,
-                include_archived,
-                context_messages,
-                restrict_owner,
-                include_legacy_owner,
-                folder,
-                after_dt,
-                before_dt,
-            )
-            merged: list[SessionSearchResult] = []
-            seen: set[str] = set()
-            for result in [*fts_results, *like_results]:
-                if result.message_id in seen:
-                    continue
-                seen.add(result.message_id)
-                merged.append(result)
-                if len(merged) >= limit:
-                    break
-            return merged
-        return _search_like(
-            db,
-            query,
-            limit,
-            owner,
-            include_archived,
-            context_messages,
-            restrict_owner,
-            include_legacy_owner,
-            folder,
-            after_dt,
-            before_dt,
-        )
+        scope = _person_sessions(db, person) if person else None
+        if scope is not None and not scope:
+            return []
+        literal: list[SessionSearchResult] = []
+        if mode != "only":
+            wide = limit if scope is None else 100
+            literal = [r for r in _search_literal(db, query, wide, owner, include_archived, context_messages,
+                                                  restrict_owner, include_legacy_owner, folder, after_dt, before_dt)
+                       if scope is None or r.session_id in scope][:limit]
+        if not mode or (mode == "auto" and len(literal) >= min(limit, 3)):
+            return literal
+        meaning = _search_semantic(db, query, limit, owner, include_archived, context_messages, restrict_owner,
+                                   include_legacy_owner, folder, after_dt, before_dt, scope)
+        seen = {r.message_id for r in literal}
+        return (literal + [r for r in meaning if r.message_id not in seen])[:limit]
     finally:
         if owns_db:
             db.close()
+
+
+def _person_sessions(db, person: str) -> set[str]:
+    """Ids of the conversations whose messages name the person (any of the spellings)."""
+    names = [n.strip() for n in re.split(r"[|,]", person or "") if len(n.strip()) >= 2]
+    if not names:
+        return set()
+    from sqlalchemy import or_
+    clauses = [DBChatMessage.content.ilike(f"%{_escape_like(n)}%", escape="\\") for n in names]
+    clauses += [DBSession.name.ilike(f"%{_escape_like(n)}%", escape="\\") for n in names]
+    rows = (db.query(DBChatMessage.session_id).join(DBSession, DBChatMessage.session_id == DBSession.id)
+            .filter(or_(*clauses)).distinct().limit(5000).all())
+    return {str(r[0]) for r in rows}
+
+
+def _search_semantic(db, query, limit, owner, include_archived, context_messages, restrict_owner,
+                     include_legacy_owner, folder, after_dt, before_dt, scope) -> list[SessionSearchResult]:
+    """The meaning lane: closest indexed messages, then the same scoping as the literal lane."""
+    from src import chat_semantic
+    chat_semantic.index_pending(db)
+    ranked = chat_semantic.rank(query, limit=limit * 5, allowed_sessions=scope)
+    if not ranked:
+        return []
+    by_id = _fetch_messages_by_id(db, [mid for mid, _ in ranked])
+    allowed = None
+    if restrict_owner or not include_archived or folder:
+        q = db.query(DBSession.id).filter(DBSession.id.in_({m.session_id for m, _ in by_id.values()}))
+        if not include_archived:
+            q = q.filter(DBSession.archived == False)  # noqa: E712
+        if restrict_owner:
+            q = _owner_filter(q, owner, include_legacy_owner)
+        if folder:
+            q = q.filter(DBSession.folder.ilike(_escape_like(folder), escape="\\"))
+        allowed = {str(r[0]) for r in q.all()}
+    rows = []
+    for mid, score in ranked:
+        found = by_id.get(mid)
+        if not found:
+            continue
+        msg, session_name = found
+        if allowed is not None and str(msg.session_id) not in allowed:
+            continue
+        if (session_name or "").startswith("SFT trace batch"):
+            continue
+        if after_dt is not None and (msg.timestamp is None or msg.timestamp < after_dt):
+            continue
+        if before_dt is not None and (msg.timestamp is None or msg.timestamp >= before_dt):
+            continue
+        rows.append((msg, session_name, f"[≈{score:.2f}] " + _snippet(msg.content or "", "")))
+        if len(rows) >= limit:
+            break
+    return _rows_to_results(db, rows, query, context_messages, after_dt, before_dt)
+
+
+def _search_literal(db, query, limit, owner, include_archived, context_messages, restrict_owner,
+                    include_legacy_owner, folder, after_dt, before_dt) -> list[SessionSearchResult]:
+    """FTS5 hits first, then LIKE matches, deduplicated (LIKE alone without the FTS table)."""
+    fts_results = _search_fts(
+        db,
+        query,
+        limit,
+        owner,
+        include_archived,
+        context_messages,
+        restrict_owner,
+        include_legacy_owner,
+        folder,
+        after_dt,
+        before_dt,
+    )
+    if fts_results is not None:
+        like_results = _search_like(
+            db,
+            query,
+            limit,
+            owner,
+            include_archived,
+            context_messages,
+            restrict_owner,
+            include_legacy_owner,
+            folder,
+            after_dt,
+            before_dt,
+        )
+        merged: list[SessionSearchResult] = []
+        seen: set[str] = set()
+        for result in [*fts_results, *like_results]:
+            if result.message_id in seen:
+                continue
+            seen.add(result.message_id)
+            merged.append(result)
+            if len(merged) >= limit:
+                break
+        return merged
+    return _search_like(
+        db,
+        query,
+        limit,
+        owner,
+        include_archived,
+        context_messages,
+        restrict_owner,
+        include_legacy_owner,
+        folder,
+        after_dt,
+        before_dt,
+    )

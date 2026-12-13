@@ -18,8 +18,14 @@ async def do_search_chats(
     folder: str | None = None,
     after: str | None = None,
     before: str | None = None,
+    person: str | None = None,
+    mode: str | None = None,
 ) -> Dict:
     """Search past session transcripts for the calling user's sessions only.
+
+    `person` keeps the conversations that name that person; `mode` is
+    `literal`, `semantic` (meaning only) or `auto` (default: the words first
+    and, when they find little, messages that say the same in other words).
 
     Without an owner filter this used to leak EVERY user's chat history
     into the agent's `search_chats` results (v2 review HIGH-11). The
@@ -37,22 +43,27 @@ async def do_search_chats(
             kwargs["after"] = after
         if before:
             kwargs["before"] = before
+        if person:
+            kwargs["person"] = person
+        lane = (mode or "auto").strip().lower()
+        kwargs["semantic"] = {"semantic": "only", "only": "only", "literal": False, "words": False}.get(lane, "auto")
         results = search_session_messages(query, **kwargs)
 
         # In local single-user mode the Imported library is the user's chat
         # history too. Its store is global, so keep it out of project-scoped
         # and multi-user searches where the caller's ownership is ambiguous.
         imported = []
-        if not folder and not after and not before:
+        if not folder and not after and not before and not person:
             from src.owner_identity import auth_disabled
             if auth_disabled():
                 from src import history_import
                 if history_import.enabled() and os.path.exists(history_import.db_path()):
                     imported = history_import.search(query, k=min(limit, 10))["hits"]
         window = ""
-        if after or before:
+        if after or before or person:
             window = " (" + ", ".join(x for x in (f"after {after}" if after else "",
-                                                  f"before {before}" if before else "") if x) + ")"
+                                                  f"before {before}" if before else "",
+                                                  f"chats naming {person}" if person else "") if x) + ")"
         if not results and not imported:
             return {"results": f"No chats found matching \"{query}\"{window}."}
 
