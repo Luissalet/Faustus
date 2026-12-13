@@ -17814,6 +17814,10 @@ Canvas patches support a flat single replacement. Faustus retries once when the 
 
 A panel turn can report `data_space_unanswered` when the identity check produces no answer. Resume returns 404 if the requested run no longer matches an active run. SSE forwards a subset of internal agent events, and the increasing `sequence` can have gaps. Section 348 covers the corrections installed later the same day.
 
+## Vídeo-recorrido de lo construido, por fin enchufado — 13-12-2026 (Darwin 1107)
+
+El recorrido de entrega (`WALKTHROUGH.md`, `src/task_walkthrough.py`, del 12-11) estaba escrito pero no conectado: la ruta `/api/task-walkthrough` no se montaba en `app.py` (contestaba 404), el servidor MCP `task_walkthrough` no estaba entre los integrados y el botón «Vídeo-recorrido» (`WalkthroughButton`) no se pintaba en ningún sitio. Ahora la ruta y la del vídeo están montadas, `task_walkthrough` es un servidor MCP integrado (`src/builtin_mcp.py`) y el botón sale en «Detalles del turno» de la última respuesta: se da la dirección de la app terminada y un rótulo por vista, Prospero graba el recorrido con su navegador y el MP4 se ve y se descarga en el propio chat. Prueba: `tests/test_task_walkthrough_wiring.py` (ruta montada, servidor registrado, botón en el resumen del turno) además de `tests/test_task_walkthrough.py`. Necesita el conector de Prospero con su módulo de generación encendido; sin él, la ruta lo dice en vez de fallar en silencio.
+
 # Operación: Windows, arranque, servicios y diagnóstico
 
 ## Tareas de terminal y preparación en Windows — 28-10-2026, #1716/#1728/#1733

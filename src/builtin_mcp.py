@@ -85,6 +85,9 @@ _BUILTIN_SERVERS = {
     "project_workspace": ("mcp_servers/project_workspace_server.py", "Built-in: Project workspace"),
     "groups": ("mcp_servers/groups_server.py", "Built-in: Persistent working groups"),
     "thread_agents": ("mcp_servers/thread_agents_server.py", "Built-in: Thread agents and worktrees"),
+    # Delivery walkthrough (WALKTHROUGH.md): `task_walkthrough` records a captioned journey
+    # through a finished app with Prospero and returns the MP4 address.
+    "task_walkthrough": ("mcp_servers/task_walkthrough_server.py", "Built-in: Delivery walkthrough"),
     "sparks": ("mcp_servers/sparks_server.py", "Built-in: Global Sparks models"),
     "council": ("mcp_servers/council_server.py", "Built-in: Model councils"),
     "channel_connections": ("mcp_servers/channel_connections_server.py", "Built-in: Native channels"),

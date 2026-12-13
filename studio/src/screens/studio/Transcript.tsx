@@ -17,6 +17,7 @@ import type { EvidenceRef } from '../../adapters/evidence';
 import { attachmentUrl, isImage } from '../../adapters/composer';
 import { Rich } from '../rich';
 import { ResponseSources } from '../../components/ResponseSources';
+import { WalkthroughButton } from '../../components/WalkthroughButton';
 import { Foldable } from './FoldView';
 import { issueIdRegex } from '../../adapters/board';
 import { IssueChip, renderIssueSegments } from '../board/IssueChips';
@@ -2449,6 +2450,8 @@ function AssistantTurn({
           {turn.metrics?.execution && <ExecutionTimeline execution={turn.metrics.execution} promptCache={turn.metrics.prompt_cache} prefixCache={turn.metrics.prefix_cache} />}
           {turn.metrics?.toolsOffered && <ToolsOfferedLine offered={turn.metrics.toolsOffered} />}
           {sessionId && turn.metrics?.runId && <TurnCostBreakdown sessionId={sessionId} runId={turn.metrics.runId} />}
+          {/* WALKTHROUGH.md: after a delivery, record a captioned journey through the finished app with Prospero. */}
+          {last && turn.text && <WalkthroughButton answer={turn.text} />}
         </details>}
       </div>
     </article>

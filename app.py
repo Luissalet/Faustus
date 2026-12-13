@@ -1511,6 +1511,10 @@ from routes.agent_runner_routes import setup_agent_runner_routes
 app.include_router(setup_agent_runner_routes())
 from routes.thread_agent_routes import setup_thread_agent_routes
 app.include_router(setup_thread_agent_routes())
+# Delivery walkthrough (WALKTHROUGH.md): the turn summary's «Vídeo-recorrido» and the
+# task_walkthrough MCP server record a journey through a finished app with Prospero.
+from routes.task_walkthrough_routes import setup_task_walkthrough_routes
+app.include_router(setup_task_walkthrough_routes())
 
 # Agent definitions: an agent as a FILE (src/agent_defs.py) — what it may use,
 # what it may touch, where it runs — so a dispatched task can name one and the
