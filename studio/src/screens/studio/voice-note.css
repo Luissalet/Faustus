@@ -1,0 +1,27 @@
+.fs-voice-note {
+  display: grid;
+  gap: var(--fs-space-2);
+  min-inline-size: 0;
+  padding: 0 var(--fs-space-1) var(--fs-space-2);
+  border-block-end: 1px solid var(--fs-border);
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+}
+
+.fs-voice-note header, .fs-voice-note footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fs-space-2);
+}
+
+.fs-voice-note strong { margin-inline-end: auto; color: var(--fs-text-1); }
+.fs-voice-note [role='status'] { flex: 1 1 9rem; }
+.fs-voice-note audio { inline-size: 100%; min-inline-size: 0; block-size: 40px; }
+.fs-voice-note p { margin: 0; overflow-wrap: anywhere; }
+.fs-voice-note__text { color: var(--fs-text-1); max-block-size: 6em; overflow-y: auto; }
+.fs-voice-note .fs-studio__chip { min-block-size: 36px; }
+.fs-voice-note footer .fs-studio__chip:last-of-type { background: var(--fs-surface-2); color: var(--fs-text-1); }
+@media (pointer: coarse) {
+  .fs-voice-note .fs-studio__chip { min-block-size: 44px; }
+}

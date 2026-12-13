@@ -24,7 +24,7 @@ from src.stdio_guard import guard
 
 server = Server("voice")
 
-ACTIONS = ["start", "status", "events", "utterance", "say", "interrupt", "cancel_turn", "stop", "list"]
+ACTIONS = ["transcribe", "start", "status", "events", "utterance", "say", "interrupt", "cancel_turn", "stop", "list"]
 TOOLS = [
     Tool(name="dictation_workspace",
          description="Clean dictation, preview a draft revision or manage vocabulary and recoverable history. Clean returns both versions and an id for undo via delete_history. Revise returns the proposed draft and any warnings.",
@@ -59,7 +59,8 @@ TOOLS = [
          # Wait (600), last event read (120), initial status + send + final
          # status (3 * 120). These are existing observer/read budgets.
          **{"x-timeout-s": 600.0 + 4 * 120.0},
-         description=("Drive a streaming voice session on a Faustus chat. action=start opens one on session_id "
+         description=("transcribe previews an audio_path or audio_b64 voice note without starting a session "
+                      "or sending a turn. For streaming voice, start opens one on session_id "
                       "(the chat); utterance sends a recorded clip (audio_path or audio_b64: wav/webm/ogg/mp3 or raw "
                       "PCM16 16 kHz) that is transcribed, filtered and sent ONCE to the ordinary chat turn, whose "
                       "visible answer is spoken sentence by sentence; say sends text the same way; events reads "
@@ -82,8 +83,8 @@ TOOLS = [
              "brain": {"type": "boolean", "description": "Consult and feed the Second Brain like a typed turn "
                                                         "(memory recall + capture; start; default true). false "
                                                         "sends the turns with the chat's no_memory flag."},
-             "audio_path": {"type": "string", "description": "Local audio file for utterance."},
-             "audio_b64": {"type": "string", "description": "Base64 audio for utterance."},
+             "audio_path": {"type": "string", "description": "Local audio file for transcribe or utterance."},
+             "audio_b64": {"type": "string", "description": "Base64 audio for transcribe or utterance."},
              "sample_rate": {"type": "integer", "description": "For raw PCM16 input; default 16000."},
              "text": {"type": "string", "description": "Text for say."},
              "after": {"type": "integer", "description": "Event cursor for events."},
@@ -178,6 +179,19 @@ async def _wait_reply(client, voice_id, after, timeout, save_dir):
 async def _voice_session(client, a):
     action = a.get("action")
     voice_id = str(a.get("voice_session_id") or "")
+    if action == "transcribe":
+        data = {"language": a.get("language") or "", "language_hint": a.get("language_hint") or "",
+                "natural": "true", "defer_cleanup": "true"}
+        if a.get("audio_path"):
+            path = Path(a["audio_path"])
+            with path.open("rb") as audio:
+                return await _request(client, "POST", "/transcribe", api="/api/stt", data=data,
+                                      files={"file": (path.name, audio)})
+        if a.get("audio_b64"):
+            audio = base64.b64decode(a["audio_b64"], validate=True)
+            return await _request(client, "POST", "/transcribe", api="/api/stt", data=data,
+                                  files={"file": ("voice", audio)})
+        return {"exit_code": 1, "error": "audio_path or audio_b64 is required"}
     if action == "list":
         return await _request(client, "GET", "/sessions")
     if action == "start":

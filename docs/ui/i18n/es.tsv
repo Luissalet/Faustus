@@ -12495,3 +12495,33 @@ Outside the file. Total lines: {n}	Fuera de rango. Total de líneas: {n}
 Partial preview	Vista parcial
 Preview lines	Ver líneas
 This file has no text preview.	Este archivo no tiene vista previa de texto.
+Voice note	Nota de voz
+No audio was recorded. Try again or choose a file.	No se grabó audio. Inténtalo otra vez o elige un archivo.
+Could not start the microphone. Choose an audio file instead.	No se pudo abrir el micrófono. Elige un archivo de audio.
+This audio is too large. Choose a shorter clip.	El audio es demasiado grande. Elige un fragmento más corto.
+Could not transcribe. The recording is still here. Check your connection and voice settings, then retry.	No se pudo transcribir. Conservas la grabación. Comprueba la conexión y los ajustes de voz y vuelve a intentarlo.
+Could not remove the recording from this device. Try again.	No se pudo eliminar la grabación de este dispositivo. Inténtalo de nuevo.
+Saved on this device	Guardada aquí
+In this tab only	Solo en esta pestaña
+Add to draft	Añadir al borrador
+Choose audio	Elegir audio
+New name collision	Nueva colisión de nombres
+Resolved name collision	Colisión de nombres resuelta
+Compare saved catalogues	Comparar catálogos guardados
+Faustus compares two tools/list JSON files without opening apps or saving the definitions. Up to 2000 tools per file.	Faustus compara dos archivos JSON de tools/list sin abrir aplicaciones ni guardar las definiciones. Hasta 2000 herramientas por archivo.
+Choose files of up to 8 MiB each.	Elige archivos de hasta 8 MiB cada uno.
+Choose two complete tools/list JSON files with a name and inputSchema for each tool.	Elige dos archivos JSON completos de tools/list con name e inputSchema en cada herramienta.
+Could not compare saved catalogues.	No se pudieron comparar los catálogos guardados.
+Repeated names are counted together without pairing individual definitions.	Los nombres repetidos se cuentan en grupo sin emparejar las definiciones individuales.
+New tool	Herramienta nueva
+Removed tool	Herramienta retirada
+Changed tool	Herramienta modificada
+estimated tokens	tokens estimados
+Schema bytes	Bytes del esquema
+Description bytes	Bytes de la descripción
+Input schema changed	Cambió el esquema de entrada
+Description changed	Cambió la descripción
+Now required	Nuevos parámetros obligatorios
+No longer required	Dejan de ser obligatorios
+Show more	Mostrar más
+Record audio	Grabar
