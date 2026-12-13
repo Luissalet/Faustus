@@ -7020,6 +7020,12 @@ Faustus también alcanzan. Componentes en `studio/src/screens/agora-threads/`.
 - **Not the generic route.** The Hub's MCP connector can already call `mopple_recall` raw; it stays as it is. This tool adds the chat's scope (never the model's), a token budget, readable errors, and citations that open the exact place.
 - **Tests.** `tests/test_family_memory.py` (arguments, scope by chat, options sent, apps merged, budget, every error, deadline, logs without the query, availability and setting, registration, schema cost, cues, saved sources, relay and routes); `studio/checks/family-memory.check.mjs` via `tests/test_family_memory_js.py` (source rows, URIs, links in text and not in code, the sources list, opening exact, asking before starting, home page, Hub down). End to end on a test instance with a toy Hub and the scripted model: the model calls the tool, answers citing two URIs, the sources show and open the exact place (the Hub got `GET /api/open?uri=hoard://kafka/document/e2e-7&locator=page:2` then `POST {start: false, locator: page:2}`; the stopped app asked first, then `POST {start: true}` and «home page»), and with the memory down the model got the error and the turn ended with its answer.
 
+## Una sola puntuación para instintos y arreglos pasados (13-12-2026, radar #362)
+
+**Qué cambia.** `src/instincts.py` saca la curva de confianza a `decayed(base, last, now)`: resta `DECAY_PER_WEEK` (0,02) por semana y la deja entre 0,1 y 0,95; `effective_confidence` la usa. La memoria de arreglos (`src/fix_memory.py`) usa la misma curva con `standing(entry)`: un arreglo empieza con la confianza de su resultado (`fixed` 0,85, `unverified` 0,5, `partial` 0,3) y pierde lo mismo por semana que un instinto. `recall` ordena por relevancia × standing y cada resultado trae `relevance`, `standing` y `score`; `recall_fixes` lo muestra (`[fixed · standing 0.83]`) y lo mismo devuelve `GET /api/fix-memory`. Un arreglo viejo que dejó los tests en rojo ya no sale por delante de uno reciente que los dejó en verde, aunque se parezca más a la pregunta.
+
+**Prueba.** `tests/test_fix_memory_standing.py` (curva compartida, límites, standing por resultado, orden de `recall`) y las suites de `fix_memory` e instintos: 121 en verde. En vivo en la Spark 3, con el código desplegado (d903b233) y una carpeta temporal: el arreglo «partial» de hace 30 semanas con más relevancia (0,71) queda con standing 0,1 y puntuación 0,07, detrás del «fixed» de hace una semana (standing 0,83, puntuación 0,46); un instinto de 0,7 tras 10 semanas da 0,5.
+
 # Investigación, web y documentos
 
 **Investigación → Web → Leer una página web** abre una página, espera un elemento CSS y extrae el texto visible en una visita. **Consultar cambios** muestra las novedades sin repetir las filas anteriores. [Uso, API de Reach y herramienta MCP](docs/api/reach-browser.md).
@@ -12254,6 +12260,10 @@ El selector de modelos tiene un interruptor **Solo modelos gratis** (la primera 
 - La regla vive en `src/free_models.py` y la comparten Studio (`isFreeRoute` en `studio/src/adapters/fit.ts`) y el servidor: `GET /api/models` añade a cada endpoint `free_models` e `is_local`, y `GET /api/models?free_only=true` deja solo los gratis (con `models_display` y `models_extra` alineados). Un agente la consulta con `app_api`.
 - Pruebas: `tests/test_free_models.py` y `tests/test_model_routes.py`.
 - Lo que no hace: no consulta precios en vivo a los proveedores (la función acepta un precio publicado si se le pasa, pero el catálogo de modelos de hoy no lo guarda) y no cambia el enrutador automático, que ya no pasa a una ruta de pago sin permiso explícito.
+
+## EmbeddingGemma 2 en el catálogo local (13-12-2026, radar #475)
+
+`src/local_model_catalog.py` lista `embeddinggemma-2` (Google) con sus cuatro tamaños de Ollama: 270M (0,4 GB, por defecto), 440M, 570M y 740M; vectores de 768 dimensiones con Matryoshka a 512/256/128, y los tamaños 440M y 740M también embeben imágenes. Sale en Modelos locales → Descubrir con su veredicto de encaje y se puede usar como modelo del carril de embeddings propio. Comprobado en vivo: `GET /api/local-models/discover?q=embeddinggemma` en la Spark 3 devuelve las dos generaciones.
 
 # Familia Hoard: apps, conectores y Hub
 
@@ -18400,6 +18410,10 @@ These changes fix issues found after the section 347 install and add panel and c
 - **Leaked tool calls.** Every leaked raw call in an array is dispatched and malformed arguments are rejected, while fenced examples stay out of that dispatch when fenced blocks are skipped (`src/tool_parsing.py`; `tests/test_tool_parsing_raw_openai_array.py`).
 - **Edit shapes.** `panel_edit_shape` fields carry `argument_form`: `top_level_string` or `nested_json` (`src/panel_edit_shape.py`).
 - **Tests and measurement.** The panel measurement script keeps measuring after a failed or aborted turn. Workflow artifacts are recorded in the derivation graph. Recipe runs wait for `swarm_map` jobs, and the test session stays offline.
+
+## Skill «explain-with-diagram» (13-12-2026, radar #402)
+
+`skills/library/explain-with-diagram/SKILL.md` (categoría writing): ante «explícame cómo funciona X», «dibújalo» o «compara esto», el agente responde con una imagen dentro de la respuesta: diagrama SVG o página HTML corta (los dos se ejecutan con el botón Ejecutar en el marco aislado, sin red) o un bloque `chart`; cuenta la idea en una frase antes de dibujar, como mucho unas nueve cajas, sin recursos externos y solo con cifras de la conversación. Mermaid se muestra como código, así que no se usa como dibujo. Se instala en Skills → Biblioteca o con `POST /api/skills/library/install`. Comprobado en vivo en la Spark 3 (instalada para el usuario): ante «explícame con un diagrama cómo viaja una petición… pasando por una API y una caché», el agente abrió la skill (`manage_skills view`) y respondió con un SVG de cuatro cajas con la ruta de acierto y la de fallo de la caché, sin recursos externos; la sesión y el documento de prueba se borraron.
 
 # Historia del proyecto y otras entregas
 
