@@ -255,3 +255,8 @@ People's Hoard when connected), `seed-closer` (outreach and follow-up until the 
 `seed-coach` (investor-question practice), `seed-terms` (term-sheet red flags), `seed-dataroom` and `seed-updates`. They share a
 `seed/` working folder in the project, read like the others from the sources the founder gave, and never invent a number,
 investor or quote.
+
+## Explaining with pictures
+
+`explain-with-diagram` answers a "how does X work" or "compare these" question with a picture inside the reply: an inline SVG diagram or a short HTML page (both run in Studio's sandboxed frame with the Run button) or a `chart` block, built only from values in the conversation.
+
