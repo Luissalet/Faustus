@@ -1116,6 +1116,9 @@ app.include_router(chat_router)
 from src.group_orchestrator import GroupCoordinator, NativeGroupBridge
 from routes.group_routes import setup_group_routes
 _group_chat_endpoint = next(route.endpoint for route in chat_router.routes if route.path == "/api/chat_stream")
+# AG-UI 1.0: any AG-UI client drives a Faustus turn through the same chat endpoint.
+from routes.agui_routes import setup_agui_routes
+app.include_router(setup_agui_routes(session_manager, _group_chat_endpoint, app))
 _group_bridge = NativeGroupBridge(session_manager, _group_chat_endpoint, app)
 group_coordinator = GroupCoordinator(_group_bridge, _group_bridge)
 app.include_router(setup_group_routes(group_coordinator))
