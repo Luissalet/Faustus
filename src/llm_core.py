@@ -1421,6 +1421,19 @@ def tool_argument_loop(arguments: str) -> Optional[str]:
 _GROW_MIN_RUN = 12
 _GROW_MIN_CHARS = 20
 _GROW_SCAN_CHARS = 60000
+_GROW_LIST_RE = re.compile(r"\[([^\[\]\n]{20,4000})\]")
+
+
+def _growing_tail_run(items):
+    run = 0
+    for prev, cur in zip(reversed(items[:-1]), reversed(items[1:])):
+        if len(prev) >= _GROW_MIN_CHARS and len(cur) > len(prev) and cur.startswith(prev):
+            run += 1
+            continue
+        break
+    return run
+
+
 _GROW_QUOTED_RE = re.compile(r'(?<=[\s=(\[,:])"([^"\n]{20,4000})"|(?<=[\s=(\[,:])\'([^\'\n]{20,4000})\'')
 
 
@@ -1439,12 +1452,9 @@ def tool_argument_growing_prefix(arguments: str):
         return None
     strings = [a if a is not None and a != "" else b for a, b in _GROW_QUOTED_RE.findall(text)]
     strings = [s for s in strings if s]
-    run = 0
-    for prev, cur in zip(reversed(strings[:-1]), reversed(strings[1:])):
-        if len(prev) >= _GROW_MIN_CHARS and len(cur) > len(prev) and cur.startswith(prev):
-            run += 1
-            continue
-        break
+    # The same progression written as lists: [a, b], [a, b, c], ...
+    lists = [m.strip() for m in _GROW_LIST_RE.findall(text)]
+    run = max(_growing_tail_run(strings), _growing_tail_run(lists))
     if run < _GROW_MIN_RUN:
         return None
     return f"tool-call arguments list a string that grows by one piece {run} times in a row"

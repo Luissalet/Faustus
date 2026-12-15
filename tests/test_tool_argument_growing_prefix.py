@@ -23,3 +23,14 @@ def test_independent_short_or_repeated_strings_are_not_flagged():
         cur += " x"
         eleven.append(cur)
     assert tool_argument_growing_prefix(_cmd(eleven * 1 + ["unrelated tail string that ends it"] * 40)) is None
+
+
+def test_a_list_that_grows_one_element_at_a_time_is_caught():
+    items, cur = [], ["10", "20", "30", "40", "50"]
+    for i in range(40):
+        cur = cur + [str(i)]
+        items.append("[" + ", ".join(cur) + "]")
+    args = json.dumps({"command": "python3 - <<'EOF'\ncases = [" + ", ".join(items) + "]\nEOF"})
+    assert "grows by one piece" in tool_argument_growing_prefix(args)
+    flat = json.dumps({"command": "python3 -c 'print(" + ", ".join("[%d, %d, %d, %d, %d, %d]" % ((i,) * 6) for i in range(300)) + ")'"})
+    assert tool_argument_growing_prefix(flat) is None
