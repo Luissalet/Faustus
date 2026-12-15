@@ -22,3 +22,42 @@ def test_a_changed_output_ends_the_streak():
                _tool(sig, result_hash("new")), _tool(sig, result_hash("old"))]
     assert identical_streak(history, sig, result_hash("old")) == 1
     assert identical_streak(history, call_signature("bash", {"command": "cat other"}), result_hash("old")) == 0
+
+
+def test_native_repeat_compares_execution_results_but_keeps_live_clocks(monkeypatch):
+    from src import agent_loop, tool_clock
+    from src.tool_execution import format_tool_result
+
+    monkeypatch.setattr(tool_clock, "enabled", lambda: True)
+    history = []
+    marker = "this exact call has now returned"
+
+    def append(i, **changes):
+        raw = {
+            "output": "same text", "exit_code": 0, "effect_id": f"effect-{i}",
+            "attempt_id": f"attempt-{i}", "step_snapshot": {"step": i},
+            "execution_target": {"cwd": "/work"}, **changes,
+        }
+        tool_clock.attach(raw, {"elapsed_ms": i * 1000, "turn_elapsed_ms": i * 2000,
+                                "started_at": f"2026-01-01T10:00:0{i}"})
+        text = format_tool_result("shell", raw) + f"\nAdditional observation {i}"
+        call = {"id": f"call-{i}", "name": "bash", "arguments": '{"command":"ls"}'}
+        agent_loop._append_tool_results(
+            history, "", [call], [text], [text], True, i, tool_result_records=[{"result": raw}],
+        )
+        message = history[-1]
+        assert message["role"] == "tool" and message["tool_call_id"] == call["id"]
+        assert f"started 10:00:0{i}" in message["content"]
+        assert f"Additional observation {i}" in message["content"]
+        assert raw["effect_id"] == f"effect-{i}"
+        return message
+
+    for i in range(1, 4):
+        assert marker not in append(i)["content"]
+    fourth = append(4)
+    assert marker in fourth["content"] and "4 times" in fourth["content"]
+    for item in (append(5, exit_code=1), append(6, output="different"),
+                 append(7, execution_target={"cwd": "/other"}), append(8, stderr="warning")):
+        assert item["_result_hash"] != fourth["_result_hash"]
+        assert marker not in item["content"]
+    assert marker not in append(9)["content"]

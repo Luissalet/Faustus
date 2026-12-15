@@ -7916,7 +7916,7 @@ def _append_tool_results(
             try:
                 from src import repeat_probe as _repeat_probe
                 _repeat_sig = _repeat_probe.call_signature(tc.get("name", ""), tc.get("arguments", ""))
-                _repeat_digest = _repeat_probe.result_hash(result_text)
+                _repeat_digest = _repeat_probe.observation_hash(result, result_text)
                 _repeat_text = _repeat_probe.repeat_note(
                     _repeat_probe.identical_streak(messages, _repeat_sig, _repeat_digest))
                 if _repeat_text:

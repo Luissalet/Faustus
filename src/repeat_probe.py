@@ -34,6 +34,22 @@ def result_hash(text: Any) -> str:
     return hashlib.sha1(str(text or "").encode("utf-8", "replace")).hexdigest()
 
 
+def observation_hash(result: Any, formatted: str) -> str:
+    """Compare the returned data before clocks and advice decorate the model's copy."""
+    if not isinstance(result, dict):
+        return result_hash(formatted)
+    # Receipt identities change on each invocation. Keep the actual outcome,
+    # including error, exit code, execution target and structured tool data.
+    payload = {key: value for key, value in result.items()
+               if key not in {"attempt_id", "effect_id", "step_snapshot", "worker_reads_since_write"}}
+    if not payload:
+        return result_hash(formatted)
+    try:
+        return result_hash(json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
+    except (TypeError, ValueError, RecursionError):
+        return result_hash(formatted)
+
+
 def identical_streak(messages: Iterable[dict], signature: str, digest: str) -> int:
     """How many earlier results of this exact call, counting back from the
     latest, returned exactly this output."""
