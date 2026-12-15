@@ -8661,6 +8661,8 @@ UNATTENDED_DIRECTIVE = (
     "check it, then improve it: a run that ends while you are still deliberating leaves nothing to judge.\n"
     "- Before you finish, check the result the way the request will be checked: run the program, the tests or the exact "
     "commands the request names, and read the output files you were asked to produce. Fix what fails and check again.\n"
+    "- Keep the final answer to a few lines (what you delivered, how you checked it, assumptions): nobody reads a long "
+    "report, and writing one only delays the end of the run.\n"
     "- Long commands (builds, installs, training) are fine: bound them with `timeout`, or start them in the background and "
     "poll, instead of giving up on them.\n"
     "- If a tool carries your messages to the user or customer (`send_message_to_user` or similar), everything you say "
@@ -17029,6 +17031,10 @@ async def _stream_agent_loop_body(
                 messages.append({
                     "role": "user",
                     "_harness_note": True,
+                    # A checklist to work through, not a problem to reason
+                    # about: the round it opens does not switch thinking back
+                    # on (src/round_reasoning.py).
+                    "_harness_note_light": True,
                     "content": _audit_text,
                 })
                 _audit_event = {

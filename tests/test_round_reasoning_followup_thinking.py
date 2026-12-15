@@ -40,3 +40,16 @@ def test_a_turn_that_does_not_think_is_left_alone():
 
 def test_unknown_values_fall_back_to_off():
     assert rr.followup_thinking_mode(_settings(agent_followup_thinking="sometimes")) == "off"
+
+
+def test_a_light_harness_note_does_not_switch_thinking_back_on():
+    light = [{"role": "assistant", "content": "done"},
+             {"role": "user", "_harness_note": True, "_harness_note_light": True, "content": "audit"}]
+    heavy = [{"role": "assistant", "content": "done"}, {"role": "user", "_harness_note": True, "content": "fix"}]
+    assert rr.harness_note_pending(light) is False
+    assert rr.harness_note_pending(heavy) is True
+
+
+def test_the_unattended_directive_asks_for_a_short_final_answer():
+    from src import agent_loop as al
+    assert "Keep the final answer to a few lines" in al.UNATTENDED_DIRECTIVE

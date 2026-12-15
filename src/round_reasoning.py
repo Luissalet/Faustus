@@ -108,7 +108,7 @@ def harness_note_pending(messages: Any) -> bool:
             continue
         if msg.get("role") == "assistant":
             return False
-        if msg.get("_harness_note"):
+        if msg.get("_harness_note") and not msg.get("_harness_note_light"):
             return True
     return False
 
