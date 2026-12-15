@@ -19016,3 +19016,15 @@ y descarta el resumen si está vacío o se ha editado la conversación durante s
 - **Pruebas.** `tests/test_compaction_retention.py` (recuentos sin texto, huérfanas, medida sin evento, evento con medida y las
   citas de los argumentos conservadas); `tests/test_context_engine_mcp.py` con la herramienta nueva.
 
+## Torneo de arneses: resolución, persistencia y arranque (15-12-2026)
+
+Faustus compite con otros arneses de agente sobre el mismo modelo (DeepSeek-V4.1-Flash en las Sparks) en Terminal-Bench 2, SWE-bench Verified, tau3 y una arena de persistencia propia (banco `persist` de Galton). Lo que se ha llevado a Faustus:
+
+- **Imágenes que abre el agente.** Las imágenes leídas con una herramienta (un escaneo con `read_file`) tienen su propio presupuesto, separado de las vistas de pantalla: 24 en ventanas de 128k o más y 4 por debajo (ajuste `agent_keep_content_images`, 0 = según la ventana). La etiqueta nombra el fichero y el marcador de descarte pide usar lo ya anotado. Antes solo quedaba la última y el agente releía en bucle (`src/context_compactor.py`, `tests/test_tool_image_budget.py`).
+- **AG-UI 1.0.** `POST /api/agui` y `GET /api/agui/capabilities` (`routes/agui_routes.py`): cada thread es un chat; texto, razonamiento y herramientas salen como eventos AG-UI; las aprobaciones son interrupts que se reanudan con `resume`; cancelación y error cierran con su evento; entrada mal formada → 422. Pendiente: herramientas del cliente y estado compartido (`STATE_*`).
+- **Rondas de seguimiento sin pensar.** `agent_followup_thinking` (`off` por defecto, `full` para mantenerlo): las rondas rutinarias van sin razonamiento; piensan la primera, las que siguen a un fallo, rechazo o nota del arnés y las que la persona fija (`src/round_reasoning.py`).
+- **Modo desatendido más corto.** La auditoría de cierre da por comprobado lo ya verificado con una herramienta tras el último cambio, es una nota ligera que no reactiva el razonamiento y se hace una sola vez por petición aunque el turno se reanude en varios tramos. La respuesta final es de pocas líneas y no se empuja `todowrite`.
+- **Arranque.** El bundle de contenedor (`integrations/harbor/build_bundle.py`) lleva el venv instalado con bytecode y los `.pyc` del código. Una base nueva crea todo su esquema (52 tablas, 243 índices) en una sola transacción en vez de un commit con fsync por sentencia (`core/database.py::_create_all`); lo mismo la base de correo programado. El adaptador sondea la salud cada 0,2 s con un solo intérprete. Medido en contenedor con la misma carga: arranque en frío de 29 s a 6 s y en caliente ~4 s (al principio del torneo, ~66 s hasta la primera llamada al modelo). En Windows, crear la base nueva pasa de 4,8 s a 1,9 s. Pruebas: `tests/test_fresh_schema_single_commit.py`.
+- **El adaptador de contenedor** pone el guardián de comandos en `observe`: el contenedor es el sandbox y la ejecución está aprobada para la tarea.
+
+Marcador y diario de rondas: documento del proyecto `claude/torneo-faustus-15-12.md`.
