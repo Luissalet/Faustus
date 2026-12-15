@@ -6,7 +6,9 @@ from src import round_reasoning as rr
 
 
 def _settings(cap):
-    return lambda key, default=None: cap if key == rr.SETTING_KEY else default
+    # These cases are about the budget cap, so follow-up rounds keep thinking.
+    values = {rr.SETTING_KEY: cap, rr.THINKING_SETTING_KEY: "full"}
+    return lambda key, default=None: values.get(key, default)
 
 
 BASE = {"think": True, "reasoning_budget": 4096}

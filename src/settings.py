@@ -2284,6 +2284,10 @@ DEFAULT_SETTINGS = {
     # follow clean tool results (src/round_reasoning.py). A round after a tool
     # failure, a refusal or a harness note keeps the full budget. 0 = off.
     "agent_followup_reasoning_budget": 0,
+    # Same rounds, thinking itself: "off" runs them without thinking (the
+    # first round, a round after trouble or a harness note, and a mode the
+    # person chose still think); "full" thinks on every round.
+    "agent_followup_thinking": "off",
     # The tool index's own embedder ("" = the app-wide default model).
     "tool_index_embed_model": "jinaai/jina-embeddings-v2-base-es",
     # Foreground calls to the llama-server and model already holding the

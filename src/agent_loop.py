@@ -14714,7 +14714,11 @@ async def _stream_agent_loop_body(
                 trouble=_tool_trouble_since_stream or _rr.harness_note_pending(messages),
                 pinned=_think_pinned_for_budget, get_setting=get_setting,
             )
-            if _followup_cap and not _followup_budget_logged:
+            if _followup_cap == 0 and not _followup_budget_logged:
+                _followup_budget_logged = True
+                logger.info("[agent] follow-up round %s runs without thinking (agent_followup_thinking=off)",
+                            round_num)
+            elif _followup_cap and not _followup_budget_logged:
                 _followup_budget_logged = True
                 logger.info("[agent] follow-up round %s reasoning budget capped at %s",
                             round_num, _followup_cap)

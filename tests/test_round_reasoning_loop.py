@@ -8,8 +8,10 @@ import src.agent_loop as al
 from tests.test_agent_harness_loop import _collect, _events
 
 
-def _run(monkeypatch, tmp_path, tool_results, cap=1024):
+def _run(monkeypatch, tmp_path, tool_results, cap=1024, thinking="full", record="reasoning_budget"):
     settings = {"agent_followup_reasoning_budget": cap}
+    if thinking is not None:
+        settings["agent_followup_thinking"] = thinking
     monkeypatch.setattr(al, "get_setting", lambda k, d=None: settings.get(k, d), raising=False)
     monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)
     monkeypatch.setattr(al, "estimate_tokens", lambda *a, **k: 10, raising=False)
@@ -30,7 +32,7 @@ def _run(monkeypatch, tmp_path, tool_results, cap=1024):
     ]
 
     async def _fake_stream(_c, messages, **kwargs):
-        seen.append((kwargs.get("gen_overrides") or {}).get("reasoning_budget"))
+        seen.append((kwargs.get("gen_overrides") or {}).get(record))
         item = script[min(len(seen) - 1, len(script) - 1)]
         if isinstance(item, str):
             yield f'data: {json.dumps({"delta": item})}\n\n'
@@ -65,3 +67,12 @@ def test_clean_followups_are_capped_and_failures_keep_full_budget(tmp_path, monk
 def test_off_by_default(tmp_path, monkeypatch):
     seen = _run(monkeypatch, tmp_path, [], cap=0)
     assert seen and all(b == 4096 for b in seen)
+
+
+def test_by_default_clean_followups_do_not_think_and_failures_do(tmp_path, monkeypatch):
+    seen = _run(monkeypatch, tmp_path, [
+        {"output": "x = 1", "exit_code": 0},
+        {"error": "file locked", "exit_code": 1},
+        {"output": "x = 1", "exit_code": 0},
+    ], cap=0, thinking=None, record="think")
+    assert seen == [True, False, True, False]

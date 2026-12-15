@@ -14,6 +14,16 @@ follows a tool failure, a refusal or a harness note, because that is where
 the model has something new to think about. 0 (the default) leaves every
 round as it was; the value is meant to be set after an A/B on the eval
 harness, not guessed.
+
+``agent_followup_thinking`` goes one step further for the same rounds:
+``off`` (the default since 15-12-2026) sends them with thinking off, ``full``
+keeps it. Measured in the harness tournament of 15-12 on the shared DeepSeek
+endpoint: a run that thought on every round wrote five times the output
+tokens of harnesses that never think (10k against 2k on a thirty-document
+task, 19 minutes against 2), with no better score, because a budget does not
+bind on servers that ignore ``reasoning_budget``. The first round, any round
+after trouble or a harness note, and every turn whose mode the person chose
+keep thinking.
 """
 
 from __future__ import annotations
@@ -21,6 +31,8 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 SETTING_KEY = "agent_followup_reasoning_budget"
+THINKING_SETTING_KEY = "agent_followup_thinking"
+THINKING_MODES = ("off", "full")
 
 
 def _int(value: Any) -> int:
@@ -58,7 +70,13 @@ def followup_overrides(
     if not isinstance(gen_overrides, Mapping) or not gen_overrides:
         return (dict(gen_overrides) if isinstance(gen_overrides, Mapping) else gen_overrides), None
     cap = _int(get_setting(SETTING_KEY, 0))
-    if cap <= 0 or pinned or trouble or round_num <= 1:
+    if pinned or trouble or round_num <= 1:
+        return dict(gen_overrides), None
+    if gen_overrides.get("think") is True and followup_thinking_mode(get_setting) == "off":
+        out = {k: v for k, v in gen_overrides.items() if k not in ("reasoning_budget", "reasoning_effort")}
+        out["think"] = False
+        return out, 0
+    if cap <= 0:
         return dict(gen_overrides), None
     if gen_overrides.get("think") is not True:
         return dict(gen_overrides), None
@@ -68,6 +86,15 @@ def followup_overrides(
     out = dict(gen_overrides)
     out["reasoning_budget"] = cap
     return out, cap
+
+
+def followup_thinking_mode(get_setting: Callable[[str, Any], Any]) -> str:
+    """``off`` or ``full``: whether routine follow-up rounds of a thinking turn think."""
+    try:
+        value = str(get_setting(THINKING_SETTING_KEY, "off") or "off").strip().lower()
+    except Exception:  # noqa: BLE001 - settings unavailable
+        return "off"
+    return value if value in THINKING_MODES else "off"
 
 
 def harness_note_pending(messages: Any) -> bool:
