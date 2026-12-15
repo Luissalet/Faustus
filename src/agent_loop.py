@@ -9336,6 +9336,8 @@ async def _stream_agent_loop_body(
         _detect_admin_intent, messages, pending_cancel=pending_cancel,
     )) and not (unattended and workspace)
     _last_user = _extract_last_user_message(messages)
+    from src.policy_scope import PolicyScope
+    _policy_scope = PolicyScope(_last_user)
     from src.coordination.continuation import objective as _approval_objective
     _continuation_objective = _approval_objective(_last_user, exact_approval)
     _tool_documentation_context = ""
@@ -20301,6 +20303,10 @@ async def _stream_agent_loop_body(
                     if _path_rule_ctx["receipts"]:
                         # Which nested instruction files this result carried (identity, not text).
                         tool_event["instruction_delivery"] = list(_path_rule_ctx["receipts"])
+            # Keep the actual tool event intact. Both native and fenced calls
+            # carry the relevant policy excerpts to the next model round.
+            if _scope_note := _policy_scope.note(_model_result):
+                formatted = f"{formatted}\n\n{_scope_note}"
             tool_results.append(formatted)
             tool_result_texts.append(formatted)
             _record = {
