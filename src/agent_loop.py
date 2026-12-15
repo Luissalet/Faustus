@@ -7831,6 +7831,13 @@ def _append_tool_results(
     `vision_capable` / `image_description` stamped by the loop.
     """
     tool_result_records = tool_result_records or []
+    # A task that states its current time gets the exact age of each timestamp
+    # in a tool result (src/time_anchor.py): models misjudge "within 24 hours".
+    try:
+        from src.time_anchor import annotate as _anchor_times, declared_now as _declared_now
+        _task_now = _declared_now(messages)
+    except Exception:  # noqa: BLE001 - results go through unchanged
+        _task_now = None
     if tool_images_enabled is None:
         try:
             tool_images_enabled = bool(get_setting("agent_tool_images", True))
@@ -7902,6 +7909,11 @@ def _append_tool_results(
                 "result",
                 tool_results[j] if j < len(tool_results) else None,
             )
+            if _task_now is not None:
+                try:
+                    result_text = _anchor_times(result_text, _task_now)
+                except Exception:  # noqa: BLE001
+                    pass
             result_message = {
                 "role": "tool",
                 "tool_call_id": tc.get("id", f"call_{round_num}_{j}"),
