@@ -330,7 +330,7 @@ ITEMS = {
 PACK = {"status": "success", "pack": "# Learned\n- run the tests\n", "ids": ["a" * 32],
         "degraded": False, "chars": 26, "budget": 2000, "enabled": True,
         "session": "", "snapshot": False, "snapshot_taken_at": None,
-        "dropped_count": 0, "dropped_ids": [], "cap_chars": 6000,
+        "dropped_count": 0, "dropped_ids": [], "folded_count": 0, "fact_groups": [], "cap_chars": 6000,
         "truncated_item": False}
 # Robot mode: one row per item, the 32-char id shortened to its id8, the
 # feedback events reduced to their counts, and the enum tables the Brain page
