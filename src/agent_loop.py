@@ -8642,10 +8642,12 @@ COMPLETION_AUDIT_NOTE = (
     "nobody will review it after you, and it is judged only on what the task statement asks for.\n"
     "1. Re-read the original task statement and list every requirement it states: files and paths, names, output "
     "format, exact messages, edge cases, limits on speed or size, commands that must work, things that must NOT change.\n"
-    "2. Check each one now with a tool (run it, read the file, time it, try the edge case) - not from memory.\n"
+    "2. A requirement you already checked with a tool after your last change to it is checked: point to that check "
+    "instead of repeating it. Check every other one now with a tool (run it, read the file, time it, try the edge "
+    "case) - not from memory. Batch the checks into as few commands as you can.\n"
     "3. Fix whatever fails, then check it again.\n"
     "4. Remove scratch files you created that the task did not ask for, unless they are needed to run the result.\n"
-    "Then give your final answer: one line per requirement with how you checked it."
+    "Then give a short final answer: what you delivered and how it was checked, without restating the task."
 )
 
 
