@@ -9345,6 +9345,8 @@ async def _stream_agent_loop_body(
     _last_user = _extract_last_user_message(messages)
     from src.policy_scope import PolicyScope
     _policy_scope = PolicyScope(_last_user)
+    from src.recovery_source import RecoverySource
+    _recovery_source = RecoverySource(_last_user, workspace)
     from src.coordination.continuation import objective as _approval_objective
     _continuation_objective = _approval_objective(_last_user, exact_approval)
     _tool_documentation_context = ""
@@ -19025,6 +19027,11 @@ async def _stream_agent_loop_body(
                         "Exact approval required before tool start: %s",
                         block.tool_type,
                     )
+            elif i not in _prefetched and (_recovery_note := await _recovery_source.notice(
+                    block.tool_type, block.content or "", round_num)):
+                desc = f"{block.tool_type}: deferred for data recovery"
+                result = {"error": _recovery_note, "exit_code": 1, "blocked": True,
+                          "policy": "recovery_source", "approval_required": False}
             else:
                 yield (
                     f'data: {json.dumps({"type": "tool_start", "tool": block.tool_type, "command": cmd_display, "full_command": full_command, "round": round_num, "call_id": _call_id})}\n\n'
