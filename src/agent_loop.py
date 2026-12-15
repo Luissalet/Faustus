@@ -7910,6 +7910,19 @@ def _append_tool_results(
                 "result",
                 tool_results[j] if j < len(tool_results) else None,
             )
+            # The same call returning the same output again and again says so
+            # in its result (src/repeat_probe.py).
+            _repeat_sig = _repeat_digest = None
+            try:
+                from src import repeat_probe as _repeat_probe
+                _repeat_sig = _repeat_probe.call_signature(tc.get("name", ""), tc.get("arguments", ""))
+                _repeat_digest = _repeat_probe.result_hash(result_text)
+                _repeat_text = _repeat_probe.repeat_note(
+                    _repeat_probe.identical_streak(messages, _repeat_sig, _repeat_digest))
+                if _repeat_text:
+                    result_text = (result_text or "") + _repeat_text
+            except Exception:  # noqa: BLE001 - the result goes through unchanged
+                pass
             if _task_now is not None:
                 try:
                     result_text = _anchor_times(result_text, _task_now)
@@ -7923,6 +7936,9 @@ def _append_tool_results(
                 # model's context_status listing (src/context_self_manage.py).
                 "_tool_round": round_num,
             }
+            if _repeat_sig:
+                result_message["_call_sig"] = _repeat_sig
+                result_message["_result_hash"] = _repeat_digest
             # Private: how certain the effect is (partial, outcome_unknown, ...),
             # kept for the canonical history; never sent to a provider.
             _effect_status = result.get("status") if isinstance(result, dict) else None
