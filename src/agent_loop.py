@@ -3172,6 +3172,7 @@ def _workspace_coding_rules(workspace: Optional[str]) -> str:
         "- Before writing new code, check whether it needs to exist at all and whether the codebase, the standard library or an installed dependency already does it; the smallest change that does the job wins.\n"
         "- Change repo files with `apply_patch` for related source edits, `edit_file` for one exact replacement, or `write_file` for new/full files. Do not use `create_document`, shell redirects, heredocs, or `sed -i` to modify repo files.\n"
         "- For code repair tasks, find the canonical helper, parser, validator, service, or boundary function responsible for the behavior and patch it there when possible. Hidden tests often call helpers directly.\n"
+        "- Keep existing public names working (module-level constants, functions, classes, parameters): other code and hidden tests may still import or patch them. Fix how they are computed or kept up to date rather than deleting or renaming them.\n"
         "- If output is huge, use `rg`, `grep`, `head`, `tail`, focused `sed -n`, or scripts that summarize only relevant parts. Do not flood the context with full logs or full files.\n"
         "- If a command fails, use the failure output to choose the next diagnostic or patch. Do not silently stop or claim success.\n"
         "- After code changes, run the smallest relevant verification command you can infer from the repo (for example a focused test, `py_compile`, `node --check`, lint, or build). If verification cannot run, say exactly why.\n"
