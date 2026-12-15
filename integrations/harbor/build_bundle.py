@@ -11,6 +11,13 @@ shell, the web front-end sources or test data, plus ``.bundle-version`` with
 the commit and a hash of the packed bytes. ``venv`` builds, in an Ubuntu 20.04
 container, a relocatable CPython 3.12 with ``requirements.txt`` installed under
 ``/opt/faustus`` and copies the tarball out.
+
+Both parts ship compiled bytecode. A task container starts the server once and
+never keeps a cache, so without it every trial compiled the whole server and
+its dependencies before answering its first health check (about half a minute
+of a trial that the agents being compared did not spend). The source part's
+``.pyc`` files are compiled by the bundle's own interpreter in the venv image,
+as unchecked-hash pycs, so they are used however the archive sets mtimes.
 """
 from __future__ import annotations
 
@@ -34,7 +41,7 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
 ENV UV_PYTHON_INSTALL_DIR=/opt/faustus/py UV_LINK_MODE=copy
 RUN uv python install 3.12 && uv venv --python 3.12 /opt/faustus/venv
 COPY requirements.txt /tmp/requirements.txt
-RUN uv pip install --python /opt/faustus/venv/bin/python -r /tmp/requirements.txt
+RUN uv pip install --compile-bytecode --python /opt/faustus/venv/bin/python -r /tmp/requirements.txt
 RUN cd /opt && tar -czf /faustus-venv.tgz faustus
 """
 
@@ -45,8 +52,40 @@ def _tracked() -> list[str]:
     return sorted({p for p in out.decode("utf-8").split("\0") if p})
 
 
+VENV_IMAGE = "faustus-agent-venv"
+REMOTE_APP = "/opt/faustus/app"
+
+
+def _compiled(files: list[str]) -> dict[str, bytes]:
+    """``__pycache__`` entries for the Python files, compiled by the bundle's own CPython.
+
+    Empty (with a note) when the venv image is not there: the bundle then
+    works as before, only slower to start."""
+    sources = [p for p in files if p.endswith(".py")]
+    found = subprocess.run(["docker", "image", "inspect", VENV_IMAGE], capture_output=True)
+    if found.returncode != 0:
+        print(f"src: no {VENV_IMAGE} image, packing without bytecode (run `venv` once)", file=sys.stderr)
+        return {}
+    with tempfile.TemporaryDirectory(prefix="faustus-pyc-") as tmp:
+        work = Path(tmp)
+        for rel in sources:
+            target = work / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / rel).read_bytes())
+        done = subprocess.run(
+            ["docker", "run", "--rm", "-v", f"{work}:{REMOTE_APP}", VENV_IMAGE,
+             "/opt/faustus/venv/bin/python", "-m", "compileall", "-q", "-j0",
+             "--invalidation-mode", "unchecked-hash", REMOTE_APP],
+            capture_output=True, text=True)
+        if done.returncode not in (0, 1):  # 1: some file did not compile; the rest are still good
+            print(f"src: bytecode skipped ({done.stderr.strip()[-300:]})", file=sys.stderr)
+            return {}
+        return {p.relative_to(work).as_posix(): p.read_bytes() for p in work.rglob("*.pyc")}
+
+
 def build_src(out_dir: Path) -> Path:
     files = [p for p in _tracked() if not p.startswith(SKIP_PREFIXES) and (ROOT / p).is_file()]
+    compiled = _compiled(files)
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     digest = hashlib.sha256()
     target = out_dir / "faustus-src.tgz"
@@ -58,12 +97,16 @@ def build_src(out_dir: Path) -> Path:
             info = tarfile.TarInfo(rel)
             info.size, info.mode, info.mtime = len(data), 0o755 if rel.endswith(".sh") else 0o644, int(time.time())
             tar.addfile(info, io.BytesIO(data))
+        for rel in sorted(compiled):
+            info = tarfile.TarInfo(rel)
+            info.size, info.mode, info.mtime = len(compiled[rel]), 0o644, int(time.time())
+            tar.addfile(info, io.BytesIO(compiled[rel]))
         version = f"{head}+{digest.hexdigest()[:12]}\n".encode()
         info = tarfile.TarInfo(".bundle-version")
         info.size, info.mode = len(version), 0o644
         tar.addfile(info, io.BytesIO(version))
     tmp.replace(target)
-    print(f"src: {len(files)} files, version {version.decode().strip()} -> {target}")
+    print(f"src: {len(files)} files, {len(compiled)} compiled, version {version.decode().strip()} -> {target}")
     return target
 
 
