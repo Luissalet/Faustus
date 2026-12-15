@@ -7923,6 +7923,13 @@ def _append_tool_results(
                     result_text = (result_text or "") + _repeat_text
             except Exception:  # noqa: BLE001 - the result goes through unchanged
                 pass
+            try:  # a plain value where a richer type was expected (src/type_mismatch_hint.py)
+                from src.type_mismatch_hint import hint as _type_hint
+                _type_text = _type_hint(result_text)
+                if _type_text:
+                    result_text = (result_text or "") + _type_text
+            except Exception:  # noqa: BLE001
+                pass
             if _task_now is not None:
                 try:
                     result_text = _anchor_times(result_text, _task_now)
