@@ -8637,6 +8637,33 @@ def _unattended_transport_wait(attempt: int) -> float:
 
 #: Sent once, the first time an unattended task over a workspace says it is
 #: done (see the completion audit in stream_agent_loop).
+#: (session, request) pairs whose unattended run already had its closing
+#: audit. A run resumed after an approval card starts a new turn on the same
+#: request; auditing it again repeated the whole check on every leg (live,
+#: 15-12: three audits in one terminal task, ten minutes after it was done).
+_AUDITED_REQUESTS: "OrderedDict[str, float]" = OrderedDict()
+_AUDITED_REQUESTS_MAX = 512
+
+
+def _audit_key(session_id: Any, messages: List[Dict]) -> str:
+    request = _user_request_text(messages) or ""
+    return f"{session_id or ''}:{hashlib.sha1(request.encode('utf-8', 'replace')).hexdigest()}"
+
+
+def _request_already_audited(session_id: Any, messages: List[Dict]) -> bool:
+    return bool(session_id) and _audit_key(session_id, messages) in _AUDITED_REQUESTS
+
+
+def _remember_audited_request(session_id: Any, messages: List[Dict]) -> None:
+    if not session_id:
+        return
+    key = _audit_key(session_id, messages)
+    _AUDITED_REQUESTS.pop(key, None)
+    _AUDITED_REQUESTS[key] = time.time()
+    while len(_AUDITED_REQUESTS) > _AUDITED_REQUESTS_MAX:
+        _AUDITED_REQUESTS.popitem(last=False)
+
+
 COMPLETION_AUDIT_NOTE = (
     "[Harness check - automatic runtime message, not a new user request] Before this run ends, audit the work: "
     "nobody will review it after you, and it is judged only on what the task statement asks for.\n"
@@ -17001,12 +17028,14 @@ async def _stream_agent_loop_body(
                 and workspace
                 and _workspace_work
                 and not _completion_audit_done
+                and not _request_already_audited(session_id, messages)
                 and _hc_text
                 and not _boundary_echo_only
                 and _unattended_relay_tool(_tool_names_sent, []) is None
                 and round_num < _rounds_budget
             ):
                 _completion_audit_done = True
+                _remember_audited_request(session_id, messages)
                 _ledger.notes.append(f"completion_audit@{round_num}")
                 logger.info("[harness] round %s: unattended completion audit before the run ends", round_num)
                 if round_response.strip():

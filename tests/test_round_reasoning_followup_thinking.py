@@ -53,3 +53,16 @@ def test_a_light_harness_note_does_not_switch_thinking_back_on():
 def test_the_unattended_directive_asks_for_a_short_final_answer():
     from src import agent_loop as al
     assert "Keep the final answer to a few lines" in al.UNATTENDED_DIRECTIVE
+
+
+def test_a_request_is_audited_once_across_resumed_legs():
+    from src import agent_loop as al
+    al._AUDITED_REQUESTS.clear()
+    first = [{"role": "user", "content": "Build the KV store server."}]
+    resumed = first + [{"role": "assistant", "content": "done"}]
+    assert al._request_already_audited("s1", first) is False
+    al._remember_audited_request("s1", first)
+    assert al._request_already_audited("s1", resumed) is True
+    assert al._request_already_audited("s2", resumed) is False
+    assert al._request_already_audited("s1", [{"role": "user", "content": "Another task."}]) is False
+    assert al._request_already_audited("", first) is False
