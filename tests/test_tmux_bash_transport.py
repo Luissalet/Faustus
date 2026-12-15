@@ -38,6 +38,15 @@ def test_a_child_reading_stdin_does_not_eat_the_end_marker(session, tmp_path, mo
     assert time.time() - started < 15
 
 
+def test_exit_status_survives_output_larger_than_capture(session, tmp_path):
+    count = st.TMUX_CAPTURE_LINES * 2
+    command = f"for ((i=0;i<{count};i++)); do echo line-$i; done; (exit 7)"
+    out, _, rc, timed_out = _run(command, session, tmp_path, timeout=15)
+    assert not timed_out and rc == 7
+    assert "truncated" in out and out.endswith(f"line-{count - 1}")
+    assert "__ODYSSEUS_CMD_" not in out
+
+
 def test_state_persists_and_heredocs_work(session, tmp_path):
     _run(f"cd {tmp_path} && mkdir -p sub && cd sub && export ODY_X=42", session, tmp_path)
     out, _, rc, _ = _run("pwd; echo $ODY_X; cat <<'EOF'\nline one\n  line two\nEOF", session, tmp_path)

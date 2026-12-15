@@ -3,6 +3,7 @@ import codecs
 import logging
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -393,31 +394,27 @@ async def _ensure_tmux_session(name: str, cwd: str, env: Optional[dict]) -> None
     await _run_exec("tmux", "send-keys", "-t", name, "stty -echo", "C-m", timeout=5)
 
 
-def _output_after_marker(capture: str, start_marker: str, end_marker: str) -> Tuple[str, bool]:
+def _output_after_marker(capture: str, start_marker: str, end_marker: str) -> Tuple[str, Optional[int]]:
+    """Return output and exit status, or None while the command is still running."""
     lines = capture.splitlines()
     start_idx = -1
-    for idx, line in enumerate(lines):
-        if line.strip() == start_marker:
-            start_idx = idx
-    if start_idx < 0:
-        return capture, False
     end_idx = -1
-    for idx in range(start_idx + 1, len(lines)):
-        if lines[idx].strip().startswith(end_marker):
-            end_idx = idx
-    if end_idx < 0:
-        return "\n".join(lines[start_idx + 1:]), False
-    return "\n".join(lines[start_idx + 1:end_idx]), True
-
-
-def _extract_marker_rc(capture: str, end_marker: str) -> int:
-    for line in reversed(capture.splitlines()):
+    rc = None
+    for idx, line in enumerate(lines):
         stripped = line.strip()
-        if stripped.startswith(end_marker):
-            suffix = stripped[len(end_marker):].strip()
-            if suffix.isdigit():
-                return int(suffix)
-    return 0
+        if stripped == start_marker:
+            start_idx = idx
+            rc = None
+        elif stripped.startswith(end_marker):
+            suffix = stripped[len(end_marker):]
+            if re.fullmatch(r"[0-9]{1,3}", suffix) and int(suffix) <= 255:
+                end_idx, rc = idx, int(suffix)
+    if rc is None:
+        return (capture if start_idx < 0 else "\n".join(lines[start_idx + 1:])), None
+    # A long command can evict START from the bounded pane history. Its
+    # per-invocation END still identifies both completion and the real status.
+    prefix = "[earlier output truncated by tmux]\n" if start_idx < 0 else ""
+    return prefix + "\n".join(lines[start_idx + 1:end_idx]), rc
 
 
 async def _run_tmux_bash(
@@ -432,31 +429,43 @@ async def _run_tmux_bash(
     name = _tmux_session_name(session_id)
     await _ensure_tmux_session(name, cwd, env)
 
-    stamp = f"{int(time.time() * 1000)}-{abs(hash(content)) % 1000000}"
+    fd, script = tempfile.mkstemp(prefix="ody_cmd_", suffix=".sh")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content if content.endswith("\n") else content + "\n")
+        return await _run_tmux_script(name, script, timeout, progress_cb)
+    finally:
+        try:
+            os.unlink(script)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logger.warning("Could not remove temporary shell script", exc_info=True)
+
+
+async def _run_tmux_script(
+    name: str,
+    script: str,
+    timeout: float,
+    progress_cb: Optional[Callable[[Dict], Awaitable[None]]],
+) -> Tuple[str, str, Optional[int], bool]:
+    stamp = secrets.token_hex(12)
     start_marker = f"__ODYSSEUS_CMD_START_{stamp}__"
     end_prefix = f"__ODYSSEUS_CMD_END_{stamp}__:"
     # The command goes to the shell as a file it sources, started and closed by
     # ONE typed line. Typing the command and its end marker line by line let a
     # child that reads or drains the terminal swallow the marker lines, and the
-    # tool then waited for its full timeout with the work already done (an
-    # hour on an installer, benchmark 15-12). bash reads a sourced file whole
-    # and a typed line whole before running either, so nothing is left in the
+    # tool then waited for its full timeout with the work already done.
+    # Bash parses the wrapper before sourcing the script, leaving nothing in the
     # terminal for a child to eat; cd and exports still persist in the session.
-    script = os.path.join(tempfile.gettempdir(), f"ody_cmd_{stamp}.sh")
-    with open(script, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(content if content.endswith("\n") else content + "\n")
     _, syntax_err, syntax_rc = await _run_exec("bash", "-n", script, timeout=10)
     if syntax_rc not in (0, 124):
-        try:
-            os.remove(script)
-        except OSError:
-            pass
         message = (syntax_err or "").replace(script, "command").strip() or "syntax error"
         return f"bash: the command was not run, it does not parse:\n{message}", "", 2, False
     stdin_null = " </dev/null" if os.environ.get("FAUSTUS_BASH_STDIN_NULL") == "1" else ""
     wrapped = (
         f"printf '\\n{start_marker}\\n'; source {shlex.quote(script)}{stdin_null}; "
-        f"__ody_rc=$?; rm -f {shlex.quote(script)}; printf '\\n{end_prefix}%s\\n' \"$__ody_rc\""
+        f"printf '\\n{end_prefix}%s\\n' \"$?\""
     )
     await _tmux_send_line(name, wrapped)
 
@@ -464,7 +473,7 @@ async def _run_tmux_bash(
     last_tail = ""
     while True:
         capture = await _tmux_capture(name)
-        body, done = _output_after_marker(capture, start_marker, end_prefix)
+        body, rc = _output_after_marker(capture, start_marker, end_prefix)
         tail = "\n".join(body.splitlines()[-PROGRESS_TAIL_LINES:])
         if progress_cb and tail != last_tail:
             last_tail = tail
@@ -476,8 +485,7 @@ async def _run_tmux_bash(
                 })
             except Exception:
                 pass
-        if done:
-            rc = _extract_marker_rc(capture, end_prefix)
+        if rc is not None:
             cleaned = _clean_tmux_command_output(body, wrapped)
             return cleaned, "", rc, False
         if time.time() - started > timeout:
