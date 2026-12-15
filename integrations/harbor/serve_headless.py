@@ -73,6 +73,8 @@ def main(argv=None) -> int:
         ODYSSEUS_STARTUP_WARMUPS="0", ODYSSEUS_TOOL_INDEX_WARMUP="0", APP_PORT=str(args.port),
     )
     os.environ.setdefault("ODYSSEUS_INTERNAL_TOKEN", uuid.uuid4().hex)
+    # Nobody types into a headless run: commands read /dev/null, not the terminal.
+    os.environ.setdefault("FAUSTUS_BASH_STDIN_NULL", "1")
     if args.agora_studio and args.hub_url:
         os.environ["FAUSTUS_AGORA_STUDIO_WORKER"] = args.agora_studio
     else:

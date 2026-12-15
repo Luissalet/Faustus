@@ -3,9 +3,11 @@ import codecs
 import logging
 import os
 import re
+import shlex
 import shutil
 import signal
 import sys
+import tempfile
 import time
 from typing import Any, Optional, Callable, Awaitable, Tuple, Dict, List, Mapping
 from core.platform_compat import IS_WINDOWS, find_bash
@@ -433,14 +435,30 @@ async def _run_tmux_bash(
     stamp = f"{int(time.time() * 1000)}-{abs(hash(content)) % 1000000}"
     start_marker = f"__ODYSSEUS_CMD_START_{stamp}__"
     end_prefix = f"__ODYSSEUS_CMD_END_{stamp}__:"
+    # The command goes to the shell as a file it sources, started and closed by
+    # ONE typed line. Typing the command and its end marker line by line let a
+    # child that reads or drains the terminal swallow the marker lines, and the
+    # tool then waited for its full timeout with the work already done (an
+    # hour on an installer, benchmark 15-12). bash reads a sourced file whole
+    # and a typed line whole before running either, so nothing is left in the
+    # terminal for a child to eat; cd and exports still persist in the session.
+    script = os.path.join(tempfile.gettempdir(), f"ody_cmd_{stamp}.sh")
+    with open(script, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content if content.endswith("\n") else content + "\n")
+    _, syntax_err, syntax_rc = await _run_exec("bash", "-n", script, timeout=10)
+    if syntax_rc not in (0, 124):
+        try:
+            os.remove(script)
+        except OSError:
+            pass
+        message = (syntax_err or "").replace(script, "command").strip() or "syntax error"
+        return f"bash: the command was not run, it does not parse:\n{message}", "", 2, False
+    stdin_null = " </dev/null" if os.environ.get("FAUSTUS_BASH_STDIN_NULL") == "1" else ""
     wrapped = (
-        f"printf '\\n{start_marker}\\n'\n"
-        f"{content}\n"
-        f"__ody_rc=$?\n"
-        f"printf '\\n{end_prefix}%s\\n' \"$__ody_rc\"\n"
+        f"printf '\\n{start_marker}\\n'; source {shlex.quote(script)}{stdin_null}; "
+        f"__ody_rc=$?; rm -f {shlex.quote(script)}; printf '\\n{end_prefix}%s\\n' \"$__ody_rc\""
     )
-    for line in wrapped.splitlines():
-        await _tmux_send_line(name, line)
+    await _tmux_send_line(name, wrapped)
 
     started = time.time()
     last_tail = ""
