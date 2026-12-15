@@ -20639,9 +20639,14 @@ async def _stream_agent_loop_body(
         # A fully completed list with more tools after it is the Continue /
         # auto-continue stall: the panel still shows 5/5 from the previous
         # batch until the model writes the next objectives.
+        # An unattended run has no Progress panel to fill: the nudges only
+        # cost it a round of list-keeping each (15-12: three of ten rounds of
+        # a twenty-step job went to todowrite, none of it read by anyone). The
+        # tool stays offered; the model still plans with it when it wants to.
         _todowrite_offered = (
             "todowrite" not in disabled_tools
             and ("todowrite" in _tool_names_sent or not _is_api_model)
+            and not unattended
         )
         if (
             _harness_enabled and _harness_scope_active and not _todo_nudged

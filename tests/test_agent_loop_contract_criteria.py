@@ -600,4 +600,5 @@ def test_browser_only_loop_keeps_advisory_criteria_without_local_closing_discipl
         assert reasons.count("completion_audit") == 1 and reasons.count("contract_gap") == 1
         assert calls["n"] == (8 if mode == "local_read" else 7)
         if mode != "local_read":
-            assert "[Contract criteria" in notes and "Call todowrite ONCE" in notes
+            # Unattended: the criteria reminder, but no task-list nudge (nobody reads the panel).
+            assert "[Contract criteria" in notes and "Call todowrite ONCE" not in notes
