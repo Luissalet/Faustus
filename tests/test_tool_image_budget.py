@@ -174,3 +174,49 @@ def test_small_windows_still_drop_one_by_one(monkeypatch):
     assert cc.keep_images_batch_setting(235008) == cc.DEFAULT_KEEP_IMAGES_BATCH
     msgs = [_img_msg("t", "A"), _img_msg("t", "B"), {"role": "user", "content": "x"}]
     assert _image_tags(cc.trim_for_context(msgs, 200000, reserve_tokens=10)) == ["A", "B"]
+
+
+# ── content pictures vs screen views ──────────────────────────────────────
+
+def test_content_images_have_their_own_budget():
+    msgs = [_img_msg("read_file", f"DOC{i}") for i in range(6)] + [
+        _img_msg("desktop_screenshot", "S1"), _img_msg("desktop_screenshot", "S2")]
+    out = cc.prune_tool_images(msgs, keep=1, keep_content=4)
+    assert _image_tags(out) == ["DOC2", "DOC3", "DOC4", "DOC5", "S2"]
+    # A dropped scan says how to recover what it showed; a dropped screen view keeps the short marker.
+    assert out[0]["content"][-1] == {"type": "text", "text": cc.EARLIER_CONTENT_IMAGE_OMITTED}
+    assert out[6]["content"][-1] == {"type": "text", "text": cc.EARLIER_IMAGE_OMITTED}
+
+
+def test_content_budget_unset_keeps_the_single_budget():
+    msgs = [_img_msg("read_file", "A"), _img_msg("read_file", "B")]
+    assert _image_tags(cc.prune_tool_images(msgs, keep=1)) == ["B"]
+
+
+def test_content_budget_minus_one_keeps_every_content_image():
+    msgs = [_img_msg("read_file", f"D{i}") for i in range(30)] + [_img_msg("browser_take_screenshot", "V1"),
+                                                                   _img_msg("browser_take_screenshot", "V2")]
+    assert _image_tags(cc.prune_tool_images(msgs, keep=1, keep_content=-1)) == [f"D{i}" for i in range(30)] + ["V2"]
+
+
+def test_content_budget_follows_the_window(monkeypatch):
+    monkeypatch.setattr(cc, "get_setting", lambda key, default=None: default)
+    assert cc.keep_content_images_setting(1_000_000) == cc.DEFAULT_KEEP_CONTENT_IMAGES
+    assert cc.keep_content_images_setting(32_768) == cc.KEEP_CONTENT_IMAGES_SMALL
+    monkeypatch.setattr(cc, "get_setting", lambda key, default=None: 7 if key == "agent_keep_content_images" else default)
+    assert cc.keep_content_images_setting(1_000_000) == 7
+
+
+def test_trim_keeps_a_folder_of_scans_on_a_long_context(monkeypatch):
+    monkeypatch.setattr(cc, "get_setting", lambda key, default=None: default)
+    msgs = [{"role": "system", "content": "sys"}] + [_img_msg("read_file", f"P{i}") for i in range(10)]
+    out = cc.trim_for_context(msgs, 1_000_000)
+    assert _image_tags(out) == [f"P{i}" for i in range(10)]
+
+
+def test_picture_label_names_the_file():
+    from src import agent_loop as al
+    assert al._tool_image_subject("/app/documents/a.jpg") == "/app/documents/a.jpg"
+    assert al._tool_image_subject('{"path": "/tmp/x.png", "page": 2}') == "/tmp/x.png"
+    assert al._tool_image_subject("{}") == ""
+    assert al._tool_image_subject("line1\nline2") == ""

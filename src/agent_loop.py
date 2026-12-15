@@ -7501,6 +7501,26 @@ def _describe_tool_image(result: Dict, owner: Optional[str]) -> str:
     return text
 
 
+def _tool_image_subject(content: Any) -> str:
+    """The file or address a picture-returning call named, if any (a path argument, a plain path)."""
+    text = str(content or "").strip()
+    if not text or len(text) > 300 or "\n" in text:
+        return ""
+    if text.startswith("{"):
+        try:
+            args = json.loads(text)
+        except (TypeError, ValueError):
+            return ""
+        if not isinstance(args, dict):
+            return ""
+        for key in ("path", "file_path", "file", "filename", "image", "url"):
+            value = args.get(key)
+            if isinstance(value, str) and value.strip() and len(value) <= 300:
+                return value.strip()
+        return ""
+    return text
+
+
 def _tool_image_messages(
     record: Dict,
     *,
@@ -7583,7 +7603,13 @@ def _tool_image_messages(
             )
         return [{"role": "user", "content": text, "metadata": metadata}]
 
-    content: List[Dict] = [{"type": "text", "text": f"[image from {tool_name}]"}]
+    # Name what the picture is of when the call named a file, so a later
+    # "[earlier image omitted]" still says which file it was.
+    label = f"[image from {tool_name}]"
+    subject = _tool_image_subject(record.get("content"))
+    if subject:
+        label = f"[image from {tool_name}: {subject}]"
+    content: List[Dict] = [{"type": "text", "text": label}]
     for image in images:
         b64, mime, _info = downscale_b64(image["data"], image["mimeType"])
         content.append({"type": "image_url", "image_url": {"url": _data_url(b64, mime)}})

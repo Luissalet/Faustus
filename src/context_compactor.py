@@ -42,6 +42,22 @@ logger = logging.getLogger(__name__)
 TOOL_IMAGE_SOURCE_PREFIX = "tool result: "
 EARLIER_IMAGE_OMITTED = "[earlier image omitted]"
 DEFAULT_KEEP_IMAGES = 1
+#: A picture the agent opened on purpose (a scanned invoice, a chart, a photo
+#: read with read_file) is content, not a passing view of a screen. Keeping
+#: only the newest one made a run over a folder of scans forget each page as
+#: soon as it opened the next, and re-open all of them in a cycle until the
+#: step cap (live, a seventeen-document run of 15-12: 150 rounds, 140 of them
+#: re-reads, nothing delivered). Content images get their own, larger budget.
+DEFAULT_KEEP_CONTENT_IMAGES = 24
+#: Below this window a content image keeps the screen-view budget's spirit.
+KEEP_CONTENT_IMAGES_SMALL_CONTEXT = 131072
+KEEP_CONTENT_IMAGES_SMALL = 4
+EARLIER_CONTENT_IMAGE_OMITTED = (
+    "[earlier image omitted to save context: use what you already noted from it; "
+    "open it again only for a detail you did not note]"
+)
+#: Tools whose pictures are views of a screen or a page that the next one replaces.
+_VIEW_IMAGE_TOOL_MARKERS = ("screenshot", "desktop_", "browser", "screen", "computer")
 
 
 def _is_tool_image_message(msg: Any) -> bool:
@@ -59,14 +75,25 @@ def _is_tool_image_message(msg: Any) -> bool:
     )
 
 
-def _without_image_blocks(msg: Dict) -> Dict:
+def _tool_image_tool(msg: Dict) -> str:
+    source = str((msg.get("metadata") or {}).get("source") or "")
+    return source[len(TOOL_IMAGE_SOURCE_PREFIX):] if source.startswith(TOOL_IMAGE_SOURCE_PREFIX) else source
+
+
+def is_view_image_message(msg: Dict) -> bool:
+    """True for a tool picture of a screen or page (replaced by the next one), False for content the agent opened."""
+    tool = _tool_image_tool(msg).lower()
+    return any(marker in tool for marker in _VIEW_IMAGE_TOOL_MARKERS)
+
+
+def _without_image_blocks(msg: Dict, marker: str = EARLIER_IMAGE_OMITTED) -> Dict:
     out = dict(msg)
     new_content: List[Dict] = []
     replaced = False
     for block in msg["content"]:
         if isinstance(block, dict) and block.get("type") in ("image_url", "image", "input_image"):
             if not replaced:
-                new_content.append({"type": "text", "text": EARLIER_IMAGE_OMITTED})
+                new_content.append({"type": "text", "text": marker})
                 replaced = True
             continue
         new_content.append(block)
@@ -89,6 +116,21 @@ DEFAULT_KEEP_IMAGES_BATCH = 4
 KEEP_IMAGES_BATCH_MIN_CONTEXT = 32768
 
 
+def keep_content_images_setting(context_length: int = 0) -> int:
+    """`agent_keep_content_images`: how many pictures the agent opened itself stay (-1 = all).
+
+    The default follows the window: a model that holds a long context keeps a
+    folder's worth of scans, a small one only a few."""
+    default = DEFAULT_KEEP_CONTENT_IMAGES
+    if context_length and context_length < KEEP_CONTENT_IMAGES_SMALL_CONTEXT:
+        default = KEEP_CONTENT_IMAGES_SMALL
+    try:
+        value = get_setting("agent_keep_content_images", 0)
+        return default if value in (None, 0, "0", "") else int(value)
+    except Exception:  # noqa: BLE001 - settings unavailable / malformed
+        return default
+
+
 def keep_images_batch_setting(context_length: int = 0) -> int:
     """`agent_keep_images_batch`, or 1 on a model whose window is small."""
     if context_length and context_length < KEEP_IMAGES_BATCH_MIN_CONTEXT:
@@ -99,7 +141,8 @@ def keep_images_batch_setting(context_length: int = 0) -> int:
         return DEFAULT_KEEP_IMAGES_BATCH
 
 
-def prune_tool_images(messages: List[Dict], keep: int = DEFAULT_KEEP_IMAGES, batch: int = 1) -> List[Dict]:
+def prune_tool_images(messages: List[Dict], keep: int = DEFAULT_KEEP_IMAGES, batch: int = 1,
+                      keep_content: Optional[int] = None) -> List[Dict]:
     """Keep only the LAST `keep` tool-sourced image messages; older ones get
     their image blocks replaced by ``EARLIER_IMAGE_OMITTED``.
 
@@ -112,18 +155,33 @@ def prune_tool_images(messages: List[Dict], keep: int = DEFAULT_KEEP_IMAGES, bat
     Returns the very same list object when nothing changes (callers rely on
     identity to mean "untouched"); otherwise a new list with copied rows for
     the pruned messages only. `keep < 0` disables pruning.
+
+    With ``keep_content`` set, pictures the agent opened itself (not screen
+    or page views, see `is_view_image_message`) are counted on their own
+    against that budget and, when dropped, say so in a marker that tells the
+    model to rely on what it noted instead of reopening them.
     """
-    if keep < 0 or not messages:
+    if not messages:
         return messages
-    indices = [i for i, m in enumerate(messages) if _is_tool_image_message(m)]
-    excess = max(0, len(indices) - keep)
     step = max(1, int(batch or 1))
-    to_prune = indices[: (excess // step) * step]
+    tool_images = [i for i, m in enumerate(messages) if _is_tool_image_message(m)]
+    if keep_content is None:
+        groups = [(tool_images, keep, EARLIER_IMAGE_OMITTED)]
+    else:
+        views = [i for i in tool_images if is_view_image_message(messages[i])]
+        content = [i for i in tool_images if not is_view_image_message(messages[i])]
+        groups = [(views, keep, EARLIER_IMAGE_OMITTED), (content, keep_content, EARLIER_CONTENT_IMAGE_OMITTED)]
+    to_prune: List[Tuple[int, str]] = []
+    for indices, limit, marker in groups:
+        if limit < 0:
+            continue
+        excess = max(0, len(indices) - limit)
+        to_prune += [(i, marker) for i in indices[: (excess // step) * step]]
     if not to_prune:
         return messages
     out = list(messages)
-    for i in to_prune:
-        out[i] = _without_image_blocks(out[i])
+    for i, marker in to_prune:
+        out[i] = _without_image_blocks(out[i], marker)
     return out
 
 
@@ -820,7 +878,8 @@ def prepare_current_request_input(
         # trim_for_context drops older tool screenshots before anything else,
         # so they are not part of what the request needs.
         pruned = prune_tool_images(items, keep_images_setting(),
-                                   batch=keep_images_batch_setting(context_length))
+                                   batch=keep_images_batch_setting(context_length),
+                                   keep_content=keep_content_images_setting(context_length))
         return _current_request_residents(pruned)
 
     residents = residents_after_image_pruning(messages)
@@ -865,7 +924,8 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
     # its ~1200 tokens (see `prune_tool_images`). Non-destructive — the loop's
     # own message list keeps every image; this shapes the request only.
     messages = prune_tool_images(messages, keep_images_setting(),
-                                 batch=keep_images_batch_setting(context_length))
+                                 batch=keep_images_batch_setting(context_length),
+                                 keep_content=keep_content_images_setting(context_length))
     used = estimate_tokens(messages)
     if used <= budget:
         return messages

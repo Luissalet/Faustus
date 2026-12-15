@@ -503,6 +503,11 @@ GROUPS: list[dict[str, Any]] = [
                  "Only the last N tool images stay in the prompt; older ones become "
                  "'[earlier image omitted]'. -1 = keep all.",
                  -1, 100),
+            _int("agent_keep_content_images", "Opened pictures kept",
+                 "Pictures the agent opened itself (scans, charts, photos read from files) are counted "
+                 "apart from screen views: the last N stay in the prompt; "
+                 "0 = by the model's window (24 from 128k, 4 below). -1 = keep all.",
+                 -1, 200),
             _bool("agent_sticky_toolset", "Keep a chat's tools from turn to turn",
                   "The tool list sits at the start of the prompt; keeping it the same between turns "
                   "lets a local server reuse its cached prompt instead of reading it all again."),
