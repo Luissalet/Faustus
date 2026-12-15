@@ -1418,6 +1418,38 @@ def tool_argument_loop(arguments: str) -> Optional[str]:
     return f"tool-call arguments repeat a {unit_len}-char passage {repeats} times"
 
 
+_GROW_MIN_RUN = 12
+_GROW_MIN_CHARS = 20
+_GROW_SCAN_CHARS = 60000
+_GROW_QUOTED_RE = re.compile(r'(?<=[\s=(\[,:])"([^"\n]{20,4000})"|(?<=[\s=(\[,:])\'([^\'\n]{20,4000})\'')
+
+
+def tool_argument_growing_prefix(arguments: str):
+    """Tool-call arguments listing one string that grows by a piece each time, or None.
+
+    Live, 15-12-2026 (persistence task spec-rpn): a shell command wrote test
+    cases as quoted strings, each the previous one plus one more token --
+    117 extensions, 57,536 characters, 22 minutes to the output limit, then
+    a command cut mid-quote. Neither the exact-repeat nor the template guard
+    sees it: no two strings are equal and every line differs. The signal is
+    the tail of the arguments being a run of quoted strings where each one
+    starts with the previous one (at least 20 characters) and adds to it."""
+    text = (arguments or "")[-_GROW_SCAN_CHARS:].replace('\\"', '"')
+    if len(text) < 1500:
+        return None
+    strings = [a if a is not None and a != "" else b for a, b in _GROW_QUOTED_RE.findall(text)]
+    strings = [s for s in strings if s]
+    run = 0
+    for prev, cur in zip(reversed(strings[:-1]), reversed(strings[1:])):
+        if len(prev) >= _GROW_MIN_CHARS and len(cur) > len(prev) and cur.startswith(prev):
+            run += 1
+            continue
+        break
+    if run < _GROW_MIN_RUN:
+        return None
+    return f"tool-call arguments list a string that grows by one piece {run} times in a row"
+
+
 #: Template-loop guard (see `tool_argument_template_loop`).
 _TEMPLATE_LOOP_MIN_CHARS = 3000
 _TEMPLATE_LOOP_WINDOW = 40
@@ -8692,7 +8724,8 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                                         and _args_len - _last >= _TOOL_ARG_LOOP_EVERY_CHARS):
                                                     _tool_arg_checked[call.index] = _args_len
                                                     _loop = (tool_argument_loop(call.arguments)
-                                                             or tool_argument_template_loop(call.arguments))
+                                                             or tool_argument_template_loop(call.arguments)
+                                                             or tool_argument_growing_prefix(call.arguments))
                                                     if _loop:
                                                         yield _degenerate_output_error_chunk(
                                                             DegenerateOutput(f"{call.name or 'tool call'}: {_loop}", model, degenerate_guard.url))

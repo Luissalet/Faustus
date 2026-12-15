@@ -21,7 +21,10 @@ _NOW_RE = re.compile(
     re.IGNORECASE,
 )
 _STAMP_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\b")
+# A bare date (a flight, a delivery, a due day): judged by calendar day only.
+_DATE_RE = re.compile(r"(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\dT:-]|\s\d{1,2}:\d{2})")
 _MAX_STAMPS = 8
+_MAX_DATES = 12
 _SCAN_USER_MESSAGES = 3
 
 
@@ -73,7 +76,8 @@ def _span(seconds: float) -> str:
 
 
 def annotate(text: str, now: Optional[datetime]) -> str:
-    """`text` plus one line giving each timestamp's distance from `now`."""
+    """`text` plus one line giving each timestamp's distance from `now` and
+    whether each bare date is before, on or after the task's current day."""
     if not now or not isinstance(text, str) or not text:
         return text
     seen: List[str] = []
@@ -93,6 +97,25 @@ def annotate(text: str, now: Optional[datetime]) -> str:
         else:
             notes.append(f"{key} = in {_span(delta)}")
         if len(notes) >= _MAX_STAMPS:
+            break
+    days: List[str] = []
+    today = now.date()
+    for m in _DATE_RE.finditer(text):
+        key = m.group(1)
+        if key in days:
+            continue
+        day = _parse(key, None)
+        if day is None:
+            continue
+        days.append(key)
+        diff = (day.date() - today).days
+        if diff < 0:
+            notes.append(f"{key} = past ({-diff} d before today)")
+        elif diff == 0:
+            notes.append(f"{key} = today")
+        else:
+            notes.append(f"{key} = future (in {diff} d)")
+        if len(days) >= _MAX_DATES:
             break
     if not notes:
         return text

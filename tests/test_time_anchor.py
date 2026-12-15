@@ -21,3 +21,13 @@ def test_a_booking_from_the_previous_afternoon_is_within_24_hours():
 def test_nothing_changes_without_a_declared_time_or_timestamps():
     assert annotate('{"created_at": "2024-05-14T16:03:16"}', None) == '{"created_at": "2024-05-14T16:03:16"}'
     assert annotate("no dates", datetime(2024, 5, 15)) == "no dates"
+
+
+def test_bare_dates_are_placed_before_on_or_after_the_current_day():
+    now = datetime(2024, 5, 15, 15, 0)
+    out = annotate('{"flights": [{"date": "2024-05-03"}, {"date": "2024-05-15"}, {"date": "2024-05-20"}], '
+                   '"created_at": "2024-04-30T10:00:00"}', now)
+    assert "2024-05-03 = past (12 d before today)" in out
+    assert "2024-05-15 = today" in out and "2024-05-20 = future (in 5 d)" in out
+    # the timestamp is judged by time, not counted again as a bare date
+    assert "2024-04-30 10:00:00 = 15 d 5 h 0 min before now" in out and "2024-04-30 =" not in out
