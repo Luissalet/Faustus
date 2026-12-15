@@ -1215,7 +1215,14 @@ def attachment_extract_dir(folder: str, uid: str) -> Path:
 
 def _init_scheduled_db():
     import sqlite3
+    new_file = not Path(SCHEDULED_DB).exists()
     conn = sqlite3.connect(SCHEDULED_DB)
+    if new_file:
+        # sqlite3 runs DDL outside any transaction, so on a new file each of
+        # the ~40 CREATE statements below committed and fsynced on its own
+        # (about half a second of every fresh start). One explicit transaction
+        # makes the schema appear with a single commit at the end.
+        conn.execute("BEGIN")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS scheduled_emails (
             id TEXT PRIMARY KEY,

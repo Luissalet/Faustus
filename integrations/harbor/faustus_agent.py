@@ -135,11 +135,18 @@ class Faustus(BaseInstalledAgent):
             run_flags += ["--think-mode", self._think_mode]
         health = (f"{REMOTE_PY} -c \"import urllib.request,sys; "
                   f"urllib.request.urlopen('http://127.0.0.1:7000/api/health', timeout=2)\"")
+        # One interpreter polls every 0.2 s for up to 240 s: a fresh Python per
+        # one-second probe added up to a second (plus its own start-up) to
+        # every launch.
+        wait_up = (f"{REMOTE_PY} -c \"import time,urllib.request\n"
+                   f"for _ in range(1200):\n"
+                   f" try: urllib.request.urlopen('http://127.0.0.1:7000/api/health', timeout=2); break\n"
+                   f" except Exception: time.sleep(0.2)\"")
         script = (
             f"WS=\"$(pwd)\"; mkdir -p {shlex.quote(logs)}; "
             f"(cd {REMOTE_APP} && nohup {REMOTE_PY} integrations/harbor/serve_headless.py --port 7000 "
             f"> {shlex.quote(logs + '/' + SERVER_LOG)} 2>&1 &); "
-            f"for i in $(seq 1 240); do {health} 2>/dev/null && break; sleep 1; done; "
+            f"{wait_up} 2>/dev/null; "
             f"{health} || {{ echo 'faustus server did not start'; tail -n 40 {shlex.quote(logs + '/' + SERVER_LOG)}; exit 1; }}; "
             # Nobody answers during a trial. Older bundles lack the flag, so
             # it is passed only when this bundle's runner knows it.

@@ -3474,6 +3474,29 @@ def _schema_init_lock_path() -> str:
     return str(Path(DATA_DIR) / "db_init.lock")
 
 
+def _create_all(new_database: bool) -> None:
+    """Create the missing tables; a brand-new SQLite file gets them in ONE transaction.
+
+    Python's sqlite3 runs DDL outside any transaction, so ``create_all`` on a
+    new file committed (and fsynced) each of its ~240 CREATE TABLE / CREATE
+    INDEX statements on its own: 8 s of a 13 s first start in a container, and
+    every first start of a fresh install paid it. Wrapping them in an explicit
+    BEGIN makes the schema appear atomically with a single commit. Existing
+    databases keep the per-statement path (only the odd missing table is made).
+    """
+    if not (new_database and engine.dialect.name == "sqlite"):
+        Base.metadata.create_all(bind=engine)
+        return
+    with engine.connect() as conn:
+        conn.exec_driver_sql("BEGIN")
+        try:
+            Base.metadata.create_all(bind=conn)
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+
+
 def init_db():
     """
     Initialize the database by creating all tables.
@@ -3492,7 +3515,7 @@ def init_db():
         # same lock that protects create_all and the formal migration run.
         new_database = db_path is not None and not os.path.exists(db_path)
         _migrate_model_endpoints()
-        Base.metadata.create_all(bind=engine)
+        _create_all(new_database)
         # Lock the DB file (and any SQLite sidecars) to 0o600 — it holds bearer-token
         # + bcrypt hashes and encrypted provider keys. POSIX only; safe_chmod no-ops
         # on Windows (ACL-restricted profile dir) and the path helper returns None for
