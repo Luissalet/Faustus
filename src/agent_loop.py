@@ -8714,7 +8714,9 @@ COMPLETION_AUDIT_NOTE = (
     "instead of repeating it. Check every other one now with a tool (run it, read the file, time it, try the edge "
     "case) - not from memory. Batch the checks into as few commands as you can.\n"
     "3. Fix whatever fails, then check it again.\n"
-    "4. Remove scratch files you created that the task did not ask for, unless they are needed to run the result.\n"
+    "4. Remove only clearly temporary files of your own (test scripts, logs, downloads you no longer need). Keep "
+    "anything the task asked you to fetch, unpack, build or keep (source trees, packaging metadata, build "
+    "directories): a checker may inspect where the result came from, and deleting the only copy cannot be undone.\n"
     "Then give a short final answer: what you delivered and how it was checked, without restating the task."
 )
 
