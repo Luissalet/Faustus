@@ -54,16 +54,29 @@ def _numbers(text: str) -> Set[int]:
     return out
 
 
+def _text(message: dict) -> str:
+    content = message.get("content")
+    if isinstance(content, list):
+        content = " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+    return content if isinstance(content, str) else ""
+
+
 def request_text(messages: Iterable[dict]) -> str:
-    """The first user message that is not a harness note."""
-    for message in messages or ():
-        if not isinstance(message, dict) or message.get("role") != "user" or message.get("_harness_note"):
+    """What the person asked: the first user message from the conversation
+    history. Before it the prompt carries injected user messages (untrusted
+    source data, the date and time, the reply language), which are not the
+    request; live, 16-12-2026, the audit read the untrusted-data block and
+    none of its checks ever saw the task."""
+    users = [m for m in (messages or ()) if isinstance(m, dict) and m.get("role") == "user"
+             and not m.get("_harness_note")]
+    for message in users:
+        if "_history_index" in message and _text(message).strip():
+            return _text(message)
+    for message in users:
+        text = _text(message)
+        if message.get("_agent_injected") or not text.strip() or text.startswith("UNTRUSTED SOURCE DATA"):
             continue
-        content = message.get("content")
-        if isinstance(content, list):
-            content = " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-        if isinstance(content, str) and content.strip():
-            return content
+        return text
     return ""
 
 

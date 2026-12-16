@@ -46,3 +46,15 @@ def test_constant_already_in_the_original_file_is_not_named(tmp_path):
                     "commit", "-q", "-m", "init"], check=True)
     src.write_text("BASE = 0x400000\nEND = BASE + 16\n")
     assert example_constant_hits(str(tmp_path), ["loader.py"], example_only_numbers(REQUEST)) == []
+
+def test_request_text_skips_injected_context_messages():
+    msgs = [
+        {"role": "system", "content": "directive", "_agent_injected": "prompt"},
+        {"role": "user", "content": "UNTRUSTED SOURCE DATA\nmemory block", "metadata": {}},
+        {"role": "user", "content": "[Context - current date/time]", "_agent_injected": "time"},
+        {"role": "user", "content": "[Runtime requirement - reply language]", "_agent_injected": "lang"},
+        {"role": "user", "content": REQUEST, "_history_index": 0, "metadata": {}},
+    ]
+    assert request_text(msgs) == REQUEST
+    plain = [{"role": "user", "content": "UNTRUSTED SOURCE DATA\nx"}, {"role": "user", "content": REQUEST}]
+    assert request_text(plain) == REQUEST
