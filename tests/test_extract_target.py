@@ -18,6 +18,7 @@ def test_addendum_lists_what_the_folder_holds(tmp_path):
     note = audit_addendum(f"Extract the source to {tmp_path} and build it.")
     assert note.startswith("\n9.") and "build/" in note and "pmars_0.9.4.orig.tar.gz" in note
     assert "(2 files in total)" in note and "complete extracted tree" in note
+    assert "do not flatten" in note and "NAME-VERSION" in note
     missing = audit_addendum(f"Extract the source to {tmp_path / 'nope'} please")
     assert "does not exist yet" in missing
     assert audit_addendum("Fix the failing test.") == ""

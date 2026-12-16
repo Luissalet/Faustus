@@ -72,6 +72,8 @@ def audit_addendum(request: str) -> str:
     return (
         "\n9. The request asks you to extract or unpack into a folder: " + "; ".join(parts) + ". Compare this with "
         "the archive's own listing (`tar -tf`, the source package's file list) and make sure the complete extracted "
-        "tree, with its packaging metadata, is in that folder. A build directory, the archives or a working binary "
+        "tree, with its packaging metadata, is in that folder. Extracting into a folder keeps the archive's own top-level "
+        "directory (the NAME-VERSION folder that `tar -x -C` or `dpkg-source -x` creates) inside it: do not flatten its "
+        "contents into the folder itself. A build directory, the archives or a working binary "
         "alone do not meet that requirement."
     )
