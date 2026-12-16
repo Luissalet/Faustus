@@ -30,3 +30,11 @@ def test_unattended_rules_only_exclude_options_a_policy_sentence_forbids():
 def test_unattended_rules_check_every_condition_of_an_action():
     assert "check every condition the policy attaches to that action" in agent_loop.UNATTENDED_DIRECTIVE
     assert "already been used or taken place" in agent_loop.UNATTENDED_DIRECTIVE
+
+def test_audit_derives_documented_expectations_from_the_definition():
+    note = agent_loop.COMPLETION_AUDIT_NOTE
+    assert "from the documented definition itself" in note
+    assert "never from what the current code returns" in note
+
+def test_unattended_rules_compare_like_with_like_in_quotes():
+    assert "compare like with like" in agent_loop.UNATTENDED_DIRECTIVE
