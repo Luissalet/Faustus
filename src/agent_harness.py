@@ -2020,6 +2020,12 @@ class TurnLedger:
         except Exception:  # noqa: BLE001 - a reminder never breaks a turn
             pass
         self.events.append(ev)
+        if ok and (tool in SHELL_TOOLS or tool in FILE_MUTATION_TOOLS or tool == "python"):
+            try:  # a delivered answer the run later replaced (src/output_flipflop.py)
+                from src import output_flipflop as _flipflop
+                _flipflop.snapshot(self.__dict__.setdefault("file_versions", {}), paths, self.workspace, round_num)
+            except Exception:  # noqa: BLE001 - a guard never breaks a turn
+                pass
         if ok and kind in ("mutation", "effect"):
             self._invalidate_tests()
         if ok and tool in _TEXT_WRITING_TOOLS:

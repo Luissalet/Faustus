@@ -17193,6 +17193,12 @@ async def _stream_agent_loop_body(
                     if _extract_note:
                         _audit_text = _audit_text + _extract_note
                         _ledger.notes.append("extract_target")
+                    from src import output_flipflop as _flipflop
+                    _changed = _flipflop.changed_answers(getattr(_ledger, "file_versions", {}))
+                    if _changed:
+                        _audit_text = _audit_text + _flipflop.audit_addendum(_changed)
+                        _ledger.notes.append(f"changed_answers={len(_changed)}")
+                        logger.info("[harness] audit names %d delivered file(s) whose answer changed", len(_changed))
                 except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] example constants check skipped: %s", _ex_err)
                 messages.append({
