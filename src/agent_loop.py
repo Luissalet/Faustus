@@ -17180,6 +17180,13 @@ async def _stream_agent_loop_body(
                             _audit_text = _audit_text + _example_constants.audit_addendum(_ex_hits)
                             _ledger.notes.append(f"example_constants={len(_ex_hits)}")
                             logger.info("[harness] audit names %d constant(s) taken from the example", len(_ex_hits))
+                    from src import named_library as _named_library
+                    _unused_libs = _named_library.unused_named_packages(
+                        _example_constants.request_text(messages), messages)
+                    if _unused_libs:
+                        _audit_text = _audit_text + _named_library.audit_addendum(_unused_libs)
+                        _ledger.notes.append(f"unused_named_library={len(_unused_libs)}")
+                        logger.info("[harness] audit names %d library(ies) the run never used", len(_unused_libs))
                 except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] example constants check skipped: %s", _ex_err)
                 messages.append({
