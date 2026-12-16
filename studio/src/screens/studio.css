@@ -734,6 +734,17 @@
   opacity: 1;
 }
 
+/* No pointer to hover with: the button has to be there already. */
+@media (hover: none) {
+  .fs-rich__copy {
+    opacity: 1;
+  }
+
+  .fs-rich__code[data-lang]::before {
+    content: none;
+  }
+}
+
 /* A runnable block's button sits left of Copy, and stays visible: it is
    the one thing the block offers that a plain code block does not. */
 .fs-rich__run {
@@ -3440,6 +3451,28 @@ aside.fs-panel {
 }
 
 /* Dictation */
+
+.fs-studio__mic-state:not(:empty) {
+  padding-inline: var(--fs-space-2) var(--fs-space-1);
+  color: var(--fs-text-1);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .fs-studio__mic-state:not(:empty) {
+    max-inline-size: 12ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* The button is held down to talk: no text selection or callout under the finger. */
+.fs-studio__mic .fs-icon-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 
 .fs-studio__mic[data-recording] {
   border-radius: var(--fs-radius-pill);

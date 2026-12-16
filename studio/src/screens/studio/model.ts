@@ -184,7 +184,8 @@ export interface Worker {
   stallReason: string;
   stallAt: number | null;
   timeoutS: number | null;
-  steers: { text: string; source: string; at: number; local?: boolean }[];
+  /** `receiptId`: the server's own id for one instruction, when it sends it. */
+  steers: { text: string; source: string; at: number; local?: boolean; receiptId?: string }[];
   supervisor: { action: string; reason: string }[];
   note: string;
   error: string;
@@ -685,12 +686,12 @@ export function applyWorker(prev: Worker, sa: SubagentPayload, now: number): Wor
     case 'steer': {
       const text = s(sa.text);
       const source = s(sa.source) || 'user';
-      const last = w.steers[w.steers.length - 1];
-      if (last && last.text === text && last.source === source && last.local && now - last.at < 60000) {
-        w.steers[w.steers.length - 1] = { ...last, local: false };
-      } else {
-        w.steers.push({ text, source, at: now });
-      }
+      // The receipt says which instruction this is; equal words do not. Two
+      // identical instructions are two.
+      const receiptId = s(sa.steering_receipt_id);
+      const known = receiptId ? w.steers.findIndex((x) => x.receiptId === receiptId) : -1;
+      if (known >= 0) w.steers[known] = { ...w.steers[known], local: false };
+      else w.steers.push({ text, source, at: now, ...(receiptId ? { receiptId } : {}) });
       break;
     }
     case 'supervisor':
@@ -724,10 +725,18 @@ export function applyWorker(prev: Worker, sa: SubagentPayload, now: number): Wor
       w.tail = '';
       w.toolInFlight = false;
       if (Array.isArray(sa.steered)) {
+        // Each row of the summary accounts for one instruction already shown
+        // (by its receipt; by its words only when neither side has one).
+        const shown = w.steers.slice();
         for (const item of sa.steered) {
-          const text = typeof item === 'string' ? item : s((item as Record<string, unknown>)?.text);
-          const source = typeof item === 'string' ? 'user' : s((item as Record<string, unknown>)?.source) || 'user';
-          if (text && !w.steers.some((x) => x.text === text)) w.steers.push({ text, source, at: now });
+          const row = (typeof item === 'string' ? { text: item } : item ?? {}) as Record<string, unknown>;
+          const text = s(row.text);
+          const source = s(row.source) || 'user';
+          const receiptId = s(row.steering_receipt_id);
+          if (!text) continue;
+          const at = shown.findIndex((x) => (receiptId || x.receiptId ? x.receiptId === receiptId : x.text === text));
+          if (at >= 0) shown.splice(at, 1);
+          else w.steers.push({ text, source, at: now, ...(receiptId ? { receiptId } : {}) });
         }
       }
       if (Array.isArray(sa.supervisor) && !w.supervisor.length) {
@@ -1570,6 +1579,7 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
   const workers: Worker[] = [];
   let ask: AskUser | undefined;
   let approval: Turn['approval'];
+  let gate = false;
   let rounds = turn.rounds;
   events.forEach((ev, idx) => {
     const parked = ev.exitCode === null && /^Waiting for an exact user approval/i.test(ev.output.trim());
@@ -1605,7 +1615,10 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
     // Already answered: keep the record, not a card. The question stayed in
     // the message's own text as well, and left alone it comes back as a
     // bubble asking for a permission that was granted minutes ago.
-    if (ev.ask && ev.askResolved) approval = { question: ev.ask.question, decision: ev.askDecision ?? '' };
+    if (ev.ask && ev.askResolved) {
+      approval = { question: ev.ask.question, decision: ev.askDecision ?? '' };
+      gate = ev.ask.kind === 'tool_approval' || Boolean(ev.ask.approvalId);
+    }
   });
   const harness = meta.harness && typeof meta.harness === 'object' ? (meta.harness as Record<string, unknown>) : null;
   const rawSources = Array.isArray(meta.web_sources) ? meta.web_sources : Array.isArray(meta.research_sources) ? meta.research_sources : null;
@@ -1615,11 +1628,13 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
         .map((x) => toWebSource(x))
         .filter((x) => x.url)
     : turn.sources;
-  // The server appends the gate's question to the message's own text. Once
-  // the gate is answered that sentence is the whole message, and reading it
-  // back as prose is how a finished decision looks like a frozen chat.
+  // The server appends a permission gate's question to the message's own
+  // text. Once the gate is answered that sentence is the whole message, and
+  // reading it back as prose is how a finished decision looks like a frozen
+  // chat. A question the assistant asked in its own words is not a gate: that
+  // text is the only copy of it, so it stays.
   const text =
-    approval && turn.text.trim() === approval.question.trim() ? '' : turn.text;
+    approval && gate && turn.text.trim() === approval.question.trim() ? '' : turn.text;
   return {
     ...turn,
     text,

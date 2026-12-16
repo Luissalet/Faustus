@@ -9,6 +9,7 @@ import FileTree from './FileTree';
 import { currentTurnSteps, markCounts, splitHidden, turnFileMarks } from './file-activity';
 import { threeWayLines, threeWaySummary } from '../../adapters/fileConflict';
 import { Rich } from '../rich';
+import { newCompositionId } from '../../lib/composition';
 import { autoOpenEnabled, setAutoOpen, maxPanelWidth, fileKey,docKey,type PanelDraft,type DocState, type PanelAction, type PanelState, type PanelTab } from './panel';
 import {
   currentText, discardDraft, findOccurrences, isDirty, markSaved, mergeSuggestions,
@@ -610,7 +611,7 @@ function FileTab({ file,draft,dispatch, onNotice }: { file: PanelState['file']; 
   // BENCH-04: a 409 (routes/workspace_routes.py — the file's revision moved
   // under the draft) parks the conflict here instead of discarding either
   // side; `mine` is exactly what was about to be saved.
-  const [conflict, setConflict] = useState<{ mine: string; theirs: WorkspaceFileText } | null>(null);
+  const [conflict, setConflict] = useState<{ mine: string; draftId: string; theirs: WorkspaceFileText } | null>(null);
   useEffect(() => {
     if (!file) return;
     const controller = new AbortController();
@@ -631,21 +632,21 @@ function FileTab({ file,draft,dispatch, onNotice }: { file: PanelState['file']; 
   if (!file) return <p className="fs-studio__hint fs-panel__body">{t('Click a file in a turn\'s card to see it here.')}</p>;
   const text=draft?.text??data?.text??'';
   const editable=Boolean(data&&!data.binary&&!data.truncated&&data.revision&&/\.(md|markdown|txt)$/i.test(file.path));
-  const save=async()=>{if(!editable||saving||!data)return;setSaving(true);setError(null);try{
+  const save=async()=>{if(!editable||saving||!data)return;const draftId=draft?.draftId??'';setSaving(true);setError(null);try{
     const saved=await saveWorkspaceFile(file.workspace,file.path,text,draft?.revision||data.revision!);
-    setData(saved);dispatch({type:'draft-saved',key:fileKey(file),submitted:{text,base:draft?.base??data.text,revision:draft?.revision??data.revision},base:saved.text,revision:saved.revision});onNotice(t('File saved.'));
+    setData(saved);dispatch({type:'draft-saved',key:fileKey(file),submitted:{text,base:draft?.base??data.text,revision:draft?.revision??data.revision,draftId},base:saved.text,revision:saved.revision});onNotice(t('File saved.'));
   }catch(e){
     if(e instanceof ApiError && e.status===409){
       // Never lose the draft: park it in `conflict.mine` and fetch what is
       // on disk now, so the three-way view has all three sides.
-      try{const theirs=await readWorkspaceFile(file.workspace,file.path);setConflict({mine:text,theirs});}
+      try{const theirs=await readWorkspaceFile(file.workspace,file.path);setConflict({mine:text,draftId,theirs});}
       catch(reReadError){setError((reReadError as Error).message);}
     } else setError((e as Error).message);
   }finally{setSaving(false);}};
   const keepMine=async()=>{
     if(!conflict||saving)return;setSaving(true);setError(null);try{
       const saved=await saveWorkspaceFile(file.workspace,file.path,conflict.mine,conflict.theirs.revision!);
-      setData(saved);dispatch({type:'draft-saved',key:fileKey(file),submitted:{text:conflict.mine,base:draft?.base??conflict.theirs.text,revision:conflict.theirs.revision},base:saved.text,revision:saved.revision});
+      setData(saved);dispatch({type:'draft-saved',key:fileKey(file),submitted:{text:conflict.mine,base:draft?.base??conflict.theirs.text,revision:conflict.theirs.revision,draftId:conflict.draftId},base:saved.text,revision:saved.revision});
       setConflict(null);onNotice(t('Saved your version over the newer one (v{n}).',{n:saved.revision?.slice(0,7)||''}));
     }catch(e){setError((e as Error).message);}finally{setSaving(false);}
   };
@@ -668,7 +669,7 @@ function FileTab({ file,draft,dispatch, onNotice }: { file: PanelState['file']; 
       {editable&&<div className="fs-panel__row"><Button label={t('Save')} disabled={!draft} loading={saving} onClick={()=>void save()}/><Button label={t(preview?'Edit':'Preview')} onClick={()=>setPreview(v=>!v)}/><Button label={t('Reload file')} disabled={saving} onClick={()=>setReload(n=>n+1)}/>{draft&&<Button label={t('Discard draft')} disabled={saving} onClick={()=>dispatch({type:'draft',key:fileKey(file),draft:null})}/>}</div>}
       {draft&&data&&draft.base!==data.text&&!conflict&&<p role="status">{t('The file changed outside this editor. Your draft is preserved.')}</p>}
       {conflict&&data&&<ConflictView base={draft?.base??data.text} mine={conflict.mine} theirs={conflict.theirs.text} saving={saving} onKeepMine={()=>void keepMine()} onTakeTheirs={takeTheirs} onCancel={()=>setConflict(null)}/>}
-      {editable&&!conflict&&(preview?<div className="fs-panel__preview"><Rich text={text}/></div>:<textarea className="fs-panel__editor" aria-label={t('File content')} value={text} disabled={saving} onChange={e=>dispatch({type:'draft',key:fileKey(file),draft:{text:e.target.value,base:draft?.base??data!.text,revision:draft?.revision??data!.revision}})}/>)}
+      {editable&&!conflict&&(preview?<div className="fs-panel__preview"><Rich text={text}/></div>:<textarea className="fs-panel__editor" aria-label={t('File content')} value={text} disabled={saving} onChange={e=>dispatch({type:'draft',key:fileKey(file),draft:{text:e.target.value,base:draft?.base??data!.text,revision:draft?.revision??data!.revision,draftId:newCompositionId()}})}/>)}
       {data && !data.binary && !editable && (
         <pre className="fs-panel__code">
           {lines.map((line, i) => (

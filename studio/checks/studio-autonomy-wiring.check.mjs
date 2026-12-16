@@ -40,7 +40,7 @@ assert.match(
 );
 assert.match(src, /effectiveAutonomy\s*=\s*resolveExecutionAutonomy\(executionPicks, executionDefaults, knobs\.autonomyPreset\)\.effective/);
 assert.match(src, /const autonomy\s*=\s*resolveExecutionAutonomy\(executionPicks, resolvedExecution\.defaults, knobs\.autonomyPreset\)/);
-assert.match(src, /const execution = await executionForSend\(sid\);\s*(?:if \(canSendAfterRejectedSteer\?\.\(\) === false\) return;\s*)?setDraft/,
+assert.match(src, /const execution = await executionForSend\(sid\);\s*(?:if \(canSendAfterRejectedSteer\?\.\(\) === false\) return;\s*)?clearSent/,
   'Resolve project preferences before removing the draft on a first send');
 assert.match(src, /sendBlocked=\{executionBlocked\}/, 'Pending or failed project resolution must block the composer');
 // Every request that can start a turn carries the resolved autonomy, the

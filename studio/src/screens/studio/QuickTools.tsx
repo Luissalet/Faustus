@@ -4,9 +4,15 @@ import { t, useLang } from '../../i18n';
 import { parseQuickTool, type QuickTool } from './quick-tools';
 import './quick-tools.css';
 
-interface Props { draft: string; onInsert: (text: string) => void; onNotice: (text: string, tone?: 'warning' | 'info' | 'danger') => void }
+interface Props {
+  draft: string;
+  /** Which composition `draft` is: closing the tool closes it for that one only. */
+  composition: string;
+  onInsert: (text: string) => void;
+  onNotice: (text: string, tone?: 'warning' | 'info' | 'danger') => void;
+}
 
-export function QuickTools({ draft, onInsert, onNotice }: Props) {
+export function QuickTools({ draft, composition, onInsert, onNotice }: Props) {
   const lang = useLang();
   const [tool, setTool] = useState<QuickTool | null>(null);
   const [parsedDraft, setParsedDraft] = useState('');
@@ -35,9 +41,9 @@ export function QuickTools({ draft, onInsert, onNotice }: Props) {
   }, [timer?.running]);
   const format = (value: number) => value.toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 8 });
   const active = timer ?? (tool?.kind === 'timer' ? { total: tool.seconds * 1000, remaining: tool.seconds * 1000, running: false } : null);
-  if ((!tool || dismissed === draft || parsedDraft !== draft) && !timer) return null;
+  if ((!tool || dismissed === composition || parsedDraft !== draft) && !timer) return null;
   const kind = timer ? 'timer' : tool!.kind;
-  const close = () => { setDismissed(draft); setTimer(null); };
+  const close = () => { setDismissed(composition); setTimer(null); };
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); onNotice(t('Copied'), 'info'); }
     catch { onNotice(t('Copy is unavailable. Use the result in your message.'), 'warning'); }

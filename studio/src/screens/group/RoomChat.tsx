@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, IconButton, Menu, Popover, Skeleton } from '../../components';
 import { useLiveSteps, type Running } from './group-live';
-import { acknowledgeCoordinationAttempt, coordinationAttempt, useCoordinationDraft } from '../../components/coordinationNavigation';
+import { acknowledgeCoordinationAttempt, coordinationAttempt, useCoordinationMessage } from '../../components/coordinationNavigation';
 import { loadHistory, type HistoryMessage } from '../../adapters/chat';
 import {
   archiveGroup, DEFAULT_DISCUSSION_ROUNDS, groupSnapshot, openGroup, questionFrom, resumeGroup, sendGroup, speakerName,
@@ -46,7 +46,7 @@ export function RoomChat({ groupId, onNewRoom, onManage, onClosed, say, projectI
   const [snapshot, setSnapshot] = useState<GroupSnapshot | null>(null);
   const [history, setHistory] = useState<HistoryMessage[]>([]);
   const [connectionError, setConnectionError] = useState('');
-  const [draft, setDraft] = useCoordinationDraft('agora:draft:room:' + groupId, '');
+  const [draft, setDraft, composition] = useCoordinationMessage('agora:draft:room:' + groupId);
   const [recipient, setRecipient] = useState('');
   const [sending, setSending] = useState(false);
   const [linkingProject, setLinkingProject] = useState(false);
@@ -144,14 +144,15 @@ export function RoomChat({ groupId, onNewRoom, onManage, onClosed, say, projectI
     if (!message || !state || sending) return;
     const mentions = recipient ? [recipient] : mentionsIn(message, members);
     const scope = 'groups:' + state.space_id + ':' + state.parentId;
-    const attempt = coordinationAttempt(scope, message, mentions.join(','));
+    const composed = composition.id;
+    const attempt = coordinationAttempt(scope, message, mentions.join(','), composed);
     setSending(true);
     pinned.current = true;
     try {
       const answer = await sendGroup(state.parentId, message, attempt.id, mentions);
       if (!answer?.turn_id) throw new Error(t('Message not confirmed. Retry the same send.'));
       acknowledgeCoordinationAttempt(scope, attempt.id);
-      setDraft((current) => (current.trim() === message ? '' : current));
+      if (composition.id === composed) setDraft('');
     } catch (error) {
       say((error as Error).message, 'warn');
     } finally {

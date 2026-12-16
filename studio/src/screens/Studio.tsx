@@ -122,6 +122,7 @@ import { useGroupConversation } from './group/useGroupConversation';
 import { shortHandle } from './group/room-model';
 import { StudioGroupControls } from './group/StudioGroupControls';
 import { acknowledgeCoordinationAttempt, coordinationAttempt } from '../components/coordinationNavigation';
+import { Composition, nextText, type TextUpdate } from '../lib/composition';
 import { Composer, type Knobs } from './studio/Composer';
 import { CoordinationStatus } from './studio/CoordinationStatus';
   import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
@@ -312,7 +313,22 @@ function readDraftUpdatedAtFor(sessionId: string | null): number {
   }
 }
 
-function writeDraftFor(sessionId: string | null, text: string) {
+/* Which composition the saved text is (lib/composition.ts): a draft read back
+   untouched is still the one that was sent without an answer, so its retry
+   reuses the same message id. */
+function draftIdKeyFor(sessionId: string | null): string {
+  return `${DRAFT_PREFIX}id:${sessionId ?? 'new'}`;
+}
+
+function readDraftIdFor(sessionId: string | null): string | undefined {
+  try {
+    return localStorage.getItem(draftIdKeyFor(sessionId)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeDraftFor(sessionId: string | null, text: string, compositionId?: string) {
   try {
     if (text.trim()) {
       localStorage.setItem(draftKeyFor(sessionId), text);
@@ -321,6 +337,8 @@ function writeDraftFor(sessionId: string | null, text: string) {
       localStorage.removeItem(draftKeyFor(sessionId));
       localStorage.removeItem(draftAtKeyFor(sessionId));
     }
+    if (text.trim() && compositionId) localStorage.setItem(draftIdKeyFor(sessionId), compositionId);
+    else localStorage.removeItem(draftIdKeyFor(sessionId));
   } catch {
     /* private mode: the draft lives only as long as the screen */
   }
@@ -599,20 +617,39 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   // body remounts per path, and one `useState('')` was all there was. Now the
   // text is kept per conversation (a fresh chat has its own slot) and comes
   // back with it; a sent message clears its slot.
-  const [draft, setDraft] = useState(() => readDraftFor(sessionId));
+  // `composition` is that text's identity, shared with the Composer: every
+  // edit changes its id, so a confirmation clears only what was sent.
+  const [composition] = useState(() => new Composition(readDraftFor(sessionId), readDraftIdFor(sessionId)));
+  const [draft, setDraftText] = useState(composition.text);
+  const setDraft = useCallback((update: TextUpdate) => {
+    composition.edit(nextText(update, composition.text));
+    setDraftText(composition.text);
+  }, [composition]);
+  /** The server has the message: empty the box, unless it holds another one. */
+  const clearSent = useCallback((sent?: string) => {
+    if (sent !== undefined && composition.id === sent) setDraft('');
+  }, [composition, setDraft]);
   const draftSession = useRef<string | null>(sessionId);
-  const currentDraft = useRef(draft);
-  currentDraft.current = draft;
   const [draftSync, setDraftSync] = useState<{ sessionId: string | null; ready: boolean } | null>(null);
   useEffect(() => {
     draftSession.current = sessionId;
+    if (sessionId && freshRef.current === sessionId) {
+      // This conversation was just created from this very box. What is in it
+      // goes on (the send clears what it sent): reading the new, empty slot
+      // here dropped whatever was typed while the conversation was created.
+      setDraftText(composition.text);
+      setDraftSync({ sessionId, ready: true });
+      return;
+    }
     let local = readDraftFor(sessionId);
     // B3 (CONTRATO_EXCURSOS.md): a freshly-created excurso's question,
     // seeded by ExploreDialog right before this navigation — takes over the
     // (necessarily empty) local draft for this brand-new session id.
     const excursoSeed = consumeExcursoDraftSeed(sessionId);
     if (excursoSeed) local = excursoSeed;
-    setDraft(local);
+    composition.load(local, excursoSeed ? undefined : readDraftIdFor(sessionId));
+    setDraftText(local);
+    const loaded = composition.id;
     setDraftSync({ sessionId, ready: !sessionId || knobs.incognito });
     // UX-01: merge with the server's copy of this draft (src/session_draft.py)
     // — only meaningful for a saved conversation, and never for Nobody mode,
@@ -629,7 +666,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       // mode turned on meanwhile) — never clobber what's on screen now.
       if (cancelled || draftSession.current !== mySession) return;
       if (remote.updatedAt * 1000 > Math.max(localAt, readDraftUpdatedAtFor(mySession))
-          && currentDraft.current === local) {
+          && composition.id === loaded) {
         setDraft(remote.text);
         setAttachments((current) => {
           if (current.length !== localAttachmentIds.length
@@ -642,14 +679,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       if (!cancelled) setDraftSync({ sessionId: mySession, ready: true });
     }); // no server draft yet, or this session isn't ours — the local copy stands
     return () => { cancelled = true; };
-  }, [sessionId, knobs.incognito]);
+  }, [sessionId, knobs.incognito, composition, setDraft]);
   useEffect(() => {
     // Only once the draft on screen belongs to this session — the swap above
     // runs in this same commit, and writing the previous chat's text under
     // the new chat's key would be exactly the mix-up this avoids.
     if (draftSync?.sessionId !== sessionId) return;
-    if (draft !== readDraftFor(sessionId)) writeDraftFor(sessionId, draft);
-  }, [draft, sessionId, draftSync]);
+    if (draft !== readDraftFor(sessionId)) writeDraftFor(sessionId, draft, composition.id);
+  }, [draft, sessionId, draftSync, composition]);
   const [attachments, setAttachments] = useState<Attachment[]>(() => readAttachmentsFor(sessionId));
   useEffect(() => {
     // Same session-boundary guard as the draft-text effect above: only write
@@ -1815,11 +1852,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     [turnsFromHistory],
   );
 
-  const sendToGroup = useCallback(async (message: string, sent: Attachment[] = [], researchOverride?: boolean) => {
+  const sendToGroup = useCallback(async (message: string, sent: Attachment[] = [], researchOverride?: boolean, composed?: string) => {
     const research = researchOverride ?? knobs.research;
     if (!groupId || !groupConversation.group) throw new Error(t('Loading the conversation'));
     const scope = 'studio:group:' + groupId;
-    const attempt = coordinationAttempt(scope, message, sent.map((item) => item.id).join(','));
+    const attempt = coordinationAttempt(scope, message, sent.map((item) => item.id).join(','), composed);
     const execution = await executionForSend(groupId);
     const autonomy = resolveExecutionAutonomy(executionPicks, execution.defaults, knobs.autonomyPreset);
     const options: Record<string, unknown> = {
@@ -3575,7 +3612,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   // "Dirigir…" — a user message on the live turn. The model picks it up
   // while generating (or before its next step if a tool is in flight).
-  const steerLive = useCallback(async (text: string): Promise<boolean> => {
+  const steerLive = useCallback(async (text: string, composed?: string): Promise<boolean> => {
     const message = text.trim();
     if (!sessionId || !message) return false;
     // 20-09-2026: the steer bubble used to go in before the server had taken
@@ -3589,19 +3626,22 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const pendingId = pendingOutboxFor(sessionId)?.id;
     const clientId = newClientId();
     const ok = await steerChat(sessionId, message, { runId, mode: 'steer', clientSteerId: clientId });
-    if (!ok || visibleSession.current !== sessionId || visitRef.current !== visit ||
+    if (!ok) return false;
+    // Taken: the box drops it whatever happened to the run meanwhile. Edits made
+    // during the request stay, even when they end in the same words, and so
+    // does the box of another conversation: each is another composition.
+    clearSent(composed);
+    if (visibleSession.current !== sessionId || visitRef.current !== visit ||
         pendingOutboxFor(sessionId)?.id !== pendingId || signal?.aborted) return ok;
     // Only the view that sent it may show it: same chat, same live run and the
     // same subscription. Leaving and coming back (A -> B -> A) or a newer run
     // in A reloads the saved steer from history instead of adding a copy.
     const sameView = runIdRef.current === runId && controllerRef.current?.signal === signal;
-    // Keep edits made during the request, even in the originating visit.
-    setDraft((current) => (current.trim() === message ? '' : current));
     if (sameView) {
       setTurns((list) => appendSteer(list, message, false, undefined, { runId, signal, via: 'accepted', clientId }));
     }
     return ok;
-  }, [sessionId]);
+  }, [sessionId, clearSent]);
 
   // #235: a message from another agent arrived while nothing was running here (an urgent one
   // wakes the chat and the turn happens on the server): read the history again to show it.
@@ -3650,7 +3690,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   /* ── Send ── */
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, composed?: string) => {
       let message = text.trim();
       if ((!message && attachments.length === 0) || sendingMessage.current) return;
       let canSendAfterRejectedSteer: (() => boolean) | undefined;
@@ -3663,11 +3703,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         try {
           const result = await shellCommand({ command, session_id: sessionId ?? '',
             workspace, project_id: project?.id, autonomy_preset: effectiveAutonomy });
-          setDraft(currentDraft => {
-            if (currentDraft.trim() === message) return '';
-            if (!sessionId) writeDraftFor(result.session_id, currentDraft);
-            return currentDraft;
-          });
+          if (composed !== undefined && composition.id !== composed && !sessionId) {
+            writeDraftFor(result.session_id, composition.text, composition.id);
+          }
+          clearSent(composed);
           if (!sessionId && attachments.length) writeAttachmentsFor(result.session_id, attachments, knobs.incognito);
           await showShellResult(result);
         } catch (error) { say((error as Error).message, 'danger'); }
@@ -3689,7 +3728,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         canSendAfterRejectedSteer = () => visibleSession.current === sessionId && visitRef.current === visit &&
           runEpoch.current === epoch && (!controllerRef.current || controllerRef.current === subscription) &&
           (!sessionId || pendingOutboxFor(sessionId)?.id === pendingId);
-        if (await steerLive(message) || !canSendAfterRejectedSteer()) return;
+        if (await steerLive(message, composed) || !canSendAfterRejectedSteer()) return;
         setBusy(false);
         controllerRef.current?.abort();
         controllerRef.current = null;
@@ -3700,14 +3739,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       const researchRequest = parsed?.resolved?.command.name === 'research' && Boolean(parsed.args);
       if (researchRequest && parsed) message = parsed.args;
       else if (parsed) {
-        setDraft('');
+        clearSent(composed);
         await runCommand(parsed.name, parsed.args);
         return;
       }
 
       // `#regla` on its own line: a standing rule for the project, not a message.
       if (/^#(?!#)\s*\S/.test(message) && !message.includes('\n')) {
-        setDraft('');
+        clearSent(composed);
         await runCommand('remember', message.replace(/^#\s*/, ''));
         return;
       }
@@ -3717,9 +3756,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         sendingMessage.current = true; setPreparingMessage(true);
         const sent = attachments;
         try {
-          await sendToGroup(withImageReferences(message, sent), sent, researchRequest || undefined);
+          await sendToGroup(withImageReferences(message, sent), sent, researchRequest || undefined, composed);
           if (visibleSession.current !== groupId) return;
-          setDraft((current) => current.trim() === text.trim() ? '' : current);
+          clearSent(composed);
           const ids = new Set(sent.map((item) => item.id));
           setAttachments((list) => list.filter((item) => !ids.has(item.id)));
           setNotice(null);
@@ -3741,7 +3780,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (!sid || canSendAfterRejectedSteer?.() === false) return;
         const execution = await executionForSend(sid);
         if (canSendAfterRejectedSteer?.() === false) return;
-        setDraft(current => current.trim() === text.trim() ? '' : current);
+        clearSent(composed);
         // A fresh chat becomes a session on its first send; the message left
         // through `new`, so `new` must not offer it again to the next chat.
         if (!sessionId) writeDraftFor(null, '');
@@ -3776,7 +3815,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         setPreparingMessage(false);
       }
     },
-    [attachments, busy, runCommand, ensureSession, executionForSend, run, sessionId, pendingModeId, pendingChatMode, steerLive,
+    [attachments, busy, runCommand, ensureSession, executionForSend, run, sessionId, pendingModeId, pendingChatMode, steerLive, composition, clearSent,
       workspace, project, effectiveAutonomy, showShellResult, say, knobs.incognito, groupId, groupMode, sendToGroup, startNewGroup, threadAgent],
   );
 
@@ -4140,6 +4179,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       for (const [action, combo] of Object.entries(binds)) {
         if (!combo || !matchesCombo(e, combo)) continue;
+        // Holding a key needs its release too: the composer listens for this one.
+        if (action === 'dictate') return;
         // Plain Escape inside the composer is its own affair (stop / close
         // the pickers); the global one only runs outside text fields.
         if (action === 'cancel' && typing) return;
@@ -4525,6 +4566,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           projectId={project?.id}
           draft={draft}
           setDraft={setDraft}
+          composition={composition}
           busy={busy}
           pending={pending}
           preparing={preparingMessage}
@@ -4558,12 +4600,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           setAttachments={(update) => setAttachments(update)}
           sessionId={sessionId}
           participants={groupConversation.group?.participants.map((member) => ({handle: shortHandle(member, groupConversation.group!.participants), label: speakerName(member)}))}
-          onSend={(text) => void send(text)}
+          onSend={(text, composed) => void send(text, composed)}
           onStop={stop}
           onPauseGeneration={groupMode ? undefined : pauseGeneration}
           onCancelTask={groupMode ? undefined : cancelTask}
           onCancelWork={groupMode ? undefined : cancelWork}
-          onSteer={groupMode ? (text) => void send(text) : steerLive}
+          onSteer={groupMode ? (text, composed) => void send(text, composed) : steerLive}
           onQueueSend={groupMode ? (text) => void send(text) : queueSend}
           onVoice={() => {
             if (voiceSession) { setVoiceSession(null); return; }

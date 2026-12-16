@@ -68,16 +68,18 @@ test('a late successful steer in A cannot append its text to B', async () => {
   const http = deferred();
   let turns = [blank('user', 'B only')];
   let draft = 'A redirect';
+  let composition = 'in-A';
   const visibleSession = { current: 'A' };
   const steerLive = await callback('steerLive', {
     sessionId: 'A', visibleSession, runIdRef: { current: 'run-A' }, controllerRef: { current: null },
     steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
     pendingOutboxFor: chat.pendingOutboxFor, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
-    setDraft: (update) => { draft = update(draft); },
+    clearSent: (sent) => { if (sent === composition) draft = ''; },
   });
-  const inFlight = steerLive('A redirect');
+  const inFlight = steerLive('A redirect', 'in-A');
   visibleSession.current = 'B';
+  composition = 'in-B';
   http.resolve(true);
   await inFlight;
   assert.deepEqual({ texts: turns.map((turn) => turn.text), draft },
@@ -89,6 +91,7 @@ test('a steer accepted after leaving and coming back to A does not add a copy', 
   const saved = { ...blank('user', 'A redirect'), dbId: 'saved-steer' };
   let turns = [blank('user', 'Question')];
   let draft = 'A redirect';
+  let composition = 'in-A';
   const visibleSession = { current: 'A' };
   const first = new AbortController();
   const controllerRef = { current: first };
@@ -98,9 +101,9 @@ test('a steer accepted after leaving and coming back to A does not add a copy', 
     steerChat: () => http.promise, appendSteer: model.appendSteer, newClientId: chat.newClientId,
     pendingOutboxFor: chat.pendingOutboxFor, visitRef: { current: 0 },
     setTurns: (update) => { turns = update(turns); },
-    setDraft: (update) => { draft = update(draft); },
+    clearSent: (sent) => { if (sent === composition) draft = ''; },
   });
-  const inFlight = steerLive('A redirect');
+  const inFlight = steerLive('A redirect', 'in-A');
   // A -> B -> A: the first subscription is gone and A reloaded its saved row.
   visibleSession.current = 'B';
   first.abort();

@@ -16,6 +16,7 @@ export const DEFAULT_KEYBINDS: Record<string, string> = {
   delete_session: 'ctrl+alt+d',
   cancel: 'escape',
   tts: 'alt+shift+t',
+  dictate: 'ctrl+space',
   incognito: 'ctrl+alt+i',
   settings: 'ctrl+,',
   focus_input: 'ctrl+/',
@@ -112,7 +113,8 @@ export function matchesCombo(e: KeyboardEvent, combo: string): boolean {
   if (needCtrl !== (e.ctrlKey || e.metaKey)) return false;
   if (needAlt !== e.altKey) return false;
   if (needShift !== e.shiftKey) return false;
-  return e.key.toLowerCase() === key;
+  // Settings saves the space bar by name; the event carries the character.
+  return (e.key === ' ' ? 'space' : e.key.toLowerCase()) === key;
 }
 
 /* ── Ajustes: reading and writing the app settings (admin) ─────────────── */
@@ -424,6 +426,7 @@ export const KEYBIND_LABELS: Record<string, string> = {
   delete_session: 'Delete the conversation (twice)',
   cancel: 'Cancel / stop',
   tts: 'Read the last reply',
+  dictate: 'Dictate (hold it, or tap to start and stop)',
   incognito: 'Incognito mode',
   settings: 'Settings',
   focus_input: 'Go to the composer',

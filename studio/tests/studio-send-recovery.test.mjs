@@ -103,6 +103,7 @@ async function screen({ saved = [], history = async () => ({ turns: saved }) } =
     route: null, workspace: '', preset: null, teamEnabled: false, thinkMode: undefined, effortPick: undefined,
     setTurns: (update) => { state.turns = typeof update === 'function' ? update(state.turns) : update; },
     setDraft: (update) => { state.draft = typeof update === 'function' ? update(state.draft) : update; },
+    clearSent: (sent) => { if (sent !== undefined && sent === state.composition) state.draft = ''; },
     setBusy: (value) => { state.busy = value; }, setNotice: (value) => { state.notices.push(value); },
     setTitle: noop, setLoadError: noop, setAttachments: noop, readAttachmentsFor: () => [],
     loadAgentProgress: async () => [], panelDispatch: noop, refreshSessions: noop,
@@ -128,12 +129,13 @@ test('accepted instruction clears the draft even if SSE finishes before the HTTP
     return ack.promise;
   });
   const { g, state } = await screen({ saved: [row('user', 'Question', 'q', 0)] });
+  g.clearSent = (sent) => { if (sent === 'composition-1') state.draft = ''; };
   const steerLive = await callback(g, 'steerLive');
   const controller = new AbortController();
   g.controllerRef.current = controller;
   g.runIdRef.current = 'run-A';
   state.draft = 'Continue once';
-  const accepted = steerLive(state.draft);
+  const accepted = steerLive(state.draft, 'composition-1');
   // The actual reducer handles the SSE echo before the POST response arrives.
   state.turns = model.appendSteer(state.turns, state.draft, true, undefined,
     { runId: 'run-A', signal: controller.signal, via: 'stream' });

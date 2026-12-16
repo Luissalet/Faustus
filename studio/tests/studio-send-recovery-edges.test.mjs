@@ -103,6 +103,7 @@ async function screen({ saved = [], history = async () => ({ turns: saved }) } =
     route: null, workspace: '', preset: null, teamEnabled: false, thinkMode: undefined, effortPick: undefined,
     setTurns: (update) => { state.turns = typeof update === 'function' ? update(state.turns) : update; },
     setDraft: (update) => { state.draft = typeof update === 'function' ? update(state.draft) : update; },
+    clearSent: (sent) => { if (sent !== undefined && sent === state.composition) state.draft = ''; },
     setBusy: (value) => { state.busy = value; }, setNotice: (value) => { state.notices.push(value); },
     setTitle: noop, setLoadError: noop, setAttachments: noop, readAttachmentsFor: () => [],
     loadAgentProgress: async () => [], panelDispatch: noop, refreshSessions: noop,

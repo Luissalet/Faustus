@@ -3571,7 +3571,6 @@ No definition matches that search.	Ninguna definición coincide con esa búsqued
 No description yet — say what this expert knows.	Sin descripción aún — di qué sabe este experto.
 No description.	Sin descripción.
 No device is subscribed yet.	Todavía no hay ningún dispositivo suscrito.
-No diagram renderer is wired in yet — this is the Mermaid source. Paste it into a Mermaid live editor to see it drawn.	Todavía no hay un renderizador de diagramas conectado — esto es el código fuente Mermaid. Pégalo en un editor Mermaid en vivo para verlo dibujado.
 No differences.	Sin diferencias.
 No document open	No hay ningún documento abierto
 No document to review	Ningún documento que revisar
@@ -12529,3 +12528,21 @@ Free models only	Solo modelos gratis
 Free models only (on) — show paid ones too	Solo modelos gratis (activado): mostrar también los de pago
 No free model: every endpoint here is billed.	Ningún modelo gratis: todos estos endpoints se facturan.
 Zero-cost variant published by the provider	Variante sin coste publicada por el proveedor
+Copy SVG	Copiar SVG
+Download SVG	Descargar SVG
+Show the diagram	Ver el diagrama
+Fit to the window	Ajustar a la ventana
+The last change is not a valid diagram: this is the previous one.	El último cambio no es un diagrama válido: este es el anterior.
+This is not a valid diagram, so here is its code.	No es un diagrama válido; este es su código.
+Counts instructions, citations and tool exchanges kept by a compaction now, without compacting.	Cuenta las instrucciones, citas e intercambios con herramientas que conservaría una compactación ahora, sin compactar.
+If it compacted now	Si compactara ahora
+Kept by the last pass	Conservado en la última pasada
+Measure what a compaction keeps	Medir qué conserva una compactación
+citations {a}/{b}	citas {a}/{b}
+instructions {a}/{b}	instrucciones {a}/{b}
+tool exchanges {a}/{b}	intercambios con herramientas {a}/{b}
+{n} orphaned	{n} sin pareja
+Could not measure this conversation.	No se ha podido medir esta conversación.
+Dictate (hold it, or tap to start and stop)	Dictar (mantén pulsado, o toca para empezar y acabar)
+Listening… Esc discards it	Escuchando… Esc lo descarta
+Dictate (hold to talk)	Dictar (mantén pulsado para hablar)

@@ -49,8 +49,10 @@ export function step(history: string[], index: number, dir: -1 | 1): { index: nu
   return { index: at, text: at === history.length ? '' : history[at] };
 }
 
-/** ↑/↓ browse the history only when the composer is empty or still shows
- *  the entry it recalled (so arrows keep moving the caret in a real draft). */
-export function browsing(draft: string, history: string[], index: number): boolean {
-  return !draft.trim() || (index < history.length && draft === history[index]);
+/** ↑/↓ browse the history only when the composer is empty or still holds
+ *  the entry it recalled, untouched (so arrows keep moving the caret in a real
+ *  draft, even one that happens to say the same as an old prompt). `recalled`
+ *  is the composition the last recall put there, `current` the one in the box. */
+export function browsing(draft: string, recalled: string | null, current: string): boolean {
+  return !draft.trim() || (recalled !== null && recalled === current);
 }

@@ -15,7 +15,8 @@ export type PanelTab = 'outputs' | 'files' | 'sources' | 'progress' | 'agents' |
 export interface SurfaceRef { id: string; title: string }
 /** Tabs that open wide and can take the whole work area: the App tab, the whiteboard, the spreadsheet and Annotate. */
 export const isWideTab = (tab: PanelTab): boolean => tab === 'app' || tab === 'pizarra' || tab === 'hoja' || tab === 'anotar';
-export interface PanelDraft {text:string; base:string; revision?:string}
+/** `draftId` is the identity of this edit (lib/composition.ts): a save clears the draft it sent, not another one with the same text. */
+export interface PanelDraft {text:string; base:string; revision?:string; draftId:string}
 
 export interface DocState {
   /** Set while the agent streams the document; the id arrives at the end. */
@@ -344,10 +345,11 @@ export function panelReducer(state:PanelState,action:PanelAction):PanelState {
   }
   if(action.type==='draft-saved') {
     const current=state.drafts[action.key];
-    if(!current||current.base!==action.submitted.base||current.revision!==action.submitted.revision)return state;
+    if(!current)return state;
     const drafts={...state.drafts};
-    if(current.text===action.submitted.text)delete drafts[action.key];
-    else drafts[action.key]={...current,base:action.base,revision:action.revision};
+    if(current.draftId===action.submitted.draftId)delete drafts[action.key];
+    else if(current.base===action.submitted.base&&current.revision===action.submitted.revision)drafts[action.key]={...current,base:action.base,revision:action.revision};
+    else return state;
     return {...state,drafts};
   }
   if(action.type==='doc-saved') return {...state,documents:[...state.documents.filter(d=>d.id!==action.doc.id),action.doc],doc:state.doc?.id===action.doc.id?action.doc:state.doc};

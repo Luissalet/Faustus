@@ -1,4 +1,4 @@
-import { getSettings } from '../../adapters/settings';
+import { getKeybinds, getSettings, matchesCombo } from '../../adapters/settings';
 import { GlobalApprovalControl } from '../../shell/GlobalApprovalControl';
 import { t, tn, useLang } from '../../i18n';
 import { usePlatform } from '../../shell/platform';
@@ -101,6 +101,7 @@ import { getSessionConnectors, getSessionToolSupport, setSessionConnectors, type
 import { ConnectorPicker } from '../connectors/ConnectorPicker';
 import { QuickTools } from './QuickTools';
 import { browsing, loadHistory, remember, step } from './promptHistory';
+import { Composition } from '../../lib/composition';
 
 export type Mode = 'chat' | 'agent';
 
@@ -144,6 +145,9 @@ export interface ComposerProps {
   onSetInitialResponseTimeout?: (value: number | null) => void;
   draft: string;
   setDraft: (value: string) => void;
+  /** The identity of what is in the box, shared with the screen: it changes
+   *  with every keystroke, before the debounced `setDraft` (lib/composition.ts). */
+  composition?: Composition;
   busy: boolean;
   pending: boolean;
   preparing?: boolean;
@@ -188,7 +192,9 @@ export interface ComposerProps {
   projectId?: string;
   /** Group addresses share the regular @ file picker. */
   participants?: { handle: string; label: string }[];
-  onSend: (text: string) => void;
+  /** `composition` names the composition the text came from; a note typed
+   *  somewhere else (the Stop menu) has none, and clears nothing. */
+  onSend: (text: string, composition?: string) => void;
   onStop: () => void;
   /** UX-04: the three Stop scopes and the two ways to add to a live turn
    *  without cancelling it. Optional — a caller that omits them gets the
@@ -196,7 +202,7 @@ export interface ComposerProps {
   onPauseGeneration?: () => void;
   onCancelTask?: () => void;
   onCancelWork?: () => void;
-  onSteer?: (text: string) => void;
+  onSteer?: (text: string, composition?: string) => void;
   onQueueSend?: (text: string) => void;
   onVoice?: () => void;
   voiceActive?: boolean;
@@ -281,6 +287,10 @@ const MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024; // 200MB
  *  instead of one per character. */
 const DRAFT_PUSH_MS = 250;
 
+/** Holding the dictation key or button this long means "while I hold it"; a
+ *  shorter press is a tap, and the recording goes on until the next one. */
+const DICTATE_HOLD_MS = 350;
+
 /** Sync size gate — runs before the chip appears so huge files never flash. */
 function sizeIncompatibility(file: File): string | null {
   if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -315,6 +325,7 @@ export function Composer({
   onSetInitialResponseTimeout,
   draft: draftProp,
   setDraft: setDraftProp,
+  composition: sharedComposition,
   busy,
   pending,
   preparing = false,
@@ -379,8 +390,11 @@ export function Composer({
    * back down through the effect below. */
   const [draft, setLocalDraft] = useState(draftProp);
   const draftRef = useRef(draftProp);
-  /** ↑/↓ prompt history (promptHistory.ts): the list and where the arrows are. */
-  const historyRef = useRef<{ list: string[]; index: number }>({ list: loadHistory(), index: -1 });
+  const [ownComposition] = useState(() => new Composition(draftProp));
+  const composition = sharedComposition ?? ownComposition;
+  /** ↑/↓ prompt history (promptHistory.ts): the list, where the arrows are and
+   *  which composition the last recall left in the box. */
+  const historyRef = useRef<{ list: string[]; index: number; recalled: string | null }>({ list: loadHistory(), index: -1, recalled: null });
   const pushedRef = useRef(draftProp);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const setDraftPropRef = useRef(setDraftProp);
@@ -401,17 +415,19 @@ export function Composer({
 
   const setDraft = useCallback((value: string) => {
     draftRef.current = value;
+    composition.edit(value);
     setLocalDraft(value);
     if (pushTimer.current !== null) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(flushDraft, DRAFT_PUSH_MS);
-  }, [flushDraft]);
+  }, [flushDraft, composition]);
 
   useEffect(() => {
     if (draftProp === pushedRef.current) return;
     pushedRef.current = draftProp;
     draftRef.current = draftProp;
+    composition.edit(draftProp);
     setLocalDraft(draftProp);
-  }, [draftProp]);
+  }, [draftProp, composition]);
 
   // Never lose what is typed: hand it up before this composer goes away
   // (another conversation, a layout change).
@@ -501,14 +517,14 @@ export function Composer({
     // silently never started and the composer just cleared itself.
     const current = draftRef.current;
     remember(current);
-    historyRef.current = { list: loadHistory(), index: -1 };
+    historyRef.current = { list: loadHistory(), index: -1, recalled: null };
     if (busy && onSteer && !current.trim().startsWith('!!')) {
       const text = current.trim();
       if (!text) return;
-      onSteer(text);
+      onSteer(text, composition.id);
       return;
     }
-    onSend(current);
+    onSend(current, composition.id);
     if (docContext.length) setDocContext([]);
     // A parent that clears the draft in the same tick as the flush above (a
     // slash command: "/temp 0.8" is handled at once) leaves `draftProp` where
@@ -519,6 +535,7 @@ export function Composer({
       if (draftPropRef.current !== pushedRef.current) {
         pushedRef.current = draftPropRef.current;
         draftRef.current = draftPropRef.current;
+        composition.edit(draftPropRef.current);
         setLocalDraft(draftPropRef.current);
       }
     }, 0);
@@ -561,44 +578,101 @@ export function Composer({
   const voiceNote = useRef<{ open(): void }>(null);
 
   /* ── Dictation ── */
-  const [dictation, setDictation] = useState<Dictation | null>(null);
-  const [transcribing, setTranscribing] = useState(false);
-  const dictationController = useRef<AbortController | null>(null);
-  useEffect(() => () => { dictationController.current?.abort(); }, [sessionId]);
-  useEffect(() => {
-    if (voiceActive) { dictationController.current?.abort(); setDictation(null); setTranscribing(false); }
-  }, [voiceActive]);
-  const toggleDictation = async () => {
-    if (dictation) {
-      dictation.stop();
-      setTranscribing(true);
-      return;
-    }
+  // Two ways in, the same recorder: a tap (button or key) starts it and the
+  // next tap ends it; holding either one records while it is down. The refs
+  // are what the key and pointer handlers read: a release can arrive before
+  // the microphone has opened, and before React has rendered anything.
+  const [dictation, setDictation] = useState<'starting' | 'recording' | 'transcribing' | null>(null);
+  const dictating = useRef<{ controller: AbortController; recorder: Dictation | null; ended: boolean } | null>(null);
+  const cancelDictation = useCallback(() => {
+    dictating.current?.controller.abort();
+    dictating.current = null;
+    setDictation(null);
+  }, []);
+  useEffect(() => cancelDictation, [sessionId, cancelDictation]);
+  useEffect(() => { if (voiceActive) cancelDictation(); }, [voiceActive, cancelDictation]);
+  const beginDictation = async () => {
+    if (dictating.current || voiceActive) return;
+    const mine = { controller: new AbortController(), recorder: null as Dictation | null, ended: false };
+    const { signal } = mine.controller;
+    dictating.current = mine;
+    setDictation('starting');
     try {
       // The speech adapter (recorder + browser fallbacks) loads on first use.
       const { startDictation } = await import('../../adapters/speech');
-      const controller = new AbortController();
-      dictationController.current?.abort(); dictationController.current = controller;
-      const d = await startDictation(undefined, controller.signal, projectId);
-      if (controller.signal.aborted) { d.cancel(); return; }
-      setDictation(d);
-      d.done
-        .then((text) => {
-          if (controller.signal.aborted) return;
-          const current = textareaRef.current?.value ?? '';
-          if (text) setDraft(current ? `${current.trimEnd()} ${text}` : text);
-          else onNotice(t('I did not hear anything.'), 'warning');
-        })
-        .catch((e: Error) => { if (!controller.signal.aborted) onNotice(`${t('Dictation')}: ${e.message}`, 'danger'); })
-        .finally(() => {
-          setDictation(null);
-          setTranscribing(false);
-          requestAnimationFrame(() => textareaRef.current?.focus());
-        });
+      const recorder = await startDictation(undefined, signal, projectId);
+      if (signal.aborted) { recorder.cancel(); recorder.done.catch(() => undefined); return; }
+      mine.recorder = recorder;
+      if (mine.ended) recorder.stop();
+      setDictation(mine.ended ? 'transcribing' : 'recording');
+      const text = await recorder.done;
+      if (signal.aborted) return;
+      const current = textareaRef.current?.value ?? '';
+      if (text) setDraft(current ? `${current.trimEnd()} ${text}` : text);
+      else onNotice(t('I did not hear anything.'), 'warning');
     } catch (e) {
-      onNotice((e as Error).message, 'danger');
+      if (!signal.aborted) onNotice(`${t('Dictation')}: ${(e as Error).message}`, 'danger');
+    } finally {
+      if (dictating.current === mine) {
+        dictating.current = null;
+        setDictation(null);
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
     }
   };
+  const endDictation = () => {
+    const mine = dictating.current;
+    if (!mine || mine.ended) return;
+    mine.ended = true;
+    mine.recorder?.stop();
+    setDictation('transcribing');
+  };
+  /** Down starts (or ends a recording left on by a tap); up ends one that was held. */
+  const held = useRef<{ code: string; at: number } | null>(null);
+  const pressDictation = (code: string) => {
+    if (dictating.current) { endDictation(); return; }
+    held.current = { code, at: performance.now() };
+    void beginDictation();
+  };
+  const releaseDictation = () => {
+    const down = held.current;
+    held.current = null;
+    if (down && performance.now() - down.at >= DICTATE_HOLD_MS) endDictation();
+  };
+  const dictationKeys = useRef({ pressDictation, releaseDictation, cancelDictation });
+  dictationKeys.current = { pressDictation, releaseDictation, cancelDictation };
+  useEffect(() => {
+    let combo = '';
+    let live = true;
+    void getKeybinds().then((binds) => { if (live) combo = binds.dictate ?? ''; });
+    const down = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && dictating.current) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        held.current = null;
+        dictationKeys.current.cancelDictation();
+        return;
+      }
+      if (!combo || !matchesCombo(e, combo)) return;
+      e.preventDefault();
+      if (!e.repeat) dictationKeys.current.pressDictation(e.code);
+    };
+    // Letting go of the modifier first ends it too, and so does losing the window.
+    const up = (e: globalThis.KeyboardEvent) => {
+      const key = held.current;
+      if (key && key.code !== 'pointer' && (e.code === key.code || ['Control', 'Alt', 'Shift', 'Meta'].includes(e.key))) dictationKeys.current.releaseDictation();
+    };
+    const blur = () => { if (held.current) dictationKeys.current.releaseDictation(); };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      live = false;
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
 
   /* ── Suggestions: `@` files or `/` commands ──
    * UX-06: the actual matching (resolveSuggestionIntent, composer-suggest.ts)
@@ -787,11 +861,12 @@ export function Composer({
       if (!h.list.length && lastSent) h.list = [lastSent];
       if (h.index < 0 || h.index > h.list.length) h.index = h.list.length;
       const dir = event.key === 'ArrowUp' ? -1 : 1;
-      if (h.list.length && browsing(draft, h.list, h.index) && !(dir === 1 && h.index === h.list.length)) {
+      if (h.list.length && browsing(draft, h.recalled, composition.id) && !(dir === 1 && h.index === h.list.length)) {
         event.preventDefault();
         const next = step(h.list, h.index, dir);
         h.index = next.index;
         setDraft(next.text);
+        h.recalled = composition.id;
         requestAnimationFrame(() => {
           const el = textareaRef.current;
           if (el) el.setSelectionRange(el.value.length, el.value.length);
@@ -990,7 +1065,7 @@ export function Composer({
         {t('Drop to attach')}
       </p>
 
-      <QuickTools key={sessionId ?? 'draft'} draft={draft} onInsert={setDraft} onNotice={onNotice} />
+      <QuickTools key={sessionId ?? 'draft'} draft={draft} composition={composition.id} onInsert={setDraft} onNotice={onNotice} />
 
       <div className="fs-studio__bar">
         <div className="fs-studio__bar-start">
@@ -1197,13 +1272,25 @@ export function Composer({
             thinkingToggle={thinkingToggle} thinkingOn={thinkingOn} onSetThinkingOn={onSetThinkingOn} />
         )}
         <div className="fs-studio__model-control">{modelPicker}</div>
-          <span className="fs-studio__mic" data-recording={dictation ? true : undefined}>
+          <span className="fs-studio__mic" data-recording={dictation === 'starting' || dictation === 'recording' || undefined}>
+            <span className="fs-studio__mic-state" role="status" data-testid="studio-mic-state">
+              {dictation === 'transcribing' ? t('Transcribing…') : dictation ? t('Listening… Esc discards it') : ''}
+            </span>
             <IconButton
-              icon={dictation ? MicOff : Mic}
-              label={dictation ? t('Stop dictating') : transcribing ? t('Transcribing…') : t('Dictate')}
+              icon={dictation === 'starting' || dictation === 'recording' ? MicOff : Mic}
+              label={dictation === 'transcribing' ? t('Transcribing…') : dictation ? t('Stop dictating') : t('Dictate (hold to talk)')}
               size="sm"
-              disabled={transcribing || voiceActive}
-              onClick={() => void toggleDictation()}
+              disabled={dictation === 'transcribing' || voiceActive}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                pressDictation('pointer');
+              }}
+              onPointerUp={releaseDictation}
+              onPointerCancel={releaseDictation}
+              onContextMenu={(e) => { if (dictating.current) e.preventDefault(); }}
+              // A pointer already acted on the way down; `detail` 0 is a key on the focused button.
+              onClickCapture={(e) => { if (e.detail === 0) { if (dictating.current) endDictation(); else void beginDictation(); } }}
               testId="studio-mic"
             />
           </span>

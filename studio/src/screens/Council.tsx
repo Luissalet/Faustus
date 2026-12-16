@@ -4,7 +4,7 @@ import {
   Square, UserCog, Users, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {useCoordinationParams, useCoordinationDraft, coordinationAttempt, acknowledgeCoordinationAttempt} from '../components/coordinationNavigation';
+import {useCoordinationParams, useCoordinationDraft, useCoordinationMessage, coordinationAttempt, acknowledgeCoordinationAttempt} from '../components/coordinationNavigation';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton, Toast } from '../components';
 import { listModels, type ModelRoute } from '../adapters/chat';
 import * as api from '../adapters/council';
@@ -635,7 +635,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
   const [close, setClose] = useState<api.CouncilClose | null>(null);
   const [gap, setGap] = useState<api.Gap | null>(null);
   const [live, setLive] = useState(true);
-  const [draft, setDraft] = useCoordinationDraft('agora:draft:council:' + spaceId + ':' + roomId, '');
+  const [draft, setDraft, composition] = useCoordinationMessage('agora:draft:council:' + spaceId + ':' + roomId);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   const [steering, setSteering] = useState<{ id: string; text: string } | null>(null);
@@ -801,7 +801,8 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
     if (!content || !roomId || busy) return;
     const scope = spaceId + ':' + roomId;
     const attemptScope = 'council:' + scope;
-    const attempt = coordinationAttempt(attemptScope, content);
+    const composed = composition.id;
+    const attempt = coordinationAttempt(attemptScope, content, '', composed);
     setBusy('send');
     try {
       // One key per composed message: a retry of the same POST lands on the
@@ -811,7 +812,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
       });
       if (!answer.turnId) throw new Error(t('Message not confirmed. Retry the same send.'));
       acknowledgeCoordinationAttempt(attemptScope, attempt.id);
-      setDraft((current) => current.trim() === content ? '' : current);
+      if (composition.id === composed) setDraft('');
       if (currentRoom.current !== scope) return;
       setTurn({ id: answer.turnId, state: answer.status });
       setClose(null);
