@@ -15,6 +15,7 @@ import { ChartBlock } from '../components/ChartBlock';
 import { AppFrame } from '../components/AppFrame';
 import { UI_BLOCK_LANGS, parseUiBlock } from '../lib/uiBlocks';
 import { UiBlock } from '../components/UiBlock';
+import { MermaidView } from '../components/MermaidView';
 
 /**
  * The transcript's reader. Parsing lives in lib/markdown.ts; this turns the
@@ -221,6 +222,8 @@ function inlines(nodes: Inline[], key: string, uid: string): ReactNode[] {
   return out;
 }
 
+const DIAGRAM_LANGS = new Set(['mermaid', 'mmd']);
+
 /** Fenced languages a reply can run as a small app, right in the chat. */
 const RUNNABLE_LANGS = new Set(['html', 'htm', 'svg']);
 
@@ -321,6 +324,7 @@ function One({ block, k, uid }: { block: Block; k: string; uid: string }) {
       }
       // Invalid block JSON falls back to the plain code block inside UiFence.
       if (UI_BLOCK_LANGS.has(block.lang.trim().toLowerCase())) return <UiFence lang={block.lang} code={block.code} />;
+      if (DIAGRAM_LANGS.has(block.lang.trim().toLowerCase())) return <MermaidView code={block.code} />;
       return <CodeBlock lang={block.lang} code={block.code} />;
     }
     case 'rule':

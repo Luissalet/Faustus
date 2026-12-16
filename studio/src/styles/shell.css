@@ -6,8 +6,17 @@
    with a coral halo that slides along the rail when you move. Same motif,
    same vocabulary, turned up. */
 
-html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root) {
+html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root):not(svg) {
   display: none !important;
+}
+
+/* The diagram engine measures text in an <svg> it adds to the page for a
+   moment: it needs a box to measure, and nobody should see it. */
+html[data-studio-shell='on'] body > svg {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 #fs-overlay-root {

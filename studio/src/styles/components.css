@@ -1055,14 +1055,105 @@
   background: var(--fs-paper);
 }
 
-/* B2 (OBJ-8): components/MermaidView.tsx — a Mermaid `flowchart TD` source,
-   with copy/download, shown as-is because Studio has no renderer wired in
-   (see the component's own comment). Shared across screens (Activity's
-   workflow diagram today), so it lives here with the other components
+/* components/MermaidView.tsx: a Mermaid diagram, its source and its full-screen
+   view. Shared by the replies and the screens that show one, so it lives here
    rather than in one screen's own stylesheet. */
 .fs-mermaid {
+  position: relative;
   display: grid;
-  gap: var(--fs-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-2);
+  margin-block: var(--fs-space-2);
+}
+
+/* The engine measures here, unseen, with the text settings of the drawing. */
+.fs-mermaid__measure {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.fs-mermaid__measure,
+.fs-mermaid__canvas,
+.fs-mermaid__zoomed {
+  font-weight: 400;
+  letter-spacing: normal;
+  word-spacing: normal;
+  line-height: normal;
+}
+
+/* Never narrower than half its size: a wide diagram scrolls instead of
+   shrinking to unreadable labels. */
+.fs-mermaid__canvas {
+  padding: var(--fs-space-3);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-surface-1);
+  overflow-x: auto;
+}
+
+.fs-mermaid__canvas > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  min-inline-size: calc(var(--fs-mermaid-w) * 0.5);
+  max-inline-size: min(var(--fs-mermaid-w), 100%) !important;
+  margin-inline: auto;
+}
+
+@media (max-width: 640px) {
+  .fs-mermaid__canvas > svg {
+    min-inline-size: calc(var(--fs-mermaid-w) * 0.7);
+  }
+}
+
+.fs-dialog.fs-mermaid__full {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  inline-size: calc(100vw - var(--fs-space-6));
+  max-inline-size: none;
+  block-size: calc(100dvh - var(--fs-space-6));
+  max-block-size: none;
+}
+
+.fs-mermaid__actions--full {
+  align-items: center;
+}
+
+.fs-mermaid__actions--full output {
+  min-inline-size: 5ch;
+  text-align: center;
+  font-size: var(--fs-label-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--fs-text-2);
+}
+
+.fs-mermaid__gap {
+  flex: 1;
+}
+
+.fs-mermaid__stage {
+  display: grid;
+  place-items: safe center;
+  padding: var(--fs-space-4);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-surface-1);
+  overflow: auto;
+  cursor: grab;
+}
+
+.fs-mermaid__stage:active {
+  cursor: grabbing;
+}
+
+.fs-mermaid__zoomed > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none !important;
 }
 
 .fs-mermaid__hint {
@@ -1071,10 +1162,15 @@
   font-size: var(--fs-label-size);
 }
 
+.fs-mermaid__hint span {
+  font-family: var(--fs-font-code);
+}
+
 .fs-mermaid__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--fs-space-2);
+  justify-content: flex-end;
+  gap: var(--fs-space-1);
 }
 
 .fs-mermaid__code {

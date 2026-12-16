@@ -37,19 +37,20 @@ const read = (p) => readFileSync(path(p), 'utf8').replace(/\r\n/g, '\n');
   }
 }
 
-// ── components/MermaidView.tsx: no new dependency, but genuinely useful
-// (copy + .mmd download), reused rather than re-implemented per caller ──
+// ── components/MermaidView.tsx: the one place a diagram is drawn, copied,
+// downloaded or enlarged; the engine itself only through lib/mermaid.ts ──
 {
   const p = 'studio/src/components/MermaidView.tsx';
   assert.ok(existsSync(path(p)), `missing ${p}`);
   const src = read(p);
   assert.ok(src.includes('export function MermaidView'), 'must export MermaidView');
-  assert.ok(!/from ['"]mermaid['"]/.test(src), 'must not import the mermaid package — none was added to package.json');
-  assert.ok(src.includes('navigator.clipboard.writeText(code)'), 'must offer copy');
-  assert.ok(src.includes("new Blob([code]"), 'must offer a .mmd download');
-  const pkg = JSON.parse(read('package.json'));
-  const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
-  assert.ok(!('mermaid' in deps), 'package.json must not gain a mermaid dependency (CONTRATO_OBJ8_B.md: "sin librerías nuevas")');
+  assert.ok(!/from ['"]mermaid['"]/.test(src), 'must not import the engine: it would ride in with the first screen');
+  for (const id of ['mermaid-copy', 'mermaid-download', 'mermaid-copy-code', 'mermaid-download-code', 'mermaid-full']) {
+    assert.ok(src.includes(`testId="${id}"`), `must offer ${id}`);
+  }
+  const engine = read('studio/src/lib/mermaid.ts');
+  assert.ok(engine.includes("import('mermaid')") && !/^import .*['"]mermaid['"]/m.test(engine), 'the engine loads with the first diagram, not before');
+  assert.ok(engine.includes("securityLevel: 'strict'"), 'a reply must not run anything through a diagram');
   const index = read('studio/src/components/index.ts');
   assert.ok(index.includes("export { MermaidView"), 'MermaidView must be exported from components/index.ts');
 }

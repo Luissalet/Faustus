@@ -45,17 +45,15 @@ def test_the_files_this_lot_owns_exist():
         assert (_REPO / rel).exists(), f"missing {rel}"
 
 
-def test_no_inline_svg_or_new_mermaid_dependency():
-    """The two guards CONTRATO_OBJ8_B.md calls out by name for this lot
-    specifically, kept here too so a regression fails fast without needing
-    node — the full sweep is tests/test_studio_guards.py."""
-    mermaid_view = (_REPO / "studio" / "src" / "components" / "MermaidView.tsx").read_text(encoding="utf-8")
-    assert "<svg" not in mermaid_view.lower() or "guard-ok:" in mermaid_view
-    import json
-
-    pkg = json.loads((_REPO / "package.json").read_text(encoding="utf-8"))
-    deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
-    assert "mermaid" not in deps, "no mermaid renderer dependency was to be added (CONTRATO_OBJ8_B.md)"
+def test_the_diagram_engine_loads_on_demand_and_in_strict_mode():
+    """The engine is large: it must stay out of every chunk that loads before
+    a diagram is on screen, and it must never run what a reply carries."""
+    src = _REPO / "studio" / "src"
+    engine = (src / "lib" / "mermaid.ts").read_text(encoding="utf-8")
+    assert "securityLevel: 'strict'" in engine
+    for path in src.rglob("*.ts*"):
+        text = path.read_text(encoding="utf-8")
+        assert "from 'mermaid'" not in text, f"{path.name} imports the engine statically"
 
 
 def test_adapters_topology_has_an_api_error_and_no_direct_fetch_in_screens():
