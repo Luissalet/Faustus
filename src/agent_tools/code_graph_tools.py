@@ -397,6 +397,11 @@ class CodeFloorplanTool:
         root_arg = str(args.get("root") or args.get("workspace") or "")
         project_id = str(args.get("project_id") or "")
         labels = str(args.get("labels") or "auto").strip().lower()
+        if action in ("complete", "progress", "stop"):
+            job = {"complete": code_graph.floorplan_complete, "progress": code_graph.floorplan_progress,
+                   "stop": code_graph.floorplan_stop}[action]
+            extra = {"labels": labels if args.get("labels") else "model"} if action == "complete" else {}
+            return _catch(job, root_arg, project_id=project_id, tool="code_floorplan", **extra)
         if action in ("open", "show", "read"):
             res = _catch(code_graph.floorplan_open, root_arg, project_id=project_id,
                          tool="code_floorplan")

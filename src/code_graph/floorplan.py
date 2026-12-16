@@ -743,6 +743,8 @@ def render_text(plan: Dict[str, Any], limit: int = _OUTPUT_CHARS) -> str:
              f"{s.get('routes', 0)} routes, {s.get('requests', 0)} outgoing requests "
              f"(labels: {s.get('labelled_now', 0)} new, {s.get('reused_labels', 0)} reused, "
              f"{s.get('pending_labels', 0)} without a model label yet)."]
+    if s.get("pending_labels") and s.get("labelled_now"):
+        lines.append("action=complete describes the files left in the background.")
     if plan.get("label_note"):
         lines.append(plan["label_note"])
     for p in plan.get("parts") or []:

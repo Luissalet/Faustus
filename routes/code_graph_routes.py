@@ -29,6 +29,9 @@ GET  /api/code-graph/drift          ?baseline_id=&refresh=&root=&project_id=
 GET  /api/code-graph/drift/baselines ?limit=&root=&project_id=
 GET  /api/code-graph/floorplan      ?root=&project_id=  (last cached floorplan)
 POST /api/code-graph/floorplan      {root?, project_id?, labels?, max_labels?}
+POST /api/code-graph/floorplan/complete {root?, project_id?, labels?}  describe every file left, in the background
+GET  /api/code-graph/floorplan/progress?root=&project_id=
+POST /api/code-graph/floorplan/stop {root?, project_id?}
 POST /api/code-graph/floorplan/blueprint {goal, root?, project_id?, labels?}
 GET  /api/code-graph/floorplan/export ?root=&project_id=&download=  (self-contained HTML)
 """
@@ -298,6 +301,26 @@ def setup_code_graph_routes():
         with _project_workspace(request, body.root):
             return _guarded(code_graph.floorplan_generate, body.root, project_id=body.project_id,
                             labels=body.labels, max_labels=body.max_labels)
+
+    @router.post("/floorplan/complete")
+    def floorplan_complete(body: FloorplanBody, request: Request):
+        """Describe every file left with the model, in the background."""
+        require_admin(request)
+        with _project_workspace(request, body.root):
+            return _guarded(code_graph.floorplan_complete, body.root, project_id=body.project_id,
+                            labels=body.labels if body.labels in ("auto", "model") else "model")
+
+    @router.get("/floorplan/progress")
+    def floorplan_progress(request: Request, root: str = "", project_id: str = ""):
+        require_admin(request)
+        with _project_workspace(request, root):
+            return _guarded(code_graph.floorplan_progress, root, project_id=project_id)
+
+    @router.post("/floorplan/stop")
+    def floorplan_stop(body: FloorplanBody, request: Request):
+        require_admin(request)
+        with _project_workspace(request, body.root):
+            return _guarded(code_graph.floorplan_stop, body.root, project_id=body.project_id)
 
     @router.post("/floorplan/blueprint")
     def floorplan_blueprint(body: BlueprintBody, request: Request):

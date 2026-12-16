@@ -339,13 +339,13 @@ async def list_tools() -> list[Tool]:
             description=(
                 "Plain-language floorplan of the repo: parts and files with one-line descriptions "
                 "(utility model, cached by file hash), HTTP routes served and outgoing requests made. "
-                "action=generate|open|export (self-contained HTML map)|blueprint (goal text -> planned "
+                "action=generate|complete (describe every file left, in the background)|progress|stop|open|export (self-contained HTML map)|blueprint (goal text -> planned "
                 "parts marked exists/partial/missing). Plano del proyecto en palabras sencillas."
             ),
             inputSchema={
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["generate", "open", "export", "blueprint"]},
+                    "action": {"type": "string", "enum": ["generate", "complete", "progress", "stop", "open", "export", "blueprint"]},
                     "goal": {"type": "string", "description": "PRD/goal text for action=blueprint."},
                     "labels": {"type": "string", "enum": ["auto", "model", "off"]},
                     "max_labels": {"type": "integer", "minimum": 0, "maximum": 2000},
@@ -517,6 +517,10 @@ def _tool_floorplan(args: dict) -> list[TextContent]:
     root = str(args.get("root") or "")
     action = str(args.get("action") or "generate").lower()
     labels = str(args.get("labels") or "auto")
+    if action == "complete":
+        return _json_result(cg.floorplan_complete(root, labels=str(args.get("labels") or "model")))
+    if action in ("progress", "stop"):
+        return _json_result(cg.floorplan_progress(root) if action == "progress" else cg.floorplan_stop(root))
     if action == "open":
         res = cg.floorplan_open(root)
     elif action == "export":

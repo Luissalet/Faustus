@@ -3836,7 +3836,7 @@ FUNCTION_TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["generate", "open", "export", "blueprint"], "description": "What to do (default generate)"},
+                    "action": {"type": "string", "enum": ["generate", "complete", "progress", "stop", "open", "export", "blueprint"], "description": "What to do (default generate). complete: describe every file left, in the background; progress and stop: that run"},
                     "goal": {"type": "string", "description": "PRD, spec or goal text for action=blueprint"},
                     "labels": {"type": "string", "enum": ["auto", "model", "off"], "description": "auto (default): use the utility model only if it is already loaded and idle; model: call it even if it must load; off: deterministic descriptions only"},
                     "max_labels": {"type": "integer", "description": "Most files sent to the model in this run (default 80); the rest keep a deterministic description until a later run"},

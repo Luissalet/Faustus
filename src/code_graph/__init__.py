@@ -77,6 +77,11 @@ from .floorplan import (
     export as floorplan_export,
     blueprint as floorplan_blueprint,
 )
+from .floorplan_jobs import (
+    start as floorplan_complete,
+    status as floorplan_progress,
+    stop as floorplan_stop,
+)
 
 __all__ = [
     "index", "search_graph", "trace_path", "callers", "callees",
@@ -88,4 +93,5 @@ __all__ = [
     "dossier", "dossier_diff", "locate", "context_pack",
     "business_route", "handoff",
     "floorplan_generate", "floorplan_open", "floorplan_export", "floorplan_blueprint",
+    "floorplan_complete", "floorplan_progress", "floorplan_stop",
 ]
