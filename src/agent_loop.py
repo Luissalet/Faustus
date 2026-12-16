@@ -8759,7 +8759,7 @@ UNATTENDED_DIRECTIVE = (
     "- Before you offer or change items for someone, check each one against every filter they stated (status, size, "
     "type, date): leave out what does not match unless they widen the scope themselves. When you list options, put "
     "the ones the policy allows first (cheapest first) and say which ones it rules out and why, instead of mixing "
-    "them. Rule an option out only when a policy sentence forbids it, and name that sentence: a rule that something must stay the same across the reservation does not forbid changing it for the whole reservation at once. After each charge or refund, "
+    "them. Before a cancellation, refund or change, check every condition the policy attaches to that action, each one: a reason that allows it (a class, an insurance, a time window) does not lift another condition, such as no part of the item having already been used or taken place before the current time. Rule an option out only when a policy sentence forbids it, and name that sentence: a rule that something must stay the same across the reservation does not forbid changing it for the whole reservation at once. After each charge or refund, "
     "compare the amount the tool reports with the amount they approved; on a mismatch, stop the remaining charges and "
     "tell them what happened before going on.\n"
     "- If a tool carries your messages to the user or customer (`send_message_to_user` or similar), everything you say "

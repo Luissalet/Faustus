@@ -26,3 +26,7 @@ def test_coding_rules_ask_for_a_family_wide_search_when_removing():
 
 def test_unattended_rules_only_exclude_options_a_policy_sentence_forbids():
     assert "Rule an option out only when a policy sentence forbids it" in agent_loop.UNATTENDED_DIRECTIVE
+
+def test_unattended_rules_check_every_condition_of_an_action():
+    assert "check every condition the policy attaches to that action" in agent_loop.UNATTENDED_DIRECTIVE
+    assert "already been used or taken place" in agent_loop.UNATTENDED_DIRECTIVE
