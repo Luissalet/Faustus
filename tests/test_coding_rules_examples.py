@@ -20,7 +20,8 @@ def test_coding_rules_prefer_the_named_library_when_paths_differ():
 
 def test_coding_rules_ask_for_a_family_wide_search_when_removing():
     rules = agent_loop._workspace_coding_rules("/app")
-    assert "search by the pattern of the whole family" in rules
+    assert "search by the pattern of each kind the request names" in rules
+    assert "Do not widen the change to kinds of values the request did not name" in rules
     assert "showing zero matches" in rules
 
 def test_unattended_rules_only_exclude_options_a_policy_sentence_forbids():
