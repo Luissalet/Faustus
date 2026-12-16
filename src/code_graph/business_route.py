@@ -32,6 +32,8 @@ from src.context_engine import code_index
 from src.context_engine import store as ce_store
 
 from .dossier import _Files
+from .js_elements import created_elements
+from .js_modules import JsModules
 from .query import DEFAULT_OUTPUT_CHARS, _clip, _is_test_path, _resolve_symbol, _root
 
 logger = logging.getLogger(__name__)
@@ -271,8 +273,9 @@ def _methods_match(a: Sequence[str], b: Sequence[str]) -> bool:
 
 _FUNC_DEF_RES = [
     re.compile(r"^[ \t]*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\("),
-    re.compile(r"^[ \t]*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?"
-               r"(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)"),
+    re.compile(r"^[ \t]*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=]+?)?=\s*"
+               r"(?:(?:React\.)?use(?:Callback|Memo)\(\s*)?(?:async\s+)?"
+               r"(?:function\b|\([^)]*\)\s*(?::\s*[^=]+?)?=>|[A-Za-z_$][\w$]*\s*=>)"),
     re.compile(r"^[ \t]*(?:window\.|this\.|exports\.|module\.exports\.)([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?"
                r"(?:function\b|\([^)]*\)\s*=>)"),
 ]
@@ -307,6 +310,7 @@ class _JsModel:
 
     def __init__(self, files: _Files):
         self.files = files
+        self.modules = JsModules(files, _is_test_path)
         self.defs: Dict[str, List[Dict[str, Any]]] = {}
         self.consts: Dict[str, Dict[str, str]] = {}
         for rel in files.paths:
@@ -324,6 +328,20 @@ class _JsModel:
                         break
 
     def find(self, name: str, prefer_file: str = "") -> Tuple[Optional[Dict[str, Any]], str]:
+        """The definition `name` has in `prefer_file`: there, in the module it is
+        imported from, or the only one in the repository."""
+        if "." in name:
+            obj, _, method = name.rpartition(".")
+            hit = self.modules.member(prefer_file, obj, method) if prefer_file else None
+            return (self.at(*hit, name=method), "") if hit else (None, f"`{name}` was not found in the module it comes from")
+        imported = self.modules.resolve(prefer_file, name) if prefer_file else None
+        if imported and imported[1] != "*":
+            there = [c for c in self.defs.get(imported[1]) or [] if c["file"] == imported[0]]
+            if len(there) == 1:
+                return there[0], ""
+            hit = self.modules.member(imported[0], "this", imported[1])
+            if hit:
+                return self.at(*hit, name=name), ""
         cands = self.defs.get(name) or []
         if not cands:
             return None, "no definition found"
@@ -333,6 +351,28 @@ class _JsModel:
         if len(cands) == 1:
             return cands[0], ""
         return None, f"{len(cands)} definitions named `{name}` ({', '.join(c['file'] for c in cands[:3])})"
+
+    def at(self, rel: str, line: int, *, name: str) -> Dict[str, Any]:
+        """A method or function known by the place it starts."""
+        return {"name": name, "file": rel, "start": line, "end": _brace_end(self.files.lines(rel), line - 1) + 1}
+
+    def clients_of(self, rel: str) -> Dict[str, str]:
+        """{client name: URL prefix} of the HTTP clients with a base URL usable in `rel`."""
+        out: Dict[str, str] = {}
+        for name in self.modules.client_names(rel):
+            home, source = self.modules.client(rel, name) or ("", "")
+            base, _note = _parse_url(source, self.consts.get(home, {})) if source else ("", "")
+            out[name] = base or ""
+        return out
+
+    def called(self, body: str, first_line: int, rel: str) -> List[Tuple[str, int, Optional[Dict[str, Any]], str]]:
+        """[(name, line, definition, why not)] of the functions and methods a body calls."""
+        out = [(name, line, *self.find(name, rel)) for name, line in _js_calls(body, first_line)]
+        clients = set(self.modules.client_names(rel)) if rel in self.modules.known else set()
+        for name, line, hit in self.modules.member_calls(body, first_line, rel):
+            if name.split(".")[0] not in clients:
+                out.append((name, line, self.at(*hit, name=name), ""))
+        return sorted(out, key=lambda row: row[1])
 
     def body(self, d: Dict[str, Any]) -> str:
         return "\n".join(self.files.lines(d["file"])[d["start"] - 1:d["end"]])
@@ -357,12 +397,18 @@ _XHR_RE = re.compile(r"\.open\s*\(\s*['\"](GET|POST|PUT|PATCH|DELETE)['\"]\s*,")
 _WS_RE = re.compile(r"new\s+WebSocket\s*\(")
 
 
-def _scan_network(text: str, base_line: int, rel: str, consts: Dict[str, str]) -> List[Dict[str, Any]]:
-    """Client calls in `text` (a function body or file slice)."""
+def _scan_network(text: str, base_line: int, rel: str, consts: Dict[str, str],
+                  clients: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+    """Client calls in `text` (a function body or file slice). `clients` are the
+    HTTP clients in scope with the prefix each one puts before its paths."""
     out: List[Dict[str, Any]] = []
+    clients = clients or {}
 
-    def add(method: str, arg: str, off: int, kind: str) -> None:
+    def add(method: str, arg: str, off: int, kind: str, client: str = "") -> None:
         pat, note = _parse_url(arg, consts)
+        base = clients.get(client, "")
+        if pat is not None and base and not re.match(r"^[a-z]+://", pat):
+            pat = base.rstrip("/") + "/" + pat.lstrip("/")
         line = base_line + _line_of(text, off) - 1
         rec: Dict[str, Any] = {"method": method.upper(), "line": line, "file": rel, "kind": kind,
                                "raw": arg[:100]}
@@ -382,7 +428,11 @@ def _scan_network(text: str, base_line: int, rel: str, consts: Dict[str, str]) -
         call = _balanced(text, m.end() - 1)
         arg, _rest = _first_arg(call)
         verb = m.group(1)
-        add("GET" if verb.lower() == "getjson" else verb, arg, m.start(), "axios")
+        add("GET" if verb.lower() == "getjson" else verb, arg, m.start(), "axios", m.group(0).split(".")[0])
+    for m in re.finditer(r"(?<![\w$.])(" + "|".join(map(re.escape, clients)) + r")\.(get|post|put|patch|delete|head)"
+                         r"\s*(?:<[^>(]*>)?\s*\(", text) if clients else ():
+        if not _AXIOS_VERB_RE.match(text, m.start()):
+            add(m.group(2), _first_arg(_balanced(text, m.end() - 1))[0], m.start(), "axios", m.group(1))
     for m in _AXIOS_CFG_RE.finditer(text):
         cfg = _balanced(text, text.index("{", m.start()), "{", "}")
         um = re.search(r"""\burl\s*:\s*(.+?)\s*(?:,\s*\n|,\s*[A-Za-z]+\s*:|\n|\})""", cfg, re.S)
@@ -492,9 +542,7 @@ def _find_ui(files: _Files, start: str) -> List[Dict[str, Any]]:
         if not rel.endswith(_UI_EXT) or _is_test_path(rel):
             continue
         text = files.text(rel)
-        if rel.endswith((".js", ".ts")) and "<" not in text:
-            continue
-        for m in _elements(text):
+        for m in _elements(text) if "<" in text else ():
             etext, attrs = _element_text(m)
             score = _score_text(start, etext)
             if not score:
@@ -512,6 +560,18 @@ def _find_ui(files: _Files, start: str) -> List[Dict[str, Any]]:
             found.append({"file": rel, "line": _line_of(text, m["start"]), "tag": tag, "text": etext,
                           "attrs": attrs, "score": score + (1 if tag in ("button", "input", "form") else 0),
                           "offset": m["start"]})
+        if rel.endswith((".html", ".htm")):
+            continue
+        for el in created_elements(text):
+            score = max([_score_text(start, t) for t in el["texts"]] or [0])
+            if not score and el["id"] and _norm(start).replace(" ", "") == _norm(el["id"]).replace(" ", ""):
+                score = 2
+            if not score or (el["tag"] not in ("button", "input", "form") and not el["handler"] and not el["id"]):
+                continue
+            best = max(el["texts"], key=lambda t: _score_text(start, t)) if el["texts"] else el["id"]
+            found.append({"file": rel, "line": _line_of(text, el["offset"]), "tag": el["tag"], "text": best,
+                          "attrs": f'id="{el["id"]}"' if el["id"] else "", "offset": el["offset"],
+                          "score": score + (2 if el["handler"] else 1), "handler": el["handler"], "created_by": "script"})
     found.sort(key=lambda r: (-r["score"], r["file"], r["line"]))
     return found
 
@@ -570,6 +630,27 @@ def _find_handler(files: _Files, js: _JsModel, el: Dict[str, Any]) -> Dict[str, 
     """Resolve the handler of a UI element. Returns {name, file, start, end, line,
     certainty, reason}."""
     attrs = el["attrs"]
+    made = el.get("handler")
+    if made:
+        # the script that creates the element also attaches its listener
+        text = files.text(el["file"])
+        line = _line_of(text, made["offset"])
+        if not made["name"]:
+            name, _note = _handler_from_expr(text[made["offset"]:made["offset"] + 300].split("\n", 1)[0]) \
+                if "{" not in text[made["offset"]:made["offset"] + 300].split("\n", 1)[0] else ("", "")
+            d, _why = js.find(name, el["file"]) if name else (None, "")
+            if d:
+                return {"name": name, "certainty": "resolved", "file": d["file"], "start": d["start"], "end": d["end"],
+                        "line": line, "def_file": d["file"], "bind_file": el["file"]}
+            end = _brace_end(files.lines(el["file"]), line - 1) + 1
+            return {"name": "(inline listener)", "certainty": "resolved", "file": el["file"], "start": line,
+                    "end": end, "line": line, "def_file": el["file"], "bind_file": el["file"]}
+        d, why = js.find(made["name"], el["file"])
+        if d:
+            return {"name": made["name"], "certainty": "resolved", "file": d["file"], "start": d["start"],
+                    "end": d["end"], "line": line, "def_file": d["file"], "bind_file": el["file"]}
+        return {"name": made["name"], "certainty": "unresolved", "reason": f"handler `{made['name']}`: {why}",
+                "line": line, "file": el["file"]}
     hm = _HANDLER_ATTR_RE.search(attrs)
     expr = ""
     if hm:
@@ -628,7 +709,6 @@ def _find_handler(files: _Files, js: _JsModel, el: Dict[str, Any]) -> Dict[str, 
 
 _ROUTE_REG_RE = re.compile(
     r"""(?<![\w$])([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\(\s*(['"`])(/[^'"`]*)\3\s*(?:,|\))""")
-_USE_RE = re.compile(r"""([A-Za-z_$][\w$]*)\.use\(\s*(['"`])(/[^'"`]*)\2\s*,\s*([A-Za-z_$][\w$.()'"/]*)""")
 _ROUTER_PREFIX_RE = re.compile(
     r"""^\s*([A-Za-z_]\w*)\s*=\s*(?:\w+\.)?(?:APIRouter|Blueprint)\(([^)]*)\)""", re.M | re.S)
 _INCLUDE_RE = re.compile(r"""(?:include_router|register_blueprint)\(\s*([\w.]+)\s*(?:,([^)]*))?\)""", re.S)
@@ -699,17 +779,18 @@ def _backend_routes(root: str, project_id: str, files: _Files, js: _JsModel) -> 
             "symbol_id": str(r["id"]), "name": str(r["name"]), "qualname": str(r["qualname"]),
             "prefix_note": "prefix from APIRouter/Blueprint/include" if (prefix or outer) else "",
         })
-    # Express/Koa-style registrations
+    # Express/Koa-style registrations, under every prefix their router is mounted with
+    mounts = js.modules.mounts()
     for rel in files.paths:
         if not rel.endswith((".js", ".ts", ".mjs", ".cjs")) or _is_test_path(rel):
             continue
         text = files.text(rel)
         if not re.search(r"express|Router\(|koa|fastify|\bapp\.(get|post)", text):
             continue
-        prefixes = {m.group(4).split("(")[0]: m.group(3) for m in _USE_RE.finditer(text)}
+        clients = set(js.modules.client_names(rel))
         for m in _ROUTE_REG_RE.finditer(text):
             obj, verb, path = m.group(1), m.group(2), m.group(4)
-            if obj in ("axios", "http", "api", "client", "$", "request", "fetch", "res", "req"):
+            if obj in ("axios", "http", "api", "client", "$", "request", "fetch", "res", "req") or obj in clients:
                 continue
             line = _line_of(text, m.start())
             call = _balanced(text, text.index("(", m.start() + len(obj)))
@@ -717,11 +798,14 @@ def _backend_routes(root: str, project_id: str, files: _Files, js: _JsModel) -> 
             idents = re.findall(r"(?<![\w$.'\"])([A-Za-z_$][\w$]*)(?=\s*[,)])", tail)
             inline = bool(re.search(r"=>|function\b", tail))
             handler = idents[-1] if idents and not inline and idents[-1] not in ("async", "function") else ""
+            member = re.search(r"(?<![\w$.'\"])([A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*)\s*\)\s*;?\s*$", tail) if not inline else None
+            if member:
+                handler = member.group(1)
             rec: Dict[str, Any] = {
                 "lang": "javascript", "methods": ["ANY" if verb == "all" else verb.upper()],
-                "path": (prefixes.get(obj, "").rstrip("/") + path) or "/", "declared": path, "file": rel,
+                "path": path, "declared": path, "file": rel,
                 "line": line, "symbol_id": "", "name": handler or "(inline handler)", "qualname": handler,
-                "prefix_note": "prefix from app.use" if obj in prefixes else "",
+                "prefix_note": "",
             }
             if handler:
                 d, _why = js.find(handler, rel)
@@ -730,7 +814,9 @@ def _backend_routes(root: str, project_id: str, files: _Files, js: _JsModel) -> 
             else:
                 end = _brace_end(files.lines(rel), line - 1)
                 rec.update(body_file=rel, body_start=line, body_end=end + 1)
-            routes.append(rec)
+            for prefix, mounted_at in mounts.prefixes(rel, obj):
+                full = (prefix + ("" if path == "/" and prefix else path)) or "/"
+                routes.append({**rec, "path": full, "prefix_note": f"mounted under {prefix} at {mounted_at}" if prefix else ""})
     return routes
 
 
@@ -909,8 +995,7 @@ class _Walker:
             out.append(_hop("effect", eff["kind"], eff["label"], eff["evidence"], "resolved",
                             table=eff.get("table"), in_function=owner))
         if depth < 3:
-            for name, ln in _js_calls("\n".join(lines[start - 1:end]), start):
-                d, why = self.js.find(name, rel)
+            for name, ln, d, _why in self.js.called("\n".join(lines[start - 1:end]), start, rel):
                 if not d or d["name"] in visited:
                     continue
                 if (d["file"], d["start"]) == (rel, start):
@@ -1162,12 +1247,11 @@ def business_route(root: str = "", start: str = "", end: Optional[str] = None,
                 rel, s, e, owner, d = work.pop(0)
                 body = "\n".join(files.lines(rel)[s - 1:e])
                 consts = {**js.consts.get(rel, {})}
-                for call in _scan_network(body, s, rel, consts):
+                for call in _scan_network(body, s, rel, consts, js.clients_of(rel)):
                     call["owner"] = owner
                     ordered_calls.append((call, owner))
                 if d < 3:
-                    for name, ln in _js_calls(body, s):
-                        sub, why = js.find(name, rel)
+                    for name, ln, sub, why in js.called(body, s, rel):
                         if sub and sub["name"] not in seen_fn:
                             seen_fn.add(sub["name"])
                             helper_hops.append((d, _hop("frontend", "handler_call", f"{sub['name']}()", f"{rel}:{ln}",
