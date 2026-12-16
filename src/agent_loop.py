@@ -17160,7 +17160,9 @@ async def _stream_agent_loop_body(
                         _ledger.notes.append(f"removed_public_names={len(_removed_names)}")
                         logger.info("[harness] audit names %d removed public name(s)", len(_removed_names))
                     from src.upstream_hint import audit_addendum as _upstream_audit, published_project
-                    _audit_text = _audit_text + _upstream_audit(published_project(workspace))
+                    from src.upstream_hint import looked_upstream as _looked_upstream
+                    _audit_text = _audit_text + _upstream_audit(
+                        published_project(workspace), _looked_upstream(messages))
                 except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] removed public names check skipped: %s", _rn_err)
                 # A number the code took from the request's format example

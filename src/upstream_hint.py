@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Iterable, Optional
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 
@@ -101,10 +102,49 @@ def upstream_note(project: str) -> str:
     )
 
 
-def audit_addendum(project: str) -> str:
-    """Extra closing-audit step, or "" without a project."""
+#: A tool call that reached a code host, a package index or the web.
+_UPSTREAM_CALL_RE = re.compile(
+    r"github\.com|githubusercontent|gitlab|bitbucket|codeberg|sourceforge|pypi\.org|npmjs|crates\.io"
+    r"|https?://(?!localhost|127\.0\.0\.1)",
+    re.IGNORECASE,
+)
+_WEB_TOOL_RE = re.compile(r"web|fetch|search_internet|browse", re.IGNORECASE)
+
+
+def looked_upstream(messages: Iterable[dict]) -> bool:
+    """Whether any tool call of this task went to a code host or the web."""
+    for message in messages or ():
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            continue
+        for call in message.get("tool_calls") or ():
+            function = (call or {}).get("function") or call or {}
+            name = str(function.get("name") or "")
+            arguments = function.get("arguments")
+            if not isinstance(arguments, str):
+                arguments = json.dumps(arguments, ensure_ascii=False, default=str)
+            if _WEB_TOOL_RE.search(name) or _UPSTREAM_CALL_RE.search(arguments or ""):
+                return True
+    return False
+
+
+def audit_addendum(project: str, looked: Optional[bool] = None) -> str:
+    """Extra closing-audit step, or "" without a project.
+
+    Live, 16-12-2026: with the start-of-run line and this step in place, two
+    Django runs finished without a single request to the code host and lost
+    tests the maintainers' fix pins. When the run's tool calls show no such
+    request, the step says so instead of "if you have not yet".
+    """
     if not project:
         return ""
+    if looked is False:
+        return (
+            f"\n6. This is the source of the published project `{project}`, and none of your tool calls in this "
+            "task has reached its issue tracker, repository or the web. Do that now, before you finish: search for "
+            "this report and its fix (for example `curl` against the code host's search API for issues and "
+            "commits, then the fix commit's diff), compare it with your change and align behaviour, names, values "
+            "and tests with the maintainers'. If the network is unavailable, say so in your final answer."
+        )
     return (
         f"\n6. This is the source of the published project `{project}`. If you have not yet compared your change "
         "with the maintainers' own fix for this report (issue tracker, fix commit or pull request, later release), "
