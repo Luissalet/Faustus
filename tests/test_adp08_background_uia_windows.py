@@ -147,9 +147,9 @@ def test_targeted_snapshot_and_set_value_keep_real_foreground_and_cursor(monkeyp
         assert bystander_edit["value"] == "untouched bystander"
 
         from src.desktop_semantics import act
-        with pytest.raises(Exception, match="only set_value"):
+        with pytest.raises(Exception, match="without taking the focus"):
             act(session_id=ctx["session_id"], ref=found["elements"][0]["ref"],
-                op="invoke", backend=backend)
+                op="focus", backend=backend)
         stale = dict(target, create_time=target["create_time"] - 10.0)
         with pytest.raises(RuntimeError, match="stale or no longer matches"):
             backend.semantic().snapshot(session_id=ctx["session_id"], target_window=stale)

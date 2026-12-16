@@ -25,9 +25,154 @@ every UI Automation provider or application.
 from __future__ import annotations
 
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+import threading
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 _OPS = ("invoke", "select", "set_value", "scroll", "focus")
+
+_SCROLL_AMOUNT = {"page": (0, 3), "line": (1, 4)}  # (decrement, increment) of ScrollAmount
+_NO_SCROLL = 2
+
+
+def _in_com_thread(work: Callable[[], Any], timeout: float) -> Any:
+    """Run a UIA call on a thread of its own and stop waiting after ``timeout``.
+
+    A button that opens a modal dialog keeps `Invoke` waiting until the dialog closes: without this the whole turn
+    would hang on it. Late is `TimeoutError`, which the callers report as delivery "unknown", never as a failure."""
+    box: Dict[str, Any] = {}
+
+    def run() -> None:
+        uninit = None
+        try:
+            try:
+                import comtypes
+                comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+                uninit = comtypes.CoUninitialize
+            except Exception:  # noqa: BLE001 - already initialised, or no comtypes in a test
+                uninit = None
+            box["value"] = work()
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller
+            box["error"] = exc
+        finally:
+            if uninit is not None:
+                try:
+                    uninit()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    thread = threading.Thread(target=run, name="uia-action", daemon=True)
+    thread.start()
+    thread.join(max(0.05, float(timeout)))
+    if thread.is_alive():
+        raise TimeoutError("the control did not answer in time")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+class _Patterns:
+    """The UIA patterns of one control (`iface_*` of pywinauto's wrapper). Its `click` and `select` helpers are not
+    used: they fall back to the real mouse."""
+
+    _IFACE = {"invoke": "iface_invoke", "value": "iface_value", "scroll": "iface_scroll",
+              "expand": "iface_expand_collapse", "selection_item": "iface_selection_item", "toggle": "iface_toggle"}
+
+    def __init__(self, control: Any):
+        self.control = control
+
+    def get(self, name: str) -> Any:
+        try:
+            if name == "legacy":  # the only one the wrapper has no attribute for
+                from pywinauto import uia_defines
+                return uia_defines.get_elem_interface(self.control.element_info.element, "LegacyIAccessible")
+            return getattr(self.control, self._IFACE[name], None)
+        except Exception:  # noqa: BLE001 - pywinauto raises NoPatternInterfaceError for a pattern it lacks
+            return None
+
+
+def press(control: Any) -> Optional[str]:
+    """Do what a click on ``control`` would do, through its accessibility patterns. Returns the pattern used, or None
+    when it offers none: nothing has been done in that case."""
+    patterns = _Patterns(control)
+    invoke = patterns.get("invoke")
+    if invoke is not None:
+        invoke.Invoke()
+        return "invoke"
+    toggle = patterns.get("toggle")
+    if toggle is not None:
+        toggle.Toggle()
+        return "toggle"
+    item = patterns.get("selection_item")
+    if item is not None:
+        item.Select()
+        return "select"
+    expand = patterns.get("expand")
+    if expand is not None and int(getattr(expand, "CurrentExpandCollapseState", 3)) != 3:  # 3 = leaf
+        if int(expand.CurrentExpandCollapseState) == 1:
+            expand.Collapse()
+        else:
+            expand.Expand()
+        return "expand"
+    legacy = patterns.get("legacy")
+    if legacy is not None and str(getattr(legacy, "CurrentDefaultAction", "") or "").strip():
+        legacy.DoDefaultAction()
+        return "default_action"
+    return None
+
+
+def _scroll(control: Any, direction: str, amount: str) -> Optional[str]:
+    """Scroll ``control`` or the nearest scrollable one above it, through ScrollPattern."""
+    current = control
+    for _ in range(12):
+        pattern = _Patterns(current).get("scroll")
+        if pattern is not None:
+            down = direction in ("down", "right")
+            step = _SCROLL_AMOUNT.get(amount, _SCROLL_AMOUNT["page"])[1 if down else 0]
+            horizontal = direction in ("left", "right")
+            pattern.Scroll(step if horizontal else _NO_SCROLL, _NO_SCROLL if horizontal else step)
+            return "scroll"
+        try:
+            current = current.parent()
+        except Exception:  # noqa: BLE001
+            return None
+        if current is None:
+            return None
+    return None
+
+
+def _select_value(control: Any, value: Any) -> Optional[str]:
+    """Select ``control`` itself, or the item called ``value`` inside a list or combo box."""
+    wanted = str(value or "").strip().lower()
+    if not wanted:
+        item = _Patterns(control).get("selection_item")
+        if item is None:
+            return None
+        item.Select()
+        return "select"
+    expand = _Patterns(control).get("expand")
+    opened = False
+    if expand is not None and int(getattr(expand, "CurrentExpandCollapseState", 3)) == 0:
+        expand.Expand()  # a combo box has no items until it opens
+        opened = True
+    try:
+        stack = [control]
+        for _ in range(2000):
+            if not stack:
+                break
+            node = stack.pop(0)
+            if str(getattr(node.element_info, "name", "") or "").strip().lower() == wanted:
+                item = _Patterns(node).get("selection_item")
+                if item is not None:
+                    item.Select()
+                    return "select"
+            stack.extend(node.children())
+        return None
+    finally:
+        if opened:
+            try:
+                expand.Collapse()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _import_pywinauto():
@@ -149,11 +294,9 @@ class WindowsUiaSemanticBackend:
         try:
             target_window = element.extra.get("target_window")
             if target_window:
-                if op != "set_value":
-                    return {"delivery": "not_delivered", "observed_after": {
-                        "reason": "targeted background actions only support set_value via ValuePattern"
-                    }, "verified": False}
                 self._validate_target_window(target_window)
+                if op != "set_value":
+                    return self._background(control, op, params, target_window, timeout)
                 before = _foreground_and_cursor()
                 value_iface = getattr(control, "iface_value", None)
                 if value_iface is None:
@@ -196,6 +339,89 @@ class WindowsUiaSemanticBackend:
             return {"delivery": "not_delivered", "observed_after": {"error": str(exc)}, "verified": False}
         return {"delivery": "delivered", "observed_after": {"value": _read_value(control)}, "verified": True}
 
+    def _background(self, control: Any, op: str, params: Dict[str, Any], target_window: Dict[str, Any],
+                    timeout: float) -> Dict[str, Any]:
+        """Act on a control of a window the person is not in: accessibility patterns only, never focus or input."""
+        before = _foreground_and_cursor()
+        if op == "invoke":
+            pattern = _in_com_thread(lambda: press(control), timeout)
+        elif op == "select":
+            pattern = _in_com_thread(lambda: _select_value(control, params.get("value")), timeout)
+        elif op == "scroll":
+            pattern = _in_com_thread(lambda: _scroll(control, str(params.get("direction") or "down").lower(),
+                                                     str(params.get("amount") or "page").lower()), timeout)
+        else:
+            return {"delivery": "not_delivered", "observed_after": {
+                "reason": "focus would take the keyboard from the window the person is using"}, "verified": False}
+        if pattern is None:
+            return {"delivery": "not_delivered", "observed_after": {
+                "reason": f"the control offers no accessibility action for {op!r}"}, "verified": False}
+        after = _foreground_and_cursor()
+        return {"delivery": "delivered", "observed_after": {
+            "pattern": pattern, "value": _read_value(control),
+            "foreground_unchanged": before[0] == after[0], "cursor_unchanged": before[1] == after[1],
+            "target_identity_valid": self._target_window_matches(target_window),
+        }, "verified": False}  # delivered; whether it had the wanted effect is for the next snapshot to tell
+
+    def press_at(self, x: int, y: int, *, target_window: Optional[Dict[str, Any]] = None,
+                 timeout: float = 3.0) -> Dict[str, Any]:
+        """Press the control at a screen point without moving the pointer.
+
+        With ``target_window`` the control is looked up inside that window's own tree, so it works when another window
+        covers it; without it, whatever is on top at that point answers, as with a mouse click. A control without an
+        accessibility action gives ``not_delivered`` and nothing is done."""
+        ok, reason = self.available()
+        if not ok:
+            return {"delivery": "not_delivered", "reason": reason}
+        seen: Dict[str, Any] = {}
+        lock = threading.Lock()
+        step = {"acting": False, "cancelled": False}
+
+        def act_on(control: Any) -> Optional[str]:
+            with lock:
+                if step["cancelled"]:
+                    return None
+                step["acting"] = True
+            used = press(control)
+            if not used:
+                step["acting"] = False
+            return used
+
+        def work() -> Optional[str]:
+            from pywinauto import Desktop
+            if target_window:
+                self._validate_target_window(target_window)
+                root = Desktop(backend="uia").window(handle=int(target_window["hwnd"])).wrapper_object()
+                control = _deepest_at(root, x, y)
+            else:
+                control = Desktop(backend="uia").from_point(x, y)
+            if control is None:
+                return None
+            # The label inside a button is what the point hits: the action belongs to one of its parents.
+            for _ in range(4):
+                info = control.element_info
+                seen.update(role=str(info.control_type or ""), name=str(info.name or ""))
+                if seen["role"] in ("Edit", "Document", "Window", "Pane"):
+                    return None  # a click there places the caret or focuses: only the mouse does that
+                used = act_on(control)
+                if used:
+                    return used
+                control = control.parent()
+                if control is None:
+                    return None
+            return None
+
+        try:
+            pattern = _in_com_thread(work, timeout)
+        except TimeoutError:
+            with lock:
+                if not step["acting"]:
+                    # Still looking for the control: call the press off, so the mouse can do it without doubling it.
+                    step["cancelled"] = True
+                    return {"delivery": "not_delivered", "reason": "the window did not answer in time", **seen}
+            return {"delivery": "unknown", **seen}
+        return {"delivery": "delivered" if pattern else "not_delivered", "pattern": pattern, **seen}
+
     def _find(self, element: Any):
         from pywinauto import Desktop
 
@@ -229,6 +455,31 @@ class WindowsUiaSemanticBackend:
     def _validate_target_window(self, target_window: Dict[str, Any]) -> None:
         if not self._target_window_matches(target_window):
             raise RuntimeError("target HWND/PID/create_time is stale or no longer matches")
+
+
+def _deepest_at(root: Any, x: int, y: int, limit: int = 3000) -> Any:
+    """The smallest control of ``root``'s tree that contains a screen point (later siblings are drawn on top)."""
+    best = None
+    stack = [root]
+    seen = 0
+    while stack and seen < limit:
+        node = stack.pop()
+        seen += 1
+        try:
+            rect = node.rectangle()
+            inside = rect.left <= x < rect.right and rect.top <= y < rect.bottom
+        except Exception:  # noqa: BLE001 - a control that vanished
+            continue
+        if not inside:
+            continue
+        area = (rect.right - rect.left) * (rect.bottom - rect.top)
+        if node is not root and (best is None or area <= best[0]):
+            best = (area, node)
+        try:
+            stack.extend(node.children())
+        except Exception:  # noqa: BLE001
+            continue
+    return best[1] if best else None
 
 
 def _foreground_and_cursor():

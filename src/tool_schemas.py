@@ -1062,10 +1062,11 @@ FUNCTION_TOOL_SCHEMAS = [
                     "x": {"type": "integer", "description": "Horizontal position (pixels of the last screenshot image, or screen pixels with coords=\"screen\")."},
                     "y": {"type": "integer", "description": "Vertical position (same frame as x)."},
                     "button": {"type": "string", "enum": ["left", "right", "double", "middle"], "description": "Mouse button / double-click. Default left."},
-                    "coords": {"type": "string", "enum": ["screenshot", "screen"], "description": "Coordinate frame. Default screenshot."},
+                    "coords": {"type": "string", "enum": ["screenshot", "screen", "relative"], "description": "Coordinate frame. Default screenshot. relative = integers 0-999 over the last capture (500,500 is its centre)."},
                     "text": {"type": "string", "description": "Instead of x,y: the visible label to click (button, menu, tab), found on screen by local OCR. Works in apps that draw their own UI (Blender, games) and for models that cannot see images."},
                     "window": {"type": "string", "description": "With text: only look inside the window whose title contains this."},
-                    "index": {"type": "integer", "description": "With text: which match to click when the label appears several times (1 = first listed)."}
+                    "index": {"type": "integer", "description": "With text: which match to click when the label appears several times (1 = first listed)."},
+                    "mouse": {"type": "boolean", "description": "Use the real mouse. Only after a click delivered through the control changed nothing on the screen."}
                 },
                 "required": []
             }
@@ -1110,7 +1111,7 @@ FUNCTION_TOOL_SCHEMAS = [
                     "dy": {"type": "integer", "description": "Wheel notches; positive = down, negative = up (max 100)."},
                     "x": {"type": "integer", "description": "Optional horizontal position (pixels of the last screenshot image)."},
                     "y": {"type": "integer", "description": "Optional vertical position (same frame as x)."},
-                    "coords": {"type": "string", "enum": ["screenshot", "screen"], "description": "Coordinate frame for x,y. Default screenshot."}
+                    "coords": {"type": "string", "enum": ["screenshot", "screen", "relative"], "description": "Coordinate frame for x,y. Default screenshot. relative = integers 0-999 over the last capture."}
                 },
                 "required": ["dy"]
             }
@@ -1121,12 +1122,13 @@ FUNCTION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "desktop_snapshot",
-            "description": "Read a bounded UIA control tree from the active window (default) or an explicitly selected Windows window. For a non-active target, pass target_window with hwnd, pid, and create_time copied from desktop_list_windows; refs retain that identity. Background desktop_act then supports only set_value via writable UIA ValuePattern, with no focus or click fallback. A ref is session-scoped and expires when its window identity changes. UIA support depends on the app/control provider.",
+            "description": "Read a bounded UIA control tree from the active window (default) or an explicitly selected Windows window. For a window that is not in front, pass `window` with part of its title (or target_window with hwnd, pid, and create_time copied from desktop_list_windows); refs retain that identity, and desktop_act on them works in the background, without taking the focus or moving the pointer. A ref is session-scoped and expires when its window identity changes. UIA support depends on the app/control provider.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "depth": {"type": "integer", "description": "Optional max tree depth to walk (backend default otherwise)."},
                     "max_elements": {"type": "integer", "description": "Optional max number of controls to return (backend default otherwise)."},
+                    "window": {"type": "string", "description": "Read the window whose title contains this, in the background: nothing comes to the front."},
                     "target_window": {"type": "object", "description": "Optional explicit Windows window identity copied from desktop_list_windows. Omit to keep the active-window default.", "properties": {"hwnd": {"type": "integer"}, "pid": {"type": "integer"}, "create_time": {"type": "number"}}, "required": ["hwnd", "pid", "create_time"]}
                 },
                 "required": []
@@ -1154,7 +1156,7 @@ FUNCTION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "desktop_act",
-            "description": "Act on one control by ref, freshly re-resolved. Active-window snapshots retain existing operations. For refs from an explicitly targeted non-active window, only set_value is supported and it requires writable UIA ValuePattern; no focus, click, or fallback input is used. The result reports readback and whether foreground and cursor stayed unchanged. UIA provider support varies. Requires the normal desktop action approval.",
+            "description": "Act on one control by ref, freshly re-resolved. Active-window snapshots retain existing operations. For refs from a window read in the background, invoke, select, set_value and scroll go through the control's accessibility patterns, with no focus, pointer or keyboard input; a control without the pattern answers not_delivered and nothing is done. The result reports readback and whether foreground and cursor stayed unchanged. UIA provider support varies. Requires the normal desktop action approval.",
             "parameters": {
                 "type": "object",
                 "properties": {

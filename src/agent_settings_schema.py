@@ -948,6 +948,14 @@ GROUPS: list[dict[str, Any]] = [
                     "desktop_click / type / key / scroll / focus_window: ask_each = approval card on every "
                     "call, ask_task = the normal scoped approval gate, off = not offered at all.",
                     ["ask_each", "ask_task", "off"]),
+            _bool("desktop_background_first", "Work in the background",
+                  "Press and fill in through the app's accessibility tree, without moving your pointer or "
+                  "changing the window you are in, whenever the control allows it. The mouse is the fallback. "
+                  "Off = always the mouse."),
+            _select("desktop_model_profile", "How the model sees the screen",
+                    "auto = by the model in use; computer_use = trained to operate applications (larger "
+                    "captures and points on a 0-999 grid); generic = any other model.",
+                    ["auto", "computer_use", "generic"]),
         ],
     ),
     _group(

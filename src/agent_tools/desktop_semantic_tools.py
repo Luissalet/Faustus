@@ -30,6 +30,7 @@ import logging
 from typing import Any, Dict, Tuple
 
 from src import desktop_semantics as ds
+from src.desktop_semantics import model_profile
 from src.tool_capabilities import desktop_control_mode
 
 from .desktop_tools import (
@@ -39,6 +40,7 @@ from .desktop_tools import (
     _parse_args,
     _screen_hash,
     get_backend,
+    prefer_app_windows,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,6 +61,22 @@ def _semantic_error(tool: str, exc: ds.SemanticError) -> Tuple[str, Dict[str, An
     if isinstance(exc, ds.AmbiguousTargetError):
         result["candidates"] = list(exc.candidates)
     return f"{tool}: failed", result
+
+
+def _window_identity(backend: Any, title: str) -> Dict[str, Any]:
+    """The window whose title contains ``title``, as the identity a background snapshot is bound to."""
+    matches = [w for w in backend.list_windows() if title.lower() in str(w.get("title") or "").lower()]
+    if not matches:
+        raise DesktopError(f"no visible window title contains {title!r}; see desktop_list_windows")
+    if len(matches) > 1:
+        exact = [w for w in matches if str(w.get("title") or "").lower() == title.lower()]
+        matches = exact or prefer_app_windows(matches)
+    if len(matches) > 1:
+        listing = "; ".join(repr(w["title"]) for w in matches[:8])
+        raise DesktopError(f"{len(matches)} windows match {title!r}: {listing}. Give the full title of one.")
+    if not all(matches[0].get(key) for key in ("hwnd", "pid", "create_time")):
+        raise DesktopError(f"{matches[0]['title']!r} cannot be read in the background; use desktop_focus_window first")
+    return {key: matches[0][key] for key in ("hwnd", "pid", "create_time")}
 
 
 def _element_summary(el) -> Dict[str, Any]:
@@ -113,6 +131,9 @@ class DesktopSnapshotTool:
         max_elements = args.get("max_elements")
         kwargs: Dict[str, Any] = {}
         target_window = args.get("target_window")
+        title = str(args.get("window") or "").strip()
+        if target_window is None and title:
+            target_window = _window_identity(backend, title)
         if target_window is not None:
             if not isinstance(backend, WindowsBackend):
                 raise DesktopError("target_window is currently supported only by Windows UIA")
@@ -141,6 +162,11 @@ class DesktopSnapshotTool:
         ]
         if snap.truncated:
             lines.append("The tree was cut by depth/size limits; narrow the window or ask for more.")
+        if snap.target_window is not None:
+            lines.append("Read in the background: desktop_act on these refs leaves the person's window and pointer alone.")
+        profile = model_profile.active_profile()
+        if profile.guidance:
+            lines.append(profile.guidance)
         return f"desktop_snapshot: {snap.window or snap.app or 'window'}", {
             "output": "\n".join(lines),
             "exit_code": 0,

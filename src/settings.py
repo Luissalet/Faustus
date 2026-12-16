@@ -377,6 +377,15 @@ DEFAULT_SETTINGS = {
     # scoped approval gate, "off" = not offered at all. Only read in the
     # asking approval modes: full access skips desktop confirmation.
     "desktop_control_mode": "ask_task",
+    # Act on a window through its accessibility tree, without moving the
+    # person's pointer or changing the focused window, whenever the control
+    # allows it; the mouse is the fallback. Windows are also captured from
+    # their own drawing, so a covered one is still read.
+    "desktop_background_first": True,
+    # How the running model looks at the screen (src/desktop_semantics/
+    # model_profile.py): auto = by its name, computer_use = trained to operate
+    # applications (larger captures, 0-999 grid), generic = any other.
+    "desktop_model_profile": "auto",
     # CMP-06: connection to an externally configured, READ-ONLY Herdr
     # runtime (src/external_runtimes/herdr.py). `token` is stored
     # `secret_storage`-encrypted (`enc:` prefix), never plaintext, even

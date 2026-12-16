@@ -23,8 +23,17 @@ pixels.  The capture remembers its geometry (origin + scale) in
 ``_last_capture``; ``desktop_click`` / ``desktop_scroll`` take coordinates in
 *screenshot pixels of the last capture* by default and map them back
 (``screen = origin + shot / scale``).  ``coords: "screen"`` bypasses the
-mapping.  Every screenshot result states the screen size, the returned image
-size and the scale so the model can reason about either frame.
+mapping and ``coords: "relative"`` reads a 0-999 grid over the last capture,
+the frame models trained for computer use also write
+(`src/desktop_semantics/model_profile.py`).  Every screenshot result states the
+screen size, the returned image size and the scale so the model can reason
+about either frame.
+
+Background first.  With ``desktop_background_first`` on (the default) a window
+is captured from its own drawing, so one that is covered by others is still
+read, and a left click is delivered to the control under the point through UI
+Automation, leaving the person's pointer and focused window alone.  The mouse
+is the fallback, and it never clicks a captured window that is covered.
 
 Platforms.  Windows through ``ctypes`` (user32 / shcore) + Pillow's
 ``ImageGrab``; Linux/X11 through ``xdotool`` / ``wmctrl`` when installed (with
@@ -56,6 +65,7 @@ from src.tool_capabilities import (
     ALWAYS_APPROVE_TOOLS,
     desktop_control_mode,
 )
+from src.desktop_semantics import model_profile
 from src.tool_images import encode_image, image_is_blank, image_max_px
 from src.process_hidden import run_hidden
 
@@ -186,6 +196,14 @@ class DesktopBackend:
 
     def grab(self, region: Tuple[int, int, int, int]):
         raise DesktopError("screen capture unavailable")
+
+    def grab_window(self, handle: int):
+        """The window's own drawing, even when others cover it, or None when this platform cannot."""
+        return None
+
+    def top_window_at(self, x: int, y: int) -> Optional[int]:
+        """Handle of the top-level window at a screen point, or None when it cannot be told."""
+        return None
 
     def list_windows(self) -> List[Dict[str, Any]]:
         raise DesktopError("window listing unavailable")
@@ -362,6 +380,70 @@ class WindowsBackend(DesktopBackend):
 
     def grab(self, region: Tuple[int, int, int, int]):
         return _grab(region, all_screens=True)
+
+    def grab_window(self, handle: int):
+        """`PrintWindow` into an off-screen bitmap: no focus change, and a covered window is drawn whole. A minimized
+        window or one that does not answer gives None and the caller captures the screen instead."""
+        ctypes, wintypes = self.ctypes, self.wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        for fn, restype, argtypes in (
+            (user32.GetWindowDC, wintypes.HDC, (wintypes.HWND,)),
+            (user32.ReleaseDC, ctypes.c_int, (wintypes.HWND, wintypes.HDC)),
+            (user32.PrintWindow, wintypes.BOOL, (wintypes.HWND, wintypes.HDC, wintypes.UINT)),
+            (gdi32.CreateCompatibleDC, wintypes.HDC, (wintypes.HDC,)),
+            (gdi32.CreateCompatibleBitmap, wintypes.HBITMAP, (wintypes.HDC, ctypes.c_int, ctypes.c_int)),
+            (gdi32.SelectObject, wintypes.HGDIOBJ, (wintypes.HDC, wintypes.HGDIOBJ)),
+            (gdi32.DeleteObject, wintypes.BOOL, (wintypes.HGDIOBJ,)),
+            (gdi32.DeleteDC, wintypes.BOOL, (wintypes.HDC,)),
+            (gdi32.GetDIBits, ctypes.c_int, (wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+                                             ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT)),
+        ):
+            fn.restype, fn.argtypes = restype, argtypes
+        hwnd = wintypes.HWND(int(handle))
+        if user32.IsIconic(hwnd):
+            return None
+        left, top, right, bottom = self._window_rect(hwnd)
+        width, height = right - left, bottom - top
+        if width <= 0 or height <= 0:
+            return None
+        window_dc = user32.GetWindowDC(hwnd)
+        if not window_dc:
+            return None
+        memory_dc = gdi32.CreateCompatibleDC(window_dc)
+        bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+        try:
+            previous = gdi32.SelectObject(memory_dc, bitmap)
+            PW_RENDERFULLCONTENT = 2
+            drawn = user32.PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT)
+            gdi32.SelectObject(memory_dc, previous)
+            if not drawn:
+                return None
+            header = (ctypes.c_uint32 * 10)()
+            header[0] = 40
+            header[1] = width
+            header[2] = ctypes.c_uint32(-height).value  # top-down rows
+            header[3] = 1 | (32 << 16)
+            pixels = ctypes.create_string_buffer(width * height * 4)
+            if gdi32.GetDIBits(memory_dc, bitmap, 0, height, pixels, header, 0) != height:
+                return None
+        finally:
+            gdi32.DeleteObject(bitmap)
+            gdi32.DeleteDC(memory_dc)
+            user32.ReleaseDC(hwnd, window_dc)
+        from PIL import Image
+        return Image.frombuffer("RGB", (width, height), pixels, "raw", "BGRX", 0, 1).copy()
+
+    def top_window_at(self, x: int, y: int) -> Optional[int]:
+        ctypes, wintypes = self.ctypes, self.wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.WindowFromPoint.argtypes, user32.WindowFromPoint.restype = (wintypes.POINT,), wintypes.HWND
+        user32.GetAncestor.argtypes, user32.GetAncestor.restype = (wintypes.HWND, wintypes.UINT), wintypes.HWND
+        found = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+        if not found:
+            return None
+        GA_ROOT = 2
+        return int(user32.GetAncestor(found, GA_ROOT) or found)
 
     # -- windows --
     def _window_title(self, hwnd) -> str:
@@ -834,9 +916,11 @@ def reset_capture_state() -> None:
 
 
 def _remember_capture(origin: Tuple[int, int], scale: float, image_size: Tuple[int, int],
-                      screen_size: Tuple[int, int]) -> None:
+                      screen_size: Tuple[int, int], window: Optional[Dict[str, Any]] = None) -> None:
     with _capture_lock:
         _last_capture.clear()
+        if window:
+            _last_capture["window"] = dict(window)
         _last_capture.update({
             "origin": (int(origin[0]), int(origin[1])),
             "scale": float(scale),
@@ -850,14 +934,23 @@ def map_to_screen(x: float, y: float, coords: str) -> Tuple[int, int, str]:
 
     ``coords="screenshot"`` (default) maps through the last capture's origin
     and scale; with no capture yet it is the screen frame.  ``"screen"`` is
-    taken as-is.
+    taken as-is.  ``"relative"`` is the 0-999 grid over the last capture.
     """
     with _capture_lock:
         capture = dict(_last_capture)
+    if coords == "relative":
+        if not capture:
+            raise DesktopError("coords=\"relative\" is a grid over the last capture: call desktop_screenshot first.")
+        if not (0 <= x < model_profile.GRID and 0 <= y < model_profile.GRID):
+            raise DesktopError(f"relative coordinates go from 0 to {model_profile.GRID - 1}, got ({x}, {y}).")
+        x, y = model_profile.relative_to_image(x, y, capture["image_size"])
     if coords == "screen" or not capture:
         return int(round(x)), int(round(y)), "screen pixels"
     ox, oy = capture["origin"]
     scale = capture["scale"] or 1.0
+    if coords == "relative":
+        return (int(round(ox + x / scale)), int(round(oy + y / scale)),
+                f"0-999 grid over the last capture (origin {ox},{oy}) -> screen")
     sx = int(round(ox + x / scale))
     sy = int(round(oy + y / scale))
     return sx, sy, f"screenshot pixels (scale {scale:.4g}, origin {ox},{oy}) -> screen"
@@ -985,7 +1078,7 @@ class DesktopTool:
             return _error(self.name, f"{type(exc).__name__}: {exc}")
 
     async def _execute(self, content, ctx):
-        args = _parse_args(content)
+        args = model_profile.normalize_args(self.name, _parse_args(content))
         guard = _control_mode_guard(self.name)
         if guard is not None:
             return guard
@@ -1036,12 +1129,14 @@ class DesktopTool:
         monitor_index = _int_arg(args, "monitor", required=False, default=0) or 0
         region_arg = args.get("region")
         window_arg = str(args.get("window") or "").strip()
+        captured_window: Optional[Dict[str, Any]] = None
         if window_arg and region_arg in (None, "", []):
             # Capture a window by (part of) its title: no rect arithmetic.
             wins = [w for w in backend.list_windows() if window_arg.lower() in str(w.get("title") or "").lower()]
             if not wins:
                 raise DesktopError(f"no visible window title contains {window_arg!r}; see desktop_list_windows")
-            wl, wt, wr, wb = wins[0]["rect"]
+            captured_window = (prefer_app_windows(wins) if len(wins) > 1 else wins)[0]
+            wl, wt, wr, wb = captured_window["rect"]
             region_arg = [wl, wt, wr - wl, wb - wt]
         if region_arg not in (None, "", []):
             if not isinstance(region_arg, (list, tuple)) or len(region_arg) != 4:
@@ -1064,7 +1159,13 @@ class DesktopTool:
             region = (match["left"], match["top"], match["width"], match["height"])
             label = f"monitor {monitor_index}"
 
-        img = backend.grab(region)
+        img = None
+        own_drawing = False
+        if captured_window is not None and model_profile.background_first():
+            img = self._window_drawing(backend, captured_window, region)
+            own_drawing = img is not None
+        if img is None:
+            img = backend.grab(region)
         if img is None:
             raise DesktopError("screen capture returned nothing")
         if image_is_blank(img):
@@ -1072,9 +1173,12 @@ class DesktopTool:
                 "the capture is blank (uniform colour) — the session is probably locked, "
                 "headless, or Faustus is not running on the interactive desktop"
             )
-        b64, mime, info = encode_image(img, max_px=image_max_px())
+        profile = model_profile.active_profile()
+        b64, mime, info = encode_image(
+            img, max_px=model_profile.capture_max_side(img.size[0], img.size[1], image_max_px(), profile))
         scale = float(info["scale"])
-        _remember_capture((region[0], region[1]), scale, (info["width"], info["height"]), (screen_w, screen_h))
+        _remember_capture((region[0], region[1]), scale, (info["width"], info["height"]), (screen_w, screen_h),
+                          window=captured_window)
 
         src_w, src_h = info["source_width"], info["source_height"]
         lines = [
@@ -1088,6 +1192,11 @@ class DesktopTool:
             lines.append("Monitors: " + "; ".join(
                 f"{m['index']}: {m['width']}x{m['height']} at {m['left']},{m['top']}{' (primary)' if m.get('primary') else ''}"
                 for m in monitors))
+        if own_drawing:
+            lines.append("This is the window's own drawing: it shows it whole even when other windows cover it.")
+        note = model_profile.capture_note(profile)
+        if note:
+            lines.append(note)
         result: Dict[str, Any] = {
             "output": "\n".join(lines),
             "exit_code": 0,
@@ -1100,7 +1209,23 @@ class DesktopTool:
         }
         if region_arg not in (None, "", []):
             result["region"] = list(region)
+        if captured_window is not None:
+            result["window"] = {k: captured_window[k] for k in ("title", "hwnd", "pid", "create_time")
+                                if k in captured_window}
+            result["own_drawing"] = own_drawing
         return f"desktop_screenshot: {label}", result
+
+    @staticmethod
+    def _window_drawing(backend: DesktopBackend, window: Dict[str, Any], region: Tuple[int, int, int, int]):
+        """The window drawn by itself, or None when that is not available or came out empty or with another size."""
+        try:
+            img = backend.grab_window(int(window["handle"]))
+        except Exception as exc:  # noqa: BLE001 - the screen capture is always there
+            logger.debug("window drawing failed: %s", exc)
+            return None
+        if img is None or tuple(img.size) != (region[2], region[3]) or image_is_blank(img):
+            return None
+        return img
 
     # -- desktop_list_windows --
     def _list_windows(self, args: Dict[str, Any], backend: DesktopBackend):
@@ -1141,17 +1266,21 @@ class DesktopTool:
             raise DesktopError("clicking by text needs local OCR (pip install rapidocr_onnxruntime): "
                                + screen_ocr.unavailable_reason())
         window = str(args.get("window") or "").strip()
+        chosen: Optional[Dict[str, Any]] = None
         if window:
             wins = [w for w in backend.list_windows() if window.lower() in str(w.get("title") or "").lower()]
             if not wins:
                 raise DesktopError(f"no visible window title contains {window!r}; see desktop_list_windows")
-            left, top, right, bottom = wins[0]["rect"]
+            chosen = (prefer_app_windows(wins) if len(wins) > 1 else wins)[0]
+            left, top, right, bottom = chosen["rect"]
             regions = [(left, top, right - left, bottom - top)]
         else:
             regions = [(m["left"], m["top"], m["width"], m["height"]) for m in backend.list_monitors()]
         candidates: List[Dict[str, Any]] = []
         for region in regions:
-            img = backend.grab(region)
+            img = self._window_drawing(backend, chosen, region) if chosen and model_profile.background_first() else None
+            if img is None:
+                img = backend.grab(region)
             if img is None:
                 continue
             for line in screen_ocr.read_text(img):
@@ -1170,12 +1299,12 @@ class DesktopTool:
         if index:
             if not 1 <= index <= len(candidates):
                 raise DesktopError(f"`index` {index} is out of range: {len(candidates)} match(es)")
-            return dict(candidates[index - 1], candidates=candidates)
+            return dict(candidates[index - 1], candidates=candidates, window=chosen)
         best = [c for c in candidates if c["score"] >= candidates[0]["score"] - 1e-9]
         if len(best) > 1:
             listing = "; ".join(f"{i}: {c['text']!r} at {c['screen_xy']}" for i, c in enumerate(candidates[:10], 1))
             raise DesktopError(f"{query!r} appears {len(best)} times on screen; pass `index` to pick one: {listing}")
-        return dict(candidates[0], candidates=candidates)
+        return dict(candidates[0], candidates=candidates, window=chosen)
 
     def _click(self, args: Dict[str, Any], backend: DesktopBackend):
         button = str(args.get("button") or "left").strip().lower()
@@ -1184,28 +1313,72 @@ class DesktopTool:
         if str(args.get("text") or "").strip() and args.get("x") in (None, "") and args.get("y") in (None, ""):
             found = self._locate_text(args, backend)
             sx, sy = found["screen_xy"]
-            _check_on_screen(backend, sx, sy)
-            backend.click(sx, sy, button)
+            how = self._press(backend, sx, sy, button, window=found.get("window"), mouse=args.get("mouse") is True)
             return f"desktop_click: {button} on {found['text'][:40]!r}", {
                 "output": (f"{button} click on the text {found['text']!r} at screen ({sx}, {sy}) "
-                           f"[found by OCR, match {found['score']}]. Take a new desktop_screenshot to see the effect."),
+                           f"[found by OCR, match {found['score']}]{how['note']}. "
+                           "Take a new desktop_screenshot to see the effect."),
                 "exit_code": 0,
                 "screen_xy": [sx, sy],
                 "button": button,
                 "matched_text": found["text"],
+                **how["facts"],
             }
         x = _int_arg(args, "x")
         y = _int_arg(args, "y")
         coords = str(args.get("coords") or "screenshot").strip().lower()
         sx, sy, note = map_to_screen(x, y, coords)
-        _check_on_screen(backend, sx, sy)
-        backend.click(sx, sy, button)
+        with _capture_lock:
+            window = dict(_last_capture.get("window") or {}) if coords != "screen" else {}
+        how = self._press(backend, sx, sy, button, window=window or None, mouse=args.get("mouse") is True)
         return f"desktop_click: {button} at {sx},{sy}", {
-            "output": f"{button} click at screen ({sx}, {sy}) [{note}]. Take a new desktop_screenshot to see the effect.",
+            "output": f"{button} click at screen ({sx}, {sy}) [{note}]{how['note']}. "
+                      "Take a new desktop_screenshot to see the effect.",
             "exit_code": 0,
             "screen_xy": [sx, sy],
             "button": button,
+            **how["facts"],
         }
+
+    @staticmethod
+    def _press(backend: DesktopBackend, x: int, y: int, button: str,
+               window: Optional[Dict[str, Any]] = None, mouse: bool = False) -> Dict[str, Any]:
+        """Click a screen point: first through the control's own accessibility action (nothing moves on the person's
+        screen), then with the mouse. ``window`` is the captured window the point was read from, when there is one: a
+        control is looked up inside it even when another window covers it, and the mouse is refused in that case,
+        because the click would land on whatever is in front. ``mouse`` skips the first way: some programs accept the
+        accessibility action and do nothing with it."""
+        if button == "left" and not mouse and model_profile.background_first():
+            semantic = None
+            try:
+                semantic = backend.semantic()
+                press = getattr(semantic, "press_at", None)
+                if press is not None and semantic.available()[0]:
+                    target = {k: window[k] for k in ("hwnd", "pid", "create_time")} if window and all(
+                        window.get(k) for k in ("hwnd", "pid", "create_time")) else None
+                    outcome = press(x, y, target_window=target)
+                    if outcome.get("delivery") in ("delivered", "unknown"):
+                        # Unknown means the control took the order and has not answered yet (a dialog it opened keeps
+                        # the call waiting): pressing again with the mouse could press twice.
+                        control = f"{outcome.get('role') or 'control'} {str(outcome.get('name') or '')[:60]!r}"
+                        waiting = ("; if nothing changed, repeat with mouse: true" if outcome["delivery"] == "delivered"
+                                   else ", no answer yet: check before repeating")
+                        return {"note": f" through {control}, without moving the mouse{waiting}",
+                                "facts": {"channel": "native_a11y", "delivery": outcome["delivery"],
+                                          "control": {"role": outcome.get("role"), "name": outcome.get("name")}}}
+            except Exception as exc:  # noqa: BLE001 - the mouse still works
+                logger.debug("background press failed: %s", exc)
+        _check_on_screen(backend, x, y)
+        if window and window.get("handle"):
+            on_top = backend.top_window_at(x, y)
+            if on_top is not None and int(on_top) != int(window["handle"]):
+                raise DesktopError(
+                    f"another window covers {window.get('title')!r} at that point and the control there has no "
+                    "background action, so a mouse click would land on the wrong window. Use desktop_focus_window "
+                    "with its title and then click, or act on a ref from desktop_snapshot with `window`."
+                )
+        backend.click(x, y, button)
+        return {"note": "", "facts": {"channel": "pixels"}}
 
     # -- desktop_type --
     def _type(self, args: Dict[str, Any], backend: DesktopBackend):

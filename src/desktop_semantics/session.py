@@ -303,9 +303,10 @@ def act(
     origin = get_snapshot(ref_session, origin_id) if ref_session == str(session_id or "") else None
     target_window = origin.target_window if origin is not None else None
     if target_window is not None:
-        if op != "set_value":
+        if op == "focus":
             raise UnsupportedOperationError(
-                "targeted background actions support only set_value through UIA ValuePattern"
+                "a window read in the background is acted on without taking the focus: use invoke, select, "
+                "set_value or scroll, or desktop_focus_window to bring it to the front"
             )
         kwargs["target_window"] = target_window
     elif "target_window" in kwargs:
