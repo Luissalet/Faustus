@@ -32,6 +32,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import handoff_containers
 from .dossier import _Files, dossier as _dossier
 from .query import _is_test_path, _root
 from src.process_hidden import run_hidden, popen_hidden
@@ -43,7 +44,7 @@ _COPY_SKIP = {".git", ".hg", ".svn", ".venv", "venv", "env", ".env.d", "node_mod
 _COPY_MAX_FILES = 20000
 _COPY_MAX_BYTES = 300 * 1024 * 1024
 _TAIL_LINES = 12
-_PHASES = ("install", "configure", "migrate", "run", "test", "recover", "demo")
+_PHASES = ("install", "configure", "migrate", "run", "containers", "test", "recover", "demo")
 _PLACEHOLDER = "changeme"
 _PORT_RES = [re.compile(r"""--port[ =]\s*(\d{4,5})"""), re.compile(r"""\bport\s*=\s*(\d{4,5})\b"""),
              re.compile(r"""\.listen\(\s*(\d{4,5})"""), re.compile(r"""\bPORT\b[^\n]{0,40}?(\d{4,5})""")]
@@ -196,6 +197,39 @@ def _py_reqs(files: _Files) -> Tuple[Optional[str], str]:
     return None, ""
 
 
+_TEST_GROUPS = ("test", "tests", "testing", "dev", "develop", "development", "ci")
+
+
+def _test_install(files: _Files) -> Tuple[Optional[str], str]:
+    """(command, evidence) that installs what the tests need, when the project
+    declares it apart: an extra, a dependency group or a second requirements file."""
+    if "pyproject.toml" in files.paths:
+        try:
+            import tomllib
+            data = tomllib.loads(files.text("pyproject.toml"))
+        except Exception:  # noqa: BLE001 - an unreadable file fails in its own install step
+            data = {}
+        extras = (data.get("project") or {}).get("optional-dependencies") or {}
+        groups = data.get("dependency-groups") or {}
+        for name in _TEST_GROUPS:
+            if name in extras:
+                return f'pip install ".[{name}]"', f"pyproject.toml:{_first_line(files, 'pyproject.toml', name)}"
+        for name in _TEST_GROUPS:
+            if name in groups:
+                return f"pip install --group {name}", f"pyproject.toml:{_first_line(files, 'pyproject.toml', name)}"
+    for rel, opening in (("setup.cfg", r"^\[options\.extras_require\]"), ("setup.py", r"extras_require\s*=")):
+        if rel not in files.paths:
+            continue
+        m = re.search(opening, files.text(rel), re.M)
+        block = files.text(rel)[m.end():m.end() + 2000] if m else ""
+        for name in _TEST_GROUPS:
+            if re.search(rf"""^\s*['"]?{name}['"]?\s*[:=]|[{{,]\s*['"]{name}['"]\s*:""", block, re.M):
+                return f'pip install ".[{name}]"', f"{rel}:{_first_line(files, rel, name)}"
+    names = "|".join(_TEST_GROUPS)
+    rel = next((p for p in files.paths if re.fullmatch(rf"(?:requirements[-_.](?:{names})|(?:{names})[-_.]requirements|requirements/(?:{names}))\.txt", p)), None)
+    return (f"pip install -r {rel}", f"{rel}:1") if rel else (None, "")
+
+
 def _uses_pytest(files: _Files) -> bool:
     for rel in files.paths:
         if rel.endswith(".py") and _is_test_path(rel):
@@ -265,7 +299,7 @@ def _script_cmd(rel: str) -> str:
 
 # ── plan ─────────────────────────────────────────────────────────────────
 
-def _plan(files: _Files, d: Dict[str, Any], free_port: int) -> Dict[str, Any]:
+def _plan(files: _Files, d: Dict[str, Any], free_port: int, name: str = "app") -> Dict[str, Any]:
     steps: List[Dict[str, Any]] = []
     notes: List[str] = []
     sections = d["sections"]
@@ -365,7 +399,13 @@ def _plan(files: _Files, d: Dict[str, Any], free_port: int) -> Dict[str, Any]:
         steps.append(_step("run", "Start the application", run_cmd, run_ev, kind="run", port=port, port_from_env=reads_env,
                            port_evidence=port_ev, free_port=free_port))
 
+    # containers
+    steps.extend(handoff_containers.plan(files, name, envs, _step))
+
     # test
+    test_install, test_install_ev = _test_install(files) if has_py else (None, "")
+    if test_install and test_install != py_install:
+        steps.append(_step("test", "Install what the tests need", test_install, test_install_ev, kind="pip_test"))
     test_cmd, test_ev = None, ""
     test_script = next((n for n in scripts if re.fullmatch(r"test(:unit)?|tests?", n)), None)
     if test_script:
@@ -523,6 +563,7 @@ def _execute(plan: Dict[str, Any], work: str, timeout: float, allow_network: boo
     ctx = _Ctx(work, timeout, allow_network, plan["env"])
     install_failed = False
     py = sys.executable or "python3"
+    containers = handoff_containers.Containers(work, ctx.cfg_env, timeout, _run, _free_port, _probe)
     for s in steps:
         kind, cmd = s["kind"], s["command"]
         if kind == "venv":
@@ -544,6 +585,25 @@ def _execute(plan: Dict[str, Any], work: str, timeout: float, allow_network: boo
                 _finish(s, code, out, secs, "failed", "timed out" if to else
                         ("no network to download packages" if re.search(r"Connection|Temporary failure|resolve|Network", out) else "pip returned an error"))
                 install_failed = True
+        elif kind == "pip_test":
+            if not ctx.venv_ok:
+                _not_run(s, "no virtual environment to install into")
+                continue
+            code, out, secs, to = _run(f"{_venv_bin(ctx.venv, 'python')} -m pip --disable-pip-version-check {cmd.split(None, 1)[1]}",
+                                       work, ctx.env(), timeout, shell=True)
+            _finish(s, code, out, secs, "verified" if code == 0 else "failed",
+                    "" if code == 0 else "timed out" if to else "pip returned an error")
+        elif kind in ("docker_build", "docker_run", "compose"):
+            if not allow_network:
+                _not_run(s, "network disabled: an image cannot be built without downloading its base")
+                continue
+            got = containers.execute(s)
+            if got["verdict"] == "not run":
+                _not_run(s, got["reason"])
+            else:
+                _finish(s, got["exit_code"], got["output"], got["seconds"], got["verdict"], got["reason"])
+            if got.get("note"):
+                s["note"] = got["note"]
         elif kind == "npm":
             if not shutil.which("npm"):
                 _not_run(s, "npm is not installed on the verifying machine")
@@ -601,6 +661,7 @@ def _execute(plan: Dict[str, Any], work: str, timeout: float, allow_network: boo
             code, out, secs, to = _run(cmd, work, ctx.env(), timeout, shell=True)
             _finish(s, code, out, secs, "verified" if code == 0 else "failed",
                     "timed out" if to else ("" if code == 0 else f"exit code {code}"))
+    containers.close()
     # configure and demo_open derive from the other steps
     run = next((s for s in steps if s["kind"] == "run"), None)
     for s in steps:
@@ -640,7 +701,7 @@ def _render_md(name: str, plan: Dict[str, Any], run_info: Dict[str, Any], ran: b
              + (", with network access" if run_info.get("network") else ", without network access") + ".")
     L.append("")
     titles = {"install": "Install", "configure": "Configure", "migrate": "Migrate the database", "run": "Run",
-              "test": "Test", "recover": "Backup and recovery", "demo": "Demo"}
+              "containers": "Run in containers", "test": "Test", "recover": "Backup and recovery", "demo": "Demo"}
     for phase in _PHASES:
         verified = [s for s in ok if s["phase"] == phase]
         if not verified:
@@ -717,8 +778,8 @@ def handoff(root: str = "", out_dir: Optional[str] = None, run: bool = True, tim
         return {"error": f"handoff: the dossier could not be built: {dos.get('error', 'unknown')}", "exit_code": 1}
     files = _Files(resolved)
     free_port = _free_port()
-    plan = _plan(files, dos["dossier"], free_port)
     name = os.path.basename(resolved.rstrip("/\\")) or "project"
+    plan = _plan(files, dos["dossier"], free_port, name)
     run_info: Dict[str, Any] = {"network": None, "venv": False, "node": False, "placeholders": []}
     copy_note = ""
     if run:
