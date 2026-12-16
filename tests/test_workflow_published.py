@@ -31,6 +31,8 @@ from src.contracts import ContractError, WorkflowDefinition
 from src.workflows import WorkflowEngine, WorkflowStore, default_handlers, published
 from src.workflows.library import LibraryError, WorkflowLibrary, slug
 
+FIXED = ["workflow_run_status", "workflow_estimate", "model_price_windows"]
+
 START = {"id": "start", "type": "manual"}
 INPUTS = {"type": "object", "required": ["topic"],
           "properties": {"topic": {"type": "string", "minLength": 1},
@@ -517,7 +519,7 @@ def mcp(monkeypatch):
 
 def test_the_server_lists_published_workflows_then_the_status_tool(mcp):
     names = [t.name for t in mcp.fetch_tools()]
-    assert names == ["wf_research_brief", "workflow_run_status"]
+    assert names == ["wf_research_brief", *FIXED]
     listed = asyncio.run(mcp.list_tools())
     assert listed[0].inputSchema["required"] == ["topic"]
 
@@ -526,7 +528,7 @@ def test_the_server_still_lists_the_status_tool_when_faustus_is_down(mcp, monkey
     def down(*a, **k):
         raise RuntimeError("Faustus is not reachable")
     monkeypatch.setattr(mcp, "_request", down)
-    assert [t.name for t in mcp.fetch_tools()] == ["workflow_run_status"]
+    assert [t.name for t in mcp.fetch_tools()] == FIXED
 
 
 def test_the_server_forwards_a_call_with_its_arguments_and_a_timeout_that_covers_the_wait(mcp):
@@ -578,7 +580,7 @@ def test_tools_list_and_tools_call_over_a_real_mcp_session_against_the_routes(cl
         async with create_connected_server_and_client_session(srv.server) as mcp_client:
             listed = await mcp_client.list_tools()
             by_name = {t.name: t for t in listed.tools}
-            assert set(by_name) == {"wf_research_brief", "workflow_run_status"}
+            assert set(by_name) == {"wf_research_brief", *FIXED}
             tool = by_name["wf_research_brief"]
             assert tool.inputSchema["required"] == ["topic"]
             assert set(tool.inputSchema["properties"]) == {"topic", "depth", "wait_seconds", "idempotency_key", "overrides"}

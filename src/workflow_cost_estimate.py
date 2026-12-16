@@ -44,15 +44,19 @@ in `unpriced_models` with $0 contributed, rather than guessed.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from src.agent_profile_lint import find_cycles
 from src.contracts.workflow import WorkflowDefinition, WorkflowNode
 
+logger = logging.getLogger(__name__)
+
 __all__ = [
     "ModelPrice", "Estimate", "estimate",
-    "StructuredPrice", "PRICE_UNIT_PER_1M", "price_from_openrouter_raw",
+    "StructuredPrice", "PriceSlot", "PRICE_UNIT_PER_1M", "price_from_openrouter_raw",
     "CallsProfile", "calls_profile_from_mapping",
     "DetailedEstimate", "estimate_detailed",
     "local_latency_for", "local_latency_snapshot",
@@ -305,9 +309,57 @@ class StructuredPrice:
     currency: str
     source: str
     as_of: str
+    #: Prices that replace the base one on some days, between some UTC hours
+    #: or above a prompt size. Empty for a model with a single price.
+    slots: Tuple["PriceSlot", ...] = ()
+
+    def at(self, when: Optional[datetime] = None, prompt_tokens: float = 0) -> Tuple[float, float]:
+        """(prompt, completion) per million in force at `when` for a prompt of
+        that size. Without a moment only the prompt-size slots apply. The last
+        matching slot wins, the order the catalogue publishes them in."""
+        prompt, completion = self.amount_prompt_per_1m, self.amount_completion_per_1m
+        for slot in self.slots:
+            if slot.applies(when, prompt_tokens):
+                prompt, completion = slot.amount_prompt_per_1m, slot.amount_completion_per_1m
+        return prompt, completion
+
+    def moments(self) -> List[datetime]:
+        """One moment inside every stretch of a week where the price may differ."""
+        minutes = sorted({0} | {m for s in self.slots if s.timed for m in (s.start_minute, s.end_minute) if m < 1440})
+        return [_WEEK_START + timedelta(days=day, minutes=minute) for day in range(7) for minute in minutes]
+
+    def cost(self, tokens_in: float, tokens_out: float, *, prompt_tokens: float = 0,
+             when: Optional[datetime] = None) -> Tuple[float, float]:
+        """(cheapest, dearest) USD for those tokens over a week, or the one
+        price in force at `when`. `prompt_tokens` is the size of ONE prompt."""
+        moments: Sequence[Optional[datetime]] = [when] if when is not None else (
+            self.moments() if any(s.timed for s in self.slots) else [None])
+        costs = []
+        for moment in moments:
+            prompt, completion = self.at(moment, prompt_tokens)
+            costs.append((tokens_in * prompt + tokens_out * completion) / 1_000_000.0)
+        return min(costs), max(costs)
+
+    def windows(self, prompt_tokens: float = 0) -> List[Dict[str, Any]]:
+        """The week as consecutive stretches of constant price, UTC."""
+        out: List[Dict[str, Any]] = []
+        moments = self.moments()
+        for i, moment in enumerate(moments):
+            prompt, completion = self.at(moment, prompt_tokens)
+            following = moments[i + 1] if i + 1 < len(moments) else _WEEK_START + timedelta(days=7)
+            end = "24:00" if following.date() != moment.date() else following.strftime("%H:%M")
+            row = {"day": _WEEKDAYS[moment.weekday()], "from": moment.strftime("%H:%M"), "to": end,
+                   "amount_prompt_per_1m": prompt, "amount_completion_per_1m": completion}
+            last = out[-1] if out else None
+            if last and last["day"] == row["day"] and last["amount_prompt_per_1m"] == prompt \
+                    and last["amount_completion_per_1m"] == completion:
+                last["to"] = end
+            else:
+                out.append(row)
+        return out
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        out: Dict[str, Any] = {
             "amount_prompt_per_1m": self.amount_prompt_per_1m,
             "amount_completion_per_1m": self.amount_completion_per_1m,
             "unit": PRICE_UNIT_PER_1M,
@@ -315,6 +367,96 @@ class StructuredPrice:
             "source": self.source,
             "as_of": self.as_of,
         }
+        if self.slots:
+            pairs = [(s.amount_prompt_per_1m, s.amount_completion_per_1m) for s in self.slots]
+            pairs.append((self.amount_prompt_per_1m, self.amount_completion_per_1m))
+            out["slots"] = [s.to_dict() for s in self.slots]
+            out["range"] = {"prompt_per_1m": [min(p for p, _ in pairs), max(p for p, _ in pairs)],
+                            "completion_per_1m": [min(c for _, c in pairs), max(c for _, c in pairs)]}
+        return out
+
+
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+#: Any Monday at 00:00 UTC: only the weekday and the time of day are read.
+_WEEK_START = datetime(2024, 1, 1, tzinfo=timezone.utc)
+
+
+def _clock_minute(value: Any) -> Optional[int]:
+    """`1030` (the catalogue's HHMM number) -> minutes since midnight."""
+    if value is None:
+        return None
+    number = int(value)
+    hours, minutes = divmod(number, 100)
+    if not (0 <= hours <= 24 and 0 <= minutes < 60):
+        raise ValueError(f"not a time of day: {value!r}")
+    return hours * 60 + minutes
+
+
+@dataclass(frozen=True)
+class PriceSlot:
+    """A price that holds on some days, between some UTC hours, or from a
+    prompt size upwards. An empty condition does not restrict."""
+
+    amount_prompt_per_1m: float
+    amount_completion_per_1m: float
+    days: Tuple[int, ...] = ()
+    start_minute: int = 0
+    end_minute: int = 1440
+    min_prompt_tokens: int = 0
+
+    @property
+    def timed(self) -> bool:
+        return bool(self.days) or self.start_minute != 0 or self.end_minute != 1440
+
+    def applies(self, when: Optional[datetime], prompt_tokens: float) -> bool:
+        if prompt_tokens < self.min_prompt_tokens:
+            return False
+        if not self.timed:
+            return True
+        if when is None:
+            return False
+        moment = when.astimezone(timezone.utc) if when.tzinfo else when
+        minute, day = moment.hour * 60 + moment.minute, moment.weekday()
+        if self.start_minute < self.end_minute:
+            return (not self.days or day in self.days) and self.start_minute <= minute < self.end_minute
+        # A slot that crosses midnight belongs to the day it starts on.
+        if minute >= self.start_minute:
+            return not self.days or day in self.days
+        return minute < self.end_minute and (not self.days or (day - 1) % 7 in self.days)
+
+    def to_dict(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"amount_prompt_per_1m": self.amount_prompt_per_1m,
+                               "amount_completion_per_1m": self.amount_completion_per_1m}
+        if self.days:
+            out["utc_days"] = [_WEEKDAYS[d] for d in self.days]
+        if self.start_minute != 0 or self.end_minute != 1440:
+            out["utc_from"] = f"{self.start_minute // 60:02d}:{self.start_minute % 60:02d}"
+            out["utc_to"] = f"{self.end_minute // 60:02d}:{self.end_minute % 60:02d}"
+        if self.min_prompt_tokens:
+            out["min_prompt_tokens"] = self.min_prompt_tokens
+        return out
+
+
+def _price_slots(pricing: Mapping[str, Any], base: Tuple[float, float]) -> Tuple[PriceSlot, ...]:
+    """The catalogue's `pricing.overrides`. An entry that cannot be read is
+    left out whole: half a slot would be an invented price."""
+    out: List[PriceSlot] = []
+    overrides = pricing.get("overrides")
+    for raw in overrides if isinstance(overrides, (list, tuple)) else ():
+        if not isinstance(raw, Mapping):
+            continue
+        try:
+            start, end = _clock_minute(raw.get("utc_start")), _clock_minute(raw.get("utc_end"))
+            days = tuple(_WEEKDAYS.index(str(d).strip().lower()) for d in raw.get("utc_days") or ())
+            out.append(PriceSlot(
+                amount_prompt_per_1m=float(raw["prompt"]) * 1_000_000.0 if raw.get("prompt") is not None else base[0],
+                amount_completion_per_1m=float(raw["completion"]) * 1_000_000.0
+                if raw.get("completion") is not None else base[1],
+                days=days, start_minute=start or 0, end_minute=end or 1440,
+                min_prompt_tokens=int(raw.get("min_prompt_tokens") or 0)))
+        except (TypeError, ValueError) as exc:
+            logger.debug("price slot left out: %s", exc)
+    return tuple(out)
 
 
 def price_from_openrouter_raw(raw: Mapping[str, Any], *, as_of: str = "") -> Optional[StructuredPrice]:
@@ -335,10 +477,11 @@ def price_from_openrouter_raw(raw: Mapping[str, Any], *, as_of: str = "") -> Opt
         completion_per_token = float(pricing.get("completion"))
     except (TypeError, ValueError):
         return None
+    base = (prompt_per_token * 1_000_000.0, completion_per_token * 1_000_000.0)
     return StructuredPrice(
-        amount_prompt_per_1m=prompt_per_token * 1_000_000.0,
-        amount_completion_per_1m=completion_per_token * 1_000_000.0,
+        amount_prompt_per_1m=base[0], amount_completion_per_1m=base[1],
         currency="USD", source="openrouter_pricing_field", as_of=as_of,
+        slots=_price_slots(pricing, base),
     )
 
 
@@ -451,8 +594,12 @@ def estimate_detailed(
     assumed_iterations: int = DEFAULT_ASSUMED_ITERATIONS,
     local_latency: Optional[Mapping[str, Any]] = None,
     run_measured: Optional[Mapping[str, Any]] = None,
+    price_at: Optional[datetime] = None,
 ) -> DetailedEstimate:
     """A CMP-08 estimate for one run of `definition`.
+
+    A model whose price changes by day, hour or prompt size is bounded by its
+    cheapest and its dearest slot; `price_at` uses the one in force then.
 
     Pure and read-only, same guarantee as `estimate()`: no network, no LLM
     call, nothing here reaches outside `definition` and the mappings passed
@@ -525,6 +672,7 @@ def estimate_detailed(
     reasons: List[str] = []
     seen_reasons: set = set()
     prices_used: Dict[str, Any] = {}
+    varying: List[str] = []
 
     node_act_min = node_act_max = 0
     model_calls_min = model_calls_max = 0
@@ -636,11 +784,11 @@ def estimate_detailed(
                         _note(price_reason or f"model '{model}' unpriced")
                     else:
                         prices_used[model] = price.to_dict()
-                        per_call_min = ((tin_min / mc_min if mc_min else prompt_tokens) / 1_000_000.0) * price.amount_prompt_per_1m \
-                            + ((tout_min / mc_min if mc_min else completion_tokens) / 1_000_000.0) * price.amount_completion_per_1m
-                        usd_min = per_call_min * mc_min
-                        usd_max = (tin_max / 1_000_000.0) * price.amount_prompt_per_1m \
-                            + (tout_max / 1_000_000.0) * price.amount_completion_per_1m
+                        per_prompt = tin_max / mc_max
+                        usd_min = price.cost(tin_min, tout_min, prompt_tokens=per_prompt, when=price_at)[0]
+                        usd_max = price.cost(tin_max, tout_max, prompt_tokens=per_prompt, when=price_at)[1]
+                        if price.slots:
+                            varying.append(model)
                         row["usd"] = {"min": usd_min, "max": usd_max}
                         usd_min_total += usd_min
                         usd_max_total += usd_max
@@ -706,6 +854,12 @@ def estimate_detailed(
         assumptions.append(
             f"a 'skill' node with a bare config.model (no calls_profile) is assumed to make "
             f"exactly 1 model call of {prompt_tokens} prompt + {completion_tokens} completion tokens")
+
+    for model in dict.fromkeys(varying):
+        assumptions.append(
+            f"the price of '{model}' changes by day, UTC hour or prompt size: "
+            + (f"priced as of {price_at.astimezone(timezone.utc).strftime('%A %H:%M')} UTC" if price_at is not None
+               else "the range covers its cheapest and its dearest slot"))
 
     measured: Optional[Dict[str, Any]] = None
     if run_measured is not None:

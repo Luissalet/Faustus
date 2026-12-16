@@ -84,6 +84,31 @@ STATUS_TOOL = Tool(
         "required": ["run_id"]},
 )
 
+ESTIMATE_TOOL = Tool(
+    name="workflow_estimate",
+    description=("Estimate one run of a workflow definition before starting it: node activations, model calls, "
+                 "external operations, tokens and cost. Models whose price changes by day, hour or prompt size give "
+                 "a range from the cheapest to the dearest slot; price_at uses the price in force then. Starts nothing."),
+    inputSchema={"type": "object", "properties": {
+        "definition": {"type": "object", "description": "The workflow definition."},
+        "published_prices": {"type": "boolean", "description": "Read the named models' published prices (default true)."},
+        "price_at": {"type": "string", "description": "\"now\" or an ISO date and time."},
+        "prices": {"type": "object", "description": "{model: {prompt_usd_per_1k, completion_usd_per_1k}} for models with no published price."}},
+        "required": ["definition"]},
+    annotations={"readOnlyHint": True},
+)
+PRICE_TOOL = Tool(
+    name="model_price_windows",
+    description=("What a hosted model costs right now and at which UTC hours of the week it is cheapest or dearest, "
+                 "for choosing when to run a long job. Reads the public price catalogue."),
+    inputSchema={"type": "object", "properties": {
+        "model": {"type": "string", "description": "Model id in the catalogue, e.g. vendor/model."},
+        "prompt_tokens": {"type": "integer", "description": "Size of one prompt, for models that charge more for long ones."}},
+        "required": ["model"]},
+    annotations={"readOnlyHint": True},
+)
+FIXED_TOOLS = (STATUS_TOOL, ESTIMATE_TOOL, PRICE_TOOL)
+
 
 def _request(method: str, path: str, body: Optional[Dict[str, Any]] = None,
              timeout: float = _TIMEOUT) -> Dict[str, Any]:
@@ -129,8 +154,8 @@ def _tool_from_spec(spec: Dict[str, Any]) -> Tool:
 
 
 def fetch_tools() -> List[Tool]:
-    """Published workflows as tools, then the status tool. If Faustus cannot
-    be reached the list is just the status tool: a client that listed tools
+    """Published workflows as tools, then the fixed ones. If Faustus cannot
+    be reached the list is just the fixed ones: a client that listed tools
     while Faustus was down still gets a valid answer, and lists again later."""
     tools: List[Tool] = []
     try:
@@ -138,7 +163,7 @@ def fetch_tools() -> List[Tool]:
             tools.append(_tool_from_spec(spec))
     except Exception:  # noqa: BLE001 - see the docstring
         pass
-    tools.append(STATUS_TOOL)
+    tools.extend(FIXED_TOOLS)
     return tools
 
 
@@ -169,6 +194,11 @@ async def call_tool(name: str, arguments: Dict[str, Any]) -> List[TextContent]:
                 return _text("Error: run_id is required")
             data = await asyncio.to_thread(_request, "GET", f"/api/workflows/published/runs/{run_id}")
             return _text(render(data))
+        if name == "workflow_estimate":
+            body = {"published_prices": True, **args}
+            return _text(render(await asyncio.to_thread(_request, "POST", "/api/workflows/estimate?detail=1", body)))
+        if name == "model_price_windows":
+            return _text(render(await asyncio.to_thread(_request, "POST", "/api/workflows/price-windows", args)))
         wait = args.get("wait_seconds")
         timeout = _TIMEOUT + _WAIT_MARGIN + (float(wait) if isinstance(wait, (int, float)) else 30.0)
         data = await asyncio.to_thread(

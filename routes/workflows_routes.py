@@ -229,6 +229,21 @@ def _detail_inputs_from_payload(payload: dict, definition=None) -> dict:
     }
 
 
+def _price_at_from_payload(payload: dict):
+    """`price_at`: "now" or an ISO moment (UTC when it has no offset)."""
+    raw = payload.get("price_at")
+    if raw in (None, ""):
+        return None
+    from datetime import datetime, timezone
+    if str(raw).strip().lower() == "now":
+        return datetime.now(timezone.utc)
+    try:
+        moment = datetime.fromisoformat(str(raw).strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="price_at: expected \"now\" or an ISO date and time")
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
 def _prices_from_payload(payload: dict) -> dict:
     """`prices: {model_id: {"prompt_usd_per_1k", "completion_usd_per_1k"}}`,
     shared by `/estimate` and `/preflight` so the two never parse it
@@ -348,7 +363,10 @@ def setup_workflows_routes():
         docstring for every optional input this route threads through from
         the request body: `capability_pricing`, `skill_calls_profiles`,
         `local_latency`; `run_id`, if the run exists, supplies `measured`
-        from `WorkflowStore.usage_so_far`). The plain (non-detail) shape is
+        from `WorkflowStore.usage_so_far`). `published_prices: true` reads the
+        named models' prices from the public catalogue, and `price_at` ("now"
+        or an ISO moment) uses the price in force then instead of the range
+        between the cheapest and the dearest hour. The plain (non-detail) shape is
         unchanged — `preflight.py` and every existing caller of this route
         still gets exactly what they got before.
 
@@ -373,10 +391,44 @@ def setup_workflows_routes():
             loaded = store.get_run(raw_run_id)
             if loaded is not None:
                 run_measured = store.usage_so_far(raw_run_id)
+        detail_inputs = _detail_inputs_from_payload(payload, definition)
+        if payload.get("published_prices") and not detail_inputs["capability_pricing"]:
+            from src.model_price_catalogue import PriceCatalogueError, pricing_for
+            named = {str((n.config or {}).get("model") or "").strip() for n in definition.nodes} - {""}
+            try:
+                detail_inputs["capability_pricing"] = await asyncio.to_thread(pricing_for, sorted(named))
+            except PriceCatalogueError as exc:
+                raise HTTPException(status_code=502, detail=str(exc))
         result = compute_detailed(definition, prices=prices or None,
-                                  run_measured=run_measured,
-                                  **_detail_inputs_from_payload(payload, definition))
+                                  run_measured=run_measured, price_at=_price_at_from_payload(payload),
+                                  **detail_inputs)
         return {"ok": True, "estimate": result.to_dict()}
+
+    @router.post("/price-windows")
+    async def price_windows_route(request: Request):
+        """What a model costs now, when in the week it is cheapest and every
+        price stretch in UTC. Body: `{model}` (read from the published price
+        catalogue) or `{pricing}` (an entry the caller already has), plus
+        `prompt_tokens?` for models that charge more for long prompts and
+        `price_at?`."""
+        require_admin(request)
+        payload = await _json_object(request)
+        from src.model_price_catalogue import PriceCatalogueError, price_windows
+        pricing = payload.get("pricing")
+        model = str(payload.get("model") or "").strip()
+        if not model and not isinstance(pricing, dict):
+            raise HTTPException(status_code=400, detail="model or pricing is required")
+        try:
+            size = max(0, int(payload.get("prompt_tokens") or 0))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="prompt_tokens: expected a number")
+        try:
+            out = await asyncio.to_thread(
+                price_windows, model, pricing if isinstance(pricing, dict) else None,
+                prompt_tokens=size, when=_price_at_from_payload(payload))
+        except PriceCatalogueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        return {"ok": True, **out}
 
     @router.post("/compare-plans")
     async def compare_plans(request: Request):
