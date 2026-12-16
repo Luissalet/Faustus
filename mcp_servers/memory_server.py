@@ -124,6 +124,7 @@ def _ensure_init():
 
 @server.list_tools()
 async def list_tools() -> list[Tool]:
+    from src.assignment_schemas import DESCRIPTION as ASSIGNMENT_DESCRIPTION, PARAMETERS as ASSIGNMENT_PARAMETERS
     from src.family_deliveries import tool_specs
     return [
         Tool(
@@ -209,6 +210,8 @@ async def list_tools() -> list[Tool]:
                 "required": ["action"],
             },
         ),
+        Tool(name="assignment", description=ASSIGNMENT_DESCRIPTION, inputSchema=ASSIGNMENT_PARAMETERS,
+             annotations={"destructiveHint": False}),
         Tool(
             name="memory_review",
             description=(
@@ -385,6 +388,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         from src.family_library import save_passage
         result = await asyncio.to_thread(save_passage, arguments["uri"], arguments.get("locator", ""),
                                          arguments["title"], arguments["excerpt"])
+        return _text_result(json.dumps(result, ensure_ascii=False))
+    if name == "assignment":
+        from src import assignments
+        try:
+            result = await asyncio.to_thread(assignments.call, arguments or {}, owner=_configured_owner() or "")
+        except assignments.AssignmentError as exc:
+            return _text_result(f"Error: {exc}")
         return _text_result(json.dumps(result, ensure_ascii=False))
     if name == "memory_review":
         from src import memory_review

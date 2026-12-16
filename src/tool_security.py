@@ -188,6 +188,8 @@ NON_ADMIN_BLOCKED_TOOLS = BUILTIN_EMAIL_TOOLS | {
     "family_memory_search",
     # The machine owner's learned memory, reviewed (src/memory_review.py).
     "memory_review",
+    # Resumable assignments run the machine owner's apps (src/assignments.py).
+    "assignment",
     "vault_unlock",
     "download_model",
     "serve_model",

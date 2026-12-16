@@ -650,6 +650,9 @@ def _studio_item(uri: str, locator: Optional[str]) -> Optional[Dict[str, Any]]:
     elif uri.startswith("hoard://faustus/example/"):
         key = urllib.parse.unquote(uri[len("hoard://faustus/example/"):])
         url = "/library?" + urllib.parse.urlencode({"type": "family", "example": key})
+    elif uri.startswith("hoard://faustus/assignment/"):
+        key = urllib.parse.unquote(uri[len("hoard://faustus/assignment/"):])
+        url = "/library?" + urllib.parse.urlencode({"type": "family", "assignment": key})
     else:
         return None
     return {"ok": True, "uri": uri, "app": "faustus", "app_name": "Faustus", "action": "open",

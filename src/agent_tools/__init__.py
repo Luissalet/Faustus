@@ -796,6 +796,13 @@ from .memory_review_tools import MemoryReviewTool  # noqa: E402
 TOOL_TAGS |= {"memory_review"}
 TOOL_HANDLERS["memory_review"] = MemoryReviewTool().execute
 
+# A multi-step request kept as a resumable sequence of expected results --
+# src/agent_tools/assignment_tools.py, src/assignments.py.
+from .assignment_tools import AssignmentTool  # noqa: E402
+
+TOOL_TAGS |= {"assignment"}
+TOOL_HANDLERS["assignment"] = AssignmentTool().execute
+
 # ---------------------------------------------------------------------------
 # Re-exports from sub-modules
 # ---------------------------------------------------------------------------

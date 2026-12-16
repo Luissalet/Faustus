@@ -806,6 +806,9 @@ _register({"family_memory_search"}, ToolEffect.READ_PRIVATE, ToolEffect.BROKERED
 # Claims without backing and open contradictions in the owner's learned memory (src/agent_tools/
 # memory_review_tools.py): a local read of the owner's own store. Nothing is written or settled.
 _register({"memory_review"}, ToolEffect.READ_PRIVATE)
+# Resumable assignments (src/agent_tools/assignment_tools.py): list/get/examples only read; begin, record and amend
+# write the owner's own record, and run/keep call a family app's tool through the hub, the same class as agora_write.
+_register({"assignment"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 # Isolated, comparable alternatives (CMP-13, W2-G, src/agent_tools/
 # alternatives_tools.py). `alt_compare` only reads a diff against the base
 # (same class as git_diff) -- READ_WORKSPACE, workspace-sourced content.
@@ -1748,6 +1751,7 @@ def capabilities_for_tool(tool_name: Any) -> ToolCapabilities:
 
 _PRIVATE_ACTION_READS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
+        "assignment": frozenset(("list", "get", "examples")),
         "brain": frozenset({"search", "read", "entity", "timeline", "neighbors", "facts", "review"}),
         "manage_calendar": frozenset({"list_calendars", "list_events"}),
         "manage_contact": frozenset({"list"}),
@@ -1768,6 +1772,7 @@ _PRIVATE_ACTION_READS: Mapping[str, frozenset[str]] = MappingProxyType(
 
 _PRIVATE_ACTION_WRITES: Mapping[str, frozenset[str]] = MappingProxyType(
     {
+        "assignment": frozenset(("begin", "run", "record", "amend", "keep", "reuse")),
         "brain": frozenset({"write", "append", "daily"}),
         "manage_calendar": frozenset(
             {"create_event", "update_event", "delete_event"}

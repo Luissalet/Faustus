@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.agent_tools import ToolBlock, TOOL_TAGS
 from src.app_dock_contract import APP_DOCK_SCHEMAS
+from src.assignment_schemas import ASSIGNMENT_TOOL_SCHEMAS
 from src.blender_live.client import OPERATIONS as BLENDER_LIVE_OPERATIONS
 from src.unity.tool import DESCRIPTION as UNITY_DESCRIPTION, SCHEMA as UNITY_SCHEMA
 from src.godot.tool import DESCRIPTION as GODOT_DESCRIPTION, SCHEMA as GODOT_SCHEMA
@@ -4134,6 +4135,7 @@ FUNCTION_TOOL_SCHEMAS = [
             }
         }
     },
+    *ASSIGNMENT_TOOL_SCHEMAS,
     {
         "type": "function",
         "function": {

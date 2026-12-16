@@ -1503,6 +1503,14 @@ EXAMPLES: Dict[str, List[str]] = {
         "find my notes from last month's meeting minutes",
         "abre el documento que tengo guardado sobre el seguro",
     ],
+    "assignment": [
+        "guarda este encargo por pasos con el resultado que esperas de cada uno",
+        "sigue el encargo donde se quedó",
+        "haz lo mismo que la otra vez pero con estos datos nuevos",
+        "what is left of the assignment we started yesterday?",
+        "is there an earlier example of a report like this one we can reuse?",
+        "keep this finished assignment as an example",
+    ],
     "memory_review": [
         "¿hay recuerdos tuyos que se contradicen?",
         "qué recuerdos no están respaldados por la fuente que citan",
