@@ -12,3 +12,16 @@ def test_closing_audit_cleans_test_builds_but_keeps_sources():
     assert "__pycache__" in note and "compiled test executable" in note
     assert "must hold nothing else" in note
     assert "source trees, packaging metadata" in note
+
+def test_coding_rules_prefer_the_named_library_when_paths_differ():
+    rules = agent_loop._workspace_coding_rules("/app")
+    assert "the named library's answer is the one to deliver" in rules
+    assert "encode the query as a query" in rules
+
+def test_coding_rules_ask_for_a_family_wide_search_when_removing():
+    rules = agent_loop._workspace_coding_rules("/app")
+    assert "search by the pattern of the whole family" in rules
+    assert "showing zero matches" in rules
+
+def test_unattended_rules_only_exclude_options_a_policy_sentence_forbids():
+    assert "Rule an option out only when a policy sentence forbids it" in agent_loop.UNATTENDED_DIRECTIVE
