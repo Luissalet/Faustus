@@ -34,14 +34,29 @@ def result_hash(text: Any) -> str:
     return hashlib.sha1(str(text or "").encode("utf-8", "replace")).hexdigest()
 
 
+_BOOKKEEPING_KEYS = frozenset({
+    "attempt_id", "effect_id", "step_snapshot", "worker_reads_since_write",
+    "schema_validation_receipt", "sequence", "round", "round_num",
+})
+
+
+def _is_bookkeeping(key: Any) -> bool:
+    """Per-invocation identities, clocks and receipts, not the observed outcome."""
+    name = str(key)
+    return name in _BOOKKEEPING_KEYS or name.endswith(("_id", "_ms", "_at"))
+
+
 def observation_hash(result: Any, formatted: str) -> str:
     """Compare the returned data before clocks and advice decorate the model's copy."""
     if not isinstance(result, dict):
         return result_hash(formatted)
     # Receipt identities change on each invocation. Keep the actual outcome,
     # including error, exit code, execution target and structured tool data.
+    # The argument-validation receipt carries the round number, so it changes
+    # every round even when the call and its output do not (live, 16-12-2026:
+    # one read ran 23 times with the same output and the note never showed).
     payload = {key: value for key, value in result.items()
-               if key not in {"attempt_id", "effect_id", "step_snapshot", "worker_reads_since_write"}}
+               if not _is_bookkeeping(key)}
     if not payload:
         return result_hash(formatted)
     try:

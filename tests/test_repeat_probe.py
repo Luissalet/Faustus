@@ -61,3 +61,20 @@ def test_native_repeat_compares_execution_results_but_keeps_live_clocks(monkeypa
         assert item["_result_hash"] != fourth["_result_hash"]
         assert marker not in item["content"]
     assert marker not in append(9)["content"]
+
+
+def test_round_stamped_receipts_do_not_hide_an_identical_result():
+    from src.repeat_probe import observation_hash
+
+    def raw(round_num, **changes):
+        return {
+            "output": "None None\n0 0", "exit_code": 0,
+            "execution_target": {"kind": "wsl", "cwd": "/app", "shell": "/bin/sh"},
+            "schema_validation_receipt": {"stage": "candidate_prepared", "round_num": round_num,
+                                          "catalogue_sha256": "abc"},
+            "call_id": f"call-{round_num}", "duration_ms": round_num * 3, **changes,
+        }
+
+    assert observation_hash(raw(20), "x") == observation_hash(raw(21), "y")
+    assert observation_hash(raw(20), "x") != observation_hash(raw(21, output="1 2"), "x")
+    assert observation_hash(raw(20), "x") != observation_hash(raw(21, exit_code=1), "x")
