@@ -17187,6 +17187,12 @@ async def _stream_agent_loop_body(
                         _audit_text = _audit_text + _named_library.audit_addendum(_unused_libs)
                         _ledger.notes.append(f"unused_named_library={len(_unused_libs)}")
                         logger.info("[harness] audit names %d library(ies) the run never used", len(_unused_libs))
+                    from src import extract_target as _extract_target
+                    _extract_note = await asyncio.to_thread(
+                        _extract_target.audit_addendum, _example_constants.request_text(messages))
+                    if _extract_note:
+                        _audit_text = _audit_text + _extract_note
+                        _ledger.notes.append("extract_target")
                 except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] example constants check skipped: %s", _ex_err)
                 messages.append({
