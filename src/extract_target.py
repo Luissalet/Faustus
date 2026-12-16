@@ -14,7 +14,8 @@ import re
 from typing import List, Tuple
 
 _TARGET_RE = re.compile(
-    r"\b(?:extract|unpack|unzip|untar|decompress)\w*\b[^.\n]{0,80}?\b(?:to|into|in|under)\s+`?(/[\w.\-/]+?|[A-Za-z]:[\\/][\w.\-\\/]+?)`?(?=[\s.,;:)]|$)",
+    r"\b(?:extract|unpack|unzip|untar|decompress)\w*\b(?:(?!\.\s)[^\n]){0,80}?\b(?:to|into|in|under)\s+"
+    r"(?:`([^`\n]+)`|(/[^\s`'\"]*|[A-Za-z]:[\\/][^\s`'\"]*))",
     re.IGNORECASE,
 )
 MAX_LISTED = 15
@@ -24,37 +25,48 @@ MAX_WALK = 5000
 def extraction_targets(request: str) -> List[str]:
     out: List[str] = []
     for match in _TARGET_RE.finditer(request or ""):
-        path = match.group(1).rstrip("/\\") or "/"
+        quoted, free = match.group(1), match.group(2)
+        path = (quoted or (free or "").rstrip(".,;:)!?'\"")).strip()
+        if not path or not (path.startswith("/") or re.match(r"[A-Za-z]:[\\/]", path)):
+            continue
+        path = path.rstrip("/\\") or "/"
         if path not in out:
             out.append(path)
     return out
 
 
-def describe(path: str) -> Tuple[List[str], int]:
-    """Top-level entries (sorted, dirs marked with /) and the number of files below."""
+def describe(path: str) -> Tuple[List[str], int, str]:
+    """Top-level entries (dirs marked with /), the file count below, and a
+    state: "ok", "partial" (count stopped at MAX_WALK), "missing" or "unreadable"."""
+    if not os.path.exists(path):
+        return [], 0, "missing"
     try:
         entries = sorted(os.listdir(path))
     except OSError:
-        return [], -1
+        return [], 0, "unreadable"
     shown = [e + ("/" if os.path.isdir(os.path.join(path, e)) else "") for e in entries if not e.startswith(".faustus")]
-    files = 0
+    files, state = 0, "ok"
     for _root, dirs, names in os.walk(path):
         dirs[:] = [d for d in dirs if not d.startswith(".faustus") and d not in (".git", "node_modules")]
         files += len(names)
         if files >= MAX_WALK:
+            state = "partial"
             break
-    return shown, files
-
+    return shown, files, state
 
 def audit_addendum(request: str) -> str:
     parts = []
     for path in extraction_targets(request):
-        shown, files = describe(path)
-        if files < 0:
+        shown, files, state = describe(path)
+        if state == "missing":
             parts.append(f"`{path}` does not exist yet")
             continue
+        if state == "unreadable":
+            parts.append(f"`{path}` exists but could not be listed (check its permissions)")
+            continue
         listed = ", ".join(shown[:MAX_LISTED]) + (" ..." if len(shown) > MAX_LISTED else "")
-        parts.append(f"`{path}` now holds {listed or 'nothing'} ({files} files in total)")
+        count = f"at least {files} files" if state == "partial" else f"{files} files in total"
+        parts.append(f"`{path}` now holds {listed or 'nothing'} ({count})")
     if not parts:
         return ""
     return (

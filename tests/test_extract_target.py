@@ -21,3 +21,18 @@ def test_addendum_lists_what_the_folder_holds(tmp_path):
     missing = audit_addendum(f"Extract the source to {tmp_path / 'nope'} please")
     assert "does not exist yet" in missing
     assert audit_addendum("Fix the failing test.") == ""
+
+def test_targets_keep_dots_quotes_and_sentence_bounds():
+    assert extraction_targets("Extract archive.tar.gz into /work and build.") == ["/work"]
+    assert extraction_targets("Extract source to /work/v2.3.") == ["/work/v2.3"]
+    assert extraction_targets("Unzip source into `/opt/build.with.dots` now") == ["/opt/build.with.dots"]
+    assert extraction_targets(r"Unpack source into C:\release.v2\build, then run") == [r"C:\release.v2\build"]
+    assert extraction_targets("Extract the logs. Then copy the report to /tmp/out.") == []
+
+
+def test_partial_count_is_marked(tmp_path, monkeypatch):
+    import src.extract_target as et
+    for i in range(3):
+        (tmp_path / f"f{i}").write_text("x")
+    monkeypatch.setattr(et, "MAX_WALK", 2)
+    assert "at least 3 files" in et.audit_addendum(f"Extract it into {tmp_path} please")
