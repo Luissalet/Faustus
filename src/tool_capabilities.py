@@ -803,6 +803,9 @@ _register({"agora_write"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultInte
 # external-context gate like the brain's read-only actions.
 _register({"family_memory_search"}, ToolEffect.READ_PRIVATE, ToolEffect.BROKERED_NETWORK_READ,
           result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# Claims without backing and open contradictions in the owner's learned memory (src/agent_tools/
+# memory_review_tools.py): a local read of the owner's own store. Nothing is written or settled.
+_register({"memory_review"}, ToolEffect.READ_PRIVATE)
 # Isolated, comparable alternatives (CMP-13, W2-G, src/agent_tools/
 # alternatives_tools.py). `alt_compare` only reads a diff against the base
 # (same class as git_diff) -- READ_WORKSPACE, workspace-sourced content.

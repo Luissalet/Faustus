@@ -84,7 +84,7 @@ _NUMBER_RE = re.compile(
     \s?
     (?P<percent>%)?
     (?:\s?(?P<unit>{'|'.join(re.escape(u) for u in _UNIT_WORDS if u != '%')}|
-        {'|'.join(_CURRENCY_CODES)}))?
+        {'|'.join(_CURRENCY_CODES)})\b)?
     """,
     re.IGNORECASE | re.VERBOSE,
 )
@@ -99,6 +99,14 @@ _ES_LONG_DATE_RE = re.compile(
 _EN_LONG_DATE_RE = re.compile(
     rf"\b(?P<mon>{_MONTH_WORD})\.?\s+(?P<d>\d{{1,2}})(?:st|nd|rd|th)?"
     rf"(?:,?\s+(?P<y>\d{{4}}))?\b",
+    re.IGNORECASE,
+)
+
+#: "3 March 2021", "3rd of March", "3 de marzo", "3 marzo 2021". Without a year
+#: the month has to be written out: "12 may" or "3 mar" are too short to be sure.
+_DAY_FIRST_DATE_RE = re.compile(
+    rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)?\s+(?:de\s+|of\s+)?(?P<mon>{_MONTH_WORD})\b\.?"
+    rf"(?:,?\s+(?:del?\s+)?(?P<y>\d{{4}})\b)?",
     re.IGNORECASE,
 )
 
@@ -233,7 +241,7 @@ def extract_specifics(text: Any) -> List[Dict[str, Any]]:
     working = _mask(working, quote_spans)
     claimed.extend(quote_spans)
 
-    # 4) dates — ISO, Spanish long form, English long form, D/M/Y slash form
+    # 4) dates — ISO, written out with the day first or the month first, D/M/Y slash form
     date_spans: List[Tuple[int, int]] = []
     for m in _ISO_DATE_RE.finditer(working):
         y, mo, d = int(m["y"]), int(m["m"]), int(m["d"])
@@ -243,7 +251,7 @@ def extract_specifics(text: Any) -> List[Dict[str, Any]]:
     working = _mask(working, date_spans)
     claimed.extend(date_spans)
 
-    for pattern in (_ES_LONG_DATE_RE, _EN_LONG_DATE_RE):
+    for pattern in (_ES_LONG_DATE_RE, _DAY_FIRST_DATE_RE, _EN_LONG_DATE_RE):
         spans: List[Tuple[int, int]] = []
         for m in pattern.finditer(working):
             mon = _MONTHS_ALL.get(m["mon"].lower())
@@ -251,6 +259,8 @@ def extract_specifics(text: Any) -> List[Dict[str, Any]]:
                 continue
             d = int(m["d"])
             if not (1 <= d <= 31):
+                continue
+            if pattern is _DAY_FIRST_DATE_RE and not m["y"] and len(m["mon"]) < 4:
                 continue
             y = int(m["y"]) if m.groupdict().get("y") else None
             out.append({"type": "date", "value": m.group(0),

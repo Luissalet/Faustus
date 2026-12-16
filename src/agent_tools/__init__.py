@@ -789,6 +789,13 @@ from .family_memory_tools import FamilyMemorySearchTool  # noqa: E402
 TOOL_TAGS |= {"family_memory_search"}
 TOOL_HANDLERS["family_memory_search"] = FamilyMemorySearchTool().execute
 
+# What in the learned memory deserves a second look (claims without backing, contradictions) --
+# src/agent_tools/memory_review_tools.py, src/memory_review.py.
+from .memory_review_tools import MemoryReviewTool  # noqa: E402
+
+TOOL_TAGS |= {"memory_review"}
+TOOL_HANDLERS["memory_review"] = MemoryReviewTool().execute
+
 # ---------------------------------------------------------------------------
 # Re-exports from sub-modules
 # ---------------------------------------------------------------------------

@@ -1503,6 +1503,14 @@ EXAMPLES: Dict[str, List[str]] = {
         "find my notes from last month's meeting minutes",
         "abre el documento que tengo guardado sobre el seguro",
     ],
+    "memory_review": [
+        "¿hay recuerdos tuyos que se contradicen?",
+        "qué recuerdos no están respaldados por la fuente que citan",
+        "do any of your memories conflict with each other?",
+        "check whether these figures appear in the source before saving them",
+        "repasa la memoria y dime qué no cuadra",
+        "which facts you learned have no backing?",
+    ],
     "agent_message": [
         "tell the other agent's chat that the build is ready",
         "avisa al otro agente de que he terminado la migración",

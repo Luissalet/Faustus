@@ -4137,6 +4137,25 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "memory_review",
+            "description": "Review the learned memory, read-only. grounding: items whose numbers, dates, names or links are not in the evidence they cite. conflicts: contradicting pairs nobody settled, with both texts. check: test a claim against source texts before saving it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "view": {"type": "string", "enum": ["all", "grounding", "conflicts", "check"], "description": "Default all (grounding and conflicts)"},
+                    "item_id": {"type": "string", "description": "Only this memory (id or its first characters)"},
+                    "status": {"type": "string", "enum": ["open", "suggested", "superseded", "kept_new", "kept_old", "kept_both"], "description": "conflicts: which ones (default open)"},
+                    "claim": {"type": "string", "description": "check: the sentence to test"},
+                    "evidence": {"type": "array", "items": {"type": "string"}, "description": "check: the source texts"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "run_report",
             "description": "Durable run facts. views: effects (egress actions; unresolved=true re-checks destinations, never resends), ledger (turn call-by-call), cost (time/tokens by cause; unknowns stay unknown), steering (applied/dropped), orphans (workers whose parent is gone). Use before resending unknown outcomes or explaining slow/expensive turns.",
             "parameters": {

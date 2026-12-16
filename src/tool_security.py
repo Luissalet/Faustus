@@ -186,6 +186,8 @@ NON_ADMIN_BLOCKED_TOOLS = BUILTIN_EMAIL_TOOLS | {
     "vault_get",
     # The machine owner's family memory (src/family_memory.py).
     "family_memory_search",
+    # The machine owner's learned memory, reviewed (src/memory_review.py).
+    "memory_review",
     "vault_unlock",
     "download_model",
     "serve_model",

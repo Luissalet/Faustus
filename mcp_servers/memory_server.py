@@ -210,6 +210,24 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="memory_review",
+            description=(
+                "Review the learned memory without changing it: items whose numbers, dates, names, quotes or links "
+                "are not in the evidence they cite (grounding) and pairs that contradict each other (conflicts). "
+                "view=check tests a claim against source texts before it is saved."
+            ),
+            inputSchema={"type": "object", "properties": {
+                "view": {"type": "string", "enum": ["all", "grounding", "conflicts", "check"]},
+                "item_id": {"type": "string", "description": "Only this memory (id or its first characters)."},
+                "status": {"type": "string", "enum": ["open", "suggested", "superseded", "kept_new", "kept_old", "kept_both"],
+                           "description": "conflicts: which ones (default open)."},
+                "claim": {"type": "string", "description": "check: the sentence to test."},
+                "evidence": {"type": "array", "items": {"type": "string"}, "description": "check: the source texts."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            }},
+            annotations={"readOnlyHint": True},
+        ),
+        Tool(
             name="family_library",
             description="Search passages in the active sphere's central memory, list an item's linked records or resolve a family address without opening its app.",
             inputSchema={"type": "object", "required": ["action"], "properties": {
@@ -368,6 +386,17 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         result = await asyncio.to_thread(save_passage, arguments["uri"], arguments.get("locator", ""),
                                          arguments["title"], arguments["excerpt"])
         return _text_result(json.dumps(result, ensure_ascii=False))
+    if name == "memory_review":
+        from src import memory_review
+        args = arguments if isinstance(arguments, dict) else {}
+        try:
+            report = await asyncio.to_thread(
+                memory_review.review, _configured_owner() or "", view=args.get("view") or "all",
+                limit=args.get("limit"), item_id=args.get("item_id"), status=args.get("status") or "open",
+                claim=args.get("claim"), evidence=args.get("evidence"))
+        except memory_review.MemoryReviewError as exc:
+            return _text_result(f"Error: {exc}")
+        return _text_result(json.dumps(report, ensure_ascii=False))
     if name == "family_library":
         from src.family_library import lookup
         result = await asyncio.to_thread(lookup, arguments.get("action", ""), arguments)
