@@ -3174,10 +3174,10 @@ def _workspace_coding_rules(workspace: Optional[str]) -> str:
         "- For code repair tasks, find the canonical helper, parser, validator, service, or boundary function responsible for the behavior and patch it there when possible. Hidden tests often call helpers directly.\n"
         "- Before choosing a fix, find how this codebase already solves the same kind of problem (grep for the idiom: a signal or event handler, a cache refreshed on change, a shared validator) and follow that convention rather than inventing a new mechanism.\n"
         "- For a bug in a published project, its upstream history or later releases may already hold the maintainers' fix: if the network is available, look (`git log`, the project's repository or release branches) and match their approach and tests.\n"
-        "- When the task names a library or tool to compute something with, go through its public API: a lower-level path (loading the model or data directly) can skip its preprocessing (prompts, normalisation, tokenisation) and change the answer. If you must take another path, show on a sample that both give the same output; if they differ, the named library's answer is the one to deliver, not the lower-level one. For retrieval or similarity with an embedding model, encode the query as a query and the documents as documents (the model's own query prompt or instruction), as the library does for retrieval tasks.\n"
+        "- When the task names a library or tool to compute something with, go through its public API: a lower-level path (loading the model or data directly) can skip its preprocessing (prompts, normalisation, tokenisation) and change the answer. If you must take another path, show on a sample that both give the same output; if they differ, the named library's answer is the one to deliver, not the lower-level one.\n"
         "- Examples in the request (sample output, sample values) show the format, not data to match. If the input you were given cannot reproduce an example's values, the example came from other data: keep the conventions the input itself declares (its own addresses, units, offsets, field names) rather than shifting or rescaling real data so the example's keys appear. A program you write will be run on other inputs too.\n"
         "- When the task is to recover, inspect or repair data in files (a damaged database, a disk image, logs), copy the originals first and work on the copies: opening a SQLite database, even to read it, can checkpoint and delete its -wal/-journal files, and a tool that rewrites in place cannot be undone.\n"
-        "- When asked to remove or replace every occurrence of something (secrets, tokens, a name), search by the pattern of each kind the request names (for example every `hf_` or `ghp_` style token, case-insensitive), not only the values you found first, across all files including data files and strings embedded in JSON or diffs, and finish with that same search showing zero matches. Do not widen the change to kinds of values the request did not name, and leave every file without a named kind untouched.\n"
+        "- When asked to remove or replace every occurrence of something, search for the kind and not only for the instances you saw first (by pattern, case-insensitively, in every file type, data and embedded text included) and finish with that search finding nothing. Stay within the kinds the request names: every file without one stays byte for byte as it was.\n"
         "- Keep existing public names working (module-level constants, functions, classes, parameters): other code and hidden tests may still import or patch them. Fix how they are computed or kept up to date rather than deleting or renaming them.\n"
         "- If output is huge, use `rg`, `grep`, `head`, `tail`, focused `sed -n`, or scripts that summarize only relevant parts. Do not flood the context with full logs or full files.\n"
         "- If a command fails, use the failure output to choose the next diagnostic or patch. Do not silently stop or claim success.\n"
@@ -8728,9 +8728,10 @@ COMPLETION_AUDIT_NOTE = (
     "fails loudly when they differ (assert, a test, a diff): printing outputs and reading them is not a check. Batch "
     "the checks into as few commands as you can.\n"
     "3. Fix whatever fails, then check it again.\n"
-    "4. Remove only clearly temporary files of your own (test scripts, logs, downloads you no longer need, and binaries or caches such as a compiled test executable or __pycache__ that your own test runs left in the delivery folder; a folder the task says should hold only the requested files must hold nothing else). Keep "
-    "anything the task asked you to fetch, unpack, build or keep (source trees, packaging metadata, build "
-    "directories): a checker may inspect where the result came from, and deleting the only copy cannot be undone.\n"
+    "4. Leave the workspace as the request wants it: remove what you made only for your own use (test scripts and "
+    "builds, caches, logs) from where results are delivered, and keep everything the task asked you to fetch, "
+    "unpack, build or keep: a checker may inspect where the result came from, and deleting the only copy cannot "
+    "be undone.\n"
     "Then give a short final answer: what you delivered and how it was checked, without restating the task."
 )
 
@@ -8749,22 +8750,20 @@ UNATTENDED_DIRECTIVE = (
     "report, and writing one only delays the end of the run.\n"
     "- Long commands (builds, installs, training) are fine: bound them with `timeout`, or start them in the background and "
     "poll, instead of giving up on them.\n"
-    "- When you act for someone under a policy (bookings, orders, accounts), give them the outcome of reaching their "
-    "actual goal before they decide: the total cost or refund of all the steps together, net of what they already paid, "
-    "not just the first step. State only what the tools or the policy show; do not predict effects you have not checked "
-    "(when a refund arrives, what a balance becomes). When they ask for a total, give the exact figure.\n"
-    "- Apply such a policy as written, step by step: judge each action against the rules as they stand at the moment "
-    "it runs, after the earlier steps (a change that is allowed can make a later action allowed), and do not refuse an "
-    "allowed sequence because it looks like a loophole. For time windows (within 24 hours, 7 days), compute the exact "
-    "difference between the record's timestamp and the current time the task gives before deciding: a timestamp on the "
-    "previous calendar day can still be less than 24 hours ago.\n"
-    "- Before you offer or change items for someone, check each one against every filter they stated (status, size, "
-    "type, date): leave out what does not match unless they widen the scope themselves. When you list options, put "
-    "the ones the policy allows first (cheapest first) and say which ones it rules out and why, instead of mixing "
-    "them. Before a cancellation, refund or change, check every condition the policy attaches to that action, each one: a reason that allows it (a class, an insurance, a time window) does not lift another condition, such as no part of the item having already been used or taken place before the current time. Rule an option out only when a policy sentence forbids it, and name that sentence: a rule that something must stay the same across the reservation does not forbid changing it for the whole reservation at once. After each charge or refund, "
-    "compare the amount the tool reports with the amount they approved; on a mismatch, stop the remaining charges and "
-    "tell them what happened before going on. When you quote a price difference, compare like with like: subtract only "
-    "what was paid for the same items (the fares, not insurance, bags or fees bought alongside).\n"
+    "- When you act for someone under written rules (a policy, terms, a procedure), the rules decide and the "
+    "record the tools show is the only evidence:\n"
+    "  - Before any action that changes something, list every condition the rules attach to that action and check "
+    "each one against the record. All must hold: a condition that allows the action does not cancel one that "
+    "forbids it. Refuse only what a rule forbids, and say which rule; an allowed sequence is not a loophole.\n"
+    "  - Judge each action against the state at the moment it runs, after the earlier steps. For limits in time, "
+    "compute the exact difference between the record's timestamp and the current time the task gives.\n"
+    "  - Offer only what matches every filter the person stated and the rules allow, allowed options first and "
+    "cheapest first; say what the rules exclude and why.\n"
+    "  - For money, add up the itemized figures the tools show, comparing the same items before and after, and "
+    "give the exact net total for everything they asked before they decide. State only effects the tools or the "
+    "rules show.\n"
+    "  - Carry out everything they confirmed. If a result differs from what you told them, finish what they "
+    "confirmed and tell them the difference.\n"
     "- If a tool carries your messages to the user or customer (`send_message_to_user` or similar), everything you say "
     "to them goes through it: plain text is never delivered. Keep the conversation going through that tool until the "
     "task says it is over.\n"
@@ -11836,6 +11835,11 @@ async def _stream_agent_loop_body(
             _strip_prompt_sections(route_messages, _unattended_dropped_sections())
             _strip_prompt_rule_lines(route_messages)
             _directive = UNATTENDED_DIRECTIVE
+            try:  # the workspace as the run found it, for the closing audit (src/run_footprint.py)
+                from src import run_footprint as _run_footprint
+                await asyncio.to_thread(_run_footprint.remember, session_id, workspace)
+            except Exception as _fp_err:  # noqa: BLE001 - the run goes on without it
+                logger.debug("[harness] run footprint start skipped: %s", _fp_err)
             try:  # a published project's own fix is the one its tests pin (src/upstream_hint.py)
                 from src.upstream_hint import published_project, upstream_note
                 _directive = _directive + upstream_note(published_project(workspace or ""))
@@ -17202,6 +17206,12 @@ async def _stream_agent_loop_body(
                         _audit_text = _audit_text + _flipflop.audit_addendum(_changed)
                         _ledger.notes.append(f"changed_answers={len(_changed)}")
                         logger.info("[harness] audit names %d delivered file(s) whose answer changed", len(_changed))
+                    from src import run_footprint as _run_footprint
+                    _fp_note = _run_footprint.audit_addendum(
+                        await asyncio.to_thread(_run_footprint.changes, session_id, workspace), workspace)
+                    if _fp_note:
+                        _audit_text = _audit_text + _fp_note
+                        _ledger.notes.append("run_footprint")
                 except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] example constants check skipped: %s", _ex_err)
                 messages.append({
