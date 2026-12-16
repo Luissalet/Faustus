@@ -37,7 +37,7 @@ async def test_private_script_removed_even_when_interrupted(monkeypatch, failure
     monkeypatch.setattr(st, "_ensure_tmux_session", AsyncMock())
     paths = []
 
-    async def interrupted(name, script, timeout, progress_cb):
+    async def interrupted(name, script, timeout, progress_cb, **kwargs):
         path = Path(script)
         paths.append(path)
         assert path.read_bytes() == b"echo status\n"
@@ -49,3 +49,40 @@ async def test_private_script_removed_even_when_interrupted(monkeypatch, failure
     with pytest.raises(failure):
         await st._run_tmux_bash("echo status", session_id="test", cwd=".", env=None, timeout=1)
     assert len(paths) == 1 and not paths[0].exists()
+
+
+@pytest.mark.asyncio
+async def test_silent_command_stops_at_the_idle_limit(monkeypatch):
+    sent = []
+    monkeypatch.setattr(st, "_tmux_send_line", AsyncMock())
+    monkeypatch.setattr(st, "_tmux_capture", AsyncMock(return_value="$ "))
+
+    async def fake_exec(*args, timeout=None):
+        sent.append(args)
+        return "", "", 0
+
+    monkeypatch.setattr(st, "_run_exec", fake_exec)
+    out, err, rc, timed_out = await st._run_tmux_script("s", "/tmp/x.sh", 30, None, idle_timeout=1)
+    assert timed_out == "idle" and rc == 124
+    assert ("tmux", "send-keys", "-t", "s", "C-c") in sent
+
+
+@pytest.mark.asyncio
+async def test_changing_output_is_not_idle(monkeypatch):
+    frames = iter(["START\n1", "START\n1\n2", "START\n1\n2\n3", "START\n1\n2\n3\nEND:0\n$ "])
+    monkeypatch.setattr(st, "_tmux_send_line", AsyncMock())
+
+    async def capture(name):
+        return next(frames)
+
+    async def fake_exec(*args, timeout=None):
+        return "", "", 0
+
+    monkeypatch.setattr(st, "_tmux_capture", capture)
+    monkeypatch.setattr(st, "_run_exec", fake_exec)
+    monkeypatch.setattr(st.secrets, "token_hex", lambda n: "X")
+    monkeypatch.setattr(st, "_output_after_marker",
+                        lambda cap, start, end: (cap.split("\nEND:")[0].replace("START\n", ""),
+                                                 0 if "END:0" in cap else None))
+    out, err, rc, timed_out = await st._run_tmux_script("s", "/tmp/x.sh", 30, None, idle_timeout=5)
+    assert timed_out is False and rc == 0 and out.endswith("3")

@@ -425,7 +425,8 @@ async def _run_tmux_bash(
     env: Optional[dict],
     timeout: float,
     progress_cb: Optional[Callable[[Dict], Awaitable[None]]] = None,
-) -> Tuple[str, str, Optional[int], bool]:
+    idle_timeout: float = 0,
+) -> Tuple[str, str, Optional[int], Any]:
     name = _tmux_session_name(session_id)
     await _ensure_tmux_session(name, cwd, env)
 
@@ -433,7 +434,7 @@ async def _run_tmux_bash(
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(content if content.endswith("\n") else content + "\n")
-        return await _run_tmux_script(name, script, timeout, progress_cb)
+        return await _run_tmux_script(name, script, timeout, progress_cb, idle_timeout=idle_timeout)
     finally:
         try:
             os.unlink(script)
@@ -448,7 +449,12 @@ async def _run_tmux_script(
     script: str,
     timeout: float,
     progress_cb: Optional[Callable[[Dict], Awaitable[None]]],
-) -> Tuple[str, str, Optional[int], bool]:
+    idle_timeout: float = 0,
+) -> Tuple[str, str, Optional[int], Any]:
+    """Run `script` in the tmux session. The fourth value is False when the
+    command finished, True when it hit `timeout`, and "idle" when its output
+    did not change for `idle_timeout` seconds (0 disables that check), as on
+    the plain path: live, 16-12-2026, one check sat silent for 54 minutes."""
     stamp = secrets.token_hex(12)
     start_marker = f"__ODYSSEUS_CMD_START_{stamp}__"
     end_prefix = f"__ODYSSEUS_CMD_END_{stamp}__:"
@@ -471,9 +477,14 @@ async def _run_tmux_script(
 
     started = time.time()
     last_tail = ""
+    last_body = None
+    last_change = started
     while True:
         capture = await _tmux_capture(name)
         body, rc = _output_after_marker(capture, start_marker, end_prefix)
+        if body != last_body:
+            last_body = body
+            last_change = time.time()
         tail = "\n".join(body.splitlines()[-PROGRESS_TAIL_LINES:])
         if progress_cb and tail != last_tail:
             last_tail = tail
@@ -488,13 +499,14 @@ async def _run_tmux_script(
         if rc is not None:
             cleaned = _clean_tmux_command_output(body, wrapped)
             return cleaned, "", rc, False
-        if time.time() - started > timeout:
+        idle = bool(idle_timeout) and time.time() - last_change > idle_timeout
+        if idle or time.time() - started > timeout:
             try:
                 await _run_exec("tmux", "send-keys", "-t", name, "C-c", timeout=3)
             except Exception:
                 pass
             cleaned = _clean_tmux_command_output(body, wrapped)
-            return cleaned, "", 124, True
+            return cleaned, "", 124, ("idle" if idle else True)
         await asyncio.sleep(0.5)
 
 
@@ -973,6 +985,7 @@ class BashTool:
         # setup hard-codes /bin/bash and cannot safely consume a native cwd.
         if session_id and not IS_WINDOWS and shutil.which("tmux"):
             _target = _execution_target(sandboxed=False, cwd=agent_cwd(), shell="/bin/bash (tmux)")
+            _tmux_idle_s = _idle_for_command(content, "bash")
             stdout, stderr, rc, timed_out = await _run_tmux_bash(
                 content,
                 session_id=str(session_id),
@@ -980,7 +993,14 @@ class BashTool:
                 env=_subproc_env,
                 timeout=DEFAULT_BASH_TIMEOUT,
                 progress_cb=progress_cb,
+                idle_timeout=_tmux_idle_s,
             )
+            if timed_out == "idle":
+                return {
+                    **_idle_result("bash", _tmux_idle_s, stdout, stderr),
+                    "tmux_session": _tmux_session_name(str(session_id)),
+                    "execution_target": _target,
+                }
             if timed_out:
                 return {
                     "error": f"bash: timed out after {DEFAULT_BASH_TIMEOUT}s — sent Ctrl-C to tmux session",
