@@ -71,13 +71,14 @@ const { createRoot } = await import('react-dom/client');
 const source = process.env.QA869_STUDIO_BASELINE
   ? execFileSync('git', ['show', '966b9195:studio/src/screens/Studio.tsx'], { cwd: root, encoding: 'utf8' })
   : readFileSync(join(root, 'studio/src/screens/Studio.tsx'), 'utf8');
-const effects = source.slice(source.indexOf('  const [draft, setDraft]'), source.indexOf('  const sendingMessage ='));
+const effects = source.slice(source.indexOf('  const [composition] = useState'), source.indexOf('  const sendingMessage ='));
 const harnessOut = join(dirname(out), 'draft-effects.mjs');
 await build({ stdin: { contents: `
-  import React, {useState,useEffect,useRef} from '${pathToFileURL(join(root, 'node_modules/react/index.js')).href}';
+  import React, {useState,useEffect,useRef,useCallback} from '${pathToFileURL(join(root, 'node_modules/react/index.js')).href}';
+  import {Composition,nextText} from './studio/src/lib/composition.ts';
   export function Harness({sessionId,knobs,fixture}) {
     const {readDraftFor,readDraftUpdatedAtFor,writeDraftFor,consumeExcursoDraftSeed,
-      loadSessionDraft,saveSessionDraft,readAttachmentsFor,writeAttachmentsFor,attachmentsFromMetadata,setTimeout,clearTimeout}=fixture;
+      readDraftIdFor,freshRef,loadSessionDraft,saveSessionDraft,readAttachmentsFor,writeAttachmentsFor,attachmentsFromMetadata,setTimeout,clearTimeout}=fixture;
     ${effects}
     fixture.screen={draft,attachments,setDraft,setAttachments};
     return null;
@@ -92,6 +93,7 @@ function fixture() {
     readDraftFor: id => texts.get(id) ?? '', readDraftUpdatedAtFor: id => times.get(id) ?? 0,
     writeDraftFor: (id, text) => { texts.set(id, text); times.set(id, Date.now()); },
     consumeExcursoDraftSeed: () => '',
+    readDraftIdFor: () => undefined, freshRef: { current: null },
     attachmentsFromMetadata: meta => meta.attachments.map(id => ({ id, name: id, mime: 'application/octet-stream', size: 0 })),
     readAttachmentsFor: id => files.get(id) ?? [], writeAttachmentsFor: (id, value) => files.set(id, value),
     loadSessionDraft: id => new Promise((resolve, reject) => loads.push({ id, resolve, reject })),
