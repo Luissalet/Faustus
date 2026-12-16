@@ -17156,6 +17156,22 @@ async def _stream_agent_loop_body(
                     _audit_text = _audit_text + _upstream_audit(published_project(workspace))
                 except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] removed public names check skipped: %s", _rn_err)
+                # A number the code took from the request's format example
+                # (src/example_constants.py).
+                try:
+                    from src import example_constants as _example_constants
+                    _ex_numbers = _example_constants.example_only_numbers(
+                        _example_constants.request_text(messages))
+                    if _ex_numbers:
+                        _ex_hits = await asyncio.to_thread(
+                            _example_constants.example_constant_hits,
+                            workspace, _ledger.mutated_paths(), _ex_numbers)
+                        if _ex_hits:
+                            _audit_text = _audit_text + _example_constants.audit_addendum(_ex_hits)
+                            _ledger.notes.append(f"example_constants={len(_ex_hits)}")
+                            logger.info("[harness] audit names %d constant(s) taken from the example", len(_ex_hits))
+                except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] example constants check skipped: %s", _ex_err)
                 messages.append({
                     "role": "user",
                     "_harness_note": True,
