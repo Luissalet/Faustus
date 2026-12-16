@@ -62,6 +62,8 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - Lee una respuesta o una salida de herramienta largas en cinco niveles de detalle (completo, frases clave, idea clave, una línea por sección y temas) con un deslizador o las teclas 1-5, y abre el original de cualquier fragmento. El servidor MCP `text_fold` ofrece `fold_text` y `fold_read`.
 - Busca y navega con **Ctrl+K**. Inglés y español, temas, densidad, tamaño de texto y movimiento reducido.
 - Instala Studio en el móvil como PWA con notificaciones, o abre una ventana flotante de pregunta rápida desde cualquier aplicación de Windows.
+- Los diagramas Mermaid de una respuesta se ven dibujados con los colores del tema: copia o descarga el SVG, mira el código o ábrelos a pantalla completa con zoom.
+- Dicta manteniendo pulsado `Ctrl+Espacio` (o el micrófono): al soltar se transcribe. Una pulsación corta sigue grabando hasta la siguiente y Esc lo descarta.
 
 ### Programación, herramientas y equipos de agentes
 

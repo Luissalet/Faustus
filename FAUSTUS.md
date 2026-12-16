@@ -19046,3 +19046,12 @@ Faustus compite con otros arneses de agente sobre el mismo modelo (DeepSeek-V4.1
 - **El adaptador de contenedor** pone el guardián de comandos en `observe`: el contenedor es el sandbox y la ejecución está aprobada para la tarea.
 
 Marcador y diario de rondas: documento del proyecto `claude/torneo-faustus-15-12.md`.
+
+## Studio: diagramas, dictado con tecla y borradores por identidad (16-12-2026)
+
+- **Diagramas Mermaid.** Las vallas ```` ```mermaid ```` (o `mmd`) de una respuesta se dibujan con `components/MermaidView.tsx`, y con ellas los diagramas de Actividad y de los carriles de traspaso. Copiar y descargar el SVG (con fondo y medidas propias), ver el código, y pantalla completa con zoom, arrastre y ajuste a la ventana. El motor (`lib/mermaid.ts`, dependencia `mermaid`) se carga con el primer diagrama, en modo `strict`, y toma los colores de los tokens del tema; se redibuja al cambiar de tema. Mientras la respuesta llega se mantiene el último dibujo válido; si el código no es válido se enseña tal cual con el motivo.
+- **Dictado.** `Ctrl+Espacio` (atajo `dictate`, editable en Ajustes → Atajos) o el micrófono del compositor: mantener pulsado graba y al soltar transcribe; una pulsación corta deja grabando hasta la siguiente; Esc descarta. `matchesCombo` reconoce ya las combinaciones con la barra espaciadora guardadas desde Ajustes.
+- **Identidad de lo que se escribe** (`lib/composition.ts`). Cada edición que cambia el texto estrena una composición con su propio id; un envío captura el id y la confirmación solo vacía la caja si sigue siendo esa composición. Lo usan «Dirigir», el envío normal, el de grupo, la orden literal `!!`, las salas, el Consejo, la carga del borrador remoto, ↑/↓ del historial de prompts y el cierre de las herramientas rápidas. El reintento de un envío de sala sin confirmar repite su clave solo si nadie ha editado el mensaje. Los borradores del panel de ficheros llevan `draftId`, y resolver un conflicto con «Conservar la mía» cierra el borrador. Las instrucciones a un trabajador se emparejan por `steering_receipt_id`. Al restaurar un chat solo se oculta la pregunta de un permiso ya respondido, no la que hizo el asistente.
+- **Conversación nueva.** Lo que se escribe mientras se crea la conversación se queda en la caja.
+- **Táctil.** El botón de copiar de los bloques de código se ve sin pasar el ratón.
+- **Pruebas.** `studio/tests/composition-identity.test.mjs` (23 casos) junto al resto de `studio/tests/*.test.mjs`.

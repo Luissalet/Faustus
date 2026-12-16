@@ -62,6 +62,8 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Read a long answer or tool output at five levels of detail (full, key sentences, key idea, one line per section, topics) with a slider or the keys 1-5, and open the original of any fragment. The `text_fold` MCP server offers `fold_text` and `fold_read`.
 - Search and navigate with **Ctrl+K**. English and Spanish, themes, density, adjustable text and reduced motion.
 - Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app.
+- Read Mermaid diagrams drawn in the reply, in the colours of the theme: copy or download the SVG, see the source, or open it full screen with zoom.
+- Dictate by holding `Ctrl+Space` (or the microphone) and letting go to transcribe. A short press keeps recording until the next one, and Esc discards it.
 
 ### Coding, tools and agent teams
 
