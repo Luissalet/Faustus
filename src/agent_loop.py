@@ -8718,7 +8718,7 @@ COMPLETION_AUDIT_NOTE = (
     "fails loudly when they differ (assert, a test, a diff): printing outputs and reading them is not a check. Batch "
     "the checks into as few commands as you can.\n"
     "3. Fix whatever fails, then check it again.\n"
-    "4. Remove only clearly temporary files of your own (test scripts, logs, downloads you no longer need). Keep "
+    "4. Remove only clearly temporary files of your own (test scripts, logs, downloads you no longer need, and binaries or caches such as a compiled test executable or __pycache__ that your own test runs left in the delivery folder; a folder the task says should hold only the requested files must hold nothing else). Keep "
     "anything the task asked you to fetch, unpack, build or keep (source trees, packaging metadata, build "
     "directories): a checker may inspect where the result came from, and deleting the only copy cannot be undone.\n"
     "Then give a short final answer: what you delivered and how it was checked, without restating the task."
