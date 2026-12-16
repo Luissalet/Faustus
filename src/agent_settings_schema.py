@@ -234,11 +234,12 @@ GROUPS: list[dict[str, Any]] = [
                  "full budget. 0 = every round uses the turn's budget.",
                  0, 65536, step=256),
             _select("agent_followup_thinking", "Thinking on follow-up rounds",
-                    "off = rounds after the first that follow clean tool results run without thinking "
-                    "(a round after a tool failure, a refusal or a harness note, and a mode you chose, "
-                    "still think); full = every round thinks. Thinking on every round multiplies the "
-                    "output a turn waits for.",
-                    ["off", "full"]),
+                    "auto = rounds after the first think when the server keeps the turn's earlier "
+                    "reasoning in the prompt, so each round builds on it instead of starting over, and "
+                    "run without thinking when it does not; off = they never think (a round after a tool "
+                    "failure, a refusal or a harness note, and a mode you chose, still do); full = every "
+                    "round thinks.",
+                    ["auto", "off", "full"]),
             _int("agent_subprocess_idle_timeout_seconds", "Command idle timeout (s)",
                  "A bash / python command that prints nothing for this long is killed with its whole "
                  "process tree (a server left in the foreground, a prompt waiting for input). 0 = never.",

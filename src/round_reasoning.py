@@ -24,6 +24,16 @@ task, 19 minutes against 2), with no better score, because a budget does not
 bind on servers that ignore ``reasoning_budget``. The first round, any round
 after trouble or a harness note, and every turn whose mode the person chose
 keep thinking.
+
+``auto`` (the default since 17-12-2026) decides per route: follow-up rounds
+think when the prompt still carries the turn's earlier reasoning
+(``src/turn_reasoning.py`` measures that on the server), and run without
+thinking when it does not. The 15-12 measurement was taken with only the
+newest round's reasoning in the prompt, so every thinking round re-derived the
+turn from nothing. With the earlier reasoning kept, the same model writes one
+line on a routine round and a long deliberation where a decision is made, and
+those decisions are where the turns it was losing went wrong: on the tasks it
+lost, every rule check had been made with no reasoning at all.
 """
 
 from __future__ import annotations
@@ -32,7 +42,8 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 SETTING_KEY = "agent_followup_reasoning_budget"
 THINKING_SETTING_KEY = "agent_followup_thinking"
-THINKING_MODES = ("off", "full")
+THINKING_MODES = ("auto", "off", "full")
+DEFAULT_THINKING_MODE = "auto"
 
 
 def _int(value: Any) -> int:
@@ -64,15 +75,23 @@ def followup_overrides(
     trouble: bool,
     pinned: bool,
     get_setting: Callable[[str, Any], Any],
+    keeps_reasoning: bool = False,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[int]]:
     """The overrides to send for this round and the budget applied (None when
-    unchanged). Never mutates ``gen_overrides``; never raises a budget."""
+    unchanged). Never mutates ``gen_overrides``; never raises a budget.
+
+    ``keeps_reasoning``: the prompt this round is sent with still carries the
+    reasoning of the turn's earlier rounds (measured or verified on the route).
+    """
     if not isinstance(gen_overrides, Mapping) or not gen_overrides:
         return (dict(gen_overrides) if isinstance(gen_overrides, Mapping) else gen_overrides), None
     cap = _int(get_setting(SETTING_KEY, 0))
     if pinned or trouble or round_num <= 1:
         return dict(gen_overrides), None
-    if gen_overrides.get("think") is True and followup_thinking_mode(get_setting) == "off":
+    mode = followup_thinking_mode(get_setting)
+    if mode == "auto":
+        mode = "full" if keeps_reasoning else "off"
+    if gen_overrides.get("think") is True and mode == "off":
         out = {k: v for k, v in gen_overrides.items() if k not in ("reasoning_budget", "reasoning_effort")}
         out["think"] = False
         return out, 0
@@ -89,12 +108,12 @@ def followup_overrides(
 
 
 def followup_thinking_mode(get_setting: Callable[[str, Any], Any]) -> str:
-    """``off`` or ``full``: whether routine follow-up rounds of a thinking turn think."""
+    """``auto``, ``off`` or ``full``: whether routine follow-up rounds of a thinking turn think."""
     try:
-        value = str(get_setting(THINKING_SETTING_KEY, "off") or "off").strip().lower()
+        value = str(get_setting(THINKING_SETTING_KEY, DEFAULT_THINKING_MODE) or DEFAULT_THINKING_MODE).strip().lower()
     except Exception:  # noqa: BLE001 - settings unavailable
-        return "off"
-    return value if value in THINKING_MODES else "off"
+        return DEFAULT_THINKING_MODE
+    return value if value in THINKING_MODES else DEFAULT_THINKING_MODE
 
 
 def harness_note_pending(messages: Any) -> bool:

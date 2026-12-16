@@ -7769,8 +7769,34 @@ def _template_keeps_turn_reasoning(model: Optional[str], endpoint_url: Optional[
     name = str(model or "").lower()
     if "qwen3" in name or "qwq" in name:
         return True
+    return _route_carries_turn_reasoning(model, endpoint_url)
+
+
+def _route_carries_turn_reasoning(model: Optional[str], endpoint_url: Optional[str] = None) -> bool:
+    """The route was shown to keep the turn's earlier reasoning in the prompt:
+    a verified template profile, or the server's own rendering measured by
+    `src/turn_reasoning.py`. Cache reads only."""
     from src.engine_controls import interleaved_history_capability
-    return bool(interleaved_history_capability(endpoint_url or "", model or "").get("interleaved_history"))
+    if interleaved_history_capability(endpoint_url or "", model or "").get("interleaved_history"):
+        return True
+    from src import turn_reasoning
+    return turn_reasoning.keeps_turn_reasoning(endpoint_url or "", model or "")
+
+
+def _measure_turn_reasoning(model: Optional[str], endpoint_url: Optional[str]) -> None:
+    """Ask a self-hosted OpenAI-compatible server how its template treats the
+    turn's reasoning. Blocking, cached per route and model; hosted APIs and
+    Ollama's own protocol are never asked."""
+    if not model or not endpoint_url:
+        return
+    try:
+        from src.llm_core import _is_local_ollama_target, _is_self_hosted_openai_compatible
+        if not _is_self_hosted_openai_compatible(endpoint_url) or _is_local_ollama_target(endpoint_url):
+            return
+        from src import turn_reasoning
+        turn_reasoning.ensure(endpoint_url, model)
+    except Exception as exc:  # noqa: BLE001 - an unmeasured route keeps the previous behaviour
+        logger.debug("[agent] turn reasoning not measured: %s", exc)
 
 
 def _reasoning_route(endpoint_url: Optional[str], model: Optional[str]):
@@ -7795,6 +7821,15 @@ def _history_for_candidate(messages: List[Dict], endpoint_url: str, model: str) 
             item.pop("reasoning_content", None)
             item.pop("_reasoning_origin", None)
         result.append(item)
+    # A template measured to render every earlier reasoning would carry the
+    # reasoning of finished requests forever; it belongs to the request it
+    # served. Templates with a profile of their own clear it themselves.
+    try:
+        from src import turn_reasoning
+        if turn_reasoning.keeps_turn_reasoning(endpoint_url or "", model or ""):
+            result = turn_reasoning.scope_to_current_turn(result)
+    except Exception:  # noqa: BLE001 - the unscoped history is still a valid request
+        pass
     return result
 
 
@@ -14827,15 +14862,30 @@ async def _stream_agent_loop_body(
         _round_overrides = gen_overrides
         try:
             from src import round_reasoning as _rr
+            if round_num == 1 and isinstance(gen_overrides, dict) and gen_overrides.get("think") is True:
+                # Once per turn, before the first request: how does this
+                # server's template treat the turn's reasoning? (cached per
+                # route; a few milliseconds, no generation)
+                try:
+                    await asyncio.wait_for(
+                        asyncio.to_thread(_measure_turn_reasoning, model, endpoint_url), timeout=5)
+                except Exception as _tr_err:  # noqa: BLE001 - unmeasured keeps the previous behaviour
+                    logger.debug("[agent] turn reasoning measurement skipped: %s", _tr_err)
+            _keeps_turn_reasoning = _route_carries_turn_reasoning(model, endpoint_url)
             _round_overrides, _followup_cap = _rr.followup_overrides(
                 gen_overrides, round_num=round_num,
                 trouble=_tool_trouble_since_stream or _rr.harness_note_pending(messages),
                 pinned=_think_pinned_for_budget, get_setting=get_setting,
+                keeps_reasoning=_keeps_turn_reasoning,
             )
+            if round_num == 2 and _keeps_turn_reasoning and not _followup_budget_logged \
+                    and isinstance(_round_overrides, dict) and _round_overrides.get("think") is True:
+                _followup_budget_logged = True
+                logger.info("[agent] follow-up rounds think: this route keeps the turn's reasoning in the prompt")
             if _followup_cap == 0 and not _followup_budget_logged:
                 _followup_budget_logged = True
-                logger.info("[agent] follow-up round %s runs without thinking (agent_followup_thinking=off)",
-                            round_num)
+                logger.info("[agent] follow-up round %s runs without thinking (agent_followup_thinking=%s)",
+                            round_num, _rr.followup_thinking_mode(get_setting))
             elif _followup_cap and not _followup_budget_logged:
                 _followup_budget_logged = True
                 logger.info("[agent] follow-up round %s reasoning budget capped at %s",

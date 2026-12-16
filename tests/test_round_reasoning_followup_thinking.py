@@ -38,8 +38,9 @@ def test_a_turn_that_does_not_think_is_left_alone():
     assert out == fast and cap is None
 
 
-def test_unknown_values_fall_back_to_off():
-    assert rr.followup_thinking_mode(_settings(agent_followup_thinking="sometimes")) == "off"
+def test_unknown_values_fall_back_to_the_default():
+    assert rr.followup_thinking_mode(_settings(agent_followup_thinking="sometimes")) == "auto"
+    assert rr.followup_thinking_mode(_settings()) == "auto"
 
 
 def test_a_light_harness_note_does_not_switch_thinking_back_on():

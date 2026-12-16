@@ -2295,8 +2295,10 @@ DEFAULT_SETTINGS = {
     "agent_followup_reasoning_budget": 0,
     # Same rounds, thinking itself: "off" runs them without thinking (the
     # first round, a round after trouble or a harness note, and a mode the
-    # person chose still think); "full" thinks on every round.
-    "agent_followup_thinking": "off",
+    # person chose still think); "full" thinks on every round; "auto" thinks
+    # on them when the route keeps the turn's earlier reasoning in the prompt
+    # (measured on the server, src/turn_reasoning.py) and not otherwise.
+    "agent_followup_thinking": "auto",
     # The tool index's own embedder ("" = the app-wide default model).
     "tool_index_embed_model": "jinaai/jina-embeddings-v2-base-es",
     # Foreground calls to the llama-server and model already holding the
