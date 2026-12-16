@@ -78,3 +78,12 @@ def test_round_stamped_receipts_do_not_hide_an_identical_result():
     assert observation_hash(raw(20), "x") == observation_hash(raw(21), "y")
     assert observation_hash(raw(20), "x") != observation_hash(raw(21, output="1 2"), "x")
     assert observation_hash(raw(20), "x") != observation_hash(raw(21, exit_code=1), "x")
+
+def test_a_changed_business_field_still_breaks_the_streak():
+    from src.repeat_probe import observation_hash
+
+    base = {"output": "ok", "exit_code": 0, "session_id": "s-1", "updated_at": "10:00",
+            "position_ms": 1000, "duration_ms": 5}
+    assert observation_hash(base, "x") == observation_hash({**base, "duration_ms": 9}, "x")
+    for key, value in (("session_id", "s-2"), ("updated_at", "10:05"), ("position_ms", 2000)):
+        assert observation_hash(base, "x") != observation_hash({**base, key: value}, "x")

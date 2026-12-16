@@ -34,16 +34,19 @@ def result_hash(text: Any) -> str:
     return hashlib.sha1(str(text or "").encode("utf-8", "replace")).hexdigest()
 
 
+#: Per-invocation identities, clocks and receipts the harness adds to a tool
+#: result. Named one by one: a tool's own data can end in _id or _at (a
+#: session id, an updated_at) and a change there is a real change.
 _BOOKKEEPING_KEYS = frozenset({
     "attempt_id", "effect_id", "step_snapshot", "worker_reads_since_write",
-    "schema_validation_receipt", "sequence", "round", "round_num",
+    "schema_validation_receipt", "sequence", "round_num",
+    "call_id", "trace_id", "step_id", "stream_id",
+    "duration_ms", "elapsed_ms", "turn_elapsed_ms", "started_at", "finished_at",
 })
 
 
 def _is_bookkeeping(key: Any) -> bool:
-    """Per-invocation identities, clocks and receipts, not the observed outcome."""
-    name = str(key)
-    return name in _BOOKKEEPING_KEYS or name.endswith(("_id", "_ms", "_at"))
+    return str(key) in _BOOKKEEPING_KEYS
 
 
 def observation_hash(result: Any, formatted: str) -> str:
