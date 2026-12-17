@@ -7,6 +7,12 @@ release, with tests that pin the exact behaviour. Agents that looked that up
 (issue tracker, fix commit) matched those tests; agents that guessed a
 reasonable alternative (a generic MIME type, a different place for the fix)
 did not (benchmark, 15-12: three repository fixes lost that way).
+
+A name in local metadata is not evidence of publication: a private
+application has a ``pyproject.toml`` with a name too. The project counts as
+published only when its own metadata or its git remote points at a public
+code host or package index, or its README links to a page of that name on
+one, and nothing in the metadata marks it private.
 """
 from __future__ import annotations
 
@@ -16,6 +22,46 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+#: Where a published project's source or releases live.
+_PUBLIC_HOST_RE = re.compile(
+    r"(?:https?://|git@|git://|ssh://(?:git@)?)(?:www\.)?"
+    r"(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|sourceforge\.net|sr\.ht|git\.sr\.ht"
+    r"|pypi\.org|pypi\.python\.org|npmjs\.com|registry\.npmjs\.org|crates\.io)[/:]([^\s\"'<>)\]]*)",
+    re.IGNORECASE,
+)
+_README_FILES = ("README.rst", "README.md", "README.txt", "README")
+#: A trove classifier or flag that keeps a package off the public index.
+_PRIVATE_RE = re.compile(r"Private\s*::|\bDo Not Upload\b", re.IGNORECASE)
+_METADATA_FILES = ("pyproject.toml", "setup.cfg", "setup.py", "package.json")
+
+
+def _read(path: Path, limit: int = 200_000) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[:limit] if path.is_file() else ""
+    except OSError:
+        return ""
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def _public_provenance(root: Path, name: str = "") -> bool:
+    """Whether the tree itself says where it is published. A README links to
+    many projects, so there only a page carrying this project's name counts."""
+    metadata = "\n".join(_read(root / filename) for filename in _METADATA_FILES)
+    if _PRIVATE_RE.search(metadata):
+        return False
+    if _PUBLIC_HOST_RE.search(metadata) or _PUBLIC_HOST_RE.search(_read(root / ".git" / "config", 20_000)):
+        return True
+    slug = _slug(name.rsplit("/", 1)[-1])
+    if len(slug) < 3:
+        return False
+    for filename in _README_FILES:
+        for match in _PUBLIC_HOST_RE.finditer(_read(root / filename, 100_000)):
+            if slug in {_slug(part) for part in re.split(r"[/#?]", match.group(1))[:3]}:
+                return True
+    return False
 
 
 def _toml_name(text: str) -> str:
@@ -64,7 +110,8 @@ def _package_json_name(text: str) -> str:
 
 def published_project(workspace: str) -> str:
     """The package name of a git work tree that is a published project's
-    source, or "" when it is not (no git, no package metadata, private)."""
+    source, or "" when it is not (no git, no package metadata, private, or
+    nothing in it pointing at a public code host or package index)."""
     if not workspace:
         return ""
     root = Path(workspace)
@@ -85,7 +132,7 @@ def published_project(workspace: str) -> str:
         except OSError:
             continue
         if name and _NAME_RE.match(name.lstrip("@").replace("/", "-")):
-            return name
+            return name if _public_provenance(root, name) else ""
     return ""
 
 
