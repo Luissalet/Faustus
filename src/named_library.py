@@ -1,12 +1,17 @@
-"""Flag explicit library requirements without assuming the implementation or its defaults.
+"""Tell apart three things a request can say about a package.
 
-Why it exists. Live, 16-12-2026 (terminal task mteb-retrieve): the request said "You have
-the mteb package at version 1.36.8 installed" and asked for an embedding
-ranking. Twice the run imported the package only to print its version and
-then ranked with the underlying model directly, which skips the query prompt
-the library applies, and the fifth place came out different. Rules in the
-prompt did not stop it. The closing audit now names a package the request
-mentions when no tool call of the run used it beyond reading its version.
+An instruction to use it creates an obligation: when no visible call used
+it beyond reading its version, the closing audit names it. A statement that
+it is installed or available is inventory: context about the environment,
+which carries no order and no name into the audit, only a question about
+whether the route taken can behave differently. A question about it, or a
+statement that it is missing, says nothing about what is at hand. Reading a
+version is not use.
+
+Why it exists. A run that is told what its environment holds, checks that
+it is there and then does the work by another route can get a different
+result from the one that environment was set up to give, because a library
+applies conventions of its own. Rules in the prompt did not prevent it.
 """
 from __future__ import annotations
 
@@ -34,42 +39,32 @@ _STOP = frozenset({
 
 
 #: The request states that a package is at hand, without telling to use it.
+_GAP = r"(?:[^.!?\n]|\.(?=\d)){0,60}?"
 _OFFERED_RE = re.compile(
-    r"(?:(?:the|a|el|la|un|una)\s+)?`?([a-z][a-z0-9_.-]{1,60})`?\s+(?:package|library|module)\b(?:[^.!?\n]|\.(?=\d)){0,60}?"
-    r"\b(?:installed|available|provided|at hand)\b"
-    r"|(?:paquete|biblioteca|módulo)\s+`?([a-z][a-z0-9_.-]{1,60})`?[^.!?\n]{0,40}?\b(?:instalad[oa]|disponible)\b",
+    r"(?:(?:the|a|el|la|un|una)\s+)?`?([a-z][a-z0-9_.-]{1,60})`?\s+(?:package|library|module)\b" + _GAP
+    + r"\b(?:installed|available|provided|at hand)\b"
+    r"|(?:paquete|biblioteca|módulo)\s+`?([a-z][a-z0-9_.-]{1,60})`?" + _GAP + r"\b(?:instalad[oa]|disponible)\b",
     re.I,
 )
-
-
-#: The request limits the means to something: what else is at hand is not the intended way.
-_ONLY_RE = re.compile(r"\b(?:use only|only use|using only|nothing but|exclusively|usa solo|usa sólo|usa únicamente|"
-                      r"solo con|únicamente con|exclusivamente)\b", re.I)
-
-
-def _set_aside(text: str, name: str) -> bool:
-    """The request refuses `name`, or limits the means in a sentence that does not name it."""
-    n = re.escape(name)
-    if re.search(rf"\b(?:do not|don't|never|without|avoid|no uses|no usar|sin|evita)\s+(?:us(?:e|ing|ar)\s+)?"
-                 rf"(?:(?:the|el|la)\s+)?`?{n}`?(?![\w-])", text, re.I):
-        return True
-    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
-        if _ONLY_RE.search(sentence) and not re.search(rf"(?<![\w-]){n}(?![\w-])", sentence, re.I):
-            return True
-    return False
+_DENIED_RE = re.compile(r"\b(?:not|no|never|isn't|aren't|n't|nunca|tampoco)\b", re.I)
 
 
 def offered_packages(request: str) -> List[str]:
-    """Packages the request says are installed or available. Being told a
-    resource is at hand is information about the intended means, not an order;
-    a request that refuses it, or limits the means to something else, takes
-    it off the table."""
+    """Packages the request affirms are installed or available: not asked
+    about, not denied."""
     out: List[str] = []
     text = re.sub(r"```.*?(?:```|$)", "", request or "", flags=re.S)
     for match in _OFFERED_RE.finditer(text):
         name = (match.group(1) or match.group(2) or "").strip(".-")
-        if name and name.lower() not in _STOP and name not in out and not _set_aside(text, name):
-            out.append(name)
+        if not name or name.lower() in _STOP or name in out:
+            continue
+        if _DENIED_RE.search(match.group(0)):
+            continue  # "is not available", "no está instalado"
+        rest = re.search(r"[.!?\n]", text[match.end():])
+        opening = text[:match.start()].rstrip()
+        if (rest and rest.group(0) == "?") or opening.endswith("\u00bf"):
+            continue  # a question about it
+        out.append(name)
     return out
 
 
@@ -157,13 +152,14 @@ def unused_offered_packages(request: str, messages: Iterable[dict]) -> List[str]
 
 
 def offered_addendum(packages: List[str]) -> str:
+    """Inventory is context: the note names nothing and orders no other route."""
     if not packages:
         return ""
-    listed = ", ".join(f"`{p}`" for p in packages)
     return (
-        f"\n- The request says {listed} is at hand and nothing visible used it. What a request says is available is "
-        "usually part of the intended way. Check, on a sample, whether doing the task through it gives the same result "
-        "as the route you took; if the two differ, find out why before choosing, and if it does not apply, say why."
+        "\n- The request states that something is available in this environment which no visible call used. That is "
+        "context, not an order. Where it is relevant and the request allows it, consider whether the route you took "
+        "can behave differently from what that resource does for the same operation (its defaults, preparation steps "
+        "and conventions); if it can, compare the two on a sample, or say what was left unverified."
     )
 
 

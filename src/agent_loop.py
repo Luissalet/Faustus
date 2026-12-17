@@ -7972,6 +7972,8 @@ def _append_tool_results(
                 if _dep_text and not any(
                         _missing_dep.MARK in str(m.get("content") or "") for m in messages if m.get("role") == "tool"):
                     result_text = (result_text or "") + _dep_text
+                    logger.info("[harness] round %s: a result carries the missing-module note (call %s)",
+                                round_num, tc.get("id", ""))
             except Exception:  # noqa: BLE001
                 pass
             try:  # a plain value where a richer type was expected (src/type_mismatch_hint.py)
@@ -8749,11 +8751,12 @@ def _sibling_edit_note(ledger, event, workspace, footprint_key) -> str:
     own = run_footprint.own_changes(footprint_key, workspace)
     if not own:
         return ""
-    found = unchanged_siblings.unchanged_siblings(workspace, [p for p in own[0] if p in edited], own[1], seen)
-    found = [(path, lines) for path, lines in found if f"sibling_shown:{path}" not in ledger.notes]
+    found = unchanged_siblings.unchanged_siblings(
+        workspace, [p for p in own[0] if p in edited], own[1], seen,
+        shown=[n for n in ledger.notes if str(n).startswith("sibling_shown:")])
     if not found:
         return ""
-    ledger.notes.extend(f"sibling_shown:{path}" for path, _ in found)
+    ledger.notes.extend(unchanged_siblings.mark(pair) for pair in found)
     logger.info("[harness] an edit replaced a line next to %d unchanged place(s) its search showed", len(found))
     return unchanged_siblings.edit_note(found)
 

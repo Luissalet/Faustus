@@ -1,4 +1,4 @@
-"""A resource the request says is at hand, and nothing used, is asked about at the audit."""
+"""Instruction, inventory and question about a package are three different things."""
 import json
 
 import pytest
@@ -17,31 +17,48 @@ def _calls(*commands):
     ("Rank the lines of data.txt by similarity. You have the fastrank package at version 2.1 installed.", ["fastrank"]),
     ("The `geokit` library is available in this environment.", ["geokit"]),
     ("Convierte las coordenadas. El paquete geokit ya está instalado.", ["geokit"]),
+    ("El paquete geokit versión 2.1 está instalado.", ["geokit"]),
+    ("The geokit library is not available.", []),                             # denied
+    ("El paquete geokit no está instalado.", []),
+    ("Is the geokit library installed?", []),                                 # asked, not stated
     ("Sort the file. A standard library is available.", []),                 # a description, not a name
     ("Rank the lines of data.txt by similarity.", []),
-    ("The fastrank package is installed. Use only the standard library.", []),      # the means are limited elsewhere
-    ("The fastrank package is installed, but do not use fastrank here.", []),      # refused
-    ("The fastrank package is installed. Use only fastrank for the ranking.", ["fastrank"]),
     ("```\nthe fastrank package is installed\n```\nSummarise the log.", []),  # carried material
 ])
-def test_what_counts_as_a_resource_the_request_says_is_at_hand(request_text, expected):
+def test_what_counts_as_a_statement_that_a_package_is_at_hand(request_text, expected):
     assert nl.offered_packages(request_text) == expected
 
 
-def test_asked_only_when_nothing_visible_used_it():
+def test_inventory_is_context_the_note_names_nothing_and_orders_no_route():
     request = "Rank the lines of data.txt. You have the fastrank package at version 2.1 installed."
     only_version = _calls('python -c "import fastrank; print(fastrank.__version__)"', "python rank_by_hand.py")
     assert nl.unused_offered_packages(request, only_version) == ["fastrank"]
     used = _calls("python - <<'EOF'\nimport fastrank\nprint(fastrank.rank(open('data.txt')))\nEOF")
     assert nl.unused_offered_packages(request, used) == []
     note = nl.offered_addendum(["fastrank"])
-    assert "`fastrank`" in note and "usually part of the intended way" in note
-    assert "Check, on a sample, whether doing the task through it gives the same result" in note
-    assert "if it does not apply, say why" in note
+    assert "fastrank" not in note
+    assert "That is context, not an order" in note
+    assert "Where it is relevant and the request allows it" in note
+    assert "consider whether the route you took can behave differently" in note
+    for order in ("you must", "use it", "run it through", "redo"):
+        assert order not in note.lower()
     assert nl.offered_addendum([]) == ""
 
 
-def test_a_package_the_request_orders_is_not_asked_about_twice():
+@pytest.mark.parametrize("request_text", [
+    "The fastrank package is installed. Use only the standard library.",
+    "The fastrank package is installed, but use only the standard library.",     # same meaning, other punctuation
+    "Do not use fastrank. The fastrank package is installed.",
+    "The fastrank package is installed. Use only the first ten rows.",
+])
+def test_however_the_request_limits_the_work_the_note_stays_nameless(request_text):
+    # The statement of inventory is the same in all of them; whether it applies is for the run to settle.
+    note = nl.offered_addendum(nl.unused_offered_packages(request_text, _calls("python by_hand.py")))
+    assert "fastrank" not in note
+
+
+def test_a_package_the_request_orders_is_named_as_an_obligation_and_not_asked_about_twice():
     request = "Use the fastrank package to rank the lines. The fastrank package is installed."
     assert nl.named_packages(request) == ["fastrank"]
     assert nl.unused_offered_packages(request, _calls("python by_hand.py")) == []
+    assert "`fastrank`" in nl.audit_addendum(nl.unused_named_packages(request, _calls("python by_hand.py")))

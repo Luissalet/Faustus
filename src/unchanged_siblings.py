@@ -87,29 +87,33 @@ def _chains(line: str, without: Iterable[str]) -> set:
     return found
 
 
-def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set]]]:
-    """path -> (removed line, elements on it that its replacement dropped)."""
-    out: Dict[str, List[Tuple[str, set]]] = {}
+def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int]]]:
+    """path -> (removed line, elements on it that its replacement dropped,
+    line where the replacement now stands)."""
+    out: Dict[str, List[Tuple[str, set, int]]] = {}
     path = ""
+    start = 0
     removed: List[str] = []
     added: List[str] = []
 
     def flush() -> None:
         if path and removed and added:
             kept = set().union(*(_elements(line) for line in added))
-            for line in removed:
+            for offset, line in enumerate(removed):
                 gone = _elements(line) - kept
                 if gone:
-                    out.setdefault(path, []).append((line.strip(), gone))
+                    out.setdefault(path, []).append((line.strip(), gone, start + min(offset, len(added) - 1)))
         removed.clear()
         added.clear()
 
     for line in diff.splitlines():
+        header = _HUNK.match(line)
         if line.startswith("diff --git"):
             flush()
             path = ""
-        elif _HUNK.match(line):
+        elif header:
             flush()
+            start = int(header.group(3)) or int(header.group(1))
         elif line.startswith("+++ "):
             target = line[4:].strip()
             path = target[2:] if target.startswith("b/") else ""
@@ -123,10 +127,26 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set]]]:
     return out
 
 
+Pair = Tuple[str, int, str, int]  # unchanged path, its line, replaced path, the line that replaced it
+
+
+def _inside(root: Path, path: str) -> Optional[Path]:
+    """`path` under the root after resolving links, or None: a line a search
+    printed can name any file, and nothing outside the workspace is read."""
+    try:
+        base = root.resolve()
+        full = (base / path).resolve()
+        full.relative_to(base)
+    except (OSError, ValueError):
+        return None
+    return full
+
+
 def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modified_paths: Optional[Iterable[str]],
-                       seen: Optional[Seen], timeout: float = 10.0) -> List[Tuple[str, List[int]]]:
-    """(path, lines) of unchanged code that this request's search showed
-    beside lines it replaced, and that is demonstrably tied to them."""
+                       seen: Optional[Seen], timeout: float = 10.0, shown: Iterable[str] = ()) -> List[Pair]:
+    """Pairs of an unchanged line of code that this request's search showed
+    and the replaced line it is demonstrably tied to. `shown` holds marks
+    (see `mark`) of pairs already reported, left out before the limit applies."""
     root = Path(workspace or "")
     if not workspace or not root.is_dir() or not seen:
         return []
@@ -146,35 +166,47 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
         return []
     if proc.returncode != 0 or not proc.stdout:
         return []
-    anchors: List[Tuple[str, set]] = []
+    anchors: List[Tuple[str, set, str, int]] = []
     for path, lines in _replaced_lines(proc.stdout).items():
-        anchors.extend((text, gone) for text, gone in lines if text in seen.get(path, {}))
+        anchors.extend((text, gone, path, at) for text, gone, at in lines if text in seen.get(path, {}))
     if not anchors:
         return []
-    found: List[Tuple[str, List[int]]] = []
+    already = set(shown or ())
+    found: List[Pair] = []
+    files = 0
     for path in sorted(others):
+        full = _inside(root, path)
+        if full is None:
+            continue
         try:
-            current = (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
+            current = full.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
         where = {}
         for number, line in enumerate(current, 1):
             where.setdefault(line.strip(), number)
-        hits: List[int] = []
+        hits: List[Pair] = []
         for text in seen[path]:
             if text not in where:
                 continue  # that line is no longer there as it was shown
             tokens = _elements(text)
-            for anchor, gone in anchors:
+            for anchor, gone, origin, at in anchors:
                 shared = gone & tokens
                 if shared and _chains(anchor, shared) & _chains(text, shared):
-                    hits.append(where[text])
+                    pair = (path, where[text], origin, at)
+                    if mark(pair) not in already and pair not in hits:
+                        hits.append(pair)
                     break
         if hits:
-            found.append((path, sorted(set(hits))[:MAX_PER_FILE]))
-        if len(found) >= MAX_FILES:
+            found.extend(sorted(hits, key=lambda p: p[1])[:MAX_PER_FILE])
+            files += 1
+        if files >= MAX_FILES:
             break
     return found
+
+
+def mark(pair: Pair) -> str:
+    return f"sibling_shown:{pair[0]}:{pair[1]}"
 
 
 _QUESTION = (
@@ -182,15 +214,18 @@ _QUESTION = (
     "it handles come from and where they go, not by what they are called. What would this place do differently if "
     "the change applied here? Where relevant and allowed, exercise an input that tells the requested behaviour from "
     "the previous one: a check that would also have passed before shows only compatibility, and reading or "
-    "compiling is not a check. If the two places have separate contracts, name the evidence for that boundary."
+    "compiling is not a check. Settle each pair on its own. If the two places have separate contracts, name the "
+    "evidence for that boundary."
 )
 
 
-def _listed(found: List[Tuple[str, List[int]]]) -> str:
-    return "; ".join(f"`{path}` line " + ", ".join(str(n) for n in lines) for path, lines in found)
+def _listed(found: List[Pair]) -> str:
+    """Each unchanged line with the replaced line it is tied to, so that each
+    can be settled on its own and a check of one is not taken for all."""
+    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at})" for path, line, origin, at in found)
 
 
-def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
+def audit_addendum(found: List[Pair]) -> str:
     """The extra audit step naming those places, or ""."""
     if not found:
         return ""
@@ -200,7 +235,7 @@ def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
     )
 
 
-def edit_note(found: List[Tuple[str, List[int]]]) -> str:
+def edit_note(found: List[Pair]) -> str:
     """The same question in the result of the edit that replaced the line,
     while the work is still open: asked only at the end, it is answered by
     defending what was already delivered."""
