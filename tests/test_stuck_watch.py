@@ -336,3 +336,66 @@ def test_loop_failed_path_limit_off(monkeypatch, tmp_path):
            settings={"agent_loop_breaker_failed_path_limit": 0})
     _drive(monkeypatch, _interleaved(), tmp_path, max_rounds=12, user="read the files", tools={"read_file"})
     assert len([b for b in executed if b.content.strip() == "a.py"]) == 4
+
+
+# -- an edit gives a closed check another run ------------------------------------------------
+
+def _closed_watch(tool="bash", args="pytest tests/test_a.py"):
+    from src.loop_breaker import StuckWatch
+    watch = StuckWatch(failed_path_limit=3)
+    for _ in range(3):
+        watch.observe_call(tool, args, failed=True)
+    assert watch.path_closed(tool, args)
+    return watch
+
+
+def _is_check():
+    from src.suite_outcome import is_check      # the predicate the agent loop passes
+    return is_check
+
+
+@pytest.mark.parametrize("command", [
+    "pytest tests/test_a.py",
+    "cd pkg && python -m pytest -q tests/test_a.py",
+    '{"command": "python -m pytest tests/test_a.py -x"}',
+    "python -m unittest pkg.tests.test_a 2>&1",
+])
+def test_an_edit_reopens_a_closed_test_run_for_one_more_run(command):
+    watch = _closed_watch("bash", command)
+    assert watch.observe_change(_is_check()) == 1
+    assert not watch.path_closed("bash", command)
+    assert watch.observe_call("bash", command, failed=True) is True     # one failure closes it again
+    assert watch.path_closed("bash", command)
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("bash", "curl -X POST https://example.invalid/send"),
+    ("bash", "git push origin main"),
+    ("bash", "python -c \"import pandas as pd; pd.DataFrame().to_csv('out.csv')\""),
+    ("bash", "pytest tests/test_a.py && curl -X POST https://example.invalid/send"),
+    ("bash", "pytest tests/test_a.py > report.txt"),
+    ("bash", "python build.py"),
+    ("python", "import requests; requests.post('https://example.invalid/send')"),
+    ("some_tool", "pytest tests/test_a.py"),
+])
+def test_a_call_that_acts_or_whose_kind_is_unknown_stays_closed(tool, command):
+    watch = _closed_watch(tool, command)
+    assert watch.observe_change(_is_check()) == 0
+    assert watch.path_closed(tool, command)
+
+
+def test_the_reopenings_of_one_path_are_bounded():
+    watch = _closed_watch()
+    for _ in range(watch.reopen_limit):
+        assert watch.observe_change(_is_check()) == 1
+        watch.observe_call("bash", "pytest tests/test_a.py", failed=True)
+    assert watch.observe_change(_is_check()) == 0
+    assert watch.path_closed("bash", "pytest tests/test_a.py")
+
+
+def test_nothing_but_an_edit_reopens_it():
+    watch = _closed_watch()
+    watch.observe_round(tool_calls=1, has_text=False)
+    watch.observe_provider_ok()
+    assert watch.observe_change(None) == 0
+    assert watch.path_closed("bash", "pytest tests/test_a.py")

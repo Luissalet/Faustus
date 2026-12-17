@@ -50,14 +50,15 @@ def _git(root: str, *args: str, timeout: float = 15.0) -> Optional[subprocess.Co
 def _refs(root: str) -> Optional[Tuple[str, Dict[str, str]]]:
     """(commit checked out, {branch or tag: commit}) of the repository at root, or None when it is not one."""
     head = _git(root, "rev-parse", "--verify", "-q", "HEAD")
-    listed = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
+    listed = _git(root, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)")
     if head is None or listed is None or listed.returncode != 0:
         return None
     refs = {}
     for line in listed.stdout.splitlines():
-        name, _, sha = line.partition(" ")
-        if name.startswith(_HISTORY_REFS) and sha:
-            refs[name] = sha.strip()
+        fields = line.split()
+        # An annotated tag is an object of its own: what it keeps in history is the commit it points to.
+        if len(fields) >= 2 and fields[0].startswith(_HISTORY_REFS):
+            refs[fields[0]] = fields[2] if len(fields) >= 3 else fields[1]
     return (head.stdout.strip() if head.returncode == 0 else ""), refs
 
 
@@ -74,24 +75,33 @@ def history_changes(key: Optional[str], root: Optional[str]) -> Optional[List[st
     if now is None:
         return None
     head_then, refs_then = start
-    _head_now, refs_now = now
+    head_now, refs_now = now
     facts: List[str] = []
     gone = sorted(name for name in refs_then if name not in refs_now)
     if gone:
         facts.append(f"{len(gone)} branch or tag reference(s) that existed at the start are gone: {_listed(gone)}")
+    # Only what went or moved can have lost anything: a reference that still
+    # points where it did keeps its commit reachable by itself.
     owners: "OrderedDict[str, str]" = OrderedDict()
-    if head_then:
+    if head_then and head_then != head_now:
         owners[head_then] = "the commit checked out at the start"
     for name, sha in sorted(refs_then.items()):
-        owners.setdefault(sha, f"`{name}` at the start")
+        if refs_now.get(name) != sha:
+            owners.setdefault(sha, f"`{name}` at the start")
     for sha, owner in list(owners.items())[:_MAX_HISTORY_CHECKS]:
-        probe = _git(root, "rev-list", "-n", "1", sha, "--not", "--all", "HEAD")
-        if probe is None:
+        # Asked of the bare name: exit 1 is "no such object"; anything else is
+        # a failure to read, and nothing is claimed from it.
+        there = _git(root, "cat-file", "-e", sha)
+        if there is None or there.returncode not in (0, 1):
             continue
-        if probe.returncode != 0:
+        if there.returncode == 1:
             facts.append(f"commit {sha[:10]} ({owner}) is no longer in the repository")
-        elif probe.stdout.strip():
-            facts.append(f"commit {sha[:10]} ({owner}) can no longer be reached from any branch or tag")
+            continue
+        probe = _git(root, "rev-list", "-n", "1", sha, "--not", "--all", "HEAD")
+        if probe is None or probe.returncode != 0:
+            continue                      # could not be read: nothing is claimed
+        if probe.stdout.strip():
+            facts.append(f"commit {sha[:10]} ({owner}) is still in the repository but no branch or tag reaches it")
     return facts
 
 
@@ -99,10 +109,11 @@ def history_addendum(facts: Optional[List[str]]) -> str:
     if not facts:
         return ""
     return (
-        "\n- The repository's history changed during this request: " + "; ".join(facts[:8]) + ". "
-        "If the request did not ask for history to be removed or rewritten, say so in your answer and bring back "
-        "what can be brought back (a commit nothing reaches may still be listed by the reflog). Do not remove "
-        "what would undo a step."
+        "\n- The repository's history changed since this request started (possibly by other writers): "
+        + "; ".join(facts[:8]) + ". "
+        "Find out what did it before touching anything. If this run did and the request did not ask for history "
+        "to be removed or rewritten, say so in your answer; a commit nothing reaches may still be listed by the "
+        "reflog. Do not remove what would undo a step."
     )
 
 
@@ -119,7 +130,10 @@ def _dirty_paths(root: str, timeout: float = 30.0, quiet: bool = False) -> Optio
                     type(err).__name__)
         return None
     if proc.returncode != 0:
-        first = next((line.strip() for line in (proc.stderr or "").splitlines() if line.strip()), "")
+        lines = [line.strip() for line in (proc.stderr or "").splitlines() if line.strip()]
+        # git's own verdict, not the usage text it may print around it
+        first = next((line for line in lines if line.startswith(("fatal:", "error:"))), "") or (
+            "not a repository, or no commit yet" if any(line.startswith("usage:") for line in lines) else "")
         logger.info("[harness] start state: what already differed from the last commit is not known "
                     "(git exit %s: %s)", proc.returncode, first[:160] or "no message")
         return None

@@ -22,6 +22,7 @@ clears nothing. Nothing is executed here and no cause is presumed.
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -113,6 +114,43 @@ def scope(command: str, cwd: str = "") -> Optional[str]:
     if not found:
         return None
     return found[0] if len(found) == 1 else "compound|" + " ;; ".join(found)
+
+
+_PARTS = re.compile(r"&&|\|\||;|\n")
+_WRITES_A_FILE = re.compile(r"(?<![0-9&>])>{1,2}\s*(?!&|\s*/dev/null\b)\S")
+
+
+def is_check(tool: str, args: Any) -> bool:
+    """Whether a call does nothing but run tests: a shell command every part
+    of which is a recognised test run (a change of directory before one
+    aside), none of them writing its output to a file. Anything else -- a
+    request sent somewhere, a push, a script that saves something, a call
+    whose kind is not known -- is not one."""
+    try:
+        from src.agent_harness import SHELL_TOOLS
+    except Exception:  # noqa: BLE001
+        return False
+    if str(tool or "") not in SHELL_TOOLS:
+        return False
+    command = args
+    if isinstance(args, str):
+        try:
+            parsed = json.loads(args)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            command = parsed.get("command") or ""
+    elif isinstance(args, dict):
+        command = args.get("command") or ""
+    command = str(command or "")
+    seen = False
+    for part in (p.strip() for p in _PARTS.split(command)):
+        if not part or re.fullmatch(r"cd\s+(?:\"[^\"]+\"|'[^']+'|\S+)", part):
+            continue
+        if _WRITES_A_FILE.search(part) or scope(part) is None:
+            return False
+        seen = True
+    return seen
 
 
 #: An interpreter handed code on the command line or on standard input that starts a test run itself.

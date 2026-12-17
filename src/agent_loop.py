@@ -19648,6 +19648,15 @@ async def _stream_agent_loop_body(
             # Evidence ledger: record what really ran (success, kind, paths).
             try:
                 _ledger_ev = _ledger.record(block.tool_type, block.content, result, round_num)
+                try:  # an edit that took effect: a check closed for failing alike every time may run once more
+                    if (isinstance(_ledger_ev, dict) and _ledger_ev.get("ok") and _ledger_ev.get("kind") == "mutation"
+                            and block.tool_type in _harness.FILE_MUTATION_TOOLS):
+                        from src import suite_outcome as _suite_checks
+                        _reopened = _stuck.observe_change(_suite_checks.is_check)
+                        if _reopened:
+                            logger.info("[loop-breaker] an edit reopened %d closed check(s)", _reopened)
+                except Exception:  # noqa: BLE001 - the closed paths stay as they were
+                    logger.debug("[loop-breaker] reopen after an edit skipped", exc_info=True)
                 try:  # an existing check edited after it failed (src/suite_outcome.py)
                     _fc_note = await asyncio.to_thread(
                         _failed_check_edit_note, _ledger, _ledger_ev, block.tool_type, block.content,

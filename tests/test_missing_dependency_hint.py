@@ -27,25 +27,25 @@ def test_without_a_located_interpreter_the_note_says_what_to_look_for(command, o
 def test_the_harness_names_the_interpreter_that_has_the_module(monkeypatch):
     asked = []
 
-    def fake(module, folders=(), budget=3.0):
+    def fake(module, folders=()):
         asked.append((module, list(folders)))
         return "/srv/envs/project/bin/python"
-    monkeypatch.setattr(project_interpreter, "with_module", fake)
+    monkeypatch.setattr(project_interpreter, "on_disk", fake)
     out = "ModuleNotFoundError: No module named 'yaml.loader'"
     note = md.hint("bash", {"command": "cd /srv/app && python run.py"}, _res(out))
     assert asked == [("yaml", ["/srv/app"])]
-    assert "`/srv/envs/project/bin/python` on this machine can import it" in note
+    assert "The environment of `/srv/envs/project/bin/python` on this machine holds that module among its files" in note
     assert "Install nothing for this" in note and "look for the environment" not in note
 
 
 def test_when_none_is_found_or_the_search_breaks_the_note_still_goes(monkeypatch):
-    monkeypatch.setattr(project_interpreter, "with_module", lambda *a, **k: None)
+    monkeypatch.setattr(project_interpreter, "on_disk", lambda *a, **k: None)
     out = "ModuleNotFoundError: No module named 'yaml'"
     assert "look for the environment the project is meant to run in" in md.hint("bash", {"command": "python run.py"}, _res(out))
 
     def broken(*a, **k):
         raise OSError("no")
-    monkeypatch.setattr(project_interpreter, "with_module", broken)
+    monkeypatch.setattr(project_interpreter, "on_disk", broken)
     assert "look for the environment the project is meant to run in" in md.hint("bash", {"command": "python run.py"}, _res(out))
 
 

@@ -169,6 +169,32 @@ def test_install_dependencies_install_with_approval_runs_the_plan(ws, monkeypatc
     assert calls and calls[0][0] == shown and calls[0][1] is True and calls[0][2] == "alice"
 
 
+def test_install_dependencies_takes_only_a_real_yes_for_the_plan_it_names(ws, monkeypatch):
+    (ws / "requirements.txt").write_text("")
+    calls = []
+
+    async def _fake_execute(plan, *, approved, owner, runner=None):
+        calls.append(plan.plan_hash)
+        return _te().CommandOutcome(
+            ok=True, command=("pip", "install", "requests"), stdout="ok", stderr="", returncode=0)
+
+    monkeypatch.setattr(_te(), "execute_dependency_install", _fake_execute)
+    shown = _run(InstallDependenciesTool().execute(
+        json.dumps({"action": "plan", "packages": ["requests"]}), {"owner": "alice"}))["plan"]["plan_hash"]
+    for not_a_yes in ("false", "true", 1, "yes"):
+        refused = _run(InstallDependenciesTool().execute(json.dumps(
+            {"action": "install", "packages": ["requests"], "approved": not_a_yes, "plan_hash": shown}), {"owner": "alice"}))
+        assert refused["exit_code"] == 1 and not calls
+    # a remembered yes for this plan does not cover a call that names another one
+    monkeypatch.setattr(_te(), "plan_already_approved", lambda owner, plan_hash: True)
+    other = _run(InstallDependenciesTool().execute(json.dumps(
+        {"action": "install", "packages": ["requests"], "approved": True, "plan_hash": "f" * 16}), {"owner": "alice"}))
+    assert other["exit_code"] == 1 and "changed" in other["error"] and not calls
+    remembered = _run(InstallDependenciesTool().execute(json.dumps(
+        {"action": "install", "packages": ["requests"]}), {"owner": "alice"}))
+    assert remembered["exit_code"] == 0 and calls == [shown]
+
+
 # ── 3. manage_scripts (EXEC-06) ──────────────────────────────────────────
 
 def test_manage_scripts_save_versions_never_overwrites(ws, monkeypatch):

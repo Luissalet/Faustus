@@ -50,16 +50,53 @@ def test_the_two_ways_of_emptying_what_would_recover_a_commit_are_classified():
     assert command_guard.classify("git reflog show").tier == "SAFE"
 
 
-def test_the_dispatcher_hands_the_first_attempt_back_without_running_it(tmp_path):
+def test_the_dispatcher_hands_the_first_attempt_back_and_dispatches_the_repeat(tmp_path, monkeypatch):
     import asyncio
     import types
+    from unittest.mock import AsyncMock
 
-    from src import tool_execution as te
+    from src import run_causality, tool_execution as te
 
+    impl = AsyncMock(return_value=("bash: ran", {"output": "", "exit_code": 0}))
+    monkeypatch.setattr(te, "_execute_tool_block_impl", impl)
     block = types.SimpleNamespace(tool_type="bash", content="git filter-branch --force --tree-filter 'true' -- --all")
-    _desc, result = asyncio.run(te.execute_tool_block(
-        block, session_id="dispatch-session", owner="someone", workspace=str(tmp_path),
-        security_context=te.NO_TOOL_SECURITY_CONTEXT))
-    assert result["policy"] == "irreversible_first_attempt" and result["blocked"] and result["exit_code"] == 1
-    assert "was not run" in result["error"]
-    assert not (tmp_path / ".git").exists()
+
+    async def send(run):
+        token = run_causality.bind_run("dispatch-session", run)
+        try:
+            return await te.execute_tool_block(
+                block, session_id="dispatch-session", owner="someone", workspace=str(tmp_path),
+                security_context=te.NO_TOOL_SECURITY_CONTEXT)
+        finally:
+            run_causality.reset_run(token)
+
+    _desc, first = asyncio.run(send("request-1"))
+    assert first["policy"] == "irreversible_first_attempt" and first["blocked"] and "was not run" in first["error"]
+    impl.assert_not_awaited()
+    asyncio.run(send("request-1"))
+    assert impl.await_count == 1                 # the same command sent again in that request is dispatched
+    _desc, later = asyncio.run(send("request-2"))
+    assert later.get("policy") == "irreversible_first_attempt" and impl.await_count == 1   # another request starts over
+
+
+def test_the_note_about_a_missing_module_starts_no_process(monkeypatch, tmp_path):
+    import subprocess
+
+    from src import missing_dependency_hint, project_interpreter
+
+    env = tmp_path / "envs" / "work"
+    (env / "bin").mkdir(parents=True)
+    (env / "bin" / "python").write_text("")
+    site = env / "lib" / "python3.11" / "site-packages" / "requests"
+    site.mkdir(parents=True)
+    (site / "__init__.py").write_text("")
+    monkeypatch.setattr(project_interpreter, "candidates", lambda folders=(): [str(env / "bin" / "python")])
+
+    def forbidden(*a, **k):
+        raise AssertionError("the note started a process")
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    note = missing_dependency_hint.hint(
+        "bash", {"command": "python app.py"},
+        {"output": "Traceback (most recent call last):\nModuleNotFoundError: No module named 'requests'\n", "exit_code": 1})
+    assert note and str(env / "bin" / "python") in note and "among its files" in note

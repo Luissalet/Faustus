@@ -57,9 +57,12 @@ def hint(tool_name: str, arguments: Any, result: Any, locate: bool = True) -> Op
         try:  # where the harness can establish the fact, it does not ask for it
             from src import project_interpreter
             module = _PY_MODULE.search(output[-20000:])
-            path = project_interpreter.with_module(module.group(1).split(".")[0], _folders(command, result)) if module else None
+            # Told from files: a note the harness adds by itself starts no
+            # interpreter to ask. So it is an indication, and is worded as one.
+            path = project_interpreter.on_disk(module.group(1).split(".")[0], _folders(command, result)) if module else None
             if path:
-                found = f" `{path}` on this machine can import it: run the project's code with that interpreter."
+                found = (f" The environment of `{path}` on this machine holds that module among its files: "
+                         "run the project's code with that interpreter and see.")
         except Exception:  # noqa: BLE001 - the note goes without it
             found = ""
     if found:

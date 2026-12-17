@@ -101,13 +101,17 @@ class InstallDependenciesTool:
         # created in between, another interpreter): approved=true has to name
         # the plan_hash it answers, or the plan goes back for review.
         reviewed = str(args.get("plan_hash") or "").strip()
-        approved = te.plan_already_approved(owner, plan.plan_hash) or (
-            bool(args.get("approved")) and reviewed == plan.plan_hash)
+        said_yes = args.get("approved") is True          # the boolean, not any text that happens to be there
+        if reviewed and reviewed != plan.plan_hash:
+            approved = False                             # it names another plan: no remembered yes covers that
+        else:
+            approved = (said_yes and reviewed == plan.plan_hash) or (
+                not reviewed and te.plan_already_approved(owner, plan.plan_hash))
         if not approved:
-            if bool(args.get("approved")) and reviewed:
-                reason = (f"the plan is now {plan.plan_hash}, not the {reviewed} that was approved: it changed "
+            if reviewed and reviewed != plan.plan_hash:
+                reason = (f"the plan is now {plan.plan_hash}, not the {reviewed} that was named: it changed "
                           f"since it was shown. Review it again (interpreter, destination and packages below)")
-            elif bool(args.get("approved")):
+            elif said_yes:
                 reason = (f"approved=true has to name the plan that was reviewed: pass plan_hash={plan.plan_hash} "
                           f"with it once this plan has been reviewed")
             else:

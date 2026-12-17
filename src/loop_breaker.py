@@ -663,6 +663,9 @@ class StuckWatch:
     _failures: Dict[Tuple[str, str], int] = field(default_factory=dict, repr=False)
     _closed: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
     closed_paths_total: int = field(default=0, repr=False)
+    #: How many times an edit may give one closed path another run.
+    reopen_limit: int = 3
+    _reopens: Dict[Tuple[str, str], int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         # 0 (or less) switches a detector off; anything else is clamped to a
@@ -756,6 +759,31 @@ class StuckWatch:
             self.closed_paths_total += 1
             return True
         return False
+
+    def observe_change(self, checks=None) -> int:
+        """A file was edited. A call that failed the same way every time may
+        end differently now, when all it does is read and check: such a closed
+        path gets one more run (it closes again at its next failure), at most
+        `reopen_limit` times. `checks(tool, normalized_args)` says which paths
+        are of that kind (`src.suite_outcome.is_check`); a call that acts on
+        something, or whose kind nothing says, stays closed. Reopening runs
+        nothing: it lets a repetition that was refused go through once.
+        Returns how many were reopened."""
+        reopened = 0
+        if checks is None:
+            return 0
+        for key in list(self._closed):
+            if self._reopens.get(key, 0) >= self.reopen_limit:
+                continue
+            try:
+                if not checks(key[0], key[1]):
+                    continue
+            except Exception:  # noqa: BLE001 - not known to be a check: stays closed
+                continue
+            self._closed.discard(key)
+            self._reopens[key] = self._reopens.get(key, 0) + 1
+            reopened += 1
+        return reopened
 
     def path_closed(self, tool: str, args: Any) -> bool:
         return bool(self._closed) and self._key(tool, args) in self._closed

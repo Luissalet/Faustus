@@ -567,19 +567,8 @@ def _workspace_temp_env(env: Mapping[str, str], session_id: Optional[str] = None
         causal_call = run_causality.capture_call(session_id, None)
     identity = json.dumps([str(session_id or ""), str(causal_call.run_id or "")])
     key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
-    holder = os.path.join(os.path.abspath(agent_cwd()), ".faustus-tmp")
-    directory = os.path.join(holder, key)
+    directory = os.path.join(os.path.abspath(agent_cwd()), ".faustus-tmp", key)
     os.makedirs(directory, exist_ok=True)
-    # The folder is the harness's, inside a project that is not: it keeps
-    # itself out of the project's version control, so scratch files never
-    # show as work to commit nor travel with a commit of everything.
-    ignore = os.path.join(holder, ".gitignore")
-    if not os.path.exists(ignore):
-        try:
-            with open(ignore, "x", encoding="utf-8") as handle:
-                handle.write("*\n")
-        except OSError:
-            pass
     result = dict(env)
     if os.name == "nt":
         result = {name: value for name, value in result.items()
@@ -1716,8 +1705,11 @@ async def _execute_tool_block_core(
     if not approval_claimed:
         try:
             from src.tool_capabilities import irreversible_first_attempt
+            # Keyed by the execution: a later request in the same conversation
+            # has not been told anything yet.
             _no_way_back = irreversible_first_attempt(
-                getattr(block, "tool_type", None), getattr(block, "content", None), run_id=str(session_id or ""))
+                getattr(block, "tool_type", None), getattr(block, "content", None),
+                run_id=f"{session_id or ''}/{getattr(causal_call, 'run_id', '') or ''}")
         except Exception:  # noqa: BLE001 - the command goes on as before
             _no_way_back = None
         if _no_way_back:
