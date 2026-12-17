@@ -18,13 +18,18 @@ from typing import Any, Iterable, List
 # example or a comparison alone is not evidence that the user requires it.
 _NAMED_RE = re.compile(
     r"(?:^|[.!?]\s+)\s*(?:[-*]\s+)?(?:please\s+)?(?:use|you must use|usa|utiliza|debes usar)\s+"
-    r"(?:(?:the|el|la)\s+)?(?:`?([a-z][\w.-]{0,60})`?\s+(?:package|library|module)"
-    r"|(?:package|library|module|paquete|biblioteca|módulo)\s+`?([a-z][\w.-]{0,60})`?)"
+    r"(?:(?:the|el|la)\s+)?(?:`?([a-z][a-z0-9_.-]{0,60})`?\s+(?:package|library|module)"
+    r"|(?:package|library|module|paquete|biblioteca|módulo)\s+`?([a-z][a-z0-9_.-]{0,60})`?)"
     r"(?=[ \t]*(?:[.!?]|$|\b(?:to|for|para)\b))", re.I | re.M,
 )
 _STOP = frozenset({
     "python", "the", "a", "an", "this", "that", "same", "standard", "installed", "following", "provided",
     "given", "required", "correct", "right", "new", "existing", "main", "whole", "entire", "your", "my",
+    # A description of a library is not its name.
+    "internal", "external", "local", "own", "official", "default", "current", "native", "shared", "common",
+    "interna", "interno", "externa", "externo", "propia", "propio", "oficial", "nativa", "nativo", "local",
+    "nueva", "nuevo", "misma", "mismo", "siguiente", "indicada", "indicado", "adecuada", "adecuado",
+    "compartida", "compartido", "habitual", "actual", "principal",
 })
 
 

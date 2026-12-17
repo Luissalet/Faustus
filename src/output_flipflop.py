@@ -30,7 +30,10 @@ def redirect_targets(command: str) -> list[str]:
 
 
 def snapshot(versions: dict, paths, workspace: str, round_num: int, request: str) -> None:
-    if not workspace or not request or not paths:
+    """Fingerprint the requested outputs among ``paths``. ``paths=None`` is an
+    operation that can write without naming where (a script): every output
+    the request names is looked at, and one that did not change adds nothing."""
+    if not workspace or not request or (paths is not None and not paths):
         return
     root = Path(workspace).resolve()
     outputs = set()
@@ -38,7 +41,7 @@ def snapshot(versions: dict, paths, workspace: str, round_num: int, request: str
         target = Path(match[1] or match[2].rstrip(".!)"))
         if target.suffix.lower() in {".txt", ".json", ".csv", ".tsv", ".md", ".xml", ".yaml", ".yml"}:
             outputs.add(root / target)
-    for raw in paths:
+    for raw in (sorted(outputs)[:MAX_OUTPUTS] if paths is None else paths):
         path = root / raw
         if path not in outputs:
             continue

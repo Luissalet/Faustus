@@ -35,3 +35,14 @@ def test_version_and_previous_task_do_not_establish_use():
 ])
 def test_visible_use_suppresses_reminder(cmd):
     assert unused_named_packages("Use the spectro library.", [_bash(cmd)]) == []
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Usa la biblioteca estándar para generar el informe.", []),
+    ("Usa la biblioteca interna para la validación.", []),
+    ("Use the internal library to validate.", []),
+    ("Usa el módulo csv para leer el fichero.", ["csv"]),
+    ("Usa la biblioteca `interna` para la validación.", []),
+])
+def test_a_description_of_a_library_is_not_taken_as_its_name(text, expected):
+    assert named_packages(text) == expected
