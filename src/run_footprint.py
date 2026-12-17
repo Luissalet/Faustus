@@ -14,10 +14,13 @@ the request.
 """
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 from collections import OrderedDict
 from typing import Dict, FrozenSet, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 MAX_FILES = 40000
 MAX_LISTED = 12
@@ -30,18 +33,25 @@ _START: "OrderedDict[str, Tuple[str, Snapshot]]" = OrderedDict()
 _DIRTY: Dict[str, Optional[FrozenSet[str]]] = {}
 
 
-def _dirty_paths(root: str, timeout: float = 10.0) -> Optional[FrozenSet[str]]:
-    """Paths under root that differ from the last commit, or None when that cannot be told."""
+def _dirty_paths(root: str, timeout: float = 30.0) -> Optional[FrozenSet[str]]:
+    """Paths under root that differ from the last commit, or None when that
+    cannot be told. Reads only: it takes no lock another git command would wait on."""
     try:
         proc = subprocess.run(
-            ["git", "-C", root, "diff", "--name-only", "--relative", "-z", "HEAD", "--"],
+            ["git", "--no-optional-locks", "-C", root, "diff", "--name-only", "--relative", "-z", "HEAD", "--"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as err:
+        logger.info("[harness] start state: what already differed from the last commit is not known (%s)",
+                    type(err).__name__)
         return None
     if proc.returncode != 0:
+        logger.info("[harness] start state: what already differed from the last commit is not known (git: %s)",
+                    (proc.stderr or "").strip().splitlines()[-1][:160] if (proc.stderr or "").strip() else proc.returncode)
         return None
-    return frozenset(p for p in proc.stdout.split("\0") if p)
+    found = frozenset(p for p in proc.stdout.split("\0") if p)
+    logger.info("[harness] start state: %d file(s) already differed from the last commit", len(found))
+    return found
 
 
 def scan(root: str) -> Optional[Snapshot]:
@@ -70,6 +80,7 @@ def remember(key: Optional[str], root: Optional[str]) -> None:
         return
     snap = scan(root)
     if snap is None:
+        logger.info("[harness] start state: not kept (no folder, or more than %d files)", MAX_FILES)
         return
     _START[key] = (os.path.abspath(root), snap)
     _DIRTY[key] = _dirty_paths(root)

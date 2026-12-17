@@ -17381,6 +17381,8 @@ async def _stream_agent_loop_body(
                     from src import edited_checks as _edited_checks
                     from src import run_footprint as _run_footprint
                     _own = _run_footprint.own_modified(_footprint_key, _fp_changes[1] if _fp_changes else None)
+                    if _ledger.mutations and _own is None:
+                        logger.info("[harness] edited checks not looked at: the state at the start is not known")
                     if _ledger.mutations and _own:
                         _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own)
                         if _edited:

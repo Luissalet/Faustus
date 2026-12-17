@@ -192,7 +192,8 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
         return []
     try:
         proc = subprocess.run(
-            ["git", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative", "-U0", "HEAD", "--", *checks],
+            ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
+             "-U0", "HEAD", "--", *checks],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError):
