@@ -2029,7 +2029,8 @@ class TurnLedger:
             from src import unchanged_siblings as _siblings
             _s_args = arguments if isinstance(arguments, dict) else {}
             _siblings.observe(
-                self.search_lines, tool, str(_s_args.get("command") or "") if tool in SHELL_TOOLS else "",
+                self.search_lines, tool,
+                (str(_s_args.get("command") or "") or str(content or "")) if tool in SHELL_TOOLS else "",
                 str(result.get("output") or "") if isinstance(result, dict) else "", tool in SHELL_TOOLS,
                 lambda p: workspace_relative(self.workspace, p))
         except Exception:  # noqa: BLE001 - a guard never breaks a turn

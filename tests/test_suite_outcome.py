@@ -239,7 +239,7 @@ def test_editing_a_check_that_failed_says_what_a_later_green_run_will_and_will_n
     observe(runs, "python runtests.py pkg.test_loader", {"output": out, "exit_code": 1}, 3)
     note = edit_note(runs, "tests/pkg/test_loader.py")
     assert "`tests/pkg/test_loader.py`" in note and "stays a separate fact" in note
-    assert "find the part of the request that speaks of that same situation" in note
+    assert "whether some implementation satisfies both the request and the check as it stood" in note
     for order in ("revert", "restore", "undo", "do not edit"):
         assert order not in note.lower()
     assert edit_note(runs, "tests/pkg/test_other.py") == ""            # another file's checks did not fail

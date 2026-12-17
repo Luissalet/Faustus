@@ -695,7 +695,8 @@ _DOMAIN_RULES = {
 - Use `edit_file`/`write_file` for writes; avoid shell redirection/heredocs for editing files.
 - Run a project's tests with the shell tool calling the runner directly (`python -m pytest -q`, `npm test`), not through `python` + subprocess: a plain runner is what "run/fix the tests" already covers, anything else waits for approval.
 - To see whether a package is installed, run the check on its own (`python -c "import pandas"`); never chain an install after it (`|| pip install ...`). If the check fails and the task needs it (a missing toolchain or build dependency to compile and run the tests), install it with its own command: the runtime applies the user's approval mode to that call, so do not ask for permission in prose.
-- Respect the observable contracts of whatever uses the result (callers, a supplied stub, a stated interface), except where the request asks to change them. Where a contract is not defined, check how the result is used before choosing. Test the contract you settled on before finishing. A test command that ran no tests (`collected 0 items`, `running 0 tests`, `NO-SOURCE`, a successful build with no test report) verified nothing.
+- Respect the observable contracts of whatever uses the result (callers, a supplied stub, a stated interface), except where the request asks to change them. Where a contract is not defined, check how the result is used before choosing. Test the contract you settled on before finishing.
+- When your change makes an existing check fail, first look for an implementation that satisfies both the request and the check as it stands: the situation a check sets up usually differs in some input from the one the request describes, and code can tell them apart. Change what a check expects only when you can show that no such implementation exists, and say so. A test command that ran no tests (`collected 0 items`, `running 0 tests`, `NO-SOURCE`, a successful build with no test report) verified nothing.
 - `read_file` on an image just shows you the picture (or, on a text-only model, a generic caption). For a small detail — which object a hand-drawn circle marks, a tilted symbol in a corner, faint handwriting, a specific region of a PDF page — call `inspect_image` instead: it can crop/zoom/rotate/enhance a region, overlay a labelled grid, ask a SPECIFIC question, detect circles/rectangles/lines with no model at all, or compare two images. Never settle for the generic caption when the user's question needs a targeted look. When a transcription of the image already exists, do not re-transcribe it: call `inspect_image` with action=\"unlisted\" and that text (`text_path`) to get only what the image shows and the transcription misses.""",
     "settings": """\
 ## Settings/API rules
@@ -7963,6 +7964,14 @@ def _append_tool_results(
                 _chain_text = _chain_hint(tc.get("name", ""), tc.get("arguments", ""), result)
                 if _chain_text:
                     result_text = (result_text or "") + _chain_text
+            except Exception:  # noqa: BLE001
+                pass
+            try:  # a module the interpreter lacks is not yet a fact about the code (src/missing_dependency_hint.py)
+                from src import missing_dependency_hint as _missing_dep
+                _dep_text = _missing_dep.hint(tool_name, tool_content, result)
+                if _dep_text and not any(
+                        _missing_dep.MARK in str(m.get("content") or "") for m in messages if m.get("role") == "tool"):
+                    result_text = (result_text or "") + _dep_text
             except Exception:  # noqa: BLE001
                 pass
             try:  # a plain value where a richer type was expected (src/type_mismatch_hint.py)

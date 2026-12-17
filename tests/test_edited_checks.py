@@ -68,10 +68,10 @@ def test_the_note_gives_places_and_no_values_and_takes_no_side(repo):
     note = ec.audit_addendum(ec.edited_checks(str(repo), OWN))
     assert "`tests/test_reader.py` line 5" in note
     assert "sample" not in note.lower() and "PRIVATE" not in note
-    assert "describe the exact situation the check set up before your edit" in note
-    assert "point to the part of the request that speaks of that same situation" in note
-    assert "If the request speaks of a neighbouring situation and not of that one, both hold" in note
-    assert "and it is allowed" in note and "leaves your work untouched" in note
+    assert "ask first whether some implementation satisfies both the request and the check as it stood" in note
+    assert "from its inputs and fixtures, not from its name or message" in note
+    assert "Keep the edit only if you can show that none exists, and say why" in note
+    assert "Where it is allowed" in note and "leaves your work untouched" in note
     for order in ("restore", "revert", "must keep", "undo", "put back"):
         assert order not in note.lower()
     assert ec.audit_addendum([]) == ""

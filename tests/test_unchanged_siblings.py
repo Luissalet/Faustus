@@ -124,3 +124,11 @@ def test_only_searches_are_kept_and_paths_are_made_relative():
     us.observe(seen, "bash", "cat notes.txt", "pkg/c.py:1:not a search\n", True, rel)
     us.observe(seen, "read_file", "", "pkg/d.py:1:not a search\n", False, rel)
     assert seen == {"pkg/a.py": {"x = cfg['k']": 7}, "b.py": {"y = cfg['k']": 3}}
+
+
+def test_the_ledger_keeps_a_shell_search_given_as_plain_text(tmp_path):
+    from src.agent_harness import TurnLedger
+    ledger = TurnLedger(workspace=str(tmp_path), user_text="Rename the option.")
+    out = "pkg/writer.py:3:    kwargs['short'] = settings['NAME']\n"
+    ledger.record("bash", "sed -n 1,5p pkg/writer.py; grep -rn \"'short'\" pkg/ | head -40", {"output": out, "exit_code": 0}, 1)
+    assert ledger.search_lines == {"pkg/writer.py": {"kwargs['short'] = settings['NAME']": 3}}

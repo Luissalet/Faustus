@@ -41,3 +41,6 @@ def test_the_contract_rule_fixes_no_value_and_allows_a_requested_change():
         assert fixed not in line, fixed
     assert "except where the request asks to change them" in line
     assert "check how the result is used before choosing" in line
+    both = next(l for l in rules.splitlines() if "makes an existing check fail" in l)
+    assert "first look for an implementation that satisfies both the request and the check as it stands" in both
+    assert "only when you can show that no such implementation exists" in both
