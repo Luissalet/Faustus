@@ -1717,6 +1717,20 @@ async def _execute_tool_block_core(
                 f"{getattr(block, 'tool_type', None)}: NOT RUN",
                 {"error": _no_way_back, "exit_code": 1, "blocked": True, "policy": "irreversible_first_attempt"},
             )
+        # Likewise for a command about to delete or overwrite something that
+        # was in a shared temporary folder before the request began (src/shared_temp.py).
+        try:
+            from src import shared_temp as _shared_temp
+            _not_ours = _shared_temp.first_attempt(
+                getattr(block, "tool_type", None), getattr(block, "content", None), session_id=str(session_id or ""),
+                run_id=f"{session_id or ''}/{getattr(causal_call, 'run_id', '') or ''}")
+        except Exception:  # noqa: BLE001 - the command goes on as before
+            _not_ours = None
+        if _not_ours:
+            return (
+                f"{getattr(block, 'tool_type', None)}: NOT RUN",
+                {"error": _not_ours, "exit_code": 1, "blocked": True, "policy": "shared_temp_first_attempt"},
+            )
 
     # Sub-agent file locks (src/agent_tools/subagent_tools.py): a worker must
     # not write a file another worker owns. Checked after the security gate,

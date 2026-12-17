@@ -12017,6 +12017,11 @@ async def _stream_agent_loop_body(
                     # must not take an already edited tree for the start.
                     _footprint_key = _audit_key(session_id, messages)
                     await asyncio.to_thread(_run_footprint.remember, _footprint_key, workspace)
+                    try:  # what the shared temporary folders already held (src/shared_temp.py)
+                        from src import shared_temp as _shared_temp
+                        await asyncio.to_thread(_shared_temp.remember, session_id)
+                    except Exception as _st_err:  # noqa: BLE001
+                        logger.debug("[harness] shared temp start skipped: %s", _st_err)
             except Exception as _fp_err:
                 logger.debug("[harness] run footprint start skipped: %s", _fp_err)
             _prepend_agent_directive(route_messages, UNATTENDED_DIRECTIVE)

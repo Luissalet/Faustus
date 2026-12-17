@@ -43,3 +43,23 @@ def test_a_check_the_person_declared_is_the_turns_to_pass_every_time(tmp_path):
     assert "FAILED after your changes" in pt.failure_message(res)
     ledger = TurnLedger(str(tmp_path))
     assert pt.repeats_unattributed(ledger, res) is False and pt.repeats_unattributed(ledger, res) is False
+
+
+def test_a_run_stopped_at_its_first_failure_fixes_only_what_it_ran_before_stopping(tmp_path, monkeypatch):
+    from src import workspace_checkpoints as wc
+    monkeypatch.setattr(wc, "export_tree", lambda workspace, sha, tmp: True)
+    early, here, same, later = ("tests/test_a.py::test_early — AssertionError", "tests/test_b.py::test_here — AssertionError",
+                                "tests/test_b.py::test_same_file — AssertionError", "tests/test_c.py::test_later — AssertionError")
+    base = {"ran": True, "ok": False, "inconclusive": False, "failures": [early, here, same, later]}
+    monkeypatch.setattr(pt, "run_tests", lambda *a, **k: dict(base))
+    current = dict(FAILED, failures=[here], related_files=["tests/test_a.py", "tests/test_b.py", "tests/test_c.py"])
+    stopping = {"kind": "pytest", "argv": ["python", "-m", "pytest", "-x"]}
+    stopped = pt.compare_with_baseline(str(tmp_path), "abc123", stopping, dict(current))
+    assert stopped["fixed"] == [early]                         # its file ran whole before the stop: it passed
+    assert stopped["not_reached"] == [same, later]             # same file or after: nothing says they ran
+    assert stopped["pre_existing"] == [here] and stopped["attribution"] == "compared"
+    whole = pt.compare_with_baseline(str(tmp_path), "abc123", {"kind": "pytest", "argv": ["python", "-m", "pytest"]},
+                                     dict(current))
+    assert whole["fixed"] == [early, same, later] and "not_reached" not in whole
+    unordered = pt.compare_with_baseline(str(tmp_path), "abc123", stopping, dict(current, related_files=[]))
+    assert unordered["fixed"] == []                            # no order known: nothing is claimed

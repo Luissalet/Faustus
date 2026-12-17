@@ -36,7 +36,7 @@ def test_data_only_changes_do_not_run_the_folders_own_suite(tmp_path, monkeypatc
     assert res["ran"] is False
     assert res["ok"] is True
     assert res["scope"] == "related"
-    assert "no test covers" in res["summary"]
+    assert "no related tests were found" in res["summary"]
 
 
 def test_scope_all_still_runs_everything(tmp_path):
@@ -46,7 +46,7 @@ def test_scope_all_still_runs_everything(tmp_path):
     # Either it really ran the suite, or the sandbox had no interpreter for it;
     # what must NOT happen is the "related" short-circuit above.
     assert res["ran"] is True or res["inconclusive"] is True
-    assert "no test covers" not in (res["summary"] or "")
+    assert "no related tests were found" not in (res["summary"] or "")
 
 
 def test_a_changed_test_file_is_still_run(tmp_path, monkeypatch):

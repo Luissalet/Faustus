@@ -362,7 +362,7 @@ def _from_tests(data: DiscoveryInput) -> Sequence[ImprovementCandidate]:
             continue
         expected = _expected_test_for(path)
         out.append(_candidate(
-            title=f"no test covers the change to {path}",
+            title=f"no matching test file identified for {path}",
             layer="professional", category="coverage", source="tests",
             relation=data.relation_of(expected), resources=[expected],
             detail=f"{path} changed this turn and no related test file was found",

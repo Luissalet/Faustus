@@ -583,7 +583,7 @@ def _run_tests_once(
                 result["ran"] = False
                 result["ok"] = True
                 result["summary"] = (
-                    "no related python tests" if rel else "no test covers the files this turn changed"
+                    "no related python tests" if rel else "no related tests were found for the files this turn changed"
                 )
                 result["duration_s"] = round(time.time() - t0, 1)
                 return result
@@ -912,8 +912,29 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         res["pre_existing"] = [f for f in cur if _failure_id(f) in before]
         res["new_failures"] = [f for f in cur if _failure_id(f) not in before]
         # Additive (VER-02): the baseline failures that do NOT reappear now —
-        # what this turn actually fixed, not just what it left broken.
-        res["fixed"] = [f for f in (base.get("failures") or []) if _failure_id(f) not in cur_ids]
+        # what this turn actually fixed, not just what it left broken. A run
+        # that stops at its first failure never got to the tests after it:
+        # their absence from its failures is not a pass. Files are run in the
+        # order they were given, so a test in a file that comes before the
+        # one where the run stopped did run, and passed; one in that file or
+        # in a later one is listed as not reached and is not called fixed.
+        absent = [f for f in (base.get("failures") or []) if _failure_id(f) not in cur_ids]
+        stopped_early = bool(cur) and any(a in ("-x", "--exitfirst") or str(a).startswith("--maxfail")
+                                          for a in (spec.get("argv") or []))
+        if stopped_early:
+            order = [f for f in (res.get("related_files") or []) if str(f).endswith(".py")]
+            stops = [order.index(file) for file in (fid.split("::", 1)[0] for fid in cur_ids) if file in order]
+            stop_at = min(stops) if stops else None
+            passed, unreached = [], []
+            for f in absent:
+                file = _failure_id(f).split("::", 1)[0]
+                ran = stop_at is not None and file in order and order.index(file) < stop_at
+                (passed if ran else unreached).append(f)
+            res["fixed"] = passed
+            if unreached:
+                res["not_reached"] = unreached
+        else:
+            res["fixed"] = absent
         exempt = [f for f in res["pre_existing"]
                   if not _name_related_test(_failure_id(f).split("::", 1)[0], changed)]
         res["exempt"] = exempt

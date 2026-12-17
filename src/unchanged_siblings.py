@@ -27,8 +27,11 @@ exactly right as it is.
 """
 from __future__ import annotations
 
+import ast
+import io
 import re
 import subprocess
+import tokenize
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -74,6 +77,44 @@ def observe(seen: Seen, tool: str, command: str, output: str, shell: bool,
 
 def _elements(line: str) -> set:
     return {t for t in _ELEMENT.findall(line) if len(t.strip("'\"")) >= 2}
+
+
+def _code_only(segment: str) -> Optional[str]:
+    """The segment without its comments, or None when it cannot be read as code."""
+    try:
+        kept = [tok.string for tok in tokenize.generate_tokens(io.StringIO(segment + "\n").readline)
+                if tok.type != tokenize.COMMENT]
+    except (tokenize.TokenError, IndentationError, SyntaxError, ValueError):
+        return None
+    return " ".join(kept)
+
+
+def _statements(path: str, source: str) -> Callable[[int], Optional[str]]:
+    """line number -> the code of the one simple statement that holds it, for
+    Python source that parses: its own extent, comments left out. A call or
+    an assignment wrapped over several lines says one thing, so what it
+    carries is read over the whole of it; a comment, or another statement on
+    the same line, is not part of it. None where that cannot be told (not
+    Python, does not parse, two statements share the line): the caller then
+    claims nothing beyond the line it was shown."""
+    if not path.endswith((".py", ".pyi")):
+        return lambda number: None
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return lambda number: None
+    simple = [node for node in ast.walk(tree)
+              if isinstance(node, ast.stmt) and not isinstance(getattr(node, "body", None), list)
+              and not hasattr(node, "cases")]
+
+    def one(number: int) -> Optional[str]:
+        holding = [node for node in simple
+                   if node.lineno <= number <= (getattr(node, "end_lineno", None) or node.lineno)]
+        if len(holding) != 1:
+            return None
+        segment = ast.get_source_segment(source, holding[0])
+        return _code_only(segment) if segment else None
+    return one
 
 
 def _chains(line: str, without: Iterable[str]) -> set:
@@ -184,9 +225,11 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
         if full is None:
             continue
         try:
-            current = full.read_text(encoding="utf-8", errors="replace").splitlines()
+            source = full.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        current = source.splitlines()
+        statement = _statements(path, source)
         where = {}
         for number, line in enumerate(current, 1):
             where.setdefault(line.strip(), number)
@@ -198,7 +241,11 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
             for anchor, gone, origin, at, came in anchors:
                 shared = gone & tokens
                 if shared and _chains(anchor, shared) & _chains(text, shared):
-                    pair = (path, where[text], origin, at, "new" if came & tokens else "earlier")
+                    # Over the statement's own code when that can be told; otherwise
+                    # nothing is claimed to be there already.
+                    code = statement(where[text])
+                    carried = _elements(code) if code is not None else set()
+                    pair = (path, where[text], origin, at, "new" if came & carried else "earlier")
                     if mark(pair) not in already and pair not in hits:
                         hits.append(pair)
         if hits:
@@ -226,8 +273,8 @@ _QUESTION = (
 def _listed(found: List[Pair]) -> str:
     """Each unchanged line with the replaced line it is tied to, so that each
     can be settled on its own and a check of one is not taken for all."""
-    reads = {"new": "what the replacement brought already appears on that line",
-             "earlier": "only what was replaced appears on that line"}
+    reads = {"new": "what the replacement brought already appears in that statement",
+             "earlier": "only what was replaced appears in that statement"}
     return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, 'undetermined')})"
                      for path, line, origin, at, status in found)
 

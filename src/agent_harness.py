@@ -155,7 +155,7 @@ DISCOVERY_TOOLS = frozenset({
 # Shell commands that plausibly change the filesystem/repo.
 _MUTATING_SHELL_RE = re.compile(
     r"(?:^|[\s;&|(])(?:rm|mv|cp|mkdir|rmdir|touch|tee|sed\s+-i|perl\s+-p?i|"
-    r"git\s+(?:add|commit|checkout|switch|restore|reset|rm|mv|apply|am|merge|rebase|stash|cherry-pick|revert|clean)|"
+    r"git\s+(?:add|commit|checkout|switch|restore|reset|rm|mv|apply|am|merge|rebase|stash(?!\s+(?:list|show)\b)|cherry-pick|revert|clean)|"
     r"npm\s+(?:install|i|ci|uninstall|update|run)|pnpm|yarn|pip3?\s+(?:install|uninstall)|"
     r"python3?\s+(?:-m\s+pip|setup\.py)|make\b|cargo\s+(?:build|add|install)|go\s+(?:build|mod|install)|"
     r"chmod|chown|ln\s|patch\b|truncate|dd\s|"
@@ -230,6 +230,18 @@ _TEST_TARGET_RE = re.compile(
 def shell_command_looks_mutating(command: str) -> bool:
     stripped = _TEST_TARGET_RE.sub(" ", _strip_quoted(command or ""))
     return bool(_MUTATING_SHELL_RE.search(stripped))
+
+
+def mutating_shell_parts(command: str) -> Optional[List[str]]:
+    """The parts of a chained command that change something, when it has
+    several parts and they can be told apart; None otherwise (the whole
+    command is then all that is known). A file one part only reads is not
+    changed because another part of the same line removes a cache."""
+    parts = [p for p in re.split(r"&&|\|\||;|\n", command or "") if p.strip()]
+    if len(parts) < 2:
+        return None
+    hot = [p for p in parts if shell_command_looks_mutating(p)]
+    return hot or None
 
 
 # The `python` tool runs Python, not a shell line: `if u > 100:` is a
@@ -1988,6 +2000,11 @@ class TurnLedger:
                 kind = "shell"
         elif tool in SHELL_TOOLS:
             kind = "mutation" if shell_command_looks_mutating(content) else "shell"
+            if kind == "mutation":
+                _hot = mutating_shell_parts(content)
+                if _hot is not None:
+                    paths = [workspace_relative(self.workspace, p)
+                             for part in _hot for p in extract_path_tokens(part[:4000])]
             if kind != "mutation" and _SHELL_WRITE_HINT_RE.search(content or ""):
                 for p in paths:
                     self.shell_write_hints.add(_norm(p).rsplit("/", 1)[-1])

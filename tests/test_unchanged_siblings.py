@@ -66,7 +66,7 @@ def test_the_other_place_the_search_showed_is_asked_about(repo):
     found = us.unchanged_siblings(str(repo), own, own, _seen(SEARCH))
     assert found == [("pkg/reader.py", 2, "pkg/writer.py", 3, "earlier")]
     note = us.audit_addendum(found)
-    assert "`pkg/reader.py` line 2 (with `pkg/writer.py` line 3; only what was replaced appears on that line)" in note
+    assert "`pkg/reader.py` line 2 (with `pkg/writer.py` line 3; only what was replaced appears in that statement)" in note
     assert "Settle each pair on its own" in note
     assert "short" not in note and "NAME" not in note                # places, never the pattern or the values
     assert "Does that place share the change, or must it keep its behaviour?" in note
@@ -213,6 +213,62 @@ def test_each_pair_says_what_the_unchanged_line_already_reads(repo):
     found = us.unchanged_siblings(str(repo), own, own, _seen(search))
     assert found == [("pkg/reader.py", 2, "pkg/writer.py", 3, "earlier"), ("pkg/reader.py", 4, "pkg/writer.py", 5, "new")]
     note = us.audit_addendum(found)
-    assert "line 2 (with `pkg/writer.py` line 3; only what was replaced appears on that line)" in note
-    assert "line 4 (with `pkg/writer.py` line 5; what the replacement brought already appears on that line)" in note
+    assert "line 2 (with `pkg/writer.py` line 3; only what was replaced appears in that statement)" in note
+    assert "line 4 (with `pkg/writer.py` line 5; what the replacement brought already appears in that statement)" in note
     assert len({us.mark(pair) for pair in found}) == 2
+
+
+def test_a_statement_wrapped_over_several_lines_is_read_whole_and_alone(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "writer.py").write_text(WRITER, encoding="utf-8")
+    reader = (
+        "def command_line(settings):\n"
+        "    wrapped = settings['OPTIONS'].get(\n"
+        "        'long_name',\n"
+        "        settings['OPTIONS'].get('short', settings['NAME']),\n"
+        "    )\n"
+        "    one_line = settings['OPTIONS'].get('long_name', settings['OPTIONS'].get('short', settings['NAME']))\n"
+        "    apart = settings['OPTIONS'].get('short', settings['NAME'])\n"
+        "    return [wrapped, one_line, apart]\n"
+    )
+    (tmp_path / "pkg" / "reader.py").write_text(reader, encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    _edit(tmp_path, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    search = "\n".join([
+        "pkg/writer.py:3:    kwargs['short'] = settings['NAME']",
+        "pkg/reader.py:4:        settings['OPTIONS'].get('short', settings['NAME']),",
+        "pkg/reader.py:6:    one_line = settings['OPTIONS'].get('long_name', settings['OPTIONS'].get('short', settings['NAME']))",
+        "pkg/reader.py:7:    apart = settings['OPTIONS'].get('short', settings['NAME'])",
+    ])
+    own = ["pkg/writer.py"]
+    found = us.unchanged_siblings(str(tmp_path), own, own, _seen(search))
+    status = {line: state for _path, line, _origin, _at, state in found}
+    # the wrapped lookup already takes the new name, exactly like the one written on one line;
+    # the statement after them knows only the earlier one, and its neighbours do not change that
+    assert status == {4: "new", 6: "new", 7: "earlier"}
+
+
+def test_a_comment_or_a_neighbour_on_the_line_is_not_what_the_statement_carries(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "writer.py").write_text(WRITER, encoding="utf-8")
+    reader = (
+        "def command_line(settings):\n"
+        "    noted = settings['OPTIONS'].get('short', settings['NAME'])  # later: 'long_name'\n"
+        "    other = settings['OPTIONS'].get('short', settings['NAME']); extra = 'long_name'\n"
+        "    return [noted, other, extra]\n"
+    )
+    (tmp_path / "pkg" / "reader.py").write_text(reader, encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    _edit(tmp_path, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    search = "\n".join([
+        "pkg/writer.py:3:    kwargs['short'] = settings['NAME']",
+        "pkg/reader.py:2:    noted = settings['OPTIONS'].get('short', settings['NAME'])  # later: 'long_name'",
+        "pkg/reader.py:3:    other = settings['OPTIONS'].get('short', settings['NAME']); extra = 'long_name'",
+    ])
+    own = ["pkg/writer.py"]
+    found = us.unchanged_siblings(str(tmp_path), own, own, _seen(search))
+    assert {line: state for _p, line, _o, _a, state in found} == {2: "earlier", 3: "earlier"}
