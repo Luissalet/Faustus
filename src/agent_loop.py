@@ -11670,6 +11670,19 @@ async def _stream_agent_loop_body(
                         candidate_model,
                         e,
                     )
+            try:
+                # Kept reasoning of the turn's oldest rounds is given up before
+                # any message content is (src/turn_reasoning.py::relieve).
+                from src import turn_reasoning as _turn_reasoning
+                _relief_room = effective_budget - reserve_tokens
+                _relieved = _turn_reasoning.relieve(
+                    route_messages, lambda _ms: estimate_tokens(_ms) <= _relief_room)
+                if _relieved is not route_messages:
+                    logger.info("[agent] context pressure: oldest kept reasoning dropped for route model=%s "
+                                "(%s -> %s tokens)", candidate_model, before_trim_tokens, estimate_tokens(_relieved))
+                    route_messages = _relieved
+            except Exception as _relief_err:  # noqa: BLE001 - the trim below still bounds the request
+                logger.debug("[agent] reasoning relief skipped: %s", _relief_err)
             trim_options = {"preserve_current_request": True} if preserve_current else {}
             trimmed_messages = trim_for_context(
                 route_messages, effective_budget, reserve_tokens=reserve_tokens, **trim_options,

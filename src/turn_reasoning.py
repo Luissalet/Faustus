@@ -71,17 +71,19 @@ def _post_json(url: str, body: Dict[str, Any], timeout: float) -> Any:
 
 
 def _probe_histories() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """One turn with two tool rounds; the second copy carries reasoning on the
-    EARLIER assistant message, which is the one a newest-only template drops."""
+    """One turn with four tool rounds; the second copy carries reasoning on the
+    FIRST assistant message. A template that keeps only the newest round, or a
+    short window of recent ones, drops it."""
     def call(call_id: str, key: str) -> Dict[str, Any]:
         return {"role": "assistant", "content": None, "tool_calls": [{
             "id": call_id, "type": "function",
             "function": {"name": "lookup", "arguments": json.dumps({"key": key})}}]}
 
     def history() -> List[Dict[str, Any]]:
-        return [{"role": "user", "content": "Look up A, then B."},
-                call("c1", "A"), {"role": "tool", "tool_call_id": "c1", "content": "one"},
-                call("c2", "B"), {"role": "tool", "tool_call_id": "c2", "content": "two"}]
+        out: List[Dict[str, Any]] = [{"role": "user", "content": "Look up A, B, C and D."}]
+        for n, key in enumerate("ABCD", 1):
+            out += [call(f"c{n}", key), {"role": "tool", "tool_call_id": f"c{n}", "content": f"value {n}"}]
+        return out
 
     plain, carrying = history(), history()
     carrying[1]["reasoning_content"] = _REASONING
@@ -178,19 +180,62 @@ def reset_for_tests() -> None:
         _cache.clear()
 
 
+def opens_turn(message: Any) -> bool:
+    """A user message that is a request of its own. Everything else with the
+    user role is material of the turn in progress: notes the harness adds,
+    context it injects around the request, and outside content it relays
+    (a picture a tool returned), which is marked untrusted."""
+    if not isinstance(message, dict) or message.get("role") != "user":
+        return False
+    if message.get("_harness_note") or message.get("_agent_injected"):
+        return False
+    metadata = message.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("trusted") is False:
+        return False
+    return True
+
+
 def current_turn_start(messages: List[Dict[str, Any]]) -> int:
     """Index of the message that opened the request being worked on: the last
-    user message that came from the conversation itself. Notes the harness
-    adds mid-turn are user-role too and do not start a turn."""
-    stamped = [i for i, m in enumerate(messages)
-               if isinstance(m, dict) and m.get("role") == "user" and "_history_index" in m]
-    if stamped:
-        return stamped[-1]
+    one that `opens_turn`. Decided by what each message is, not by whether the
+    history happened to be stamped, so a saved history mixed with new messages
+    reads the same. With no request in sight nothing is treated as finished."""
     for i in range(len(messages) - 1, -1, -1):
-        m = messages[i]
-        if isinstance(m, dict) and m.get("role") == "user" and not m.get("_harness_note"):
+        if opens_turn(messages[i]):
             return i
     return 0
+
+
+_REASONING_KEYS = ("reasoning_content", "_reasoning_origin")
+
+
+def relieve(messages: List[Dict[str, Any]], fits: Callable[[List[Dict[str, Any]]], bool], *,
+            block: int = 16) -> List[Dict[str, Any]]:
+    """Under context pressure the oldest reasoning goes before any content does.
+
+    Kept reasoning is what a long turn can best afford to lose: the tool
+    results it led to are still there. It is given up from the oldest round, a
+    block of rounds at a time, counted from the start, so the cut stays where
+    it is while later rounds are added and the server's prompt cache is
+    rewritten once per block instead of on every request. Returns the list it
+    was given when it already fits; never mutates it."""
+    if fits(messages):
+        return messages
+    carrying = [i for i, m in enumerate(messages)
+                if isinstance(m, dict) and m.get("role") == "assistant" and "reasoning_content" in m]
+    if not carrying:
+        return messages
+    block = max(1, int(block))
+    candidate = messages
+    cut = 0
+    while cut < len(carrying):
+        cut = min(cut + block, len(carrying))
+        drop = set(carrying[:cut])
+        candidate = [({k: v for k, v in m.items() if k not in _REASONING_KEYS} if i in drop else m)
+                     for i, m in enumerate(messages)]
+        if fits(candidate):
+            break
+    return candidate
 
 
 def scope_to_current_turn(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
