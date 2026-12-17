@@ -12690,6 +12690,8 @@ async def _stream_agent_loop_body(
     _empty_round_nudges = 0
     _echo_nudges = 0
     _relay_nudges = 0
+    _relay_streak = 0          # reminders in a row with nothing succeeding in between (src/relay_channel.insist)
+    _relay_done_at_last = 0
     _transport_retries = 0
     _completion_audit_done = False
     # Two consecutive marker-only rounds mean the nudge itself isn't working
@@ -17320,6 +17322,20 @@ async def _stream_agent_loop_body(
                     request_text=_user_request_text(messages) or _last_user or "")
                 if unattended and _hc_text else None
             )
+            if _relay_tool:
+                # Saying it again and again while nothing the run does succeeds
+                # changes nothing: after a few in a row the turn is let end.
+                from src import relay_channel as _relay_channel
+                _relay_done_now = sum(1 for _e in _ledger.events if isinstance(_e, dict) and _e.get("ok"))
+                _relay_say, _relay_streak = _relay_channel.insist(_relay_streak, _relay_done_now, _relay_done_at_last)
+                _relay_done_at_last = _relay_done_now
+                if not _relay_say:
+                    if "relay_pending" not in _ledger.notes:
+                        _ledger.notes.append("relay_pending")
+                        logger.warning(
+                            "[harness] round %s: %d reminders in a row and nothing got through %s; "
+                            "the message stays undelivered and is not insisted on", round_num, _relay_streak, _relay_tool)
+                    _relay_tool = None
             if (
                 _relay_tool
                 and _xr.permits("undelivered_message", _relay_nudges, _UNATTENDED_RELAY_NUDGE_LIMIT)
@@ -18153,7 +18169,8 @@ async def _stream_agent_loop_body(
                         _tests_fix_limit = _rounds_budget if _tests_max_fix == -1 else _tests_max_fix
                         if (_tres and _tres.get("ran") and _tres.get("ok") is False
                                 and not _tres.get("inconclusive") and not _tres.get("pre_existing_only")
-                                and _xr.permits("tests_fix", _ledger.tests_fix_rounds, _tests_fix_limit)):
+                                and _xr.permits("tests_fix", _ledger.tests_fix_rounds, _tests_fix_limit)
+                                and not _ptests.repeats_unattributed(_ledger, _tres)):
                             _ledger.tests_fix_rounds += 1
                             logger.warning("[harness] round %s project tests FAILED (%s) — requesting repair",
                                            round_num, _tres.get("summary"))

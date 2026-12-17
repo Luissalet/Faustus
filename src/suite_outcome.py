@@ -117,13 +117,32 @@ def scope(command: str, cwd: str = "") -> Optional[str]:
 
 
 _PARTS = re.compile(r"&&|\|\||;|\n")
-_WRITES_A_FILE = re.compile(r"(?<![0-9&>])>{1,2}\s*(?!&|\s*/dev/null\b)\S")
+_REDIRECT = re.compile(r"(?:\d+|&)?>{1,2}\s*(\S*)")
+_NOWHERE = frozenset({"/dev/null", "NUL", "nul", "$null"})
+#: What a test run's output may be piped into and still be only read.
+_READERS = frozenset({"tail", "head", "grep", "egrep", "fgrep", "wc", "cat"})
+
+
+def _sends_output_elsewhere(part: str) -> bool:
+    """A redirection to anything but another stream or nowhere, or a pipe into
+    anything but a filter that only reads."""
+    for found in _REDIRECT.finditer(part):
+        target = found.group(1).strip("\"'")
+        if re.fullmatch(r"&(?:\d+|-)", target) or target in _NOWHERE:
+            continue
+        return True
+    for stage in part.split("|")[1:]:
+        words = stage.strip().lstrip("&").split()
+        if not words or words[0] not in _READERS:
+            return True
+    return False
 
 
 def is_check(tool: str, args: Any) -> bool:
     """Whether a call does nothing but run tests: a shell command every part
     of which is a recognised test run (a change of directory before one
-    aside), none of them writing its output to a file. Anything else -- a
+    aside), its output going to the screen or through a filter that only
+    reads, never to a file or into another program. Anything else -- a
     request sent somewhere, a push, a script that saves something, a call
     whose kind is not known -- is not one."""
     try:
@@ -147,7 +166,7 @@ def is_check(tool: str, args: Any) -> bool:
     for part in (p.strip() for p in _PARTS.split(command)):
         if not part or re.fullmatch(r"cd\s+(?:\"[^\"]+\"|'[^']+'|\S+)", part):
             continue
-        if _WRITES_A_FILE.search(part) or scope(part) is None:
+        if _sends_output_elsewhere(part) or scope(part) is None:
             return False
         seen = True
     return seen

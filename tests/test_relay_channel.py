@@ -123,3 +123,28 @@ def test_instruction_and_object_are_linked_and_content_is_not_read_as_refusal(re
 ])
 def test_a_tie_is_broken_by_an_instruction_never_by_a_mention(names, request_text, expected):
     assert rc.chosen(names, request_text, []) == expected
+
+
+def test_the_reminder_is_not_repeated_while_nothing_the_run_does_succeeds():
+    streak, done = 0, 5
+    said = []
+    for _ in range(5):                       # text, reminder, text, reminder... and no call succeeds in between
+        say, streak = rc.insist(streak, done, done)
+        said.append(say)
+    assert said == [True, True, True, False, False]
+
+
+def test_work_done_in_between_starts_the_count_again():
+    say, streak = rc.insist(0, 5, 5)
+    say, streak = rc.insist(streak, 5, 5)
+    say, streak = rc.insist(streak, 5, 5)
+    assert (say, streak) == (True, 3)
+    assert rc.insist(streak, 5, 5) == (False, 3)
+    assert rc.insist(streak, 6, 5) == (True, 1)      # a call succeeded since the last reminder
+
+
+def test_a_failed_delivery_alone_does_not_close_the_exchange():
+    ask = "Use reply_to_user to ask for a date."
+    sent = {"tool": "reply_to_user", "ok": True}
+    failed = {"tool": "reply_to_user", "ok": False, "error": "timeout"}
+    assert rc.effective(TOOLS, ask, [sent, failed, dict(failed)]) == "reply_to_user"

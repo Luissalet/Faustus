@@ -112,6 +112,21 @@ def test_a_plain_text_reply_in_a_headless_conversation_is_sent_back_through_the_
     assert "Call it now" not in last and "nothing the request puts first is still pending" in last
 
 
+def test_the_reminder_stops_when_nothing_gets_through_however_often_it_is_said(monkeypatch):
+    _patch_common(monkeypatch)
+    monkeypatch.setattr(al, "_unattended_relay_tool", lambda names, events, **_: "send_message_to_user")
+    gen = al.stream_agent_loop(
+        "http://127.0.0.1:11434/v1", "qwen3-coder:30b",
+        [{"role": "user", "content": "Help the customer with their order."}],
+        max_rounds=12, relevant_tools={"read_file", "glob"}, unattended=True,
+    )
+    seen = _scripted(monkeypatch, [_text("You are being transferred. Please hold on.")])   # the same text, every round
+    events = _events(_collect(gen))
+    nudges = [e for e in events if e.get("type") == "harness_check" and e.get("reason") == "undelivered_message"]
+    assert len(nudges) == 3, [e.get("reason") for e in events if e.get("type") == "harness_check"]
+    assert len(seen) == 4                    # three reminders, and the fourth plain answer ends the turn
+
+
 def test_an_attended_turn_ends_on_its_plain_text_answer(monkeypatch):
     _patch_common(monkeypatch)
     monkeypatch.setattr(al, "_unattended_relay_tool", lambda names, events, **_: "send_message_to_user")

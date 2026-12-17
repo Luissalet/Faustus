@@ -60,11 +60,17 @@ def test_no_note_for_reading_or_for_other_errors(tool, command, output):
     assert md.hint(tool, {"command": command}, _res(output), locate=False) is None
 
 
-def test_the_search_asks_real_interpreters_and_never_offers_the_one_it_runs_on(tmp_path):
+def test_the_search_reads_files_starts_nothing_and_never_offers_the_one_it_runs_on(tmp_path, monkeypatch):
     import os
+    import subprocess
     import sys
-    project_interpreter._CACHE.clear()
-    assert project_interpreter.with_module("not a module") is None                 # not a name: nothing is run
-    assert project_interpreter.with_module("surely_missing_module_xyz_123", budget=2.0) is None
+
+    def forbidden(*a, **k):
+        raise AssertionError("the search started a process")
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    assert project_interpreter.on_disk("surely_missing_module_xyz_123", [str(tmp_path)]) is None
+    assert not project_interpreter.has_module_on_disk(sys.executable, "not a module")     # not a name
+    assert not hasattr(project_interpreter, "with_module")                               # the route that asked by running is gone
     own = os.path.realpath(sys.executable)
     assert all(os.path.realpath(c) != own for c in project_interpreter.candidates([str(tmp_path)]))

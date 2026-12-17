@@ -878,6 +878,12 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
     failed are enough to re-run against the checkpoint."""
     res.setdefault("new_failures", list(res.get("failures") or []))
     res.setdefault("pre_existing", [])
+    # Until the same tests have been run on the earlier state, nothing says
+    # whose failure this is: "unknown" is the honest value, and what the
+    # agent is told depends on it (failure_message). A check the person
+    # declared for the work is different: passing it is what was asked, so
+    # its failure is the turn's to resolve whatever the earlier state was.
+    res["attribution"] = "declared" if spec.get("kind") == "custom" else "unknown"
     changed = list(changed or [])
     files = list(res.get("related_files") or []) or _test_files_from_failures(res.get("failures") or [])
     if not checkpoint_sha or spec.get("kind") != "pytest" or not files:
@@ -899,6 +905,7 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         res["baseline"] = compact(base)
         if not base.get("ran") or base.get("inconclusive"):
             return res
+        res["attribution"] = "compared"
         before = {_failure_id(f) for f in (base.get("failures") or [])}
         cur = list(res.get("failures") or [])
         cur_ids = {_failure_id(f) for f in cur}
@@ -1034,8 +1041,50 @@ def run_for_turn(workspace: str, changed: Iterable[str], *, override: Optional[s
     return res
 
 
+def repeats_unattributed(ledger: Any, res: Dict[str, Any]) -> bool:
+    """Whether this failing result, which the runtime cannot attribute to the
+    turn, is one the turn has already been asked about. Asked once, the agent
+    can find out whose failure it is; asked again about the same failures, it
+    can only be pushed into changing something to make them go away."""
+    if res.get("attribution") != "unknown":
+        return False
+    shown = getattr(ledger, "tests_unattributed_shown", None)
+    if shown is None:
+        return False
+    ids = {_failure_id(f) for f in (res.get("failures") or [])}
+    if ids and ids <= shown:
+        return True
+    shown.update(ids)
+    return False
+
+
 def failure_message(res: Dict[str, Any]) -> str:
     """The bounded fix-round instruction for the model."""
+    if res.get("attribution") == "unknown":
+        # No earlier state was compared: the runtime does not know that the
+        # change caused this, so it does not say so, and it asks for that to
+        # be established before anything is changed on account of it.
+        lines = [
+            "[Harness check — automatic message from the runtime, not from the user]",
+            f"Tests of this project are failing ({res.get('label') or res.get('command')}"
+            + (f", scope: {', '.join(res.get('related_files') or [])}" if res.get("related_files") else "") + "):",
+            f"Result: {res.get('summary') or 'failed'}",
+        ]
+        for f in (res.get("failures") or [])[:8]:
+            lines.append(f"- {f}")
+        tail = (res.get("output_tail") or "").strip()
+        if tail:
+            lines.append("Output (tail):")
+            lines.append(tail[-2500:])
+        lines.append(
+            "The runtime has no earlier state of this project to compare with, so it does not know whether your "
+            "change caused this. Find out before changing anything on account of it: run the failing test on the "
+            "code as it was before your change (your change set aside and then put back, or a clean copy) and "
+            "compare. If it fails the same way without your change, it is not yours: leave it and the test as they "
+            "are, say so in one sentence and continue. If your change causes it, fix the cause. Do NOT delete, skip "
+            "or weaken tests to make them pass."
+        )
+        return "\n".join(lines)
     lines = [
         "[Harness check — automatic message from the runtime, not from the user]",
         f"The project's tests FAILED after your changes ({res.get('label') or res.get('command')}"
@@ -1069,7 +1118,7 @@ def compact(res: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not res:
         return None
     keys = ("ran", "kind", "label", "scope", "ok", "exit_code", "output_matched", "timed_out", "duration_s",
-            "summary", "failures", "inconclusive", "command", "related_files", "interpreter",
+            "summary", "failures", "inconclusive", "command", "related_files", "interpreter", "attribution",
             "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed",
             "node_tests", "ui_verify")
     out = {k: res.get(k) for k in keys if k in res}

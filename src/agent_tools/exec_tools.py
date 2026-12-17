@@ -102,11 +102,16 @@ class InstallDependenciesTool:
         # the plan_hash it answers, or the plan goes back for review.
         reviewed = str(args.get("plan_hash") or "").strip()
         said_yes = args.get("approved") is True          # the boolean, not any text that happens to be there
+        answered = "approved" in args                    # said something about it, even "no" or nothing useful
         if reviewed and reviewed != plan.plan_hash:
             approved = False                             # it names another plan: no remembered yes covers that
+        elif said_yes:
+            approved = reviewed == plan.plan_hash
+        elif answered or reviewed:
+            approved = False                             # an explicit answer that is not yes is a no
         else:
-            approved = (said_yes and reviewed == plan.plan_hash) or (
-                not reviewed and te.plan_already_approved(owner, plan.plan_hash))
+            # Neither field given: the call relies on a yes already on record for this very plan.
+            approved = te.plan_already_approved(owner, plan.plan_hash)
         if not approved:
             if reviewed and reviewed != plan.plan_hash:
                 reason = (f"the plan is now {plan.plan_hash}, not the {reviewed} that was named: it changed "

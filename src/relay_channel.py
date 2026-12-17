@@ -160,6 +160,27 @@ def chosen(tool_names: Iterable[Any], request_text: str, ledger_events: Iterable
     return picked[0] if len(picked) == 1 else None
 
 
+#: How many times running the run is told that a message was not delivered
+#: while nothing it does in between succeeds.
+INSIST_LIMIT = 3
+
+
+def insist(streak: int, done_now: int, done_at_last: int, limit: int = INSIST_LIMIT) -> tuple:
+    """(say it again?, streak after this decision) for the reminder that a
+    message did not reach the person. `done_now` and `done_at_last` count the
+    calls of the run that succeeded, now and at the previous reminder: if the
+    count moved, the run is working and the streak starts over. `limit`
+    reminders in a row with nothing succeeding in between show that repeating
+    it changes nothing -- the channel is not taking the message, or the run is
+    not sending it. That limits the insisting; it does not say the exchange
+    is over, which only a confirmed ending does (`closed`)."""
+    if done_now > done_at_last:
+        streak = 0
+    if streak >= max(1, int(limit)):
+        return False, streak
+    return True, streak + 1
+
+
 def closed(ledger_events: Iterable[Any], relay: str = "") -> bool:
     """A tool that ends the exchange on `relay` succeeded after the last
     delivery through it. An ending on another connection is another exchange."""

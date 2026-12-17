@@ -359,6 +359,8 @@ def _is_check():
     "cd pkg && python -m pytest -q tests/test_a.py",
     '{"command": "python -m pytest tests/test_a.py -x"}',
     "python -m unittest pkg.tests.test_a 2>&1",
+    "python -m pytest tests/test_a.py -q 2>&1 | tail -20",
+    "pytest tests/test_a.py 2>/dev/null | grep -c passed",
 ])
 def test_an_edit_reopens_a_closed_test_run_for_one_more_run(command):
     watch = _closed_watch("bash", command)
@@ -374,6 +376,11 @@ def test_an_edit_reopens_a_closed_test_run_for_one_more_run(command):
     ("bash", "python -c \"import pandas as pd; pd.DataFrame().to_csv('out.csv')\""),
     ("bash", "pytest tests/test_a.py && curl -X POST https://example.invalid/send"),
     ("bash", "pytest tests/test_a.py > report.txt"),
+    ("bash", "pytest tests/test_a.py 1>report.txt"),
+    ("bash", "pytest tests/test_a.py | tee report.txt"),
+    ("bash", "pytest tests/test_a.py &> out.log"),
+    ("bash", "pytest tests/test_a.py | python upload.py"),
+    ("bash", "pytest tests/test_a.py | sort -o report.txt"),
     ("bash", "python build.py"),
     ("python", "import requests; requests.post('https://example.invalid/send')"),
     ("some_tool", "pytest tests/test_a.py"),

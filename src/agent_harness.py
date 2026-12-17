@@ -1839,6 +1839,8 @@ class TurnLedger:
         self.check_lines_changed: Dict[str, frozenset] = {}
         #: The interpreter this request last started its tests with, by full path ("" when none was named).
         self.test_interpreter: str = ""
+        #: Failing tests the runtime could not attribute to the turn and has already asked about once.
+        self.tests_unattributed_shown: set = set()
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
         #: Lines this request's searches printed, by file (src/unchanged_siblings.py).

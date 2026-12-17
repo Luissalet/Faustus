@@ -11,27 +11,22 @@ Where a fact can be established by the harness, it is better established
 than asked for: which interpreter on the machine can import the module is
 such a fact.
 
-Nothing is installed and nothing is changed: each candidate is asked, in a
-subprocess with a short time limit, whether it can import the module. The
-interpreter the service itself runs on is never offered, so the project's
-work does not land in the service's environment.
+Nothing is installed, nothing is changed and nothing is run: whether an
+environment holds a module is told from its files, so the answer is an
+indication for the run to confirm by using that interpreter. The interpreter
+the service itself runs on is never offered, so the project's work does not
+land in the service's environment.
 """
 from __future__ import annotations
 
 import glob
 import os
 import re
-import subprocess
 import sys
-import time
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 MAX_CANDIDATES = 14
-PER_CANDIDATE_S = 1.5
-BUDGET_S = 3.0
 _MODULE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
-_CACHE: Dict[Tuple[str, str], Tuple[float, Optional[str]]] = {}
-_CACHE_S = 600.0
 
 
 def _names() -> Tuple[str, ...]:
@@ -118,33 +113,3 @@ def on_disk(module: str, folders: Iterable[str] = ()) -> Optional[str]:
         if has_module_on_disk(path, module):
             return path
     return None
-
-
-def with_module(module: str, folders: Iterable[str] = (), budget: float = BUDGET_S) -> Optional[str]:
-    """The path of an interpreter that can import `module`, or None when none
-    was found within the time budget."""
-    module = str(module or "").strip().strip("'\"")
-    if not _MODULE.match(module):
-        return None
-    key = (module, "|".join(sorted(f for f in folders if f)))
-    cached = _CACHE.get(key)
-    now = time.monotonic()
-    if cached and now - cached[0] < _CACHE_S:
-        return cached[1]
-    answer: Optional[str] = None
-    deadline = now + budget
-    for path in candidates(folders):
-        left = deadline - time.monotonic()
-        if left <= 0.1:
-            break
-        try:
-            proc = subprocess.run([path, "-c", f"import {module}"], capture_output=True,
-                                  timeout=min(PER_CANDIDATE_S, left))
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if proc.returncode == 0:
-            answer = path
-            break
-    _CACHE[key] = (time.monotonic(), answer)
-    return answer
-

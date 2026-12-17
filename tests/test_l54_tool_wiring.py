@@ -190,6 +190,11 @@ def test_install_dependencies_takes_only_a_real_yes_for_the_plan_it_names(ws, mo
     other = _run(InstallDependenciesTool().execute(json.dumps(
         {"action": "install", "packages": ["requests"], "approved": True, "plan_hash": "f" * 16}), {"owner": "alice"}))
     assert other["exit_code"] == 1 and "changed" in other["error"] and not calls
+    # nor one that answers something other than yes: omitting the answer is not the same as refusing
+    for refusal in (False, "false", None):
+        declined = _run(InstallDependenciesTool().execute(json.dumps(
+            {"action": "install", "packages": ["requests"], "approved": refusal}), {"owner": "alice"}))
+        assert declined["exit_code"] == 1 and not calls
     remembered = _run(InstallDependenciesTool().execute(json.dumps(
         {"action": "install", "packages": ["requests"]}), {"owner": "alice"}))
     assert remembered["exit_code"] == 0 and calls == [shown]
