@@ -87,10 +87,10 @@ def _chains(line: str, without: Iterable[str]) -> set:
     return found
 
 
-def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int]]]:
+def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
     """path -> (removed line, elements on it that its replacement dropped,
-    line where the replacement now stands)."""
-    out: Dict[str, List[Tuple[str, set, int]]] = {}
+    line where the replacement now stands, elements the replacement brought)."""
+    out: Dict[str, List[Tuple[str, set, int, set]]] = {}
     path = ""
     start = 0
     removed: List[str] = []
@@ -99,10 +99,12 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int]]]:
     def flush() -> None:
         if path and removed and added:
             kept = set().union(*(_elements(line) for line in added))
+            before = set().union(*(_elements(line) for line in removed))
             for offset, line in enumerate(removed):
                 gone = _elements(line) - kept
                 if gone:
-                    out.setdefault(path, []).append((line.strip(), gone, start + min(offset, len(added) - 1)))
+                    out.setdefault(path, []).append(
+                        (line.strip(), gone, start + min(offset, len(added) - 1), kept - before))
         removed.clear()
         added.clear()
 
@@ -127,7 +129,10 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int]]]:
     return out
 
 
-Pair = Tuple[str, int, str, int]  # unchanged path, its line, replaced path, the line that replaced it
+#: unchanged path, its line, replaced path, the line that replaced it, and whether
+#: the unchanged line already carries what the replacement brought ("new") or only
+#: what it took away ("earlier").
+Pair = Tuple[str, int, str, int, str]
 
 
 def _inside(root: Path, path: str) -> Optional[Path]:
@@ -166,9 +171,9 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
         return []
     if proc.returncode != 0 or not proc.stdout:
         return []
-    anchors: List[Tuple[str, set, str, int]] = []
+    anchors: List[Tuple[str, set, str, int, set]] = []
     for path, lines in _replaced_lines(proc.stdout).items():
-        anchors.extend((text, gone, path, at) for text, gone, at in lines if text in seen.get(path, {}))
+        anchors.extend((text, gone, path, at, came) for text, gone, at, came in lines if text in seen.get(path, {}))
     if not anchors:
         return []
     already = set(shown or ())
@@ -190,13 +195,12 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
             if text not in where:
                 continue  # that line is no longer there as it was shown
             tokens = _elements(text)
-            for anchor, gone, origin, at in anchors:
+            for anchor, gone, origin, at, came in anchors:
                 shared = gone & tokens
                 if shared and _chains(anchor, shared) & _chains(text, shared):
-                    pair = (path, where[text], origin, at)
+                    pair = (path, where[text], origin, at, "new" if came & tokens else "earlier")
                     if mark(pair) not in already and pair not in hits:
                         hits.append(pair)
-                    break
         if hits:
             found.extend(sorted(hits, key=lambda p: p[1])[:MAX_PER_FILE])
             files += 1
@@ -206,7 +210,7 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
 
 
 def mark(pair: Pair) -> str:
-    return f"sibling_shown:{pair[0]}:{pair[1]}"
+    return f"sibling_shown:{pair[2]}:{pair[3]}>{pair[0]}:{pair[1]}"
 
 
 _QUESTION = (
@@ -222,7 +226,10 @@ _QUESTION = (
 def _listed(found: List[Pair]) -> str:
     """Each unchanged line with the replaced line it is tied to, so that each
     can be settled on its own and a check of one is not taken for all."""
-    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at})" for path, line, origin, at in found)
+    reads = {"new": "what the replacement brought already appears on that line",
+             "earlier": "only what was replaced appears on that line"}
+    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, 'undetermined')})"
+                     for path, line, origin, at, status in found)
 
 
 def audit_addendum(found: List[Pair]) -> str:

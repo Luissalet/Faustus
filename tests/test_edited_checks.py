@@ -132,3 +132,11 @@ def test_a_clean_start_attributes_the_change_to_the_request(repo):
     own, _ = run_footprint.own_changes("k-clean", str(repo))
     assert sorted(own) == OWN
     assert ec.edited_checks(str(repo), own) == [("tests/test_reader.py", 5, "value")]
+
+
+def test_an_import_that_only_grows_is_not_an_edited_check(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "from app.reader import load\n", "from app.reader import load, save\n")
+    assert ec.edited_checks(str(repo), OWN) == []
+    _edit(repo, "tests/test_reader.py", "from app.reader import load, save\n", "from app.writer import load, save\n")
+    assert ec.edited_checks(str(repo), OWN) == [("tests/test_reader.py", 1, "condition")]   # bound from elsewhere now

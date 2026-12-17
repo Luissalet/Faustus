@@ -32,7 +32,7 @@ _SCAN = 60_000
 # A positive count of failures, per runner family.
 _FAILING = (
     re.compile(r"^FAILED \((?:failures|errors|unexpected successes)=[1-9]\d*[^)\n]*\)", re.M),
-    re.compile(r"^=*\s*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
+    re.compile(r"^(?:[\w ]+: )?=*\s*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?|exceptions?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
     re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?[1-9]\d* failed\b[^\n]*$", re.M),
     re.compile(r"^\s*[1-9]\d* failing\b[^\n]*$", re.M),
     re.compile(r"^FAIL\t\S+[^\n]*$", re.M),
@@ -115,7 +115,19 @@ def scope(command: str, cwd: str = "") -> Optional[str]:
     return found[0] if len(found) == 1 else "compound|" + " ;; ".join(found)
 
 
+#: An interpreter handed code on the command line or on standard input that starts a test run itself.
+_INLINE_RUN = re.compile(
+    r"(?:^|[\s;&|(])(?:\S*[\\/])?(?:python[\d.]*|py)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*(?:-c\s|-\s*<<)[\s\S]*?"
+    r"\b(pytest|unittest)\.main\(")
+
+
 def _scopes(command: str, cwd: str = "") -> List[str]:
+    inline = _INLINE_RUN.search(command or "")
+    if inline:
+        # What it runs is written in code that is not read here: only the same command is the same run.
+        import hashlib
+        digest = hashlib.sha1(re.sub(r"\s+", " ", command.strip()).encode("utf-8", "replace")).hexdigest()[:10]
+        return [f"{inline.group(1)}|-c={digest}" + (f" cd={str(cwd).replace(' ', '%20')}" if cwd else "")]
     found: List[str] = []
     where = str(cwd or "")
     for tokens in _segments(command):

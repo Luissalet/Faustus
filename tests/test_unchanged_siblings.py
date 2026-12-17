@@ -64,9 +64,10 @@ def test_the_other_place_the_search_showed_is_asked_about(repo):
     _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
     own = ["pkg/writer.py"]
     found = us.unchanged_siblings(str(repo), own, own, _seen(SEARCH))
-    assert found == [("pkg/reader.py", 2, "pkg/writer.py", 3)]
+    assert found == [("pkg/reader.py", 2, "pkg/writer.py", 3, "earlier")]
     note = us.audit_addendum(found)
-    assert "`pkg/reader.py` line 2 (with `pkg/writer.py` line 3)" in note and "Settle each pair on its own" in note
+    assert "`pkg/reader.py` line 2 (with `pkg/writer.py` line 3; only what was replaced appears on that line)" in note
+    assert "Settle each pair on its own" in note
     assert "short" not in note and "NAME" not in note                # places, never the pattern or the values
     assert "Does that place share the change, or must it keep its behaviour?" in note
     assert "reading or" in note and "compiling is not a check" in note
@@ -172,11 +173,11 @@ def test_each_pair_is_reported_once_and_a_later_edit_still_shows_its_own(repo):
     own = ["pkg/writer.py"]
     _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
     first = us.unchanged_siblings(str(repo), own, own, _seen(search))
-    assert first == [("pkg/reader.py", 2, "pkg/writer.py", 3)]
+    assert first == [("pkg/reader.py", 2, "pkg/writer.py", 3, "earlier")]
     marks = [us.mark(pair) for pair in first]
     _edit(repo, "pkg/writer.py", "kwargs['area']", "kwargs['region']")
     second = us.unchanged_siblings(str(repo), own, own, _seen(search), shown=marks)
-    assert second == [("pkg/reader.py", 4, "pkg/writer.py", 5)]             # the new pair, not the one already shown
+    assert second == [("pkg/reader.py", 4, "pkg/writer.py", 5, "earlier")]  # the new pair, not the one already shown
 
 
 def test_a_printed_path_outside_the_workspace_is_never_read(repo, tmp_path_factory):
@@ -189,3 +190,29 @@ def test_a_printed_path_outside_the_workspace_is_never_read(repo, tmp_path_facto
         f"{escaping}:1:name = settings['OPTIONS'].get('short', settings['NAME'])",
     ])
     assert us.unchanged_siblings(str(repo), ["pkg/writer.py"], ["pkg/writer.py"], _seen(search)) == []
+
+
+def test_each_pair_says_what_the_unchanged_line_already_reads(repo):
+    # One reader already accepts the new name next to the earlier one; the other knows only the earlier one.
+    reader = (repo / "pkg" / "reader.py").read_text(encoding="utf-8")
+    (repo / "pkg" / "reader.py").write_text(
+        reader.replace("    return [name]",
+                       "    zone = settings['OPTIONS'].get('region', settings['OPTIONS'].get('area', settings['ZONE']))\n"
+                       "    return [name, zone]"), encoding="utf-8")
+    writer = (repo / "pkg" / "writer.py").read_text(encoding="utf-8")
+    (repo / "pkg" / "writer.py").write_text(
+        writer.replace("    return driver", "    kwargs['area'] = settings['ZONE']\n    return driver"), encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "second option")
+    search = SEARCH + "\n" + "\n".join([
+        "pkg/writer.py:5:    kwargs['area'] = settings['ZONE']",
+        "pkg/reader.py:4:    zone = settings['OPTIONS'].get('region', settings['OPTIONS'].get('area', settings['ZONE']))",
+    ])
+    _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    _edit(repo, "pkg/writer.py", "kwargs['area']", "kwargs['region']")
+    own = ["pkg/writer.py"]
+    found = us.unchanged_siblings(str(repo), own, own, _seen(search))
+    assert found == [("pkg/reader.py", 2, "pkg/writer.py", 3, "earlier"), ("pkg/reader.py", 4, "pkg/writer.py", 5, "new")]
+    note = us.audit_addendum(found)
+    assert "line 2 (with `pkg/writer.py` line 3; only what was replaced appears on that line)" in note
+    assert "line 4 (with `pkg/writer.py` line 5; what the replacement brought already appears on that line)" in note
+    assert len({us.mark(pair) for pair in found}) == 2

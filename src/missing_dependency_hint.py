@@ -33,7 +33,17 @@ _MISSING = re.compile(
 )
 
 
-def hint(tool_name: str, arguments: Any, result: Any) -> Optional[str]:
+_PY_MODULE = re.compile(r"No module named ['\"]?([A-Za-z_][\w.]*)['\"]?")
+
+
+def _folders(command: str, result: dict) -> list:
+    """Where the command ran, as far as it says: environments kept next to a project are looked at first."""
+    out = [str(result.get("cwd") or "")] if isinstance(result, dict) else []
+    out.extend(m.group(1).strip("\"'") for m in re.finditer(r"(?:^|[;&|]\s*)cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)", command))
+    return [f for f in out if f]
+
+
+def hint(tool_name: str, arguments: Any, result: Any, locate: bool = True) -> Optional[str]:
     if str(tool_name or "").lower() not in _SHELL_TOOLS or not isinstance(result, dict):
         return None
     command = _command(arguments)
@@ -42,6 +52,21 @@ def hint(tool_name: str, arguments: Any, result: Any) -> Optional[str]:
     output = str(result.get("output") or "") + "\n" + str(result.get("stderr") or "")
     if not _MISSING.search(output[-20000:]):
         return None
+    found = ""
+    if locate:
+        try:  # where the harness can establish the fact, it does not ask for it
+            from src import project_interpreter
+            module = _PY_MODULE.search(output[-20000:])
+            path = project_interpreter.with_module(module.group(1).split(".")[0], _folders(command, result)) if module else None
+            if path:
+                found = f" `{path}` on this machine can import it: run the project's code with that interpreter."
+        except Exception:  # noqa: BLE001 - the note goes without it
+            found = ""
+    if found:
+        return (
+            f"\n{MARK} The interpreter that ran this lacks a module the code needs. That is a fact about this "
+            "interpreter, not about the code or the machine." + found + " Install nothing for this."
+        )
     return (
         f"\n{MARK} The interpreter that ran this lacks a module the code needs. That is a fact about this "
         "interpreter, not yet about the code or the machine: before concluding that it cannot be run, or installing "

@@ -97,6 +97,25 @@ def _renamed(before: str, after: str, hunk_removed: List[str], code_text: str) -
     return re.search(rf"(?<![\w.]){re.escape(old)}(?!\w)", code_text) is None
 
 
+_IMPORT = re.compile(r"^\s*(?:from\s+(\S+)\s+import\s+(.+)|import\s+(.+))$")
+
+
+def _imports(line: str) -> Optional[Tuple[str, frozenset]]:
+    """(module, names bound) of an import line, or None."""
+    match = _IMPORT.match(line)
+    if not match:
+        return None
+    names = match.group(2) if match.group(1) else match.group(3)
+    bound = frozenset(n.strip(" ()\\") for n in names.split(",") if n.strip(" ()\\"))
+    return (match.group(1) or ""), bound
+
+
+def _widened_import(before: str, after: str) -> bool:
+    """`after` binds everything `before` bound, from the same place, and more."""
+    old, new = _imports(before), _imports(after)
+    return bool(old and new and old[0] == new[0] and old[1] <= new[1])
+
+
 def _hunk_places(path: str, start: int, removed: List[str], added: List[str], code_text: str,
                  file_removed: List[str]) -> List[Place]:
     old = [c for c in (_code(line) for line in removed) if c]
@@ -118,6 +137,10 @@ def _hunk_places(path: str, start: int, removed: List[str], added: List[str], co
             if all(_exercised(code_text, a) for a, _ in changed):
                 continue  # the earlier value is still exercised
             places.append((path, start + offset, "value"))
+            continue
+        widened = next((i for i, (_, other) in enumerate(free) if _widened_import(line, other)), None)
+        if widened is not None:
+            free.pop(widened)
             continue
         renamed = next((i for i, (_, other) in enumerate(free)
                         if _renamed(line, other, file_removed, code_text)), None)

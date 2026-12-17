@@ -54,3 +54,13 @@ def test_a_check_written_during_the_request_is_the_requests_own(tmp_path):
     ledger = _Ledger()
     _failed(ledger)
     assert al._failed_check_edit_note(ledger, EVENT, "write_file", "{}", "fc-3") == ""
+
+
+def test_a_command_that_only_names_the_check_is_not_an_edit_of_it(tmp_path):
+    _start(tmp_path, "fc-4")
+    ledger = _Ledger()
+    _failed(ledger)
+    shell = dict(EVENT)          # the ledger read a path out of a compound command that wrote something else
+    assert al._failed_check_edit_note(ledger, shell, "bash", "pytest tests/pkg/test_loader.py > report.txt", "fc-4") == ""
+    assert ledger.notes == []    # and the one note for that file is still to be given
+    assert al._failed_check_edit_note(ledger, EVENT, "apply_patch", PATCH, "fc-4")

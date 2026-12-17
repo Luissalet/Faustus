@@ -254,3 +254,23 @@ def test_a_run_that_could_not_start_its_checks_says_nothing_about_what_they_asse
     out = "ERROR: pkg.test_loader (unittest.loader._FailedTest)\nFAILED (errors=1)"
     observe(runs, "python runtests.py pkg.test_loader", {"output": out, "exit_code": 1}, 3)
     assert len(pending(runs)) == 1 and edit_note(runs, "tests/pkg/test_loader.py") == ""
+
+
+def test_a_run_started_from_inline_code_is_a_run_and_only_the_same_command_clears_it():
+    runs = {}
+    inline = "cd /w && python -c \"import pytest; pytest.main(['a.py', 'b.py', '-q'])\" 2>&1 | tail -5"
+    observe(runs, inline, {"output": "1 error in 0.4s", "exit_code": 0}, 1)
+    assert len(pending(runs)) == 1
+    observe(runs, "cd /w && python -c \"import pytest; pytest.main(['a.py', '-q'])\" 2>&1 | tail -5", GREEN, 2)
+    assert len(pending(runs)) == 1                                # a part of it going green settles nothing
+    observe(runs, inline, GREEN, 3)
+    assert not pending(runs)
+    assert scope("grep -n 'pytest.main(' run.py") is None          # text about a run is not a run
+    assert scope("echo \"python -c pytest.main()\"") is None
+
+
+def test_exceptions_counted_in_a_summary_are_failures():
+    runs = {}
+    out = "tests finished: 9 passed, 2 exceptions, in 3.21 seconds"
+    observe(runs, "bin/test pkg/core/tests/test_shape.py", {"output": out, "exit_code": 1}, 1)
+    assert len(pending(runs)) == 1

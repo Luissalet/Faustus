@@ -1,7 +1,8 @@
-"""A module the interpreter lacks is reported as a fact about the interpreter."""
+"""A module the interpreter lacks is a fact about the interpreter; where the harness can find one that has it, it says which."""
 import pytest
 
 from src import missing_dependency_hint as md
+from src import project_interpreter
 
 
 def _res(output, code=1):
@@ -14,13 +15,38 @@ def _res(output, code=1):
     ("node tools/check.js", "node:internal/modules/cjs/loader:1080\n  throw err;\nError: Cannot find module 'left-pad'"),
     ("python -c \"import tool\" 2>&1 | tail -1", "ModuleNotFoundError: No module named 'tool'"),
 ])
-def test_the_note_says_what_the_error_is_about_and_what_to_look_for(command, output):
-    note = md.hint("bash", {"command": command}, _res(output))
+def test_without_a_located_interpreter_the_note_says_what_to_look_for(command, output):
+    note = md.hint("bash", {"command": command}, _res(output), locate=False)
     assert note and md.MARK in note
     assert "a fact about this interpreter, not yet about the code" in note
     assert "look for the environment the project is meant to run in" in note
     assert "before concluding that it cannot be run, or installing anything" in note
     assert "yaml" not in note and "attr" not in note            # no name of any package or tool
+
+
+def test_the_harness_names_the_interpreter_that_has_the_module(monkeypatch):
+    asked = []
+
+    def fake(module, folders=(), budget=3.0):
+        asked.append((module, list(folders)))
+        return "/srv/envs/project/bin/python"
+    monkeypatch.setattr(project_interpreter, "with_module", fake)
+    out = "ModuleNotFoundError: No module named 'yaml.loader'"
+    note = md.hint("bash", {"command": "cd /srv/app && python run.py"}, _res(out))
+    assert asked == [("yaml", ["/srv/app"])]
+    assert "`/srv/envs/project/bin/python` on this machine can import it" in note
+    assert "Install nothing for this" in note and "look for the environment" not in note
+
+
+def test_when_none_is_found_or_the_search_breaks_the_note_still_goes(monkeypatch):
+    monkeypatch.setattr(project_interpreter, "with_module", lambda *a, **k: None)
+    out = "ModuleNotFoundError: No module named 'yaml'"
+    assert "look for the environment the project is meant to run in" in md.hint("bash", {"command": "python run.py"}, _res(out))
+
+    def broken(*a, **k):
+        raise OSError("no")
+    monkeypatch.setattr(project_interpreter, "with_module", broken)
+    assert "look for the environment the project is meant to run in" in md.hint("bash", {"command": "python run.py"}, _res(out))
 
 
 @pytest.mark.parametrize("tool,command,output", [
@@ -31,4 +57,14 @@ def test_the_note_says_what_the_error_is_about_and_what_to_look_for(command, out
     ("bash", "python run.py", "ValueError: the module named in the config is missing"),
 ])
 def test_no_note_for_reading_or_for_other_errors(tool, command, output):
-    assert md.hint(tool, {"command": command}, _res(output)) is None
+    assert md.hint(tool, {"command": command}, _res(output), locate=False) is None
+
+
+def test_the_search_asks_real_interpreters_and_never_offers_the_one_it_runs_on(tmp_path):
+    import os
+    import sys
+    project_interpreter._CACHE.clear()
+    assert project_interpreter.with_module("not a module") is None                 # not a name: nothing is run
+    assert project_interpreter.with_module("surely_missing_module_xyz_123", budget=2.0) is None
+    own = os.path.realpath(sys.executable)
+    assert all(os.path.realpath(c) != own for c in project_interpreter.candidates([str(tmp_path)]))

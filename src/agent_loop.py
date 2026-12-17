@@ -7968,9 +7968,10 @@ def _append_tool_results(
                 pass
             try:  # a module the interpreter lacks is not yet a fact about the code (src/missing_dependency_hint.py)
                 from src import missing_dependency_hint as _missing_dep
-                _dep_text = _missing_dep.hint(tool_name, tool_content, result)
-                if _dep_text and not any(
-                        _missing_dep.MARK in str(m.get("content") or "") for m in messages if m.get("role") == "tool"):
+                _dep_given = any(
+                    _missing_dep.MARK in str(m.get("content") or "") for m in messages if m.get("role") == "tool")
+                _dep_text = None if _dep_given else _missing_dep.hint(tool_name, tool_content, result)
+                if _dep_text:
                     result_text = (result_text or "") + _dep_text
                     logger.info("[harness] round %s: a result carries the missing-module note (call %s)",
                                 round_num, tc.get("id", ""))
@@ -8766,6 +8767,9 @@ def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_ke
     was there when the request began and failed in a run nothing has cleared."""
     if not isinstance(event, dict) or not event.get("ok") or event.get("kind") != "mutation":
         return ""
+    from src.agent_harness import FILE_MUTATION_TOOLS
+    if tool not in FILE_MUTATION_TOOLS:
+        return ""  # a command that only names the file is not a write to it
     runs = getattr(ledger, "test_runs", None)
     if not runs:
         return ""
