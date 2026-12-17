@@ -33,7 +33,7 @@ _START: "OrderedDict[str, Tuple[str, Snapshot]]" = OrderedDict()
 _DIRTY: Dict[str, Optional[FrozenSet[str]]] = {}
 
 
-def _dirty_paths(root: str, timeout: float = 30.0) -> Optional[FrozenSet[str]]:
+def _dirty_paths(root: str, timeout: float = 30.0, quiet: bool = False) -> Optional[FrozenSet[str]]:
     """Paths under root that differ from the last commit, or None when that
     cannot be told. Reads only: it takes no lock another git command would wait on."""
     try:
@@ -50,7 +50,8 @@ def _dirty_paths(root: str, timeout: float = 30.0) -> Optional[FrozenSet[str]]:
                     (proc.stderr or "").strip().splitlines()[-1][:160] if (proc.stderr or "").strip() else proc.returncode)
         return None
     found = frozenset(p for p in proc.stdout.split("\0") if p)
-    logger.info("[harness] start state: %d file(s) already differed from the last commit", len(found))
+    if not quiet:
+        logger.info("[harness] start state: %d file(s) already differed from the last commit", len(found))
     return found
 
 
@@ -88,14 +89,26 @@ def remember(key: Optional[str], root: Optional[str]) -> None:
         _DIRTY.pop(_START.popitem(last=False)[0], None)
 
 
-def own_modified(key: Optional[str], modified: Optional[List[str]]) -> Optional[List[str]]:
-    """Of the files modified since the run began, those that matched the last
-    commit at that moment: their difference from it is this run's own. None
-    when the state at the start is not known."""
-    dirty = _DIRTY.get(key) if key else None
-    if dirty is None or modified is None:
+def existed(key: Optional[str], path: str) -> bool:
+    """Whether `path` (relative to the root) was there when the run began; False when not known."""
+    start = _START.get(key) if key else None
+    return bool(start) and str(path or "").replace("\\", "/") in start[1]
+
+
+def own_changes(key: Optional[str], root: Optional[str]) -> Optional[Tuple[List[str], List[str]]]:
+    """(own, changed): the files that differ from the last commit now, and of
+    those the ones that matched it when the run began, whose difference is
+    therefore this run's own. None when either state is not known. It does
+    not depend on the scan of the tree: version control answers both."""
+    before = _DIRTY.get(key) if key else None
+    start = _START.get(key) if key else None
+    if before is None or not root or not start or os.path.abspath(root) != start[0]:
         return None
-    return [p for p in modified if p not in dirty]
+    now = _dirty_paths(root, quiet=True)
+    if now is None:
+        return None
+    changed = sorted(now)
+    return [p for p in changed if p not in before], changed
 
 
 def _collapse(paths: List[str], known_dirs: set) -> List[str]:
@@ -126,12 +139,16 @@ def changes(key: Optional[str], root: Optional[str]) -> Optional[Tuple[List[str]
     """(created, modified, deleted) since remember(key, root), or None without a start state."""
     start = _START.get(key) if key and root else None
     if not start:
+        logger.info("[harness] footprint: no state kept from the start of this request")
         return None
     start_root, before = start
     if os.path.abspath(root) != start_root:
+        logger.info("[harness] footprint: the folder is not the one the request started in")
         return None
     after = scan(root)
     if after is None:
+        logger.info("[harness] footprint: the folder now holds more than %d files (%d at the start)",
+                    MAX_FILES, len(before))
         return None
     created = [p for p in after if p not in before]
     deleted = [p for p in before if p not in after]

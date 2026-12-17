@@ -1837,6 +1837,8 @@ class TurnLedger:
         self.file_versions: Dict[str, List[Tuple[int, bytes]]] = {}
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
+        #: Lines this request's searches printed, by file (src/unchanged_siblings.py).
+        self.search_lines: Dict[str, Dict[str, int]] = {}
         from src import task_constraints as _tc
         self.task_constraints = _tc.extract(user_authored_text(self.user_text))
         self.language = detect_language(self.user_text)
@@ -2023,6 +2025,15 @@ class TurnLedger:
         except Exception:  # noqa: BLE001 - a reminder never breaks a turn
             pass
         self.events.append(ev)
+        try:  # the lines a search printed, for the closing audit
+            from src import unchanged_siblings as _siblings
+            _s_args = arguments if isinstance(arguments, dict) else {}
+            _siblings.observe(
+                self.search_lines, tool, str(_s_args.get("command") or "") if tool in SHELL_TOOLS else "",
+                str(result.get("output") or "") if isinstance(result, dict) else "", tool in SHELL_TOOLS,
+                lambda p: workspace_relative(self.workspace, p))
+        except Exception:  # noqa: BLE001 - a guard never breaks a turn
+            pass
         if tool in SHELL_TOOLS:
             try:  # what an executed test command showed, failed or not
                 from src import suite_outcome as _suite_outcome

@@ -8726,6 +8726,32 @@ def _conversation_only_task(tool_names, request_text: str, ledger_events=None) -
         return False
 
 
+def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_key) -> str:
+    """Once per file: the note for an edit that changes lines of a check which
+    was there when the request began and failed in a run nothing has cleared."""
+    if not isinstance(event, dict) or not event.get("ok") or event.get("kind") != "mutation":
+        return ""
+    runs = getattr(ledger, "test_runs", None)
+    if not runs:
+        return ""
+    if tool == "apply_patch" and not any(
+            line.startswith("-") and not line.startswith("---") for line in str(content or "").splitlines()):
+        return ""  # it only adds
+    from src import run_footprint, suite_outcome
+    from src.removed_public_names import _is_test_path
+    for path in event.get("paths") or []:
+        rel = str(path).replace("\\", "/")
+        mark = f"edited_failed_check:{rel}"
+        if mark in ledger.notes or not _is_test_path(rel) or not run_footprint.existed(footprint_key, rel):
+            continue
+        note = suite_outcome.edit_note(runs, rel)
+        if note:
+            ledger.notes.append(mark)
+            logger.info("[harness] an existing check was edited after it failed")
+            return note
+    return ""
+
+
 def _unattended_transport_retryable(error_data, status) -> bool:
     """A model-server failure worth waiting out in a run nobody is watching."""
     error_class = str((error_data or {}).get("error_class") or "")
@@ -17380,8 +17406,10 @@ async def _stream_agent_loop_body(
                 try:  # existing checks this request edited along with the code (src/edited_checks.py)
                     from src import edited_checks as _edited_checks
                     from src import run_footprint as _run_footprint
-                    _own = _run_footprint.own_modified(_footprint_key, _fp_changes[1] if _fp_changes else None)
-                    if _ledger.mutations and _own is None:
+                    _own_changes = (await asyncio.to_thread(_run_footprint.own_changes, _footprint_key, workspace)
+                                    if _ledger.mutations else None)
+                    _own = _own_changes[0] if _own_changes else None
+                    if _ledger.mutations and _own_changes is None:
                         logger.info("[harness] edited checks not looked at: the state at the start is not known")
                     if _ledger.mutations and _own:
                         _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own)
@@ -17391,6 +17419,18 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names %d edited existing check(s)", len(_edited))
                 except Exception as _ec_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] edited checks skipped: %s", _ec_err)
+                try:  # what the request's own search showed beside the lines it replaced (src/unchanged_siblings.py)
+                    from src import unchanged_siblings as _siblings
+                    if _ledger.mutations and _own_changes and _own_changes[0] and getattr(_ledger, "search_lines", None):
+                        _sib = await asyncio.to_thread(
+                            _siblings.unchanged_siblings, workspace, _own_changes[0], _own_changes[1],
+                            _ledger.search_lines)
+                        if _sib:
+                            _audit_text += _siblings.audit_addendum(_sib)
+                            _ledger.notes.append(f"unchanged_siblings={len(_sib)}")
+                            logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
+                except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
                 try:  # test runs of this request whose failures nothing cleared (src/suite_outcome.py)
                     from src import suite_outcome as _suite_outcome
                     if _ledger.mutations:
@@ -19491,6 +19531,13 @@ async def _stream_agent_loop_body(
             # Evidence ledger: record what really ran (success, kind, paths).
             try:
                 _ledger_ev = _ledger.record(block.tool_type, block.content, result, round_num)
+                try:  # an existing check edited after it failed (src/suite_outcome.py)
+                    _fc_note = _failed_check_edit_note(_ledger, _ledger_ev, block.tool_type, block.content,
+                                                       _footprint_key)
+                    if _fc_note and isinstance(result, dict):
+                        result["output"] = str(result.get("output") or "") + _fc_note
+                except Exception:  # noqa: BLE001 - a note never breaks a turn
+                    logger.debug("[harness] failed-check edit note skipped", exc_info=True)
                 try:
                     from src import task_constraints as _task_constraints
                     _tc_note = _task_constraints.reminder(

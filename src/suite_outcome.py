@@ -264,7 +264,7 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
             return
     if failed:
         runs.pop(key, None)
-        runs[key] = {"line": line, "names": names, "round": round_num}
+        runs[key] = {"line": line, "names": names, "round": round_num, "asserted": bool(_ASSERTED.search(line))}
         while len(runs) > MAX_RUNS:
             runs.pop(next(iter(runs)))
         return
@@ -272,6 +272,35 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
         return  # a summary of passes from a command that did not end well clears nothing
     for earlier in [k for k in runs if _covers(key, k)]:
         runs.pop(earlier, None)
+
+
+#: The summary counts checks that ran and did not hold, not only ones that could not run.
+_ASSERTED = re.compile(r"failures=[1-9]|unexpected successes=[1-9]|\bfailed\b|\bfailing\b|^FAIL\b|FAILED\.", re.M)
+
+
+def edit_note(runs: Optional[Dict[str, Dict[str, Any]]], path: str) -> str:
+    """What to say in the result of an edit to `path` when a check in that file
+    failed in a run nothing has cleared, else "". The match is by the file's
+    name among the failing checks the run printed (or in the run's own targets
+    when it printed none); a run that could not start its checks says nothing
+    about what they assert."""
+    stem = re.sub(r"\.[^./\\]+$", "", (path or "").replace("\\", "/").rsplit("/", 1)[-1])
+    if not stem:
+        return ""
+    token = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(stem)}(?![A-Za-z0-9_])")
+    for key, run in pending(runs):
+        if not run.get("asserted"):
+            continue
+        names = run.get("names") or []
+        if any(token.search(name) for name in names) or (not names and token.search(key.partition("|")[2])):
+            return (
+                f"\n[Harness note] `{path}` holds a check that failed in this request's last run of it. A green "
+                "run after this edit shows the expectation as it is now written; the failure against the earlier "
+                "one stays a separate fact. Decide whether the request calls for the earlier behaviour to change. "
+                "If it does not, or you cannot tell, the code should also satisfy the check as it stood; say in "
+                "your answer which it is."
+            )
+    return ""
 
 
 def pending(runs: Optional[Dict[str, Dict[str, Any]]]) -> List[Tuple[str, Dict[str, Any]]]:

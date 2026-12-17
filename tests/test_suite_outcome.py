@@ -230,3 +230,27 @@ def test_several_runs_in_one_command_are_evidence_about_that_command_only():
     assert len(pending(runs)) == 1
     observe(runs, "pytest a && pytest b", {"output": "2 passed in 0.1s\n1 passed in 0.1s", "exit_code": 0}, 4)
     assert not pending(runs)
+
+
+def test_editing_a_check_that_failed_says_what_a_later_green_run_will_and_will_not_show():
+    from src.suite_outcome import edit_note
+    runs = {}
+    out = "FAIL: test_load_empty (pkg.test_loader.LoaderTests)\nFAILED (failures=1)"
+    observe(runs, "python runtests.py pkg.test_loader", {"output": out, "exit_code": 1}, 3)
+    note = edit_note(runs, "tests/pkg/test_loader.py")
+    assert "`tests/pkg/test_loader.py`" in note and "stays a separate fact" in note
+    assert "Decide whether the request calls for the earlier behaviour to change" in note
+    for order in ("revert", "restore", "undo", "do not edit"):
+        assert order not in note.lower()
+    assert edit_note(runs, "tests/pkg/test_other.py") == ""            # another file's checks did not fail
+    assert edit_note(runs, "pkg/loader.py") == ""
+    observe(runs, "python runtests.py pkg.test_loader", {"output": "OK", "exit_code": 0}, 4)
+    assert edit_note(runs, "tests/pkg/test_loader.py") == ""           # nothing stands uncleared
+
+
+def test_a_run_that_could_not_start_its_checks_says_nothing_about_what_they_assert():
+    from src.suite_outcome import edit_note
+    runs = {}
+    out = "ERROR: pkg.test_loader (unittest.loader._FailedTest)\nFAILED (errors=1)"
+    observe(runs, "python runtests.py pkg.test_loader", {"output": out, "exit_code": 1}, 3)
+    assert len(pending(runs)) == 1 and edit_note(runs, "tests/pkg/test_loader.py") == ""

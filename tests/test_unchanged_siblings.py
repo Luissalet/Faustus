@@ -1,0 +1,122 @@
+"""What a request's own search showed beside the lines it replaced, and left unchanged, is asked about at the audit."""
+import subprocess
+
+import pytest
+
+from src import unchanged_siblings as us
+
+WRITER = """def connect(settings):
+    kwargs = {}
+    kwargs['short'] = settings['NAME']
+    kwargs['timeout'] = settings.http_timeout
+    return driver.connect(**kwargs)
+"""
+READER = """def command_line(settings):
+    name = settings['OPTIONS'].get('short', settings['NAME'])
+    session.timeout = policy.idle
+    return [name]
+"""
+OTHER = """from adapters.b import load_config
+
+def start():
+    return load_config()
+"""
+SEARCH = "\n".join([
+    "pkg/writer.py:3:    kwargs['short'] = settings['NAME']",
+    "pkg/reader.py:2:    name = settings['OPTIONS'].get('short', settings['NAME'])",
+])
+
+
+def _git(root, *args):
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                   check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "pkg" / "writer.py").write_text(WRITER, encoding="utf-8")
+    (tmp_path / "pkg" / "reader.py").write_text(READER, encoding="utf-8")
+    (tmp_path / "pkg" / "other.py").write_text(OTHER, encoding="utf-8")
+    (tmp_path / "tests" / "test_reader.py").write_text("NAME = settings['OPTIONS'].get('short', settings['NAME'])\n",
+                                                        encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "base")
+    return tmp_path
+
+
+def _edit(repo, name, old, new):
+    path = repo / name
+    text = path.read_text(encoding="utf-8")
+    assert old in text, old
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _seen(output, tool="grep", command="", shell=False):
+    seen = {}
+    us.observe(seen, tool, command, output, shell)
+    return seen
+
+
+def test_the_other_place_the_search_showed_is_asked_about(repo):
+    _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    own = ["pkg/writer.py"]
+    found = us.unchanged_siblings(str(repo), own, own, _seen(SEARCH))
+    assert found == [("pkg/reader.py", [2])]
+    note = us.audit_addendum(found)
+    assert "`pkg/reader.py` line 2" in note
+    assert "short" not in note and "NAME" not in note                # places, never the pattern or the values
+    assert "Does that place share the change, or must it keep its behaviour?" in note
+    assert "reading or compiling it is not one" in note
+    for order in ("change it too", "update it", "must be changed", "apply the same"):
+        assert order not in note.lower()
+    assert us.audit_addendum([]) == ""
+
+
+def test_the_same_word_on_two_objects_is_not_a_link(repo):
+    _edit(repo, "pkg/writer.py", "kwargs['timeout'] = settings.http_timeout", "kwargs['limit'] = settings.http_timeout")
+    search = "pkg/writer.py:4:    kwargs['timeout'] = settings.http_timeout\npkg/reader.py:3:    session.timeout = policy.idle"
+    assert us.unchanged_siblings(str(repo), ["pkg/writer.py"], ["pkg/writer.py"], _seen(search)) == []
+
+
+def test_the_same_function_name_from_two_modules_is_not_a_link(repo):
+    (repo / "pkg" / "writer.py").write_text("from adapters.a import load_config\n" + WRITER, encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "import")
+    _edit(repo, "pkg/writer.py", "from adapters.a import load_config", "from adapters.a import read_config")
+    search = "pkg/writer.py:1:from adapters.a import load_config\npkg/other.py:1:from adapters.b import load_config"
+    assert us.unchanged_siblings(str(repo), ["pkg/writer.py"], ["pkg/writer.py"], _seen(search)) == []
+
+
+def test_silent_when_the_other_place_changed_too_is_a_check_or_was_never_searched(repo):
+    _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    own = ["pkg/writer.py"]
+    both = ["pkg/writer.py", "pkg/reader.py"]
+    assert us.unchanged_siblings(str(repo), both, both, _seen(SEARCH)) == []          # the request touched it
+    in_test = SEARCH.replace("pkg/reader.py:2:    name", "tests/test_reader.py:1:NAME")
+    assert us.unchanged_siblings(str(repo), own, own, _seen(in_test)) == []           # a check, not a consumer
+    assert us.unchanged_siblings(str(repo), own, own, {}) == []                       # nothing was searched
+    assert us.unchanged_siblings(str(repo), None, own, _seen(SEARCH)) == []           # not known to be this request's
+    assert us.unchanged_siblings("", own, own, _seen(SEARCH)) == []
+
+
+def test_a_line_that_was_only_deleted_or_not_shown_by_the_search_anchors_nothing(repo):
+    _edit(repo, "pkg/writer.py", "    kwargs['short'] = settings['NAME']\n", "")
+    own = ["pkg/writer.py"]
+    assert us.unchanged_siblings(str(repo), own, own, _seen(SEARCH)) == []            # nothing replaced it
+    _git(repo, "checkout", "-q", "--", "pkg/writer.py")
+    _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    only_reader = SEARCH.splitlines()[1]
+    assert us.unchanged_siblings(str(repo), own, own, _seen(only_reader)) == []       # the changed line was not a hit
+
+
+def test_only_searches_are_kept_and_paths_are_made_relative():
+    root = "/work/project"
+    rel = lambda p: p[len(root) + 1:] if p.startswith(root + "/") else p
+    seen = {}
+    us.observe(seen, "grep", "", f"{root}/pkg/a.py:7:    x = cfg['k']\n", False, rel)
+    us.observe(seen, "bash", "cd pkg && grep -rn \"cfg\\['k'\\]\" . | head", "./b.py:3:    y = cfg['k']\n", True, rel)
+    us.observe(seen, "bash", "cat notes.txt", "pkg/c.py:1:not a search\n", True, rel)
+    us.observe(seen, "read_file", "", "pkg/d.py:1:not a search\n", False, rel)
+    assert seen == {"pkg/a.py": {"x = cfg['k']": 7}, "b.py": {"y = cfg['k']": 3}}

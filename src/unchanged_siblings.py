@@ -1,0 +1,190 @@
+"""Places a request's own search showed next to the lines it changed, left as they were.
+
+Why it exists. Measured 17-12-2026, three runs of the same task: the run
+searched for two names, the search showed them in two modules, it read both,
+changed one and finished after compiling. The other module read the same
+names from the same configuration and was what the rest of the system used.
+Nothing failed, no test was edited, no name was removed: no other check
+could see that half of what its own search had shown was left behind.
+
+Evidence, not inference. The link has to be demonstrated by what the run
+itself observed and did:
+- a search of this request printed lines of two files (`path:line:text`);
+- in one of them, a printed line is among those this request removed, and
+  an identifier or literal on it was replaced (it is not on the lines that
+  took its place);
+- in the other file, which this request did not modify, a printed line
+  still stands, carries that same element and shares with the removed line
+  a second expression that does not involve it (the same lookup, the same
+  imported function).
+
+A name that merely appears in two places is not a link: the same word on
+two objects, or the same function name imported from two modules, reports
+nothing. Having read the other file is not a check of its behaviour, so it
+does not silence the note. Nothing is executed, the note shows places and
+never the pattern or the values, and it asks: the unchanged place may be
+exactly right as it is.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+from src.edited_checks import _HUNK, _is_code
+from src.removed_public_names import _is_test_path
+
+_PRINTED = re.compile(r"^(?P<path>(?:[A-Za-z]:)?[^\s:][^:\n]*?):(?P<n>\d+):(?P<text>.*)$")
+_SEARCH_COMMAND = re.compile(r"(?:^|[\s;&|(])(?:grep|egrep|fgrep|rg|ag|ack|findstr)\b|\bgit\s+grep\b")
+_SEARCH_TOOLS = frozenset({"grep", "search", "search_files", "rg"})
+_ELEMENT = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|[A-Za-z_]\w+")
+_CHAIN = re.compile(r"[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*|\[[^\]\n]{1,60}\])+")
+_OWN_OBJECT = re.compile(r"^(?:self|this|cls|super)\b")
+MAX_LINES = 800
+MAX_FILES = 3
+MAX_PER_FILE = 3
+
+Seen = Dict[str, Dict[str, int]]  # path -> printed text (stripped) -> line number then
+
+
+def observe(seen: Seen, tool: str, command: str, output: str, shell: bool,
+            relative: Optional[Callable[[str], str]] = None) -> None:
+    """Keep the lines a search printed. Only searches count: the same shape
+    printed by another command is not evidence of having looked for something."""
+    if not (tool in _SEARCH_TOOLS or (shell and _SEARCH_COMMAND.search(command or ""))):
+        return
+    kept = sum(len(lines) for lines in seen.values())
+    for raw in (output or "").splitlines():
+        if kept >= MAX_LINES:
+            return
+        match = _PRINTED.match(raw)
+        if not match or not match.group("text").strip():
+            continue
+        path = match.group("path").replace("\\", "/")
+        if relative is not None:
+            path = (relative(path) or path).replace("\\", "/")
+        path = re.sub(r"^\./", "", path)
+        lines = seen.setdefault(path, {})
+        text = match.group("text").strip()
+        if text not in lines:
+            lines[text] = int(match.group("n"))
+            kept += 1
+
+
+def _elements(line: str) -> set:
+    return {t for t in _ELEMENT.findall(line) if len(t.strip("'\"")) >= 2}
+
+
+def _chains(line: str, without: Iterable[str]) -> set:
+    """Lookups and qualified names on a line that do not involve `without`."""
+    found = set()
+    for chain in _CHAIN.findall(line):
+        flat = re.sub(r"\s+", "", chain)
+        if _OWN_OBJECT.match(flat) or any(item in flat for item in without):
+            continue
+        found.add(flat)
+    return found
+
+
+def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set]]]:
+    """path -> (removed line, elements on it that its replacement dropped)."""
+    out: Dict[str, List[Tuple[str, set]]] = {}
+    path = ""
+    removed: List[str] = []
+    added: List[str] = []
+
+    def flush() -> None:
+        if path and removed and added:
+            kept = set().union(*(_elements(line) for line in added))
+            for line in removed:
+                gone = _elements(line) - kept
+                if gone:
+                    out.setdefault(path, []).append((line.strip(), gone))
+        removed.clear()
+        added.clear()
+
+    for line in diff.splitlines():
+        if line.startswith("diff --git"):
+            flush()
+            path = ""
+        elif _HUNK.match(line):
+            flush()
+        elif line.startswith("+++ "):
+            target = line[4:].strip()
+            path = target[2:] if target.startswith("b/") else ""
+        elif line.startswith("--- ") and not removed and not added:
+            continue
+        elif line.startswith("-"):
+            removed.append(line[1:])
+        elif line.startswith("+"):
+            added.append(line[1:])
+    flush()
+    return out
+
+
+def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modified_paths: Optional[Iterable[str]],
+                       seen: Optional[Seen], timeout: float = 10.0) -> List[Tuple[str, List[int]]]:
+    """(path, lines) of unchanged code that this request's search showed
+    beside lines it replaced, and that is demonstrably tied to them."""
+    root = Path(workspace or "")
+    if not workspace or not root.is_dir() or not seen:
+        return []
+    touched = {str(p).replace("\\", "/") for p in (modified_paths or ())}
+    changed = sorted(p for p in {str(p).replace("\\", "/") for p in (own_paths or ())}
+                     if p in seen and _is_code(p) and not _is_test_path(p))
+    others = [p for p in seen if p not in touched and _is_code(p) and not _is_test_path(p)]
+    if not changed or not others:
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
+             "-U0", "HEAD", "--", *changed],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    anchors: List[Tuple[str, set]] = []
+    for path, lines in _replaced_lines(proc.stdout).items():
+        anchors.extend((text, gone) for text, gone in lines if text in seen.get(path, {}))
+    if not anchors:
+        return []
+    found: List[Tuple[str, List[int]]] = []
+    for path in sorted(others):
+        try:
+            current = (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        where = {}
+        for number, line in enumerate(current, 1):
+            where.setdefault(line.strip(), number)
+        hits: List[int] = []
+        for text in seen[path]:
+            if text not in where:
+                continue  # that line is no longer there as it was shown
+            tokens = _elements(text)
+            for anchor, gone in anchors:
+                shared = gone & tokens
+                if shared and _chains(anchor, shared) & _chains(text, shared):
+                    hits.append(where[text])
+                    break
+        if hits:
+            found.append((path, sorted(set(hits))[:MAX_PER_FILE]))
+        if len(found) >= MAX_FILES:
+            break
+    return found
+
+
+def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
+    """The extra audit step naming those places, or ""."""
+    if not found:
+        return ""
+    listed = "; ".join(f"`{path}` line " + ", ".join(str(n) for n in lines) for path, lines in found)
+    return (
+        "\n- Your own search also showed " + listed + ", which this request left unchanged next to the lines it "
+        "replaced. Does that place share the change, or must it keep its behaviour? If it bears on the request and it "
+        "is allowed, check it with a test of its behaviour (reading or compiling it is not one), or say what was left "
+        "unverified."
+    )

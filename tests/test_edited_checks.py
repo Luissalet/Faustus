@@ -117,18 +117,16 @@ def test_work_already_in_the_tree_when_the_request_began_is_not_attributed_to_it
     run_footprint.remember("k-dirty", str(repo))
     _code_moved(repo)
     _edit(repo, "tests/test_reader.py", "assert doc.title", "assert doc.title is not None")
-    changed = run_footprint.changes("k-dirty", str(repo))
-    own = run_footprint.own_modified("k-dirty", changed[1])
-    assert own == ["app/reader.py"]
+    own, changed = run_footprint.own_changes("k-dirty", str(repo))
+    assert own == ["app/reader.py"] and changed == ["app/reader.py", "tests/test_reader.py"]
     assert ec.edited_checks(str(repo), own) == []
-    assert run_footprint.own_modified("k-unknown", changed[1]) is None
+    assert run_footprint.own_changes("k-unknown", str(repo)) is None
 
 
 def test_a_clean_start_attributes_the_change_to_the_request(repo):
     run_footprint.remember("k-clean", str(repo))
     _code_moved(repo)
     _edit(repo, "tests/test_reader.py", 'load("sample.v1")', 'load("sample.v2")')
-    changed = run_footprint.changes("k-clean", str(repo))
-    own = run_footprint.own_modified("k-clean", changed[1])
+    own, _ = run_footprint.own_changes("k-clean", str(repo))
     assert sorted(own) == OWN
     assert ec.edited_checks(str(repo), own) == [("tests/test_reader.py", 5, "value")]
