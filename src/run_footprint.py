@@ -15,8 +15,9 @@ the request.
 from __future__ import annotations
 
 import os
+import subprocess
 from collections import OrderedDict
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, FrozenSet, List, Optional, Tuple
 
 MAX_FILES = 40000
 MAX_LISTED = 12
@@ -25,6 +26,22 @@ _KEEP = 64
 
 Snapshot = Dict[str, Tuple[int, int]]
 _START: "OrderedDict[str, Tuple[str, Snapshot]]" = OrderedDict()
+#: Files that already differed from the last commit when the run began (None: not known).
+_DIRTY: Dict[str, Optional[FrozenSet[str]]] = {}
+
+
+def _dirty_paths(root: str, timeout: float = 10.0) -> Optional[FrozenSet[str]]:
+    """Paths under root that differ from the last commit, or None when that cannot be told."""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", root, "diff", "--name-only", "--relative", "-z", "HEAD", "--"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return frozenset(p for p in proc.stdout.split("\0") if p)
 
 
 def scan(root: str) -> Optional[Snapshot]:
@@ -55,8 +72,19 @@ def remember(key: Optional[str], root: Optional[str]) -> None:
     if snap is None:
         return
     _START[key] = (os.path.abspath(root), snap)
+    _DIRTY[key] = _dirty_paths(root)
     while len(_START) > _KEEP:
-        _START.popitem(last=False)
+        _DIRTY.pop(_START.popitem(last=False)[0], None)
+
+
+def own_modified(key: Optional[str], modified: Optional[List[str]]) -> Optional[List[str]]:
+    """Of the files modified since the run began, those that matched the last
+    commit at that moment: their difference from it is this run's own. None
+    when the state at the start is not known."""
+    dirty = _DIRTY.get(key) if key else None
+    if dirty is None or modified is None:
+        return None
+    return [p for p in modified if p not in dirty]
 
 
 def _collapse(paths: List[str], known_dirs: set) -> List[str]:

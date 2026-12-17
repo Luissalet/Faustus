@@ -95,3 +95,31 @@ def test_the_reading_as_a_conversation_sees_what_the_run_delivered(monkeypatch):
     assert al._conversation_only_task(TOOLS, "Help them.") is False
     assert al._conversation_only_task(TOOLS, "Help them.", [{"tool": "reply_to_user", "ok": True}]) is True
     assert al._conversation_only_task(TOOLS, "Help them and save notes.md.", [{"tool": "reply_to_user", "ok": True}]) is False
+
+
+@pytest.mark.parametrize("request_text,expected", [
+    ("Usa reply_to_user para decir que no hay cambios.", True),            # the negation is the content
+    ("Usa reply_to_user para informar del resultado.", True),
+    ("Use reply_to_user to tell them no action is required.", True),
+    ("Use email rather than call reply_to_user.", False),                  # the discarded alternative
+    ("Use this guide to document reply_to_user.", False),                  # the verb's object is the guide
+    ("Do not contact anyone. Is it safe to use reply_to_user?", False),    # a question about it
+    ("Use reply_to_user to ask: is Friday fine?", True),                   # an instruction that carries a question
+    ("Do not use reply_to_user.", False),
+    ("Explain how to use reply_to_user.", False),
+])
+def test_instruction_and_object_are_linked_and_content_is_not_read_as_refusal(request_text, expected):
+    assert rc.directed(request_text, "mcp__desk__reply_to_user") is expected
+    assert (rc.chosen(["mcp__desk__reply_to_user", "bash"], request_text, []) is not None) is expected
+
+
+@pytest.mark.parametrize("names", [TWO, list(reversed(TWO))])
+@pytest.mark.parametrize("request_text,expected", [
+    ("Use reply_to_user, never mcp__desk__reply_to_user.", STUDIO),        # one of the two is set aside
+    ("Never use mcp__desk__reply_to_user. Use reply_to_user.", STUDIO),
+    ("Use mcp__desk__reply_to_user to answer.", DESK),                     # one is told by its full name
+    ("Use reply_to_user to answer. See mcp__desk__reply_to_user in the docs.", None),   # a mention singles out nothing
+    ("Use reply_to_user to answer.", None),
+])
+def test_a_tie_is_broken_by_an_instruction_never_by_a_mention(names, request_text, expected):
+    assert rc.chosen(names, request_text, []) == expected

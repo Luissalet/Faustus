@@ -195,3 +195,38 @@ def test_the_directory_a_command_ran_in_is_part_of_its_scope():
     assert "(in /srv/red)" in audit_addendum(runs)
     observe(runs, "pytest", GREEN, 3, cwd="/srv/red")
     assert not pending(runs)
+
+
+@pytest.mark.parametrize("failing,later,result", [
+    ("pytest api.v2", "pytest api", GREEN),                      # a sibling folder, not a module under a package
+    ("pytest checks/special.py", "pytest", GREEN),               # what a bare run discovers is not shown to include it
+    ('cd "site red" && pytest', 'cd "site blue" && pytest', GREEN),
+    ("pytest pkg", "pytest pkg | tee output.log", {"output": "3 passed in 0.3s", "exit_code": 2}),
+])
+def test_scope_that_is_not_shown_to_be_covered_stays_open(failing, later, result):
+    runs = {}
+    observe(runs, failing, RED, 1)
+    observe(runs, later, result, 2)
+    assert len(pending(runs)) == 1, runs
+
+
+def test_a_named_test_is_covered_by_its_file_and_a_module_by_its_package():
+    runs = {}
+    observe(runs, "pytest tests/render.py::test_green", RED, 1)
+    observe(runs, "pytest tests/render.py", GREEN, 2)
+    assert not pending(runs)
+    observe(runs, "python -m unittest pkg.test_io", {"output": "FAILED (failures=1)", "exit_code": 1}, 3)
+    observe(runs, "python -m unittest pkg", {"output": "OK", "exit_code": 0}, 4)
+    assert not pending(runs)
+
+
+def test_several_runs_in_one_command_are_evidence_about_that_command_only():
+    runs = {}
+    both = {"output": "2 passed in 0.1s\n1 failed in 0.1s", "exit_code": 1}
+    observe(runs, "pytest a && pytest b", both, 1)
+    observe(runs, "pytest a", GREEN, 2)                       # one of them alone settles nothing
+    assert len(pending(runs)) == 1
+    observe(runs, "pytest b", GREEN, 3)
+    assert len(pending(runs)) == 1
+    observe(runs, "pytest a && pytest b", {"output": "2 passed in 0.1s\n1 passed in 0.1s", "exit_code": 0}, 4)
+    assert not pending(runs)

@@ -39,8 +39,9 @@ _DISCARD_RE = re.compile(r"\b(?:instead of|rather than|in place of|over|en lugar
 #: Before the verb: the request talks about using it, it does not ask for it.
 _ABOUT_RE = re.compile(r"\b(?:how to|how you would|whether to|cómo|como)\s*$", re.I)
 _CLAUSE_END = re.compile(r"[.!?;\n,]|\s(?:but|pero|sino)\s", re.I)
-#: The action binds to its object within this many characters.
-_BIND = 60
+#: Words that may stand between the verb and the tool it names.
+_FILLER = frozenset("the a an tool function mcp its your this that only just to el la las los herramienta "
+                    "función funcion de del solo".split())
 
 
 def relay_tools(tool_names: Iterable[Any]) -> List[str]:
@@ -66,28 +67,39 @@ def _own_words(text: str) -> str:
     return text
 
 
-def _clause(text: str, start: int, end: int):
-    """The clause around text[start:end], and where the span starts in it."""
-    left = 0
-    for match in _CLAUSE_END.finditer(text, 0, start):
-        left = match.end()
-    after = _CLAUSE_END.search(text, end)
-    right = after.start() if after else len(text)
-    return text[left:right], start - left
+def _heads(text: str, name: str):
+    """For each mention of `name`: the clause up to it, and whether the
+    sentence it stands in is a question."""
+    for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
+        left = 0
+        for sep in _CLAUSE_END.finditer(text, 0, match.start()):
+            left = sep.end()
+        begun = 0
+        for sep in re.finditer(r"[.!?\n]", text[:match.start()]):
+            begun = sep.end()
+        stop = re.search(r"[.!?\n]", text[match.end():])
+        opens = re.match(r"[\s\u00bf]*(\w+)", text[begun:])
+        asked = bool(stop and stop.group(0) == "?" and not (opens and _USE_RE.fullmatch(opens.group(1))))
+        yield text[left:match.start()], asked
+
+
+def _set_aside(text: str, name: str) -> bool:
+    """The request refuses `name` or discards it for another means."""
+    return any(_REFUSE_RE.search(head) or _DISCARD_RE.search(head) for head, _ in _heads(text, name))
 
 
 def _told_to_use(text: str, name: str) -> bool:
-    for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
-        clause, at = _clause(text, match.start(), match.end())
-        if _REFUSE_RE.search(clause):
+    """An instruction whose verb has `name` as its object. What comes after
+    the tool is the content of the message, not part of the instruction."""
+    for head, asked in _heads(text, name):
+        if asked or _REFUSE_RE.search(head) or _DISCARD_RE.search(head):
             continue
-        verbs = list(_USE_RE.finditer(clause, 0, at))
-        if not verbs:
+        verbs = list(_USE_RE.finditer(head))
+        if not verbs or _ABOUT_RE.search(head[:verbs[-1].start()]):
             continue
-        verb = verbs[-1]
-        between = clause[verb.end():at]
-        if len(between) > _BIND or _DISCARD_RE.search(between) or _ABOUT_RE.search(clause[:verb.start()]):
-            continue
+        between = re.findall(r"[^\W_]+", head[verbs[-1].end():].lower())
+        if any(word not in _FILLER for word in between):
+            continue  # the verb's object is something else
         return True
     return False
 
@@ -141,9 +153,9 @@ def chosen(tool_names: Iterable[Any], request_text: str, ledger_events: Iterable
     if last:
         return last
     text = _own_words(request_text)
-    picked = [c for c in candidates if directed(request_text, c, schemas)]
-    if len(picked) > 1:  # one name on several servers: something must single one out
-        exact = [c for c in picked if re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", text)]
+    picked = [c for c in candidates if directed(request_text, c, schemas) and not _set_aside(text, c)]
+    if len(picked) > 1:  # one name on several servers: an instruction must single one out, a mention does not
+        exact = [c for c in picked if _told_to_use(text, c)]
         picked = exact if len(exact) == 1 else [c for c in picked if _server_picked(text, c, schemas)]
     return picked[0] if len(picked) == 1 else None
 

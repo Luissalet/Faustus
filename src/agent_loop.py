@@ -17328,15 +17328,6 @@ async def _stream_agent_loop_body(
                         logger.info("[harness] audit names %d removed public name(s)", len(_removed_names))
                 except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] removed public names check skipped: %s", _rn_err)
-                try:
-                    from src import replaced_check_inputs as _replaced_inputs
-                    _replaced = await asyncio.to_thread(_replaced_inputs.replaced_inputs, workspace)
-                    if _replaced:
-                        _audit_text = _audit_text + _replaced_inputs.audit_addendum(_replaced)
-                        _ledger.notes.append(f"replaced_check_inputs={len(_replaced)}")
-                        logger.info("[harness] audit names %d replaced check value(s)", len(_replaced))
-                except Exception as _ri_err:  # noqa: BLE001 - the audit runs without it
-                    logger.debug("[harness] replaced check inputs skipped: %s", _ri_err)
                 _request = _harness.user_authored_text(_ledger.user_text)
                 try:
                     from src import example_constants as _example_constants
@@ -17376,15 +17367,28 @@ async def _stream_agent_loop_body(
                         _ledger.notes.append(f"changed_answers={len(_changed)}")
                 except Exception as _version_err:
                     logger.debug("[harness] output check skipped: %s", _version_err)
+                _fp_changes = None
                 try:
                     from src import run_footprint as _run_footprint
-                    _fp_note = _run_footprint.audit_addendum(
-                        await asyncio.to_thread(_run_footprint.changes, _footprint_key, workspace), workspace)
+                    _fp_changes = await asyncio.to_thread(_run_footprint.changes, _footprint_key, workspace)
+                    _fp_note = _run_footprint.audit_addendum(_fp_changes, workspace)
                     if _fp_note:
                         _audit_text += _fp_note
                         _ledger.notes.append("run_footprint")
                 except Exception as _fp_err:
                     logger.debug("[harness] run footprint check skipped: %s", _fp_err)
+                try:  # existing checks this request edited along with the code (src/edited_checks.py)
+                    from src import edited_checks as _edited_checks
+                    from src import run_footprint as _run_footprint
+                    _own = _run_footprint.own_modified(_footprint_key, _fp_changes[1] if _fp_changes else None)
+                    if _ledger.mutations and _own:
+                        _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own)
+                        if _edited:
+                            _audit_text += _edited_checks.audit_addendum(_edited)
+                            _ledger.notes.append(f"edited_checks={len(_edited)}")
+                            logger.info("[harness] audit names %d edited existing check(s)", len(_edited))
+                except Exception as _ec_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] edited checks skipped: %s", _ec_err)
                 try:  # test runs of this request whose failures nothing cleared (src/suite_outcome.py)
                     from src import suite_outcome as _suite_outcome
                     if _ledger.mutations:

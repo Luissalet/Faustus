@@ -66,6 +66,8 @@ _SUBCOMMAND_RUNNERS = {
     "gradlew": ("test", "check"), "rake": ("test", "spec"), "swift": ("test",), "mix": ("test",), "bazel": ("test",),
     "deno": ("test",), "bun": ("test",), "django-admin": ("test",),
 }
+#: Runners whose targets are dotted module paths, where a dot descends.
+_DOTTED_RUNNERS = re.compile(r"^(?:unittest|nose2?|manage\.py test|django-admin test|(?:run[_-]?)?tests?(?:[_-]\w+)?\.py)$")
 _TEST_SCRIPT = re.compile(r"^(?:run[_-]?)?tests?(?:[_-]\w+)?(?:\.\w+)?$", re.I)
 _VERBOSITY = re.compile(r"^(?:-v+|-q+|--verbose|--quiet|--tb(?:=\S+)?|--color(?:=\S+)?|--no-header|-r\w*|--verbosity(?:=\S+)?"
                         r"|-s|-x|--exitfirst|--failfast|--no-fail-fast)$")
@@ -86,7 +88,7 @@ def _segments(command: str) -> List[List[str]]:
     for step in re.split(r"&&|\|\||;|\n", command or ""):
         first = step.split("|", 1)[0]
         first = _REDIRECT.sub(" ", " " + first + " ")
-        tokens = first.split()
+        tokens = re.findall(r"\"[^\"]*\"|'[^']*'|\S+", first)
         while tokens and (_ENV_ASSIGN.match(tokens[0]) or _base(tokens[0]).lower() in _WRAPPERS
                           or re.fullmatch(r"-{1,2}[\w-]+(?:=\S+)?|\d+[smh]?", tokens[0])):
             tokens.pop(0)
@@ -104,7 +106,17 @@ def _join_dir(base: str, step: str) -> str:
 
 def scope(command: str, cwd: str = "") -> Optional[str]:
     """What a test command runs, in a form two runs of the same thing share,
-    or None when the command is not a test run."""
+    or None when the command is not a test run. A command that runs tests more
+    than once has one scope for all of it: its output cannot be told apart, so
+    it is evidence about the whole command and about nothing smaller."""
+    found = _scopes(command, cwd)
+    if not found:
+        return None
+    return found[0] if len(found) == 1 else "compound|" + " ;; ".join(found)
+
+
+def _scopes(command: str, cwd: str = "") -> List[str]:
+    found: List[str] = []
     where = str(cwd or "")
     for tokens in _segments(command):
         head = _base(tokens[0])
@@ -137,6 +149,7 @@ def scope(command: str, cwd: str = "") -> Optional[str]:
         if runner is None:
             continue
         targets: List[str] = []
+        here = where
         pending_flag = ""   # "" none, "skip" a value to drop, "num" a verbosity level, else a selecting flag
         for token in rest:
             if pending_flag == "num":
@@ -163,11 +176,11 @@ def scope(command: str, cwd: str = "") -> Optional[str]:
                 if token.split("=", 1)[0] not in _VALUE_FLAGS:
                     targets.append(token)  # selecting, or of unknown effect: part of what ran
                 continue
-            targets.append(token.strip("\"'"))
-        if where:
-            targets.append("cd=" + where.replace(" ", "_"))
-        return runner + "|" + " ".join(sorted(targets))
-    return None
+            targets.append(token.strip("\"'").replace(" ", "%20"))
+        if here:
+            targets.append("cd=" + here.replace(" ", "%20"))
+        found.append(runner + "|" + " ".join(sorted(targets)))
+    return found
 
 
 def read(output: str) -> Tuple[Optional[bool], str, List[str]]:
@@ -200,6 +213,8 @@ def _covers(wider: str, narrower: str) -> bool:
     """A run of `wider` also ran everything `narrower` ran."""
     w_runner, _, w_targets = wider.partition("|")
     n_runner, _, n_targets = narrower.partition("|")
+    if "compound" in (w_runner, n_runner):
+        return wider == narrower  # several runs in one command: only the same command again
     if w_runner != n_runner:
         return False
     def parts(items: List[str]):
@@ -214,13 +229,19 @@ def _covers(wider: str, narrower: str) -> bool:
         return False  # the later run carried an argument the failing one did not: it may have left part out
     if any(f.split("=", 1)[0] not in _SELECT_FLAGS for f in n_flags - w_flags):
         return False  # the failing run carried an argument of unknown effect
-    if not w_paths:
-        return True  # everything in that directory under those arguments
-    if not n_paths:
-        return False
+    if not w_paths or not n_paths:
+        # What a run without targets discovers is the project's choice: it is
+        # not shown to include a target another run named.
+        return not w_paths and not n_paths
+
+    dotted = bool(_DOTTED_RUNNERS.match(w_runner))
 
     def under(target: str, root: str) -> bool:
-        return target == root or any(target.startswith(root.rstrip("./:") + sep) for sep in (".", "/", "::", "\\"))
+        if target == root:
+            return True
+        if dotted and not re.search(r"[/\\:]", target + root):
+            return target.startswith(root + ".")  # a module under a package
+        return any(target.startswith(root.rstrip("/\\:") + sep) for sep in ("/", "::", "\\"))
     return all(any(under(t, root) for root in w_paths) for t in n_paths)
 
 
@@ -247,8 +268,8 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
         while len(runs) > MAX_RUNS:
             runs.pop(next(iter(runs)))
         return
-    if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0 and not piped:
-        return  # a summary of passes from a run that did not end well clears nothing
+    if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0:
+        return  # a summary of passes from a command that did not end well clears nothing
     for earlier in [k for k in runs if _covers(key, k)]:
         runs.pop(earlier, None)
 
