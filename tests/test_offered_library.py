@@ -62,3 +62,15 @@ def test_a_package_the_request_orders_is_named_as_an_obligation_and_not_asked_ab
     assert nl.named_packages(request) == ["fastrank"]
     assert nl.unused_offered_packages(request, _calls("python by_hand.py")) == []
     assert "`fastrank`" in nl.audit_addendum(nl.unused_named_packages(request, _calls("python by_hand.py")))
+
+
+def test_an_attempt_that_broke_while_loading_the_package_did_not_use_it():
+    request = "Rank the lines of data.txt. You have the fastrank package at version 2.1 installed."
+    call = {"id": "c1", "function": {"name": "bash", "arguments": json.dumps(
+        {"command": "python - <<'EOF'\nfrom fastrank.models import meta\nprint(meta('x'))\nEOF"})}}
+    broke = [{"role": "user", "content": "task"}, {"role": "assistant", "tool_calls": [call]},
+             {"role": "tool", "tool_call_id": "c1",
+              "content": "Traceback (most recent call last):\n  File \"<stdin>\", line 1\nImportError: cannot import name 'meta'"}]
+    assert nl.unused_offered_packages(request, broke) == ["fastrank"]
+    worked = [broke[0], broke[1], {"role": "tool", "tool_call_id": "c1", "content": "ModelMeta(name='x')"}]
+    assert nl.unused_offered_packages(request, worked) == []

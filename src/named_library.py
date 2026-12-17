@@ -77,13 +77,21 @@ def named_packages(request: str) -> List[str]:
     return out
 
 
+_BROKE = re.compile(r"Traceback \(most recent call last\)|^\w*(?:Import|ModuleNotFound)Error\b", re.M)
+
+
 def _call_texts(messages: Iterable[dict]) -> List[str]:
+    """What the run's calls executed. A call whose result shows that it broke
+    is left out: an attempt that failed to load a package did not use it."""
+    history = [m for m in (messages or ()) if isinstance(m, dict)]
+    broke = {str(m.get("tool_call_id")) for m in history
+             if m.get("role") == "tool" and m.get("tool_call_id") and _BROKE.search(str(m.get("content") or ""))}
     texts: List[str] = []
-    for message in messages or ():
-        if not isinstance(message, dict) or message.get("role") != "assistant":
+    for message in history:
+        if message.get("role") != "assistant":
             continue
         for call in message.get("tool_calls") or ():
-            if not isinstance(call, dict):
+            if not isinstance(call, dict) or (call.get("id") and str(call.get("id")) in broke):
                 continue
             function = (call or {}).get("function") or call or {}
             if not isinstance(function, dict):
