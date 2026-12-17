@@ -91,6 +91,35 @@ def candidates(folders: Iterable[str] = ()) -> List[str]:
     return out
 
 
+_SITE_DIRS = (("lib", "python3*", "site-packages"), ("lib", "python3*", "dist-packages"),
+              ("lib", "python3", "dist-packages"), ("local", "lib", "python3*", "dist-packages"),
+              ("Lib", "site-packages"))
+
+
+def has_module_on_disk(python: str, module: str) -> bool:
+    """Whether the environment this interpreter belongs to holds `module`,
+    told from its files alone: nothing is run to find out."""
+    top = str(module or "").split(".")[0]
+    if not top or not _MODULE.match(top):
+        return False
+    here = os.path.dirname(python)
+    for root in {here, os.path.dirname(here)}:
+        for parts in _SITE_DIRS:
+            for site in glob.glob(os.path.join(root, *parts)):
+                if os.path.isfile(os.path.join(site, top, "__init__.py")) or os.path.isfile(os.path.join(site, top + ".py")):
+                    return True
+    return False
+
+
+def on_disk(module: str, folders: Iterable[str] = ()) -> Optional[str]:
+    """The nearest interpreter whose environment holds `module` by its files,
+    or None. For callers that may not start a process to ask."""
+    for path in candidates(folders):
+        if has_module_on_disk(path, module):
+            return path
+    return None
+
+
 def with_module(module: str, folders: Iterable[str] = (), budget: float = BUDGET_S) -> Optional[str]:
     """The path of an interpreter that can import `module`, or None when none
     was found within the time budget."""

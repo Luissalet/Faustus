@@ -155,10 +155,18 @@ def test_install_dependencies_install_with_approval_runs_the_plan(ws, monkeypatc
             ok=True, command=("pip", "install", "requests"), stdout="ok", stderr="", returncode=0)
 
     monkeypatch.setattr(_te(), "execute_dependency_install", _fake_execute)
-    result = _run(InstallDependenciesTool().execute(
+    bare = _run(InstallDependenciesTool().execute(
         json.dumps({"action": "install", "packages": ["requests"], "approved": True}), {"owner": "alice"}))
+    assert bare["exit_code"] == 1 and "plan_hash" in bare["error"] and not calls     # a yes that names no plan
+    shown = _run(InstallDependenciesTool().execute(
+        json.dumps({"action": "plan", "packages": ["requests"]}), {"owner": "alice"}))["plan"]["plan_hash"]
+    other = _run(InstallDependenciesTool().execute(json.dumps(
+        {"action": "install", "packages": ["requests"], "approved": True, "plan_hash": "0" * 16}), {"owner": "alice"}))
+    assert other["exit_code"] == 1 and "changed" in other["error"] and other["plan"]["plan_hash"] == shown and not calls
+    result = _run(InstallDependenciesTool().execute(json.dumps(
+        {"action": "install", "packages": ["requests"], "approved": True, "plan_hash": shown}), {"owner": "alice"}))
     assert result["exit_code"] == 0
-    assert calls and calls[0][1] is True and calls[0][2] == "alice"
+    assert calls and calls[0][0] == shown and calls[0][1] is True and calls[0][2] == "alice"
 
 
 # ── 3. manage_scripts (EXEC-06) ──────────────────────────────────────────

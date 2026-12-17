@@ -33,6 +33,79 @@ _START: "OrderedDict[str, Tuple[str, Snapshot]]" = OrderedDict()
 _DIRTY: Dict[str, Optional[FrozenSet[str]]] = {}
 
 
+#: The commit checked out and where each branch and tag pointed when the run began (None: not known).
+_REFS: Dict[str, Optional[Tuple[str, Dict[str, str]]]] = {}
+_HISTORY_REFS = ("refs/heads/", "refs/tags/", "refs/remotes/")
+_MAX_HISTORY_CHECKS = 12
+
+
+def _git(root: str, *args: str, timeout: float = 15.0) -> Optional[subprocess.CompletedProcess]:
+    try:
+        return subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _refs(root: str) -> Optional[Tuple[str, Dict[str, str]]]:
+    """(commit checked out, {branch or tag: commit}) of the repository at root, or None when it is not one."""
+    head = _git(root, "rev-parse", "--verify", "-q", "HEAD")
+    listed = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
+    if head is None or listed is None or listed.returncode != 0:
+        return None
+    refs = {}
+    for line in listed.stdout.splitlines():
+        name, _, sha = line.partition(" ")
+        if name.startswith(_HISTORY_REFS) and sha:
+            refs[name] = sha.strip()
+    return (head.stdout.strip() if head.returncode == 0 else ""), refs
+
+
+def history_changes(key: Optional[str], root: Optional[str]) -> Optional[List[str]]:
+    """What the run took out of the repository's history, as facts anyone can
+    check: branches and tags that were there and are gone, and commits they
+    (or the checkout) pointed to that nothing reaches any more. New commits,
+    new branches and a change of branch are not in it. None when not known."""
+    start = _REFS.get(key) if key and root else None
+    began = _START.get(key) if key else None
+    if not start or not began or os.path.abspath(root) != began[0]:
+        return None
+    now = _refs(root)
+    if now is None:
+        return None
+    head_then, refs_then = start
+    _head_now, refs_now = now
+    facts: List[str] = []
+    gone = sorted(name for name in refs_then if name not in refs_now)
+    if gone:
+        facts.append(f"{len(gone)} branch or tag reference(s) that existed at the start are gone: {_listed(gone)}")
+    owners: "OrderedDict[str, str]" = OrderedDict()
+    if head_then:
+        owners[head_then] = "the commit checked out at the start"
+    for name, sha in sorted(refs_then.items()):
+        owners.setdefault(sha, f"`{name}` at the start")
+    for sha, owner in list(owners.items())[:_MAX_HISTORY_CHECKS]:
+        probe = _git(root, "rev-list", "-n", "1", sha, "--not", "--all", "HEAD")
+        if probe is None:
+            continue
+        if probe.returncode != 0:
+            facts.append(f"commit {sha[:10]} ({owner}) is no longer in the repository")
+        elif probe.stdout.strip():
+            facts.append(f"commit {sha[:10]} ({owner}) can no longer be reached from any branch or tag")
+    return facts
+
+
+def history_addendum(facts: Optional[List[str]]) -> str:
+    if not facts:
+        return ""
+    return (
+        "\n- The repository's history changed during this request: " + "; ".join(facts[:8]) + ". "
+        "If the request did not ask for history to be removed or rewritten, say so in your answer and bring back "
+        "what can be brought back (a commit nothing reaches may still be listed by the reflog). Do not remove "
+        "what would undo a step."
+    )
+
+
 def _dirty_paths(root: str, timeout: float = 30.0, quiet: bool = False) -> Optional[FrozenSet[str]]:
     """Paths under root that differ from the last commit, or None when that
     cannot be told. Reads only: it takes no lock another git command would wait on."""
@@ -46,8 +119,9 @@ def _dirty_paths(root: str, timeout: float = 30.0, quiet: bool = False) -> Optio
                     type(err).__name__)
         return None
     if proc.returncode != 0:
-        logger.info("[harness] start state: what already differed from the last commit is not known (git: %s)",
-                    (proc.stderr or "").strip().splitlines()[-1][:160] if (proc.stderr or "").strip() else proc.returncode)
+        first = next((line.strip() for line in (proc.stderr or "").splitlines() if line.strip()), "")
+        logger.info("[harness] start state: what already differed from the last commit is not known "
+                    "(git exit %s: %s)", proc.returncode, first[:160] or "no message")
         return None
     found = frozenset(p for p in proc.stdout.split("\0") if p)
     if not quiet:
@@ -85,8 +159,11 @@ def remember(key: Optional[str], root: Optional[str]) -> None:
         return
     _START[key] = (os.path.abspath(root), snap)
     _DIRTY[key] = _dirty_paths(root)
+    _REFS[key] = _refs(root)
     while len(_START) > _KEEP:
-        _DIRTY.pop(_START.popitem(last=False)[0], None)
+        _old = _START.popitem(last=False)[0]
+        _DIRTY.pop(_old, None)
+        _REFS.pop(_old, None)
 
 
 def existed(key: Optional[str], path: str) -> bool:
@@ -109,6 +186,33 @@ def own_changes(key: Optional[str], root: Optional[str]) -> Optional[Tuple[List[
         return None
     changed = sorted(now)
     return [p for p in changed if p not in before], changed
+
+
+#: What running code leaves behind by itself: not something a request made.
+_BYPRODUCT_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".hypothesis",
+                             ".cache", ".ipynb_checkpoints", "htmlcov"})
+_BYPRODUCT_SUFFIXES = (".pyc", ".pyo")
+_BYPRODUCT_NAMES = frozenset({".coverage", ".DS_Store", "Thumbs.db"})
+
+
+def created_files(key: Optional[str], root: Optional[str]) -> Optional[List[str]]:
+    """Files under root that were not there when the run began, leaving out
+    what running code leaves behind by itself. None without a start state."""
+    start = _START.get(key) if key and root else None
+    if not start or os.path.abspath(root) != start[0]:
+        return None
+    after = scan(root)
+    if after is None:
+        return None
+    made = []
+    for path in after:
+        if path in start[1]:
+            continue
+        parts = path.split("/")
+        if parts[-1] in _BYPRODUCT_NAMES or path.endswith(_BYPRODUCT_SUFFIXES) or _BYPRODUCT_DIRS.intersection(parts[:-1]):
+            continue
+        made.append(path)
+    return sorted(made)
 
 
 def _collapse(paths: List[str], known_dirs: set) -> List[str]:

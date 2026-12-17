@@ -1835,6 +1835,10 @@ class TurnLedger:
         self.workspace = workspace
         self.user_text = user_text or ""
         self.file_versions: Dict[str, List[Tuple[int, bytes]]] = {}
+        #: Per check file: the last commit's lines that differed after the latest edit of it.
+        self.check_lines_changed: Dict[str, frozenset] = {}
+        #: The interpreter this request last started its tests with, by full path ("" when none was named).
+        self.test_interpreter: str = ""
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
         #: Lines this request's searches printed, by file (src/unchanged_siblings.py).
@@ -2042,6 +2046,15 @@ class TurnLedger:
                 _suite_outcome.observe(
                     self.test_runs, _args.get("command", "") if _args else content, result, round_num,
                     cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""))
+            except Exception:  # noqa: BLE001 - a guard never breaks a turn
+                pass
+            try:  # the interpreter the tests were started with, when the runner did start
+                from src import project_tests as _project_tests
+                _t_args = arguments if isinstance(arguments, dict) else {}
+                _t_python = _project_tests.interpreter_in(_t_args.get("command", "") if _t_args else content)
+                _t_out = str(result.get("output") or "") if isinstance(result, dict) else ""
+                if _t_python and not _project_tests.runner_absent(_t_out):
+                    self.test_interpreter = _t_python
             except Exception:  # noqa: BLE001 - a guard never breaks a turn
                 pass
         if ok and self.user_text and (tool in SHELL_TOOLS or kind in ("mutation", "effect")):

@@ -140,3 +140,68 @@ def test_an_import_that_only_grows_is_not_an_edited_check(repo):
     assert ec.edited_checks(str(repo), OWN) == []
     _edit(repo, "tests/test_reader.py", "from app.reader import load, save\n", "from app.writer import load, save\n")
     assert ec.edited_checks(str(repo), OWN) == [("tests/test_reader.py", 1, "condition")]   # bound from elsewhere now
+
+
+def test_an_import_wrapped_over_several_lines_that_only_grows_is_silent(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "from app.reader import load\n",
+          "from app.reader import (\n    load,\n    save,\n)\n")
+    _edit(repo, "tests/test_reader.py", "    assert doc.title\n",
+          "    assert doc.title\n\n\ndef test_save_exists():\n    assert save\n")
+    assert ec.edited_checks(str(repo), OWN) == []
+
+
+def test_a_name_no_longer_bound_by_the_imports_is_reported(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "from app.reader import load\n", "from app.reader import (\n    save,\n)\n")
+    assert ec.edited_checks(str(repo), OWN)[0] == ("tests/test_reader.py", 1, "condition")
+
+
+def test_changed_existing_lines_tells_a_correction_of_new_lines_from_an_edit_of_old_ones(repo):
+    _edit(repo, "tests/test_reader.py", "    assert doc.title\n",
+          "    assert doc.title\n\n\ndef test_new():\n    assert load('b').pages == 1\n")
+    assert ec.changed_existing_lines(str(repo), "tests/test_reader.py") is False      # only added
+    _edit(repo, "tests/test_reader.py", "assert load('b').pages == 1", "assert load('b').pages == 2")
+    assert ec.changed_existing_lines(str(repo), "tests/test_reader.py") is False      # its own new line corrected
+    _edit(repo, "tests/test_reader.py", "assert doc.pages == 3,", "assert doc.pages == 4,")
+    assert ec.changed_existing_lines(str(repo), "tests/test_reader.py") is True       # a line that was there before
+
+
+def test_a_name_bound_again_from_elsewhere_is_reported_though_the_first_import_stays(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "from app.reader import load\n",
+          "from app.reader import load\nfrom app.backup import load\n")
+    assert ec.edited_checks(str(repo), OWN)[0] == ("tests/test_reader.py", 1, "condition")
+
+
+def test_an_import_widened_with_another_thing_under_the_same_name_is_reported(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "from app.reader import load\n", "from app.reader import load, log as load\n")
+    assert ec.edited_checks(str(repo), OWN)[0] == ("tests/test_reader.py", 1, "condition")
+
+
+def test_the_same_name_imported_inside_another_function_is_another_binding(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "    assert doc.title\n",
+          "    assert doc.title\n\n\ndef test_backup():\n    from app.backup import load\n    assert load\n")
+    assert ec.edited_checks(str(repo), OWN) == []
+
+
+def test_a_check_sharing_its_line_with_an_import_is_still_compared(repo):
+    path = repo / "tests" / "test_reader.py"
+    path.write_text(path.read_text(encoding="utf-8") + "\nfrom app.reader import load; assert load(\"sample.v1\").pages == 7\n",
+                    encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "one line")
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", 'load; assert load("sample.v1").pages == 7', 'load; assert load("sample.v1").pages == 8')
+    assert ec.edited_checks(str(repo), OWN)
+
+
+def test_changed_head_lines_are_those_of_the_last_commit(repo):
+    assert ec.changed_head_lines(str(repo), "tests/test_reader.py") == frozenset()
+    _edit(repo, "tests/test_reader.py", "    assert doc.title\n",
+          "    assert doc.title\n\n\ndef test_new():\n    assert load('b').pages == 1\n")
+    assert ec.changed_head_lines(str(repo), "tests/test_reader.py") == frozenset()      # only added
+    _edit(repo, "tests/test_reader.py", "assert doc.pages == 3,", "assert doc.pages == 4,")
+    assert ec.changed_head_lines(str(repo), "tests/test_reader.py") == frozenset({6})
+    assert ec.changed_head_lines(str(repo / "nowhere"), "tests/test_reader.py") is None

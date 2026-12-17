@@ -640,3 +640,39 @@ def test_the_final_progress_reaches_the_ui_even_when_the_model_closed_every_task
     assert progress[0]["done"] == 0
     assert progress[-1]["done"] == 3 and progress[-1]["total"] == 3
     assert not _checks(events, "plan_continue")
+
+
+_FILL = "Lo observado se describe aqui con detalle suficiente para ocupar varias lineas del mensaje.\n" * 4
+
+
+def _sections(*titles, intro=""):
+    return intro + "".join(f"## {title}\n{_FILL}\n" for title in titles)
+
+
+@pytest.mark.parametrize("report", [
+    _sections("Summary", "Steps observed", "Environment", intro="The exporter should implement a length.\n\n"),
+    _sections("Resumen", "Pasos observados", "Entorno"),
+    _sections("Description", "Steps to reproduce", "Expected results", "Actual results"),
+    _sections("Resumen", "Causa", "Entorno", intro="El plan de datos falla en moviles.\n\n"),
+    _sections("Resumen", "Causa", "Entorno", intro="Resumen de los pasos observados en la sesion.\n\n"),
+    _sections("Summary", "Cause", "Environment", intro="The cache should implement retries.\n\n"),
+])
+def test_a_report_with_sections_is_not_a_plan(report):
+    assert len(report) > 600
+    assert pt.find_plan_in_text(report) is None
+
+
+@pytest.mark.parametrize("plan", [
+    _sections("Base de datos", "Servicio", "Interfaz", intro="Plan de migracion\n\n"),
+    _sections("Fase 1: base de datos", "Fase 2: servicio", "Fase 3: interfaz"),
+    _sections("Base de datos", "Servicio", "Interfaz", intro="Estas son las tareas de la semana:\n\n"),
+    _sections("Base de datos", "Servicio", "Interfaz", intro="Ejecuta todas las fases de este plan:\n\n"),
+    _sections("Task 1: schema", "Task 2: service", "Task 3: interface"),
+])
+def test_headings_that_a_plan_announces_or_that_are_labelled_as_work_are_tasks(plan):
+    found = pt.find_plan_in_text(plan)
+    assert found and len(pt.parse_plan(*found).tasks) == 3
+
+
+def test_sections_handed_over_to_be_carried_out_are_still_a_plan():
+    assert pt.find_plan_in_text(_sections("Summary", "Steps observed", "Environment", intro="Implementa esto:\n\n"))

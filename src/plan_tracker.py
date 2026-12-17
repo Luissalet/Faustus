@@ -898,6 +898,49 @@ _PLAN_WORDS_RE = re.compile(
     r"roadmap|hoja de ruta|implementa\w*|implement\w*)\b", re.I)
 
 
+#: A line that presents what follows as a plan: a title that begins with the
+#: word ("Plan de migracion", "# Roadmap"), or a line that ends by handing it
+#: over ("este es el plan:"). The word inside a sentence about something else
+#: ("the data plan fails on phones") presents nothing.
+_PLAN_NAMES = r"(?:plan|roadmap|hoja\s+de\s+ruta|checklist|backlog|tareas|tasks|fases|phases|etapas|milestones|hitos)"
+_PLAN_TITLE_RE = re.compile(
+    r"^[ \t]*(?:#+[ \t]*)?" + _PLAN_NAMES + r"\b[^.!?\n]{0,80}$"
+    r"|^[^\n]{0,160}\b" + _PLAN_NAMES + r"\b[^.!?\n]{0,40}:[ \t]*$", re.I | re.M)
+#: A heading that labels its section as a unit of work: "2. ...", "Fase 1", "Task: ...".
+_TASK_LABEL_RE = re.compile(
+    r"^\s*(?:\d+\s*[.):\-]|(?:fase|phase|paso|step|etapa|stage|task|tarea|milestone|hito|sprint|wp)\b\s*[-_#]?\s*(?:\d|[:.]))",
+    re.I)
+
+
+_LEAD_IN_RE = re.compile(
+    r"^(?:(?:please|por\s+favor|ok(?:ay)?|vale|venga|pues|ahora|now|then|so|and|y|go\s+ahead\s+and|vamos\s+a|"
+    r"let['’]?s|hay\s+que|quiero\s+que|necesito\s+que|i\s+want\s+you\s+to|i\s+need\s+you\s+to|"
+    r"you\s+(?:should|must|can|may)|can\s+you|could\s+you|puedes|debes|tienes\s+que)\b[\s,]*)+", re.I)
+
+
+def _orders_execution(text: str) -> bool:
+    """Whether an execution verb is used as an order: it opens a sentence or
+    a clause (after a courtesy or an address to the reader at most). The same
+    verb inside a description ("the service should implement ...", "it
+    fails when you run it") says what something does, not to go ahead."""
+    for clause in re.split(r"[.!;:,\n]+", _unnegated_execution_text(text or "")):
+        clause = _LEAD_IN_RE.sub("", clause.strip())
+        found = _STRICT_EXEC_RE.match(clause)
+        if found:
+            return True
+    return False
+
+
+def _headings_are_tasks(titles: List[str], intro: str) -> bool:
+    """Free headings split any document. They are the tasks of a plan when
+    what comes before them names one, or when most of them are labelled as
+    units of work; a report with sections is neither."""
+    if _PLAN_TITLE_RE.search((intro or "")[:600]):
+        return True
+    labelled = sum(1 for title in titles if _TASK_LABEL_RE.search(title))
+    return labelled >= 2 and labelled * 2 >= len(titles)
+
+
 def _default_paste_min_chars() -> int:
     try:
         from src.settings import get_setting
@@ -952,12 +995,17 @@ def find_plan_in_text(text: str, min_chars: Optional[int] = None) -> Optional[Tu
         executes = strict_execute_request(tail)
         strong = kind in ("heading", "numbered", "checkbox", "step")
         deliberate = kind in ("checkbox", "step") or bool(_PLAN_WORDS_RE.search(norm[:600]))
-        if executes and not asks:
+        if executes and not asks and kind == "heading" and not _orders_execution(tail):
+            # the verb is there, but in a description: the sections decide
+            ok = deliberate and len(norm) >= floor and _headings_are_tasks(titles, intro)
+        elif executes and not asks:
             ok = strong or bool(_PLAN_WORDS_RE.search(norm[:600]))
         elif asks:
             ok = False
         else:
             ok = strong and deliberate and len(norm) >= floor
+            if ok and kind == "heading":
+                ok = _headings_are_tasks(titles, intro)
         if not ok:
             return None
         idx = norm.find(titles[0])

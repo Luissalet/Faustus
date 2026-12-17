@@ -20,8 +20,10 @@ LOCAL = "http://127.0.0.1:8081/v1/chat/completions"
 
 
 @pytest.fixture
-def cfg(monkeypatch):
+def cfg(monkeypatch, tmp_path):
     values = {}
+    # Each test keeps its state in its own file: one shared by parallel workers lets one test read what another wrote.
+    monkeypatch.setattr(ub, "_state_path", lambda: str(tmp_path / "unattended_breaker.json"))
     monkeypatch.setattr("src.settings.get_setting", lambda key, default=None: values.get(key, default))
 
     def setter(**kw):

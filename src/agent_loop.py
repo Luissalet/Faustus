@@ -1652,6 +1652,11 @@ def _execution_environment_block(tool_names: Optional[set] = None) -> str:
                 "- `desktop_screenshot` captures THIS machine's screen and attaches the image. Use it "
                 "after any visual change rather than telling the user you cannot look.")
     lines.append(
+        "- Commands inherit a temporary directory of this run in `TMPDIR` (also `TMP`/`TEMP`): scratch files and "
+        "folders go there, under names of your own. A fixed path in a shared temporary location may already "
+        "hold files that are not this run's: do not write over it, and remove only what this run created, "
+        "as a step that depends on having created it.")
+    lines.append(
         "- Verification is YOUR job: after writing code, run it (tests, `py_compile`, an import, the "
         "entry point with arguments) here and report what actually happened. A result you did not "
         "run is not a result.")
@@ -8762,33 +8767,58 @@ def _sibling_edit_note(ledger, event, workspace, footprint_key) -> str:
     return unchanged_siblings.edit_note(found)
 
 
-def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_key) -> str:
+def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_key, workspace: str = "") -> str:
     """Once per file: the note for an edit that changes lines of a check which
-    was there when the request began and failed in a run nothing has cleared."""
+    was there when the request began and failed in a run nothing has cleared.
+
+    Which earlier lines an edit touched is read around it: the lines of the
+    last commit's version that differ now, less those that already differed
+    after the previous edit of that file. Correcting lines the request itself
+    added, or going back over an earlier line it had changed before the
+    failure, is not such an edit and does not use the note up."""
     if not isinstance(event, dict) or not event.get("ok") or event.get("kind") != "mutation":
         return ""
     from src.agent_harness import FILE_MUTATION_TOOLS
     if tool not in FILE_MUTATION_TOOLS:
         return ""  # a command that only names the file is not a write to it
     runs = getattr(ledger, "test_runs", None)
-    if not runs:
-        return ""
-    if tool == "apply_patch" and not any(
-            line.startswith("-") and not line.startswith("---") for line in str(content or "").splitlines()):
-        return ""  # it only adds
+    only_adds = tool == "apply_patch" and not any(
+        line.startswith("-") and not line.startswith("---") for line in str(content or "").splitlines())
     from src import run_footprint, suite_outcome
     from src.removed_public_names import _is_test_path
+    touched = getattr(ledger, "check_lines_changed", None)
+    if touched is None:
+        touched = {}
+        try:
+            ledger.check_lines_changed = touched
+        except Exception:  # noqa: BLE001 - kept for this call only
+            pass
+    given = ""
     for path in event.get("paths") or []:
         rel = str(path).replace("\\", "/")
-        mark = f"edited_failed_check:{rel}"
-        if mark in ledger.notes or not _is_test_path(rel) or not run_footprint.existed(footprint_key, rel):
+        if not _is_test_path(rel) or not run_footprint.existed(footprint_key, rel):
             continue
+        fresh = True
+        if workspace:
+            from src import edited_checks
+            now = edited_checks.changed_head_lines(workspace, rel)
+            before = touched.get(rel, frozenset())
+            if now is not None:
+                touched[rel] = now      # read at every edit, failed run or not: the next one compares with it
+            fresh = bool(now) and bool(now - before)
+        mark = f"edited_failed_check:{rel}"
+        if given or only_adds or not runs or not fresh or mark in ledger.notes:
+            continue
+        if workspace:
+            own = run_footprint.own_changes(footprint_key, workspace)
+            if not own or rel not in own[0] or not edited_checks.changed_existing_lines(workspace, rel):
+                continue  # not known to be the request's change to lines that were there before
         note = suite_outcome.edit_note(runs, rel)
         if note:
             ledger.notes.append(mark)
             logger.info("[harness] an existing check was edited after it failed")
-            return note
-    return ""
+            given = note
+    return given
 
 
 def _unattended_transport_retryable(error_data, status) -> bool:
@@ -17340,6 +17370,27 @@ async def _stream_agent_loop_body(
             # it is already over. One that also asks for a file is audited
             # like any other, for what it was asked to leave behind.
             _workspace_work = _workspace_completion_work(_intent, _deliverable_files, _ledger)
+            # A file can be changed by a command no tool call shows as an edit
+            # (a script run through the shell). Before the closing audit is
+            # dropped for lack of work, the tree itself is asked once.
+            _tree_changed = False
+            if (unattended and workspace and not _completion_audit_done and not _ledger.mutations
+                    and any(e.get("tool") in _harness.SHELL_TOOLS for e in _ledger.events if isinstance(e, dict))):
+                try:
+                    from src import run_footprint as _run_footprint
+                    _own_now = await asyncio.to_thread(_run_footprint.own_changes, _footprint_key, workspace)
+                    # Version control answers for the files it follows; one
+                    # that was not there at the start is seen by the inventory.
+                    _made_now = await asyncio.to_thread(_run_footprint.created_files, _footprint_key, workspace)
+                    # And a command can rewrite history and leave every file as it was.
+                    _hist_now = await asyncio.to_thread(_run_footprint.history_changes, _footprint_key, workspace)
+                    _tree_changed = bool(_own_now and _own_now[0]) or bool(_made_now) or bool(_hist_now)
+                    if _tree_changed and not _workspace_work:
+                        _workspace_work = True
+                        logger.info("[harness] round %s: files changed during this request without a recorded edit: "
+                                    "the closing audit applies", round_num)
+                except Exception as _tc_err:  # noqa: BLE001 - unknown: decide on the calls alone
+                    logger.debug("[harness] tree check skipped: %s", _tc_err)
             # What the run did prevails over how the request read: a real
             # local change is audited even in a conversation.
             _conversation_only = not _ledger.mutations and _conversation_only_task(
@@ -17456,15 +17507,25 @@ async def _stream_agent_loop_body(
                         _ledger.notes.append("run_footprint")
                 except Exception as _fp_err:
                     logger.debug("[harness] run footprint check skipped: %s", _fp_err)
+                try:  # branches, tags and commits the run took out of the repository's history
+                    from src import run_footprint as _run_footprint_h
+                    _hist = await asyncio.to_thread(_run_footprint_h.history_changes, _footprint_key, workspace)
+                    if _hist:
+                        _audit_text += _run_footprint_h.history_addendum(_hist)
+                        _ledger.notes.append(f"history_changed={len(_hist)}")
+                        logger.info("[harness] audit names %d change(s) to the repository's history", len(_hist))
+                except Exception as _hist_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] history check skipped: %s", _hist_err)
                 try:  # existing checks this request edited along with the code (src/edited_checks.py)
                     from src import edited_checks as _edited_checks
                     from src import run_footprint as _run_footprint
+                    _did_change = bool(_ledger.mutations) or _tree_changed
                     _own_changes = (await asyncio.to_thread(_run_footprint.own_changes, _footprint_key, workspace)
-                                    if _ledger.mutations else None)
+                                    if _did_change else None)
                     _own = _own_changes[0] if _own_changes else None
-                    if _ledger.mutations and _own_changes is None:
+                    if _did_change and _own_changes is None:
                         logger.info("[harness] edited checks not looked at: the state at the start is not known")
-                    if _ledger.mutations and _own:
+                    if _did_change and _own:
                         _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own)
                         if _edited:
                             _audit_text += _edited_checks.audit_addendum(_edited)
@@ -17474,7 +17535,7 @@ async def _stream_agent_loop_body(
                     logger.debug("[harness] edited checks skipped: %s", _ec_err)
                 try:  # what the request's own search showed beside the lines it replaced (src/unchanged_siblings.py)
                     from src import unchanged_siblings as _siblings
-                    if _ledger.mutations and _own_changes and _own_changes[0] and getattr(_ledger, "search_lines", None):
+                    if _did_change and _own_changes and _own_changes[0] and getattr(_ledger, "search_lines", None):
                         _sib = await asyncio.to_thread(
                             _siblings.unchanged_siblings, workspace, _own_changes[0], _own_changes[1],
                             _ledger.search_lines)
@@ -17486,7 +17547,7 @@ async def _stream_agent_loop_body(
                     logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
                 try:  # test runs of this request whose failures nothing cleared (src/suite_outcome.py)
                     from src import suite_outcome as _suite_outcome
-                    if _ledger.mutations:
+                    if _ledger.mutations or _tree_changed:
                         _suite_note = _suite_outcome.audit_addendum(getattr(_ledger, "test_runs", None))
                         if _suite_note:
                             _audit_text += _suite_note
@@ -18058,8 +18119,10 @@ async def _stream_agent_loop_body(
                         _tests_source_epoch = _ledger.mutation_epoch
                         try:
                             from src import project_tests as _ptests
+                            _tests_python = str(getattr(_ledger, "test_interpreter", "") or "") or None
                             _tspec = _ptests.detect_test_command(
                                 workspace, _hopts.get("test_command") or str(get_setting("agent_project_test_command", "") or "").strip() or None,
+                                **({"preferred_python": _tests_python} if _tests_python else {}),
                             )
                             _tres = None
                             if _tspec:
@@ -18068,6 +18131,7 @@ async def _stream_agent_loop_body(
                                     _ptests.run_for_turn, workspace, _ledger.mutated_paths(),
                                     override=_hopts.get("test_command"),
                                     checkpoint_sha=(_ledger.checkpoint or {}).get("sha") if isinstance(_ledger.checkpoint, dict) else None,
+                                    **({"preferred_python": _tests_python} if _tests_python else {}),
                                 )
                                 if _tres is not None:
                                     _tres["ui_verify"] = _ledger.ui_verify_status(_last_user)
@@ -19585,8 +19649,9 @@ async def _stream_agent_loop_body(
             try:
                 _ledger_ev = _ledger.record(block.tool_type, block.content, result, round_num)
                 try:  # an existing check edited after it failed (src/suite_outcome.py)
-                    _fc_note = _failed_check_edit_note(_ledger, _ledger_ev, block.tool_type, block.content,
-                                                       _footprint_key)
+                    _fc_note = await asyncio.to_thread(
+                        _failed_check_edit_note, _ledger, _ledger_ev, block.tool_type, block.content,
+                        _footprint_key, workspace)
                     if _fc_note and isinstance(result, dict):
                         result["output"] = str(result.get("output") or "") + _fc_note
                 except Exception:  # noqa: BLE001 - a note never breaks a turn

@@ -2023,14 +2023,15 @@ FUNCTION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "install_dependencies",
-            "description": "Install project dependencies WITH CONTROL (EXEC-05): detects the manager from the project's lockfile/manifest, validates every package name (rejects a URL/path/shell fragment), and never installs globally (project-local target / active virtualenv only). action='plan' (default) returns the plan and a plan_hash without running anything; action='install' only runs when the caller ALSO passes approved=true (after the user reviewed the plan) — a changed plan hashes differently and must be approved again.",
+            "description": "Install project dependencies WITH CONTROL (EXEC-05): detects the manager from the project's lockfile/manifest, validates every package name (rejects a URL/path/shell fragment), and never installs globally (project-local target / active virtualenv only). action='plan' (default) returns the plan and a plan_hash without running anything; action='install' only runs when the caller ALSO passes approved=true and the plan_hash that was reviewed — a plan that changed since (packages, destination or interpreter) hashes differently and comes back for review.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "packages": {"type": "array", "items": {"type": "string"}, "description": "Package names/specs to install"},
                     "action": {"type": "string", "enum": ["plan", "install"], "description": "plan (default) | install"},
                     "project_root": {"type": "string", "description": "Project root containing the lockfile/manifest (optional; defaults to the project root)"},
-                    "approved": {"type": "boolean", "description": "Required (true) to actually run action='install' once the plan has been reviewed"}
+                    "approved": {"type": "boolean", "description": "Required (true) to actually run action='install' once the plan has been reviewed"},
+                    "plan_hash": {"type": "string", "description": "With approved=true: the plan_hash of the plan that was reviewed"}
                 },
                 "required": ["packages"]
             }

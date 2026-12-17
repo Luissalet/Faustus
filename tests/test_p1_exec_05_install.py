@@ -153,3 +153,96 @@ def test_npm_install_is_prefixed_to_the_project(tmp_path):
     assert "--prefix" in command
     assert str(tmp_path) in command
     assert "-g" not in command and "--global" not in command
+
+
+def _service_env(monkeypatch, tmp_path):
+    """The service runs in its own environment, and its process says so."""
+    import sys
+    service = tmp_path / "service-venv"
+    (service / ("Scripts" if os.name == "nt" else "bin")).mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(service))
+    monkeypatch.setenv("VIRTUAL_ENV", str(service))
+    monkeypatch.setattr("src.project_interpreter.candidates", lambda folders=(): [])
+    return service
+
+
+def _own_project(tmp_path, name="project"):
+    root = tmp_path / name
+    root.mkdir()
+    (root / "requirements.txt").write_text("requests\n")
+    return root
+
+
+def test_the_environment_the_service_runs_in_is_never_the_destination(tmp_path, monkeypatch):
+    service = _service_env(monkeypatch, tmp_path)
+    root = _own_project(tmp_path)
+    plan = te.plan_dependency_install(str(root), ["requests"])
+    command = te._install_command(plan)
+    assert plan.destination == os.path.join(str(root), ".faustus-deps") and plan.destination_kind == "folder inside the project"
+    assert "--target" in command and command[command.index("--target") + 1] == plan.destination
+    assert not any(str(service) in part for part in command[1:])
+    shown = plan.to_mapping()
+    assert shown["destination"] == plan.destination and shown["interpreter"] == plan.interpreter
+
+
+def test_an_environment_that_is_merely_active_is_not_a_destination_either(tmp_path, monkeypatch):
+    _service_env(monkeypatch, tmp_path)
+    other = tmp_path / "another-project" / ".venv"
+    bin_dir = other / ("Scripts" if os.name == "nt" else "bin")
+    bin_dir.mkdir(parents=True)
+    (bin_dir / ("python.exe" if os.name == "nt" else "python")).write_text("")
+    monkeypatch.setenv("VIRTUAL_ENV", str(other))
+    root = _own_project(tmp_path)
+    plan = te.plan_dependency_install(str(root), ["requests"])
+    command = te._install_command(plan)
+    assert plan.destination.startswith(str(root)) and "--target" in command
+    assert not any(str(other) in part for part in command[1:])
+
+
+def test_an_environment_inside_the_project_is_used_with_its_own_interpreter(tmp_path, monkeypatch):
+    _service_env(monkeypatch, tmp_path)
+    root = _own_project(tmp_path)
+    bin_dir = root / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+    bin_dir.mkdir(parents=True)
+    python = bin_dir / ("python.exe" if os.name == "nt" else "python")
+    python.write_text("")
+    plan = te.plan_dependency_install(str(root), ["requests"])
+    assert plan.interpreter == str(python) and plan.destination_kind == "environment inside the project"
+    assert te._install_command(plan) == (str(python), "-m", "pip", "install", "requests")
+
+
+def test_planning_reads_files_and_runs_nothing(tmp_path, monkeypatch):
+    import subprocess
+    _service_env(monkeypatch, tmp_path)
+    tools = tmp_path / "tools"
+    (tools / "bin").mkdir(parents=True)
+    (tools / "bin" / "python").write_text("")
+    (tools / "lib" / "python3.12" / "site-packages" / "pip").mkdir(parents=True)
+    (tools / "lib" / "python3.12" / "site-packages" / "pip" / "__init__.py").write_text("")
+    bare = tmp_path / "bare"
+    (bare / "bin").mkdir(parents=True)
+    (bare / "bin" / "python").write_text("")
+    monkeypatch.setattr("src.project_interpreter.candidates",
+                        lambda folders=(): [str(bare / "bin" / "python"), str(tools / "bin" / "python")])
+
+    def forbidden(*a, **k):
+        raise AssertionError("planning started a process")
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    plan = te.plan_dependency_install(str(_own_project(tmp_path)), ["requests"])
+    assert plan.interpreter == str(tools / "bin" / "python")     # the first whose files include the installer
+    assert te._install_command(plan)[:5] == (plan.interpreter, "-m", "pip", "install", "--target")
+
+
+def test_the_approval_is_for_this_project_destination_and_interpreter(tmp_path, monkeypatch):
+    _service_env(monkeypatch, tmp_path)
+    one = te.plan_dependency_install(str(_own_project(tmp_path, "one")), ["requests"])
+    two = te.plan_dependency_install(str(_own_project(tmp_path, "two")), ["requests"])
+    assert one.plan_hash != two.plan_hash
+    monkeypatch.setattr("src.project_interpreter.candidates", lambda folders=(): ["/srv/a/bin/python"])
+    monkeypatch.setattr(te, "_installer_on_disk", lambda python: True)
+    with_a = te.plan_dependency_install(str(tmp_path / "one"), ["requests"])
+    monkeypatch.setattr("src.project_interpreter.candidates", lambda folders=(): ["/srv/b/bin/python"])
+    with_b = te.plan_dependency_install(str(tmp_path / "one"), ["requests"])
+    assert with_a.destination == with_b.destination and with_a.interpreter != with_b.interpreter
+    assert len({one.plan_hash, with_a.plan_hash, with_b.plan_hash}) == 3

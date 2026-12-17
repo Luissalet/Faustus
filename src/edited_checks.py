@@ -24,6 +24,7 @@ the request calls for the earlier behaviour to change.
 """
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 from pathlib import Path
@@ -152,17 +153,75 @@ def _hunk_places(path: str, start: int, removed: List[str], added: List[str], co
     return places
 
 
-def _places_in_diff(diff: str, texts: dict) -> List[Place]:
+def _import_facts(source: str) -> Optional[Tuple[set, dict]]:
+    """(lines that hold an import statement and nothing else, what each name
+    ends up bound to in each scope) of Python source, or None when it does
+    not parse. A name imported twice in one scope is bound to the last."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    held: dict = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt):
+            last = getattr(node, "end_lineno", None) or node.lineno
+            compound = isinstance(getattr(node, "body", None), list) or hasattr(node, "cases")
+            for line in ({node.lineno} if compound else {node.lineno, last}):
+                held[line] = held.get(line, 0) + 1
+    lines: set = set()
+    bound: dict = {}
+
+    def visit(node, scope: tuple) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                last = getattr(child, "end_lineno", None) or child.lineno
+                if held.get(child.lineno) == 1 and held.get(last) == 1:
+                    lines.update(range(child.lineno, last + 1))
+                module = ("." * getattr(child, "level", 0) + (child.module or "")) if isinstance(child, ast.ImportFrom) else ""
+                for alias in child.names:
+                    if isinstance(child, ast.Import):
+                        local = alias.asname or alias.name.split(".")[0]
+                        origin = ("", alias.name if alias.asname else local)
+                    else:
+                        local = alias.asname or alias.name
+                        origin = (module, alias.name)
+                    if alias.name == "*":
+                        local = "*" + module
+                    bound[(scope, local)] = origin
+                continue
+            named = isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            visit(child, scope + (child.name,) if named else scope)
+
+    visit(tree, ())
+    return lines, bound
+
+
+def _head_text(root: Path, path: str, timeout: float) -> Optional[str]:
+    try:
+        proc = subprocess.run(["git", "--no-optional-locks", "-C", str(root), "show", f"HEAD:./{path}"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None) -> List[Place]:
+    """`imports` maps a path to (old import lines, new import lines): those
+    lines are left to the whole-statement comparison of the caller."""
     places: List[Place] = []
     path = ""
     start = 0
+    old_start = 0
     removed: List[str] = []
     added: List[str] = []
     hunks: List[Tuple[int, List[str], List[str]]] = []
 
     def flush() -> None:
         if removed or added:
-            hunks.append((start, list(removed), list(added)))
+            old_skip, new_skip = (imports or {}).get(path, (set(), set()))
+            gone = ["" if old_start + i in old_skip else line for i, line in enumerate(removed)]
+            came = ["" if start + i in new_skip else line for i, line in enumerate(added)]
+            hunks.append((start, gone, came))
         removed.clear()
         added.clear()
 
@@ -186,6 +245,7 @@ def _places_in_diff(diff: str, texts: dict) -> List[Place]:
         if header:
             flush()
             start = int(header.group(3)) or int(header.group(1))
+            old_start = int(header.group(1))
             continue
         if line.startswith("+++ "):
             target = line[4:].strip()
@@ -229,7 +289,86 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
             texts[path] = (root / path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             texts[path] = ""
-    return _places_in_diff(proc.stdout, texts)[:_MAX_REPORTED]
+    imports, rebound = _imports_compared(root, checks, texts, timeout)
+    places = _places_in_diff(proc.stdout, texts, imports)
+    return (rebound + places)[:_MAX_REPORTED]
+
+
+def _imports_compared(root: Path, paths: List[str], texts: dict, timeout: float) -> Tuple[dict, List[Place]]:
+    """For Python files: the import lines of both versions (left out of the
+    line-by-line comparison, however they are wrapped), and a place for each
+    file where a name bound before is now bound from elsewhere or not at all.
+    An import that only grows changes nothing a check relied on;
+    one that binds an earlier name again, from somewhere else, does."""
+    imports: dict = {}
+    rebound: List[Place] = []
+    for path in paths:
+        if not path.endswith((".py", ".pyi")):
+            continue
+        before = _head_text(root, path, timeout)
+        old = _import_facts(before) if before is not None else None
+        new = _import_facts(texts.get(path, ""))
+        if not old or not new:
+            continue
+        imports[path] = (old[0], new[0])
+        if any(new[1].get(name) != origin for name, origin in old[1].items()):
+            rebound.append((path, min(new[0]) if new[0] else 1, "condition"))
+    return imports, rebound
+
+
+_OLD_SIDE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+")
+
+
+def changed_head_lines(workspace: str, path: str, timeout: float = 10.0) -> Optional[frozenset]:
+    """The line numbers, in the last commit's version of `path`, that the
+    uncommitted difference removes or replaces; None when not known. Two
+    readings taken around an edit tell which earlier lines that edit touched."""
+    root = Path(workspace or "")
+    rel = str(path).replace("\\", "/")
+    if not workspace or not root.is_dir():
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
+             "-U0", "HEAD", "--", rel],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    lines = set()
+    for line in proc.stdout.splitlines():
+        header = _OLD_SIDE.match(line)
+        if header:
+            count = int(header.group(2)) if header.group(2) is not None else 1
+            lines.update(range(int(header.group(1)), int(header.group(1)) + count))
+    return frozenset(lines)
+
+
+def changed_existing_lines(workspace: str, path: str, timeout: float = 10.0) -> bool:
+    """Whether the uncommitted difference of `path` removes or changes code
+    that the last commit had (lines only added do not count)."""
+    root = Path(workspace or "")
+    rel = str(path).replace("\\", "/")
+    if not workspace or not root.is_dir():
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
+             "-U0", "HEAD", "--", rel],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0 or not proc.stdout:
+        return False
+    try:
+        text = (root / rel).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    imports, rebound = _imports_compared(root, [rel], {rel: text}, timeout)
+    return bool(rebound or _places_in_diff(proc.stdout, {rel: text}, imports))
 
 
 def audit_addendum(places: List[Place]) -> str:

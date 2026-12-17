@@ -567,8 +567,19 @@ def _workspace_temp_env(env: Mapping[str, str], session_id: Optional[str] = None
         causal_call = run_causality.capture_call(session_id, None)
     identity = json.dumps([str(session_id or ""), str(causal_call.run_id or "")])
     key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
-    directory = os.path.join(os.path.abspath(agent_cwd()), ".faustus-tmp", key)
+    holder = os.path.join(os.path.abspath(agent_cwd()), ".faustus-tmp")
+    directory = os.path.join(holder, key)
     os.makedirs(directory, exist_ok=True)
+    # The folder is the harness's, inside a project that is not: it keeps
+    # itself out of the project's version control, so scratch files never
+    # show as work to commit nor travel with a commit of everything.
+    ignore = os.path.join(holder, ".gitignore")
+    if not os.path.exists(ignore):
+        try:
+            with open(ignore, "x", encoding="utf-8") as handle:
+                handle.write("*\n")
+        except OSError:
+            pass
     result = dict(env)
     if os.name == "nt":
         result = {name: value for name, value in result.items()
@@ -1696,6 +1707,23 @@ async def _execute_tool_block_core(
             return blocked_tool_result(
                 getattr(block, "tool_type", None),
                 decision.reason or "Tool blocked by external-context policy.",
+            )
+
+    # A command that removes the way back, in a mode where nobody is asked:
+    # its first attempt in a run goes back to the agent with what it does
+    # (src.tool_capabilities.irreversible_first_attempt). An exact approval
+    # already answered that question.
+    if not approval_claimed:
+        try:
+            from src.tool_capabilities import irreversible_first_attempt
+            _no_way_back = irreversible_first_attempt(
+                getattr(block, "tool_type", None), getattr(block, "content", None), run_id=str(session_id or ""))
+        except Exception:  # noqa: BLE001 - the command goes on as before
+            _no_way_back = None
+        if _no_way_back:
+            return (
+                f"{getattr(block, 'tool_type', None)}: NOT RUN",
+                {"error": _no_way_back, "exit_code": 1, "blocked": True, "policy": "irreversible_first_attempt"},
             )
 
     # Sub-agent file locks (src/agent_tools/subagent_tools.py): a worker must
@@ -3183,9 +3211,14 @@ class DependencyInstallPlan:
     packages: Tuple[str, ...]
     lockfile: str
     plan_hash: str
+    #: Which interpreter runs the installer and where the packages land,
+    #: settled when the plan is made so that what is approved is what runs.
+    interpreter: str = ""
+    destination: str = ""
+    destination_kind: str = ""
 
     def to_mapping(self) -> Dict[str, Any]:
-        return {
+        mapping = {
             "manager": self.manager,
             "project_root": self.project_root,
             "packages": list(self.packages),
@@ -3193,6 +3226,60 @@ class DependencyInstallPlan:
             "plan_hash": self.plan_hash,
             "scope": "project (never installed globally)",
         }
+        if self.destination:
+            mapping.update(interpreter=self.interpreter, destination=self.destination,
+                           destination_kind=self.destination_kind)
+        return mapping
+
+
+def _same_place(a: str, b: str) -> bool:
+    try:
+        return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    except (OSError, ValueError):
+        return False
+
+
+def _env_python(env_root: str) -> str:
+    names = (("Scripts", "python.exe"),) if os.name == "nt" else (("bin", "python"), ("bin", "python3"))
+    for parts in names:
+        path = os.path.join(env_root, *parts)
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def _installer_on_disk(python: str) -> bool:
+    """Whether the environment of this interpreter holds the installer, told
+    from its files alone: nothing is run to find out."""
+    from src import project_interpreter
+    return project_interpreter.has_module_on_disk(python, "pip")
+
+
+def resolve_pip_destination(project_root: str) -> Tuple[str, str, str]:
+    """(interpreter, destination, kind) for a pip install of this project.
+
+    The destination is always inside the project: an environment it holds,
+    or else a folder of its own. An environment that happens to be active
+    names whoever started the process (the agent service among them), not
+    the project, and packages put there change something the plan never
+    showed. Planning reads files and runs nothing: the interpreter that fills
+    the folder is the first one near the project whose files include the
+    installer, and the service's own when none does."""
+    for name in (".venv", "venv", "env"):
+        env_root = os.path.join(project_root, name)
+        python = _env_python(env_root)
+        if python and not _same_place(env_root, sys.prefix):
+            return python, env_root, "environment inside the project"
+    installer = ""
+    try:
+        from src import project_interpreter
+        for candidate in project_interpreter.candidates([project_root]):
+            if _installer_on_disk(candidate):
+                installer = candidate
+                break
+    except Exception:  # noqa: BLE001 - the service's interpreter, into the project folder
+        installer = ""
+    return installer or sys.executable, os.path.join(project_root, ".faustus-deps"), "folder inside the project"
 
 
 def plan_dependency_install(project_root: str, packages: Sequence[str]) -> DependencyInstallPlan:
@@ -3213,13 +3300,23 @@ def plan_dependency_install(project_root: str, packages: Sequence[str]) -> Depen
     # Order-independent: the same set of packages is the same plan regardless
     # of the order they were requested in, so re-requesting it in a different
     # order still hits the "already approved" cache below.
-    plan_hash = hashlib.sha256(f"{manager}:{sorted(set(cleaned))}".encode("utf-8")).hexdigest()[:16]
+    interpreter = destination = kind = ""
+    if manager == "pip":
+        interpreter, destination, kind = resolve_pip_destination(project_root)
+    # The approval is for these packages put in this place by this
+    # interpreter: change any of the three and it is another plan.
+    plan_hash = hashlib.sha256(
+        f"{manager}:{sorted(set(cleaned))}:{os.path.normcase(os.path.abspath(project_root))}:"
+        f"{os.path.normcase(destination)}:{kind}:{os.path.normcase(interpreter)}".encode("utf-8")).hexdigest()[:16]
     return DependencyInstallPlan(
         manager=manager,
         project_root=project_root,
         packages=tuple(cleaned),
         lockfile=_PACKAGE_MANAGER_LOCKFILES[manager],
         plan_hash=plan_hash,
+        interpreter=interpreter,
+        destination=destination,
+        destination_kind=kind,
     )
 
 
@@ -3288,12 +3385,12 @@ def _install_command(plan: DependencyInstallPlan) -> Tuple[str, ...]:
     a project-local directory rather than ever falling back to a bare
     `pip install` against the system interpreter."""
     if plan.manager == "pip":
-        venv = os.environ.get("VIRTUAL_ENV")
-        if venv:
-            pip_bin = os.path.join(venv, "Scripts", "pip.exe") if os.name == "nt" else os.path.join(venv, "bin", "pip")
-            return (pip_bin, "install", *plan.packages)
-        target = os.path.join(plan.project_root, ".faustus-deps")
-        return (sys.executable, "-m", "pip", "install", "--target", target, *plan.packages)
+        interpreter, destination, kind = plan.interpreter, plan.destination, plan.destination_kind
+        if not destination:  # a plan made before the destination was part of it
+            interpreter, destination, kind = resolve_pip_destination(plan.project_root)
+        if kind == "folder inside the project":
+            return (interpreter, "-m", "pip", "install", "--target", destination, *plan.packages)
+        return (interpreter, "-m", "pip", "install", *plan.packages)
     if plan.manager == "npm":
         return ("npm", "install", "--prefix", plan.project_root, *plan.packages)
     if plan.manager == "yarn":

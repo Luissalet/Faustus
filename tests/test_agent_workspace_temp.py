@@ -43,6 +43,22 @@ class WorkspaceTempTests(unittest.TestCase):
         self.assertEqual(first["TMP"], first["TEMP"])
         self.assertEqual(first["TMP"], first["TMPDIR"])
 
+    def test_the_scratch_folder_keeps_itself_out_of_version_control(self):
+        git = shutil.which("git")
+        if not git:
+            self.skipTest("git is not available")
+        subprocess.run([git, "-C", str(self.workspace), "init", "-q"], check=True, capture_output=True)
+        scratch = Path(self.environment()["TMPDIR"])
+        (scratch / "notes.txt").write_text("scratch", encoding="utf-8")
+        status = subprocess.run([git, "-C", str(self.workspace), "status", "--porcelain", "--untracked-files=all"],
+                                check=True, capture_output=True, text=True).stdout
+        self.assertEqual(status.strip(), "")
+        # a file of that name already there is left as it is
+        ignore = self.workspace / ".faustus-tmp" / ".gitignore"
+        ignore.write_text("kept\n", encoding="utf-8")
+        self.environment(call="tool-2")
+        self.assertEqual(ignore.read_text(encoding="utf-8"), "kept\n")
+
     def test_run_session_and_workspace_separate_paths(self):
         first = self.environment()["TMPDIR"]
         self.assertNotEqual(first, self.environment(run="run-b")["TMPDIR"])

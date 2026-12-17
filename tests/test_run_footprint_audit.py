@@ -33,12 +33,12 @@ def run(monkeypatch, tmp_path):
     _git(work, "add", "-A")
     _git(work, "commit", "-q", "-m", "base")
 
-    def go(effect, session_id="s-footprint"):
+    def go(effect, session_id="s-footprint", command="python tools/migrate.py && echo done > app/out.txt"):
         async def _fake_exec(block, *a, **k):
             effect(work)
             return block.tool_type, {"output": "ok", "exit_code": 0}
         monkeypatch.setattr(al, "execute_tool_block", _fake_exec, raising=False)
-        rounds = [_tool("bash", "python tools/migrate.py && echo done > app/out.txt"), _text("Done."), _text("Checked.")]
+        rounds = [_tool("bash", command), _text("Done."), _text("Checked.")]
         seen = []
 
         async def _fake_stream(_candidates, messages, **kwargs):
@@ -71,3 +71,16 @@ def test_the_audit_sees_what_changed_since_the_request_began(run):
     assert "Changes observed under" in audit and "app/out.txt" in audit
     assert "This request edited existing checks while it changed the code they exercise" in audit
     assert "`tests/test_reader.py` line 5" in audit and "sample" not in audit.split("edited existing checks")[1]
+
+
+def _quiet(work):
+    # a script run through the shell rewrites two tracked files; no tool call shows an edit
+    (work / "app" / "reader.py").write_text("def load(path):\n    return open_v2(path)\n", encoding="utf-8")
+    text = (work / "tests" / "test_reader.py").read_text(encoding="utf-8")
+    (work / "tests" / "test_reader.py").write_text(text.replace("sample.v1", "sample.v2"), encoding="utf-8")
+
+
+def test_files_changed_by_a_command_that_shows_no_edit_are_still_audited(run):
+    audit = run(_quiet, session_id="s-quiet", command="python tools/migrate.py")
+    assert "audit the work" in audit
+    assert "This request edited existing checks while it changed the code they exercise" in audit

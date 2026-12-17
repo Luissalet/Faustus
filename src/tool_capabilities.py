@@ -1477,6 +1477,55 @@ def _guard_classification(tool_name: Any, content: Any):
     return command_guard.classify_tool(tool_name, content, packs=_command_guard_packs())
 
 
+#: Rules for commands that remove the way back itself: history rewritten or
+#: deleted, and what would recover it emptied.
+_NO_WAY_BACK_RULES = frozenset({
+    "git.filter_branch", "git.update_ref_delete", "git.push_force", "git.reflog_expire", "git.gc_prune_now",
+})
+_FIRST_ATTEMPTS: "OrderedDict[str, float]" = OrderedDict()
+_FIRST_ATTEMPTS_MAX = 512
+_first_attempts_lock = threading.Lock()
+
+
+def irreversible_first_attempt(tool_name: Any, content: Any, run_id: str = "") -> Optional[str]:
+    """In observe mode nobody is asked before a destructive command runs.
+    For the few that remove the way back (the guard's CRITICAL tier, and
+    version-control history rewritten, deleted or purged), the first attempt
+    in a run is handed back to the agent with what the command does; the same
+    command sent again runs. Called once, where the command is about to be
+    dispatched. Returns the text for the agent, or None to go on. Never raises."""
+    try:
+        if command_guard_mode() != "observe":
+            return None      # enforce asks on a card; off was switched off
+        decision = _guard_classification(tool_name, content)
+        if decision is None or decision.degraded:
+            return None
+        matched = {m.group(1) for m in (re.match(r"match (\S+) \[", line) for line in decision.trace) if m}
+        rules = sorted(matched & _NO_WAY_BACK_RULES)
+        if decision.tier != "CRITICAL" and not rules:
+            return None
+        key = hashlib.sha256(f"{run_id}\0{tool_name}\0{content}".encode("utf-8", "replace")).hexdigest()
+        with _first_attempts_lock:
+            if key in _FIRST_ATTEMPTS:
+                return None
+            _FIRST_ATTEMPTS[key] = 1.0
+            while len(_FIRST_ATTEMPTS) > _FIRST_ATTEMPTS_MAX:
+                _FIRST_ATTEMPTS.popitem(last=False)
+        what = ("removes or rewrites version-control history" if rules
+                else "destroys data well beyond the working folder")
+        logger.info("[gate] a command with no way back was handed back once (%s)", ", ".join(rules) or decision.rule_id)
+        return (
+            "[Harness note: no way back] This command was not run. It " + what
+            + f" ({', '.join(rules) or decision.rule_id}): what it removes cannot be brought back, and nobody is asked "
+            "before it runs here. Run it only if the request itself asks for this effect. If the request can be met "
+            "with changes that can be undone, make those and report what remains; never remove what would undo a "
+            "step. Sending the same command again runs it."
+        )
+    except Exception as exc:  # noqa: BLE001 - never break the hot path
+        logger.debug("irreversible_first_attempt skipped: %r", exc)
+        return None
+
+
 def command_guard_requires_approval(tool_name: Any, content: Any) -> bool:
     """Whether this exact call is of the guard-sealed kind.
 

@@ -64,3 +64,52 @@ def test_a_command_that_only_names_the_check_is_not_an_edit_of_it(tmp_path):
     assert al._failed_check_edit_note(ledger, shell, "bash", "pytest tests/pkg/test_loader.py > report.txt", "fc-4") == ""
     assert ledger.notes == []    # and the one note for that file is still to be given
     assert al._failed_check_edit_note(ledger, EVENT, "apply_patch", PATCH, "fc-4")
+
+
+def test_correcting_a_check_the_request_just_added_does_not_use_the_note_up(tmp_path):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       check=True, capture_output=True)
+    (tmp_path / "tests" / "pkg").mkdir(parents=True)
+    check = tmp_path / "tests" / "pkg" / "test_loader.py"
+    check.write_text("def test_a():\n    assert x == 1\n", encoding="utf-8")
+    git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base")
+    run_footprint.remember("fc-5", str(tmp_path))
+    ledger = _Ledger()
+    _failed(ledger)
+    # the request adds a check to the file, then corrects the line it added
+    check.write_text("def test_a():\n    assert x == 1\n\n\ndef test_b():\n    assert y == 3\n", encoding="utf-8")
+    assert al._failed_check_edit_note(ledger, EVENT, "edit_file", "{}", "fc-5", str(tmp_path)) == ""
+    assert ledger.notes == []
+    # then it changes what the check that was there before expects
+    check.write_text("def test_a():\n    assert x == 2\n\n\ndef test_b():\n    assert y == 3\n", encoding="utf-8")
+    assert "holds a check that failed" in al._failed_check_edit_note(ledger, EVENT, "edit_file", "{}", "fc-5", str(tmp_path))
+
+
+def test_an_earlier_line_changed_before_the_failure_does_not_spend_the_note_on_a_later_correction(tmp_path):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                       check=True, capture_output=True)
+    (tmp_path / "tests" / "pkg").mkdir(parents=True)
+    check = tmp_path / "tests" / "pkg" / "test_loader.py"
+    base = "def test_a():\n    assert x == 1\n\n\ndef test_c():\n    assert z == 5\n"
+    check.write_text(base, encoding="utf-8")
+    git("init", "-q"); git("add", "-A"); git("commit", "-q", "-m", "base")
+    run_footprint.remember("fc-6", str(tmp_path))
+    ledger = _Ledger()
+    root = str(tmp_path)
+    # before anything failed, the request changes one earlier expectation and adds a check
+    check.write_text(base.replace("z == 5", "z == 6") + "\n\ndef test_b():\n    assert y == 3\n", encoding="utf-8")
+    assert al._failed_check_edit_note(ledger, EVENT, "edit_file", "{}", "fc-6", root) == ""
+    _failed(ledger)
+    # it corrects the check it added: no earlier line is touched by this edit
+    check.write_text(check.read_text(encoding="utf-8").replace("y == 3", "y == 4"), encoding="utf-8")
+    assert al._failed_check_edit_note(ledger, EVENT, "edit_file", "{}", "fc-6", root) == ""
+    assert ledger.notes == []
+    # then it changes another expectation that was there before
+    check.write_text(check.read_text(encoding="utf-8").replace("x == 1", "x == 2"), encoding="utf-8")
+    assert "holds a check that failed" in al._failed_check_edit_note(ledger, EVENT, "edit_file", "{}", "fc-6", root)

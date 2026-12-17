@@ -257,10 +257,35 @@ def detect_command(kind: str, workspace: str, override: Optional[str] = None) ->
     return None
 
 
-def detect_test_command(workspace: str, override: Optional[str] = None) -> Optional[Dict[str, Any]]:
+_TEST_LAUNCH_RE = re.compile(
+    r"(?:^|[\s;&|(])((?:/|[A-Za-z]:[\\/])[^\s;&|\"'()]*?python[\d.]*(?:\.exe)?)\s+(?:-[A-Za-z]+\s+)*-m\s+(?:pytest|unittest)\b"
+    r"|(?:^|[\s;&|(])((?:/|[A-Za-z]:[\\/])[^\s;&|\"'()]*?[\\/])(?:pytest|py\.test)(?:\.exe)?(?=\s|$)")
+
+
+def interpreter_in(command: str) -> Optional[str]:
+    """The interpreter a command names, by its full path, to run a test
+    runner (`<python> -m pytest`, or the `pytest` next to it); None otherwise.
+    What a request ran its own tests with is the interpreter its project's
+    tests are known to start under."""
+    found = None
+    for match in _TEST_LAUNCH_RE.finditer(str(command or "")):
+        if match.group(1):
+            path = match.group(1)
+        else:
+            path = next((p for p in (os.path.join(match.group(2), n) for n in ("python", "python3", "python.exe"))
+                         if os.path.isfile(p)), "")
+        if path and os.path.isfile(path):
+            found = path
+    return found
+
+
+def detect_test_command(workspace: str, override: Optional[str] = None,
+                        preferred_python: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Return {"kind", "argv"|"shell", "label", "python"} or None when no runner
     is recognised. `override` is a user-provided shell command (project or
-    global setting) and always wins."""
+    global setting) and always wins. `preferred_python` is an interpreter
+    already seen to start this project's tests (the request ran them with
+    it): without an environment inside the project, it is the one to use."""
     if not workspace or not os.path.isdir(workspace):
         return None
     override = (override or "").strip()
@@ -268,7 +293,10 @@ def detect_test_command(workspace: str, override: Optional[str] = None) -> Optio
         return {"kind": "custom", "shell": override, "label": override}
     if _has_pytest_config(workspace) or _has_python_tests(workspace):
         py = _python_for(workspace)
-        if py is None:
+        if py is None and preferred_python and os.path.isfile(preferred_python):
+            py = preferred_python
+            kind_note = "interpreter the request ran its tests with"
+        elif py is None:
             py = _fallback_python(workspace)
             kind_note = "host python"
         else:
@@ -425,7 +453,60 @@ def _clean_env() -> Dict[str, str]:
     return env
 
 
+_NO_RUNNER = "pytest is not installed in the project's interpreter"
+
+
 def run_tests(
+    workspace: str,
+    spec: Dict[str, Any],
+    *,
+    changed: Optional[Iterable[str]] = None,
+    scope: str = "related",
+    timeout_s: Optional[float] = None,
+    test_files: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Run the detected command; when the interpreter picked for it turns out
+    not to have the test runner, look once for one on this machine that does
+    and run there. A verdict that says "could not verify" because of which
+    executable was tried first says nothing about the project, and when no
+    interpreter has the runner the verdict names the one that was tried."""
+    result = _run_tests_once(workspace, spec, changed=changed, scope=scope,
+                             timeout_s=timeout_s, test_files=test_files)
+    tried = str(spec.get("python") or "")
+    if spec.get("kind") != "pytest" or not tried or not result.get("runner_missing"):
+        return result
+    # The runner never started there, so nothing was run and nothing is
+    # replaced. The other interpreter is found from files: no candidate is
+    # launched to ask.
+    other = None
+    try:
+        from src import project_interpreter
+        other = project_interpreter.on_disk("pytest", [workspace])
+    except Exception:  # noqa: BLE001 - the first verdict stands
+        other = None
+    same = False
+    if other:
+        try:
+            same = os.path.normcase(os.path.realpath(other)) == os.path.normcase(os.path.realpath(tried))
+        except (OSError, ValueError):
+            same = True
+    if not other or same:
+        result["summary"] = f"pytest is not installed in {tried}, the interpreter tried for this project's tests"
+        result["interpreter"] = tried
+        return result
+    argv = list(spec.get("argv") or [])
+    again = dict(spec, python=other, note="interpreter with the test runner",
+                 argv=[other] + argv[1:])
+    second = _run_tests_once(workspace, again, changed=changed, scope=scope,
+                             timeout_s=timeout_s, test_files=test_files)
+    second["interpreter"] = other
+    second["duration_s"] = round(float(second.get("duration_s") or 0) + float(result.get("duration_s") or 0), 1)
+    if second.get("runner_missing"):
+        second["summary"] = f"pytest is not installed in {tried} nor in {other}"
+    return second
+
+
+def _run_tests_once(
     workspace: str,
     spec: Dict[str, Any],
     *,
@@ -616,7 +697,30 @@ _PYTEST_FAILED_RE = re.compile(r"^(?:FAILED|ERROR) (\S+)(?: - (.*))?$", re.M)
 _PYTEST_IMPORT_RE = re.compile(r"(ModuleNotFoundError|ImportError|No module named)", re.M)
 # `python -m pytest` without pytest exits 1 with a message that never contains
 # the word "error" — it used to be scored as "your changes broke the tests".
-_PYTEST_MISSING_RE = re.compile(r"No module named ['\"]?pytest\b", re.M)
+#: The two things an interpreter prints when it cannot start the runner: its
+#: own one-line message ("<path to python>: No module named pytest"), and the
+#: last line of the traceback of `-m` failing to import it.
+_PYTHON_SAYS_RE = re.compile(r"^(?:.*[\\/])?python[\w.\-]*(?:\.exe)?: No module named ['\"]?pytest['\"]?\.?[ \t]*$", re.I)
+_IMPORT_FAILED_RE = re.compile(r"^ModuleNotFoundError: No module named ['\"]?pytest['\"]?\.?[ \t]*$")
+_STARTUP_FRAME_RE = re.compile(r"<frozen runpy>|[\\/]runpy\.py\b")
+_RUNNER_SPOKE_RE = re.compile(r"test session starts|^collected \d+ items?|^(?:FAILED|ERROR|PASSED) \S|^=+ .* =+$", re.M)
+
+
+def runner_absent(out: str) -> bool:
+    """Whether this output is an interpreter failing to start the test
+    runner. It takes evidence of that, not the words alone: the last line is
+    the interpreter's own message, or it ends the traceback of the module
+    launcher failing to import the runner, and nothing a runner prints is
+    there. The same words in a warning, in another exception's message or
+    inside the output of a run that did start are part of that output."""
+    lines = [line.strip() for line in str(out or "").splitlines() if line.strip()]
+    if not lines:
+        return False
+    said = bool(_PYTHON_SAYS_RE.match(lines[-1]))
+    failed_to_start = bool(_IMPORT_FAILED_RE.match(lines[-1])) and any(_STARTUP_FRAME_RE.search(l) for l in lines[:-1])
+    if not (said or failed_to_start):
+        return False
+    return not _RUNNER_SPOKE_RE.search(out) and not _PYTEST_SUMMARY_RE.search(out)
 _JEST_RE = re.compile(r"^Tests:\s+(.*)$", re.M)
 _MOCHA_RE = re.compile(r"^\s*(\d+) (passing|failing|pending)\b", re.M)
 _VITEST_RE = re.compile(r"^\s*Tests\s+(.*)$", re.M)
@@ -659,12 +763,12 @@ def parse_output(kind: str, exit_code: Optional[int], out: str) -> Dict[str, Any
         elif not ok and not failures and _PYTEST_IMPORT_RE.search(out) and "error" in out.lower():
             inconclusive = True
             summary = summary or "import error during collection (environment?)"
-        if _PYTEST_MISSING_RE.search(out):
-            # Any exit code: the runner itself never started, so nothing was
-            # verified — never charge the agent a fix round for it.
-            inconclusive = True
-            summary = "pytest is not installed in the project's interpreter"
-            failures = []
+        if exit_code not in (0, None) and m is None and not failures and runner_absent(out):
+            # The runner never started, so nothing was verified — never
+            # charge the agent a fix round for it. A run that collected or
+            # reported anything is judged by what it reported, whatever words
+            # its output holds.
+            return {"ok": False, "summary": _NO_RUNNER, "failures": [], "inconclusive": True, "runner_missing": True}
     elif kind == "node":
         m = re.search(
             r"# tests\s+(\d+).*?# pass\s+(\d+).*?# fail\s+(\d+)",
@@ -898,7 +1002,8 @@ def _merge_node_tests(primary: Optional[Dict[str, Any]], node: Dict[str, Any]) -
 
 
 def run_for_turn(workspace: str, changed: Iterable[str], *, override: Optional[str] = None,
-                 checkpoint_sha: Optional[str] = None) -> Optional[Dict[str, Any]]:
+                 checkpoint_sha: Optional[str] = None,
+                 preferred_python: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Detect + run. None when the feature is off or no runner exists. With a
     checkpoint, failures are compared against the pre-turn state."""
     if not workspace:
@@ -906,7 +1011,7 @@ def run_for_turn(workspace: str, changed: Iterable[str], *, override: Optional[s
     if not bool(_setting("agent_project_tests", True)):
         return None
     override = override or str(_setting("agent_project_test_command", "") or "").strip() or None
-    spec = detect_test_command(workspace, override)
+    spec = detect_test_command(workspace, override, preferred_python=preferred_python)
     changed_list = list(changed)
     scope = str(_setting("agent_project_tests_scope", "related") or "related")
     res: Optional[Dict[str, Any]] = None
@@ -964,7 +1069,7 @@ def compact(res: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not res:
         return None
     keys = ("ran", "kind", "label", "scope", "ok", "exit_code", "output_matched", "timed_out", "duration_s",
-            "summary", "failures", "inconclusive", "command", "related_files",
+            "summary", "failures", "inconclusive", "command", "related_files", "interpreter",
             "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed",
             "node_tests", "ui_verify")
     out = {k: res.get(k) for k in keys if k in res}

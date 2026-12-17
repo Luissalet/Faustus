@@ -168,7 +168,7 @@ _DANGER_SUBSTRINGS = (
     "reset", "clean", "force", "-f", "/f", "drop", "truncate", "delete",
     "format", "mkfs", "dd ", "shutdown", "reboot", "halt", "poweroff",
     "kill", "prune", "purge", ">", "mv ", "git push", "checkout", "restore",
-    "stash", "filter-branch", "filter-repo", "update-ref", "branch -d",
+    "stash", "filter-branch", "filter-repo", "update-ref", "branch -d", "reflog",
     "chmod", "chown", "reg ", "reg.exe", ":(){", "docker", "kubectl",
     "stop-computer", "restart-computer", "set-executionpolicy", "taskkill",
     "os.remove", "os.unlink", "subprocess", "os.system", "<<",
@@ -243,6 +243,10 @@ _PACKS: dict[str, tuple[tuple[str, str, re.Pattern], ...]] = {
         _rule("stash_drop", "CAUTION", r"\bgit\b[^\n]*\bstash\s+(?:drop|clear)\b"),
         _rule("filter_branch", "DANGEROUS", r"\bgit\b[^\n]*\bfilter-(?:branch|repo)\b|\bgit-filter-repo\b"),
         _rule("update_ref_delete", "DANGEROUS", r"\bgit\b[^\n]*\bupdate-ref\b[^\n]*\s-d\b"),
+        # What makes a dropped commit unrecoverable: emptying the reflog, and
+        # collecting what nothing reaches right away.
+        _rule("reflog_expire", "DANGEROUS", r"\bgit\b[^\n]*\breflog\s+(?:expire|delete)\b"),
+        _rule("gc_prune_now", "DANGEROUS", r"\bgit\b[^\n]*\bgc\b[^\n]*--prune=(?:now|all)\b"),
     ),
     "db": (
         _rule("drop_object", "DANGEROUS", r"\bdrop\s+(?:table|database|schema)\b"),

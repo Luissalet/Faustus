@@ -84,8 +84,10 @@ class InstallDependenciesTool:
                 "output": (
                     f"Plan ({plan.manager}, project-scoped, never global): "
                     f"{', '.join(plan.packages)} — plan_hash={plan.plan_hash}. "
-                    f"Call install_dependencies again with action=\"install\" and "
-                    f"approved=true to run it."
+                    + (f"Destination: {plan.destination} ({plan.destination_kind}); "
+                       f"installer run by {plan.interpreter}. " if plan.destination else "") +
+                    f"Call install_dependencies again with action=\"install\", "
+                    f"approved=true and this plan_hash to run it."
                 ),
                 "exit_code": 0,
                 "plan": plan.to_mapping(),
@@ -94,13 +96,25 @@ class InstallDependenciesTool:
         if action != "install":
             return {"error": f"install_dependencies: unknown action {action!r} (use \"plan\" or \"install\")",
                     "exit_code": 1}
-        approved = bool(args.get("approved")) or te.plan_already_approved(owner, plan.plan_hash)
+        # A yes is for the plan that was shown. The plan is rebuilt on this
+        # call, and what it resolves to may have changed since (an environment
+        # created in between, another interpreter): approved=true has to name
+        # the plan_hash it answers, or the plan goes back for review.
+        reviewed = str(args.get("plan_hash") or "").strip()
+        approved = te.plan_already_approved(owner, plan.plan_hash) or (
+            bool(args.get("approved")) and reviewed == plan.plan_hash)
         if not approved:
+            if bool(args.get("approved")) and reviewed:
+                reason = (f"the plan is now {plan.plan_hash}, not the {reviewed} that was approved: it changed "
+                          f"since it was shown. Review it again (interpreter, destination and packages below)")
+            elif bool(args.get("approved")):
+                reason = (f"approved=true has to name the plan that was reviewed: pass plan_hash={plan.plan_hash} "
+                          f"with it once this plan has been reviewed")
+            else:
+                reason = (f"plan {plan.plan_hash} was not approved — call again with approved=true and that "
+                          f"plan_hash once the user has reviewed it (package/origin/files above)")
             return {
-                "error": (
-                    f"install_dependencies: plan {plan.plan_hash} was not approved — call again with "
-                    f"approved=true once the user has reviewed it (package/origin/files above)."
-                ),
+                "error": f"install_dependencies: {reason}.",
                 "exit_code": 1,
                 "plan": plan.to_mapping(),
             }
