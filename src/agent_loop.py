@@ -8704,6 +8704,22 @@ def _unattended_relay_tool(tool_names, ledger_events) -> Optional[str]:
     return relay
 
 
+def _conversation_only_task(tool_names, request_text: str) -> bool:
+    """A headless task whose work is a conversation through a relay tool and
+    whose request names no file to leave behind. What such a task is told to
+    follow is conduct, and when the other side is done there is nothing left
+    to check or fix. A request that also asks for a file (notes of the call
+    saved somewhere, a report) is not conversation-only: the file is a
+    deliverable like any other."""
+    if _unattended_relay_tool(tool_names or (), []) is None:
+        return False
+    try:
+        from src import deliverables
+        return not deliverables.requested_files(request_text or "")
+    except Exception:  # noqa: BLE001 - unknown: keep the closing discipline
+        return False
+
+
 def _unattended_transport_retryable(error_data, status) -> bool:
     """A model-server failure worth waiting out in a run nobody is watching."""
     error_class = str((error_data or {}).get("error_class") or "")
@@ -13457,6 +13473,30 @@ async def _stream_agent_loop_body(
                         "skipped": "timeout", "label": "requirements not read (time budget)",
                     }) + "\n\n"
                 )
+            if (_cc_book is not None and unattended and not _cc_book.loaded
+                    and _conversation_only_task(_relevant_tools, _retrieval_query or _last_user or "")):
+                # A conversation task that asks for nothing to be left behind:
+                # the clauses of its statement are the rules the agent acts
+                # under while it talks to someone, most of them about
+                # situations that may never come up, and following a rule
+                # leaves no output that proves it. The work is the
+                # conversation and it ends with it (the completion audit
+                # already leaves these tasks alone), so no book is kept and
+                # nobody is asked to prove the rulebook clause by clause.
+                # Measured 17-12: 46 % of the output tokens of five such runs
+                # were spent linking clauses after the conversation had ended,
+                # and all five still closed "unverified".
+                _ledger.notes.append(f"contract_criteria:rulebook={len(_cc_book.criteria)}")
+                logger.info("[harness] contract criteria not kept: a conversation task that asks for nothing "
+                            "to be left behind (%d clauses are rules to act under)", len(_cc_book.criteria))
+                yield (
+                    "data: " + json.dumps({
+                        "type": "harness_check", "status": "contract_criteria", "round": 0,
+                        "skipped": "rulebook", "count": len(_cc_book.criteria),
+                        "label": "rules to act under, not requirements to prove",
+                    }) + "\n\n"
+                )
+                _cc_book = None
             if _cc_book is not None:
                 _cc_book.persist = not bool(_hopts.get("incognito"))
                 _cc_gap_limit = min(3, max(0, int(get_setting("agent_contract_criteria_extra_rounds", 1) or 0)))
@@ -17170,9 +17210,13 @@ async def _stream_agent_loop_body(
             # (a speed limit, an interactive case, an exact message) never
             # checked. It runs even when nothing changed yet: a terminal task
             # once ended after a todo list and one sentence, its file never
-            # written. Conversation tasks are left alone: their work is the
-            # conversation, and it is already over.
+            # written. A task that is only a conversation (a relay tool and no
+            # file asked for) is left alone: its work is the conversation, and
+            # it is already over. One that also asks for a file is audited
+            # like any other, for what it was asked to leave behind.
             _workspace_work = _workspace_completion_work(_intent, _deliverable_files, _ledger)
+            _conversation_only = _conversation_only_task(
+                _tool_names_sent, _retrieval_query or _last_user or "")
             if unattended and workspace and not _completion_audit_done:
                 _audit_skip = [
                     name for name, failed in (
@@ -17180,7 +17224,7 @@ async def _stream_agent_loop_body(
                         ("already_audited", _request_already_audited(session_id, messages)),
                         ("no_text", not _hc_text),
                         ("echo_only", _boundary_echo_only),
-                        ("relay_tool", _unattended_relay_tool(_tool_names_sent, []) is not None),
+                        ("conversation_only", _conversation_only),
                         ("round_budget", not round_num < _rounds_budget),
                     ) if failed
                 ]
@@ -17194,7 +17238,7 @@ async def _stream_agent_loop_body(
                 and not _request_already_audited(session_id, messages)
                 and _hc_text
                 and not _boundary_echo_only
-                and _unattended_relay_tool(_tool_names_sent, []) is None
+                and not _conversation_only
                 and round_num < _rounds_budget
             ):
                 _completion_audit_done = True
@@ -17313,7 +17357,7 @@ async def _stream_agent_loop_body(
                 and _completion_audit_done
                 and _hc_text
                 and not _boundary_echo_only
-                and _unattended_relay_tool(_tool_names_sent, []) is None
+                and not _conversation_only
                 and round_num < _rounds_budget
                 and _xr.permits("contract_gap", _cc_gap_rounds, _cc_gap_limit)
             ):
