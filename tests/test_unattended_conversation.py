@@ -67,15 +67,19 @@ def _run(unattended=True, user="Help the customer with their order."):
     return _events(_collect(gen))
 
 
-def test_the_relay_tool_is_the_one_that_talks_to_the_user():
+def test_the_relay_tool_is_the_one_that_talks_to_the_user(monkeypatch):
+    monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)
     names = ["bash", "mcp__ab12__get_user_details", "mcp__ab12__send_message_to_user", "mcp__ab12__end_conversation"]
-    assert al._unattended_relay_tool(names, []) == "mcp__ab12__send_message_to_user"
-    assert al._unattended_relay_tool(["reply_to_customer"], []) == "reply_to_customer"
+    ask = "Call `send_message_to_user` whenever you want to say something to the user."
+    assert al._unattended_relay_tool(names, [], request_text=ask) == "mcp__ab12__send_message_to_user"
+    assert al._unattended_relay_tool(["reply_to_customer"], [], request_text="Use reply_to_customer to answer.") == "reply_to_customer"
+    # a channel merely on offer is not one the run must speak through
+    assert al._unattended_relay_tool(names, [], request_text="Fix the parser.") is None
     # an email tool is not a conversation with the user
-    assert al._unattended_relay_tool(["send_email", "reply_to_email", "bash"], []) is None
+    assert al._unattended_relay_tool(["send_email", "reply_to_email", "bash"], [], request_text=ask) is None
     # once the conversation was ended there is nobody left to talk to
     ended = [{"tool": "mcp__ab12__end_conversation", "ok": True}]
-    assert al._unattended_relay_tool(names, ended) is None
+    assert al._unattended_relay_tool(names, ended, request_text=ask) is None
 
 
 def test_only_server_hiccups_are_waited_out():
@@ -90,22 +94,25 @@ def test_only_server_hiccups_are_waited_out():
 
 def test_a_plain_text_reply_in_a_headless_conversation_is_sent_back_through_the_tool(monkeypatch):
     _patch_common(monkeypatch)
-    monkeypatch.setattr(al, "_unattended_relay_tool", lambda names, events: "send_message_to_user")
+    # In effect until a tool has run: the scripted exchange closes with one.
+    monkeypatch.setattr(al, "_unattended_relay_tool",
+                        lambda names, events, **_: None if events else "send_message_to_user")
     seen = _scripted(monkeypatch, [
         _text("Could you please give me the email on your account?"),
-        _text("The case is resolved. ###STOP###"),
+        _text("```glob\n" + json.dumps({"pattern": "*.py"}) + "\n```", "tool_calls"),
+        _text("The case is resolved."),
     ])
     events = _run()
     nudges = [e for e in events if e.get("type") == "harness_check" and e.get("reason") == "undelivered_message"]
     assert len(nudges) == 1, events
-    assert len(seen) == 2
+    assert len(seen) == 3
     last = json.dumps(seen[1])
     assert "NOT delivered" in last and "email on your account" in last and "send_message_to_user" in last
 
 
 def test_an_attended_turn_ends_on_its_plain_text_answer(monkeypatch):
     _patch_common(monkeypatch)
-    monkeypatch.setattr(al, "_unattended_relay_tool", lambda names, events: "send_message_to_user")
+    monkeypatch.setattr(al, "_unattended_relay_tool", lambda names, events, **_: "send_message_to_user")
     seen = _scripted(monkeypatch, [_text("Could you please give me the email on your account?")])
     events = _run(unattended=False)
     assert not [e for e in events if e.get("reason") == "undelivered_message"]

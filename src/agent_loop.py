@@ -695,7 +695,7 @@ _DOMAIN_RULES = {
 - Use `edit_file`/`write_file` for writes; avoid shell redirection/heredocs for editing files.
 - Run a project's tests with the shell tool calling the runner directly (`python -m pytest -q`, `npm test`), not through `python` + subprocess: a plain runner is what "run/fix the tests" already covers, anything else waits for approval.
 - To see whether a package is installed, run the check on its own (`python -c "import pandas"`); never chain an install after it (`|| pip install ...`). If the check fails and the task needs it (a missing toolchain or build dependency to compile and run the tests), install it with its own command: the runtime applies the user's approval mode to that call, so do not ask for permission in prose.
-- When code or checks you cannot see will use the result (a spec to implement, an interface with existing callers, a supplied stub), the contract is what the request and the stub state, not your guess: the exact exception types and messages, what "no result" returns (`None`/`null`, not `False`), argument order. Keep the shape of any supplied stub exactly: a getter stays a getter and a method a method, with the same parameters, static or instance, sync or async. Write tests for that contract, run them, and fix what fails before finishing. A test command that ran no tests (`collected 0 items`, `running 0 tests`, `NO-SOURCE`, a successful build with no test report) verified nothing.
+- Respect the observable contracts of whatever uses the result (callers, a supplied stub, a stated interface), except where the request asks to change them. Where a contract is not defined, check how the result is used before choosing. Test the contract you settled on before finishing. A test command that ran no tests (`collected 0 items`, `running 0 tests`, `NO-SOURCE`, a successful build with no test report) verified nothing.
 - `read_file` on an image just shows you the picture (or, on a text-only model, a generic caption). For a small detail — which object a hand-drawn circle marks, a tilted symbol in a corner, faint handwriting, a specific region of a PDF page — call `inspect_image` instead: it can crop/zoom/rotate/enhance a region, overlay a labelled grid, ask a SPECIFIC question, detect circles/rectangles/lines with no model at all, or compare two images. Never settle for the generic caption when the user's question needs a targeted look. When a transcription of the image already exists, do not re-transcribe it: call `inspect_image` with action=\"unlisted\" and that text (`text_path`) to get only what the image shows and the transcription misses.""",
     "settings": """\
 ## Settings/API rules
@@ -8673,15 +8673,8 @@ def _empty_response_fallback(
 #: container): nobody reads questions or approves anything until it ends, so
 #: a question is a stopped run. The rules above that say "ask the user first"
 #: do not apply; this one does.
-#: Tools that carry the agent's words to the other party of a headless
-#: conversation task (a simulated customer behind an MCP server, say). In
-#: such a run plain text reaches nobody: the first prose answer ends the run
-#: mid-conversation.
-_RELAY_TOOL_RE = re.compile(
-    r"(?:^|__)(?:send_message_to_(?:user|customer)|(?:send|reply|respond|say|talk)_to_(?:user|customer)"
-    r"|message_(?:the_)?(?:user|customer))$"
-)
-_CONVERSATION_END_RE = re.compile(r"(?:^|__)(?:end_conversation|end_chat|close_conversation)$")
+#: How many times an undelivered message is sent back to its channel in one
+#: headless run (src/relay_channel.py decides whether a channel is in effect).
 _UNATTENDED_RELAY_NUDGE_LIMIT = 25
 #: Status codes and error classes that mean "the model server hiccuped", not
 #: "the request is wrong". An unattended run waits them out instead of ending.
@@ -8689,16 +8682,24 @@ _TRANSIENT_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 52
 _UNATTENDED_TRANSPORT_RETRIES = 8
 
 
-def _unattended_relay_tool(tool_names, ledger_events) -> Optional[str]:
-    """The tool that delivers messages to the user in a headless conversation
-    task, or None when there is none or the conversation was already ended."""
-    relay = next((n for n in (tool_names or ()) if n and _RELAY_TOOL_RE.search(str(n))), None)
-    if not relay:
+def _mcp_schemas() -> list:
+    try:
+        manager = get_mcp_manager()
+        return manager.get_all_openai_schemas({}) if manager else []
+    except Exception:  # noqa: BLE001 - no catalogue: decide on the request alone
+        return []
+
+
+def _unattended_relay_tool(tool_names, ledger_events, request_text: str = "") -> Optional[str]:
+    """The tool the agent's words must go through in a headless run, or None:
+    the request directs the work through it or the run already delivered
+    through it, and no tool that ends the exchange has succeeded
+    (src/relay_channel.py)."""
+    try:
+        from src import relay_channel
+        return relay_channel.effective(tool_names, request_text, ledger_events, _mcp_schemas())
+    except Exception:  # noqa: BLE001 - unknown: no channel is assumed
         return None
-    for ev in ledger_events or ():
-        if isinstance(ev, dict) and _CONVERSATION_END_RE.search(str(ev.get("tool") or "")):
-            return None
-    return relay
 
 
 def _conversation_only_task(tool_names, request_text: str) -> bool:
@@ -8714,20 +8715,11 @@ def _conversation_only_task(tool_names, request_text: str) -> bool:
     conversation-only either. This is a reading of the request, so the closing
     audit still lets what the run actually did prevail over it (a real local
     change is audited whatever the request looked like)."""
-    relay = _unattended_relay_tool(tool_names or (), [])
     text = request_text or ""
-    if relay is None or not text:
-        return False
     try:
-        short = str(relay).split("__")[-1]
-        directed = bool(re.search(rf"(?<![\w-]){re.escape(short)}(?![\w-])", text))
-        if not directed and str(relay).startswith("mcp__"):
-            from src import named_mcp_server
-            manager = get_mcp_manager()
-            picked = named_mcp_server.named_server_tools(
-                text, manager.get_all_openai_schemas({}) if manager else [])
-            directed = any(relay in tools for tools in picked.values())
-        if not directed:
+        from src import relay_channel
+        relay = relay_channel.relay_tool(tool_names or ())
+        if relay is None or not text or not relay_channel.directed(text, relay, _mcp_schemas()):
             return False
         from src import deliverables
         return not deliverables.requested_files(text)
@@ -17217,13 +17209,14 @@ async def _stream_agent_loop_body(
             # web question (no workspace, retrieved memory as untrusted
             # context) — the model echoed the marker, the turn ended, and the
             # person got an empty reply. One nudge, then the loop below.
-            # A headless conversation task (a simulated customer behind an
-            # MCP server): prose reaches nobody, and ending the turn on it
-            # abandons the customer mid-conversation. Seen on the benchmarks:
-            # "Could you please provide your email?" as the final answer.
+            # A headless run whose words reach the person through a tool:
+            # prose reaches nobody, and ending the turn on it abandons the
+            # exchange half-way (a question asked as the final answer).
             _relay_tool = (
-                _unattended_relay_tool(_tool_names_sent, _ledger.events)
-                if unattended and _hc_text and "###STOP###" not in _hc_text else None
+                _unattended_relay_tool(
+                    _tool_names_sent, _ledger.events,
+                    request_text=_user_request_text(messages) or _last_user or "")
+                if unattended and _hc_text else None
             )
             if (
                 _relay_tool
@@ -17383,14 +17376,14 @@ async def _stream_agent_loop_body(
                         _ledger.notes.append("run_footprint")
                 except Exception as _fp_err:
                     logger.debug("[harness] run footprint check skipped: %s", _fp_err)
-                try:  # the run's own last test run left failures (src/suite_outcome.py)
+                try:  # test runs of this request whose failures nothing cleared (src/suite_outcome.py)
                     from src import suite_outcome as _suite_outcome
                     if _ledger.mutations:
-                        _suite_note = _suite_outcome.audit_addendum(_suite_outcome.last_outcome(messages))
+                        _suite_note = _suite_outcome.audit_addendum(getattr(_ledger, "test_runs", None))
                         if _suite_note:
                             _audit_text += _suite_note
                             _ledger.notes.append("failing_tests")
-                            logger.info("[harness] audit names the failures of the last test run")
+                            logger.info("[harness] audit names test runs left failing")
                 except Exception as _so_err:
                     logger.debug("[harness] test outcome check skipped: %s", _so_err)
                 messages.append({
@@ -20864,10 +20857,10 @@ async def _stream_agent_loop_body(
                 "_harness_note": True,
                 "content": _lang_note(
                     "[Harness check — automatic message from the runtime, not from the user] "
-                    f"You have looked at {_image_views_nudge_due} images since you last wrote anything "
-                    "to a file. Write your current best answer now, into the file the task asks for "
-                    "(or your notes if it names none): what you have established and what is still "
-                    "uncertain. Then look again only where a specific gap could change that answer."),
+                    f"You have looked at {_image_views_nudge_due} images since you last recorded anything. "
+                    "State now what you have established and what is still uncertain: in the file the task "
+                    "asks for if it asks for one, otherwise in your answer. Then look again only where a "
+                    "specific gap could change it."),
             })
             _ledger.notes.append(f"image_views_write_nudge@{round_num}:{_image_views_nudge_due}")
             logger.info("[harness] round %s: %d image views with nothing written — nudging",

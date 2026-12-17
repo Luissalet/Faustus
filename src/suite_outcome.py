@@ -1,118 +1,246 @@
-"""What the run's own last test run reported, for the closing audit.
+"""Test runs of a request whose failures nothing later cleared, for the closing audit.
 
 Why it exists. Measured 17-12-2026: a run changed a loader, ran the project's
 suite, saw one existing test fail, called the failure expected because the
 request changed nearby behaviour, and delivered. The test protected something
-the request never asked to change, and a slightly different change kept both.
-Nothing in the audit put the failing test in front of the run again.
+the request never asked to change. Nothing in the audit put the failing check
+in front of the run again.
 
-The summary line of the common runners is read from tool results (unittest,
-pytest, jest/vitest, mocha, go test, cargo test). Only the last result that
-carries a summary counts: a failure fixed and re-run leaves nothing to say.
-Nothing is executed here and no cause is presumed.
+Evidence is taken when a test command is executed, never by re-reading text:
+a transcript that was only read, or a line of data that happens to say
+"1 failed", is not a run. Each run is kept under its scope (the runner and
+what it was pointed at, without the interpreter path, output shaping or
+verbosity). A run fails when its output reports a positive number of
+failures in any of its parts, whatever a pipe did to the exit code, or when
+it exits non-zero without reporting anything. Only a later green run of the
+same scope, or of one that covers it, clears a failure: another tool's OK or
+a different test passing does not. Nothing is executed here and no cause is
+presumed.
 """
 from __future__ import annotations
 
 import re
-from typing import Iterable, List, NamedTuple, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 MAX_NAMES = 6
+MAX_RUNS = 24
 _SCAN = 60_000
 
-
-class Outcome(NamedTuple):
-    failed: bool
-    line: str
-    names: List[str]
-
-
-# (failing summary, passing summary), one pair per runner family.
-_SUMMARIES = (
-    (re.compile(r"^FAILED \((?:failures|errors|unexpected successes)=\d+[^)\n]*\)", re.M),
-     re.compile(r"^OK(?: \([^)\n]*\))?\s*$", re.M)),
-    (re.compile(r"^=*\s*(?:\d+ \w+, )*\d+ (?:failed|errors?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
-     re.compile(r"^=*\s*\d+ passed\b(?![^\n]*\b(?:failed|errors?)\b)[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M)),
-    (re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?\d+ failed\b[^\n]*$", re.M),
-     re.compile(r"^Tests?:?\s+\d+ passed\b(?![^\n]*\bfailed\b)[^\n]*$", re.M)),
-    (re.compile(r"^\s*\d+ failing\b[^\n]*$", re.M),
-     re.compile(r"^\s*\d+ passing\b[^\n]*$", re.M)),
-    (re.compile(r"^FAIL\t\S+[^\n]*$", re.M),
-     re.compile(r"^ok  ?\t\S+[^\n]*$", re.M)),
-    (re.compile(r"^test result: FAILED\.[^\n]*$", re.M),
-     re.compile(r"^test result: ok\.[^\n]*$", re.M)),
+# A positive count of failures, per runner family.
+_FAILING = (
+    re.compile(r"^FAILED \((?:failures|errors|unexpected successes)=[1-9]\d*[^)\n]*\)", re.M),
+    re.compile(r"^=*\s*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
+    re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?[1-9]\d* failed\b[^\n]*$", re.M),
+    re.compile(r"^\s*[1-9]\d* failing\b[^\n]*$", re.M),
+    re.compile(r"^FAIL\t\S+[^\n]*$", re.M),
+    re.compile(r"^test result: FAILED\.[^\n]*$", re.M),
+)
+_PASSING = (
+    re.compile(r"^OK(?: \([^)\n]*\))?\s*$", re.M),
+    re.compile(r"^=*\s*[1-9]\d* passed\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
+    re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?[1-9]\d* passed\b[^\n]*$", re.M),
+    re.compile(r"^\s*[1-9]\d* passing\b[^\n]*$", re.M),
+    re.compile(r"^ok  ?\t\S+[^\n]*$", re.M),
+    re.compile(r"^test result: ok\.[^\n]*$", re.M),
 )
 _NAMES = (
     re.compile(r"^(?:FAIL|ERROR): (\S+(?: \([^)\n]+\))?)", re.M),
     re.compile(r"^(?:FAILED|ERROR) ([^\s(]\S*?)(?: - [^\n]*)?$", re.M),
     re.compile(r"^--- FAIL: (\S+)", re.M),
     re.compile(r"^test (\S+) \.\.\. FAILED$", re.M),
-    re.compile(r"^\s*[✕×✗] ([^\n]{1,120})$", re.M),
 )
 
+_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=\S*$")
+_SHAPING = re.compile(r"^\s*(?:tail|head|grep|egrep|rg|tee|cat|less|more|sed|awk|sort|uniq|wc|cut|tr|findstr|select-string)\b", re.I)
+_REDIRECT = re.compile(r"\s(?:\d?>>?\s*&?\d|\d?>>?\s*\S+|&>\s*\S+)")
+_WRAPPERS = frozenset({"timeout", "time", "nice", "env", "sudo", "xvfb-run", "stdbuf", "poetry", "uv", "pipenv", "hatch",
+                       "pdm", "conda", "run", "npx", "bundle", "exec", "command"})
+_INTERPRETERS = re.compile(r"^(?:python[\d.]*|py|node|bash|sh|ruby|php|perl|deno|bun)$", re.I)
+_RUNNERS = re.compile(r"^(?:pytest|py\.test|nosetests|nose2|tox|nox|jest|vitest|mocha|ava|ctest|phpunit|rspec|behave)$", re.I)
+_SUBCOMMAND_RUNNERS = {
+    "go": ("test",), "cargo": ("test", "nextest"), "npm": ("test", "t"), "pnpm": ("test",), "yarn": ("test",),
+    "make": ("test", "tests", "check"), "dotnet": ("test",), "mvn": ("test", "verify"), "gradle": ("test", "check"),
+    "gradlew": ("test", "check"), "rake": ("test", "spec"), "swift": ("test",), "mix": ("test",), "bazel": ("test",),
+    "deno": ("test",), "bun": ("test",), "django-admin": ("test",),
+}
+_TEST_SCRIPT = re.compile(r"^(?:run[_-]?)?tests?(?:[_-]\w+)?(?:\.\w+)?$", re.I)
+_VERBOSITY = re.compile(r"^(?:-v+|-q+|--verbose|--quiet|--tb(?:=\S+)?|--color(?:=\S+)?|--no-header|-r\w*|--verbosity(?:=\S+)?)$")
+#: Flags whose value says how to run, not what: both are left out of the scope.
+_VALUE_FLAGS = frozenset({"-n", "-j", "--parallel", "-p", "--timeout", "-c", "-o", "-W", "--maxfail"})
+#: Flags that select which tests run: they are part of the scope.
+_SELECT_FLAGS = frozenset({"-k", "-m", "-run", "--run", "-t", "--filter", "--tests", "--grep", "-g", "--testNamePattern"})
 
-def read(text: str) -> Optional[Outcome]:
-    """The outcome a tool result reports, or None when it holds no test summary.
-    With several summaries in one result, the last one stands."""
-    body = (text or "")[-_SCAN:]
-    if not body:
-        return None
-    best = None  # (position, failed, line)
-    for failing, passing in _SUMMARIES:
-        for failed, pattern in ((True, failing), (False, passing)):
-            for match in pattern.finditer(body):
-                if best is None or match.start() >= best[0]:
-                    best = (match.start(), failed, match.group(0).strip(" ="))
-    if best is None:
-        return None
-    names: List[str] = []
-    if best[1]:
+
+def _base(token: str) -> str:
+    return re.sub(r"\.exe$", "", re.split(r"[\\/]", token.strip("\"'"))[-1], flags=re.I)
+
+
+def _segments(command: str) -> List[List[str]]:
+    """Token lists of the command's steps, without env assignments, output
+    shaping after a pipe and redirections."""
+    out: List[List[str]] = []
+    for step in re.split(r"&&|\|\||;|\n", command or ""):
+        first = step.split("|", 1)[0]
+        first = _REDIRECT.sub(" ", " " + first + " ")
+        tokens = first.split()
+        while tokens and (_ENV_ASSIGN.match(tokens[0]) or _base(tokens[0]).lower() in _WRAPPERS
+                          or re.fullmatch(r"-{1,2}[\w-]+(?:=\S+)?|\d+[smh]?", tokens[0])):
+            tokens.pop(0)
+        if tokens:
+            out.append(tokens)
+    return out
+
+
+def scope(command: str) -> Optional[str]:
+    """What a test command runs, in a form two runs of the same thing share,
+    or None when the command is not a test run."""
+    for tokens in _segments(command):
+        head = _base(tokens[0])
+        rest = tokens[1:]
+        runner: Optional[str] = None
+        if _RUNNERS.match(head):
+            runner = head.lower()
+        elif head.lower() in _SUBCOMMAND_RUNNERS:
+            words = [t.lower() for t in rest if not t.startswith("-")]
+            hit = next((w for w in words[:2] if w in _SUBCOMMAND_RUNNERS[head.lower()]), None)
+            if head.lower() in ("npm", "pnpm", "yarn") and not hit and words[:1] == ["run"]:
+                hit = next((w for w in words[1:2] if "test" in w), None)
+            if hit:
+                runner = f"{head.lower()} {hit}"
+                rest = [t for t in rest if t.lower() not in (hit, "run")]
+        elif _INTERPRETERS.match(head) and rest:
+            if rest[0] == "-m" and len(rest) > 1 and re.fullmatch(r"pytest|unittest|nose2?|tox|nox|behave", rest[1]):
+                runner, rest = rest[1].lower(), rest[2:]
+            elif rest[0] == "--test":
+                runner, rest = "node --test", rest[1:]
+            elif _TEST_SCRIPT.match(_base(rest[0])):
+                runner, rest = _base(rest[0]).lower(), rest[1:]
+            elif _base(rest[0]).lower() == "manage.py" and rest[1:2] == ["test"]:
+                runner, rest = "manage.py test", rest[2:]
+        elif _TEST_SCRIPT.match(head) and ("/" in tokens[0] or "\\" in tokens[0] or "." in head):
+            runner = head.lower()
+        if runner is None:
+            continue
+        targets: List[str] = []
+        pending_flag = ""   # "" none, "skip" a value to drop, "num" a verbosity level, else a selecting flag
+        for token in rest:
+            if pending_flag == "num":
+                pending_flag = ""
+                if token.isdigit():
+                    continue
+            elif pending_flag == "skip":
+                pending_flag = ""
+                continue
+            elif pending_flag:
+                targets.append(f"{pending_flag}={token.strip(chr(34) + chr(39))}")
+                pending_flag = ""
+                continue
+            if token in _SELECT_FLAGS:
+                pending_flag = token
+                continue
+            if _VERBOSITY.match(token):
+                pending_flag = "num" if token in ("-v", "--verbosity") else ""
+                continue
+            if token in _VALUE_FLAGS:
+                pending_flag = "skip"
+                continue
+            if token.startswith("-"):
+                if token.split("=", 1)[0] in _SELECT_FLAGS:
+                    targets.append(token)
+                continue
+            targets.append(token.strip("\"'"))
+        return runner + "|" + " ".join(sorted(targets))
+    return None
+
+
+def read(output: str) -> Tuple[Optional[bool], str, List[str]]:
+    """(failed, line, names) from a run's output: True when any part reports a
+    positive number of failures, False when parts report passes and none
+    fails, None when it reports nothing."""
+    body = (output or "")[-_SCAN:]
+    line = ""
+    for pattern in _FAILING:
+        found = list(pattern.finditer(body))
+        if found:
+            line = found[-1].group(0).strip(" =")[:160]
+            break
+    if line:
+        names: List[str] = []
         for pattern in _NAMES:
             for match in pattern.finditer(body):
                 name = match.group(1).strip()
                 if name and name not in names:
                     names.append(name)
-    return Outcome(best[1], best[2][:160], names[:MAX_NAMES])
+        return True, line, names[:MAX_NAMES]
+    for pattern in _PASSING:
+        found = list(pattern.finditer(body))
+        if found:
+            return False, found[-1].group(0).strip(" =")[:160], []
+    return None, "", []
 
 
-def _tool_texts(messages: Iterable[dict]) -> Iterable[str]:
-    for message in messages or ():
-        if not isinstance(message, dict):
-            continue
-        source = str((message.get("metadata") or {}).get("source") or "")
-        if message.get("role") == "tool" or "_tool_round" in message or source.startswith("tool result"):
-            content = message.get("content")
-            if isinstance(content, list):
-                content = " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
-            if isinstance(content, str):
-                yield content
+def _covers(wider: str, narrower: str) -> bool:
+    """A run of `wider` also ran everything `narrower` ran."""
+    w_runner, _, w_targets = wider.partition("|")
+    n_runner, _, n_targets = narrower.partition("|")
+    if w_runner != n_runner:
+        return False
+    w_list, n_list = w_targets.split(), n_targets.split()
+    if not w_list:
+        return True  # the whole suite
+    if not n_list:
+        return False
+
+    if any(t.startswith("-") for t in w_list):
+        return sorted(w_list) == sorted(n_list)  # a selection covers only itself
+
+    def under(target: str, root: str) -> bool:
+        return target == root or any(target.startswith(root.rstrip("./:") + sep) for sep in (".", "/", "::", "\\"))
+    return all(any(under(t, root) for root in w_list) for t in n_list)
 
 
-def last_outcome(messages: Iterable[dict]) -> Optional[Outcome]:
-    """The outcome of the last tool result of this request that reports one."""
-    history = list(messages or ())
-    try:
-        from src.turn_reasoning import current_turn_start
-        history = history[current_turn_start(history):]
-    except Exception:  # noqa: BLE001 - the whole history is a safe superset
-        pass
-    found = None
-    for text in _tool_texts(history):
-        outcome = read(text)
-        if outcome is not None:
-            found = outcome
-    return found
+def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_num: int = 0) -> None:
+    """Record what one executed command showed about the tests it ran."""
+    key = scope(command or "")
+    if key is None or not isinstance(result, dict):
+        return
+    output = str(result.get("output") or result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")
+    failed, line, names = read(output)
+    piped = "|" in (command or "")
+    exit_code = result.get("exit_code")
+    if failed is None:
+        # Nothing reported: a non-zero status that no pipe could have altered
+        # is a run that did not complete; anything else says nothing.
+        if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0 and not piped:
+            failed, line = True, f"exit code {exit_code}, no test summary"
+        else:
+            return
+    if failed:
+        runs.pop(key, None)
+        runs[key] = {"line": line, "names": names, "round": round_num}
+        while len(runs) > MAX_RUNS:
+            runs.pop(next(iter(runs)))
+        return
+    for earlier in [k for k in runs if _covers(key, k)]:
+        runs.pop(earlier, None)
 
 
-def audit_addendum(outcome: Optional[Outcome]) -> str:
-    """Extra closing-audit step when the last test run left failures, else ""."""
-    if outcome is None or not outcome.failed:
+def pending(runs: Optional[Dict[str, Dict[str, Any]]]) -> List[Tuple[str, Dict[str, Any]]]:
+    return sorted((runs or {}).items(), key=lambda item: item[1].get("round") or 0)
+
+
+def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
+    """Extra closing-audit step while failed test runs stand uncleared, else ""."""
+    open_runs = pending(runs)
+    if not open_runs:
         return ""
-    named = (": " + ", ".join(f"`{n}`" for n in outcome.names)) if outcome.names else ""
+    parts = []
+    for key, run in open_runs[-3:]:
+        named = (": " + ", ".join(f"`{n}`" for n in run.get("names") or [])) if run.get("names") else ""
+        parts.append(f"`{key.replace('|', ' ').strip()}` ended with `{run.get('line')}`{named}")
     return (
-        f"\n- The last test run in this task ended with failures (`{outcome.line}`{named}). A test that passed "
-        "before your change and fails after it is a regression of that change, even when the request changes "
-        "behaviour nearby. Run it on the unchanged tree to see which it is (for example `git stash`, run it, "
-        "`git stash pop`). If it passed there, find what it protects and change the implementation so that the "
-        "request and that test both hold. Rewrite a test only when the request itself contradicts what it asserts, "
-        "and say so in the final answer."
+        "\n- Failures remain unexplained in the checks this task ran: " + "; ".join(parts) + ". Review whether they "
+        "come from your change and whether an equivalent comparison already exists. If it is allowed and needed, "
+        "compare against an isolated reference without altering the existing work. Fix regressions within the "
+        "request and state what was left unverified."
     )

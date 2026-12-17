@@ -1122,11 +1122,10 @@ def note_written(session_id: Optional[str]) -> None:
 
 def _write_note(looks: int, source: str) -> str:
     name = os.path.basename(source.split("#", 1)[0]) or source
-    return (f"[inspect_image: this is question {looks} about {name} with nothing written since. "
-            "Stop looking for a moment: write your current best answer now — into the file the "
-            "task asks for, or your notes if it names none — with what you have established and "
-            "what is still uncertain. Then ask only about the specific gaps that could change "
-            "that answer.]")
+    return (f"[inspect_image: this is question {looks} about {name} with nothing recorded since. "
+            "Stop looking for a moment and state what you have established and what is still "
+            "uncertain: in the file the task asks for if it asks for one, otherwise in your answer. "
+            "Then ask only about the specific gaps that could change it.]")
 
 
 def _with_write_note(result: Dict[str, Any], looks: int, source: str) -> Dict[str, Any]:

@@ -25,7 +25,7 @@ def _run(monkeypatch, every, calls, session="s-write", write_after=None):
 def test_note_on_every_nth_look(monkeypatch):
     iit._LOOKS.clear()
     outs = _run(monkeypatch, 3, 7)
-    flagged = [i for i, o in enumerate(outs) if "write your current best answer" in o["output"]]
+    flagged = [i for i, o in enumerate(outs) if "nothing recorded since" in o["output"]]
     assert flagged == [2, 5]
     assert outs[2]["looks_since_write"] == 3
     assert "map.png" in outs[2]["output"]
@@ -34,7 +34,7 @@ def test_note_on_every_nth_look(monkeypatch):
 def test_write_restarts_count(monkeypatch):
     iit._LOOKS.clear()
     outs = _run(monkeypatch, 3, 4, write_after=2)  # 1,2 | write | 1,2
-    assert not any("write your current best answer" in o["output"] for o in outs)
+    assert not any("nothing recorded since" in o["output"] for o in outs)
 
 
 def test_off_and_other_images(monkeypatch):
@@ -58,3 +58,8 @@ def test_errors_carry_no_note(monkeypatch):
     out = asyncio.run(iit.InspectImageTool().execute('{"action":"ask","path":"a.png"}', {"session_id": "e"}))
     assert "best answer" not in str(out)
 
+
+def test_the_note_asks_for_a_file_only_when_the_task_asks_for_one():
+    note = iit._write_note(6, "board.png")
+    assert "if it asks for one, otherwise in your answer" in note
+    assert "your notes" not in note and "write your current best answer" not in note

@@ -99,7 +99,8 @@ def run(monkeypatch, tmp_path):
     # A relay tool is offered for the whole turn; once a tool has run, the
     # conversation counts as closed, so a final text is not sent back to it.
     monkeypatch.setattr(al, "_unattended_relay_tool",
-                        lambda names, events: None if events else RELAY, raising=False)
+                        lambda names, events, **_: None if events else RELAY, raising=False)
+    monkeypatch.setattr("src.relay_channel.relay_tool", lambda names: RELAY)
     executed = []
 
     async def _fake_exec(block, *a, **k):

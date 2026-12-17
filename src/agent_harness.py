@@ -1835,6 +1835,8 @@ class TurnLedger:
         self.workspace = workspace
         self.user_text = user_text or ""
         self.file_versions: Dict[str, List[Tuple[int, bytes]]] = {}
+        #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
+        self.test_runs: Dict[str, Dict[str, Any]] = {}
         from src import task_constraints as _tc
         self.task_constraints = _tc.extract(user_authored_text(self.user_text))
         self.language = detect_language(self.user_text)
@@ -2021,6 +2023,14 @@ class TurnLedger:
         except Exception:  # noqa: BLE001 - a reminder never breaks a turn
             pass
         self.events.append(ev)
+        if tool in SHELL_TOOLS:
+            try:  # what an executed test command showed, failed or not
+                from src import suite_outcome as _suite_outcome
+                _suite_outcome.observe(
+                    self.test_runs, arguments.get("command", "") if isinstance(arguments, dict) else content,
+                    result, round_num)
+            except Exception:  # noqa: BLE001 - a guard never breaks a turn
+                pass
         if ok and self.user_text and (tool in SHELL_TOOLS or kind in ("mutation", "effect")):
             try:
                 from src import output_flipflop as _flipflop

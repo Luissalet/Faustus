@@ -3,7 +3,7 @@ from src import agent_loop
 
 def test_general_rules_carry_no_nouns_of_one_task_family():
     texts = (agent_loop.UNATTENDED_DIRECTIVE, agent_loop.COMPLETION_AUDIT_NOTE,
-             agent_loop._workspace_coding_rules("/app"))
+             agent_loop._workspace_coding_rules("/app"), agent_loop._DOMAIN_RULES["files"])
     for word in ("reservation", "insurance", "fares", "bags", "hf_", "embedding", "hidden test", "checker",
                  "airline", "flight", "booking", "customer", "refund", "fee", "credit", "money", "price",
                  "payment", "transaction", "send_message_to_user", "kata"):
@@ -31,3 +31,13 @@ def test_the_closing_audit_keeps_deliverables_and_removes_only_own_leftovers():
     assert "Remove only your own unneeded temporary artifacts" in note
     assert "Preserve existing work and all requested deliverables" in note
     assert "Derive expected results independently from the specified sources" in note
+
+
+def test_the_contract_rule_fixes_no_value_and_allows_a_requested_change():
+    rules = agent_loop._DOMAIN_RULES["files"]
+    line = next(l for l in rules.splitlines() if "observable contracts" in l)
+    # a predicate may return False by contract; a requested migration may change a shape
+    for fixed in ("`None`", "null", "`False`", "getter", "stays a", "exactly"):
+        assert fixed not in line, fixed
+    assert "except where the request asks to change them" in line
+    assert "check how the result is used before choosing" in line

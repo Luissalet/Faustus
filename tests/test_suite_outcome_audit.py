@@ -31,8 +31,8 @@ def _audit(loop, monkeypatch, command, output):
 
 def test_a_change_followed_by_a_failing_run_is_named_at_the_audit(loop, monkeypatch):
     audit = _audit(loop, monkeypatch, "echo fixed > app.py && python -m unittest 2>&1 | tail -20", FAILING)
-    assert "The last test run in this task ended with failures" in audit
-    assert "`test_keeps_empty (pkg.Tests)`" in audit and "unchanged tree" in audit
+    assert "Failures remain unexplained in the checks this task ran" in audit
+    assert "`unittest` ended with `FAILED (failures=1)`" in audit and "`test_keeps_empty (pkg.Tests)`" in audit
 
 
 @pytest.mark.parametrize("command,output", [
@@ -40,4 +40,4 @@ def test_a_change_followed_by_a_failing_run_is_named_at_the_audit(loop, monkeypa
     ("python -m unittest 2>&1 | tail -20", FAILING),                          # nothing was changed
 ])
 def test_no_note_without_a_change_or_without_failures(loop, monkeypatch, command, output):
-    assert "The last test run in this task ended with failures" not in _audit(loop, monkeypatch, command, output)
+    assert "Failures remain unexplained" not in _audit(loop, monkeypatch, command, output)
