@@ -17383,6 +17383,16 @@ async def _stream_agent_loop_body(
                         _ledger.notes.append("run_footprint")
                 except Exception as _fp_err:
                     logger.debug("[harness] run footprint check skipped: %s", _fp_err)
+                try:  # the run's own last test run left failures (src/suite_outcome.py)
+                    from src import suite_outcome as _suite_outcome
+                    if _ledger.mutations:
+                        _suite_note = _suite_outcome.audit_addendum(_suite_outcome.last_outcome(messages))
+                        if _suite_note:
+                            _audit_text += _suite_note
+                            _ledger.notes.append("failing_tests")
+                            logger.info("[harness] audit names the failures of the last test run")
+                except Exception as _so_err:
+                    logger.debug("[harness] test outcome check skipped: %s", _so_err)
                 messages.append({
                     "role": "user",
                     "_harness_note": True,
