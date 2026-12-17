@@ -374,7 +374,19 @@ class Turn:
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
         self.approval: Optional[Dict[str, Any]] = None
         self.error: Optional[str] = None
+        #: the failure the app itself reported for this run, structured: what a
+        #: caller reads to decide whether running it again can help.
+        self.failure: Optional[Dict[str, Any]] = None
         self.cancelled = False
+
+    def _note_failure(self, source: Dict[str, Any], message: Any) -> None:
+        failure = dict(self.failure or {})
+        if message:
+            failure["message"] = str(message)[:500]
+        for key in ("status", "error_class", "retryable"):
+            if source.get(key) is not None:
+                failure[key] = source[key]
+        self.failure = failure
 
     def feed(self, ev: Dict[str, Any]) -> None:
         t = ev.get("type")
@@ -393,8 +405,14 @@ class Turn:
                     self.usage[k] += v
         elif t == "ask_user" and isinstance(ev.get("data"), dict):
             self.approval = ev["data"]
+        elif t == "agent_terminal" and isinstance(ev.get("data"), dict) and ev["data"].get("failed"):
+            reported = ev["data"].get("failure")
+            reported = reported if isinstance(reported, dict) else {}
+            self._note_failure(reported, reported.get("message") or "The run ended in a failure")
         elif t == "error" or ("error" in ev and not t):
             self.error = str(ev.get("error") or ev.get("message") or ev)[:500]
+            # The cause stated after the terminal event is the more exact one.
+            self._note_failure(ev, self.error)
         elif t == "cancelled":
             self.cancelled = True
         try:
@@ -626,6 +644,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     turn = Turn()
     stop = "answered"
+    stream_end: Optional[str] = None
     cancel: Optional[Dict[str, Any]] = None
     observed_run_id: Optional[str] = None
     try:
@@ -668,10 +687,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     except (socket.timeout, TimeoutError):
         stop = "timeout"
     except ConnectionError as exc:
-        stop = "connection_lost"
-        turn.error = str(exc)
+        if turn.failure:
+            # The app had already said why the run failed; the stream ending
+            # without its closing mark is a detail of that, not the cause.
+            stop = "error"
+            stream_end = str(exc)
+            turn.error = turn.error or turn.failure.get("message")
+        else:
+            stop = "connection_lost"
+            turn.error = str(exc)
     except (urllib.error.URLError, OSError) as exc:
         turn.error = _error_text(exc, deadline)
+    if turn.failure and stop == "answered":
+        turn.error = turn.error or turn.failure.get("message")
     if turn.error and stop == "answered":
         stop = "error"
     if turn.cancelled and stop == "answered":
@@ -680,7 +708,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Letting go of the stream stops nothing server-side: the run is only
         # stopped if the app confirms this exact one.
         cancel = cancel_run(client, session, observed_run_id)
-    _emit_summary(out, args, session, turn, started, stop, turn.error, cancel)
+    _emit_summary(out, args, session, turn, started, stop, turn.error, cancel, stream_end)
     return {"answered": EXIT_OK, "approval_required": EXIT_APPROVAL, "timeout": EXIT_TIMEOUT, "inactivity": EXIT_TIMEOUT}.get(stop, EXIT_ERROR)
 
 
@@ -740,7 +768,7 @@ def _write(out, obj: Dict[str, Any]) -> None:
 
 
 def _emit_summary(out, args, session, turn: Turn, started: float, stop: str, error: Optional[str],
-                  cancel: Optional[Dict[str, Any]] = None) -> None:
+                  cancel: Optional[Dict[str, Any]] = None, stream_end: Optional[str] = None) -> None:
     elapsed = round(time.time() - started, 2)
     usage = dict(turn.usage)
     for key in ("input_tokens", "output_tokens"):
@@ -753,6 +781,7 @@ def _emit_summary(out, args, session, turn: Turn, started: float, stop: str, err
         "model": turn.metrics.get("model") or args.model, "usage": usage,
         "prompt_cache": pc if isinstance(pc, dict) else None,
         "approval": turn.approval if stop == "approval_required" else None, "error": error,
+        "failure": turn.failure, "stream_end": stream_end,
         "cancel": cancel,
         "project_id": (args.resolved_project or {}).get("id"), "agent_id": args.agent_id,
         "project_warnings": args.project_warnings,

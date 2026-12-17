@@ -19,8 +19,12 @@ fr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fr)
 
 
+EOF = "eof"  # last item of a leg: the stream ends without its closing mark
+
+
 def _sse(events):
-    return "".join("data: " + json.dumps(e) + "\n\n" for e in events) + "data: [DONE]\n\n"
+    cut = bool(events) and events[-1] == EOF
+    return "".join("data: " + json.dumps(e) + "\n\n" for e in (events[:-1] if cut else events)) + ("" if cut else "data: [DONE]\n\n")
 
 
 class _H(BaseHTTPRequestHandler):
@@ -799,3 +803,48 @@ def test_worker_crosses_the_old_1800_second_deadline_on_a_simulated_clock(capsys
         assert virtual[0] >= 1800
         assert _summary(capsys)["stop"] == expected
         assert code == (fr.EXIT_TIMEOUT if expected == "timeout" else fr.EXIT_OK)
+
+TERMINAL_FAILED = {"type": "agent_terminal", "data": {"failed": True, "failure": {"message": "Model request failed (HTTP 422)", "status": 422}}}
+CAUSE = {"error": "The model repeated its response again and stopped.", "status": 422,
+         "error_class": "provider_repetition_exhausted", "retryable": False}
+
+
+def _run_leg(leg, capsys):
+    srv, url = _serve([leg])
+    try:
+        code = fr.main(["-p", "work", "--url", url, "--json", "--model", "test-model"])
+    finally:
+        srv.shutdown()
+    return code, [json.loads(line) for line in capsys.readouterr().out.splitlines()][-1]
+
+
+def test_a_reported_failure_stays_the_cause_when_the_stream_then_ends_short(capsys):
+    code, s = _run_leg([TERMINAL_FAILED, CAUSE, EOF], capsys)
+    assert code == fr.EXIT_ERROR and s["stop"] == "error"
+    assert s["error"] == CAUSE["error"]
+    assert s["failure"] == {"message": CAUSE["error"], "status": 422,
+                            "error_class": "provider_repetition_exhausted", "retryable": False}
+    assert "closed the stream" in s["stream_end"]
+
+
+def test_a_reported_failure_reads_the_same_with_the_closing_mark(capsys):
+    code, s = _run_leg([TERMINAL_FAILED, CAUSE], capsys)
+    assert code == fr.EXIT_ERROR and s["stop"] == "error"
+    assert s["error"] == CAUSE["error"] and s["failure"]["error_class"] == "provider_repetition_exhausted"
+    assert s["stream_end"] is None
+
+
+def test_a_failed_terminal_event_alone_is_the_cause_of_a_short_stream(capsys):
+    code, s = _run_leg([TERMINAL_FAILED, EOF], capsys)
+    assert code == fr.EXIT_ERROR and s["stop"] == "error"
+    assert s["error"] == "Model request failed (HTTP 422)" and s["failure"]["status"] == 422
+    code, s = _run_leg([TERMINAL_FAILED], capsys)
+    assert code == fr.EXIT_ERROR and s["stop"] == "error" and s["error"] == "Model request failed (HTTP 422)"
+
+
+def test_partial_text_and_a_short_stream_is_still_a_lost_connection(capsys):
+    code, s = _run_leg([{"delta": "Half an ans"}, EOF], capsys)
+    assert code == fr.EXIT_ERROR and s["stop"] == "connection_lost"
+    assert s["failure"] is None and s["stream_end"] is None
+    code, s = _run_leg([{"delta": "Whole answer."}], capsys)
+    assert code == fr.EXIT_OK and s["stop"] == "answered" and s["failure"] is None
