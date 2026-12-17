@@ -10,7 +10,7 @@ import src.agent_loop as al
 
 RULES = (
     "# Front desk\n\n"
-    "You answer guests of a small hotel on behalf of the manager, through the tools of the front desk. "
+    "You answer guests of a small hotel on behalf of the manager. Talk to the guest with `send_message_to_user`. "
     + "The desk is staffed around the clock and guests write at any hour. " * 12 + "\n\n"
     "## House rules\n\n"
     "- Always confirm the guest's name and room before changing anything.\n"
@@ -29,14 +29,34 @@ HANDOVER = (
 RELAY = "mcp__desk__send_message_to_user"
 
 
-def test_what_makes_a_task_conversation_only():
-    tools = ["bash", "mcp__desk__lookup_booking", RELAY, "mcp__desk__end_conversation"]
+def test_what_makes_a_task_conversation_only(monkeypatch):
+    monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)
+    tools = ["bash", "apply_patch", "mcp__desk__lookup_booking", RELAY, "mcp__desk__end_conversation"]
     assert al._conversation_only_task(tools, RULES) is True
     # it also asks for something to be left behind: a deliverable like any other
     assert al._conversation_only_task(tools, RULES + HANDOVER) is False
     # no relay tool: not a conversation, whatever the statement reads like
     assert al._conversation_only_task(["bash", "read_file", "send_email"], RULES) is False
     assert al._conversation_only_task(None, RULES) is False
+    # a channel merely on offer says nothing: the request has to run its work through it
+    assert al._conversation_only_task(tools, "Fix the parser and run the test suite. Notify the user when done.") is False
+    assert al._conversation_only_task(tools, "Entrevista al cliente y guarda el informe en un PDF.") is False
+    assert al._conversation_only_task(tools, "Speak to the customer, then save the signed report.") is False
+
+
+def test_a_request_that_picks_the_relay_s_server_is_a_conversation_too(monkeypatch):
+    class Manager:
+        def get_all_openai_schemas(self, _disabled):
+            return [{"type": "function", "function": {
+                "name": name, "description": "[MCP:desk] a desk tool",
+                "parameters": {"type": "object", "properties": {}}}}
+                for name in ("mcp__desk__lookup_booking", RELAY, "mcp__desk__end_conversation")]
+    monkeypatch.setattr(al, "get_mcp_manager", lambda: Manager(), raising=False)
+    tools = ["bash", "mcp__desk__lookup_booking", RELAY]
+    by_server = "You answer guests of a small hotel. Use the tools of the `desk` server. Always confirm the room first."
+    assert al._conversation_only_task(tools, by_server) is True
+    assert al._conversation_only_task(tools, by_server + " Do not use the desk server for refunds.") is False
+    assert al._conversation_only_task(tools, "You answer guests of a small hotel. Always confirm the room first.") is False
 
 
 def _collect(gen):

@@ -615,7 +615,8 @@ GROUPS: list[dict[str, Any]] = [
                    "Below it, and before the round below, they cost no prompt tokens.",
                    0.05, 0.95, step=0.01),
             _int("agent_context_tools_offer_round", "Offer context tools from round",
-                 "Round from which the tools are offered whatever the usage. 0 = usage only.",
+                 "Round from which the tools are offered whatever the usage. 0 = usage decides "
+                 "(round 12 stands in when the model's window is not known).",
                  0, 1000),
             _int("agent_context_tools_max_pins", "Model pins per session",
                  "How many items the model itself may keep pinned in one session.",

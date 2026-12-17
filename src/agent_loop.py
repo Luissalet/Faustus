@@ -8705,17 +8705,35 @@ def _unattended_relay_tool(tool_names, ledger_events) -> Optional[str]:
 
 
 def _conversation_only_task(tool_names, request_text: str) -> bool:
-    """A headless task whose work is a conversation through a relay tool and
-    whose request names no file to leave behind. What such a task is told to
-    follow is conduct, and when the other side is done there is nothing left
-    to check or fix. A request that also asks for a file (notes of the call
-    saved somewhere, a report) is not conversation-only: the file is a
-    deliverable like any other."""
-    if _unattended_relay_tool(tool_names or (), []) is None:
+    """A headless task whose work is a conversation: the request itself sends
+    the work through the relay tool (it names that tool, or picks the server
+    the tool belongs to as its means) and names no file to leave behind. What
+    such a task is told to follow is conduct, and when the other side is done
+    there is nothing left to check or fix.
+
+    A relay tool merely being on offer says nothing: "fix the parser and
+    notify the user when done" is code work with a channel at hand. A request
+    that also asks for a file (notes of the call saved somewhere) is not
+    conversation-only either. This is a reading of the request, so the closing
+    audit still lets what the run actually did prevail over it (a real local
+    change is audited whatever the request looked like)."""
+    relay = _unattended_relay_tool(tool_names or (), [])
+    text = request_text or ""
+    if relay is None or not text:
         return False
     try:
+        short = str(relay).split("__")[-1]
+        directed = bool(re.search(rf"(?<![\w-]){re.escape(short)}(?![\w-])", text))
+        if not directed and str(relay).startswith("mcp__"):
+            from src import named_mcp_server
+            manager = get_mcp_manager()
+            picked = named_mcp_server.named_server_tools(
+                text, manager.get_all_openai_schemas({}) if manager else [])
+            directed = any(relay in tools for tools in picked.values())
+        if not directed:
+            return False
         from src import deliverables
-        return not deliverables.requested_files(request_text or "")
+        return not deliverables.requested_files(text)
     except Exception:  # noqa: BLE001 - unknown: keep the closing discipline
         return False
 
@@ -10755,16 +10773,17 @@ async def _stream_agent_loop_body(
             if _hot_seed is not None:
                 _hot_seed |= _sticky_mcp
             logger.info("[tool-rag] plugin in use in this conversation; keeping its tools: %s", _sticky_new)
-        # A server the request names as the means of the task is offered
+        # A server the request picks as the means of the task is offered
         # whole, with schemas: retrieval alone kept the tools whose names
         # appear in the text and left the ones the work is done with in the
-        # catalog, to be called from a one-line description
-        # (src/named_mcp_server.py).
+        # catalog, to be called from a one-line description. The pick has to
+        # be positive, unambiguous and within budget; otherwise retrieval
+        # stands (src/named_mcp_server.py).
         try:
             from src import named_mcp_server as _named_mcp
-            _named_servers = _named_mcp.named_server_tools(
-                _retrieval_query or _last_user or "",
-                _mcp_mgr_for_sticky.get_all_openai_schemas({}) if _mcp_mgr_for_sticky else [])
+            _named_schemas = _mcp_mgr_for_sticky.get_all_openai_schemas({}) if _mcp_mgr_for_sticky else []
+            _named_servers = _named_mcp.named_server_tools(_user_request_text(messages) or _last_user or "",
+                                                           _named_schemas)
             _named_tools = {name for tools in _named_servers.values() for name in tools}
             _named_new = sorted(_named_tools - set(_relevant_tools))
             if _named_tools:
@@ -10773,8 +10792,8 @@ async def _stream_agent_loop_body(
                     _hot_seed |= _named_tools
                 _sticky_mcp_kept |= _named_tools
             if _named_new:
-                logger.info("[tool-rag] the request names %s; offering all its tools: %s",
-                            sorted(_named_servers), _named_new)
+                logger.info("[tool-rag] the request picks %s as its means; offering all its tools: %s",
+                            _named_mcp.server_names(_named_servers, _named_schemas), _named_new)
         except Exception:  # noqa: BLE001 - retrieval's own selection still stands
             logger.debug("[tool-rag] named MCP server tools skipped", exc_info=True)
 
@@ -13496,8 +13515,9 @@ async def _stream_agent_loop_body(
                     }) + "\n\n"
                 )
             if (_cc_book is not None and unattended and not _cc_book.loaded
-                    and _conversation_only_task(_relevant_tools, _retrieval_query or _last_user or "")):
-                # A conversation task that asks for nothing to be left behind:
+                    and _conversation_only_task(_relevant_tools, _user_request_text(messages) or _last_user or "")):
+                # A task the request itself runs through the relay tool and
+                # that asks for nothing to be left behind:
                 # the clauses of its statement are the rules the agent acts
                 # under while it talks to someone, most of them about
                 # situations that may never come up, and following a rule
@@ -17237,8 +17257,10 @@ async def _stream_agent_loop_body(
             # it is already over. One that also asks for a file is audited
             # like any other, for what it was asked to leave behind.
             _workspace_work = _workspace_completion_work(_intent, _deliverable_files, _ledger)
-            _conversation_only = _conversation_only_task(
-                _tool_names_sent, _retrieval_query or _last_user or "")
+            # What the run did prevails over how the request read: a real
+            # local change is audited even in a conversation.
+            _conversation_only = not _ledger.mutations and _conversation_only_task(
+                _tool_names_sent, _user_request_text(messages) or _last_user or "")
             if unattended and workspace and not _completion_audit_done:
                 _audit_skip = [
                     name for name, failed in (

@@ -271,6 +271,21 @@ def test_offer_policy():
     assert not csm.offer_decision(used_tokens=1_000, round_num=40, **dict(kw, offer_round=0))
 
 
+def test_by_default_usage_decides_and_a_round_only_stands_in_for_an_unknown_window():
+    assert csm.DEFAULT_OFFER_ROUND == 0
+    known = dict(enabled=True, context_length=1_000_000, offer_pct=0.45)
+    # a long turn on a large window, hardly used: the tool list stays as it was
+    assert not csm.offer_decision(used_tokens=30_000, round_num=12, **known)
+    assert not csm.offer_decision(used_tokens=30_000, round_num=200, **known)
+    assert csm.offer_decision(used_tokens=460_000, round_num=5, **known)
+    unknown = dict(enabled=True, context_length=0, offer_pct=0.45)
+    assert not csm.offer_decision(used_tokens=30_000, round_num=11, **unknown)
+    assert csm.offer_decision(used_tokens=30_000, round_num=12, **unknown)
+    # a round the person set still applies, known window or not
+    assert csm.offer_decision(used_tokens=1_000, round_num=6, offer_round=6, **known)
+    assert not csm.offer_decision(used_tokens=1_000, round_num=13, offer_round=20, **unknown)
+
+
 def test_user_ask_detection():
     assert csm.user_asked("please free up your context before continuing")
     assert csm.user_asked("libera el contexto y sigue")

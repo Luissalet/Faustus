@@ -52,7 +52,13 @@ INTENT_KEY = "context_intent"
 MODEL_PIN_PREFIX = "[model] "
 DEFAULT_MAX_PINS = 20
 DEFAULT_OFFER_PCT = 0.45
-DEFAULT_OFFER_ROUND = 12
+#: 0 = usage decides. A round count is only a stand-in for usage: on a known
+#: window it offered five more tools at round 12 of every turn, at 3 % usage
+#: of a large window, and adding schemas mid-turn makes the server reprocess
+#: the prompt from the tool block (measured: 26k cached tokens down to 10k).
+DEFAULT_OFFER_ROUND = 0
+#: The stand-in used when the window is not known and no round was set.
+UNKNOWN_WINDOW_ROUND = 12
 MAX_NOTE_CHARS = 4000
 MIN_SNIPPET_CHARS = 12
 STATUS_TOP_N = 8
@@ -87,9 +93,10 @@ def offer_decision(*, enabled: bool, used_tokens: int, context_length: int,
         return True
     if offer_round > 0 and round_num >= offer_round:
         return True
-    if context_length > 0 and offer_pct > 0 and used_tokens >= offer_pct * context_length:
-        return True
-    return False
+    if context_length > 0:
+        return offer_pct > 0 and used_tokens >= offer_pct * context_length
+    # Window unknown: usage cannot be judged, so a round count stands in for it.
+    return offer_round == 0 and round_num >= UNKNOWN_WINDOW_ROUND
 
 
 def _k(n: int) -> str:
