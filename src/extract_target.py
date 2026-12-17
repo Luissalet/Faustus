@@ -1,6 +1,6 @@
-"""Show what a requested extraction folder holds before the run ends.
+"""Show bounded evidence of an extraction destination without prescribing layout.
 
-Live, 16-12-2026 (terminal task build-pmars): the request said "Extract the
+Why it exists. Live, 16-12-2026 (terminal task build-pmars): the request said "Extract the
 source to /app"; the run unpacked it in temporary folders, built there and
 copied only the build directory and the archives to /app. The binary worked,
 and the checker failed it for the missing source tree. The closing audit now
@@ -11,69 +11,51 @@ from __future__ import annotations
 
 import os
 import re
-from typing import List, Tuple
+from pathlib import Path
 
 _TARGET_RE = re.compile(
-    r"\b(?:extract|unpack|unzip|untar|decompress)\w*\b(?:(?!\.\s)[^\n]){0,80}?\b(?:to|into|in|under)\s+"
-    r"(?:`([^`\n]+)`|(/[^\s`'\"]*|[A-Za-z]:[\\/][^\s`'\"]*))",
-    re.IGNORECASE,
+    r"(?:^|[.!?]\s+)\s*(?:please\s+)?(?:extract|unpack|unzip|untar|decompress|extrae|descomprime)\b"
+    r"(?:(?!\.\s)[^;\n]){0,100}?\b(?:to|into|under|in|en)\s+"
+    r"(?:[`'\"]([^`'\"\n]+)[`'\"]|(/[^\s`'\"]*|[A-Za-z]:[\\/][^\s`'\"]*))",
+    re.IGNORECASE | re.MULTILINE,
 )
 MAX_LISTED = 15
-MAX_WALK = 5000
 
 
-def extraction_targets(request: str) -> List[str]:
-    out: List[str] = []
+def extraction_targets(request: str) -> list[str]:
+    targets = []
     for match in _TARGET_RE.finditer(request or ""):
-        quoted, free = match.group(1), match.group(2)
-        path = (quoted or (free or "").rstrip(".,;:)!?'\"")).strip()
-        if not path or not (path.startswith("/") or re.match(r"[A-Za-z]:[\\/]", path)):
-            continue
-        path = path.rstrip("/\\") or "/"
-        if path not in out:
-            out.append(path)
-    return out
+        path = (match[1] or match[2].rstrip(".,;:)!?'\"")).strip()
+        if path and path not in targets:
+            targets.append(path)
+    return targets
 
 
-def describe(path: str) -> Tuple[List[str], int, str]:
-    """Top-level entries (dirs marked with /), the file count below, and a
-    state: "ok", "partial" (count stopped at MAX_WALK), "missing" or "unreadable"."""
-    if not os.path.exists(path):
-        return [], 0, "missing"
-    try:
-        entries = sorted(os.listdir(path))
-    except OSError:
-        return [], 0, "unreadable"
-    shown = [e + ("/" if os.path.isdir(os.path.join(path, e)) else "") for e in entries if not e.startswith(".faustus")]
-    files, state = 0, "ok"
-    for _root, dirs, names in os.walk(path):
-        dirs[:] = [d for d in dirs if not d.startswith(".faustus") and d not in (".git", "node_modules")]
-        files += len(names)
-        if files >= MAX_WALK:
-            state = "partial"
-            break
-    return shown, files, state
-
-def audit_addendum(request: str) -> str:
+def audit_addendum(request: str, workspace: str) -> str:
+    if not workspace:
+        return ""
+    root = Path(workspace).resolve()
     parts = []
-    for path in extraction_targets(request):
-        shown, files, state = describe(path)
-        if state == "missing":
-            parts.append(f"`{path}` does not exist yet")
-            continue
-        if state == "unreadable":
-            parts.append(f"`{path}` exists but could not be listed (check its permissions)")
-            continue
-        listed = ", ".join(shown[:MAX_LISTED]) + (" ..." if len(shown) > MAX_LISTED else "")
-        count = f"at least {files} files" if state == "partial" else f"{files} files in total"
-        parts.append(f"`{path}` now holds {listed or 'nothing'} ({count})")
+    for target in extraction_targets(request)[:4]:
+        path = root / target
+        try:
+            if not path.resolve().is_relative_to(root):
+                continue
+            shown = []
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    if len(shown) == MAX_LISTED:
+                        shown.append("...")
+                        break
+                    shown.append(repr(entry.name[:100]) + ("/" if entry.is_dir(follow_symlinks=False) else ""))
+            parts.append(f"{target!r} contains {', '.join(shown) or 'no entries'}")
+        except FileNotFoundError:
+            parts.append(f"{target!r} was not found")
+        except (OSError, ValueError):
+            parts.append(f"{target!r} could not be listed")
     if not parts:
         return ""
     return (
-        "\n9. The request asks you to extract or unpack into a folder: " + "; ".join(parts) + ". Compare this with "
-        "the archive's own listing (`tar -tf`, the source package's file list) and make sure the complete extracted "
-        "tree, with its packaging metadata, is in that folder. Extracting into a folder keeps the archive's own top-level "
-        "directory (the NAME-VERSION folder that `tar -x -C` or `dpkg-source -x` creates) inside it: do not flatten its "
-        "contents into the folder itself. A build directory, the archives or a working binary "
-        "alone do not meet that requirement."
+        "\n- Extraction destinations (top level): " + "; ".join(parts) + ". Compare the selected archive "
+        "entries with the requested layout, accounting for any path transformations or temporary staging."
     )

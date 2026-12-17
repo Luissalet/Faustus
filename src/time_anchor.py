@@ -1,6 +1,6 @@
-"""Elapsed time of tool-result timestamps against the task's declared "now".
+"""Show observed time differences without deciding policy thresholds.
 
-Tasks that fix the current time in their instructions ("The current time is
+Why it exists. Tasks that fix the current time in their instructions ("The current time is
 2024-05-15 15:00:00 EST") ask the agent to judge windows such as "booked
 within the last 24 hours". Models get that arithmetic wrong: a booking made at
 16:03 the day before was called "more than 24 hours ago" on several runs in a
@@ -15,39 +15,36 @@ import re
 from datetime import datetime
 from typing import Iterable, List, Optional
 
+_CLOCK = r"(\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)(Z|[+-]\d{2}:?\d{2}|\s+(?:UTC|GMT))?(?![\w:+-]|\.\d)"
 _NOW_RE = re.compile(
     r"\b(?:current\s+(?:time|date(?:\s+and\s+time)?)|the\s+time\s+now|now)\s+is\s*:?\s*"
-    r"(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}(?::\d{2})?))?",
-    re.IGNORECASE,
+    r"(\d{4}-\d{2}-\d{2})[T ]" + _CLOCK, re.IGNORECASE,
 )
-_STAMP_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\b")
-# A bare date (a flight, a delivery, a due day): judged by calendar day only.
+_STAMP_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})[T ]" + _CLOCK)
 _DATE_RE = re.compile(r"(?<![\d-])(\d{4}-\d{2}-\d{2})(?![\dT:-]|\s\d{1,2}:\d{2})")
 _MAX_STAMPS = 8
 _MAX_DATES = 12
-_SCAN_USER_MESSAGES = 3
 
 
-def _parse(date: str, clock: Optional[str]) -> Optional[datetime]:
-    text = f"{date} {clock or '00:00'}"
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-        try:
-            return datetime.strptime(text, fmt)
-        except ValueError:
-            continue
-    return None
+def _parse(date: str, clock: str = "00:00", zone: Optional[str] = None) -> Optional[datetime]:
+    offset = (zone or "").strip().upper()
+    if offset in ("UTC", "GMT", "Z"):
+        offset = "+00:00"
+    try:
+        if clock[1] == ":":
+            clock = "0" + clock
+        return datetime.fromisoformat(f"{date} {clock}{offset}")
+    except ValueError:
+        return None
 
 
 def declared_now(messages: Iterable[dict]) -> Optional[datetime]:
-    """The current time the task states in its first messages, if any."""
-    users = 0
-    for message in messages or ():
+    """Use the latest explicit clock. A date alone cannot anchor an elapsed interval."""
+    for message in reversed(list(messages or ())):
         if not isinstance(message, dict) or message.get("role") not in ("system", "user"):
             continue
-        if message.get("role") == "user":
-            users += 1
-            if users > _SCAN_USER_MESSAGES:
-                break
+        if message.get("_agent_injected") or message.get("_harness_note"):
+            continue
         content = message.get("content")
         if isinstance(content, list):
             content = " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
@@ -55,15 +52,15 @@ def declared_now(messages: Iterable[dict]) -> Optional[datetime]:
             continue
         m = _NOW_RE.search(content)
         if m:
-            parsed = _parse(m.group(1), m.group(2))
+            parsed = _parse(*m.groups())
             if parsed:
                 return parsed
     return None
 
 
 def _span(seconds: float) -> str:
-    seconds = int(abs(seconds))
-    days, rest = divmod(seconds, 86400)
+    seconds = abs(seconds)
+    days, rest = divmod(int(seconds), 86400)
     hours, rest = divmod(rest, 3600)
     minutes = rest // 60
     parts: List[str] = []
@@ -72,6 +69,8 @@ def _span(seconds: float) -> str:
     if hours or days:
         parts.append(f"{hours} h")
     parts.append(f"{minutes} min")
+    if seconds % 60:
+        parts.append(f"{round(seconds % 60, 6):.6f}".rstrip("0").rstrip(".") + " s")
     return " ".join(parts)
 
 
@@ -83,19 +82,16 @@ def annotate(text: str, now: Optional[datetime]) -> str:
     seen: List[str] = []
     notes: List[str] = []
     for m in _STAMP_RE.finditer(text):
-        key = f"{m.group(1)} {m.group(2)}"
+        stamp = _parse(*m.groups())
+        if stamp is None or (stamp.tzinfo is None) != (now.tzinfo is None):
+            continue
+        key = stamp.isoformat(sep=" ")
         if key in seen:
             continue
         seen.append(key)
-        stamp = _parse(m.group(1), m.group(2))
-        if stamp is None:
-            continue
         delta = (now - stamp).total_seconds()
-        if delta >= 0:
-            window = "within 24 h" if delta < 86400 else "more than 24 h"
-            notes.append(f"{key} = {_span(delta)} before now ({window})")
-        else:
-            notes.append(f"{key} = in {_span(delta)}")
+        distance = "now" if delta == 0 else f"{_span(delta)} before now" if delta > 0 else f"in {_span(delta)}"
+        notes.append(f"{key} = {distance}")
         if len(notes) >= _MAX_STAMPS:
             break
     days: List[str] = []
@@ -104,7 +100,7 @@ def annotate(text: str, now: Optional[datetime]) -> str:
         key = m.group(1)
         if key in days:
             continue
-        day = _parse(key, None)
+        day = _parse(key)
         if day is None:
             continue
         days.append(key)
@@ -119,4 +115,5 @@ def annotate(text: str, now: Optional[datetime]) -> str:
             break
     if not notes:
         return text
-    return text + f"\n[Elapsed time against the task's current time {now:%Y-%m-%d %H:%M}: " + "; ".join(notes) + "]"
+    basis = " (assuming a common local clock)" if now.tzinfo is None else ""
+    return text + f"\n[Time relative to {now.isoformat(sep=' ')}{basis}: " + "; ".join(notes) + "]"

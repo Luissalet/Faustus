@@ -1,15 +1,12 @@
-"""Tell the agent when the exact same call keeps returning the exact same result.
+"""Compare repeated observations for the same call across interleaved tool results.
 
-Live, 15-12-2026 (terminal task db-wal-recovery): one query ran 38 times in a
+Why it exists. Live, 15-12-2026 (terminal task db-wal-recovery): one query ran 38 times in a
 turn, 36 of them with byte-identical output, while the loop breaker tripped 19
 times and reset its own counters each time; the turn spent its hour and wrote
 nothing. Other agents keep, per call signature, how often an idempotent read
 returned the same thing and say so before it runs again. Here each tool
 result carries a private signature and result hash, and from the fourth
 identical repeat on, the result says how many times it has been seen.
-
-Interleaved calls do not reset the count: if the state the call reads had
-changed, its output would differ and the streak would end there.
 """
 from __future__ import annotations
 
@@ -87,7 +84,7 @@ def repeat_note(streak: int) -> Optional[str]:
     if streak < REPEAT_NOTE_AFTER:
         return None
     return (
-        f"\n[Harness note: this exact call has now returned this exact output {streak + 1} times in this task. "
-        "Running it again will not show anything new. Use what it shows, change the approach (a different "
-        "command, a different source, writing the result you can already derive), or finish with what you have.]"
+        f"\n[Harness note: this call returned the same observed result {streak + 1} times. "
+        "If waiting for a change, check progress and allow time between polls. Otherwise reuse the result "
+        "or try a different approach.]"
     )

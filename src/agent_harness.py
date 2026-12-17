@@ -1834,6 +1834,7 @@ class TurnLedger:
     def __init__(self, workspace: Optional[str] = None, user_text: str = ""):
         self.workspace = workspace
         self.user_text = user_text or ""
+        self.file_versions: Dict[str, List[Tuple[int, bytes]]] = {}
         from src import task_constraints as _tc
         self.task_constraints = _tc.extract(user_authored_text(self.user_text))
         self.language = detect_language(self.user_text)
@@ -2020,10 +2021,16 @@ class TurnLedger:
         except Exception:  # noqa: BLE001 - a reminder never breaks a turn
             pass
         self.events.append(ev)
-        if ok and (tool in SHELL_TOOLS or tool in FILE_MUTATION_TOOLS or tool == "python"):
-            try:  # a delivered answer the run later replaced (src/output_flipflop.py)
+        if ok and self.user_text and (tool in SHELL_TOOLS or kind == "mutation"):
+            try:
                 from src import output_flipflop as _flipflop
-                _flipflop.snapshot(self.__dict__.setdefault("file_versions", {}), paths, self.workspace, round_num)
+                written_paths = paths
+                if tool in SHELL_TOOLS:
+                    command = arguments.get("command", "") if isinstance(arguments, dict) else content
+                    written_paths = _flipflop.redirect_targets(command or "")
+                if written_paths:
+                    _flipflop.snapshot(self.file_versions, written_paths, self.workspace, round_num,
+                                       user_authored_text(self.user_text))
             except Exception:  # noqa: BLE001 - a guard never breaks a turn
                 pass
         if ok and kind in ("mutation", "effect"):

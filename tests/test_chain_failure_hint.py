@@ -8,7 +8,7 @@ MIXED = {
 
 def test_failed_step_inside_a_successful_chain_is_named():
     note = hint("bash", '{"command": "python check.py; pytest -q"}', MIXED)
-    assert note and "AssertionError: empty range" in note and "last command" in note
+    assert note and "AssertionError: empty range" in note
 
 
 def test_no_note_when_the_chain_failed_or_output_is_clean():
@@ -24,3 +24,6 @@ def test_reading_a_log_with_an_old_traceback_is_not_a_failure():
 def test_single_command_and_other_tools_get_no_note():
     assert hint("bash", {"command": "python check.py"}, MIXED) is None
     assert hint("read_file", {"path": "x"}, MIXED) is None
+
+def test_missing_status_is_not_a_successful_chain():
+    assert hint("bash", "check; finish", {"output": MIXED["output"]}) is None

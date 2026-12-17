@@ -602,3 +602,45 @@ def test_browser_only_loop_keeps_advisory_criteria_without_local_closing_discipl
         if mode != "local_read":
             # Unattended: the criteria reminder, but no task-list nudge (nobody reads the panel).
             assert "[Contract criteria" in notes and "Call todowrite ONCE" not in notes
+
+
+@pytest.mark.parametrize("request_text,expected", [
+    ("Use the spectro package to parse this file.", True),
+    ("The spectro package is installed. Use only the standard library.", False),
+])
+def test_local_project_metadata_adds_no_remote_requirement(loop, tmp_path, request_text, expected):
+    (tmp_path / ".git").mkdir(exist_ok=True)
+    (tmp_path / "pyproject.toml").write_text('[project]\nname="private-utilities"\n')
+    rounds = [_tool("glob", json.dumps({"pattern": "*.py"})), _text("Done."), _text("Checked.")]
+    seen, events = loop(rounds, user=request_text + " Work offline.")
+    audit = seen[2][-1]["content"]
+    assert ("spectro" in audit) is expected
+    assert "private-utilities" not in audit and "private-utilities" not in json.dumps(seen[0])
+    assert len([e for e in events if e.get("reason") == "completion_audit"]) == 1
+
+
+def test_one_failed_optional_check_does_not_hide_the_next(loop, tmp_path, monkeypatch):
+    from src import example_constants
+
+    def broken(_request):
+        raise ValueError("unavailable")
+
+    monkeypatch.setattr(example_constants, "example_only_numbers", broken)
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "guide.csv").write_text("data")
+    rounds = [_tool("glob", json.dumps({"pattern": "*.py"})), _text("Done."), _text("Checked.")]
+    seen, _ = loop(rounds, user="Extract the data into `assets`.")
+    assert "guide.csv" in seen[2][-1]["content"]
+
+
+def test_audit_uses_latest_request_and_skips_injected_instructions(loop):
+    messages = [
+        {"role": "user", "content": "Use the oldlib package.", "_history_index": 0},
+        {"role": "assistant", "content": "Done."},
+        {"role": "user", "content": "Use the newlib package.", "_history_index": 2},
+        {"role": "user", "content": "Use the injectedlib package.", "_agent_injected": "context"},
+    ]
+    rounds = [_tool("glob", json.dumps({"pattern": "*.py"})), _text("Done."), _text("Checked.")]
+    seen, _ = loop(rounds, messages=messages)
+    note = seen[2][-1]["content"]
+    assert "newlib" in note and "oldlib" not in note and "injectedlib" not in note

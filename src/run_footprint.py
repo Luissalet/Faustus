@@ -1,6 +1,9 @@
-"""What a run actually changed in its workspace, shown at the closing audit.
+"""Describe observed workspace changes without inferring their author.
 
-Several lost tasks had the same shape: the work was right and the state left
+Compare path, size and modification time at the start and closing audit.
+A concurrent writer can change the same tree. Large trees are skipped.
+
+Why it exists. Several lost tasks had the same shape: the work was right and the state left
 behind was not what the request described. A test binary and a cache stayed
 in a folder that had to hold one file; a value was replaced in a file outside
 the scope of the request; a source tree was unpacked next to the folder it
@@ -8,10 +11,6 @@ was asked for. Each was patched with its own sentence in the audit. The
 general tool is to show the agent its own footprint: the files created,
 modified and deleted since the run began, and let it hold that list against
 the request.
-
-The workspace is scanned once when an unattended run starts (path, size and
-modification time; nothing is read) and once at the audit. Large trees are
-left out rather than scanned slowly.
 """
 from __future__ import annotations
 
@@ -39,7 +38,7 @@ def scan(root: str) -> Optional[Snapshot]:
         for name in names:
             full = os.path.join(base, name)
             try:
-                st = os.stat(full)
+                st = os.stat(full, follow_symlinks=False)
             except OSError:
                 continue
             found[os.path.relpath(full, root).replace(os.sep, "/")] = (st.st_size, st.st_mtime_ns)
@@ -86,9 +85,10 @@ def _dirs_of(snapshot: Snapshot) -> set:
 
 def changes(key: Optional[str], root: Optional[str]) -> Optional[Tuple[List[str], List[str], List[str]]]:
     """(created, modified, deleted) since remember(key, root), or None without a start state."""
-    if not key or key not in _START or not root:
+    start = _START.get(key) if key and root else None
+    if not start:
         return None
-    start_root, before = _START[key]
+    start_root, before = start
     if os.path.abspath(root) != start_root:
         return None
     after = scan(root)
@@ -112,9 +112,7 @@ def audit_addendum(changed: Optional[Tuple[List[str], List[str], List[str]]], ro
         return ""
     created, modified, deleted = changed
     return (
-        f"\n11. What this run changed under `{root}` since it started. Created: {_listed(created)}. Modified: "
-        f"{_listed(modified)}. Deleted: {_listed(deleted)}. Hold this list against the request: everything it asks "
-        "for is there, in the place and form it names; nothing it did not ask for was changed or removed; and what "
-        "you made only for your own use (test scripts and builds, caches, logs) is gone from where results are "
-        "delivered. Undo what does not belong."
+        f"\n- Changes observed under `{root}` since this request started (possibly by other writers). "
+        f"Created: {_listed(created)}. Modified: {_listed(modified)}. Deleted: {_listed(deleted)}. "
+        "Check scope and ownership before cleanup. Preserve unrelated work."
     )

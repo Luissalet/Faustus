@@ -1,6 +1,6 @@
-"""A hint when a traceback shows a plain value where a richer type was expected.
+"""Point to the failed attribute access without presuming which side is wrong.
 
-Live, 15-12-2026 (terminal task mteb-retrieve): a library call failed with
+Why it exists. Live, 15-12-2026 (terminal task mteb-retrieve): a library call failed with
 ``AttributeError: 'str' object has no attribute 'value'`` because it wanted an
 enum member, not its name. The agent stopped using the public method and
 called an internal one that dropped an argument the result depended on; the
@@ -30,8 +30,7 @@ def hint(text: Optional[str]) -> Optional[str]:
         return None
     got, attr = m.group(1), m.group(2)
     return (
-        f"\n[Harness note: a plain {got} reached code that reads `.{attr}` on it, so that parameter expects a "
-        f"richer type (an enum member, a model or config object). Look up the expected type (the function's "
-        f"signature or annotations, the type's members) and pass a proper value to the same public call; "
-        f"switching to an internal method can silently drop arguments the result depends on.]"
+        f"\n[Harness note: the traceback shows a plain {got} at the access to `.{attr}`. "
+        "Check the receiver, spelling and expected interface against the signature or definition "
+        "before deciding whether to fix the caller or the access.]"
     )

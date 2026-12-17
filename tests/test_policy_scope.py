@@ -101,3 +101,15 @@ def test_scope_reaches_next_model_round_without_changing_tool_output(tmp_path, m
     if native:
         assert matches[0]["tool_call_id"] == "call_one"
     assert all(MARK not in c for c in chunks if '"tool_output"' in c)
+
+
+def test_multiple_conditions_on_one_action_survive():
+    request = """<policy>
+## Publication
+**Draft** files cannot be published without review.
+Draft files cannot be published during a freeze.
+## Preview
+Draft files can be previewed.
+</policy>"""
+    note = PolicyScope(request).note({"output": '{"stage":"draft"}'})
+    assert "without review" in note and "during a freeze" in note and "previewed" in note

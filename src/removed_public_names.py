@@ -3,8 +3,7 @@
 A fix that deletes a module-level constant, function or class can pass the
 repository's own tests and still break every caller that imports the name
 (benchmark, 15-12: a settings fix removed ``LEVEL_TAGS`` and the hidden test
-importing it failed on three runs out of three). The closing audit of an
-unattended run asks the agent to restore what this finds.
+importing it failed on three runs out of three).
 
 Only top-level definitions count: Python ``def``/``class``/``NAME =`` at column
 0 and JavaScript/TypeScript ``export`` declarations. Names starting with an
@@ -110,10 +109,6 @@ def audit_addendum(removed: List[Tuple[str, str]]) -> str:
         return ""
     listed = ", ".join(f"`{name}` ({path})" for path, name in removed)
     return (
-        "\n5. Your changes removed public names that other code or tests may still import: "
-        f"{listed}. Unless the task asks to remove them, restore each one so that it still holds the right "
-        "value whenever code reads it. A frozen copy is not enough when the value comes from settings or state "
-        "that can change (including overrides applied in tests): find how this codebase keeps other derived "
-        "values current (a change signal, hook or listener) and use the same mechanism, then check it with a "
-        "quick script that changes the source and reads the name again."
+        "\n- The workspace diff removes possible public names: "
+        f"{listed}. Check affected callers and the requested compatibility or migration plan."
     )
