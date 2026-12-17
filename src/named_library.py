@@ -33,6 +33,46 @@ _STOP = frozenset({
 })
 
 
+#: The request states that a package is at hand, without telling to use it.
+_OFFERED_RE = re.compile(
+    r"(?:(?:the|a|el|la|un|una)\s+)?`?([a-z][a-z0-9_.-]{1,60})`?\s+(?:package|library|module)\b(?:[^.!?\n]|\.(?=\d)){0,60}?"
+    r"\b(?:installed|available|provided|at hand)\b"
+    r"|(?:paquete|biblioteca|módulo)\s+`?([a-z][a-z0-9_.-]{1,60})`?[^.!?\n]{0,40}?\b(?:instalad[oa]|disponible)\b",
+    re.I,
+)
+
+
+#: The request limits the means to something: what else is at hand is not the intended way.
+_ONLY_RE = re.compile(r"\b(?:use only|only use|using only|nothing but|exclusively|usa solo|usa sólo|usa únicamente|"
+                      r"solo con|únicamente con|exclusivamente)\b", re.I)
+
+
+def _set_aside(text: str, name: str) -> bool:
+    """The request refuses `name`, or limits the means in a sentence that does not name it."""
+    n = re.escape(name)
+    if re.search(rf"\b(?:do not|don't|never|without|avoid|no uses|no usar|sin|evita)\s+(?:us(?:e|ing|ar)\s+)?"
+                 rf"(?:(?:the|el|la)\s+)?`?{n}`?(?![\w-])", text, re.I):
+        return True
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+        if _ONLY_RE.search(sentence) and not re.search(rf"(?<![\w-]){n}(?![\w-])", sentence, re.I):
+            return True
+    return False
+
+
+def offered_packages(request: str) -> List[str]:
+    """Packages the request says are installed or available. Being told a
+    resource is at hand is information about the intended means, not an order;
+    a request that refuses it, or limits the means to something else, takes
+    it off the table."""
+    out: List[str] = []
+    text = re.sub(r"```.*?(?:```|$)", "", request or "", flags=re.S)
+    for match in _OFFERED_RE.finditer(text):
+        name = (match.group(1) or match.group(2) or "").strip(".-")
+        if name and name.lower() not in _STOP and name not in out and not _set_aside(text, name):
+            out.append(name)
+    return out
+
+
 def named_packages(request: str) -> List[str]:
     out: List[str] = []
     for match in _NAMED_RE.finditer(re.sub(r"```.*?(?:```|$)", "", request or "", flags=re.S)):
@@ -98,6 +138,33 @@ def unused_named_packages(request: str, messages: Iterable[dict]) -> List[str]:
             break
     texts = _call_texts(history)
     return [n for n in names if not _used(n.replace("-", "_").lower(), texts)]
+
+
+def unused_offered_packages(request: str, messages: Iterable[dict]) -> List[str]:
+    """Offered packages (not already required by name) that no visible call used."""
+    required = set(named_packages(request))
+    names = [n for n in offered_packages(request) if n not in required]
+    if not names:
+        return []
+    history = list(messages or ())
+    for index in range(len(history) - 1, -1, -1):
+        m = history[index]
+        if isinstance(m, dict) and m.get("role") == "user" and not (m.get("_agent_injected") or m.get("_harness_note")):
+            history = history[index + 1:]
+            break
+    texts = _call_texts(history)
+    return [n for n in names if not _used(n.replace("-", "_").lower(), texts)]
+
+
+def offered_addendum(packages: List[str]) -> str:
+    if not packages:
+        return ""
+    listed = ", ".join(f"`{p}`" for p in packages)
+    return (
+        f"\n- The request says {listed} is at hand and nothing visible used it. What a request says is available is "
+        "usually part of the intended way. Check, on a sample, whether doing the task through it gives the same result "
+        "as the route you took; if the two differ, find out why before choosing, and if it does not apply, say why."
+    )
 
 
 def audit_addendum(packages: List[str]) -> str:

@@ -177,17 +177,36 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
     return found
 
 
+_QUESTION = (
+    "Does that place share the change, or must it keep its behaviour? Settle it by tracing where the values "
+    "it handles come from and where they go, not by what they are called. What would this place do differently if "
+    "the change applied here? Where relevant and allowed, exercise an input that tells the requested behaviour from "
+    "the previous one: a check that would also have passed before shows only compatibility, and reading or "
+    "compiling is not a check. If the two places have separate contracts, name the evidence for that boundary."
+)
+
+
+def _listed(found: List[Tuple[str, List[int]]]) -> str:
+    return "; ".join(f"`{path}` line " + ", ".join(str(n) for n in lines) for path, lines in found)
+
+
 def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
     """The extra audit step naming those places, or ""."""
     if not found:
         return ""
-    listed = "; ".join(f"`{path}` line " + ", ".join(str(n) for n in lines) for path, lines in found)
     return (
-        "\n- Your own search also showed " + listed + ", which this request left unchanged next to the lines it "
-        "replaced. Does that place share the change, or must it keep its behaviour? Settle it by tracing where the values "
-        "it handles come from and where they go, not by what they are called. What would this place do differently if "
-        "the change applied here? Where relevant and allowed, exercise an input that tells the requested behaviour from "
-        "the previous one: a check that would also have passed before shows only compatibility, and reading or "
-        "compiling is not a check. If the two places have separate contracts, name the evidence for that boundary. "
-        "State what was left unverified."
+        "\n- Your own search also showed " + _listed(found) + ", which this request left unchanged next to the "
+        "lines it replaced. " + _QUESTION + " State what was left unverified."
+    )
+
+
+def edit_note(found: List[Tuple[str, List[int]]]) -> str:
+    """The same question in the result of the edit that replaced the line,
+    while the work is still open: asked only at the end, it is answered by
+    defending what was already delivered."""
+    if not found:
+        return ""
+    return (
+        "\n[Harness note] Your search also showed " + _listed(found) + ", tied to the line this edit replaced and "
+        "still as it was. " + _QUESTION
     )

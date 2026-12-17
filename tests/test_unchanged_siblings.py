@@ -132,3 +132,25 @@ def test_the_ledger_keeps_a_shell_search_given_as_plain_text(tmp_path):
     out = "pkg/writer.py:3:    kwargs['short'] = settings['NAME']\n"
     ledger.record("bash", "sed -n 1,5p pkg/writer.py; grep -rn \"'short'\" pkg/ | head -40", {"output": out, "exit_code": 0}, 1)
     assert ledger.search_lines == {"pkg/writer.py": {"kwargs['short'] = settings['NAME']": 3}}
+
+
+def test_the_question_comes_with_the_edit_itself_once_per_place(repo):
+    import src.agent_loop as al
+    from src import run_footprint
+
+    class Ledger:
+        def __init__(self):
+            self.search_lines = _seen(SEARCH)
+            self.notes = []
+    run_footprint.remember("sib-edit", str(repo))
+    _edit(repo, "pkg/writer.py", "kwargs['short']", "kwargs['long_name']")
+    ledger = Ledger()
+    event = {"ok": True, "kind": "mutation", "paths": ["pkg/writer.py"]}
+    note = al._sibling_edit_note(ledger, event, str(repo), "sib-edit")
+    assert "`pkg/reader.py` line 2" in note and "tied to the line this edit replaced" in note
+    assert "short" not in note and "exercise an input that tells the requested behaviour from the previous one" in note
+    assert al._sibling_edit_note(ledger, event, str(repo), "sib-edit") == ""                # once per place
+    fresh = Ledger()
+    assert al._sibling_edit_note(fresh, dict(event, ok=False), str(repo), "sib-edit") == ""
+    assert al._sibling_edit_note(fresh, dict(event, paths=["pkg/other.py"]), str(repo), "sib-edit") == ""
+    assert al._sibling_edit_note(fresh, event, str(repo), "sib-unknown") == ""               # start not known

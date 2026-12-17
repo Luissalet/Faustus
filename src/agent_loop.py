@@ -8735,6 +8735,29 @@ def _conversation_only_task(tool_names, request_text: str, ledger_events=None) -
         return False
 
 
+def _sibling_edit_note(ledger, event, workspace, footprint_key) -> str:
+    """Once per place: the note for an edit that replaced a line the request's
+    own search had shown, when that search also showed an unchanged place tied
+    to it. Asked while the work is open, not only when it is being closed."""
+    if not isinstance(event, dict) or not event.get("ok") or event.get("kind") != "mutation":
+        return ""
+    seen = getattr(ledger, "search_lines", None)
+    edited = [str(p).replace("\\", "/") for p in event.get("paths") or []]
+    if not seen or not workspace or not any(p in seen for p in edited):
+        return ""
+    from src import run_footprint, unchanged_siblings
+    own = run_footprint.own_changes(footprint_key, workspace)
+    if not own:
+        return ""
+    found = unchanged_siblings.unchanged_siblings(workspace, [p for p in own[0] if p in edited], own[1], seen)
+    found = [(path, lines) for path, lines in found if f"sibling_shown:{path}" not in ledger.notes]
+    if not found:
+        return ""
+    ledger.notes.extend(f"sibling_shown:{path}" for path, _ in found)
+    logger.info("[harness] an edit replaced a line next to %d unchanged place(s) its search showed", len(found))
+    return unchanged_siblings.edit_note(found)
+
+
 def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_key) -> str:
     """Once per file: the note for an edit that changes lines of a check which
     was there when the request began and failed in a run nothing has cleared."""
@@ -17389,6 +17412,12 @@ async def _stream_agent_loop_body(
                         _audit_text = _audit_text + _named_library.audit_addendum(_unused_libs)
                         _ledger.notes.append(f"unused_named_library={len(_unused_libs)}")
                         logger.info("[harness] audit names %d library reference(s) to verify", len(_unused_libs))
+                    _offered_libs = _named_library.unused_offered_packages(_request, messages)
+                    if _offered_libs:
+                        _audit_text = _audit_text + _named_library.offered_addendum(_offered_libs)
+                        _ledger.notes.append(f"unused_offered_library={len(_offered_libs)}")
+                        logger.info("[harness] audit names %d resource(s) the request offered and nothing used",
+                                    len(_offered_libs))
                 except Exception as _lib_err:
                     logger.debug("[harness] library check skipped: %s", _lib_err)
                 try:
@@ -19552,6 +19581,13 @@ async def _stream_agent_loop_body(
                         result["output"] = str(result.get("output") or "") + _fc_note
                 except Exception:  # noqa: BLE001 - a note never breaks a turn
                     logger.debug("[harness] failed-check edit note skipped", exc_info=True)
+                try:  # a place the search showed, tied to the line this edit replaced (src/unchanged_siblings.py)
+                    _sib_edit = await asyncio.to_thread(
+                        _sibling_edit_note, _ledger, _ledger_ev, workspace, _footprint_key)
+                    if _sib_edit and isinstance(result, dict):
+                        result["output"] = str(result.get("output") or "") + _sib_edit
+                except Exception:  # noqa: BLE001 - a note never breaks a turn
+                    logger.debug("[harness] sibling edit note skipped", exc_info=True)
                 try:
                     from src import task_constraints as _task_constraints
                     _tc_note = _task_constraints.reminder(
