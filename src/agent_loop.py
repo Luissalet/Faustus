@@ -10755,6 +10755,28 @@ async def _stream_agent_loop_body(
             if _hot_seed is not None:
                 _hot_seed |= _sticky_mcp
             logger.info("[tool-rag] plugin in use in this conversation; keeping its tools: %s", _sticky_new)
+        # A server the request names as the means of the task is offered
+        # whole, with schemas: retrieval alone kept the tools whose names
+        # appear in the text and left the ones the work is done with in the
+        # catalog, to be called from a one-line description
+        # (src/named_mcp_server.py).
+        try:
+            from src import named_mcp_server as _named_mcp
+            _named_servers = _named_mcp.named_server_tools(
+                _retrieval_query or _last_user or "",
+                _mcp_mgr_for_sticky.get_all_openai_schemas({}) if _mcp_mgr_for_sticky else [])
+            _named_tools = {name for tools in _named_servers.values() for name in tools}
+            _named_new = sorted(_named_tools - set(_relevant_tools))
+            if _named_tools:
+                _relevant_tools = set(_relevant_tools) | _named_tools
+                if _hot_seed is not None:
+                    _hot_seed |= _named_tools
+                _sticky_mcp_kept |= _named_tools
+            if _named_new:
+                logger.info("[tool-rag] the request names %s; offering all its tools: %s",
+                            sorted(_named_servers), _named_new)
+        except Exception:  # noqa: BLE001 - retrieval's own selection still stands
+            logger.debug("[tool-rag] named MCP server tools skipped", exc_info=True)
 
     # A named person fact in the user's agenda belongs in the connected
     # People's Hoard. Generic notes cannot disambiguate two people with the
