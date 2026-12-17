@@ -12647,6 +12647,8 @@ async def _stream_agent_loop_body(
     # turn's own settings come back once the round is through.
     _loop_retry_restore: Optional[Dict[str, Any]] = None
     _reasoning_loops = 0
+    _no_think_next_round = False
+    _degenerate_output_class = ""
     # The server refused an image (a text-only model behind a server that
     # does not say so): drop the images, retry the round once, and attach no
     # more for the rest of the turn.
@@ -14759,6 +14761,7 @@ async def _stream_agent_loop_body(
         _think_runaway = False
         _degenerate_output_hit = False
         _degenerate_output_reason = ""
+        _degenerate_output_class = ""
         _engine_lost_hit = False
         _transport_retry_hit = False
         _context_overflow_hit = False
@@ -14973,6 +14976,12 @@ async def _stream_agent_loop_body(
                 pinned=_think_pinned_for_budget, get_setting=get_setting,
                 keeps_reasoning=_keeps_turn_reasoning,
             )
+            if _no_think_next_round:
+                _no_think_next_round = False
+                _round_overrides = {k: v for k, v in dict(_round_overrides or {}).items()
+                                    if k not in ("reasoning_budget", "reasoning_effort")}
+                _round_overrides["think"] = False
+                logger.info("[agent] round %s runs without thinking after repeated reasoning loops", round_num)
             if round_num == 2 and _keeps_turn_reasoning and not _followup_budget_logged \
                     and isinstance(_round_overrides, dict) and _round_overrides.get("think") is True:
                 _followup_budget_logged = True
@@ -15082,7 +15091,13 @@ async def _stream_agent_loop_body(
                 # untrusted-context blocks removed, instead of ending the
                 # turn with a raw HTTP-400 message.
                 if (
-                    is_degenerate_output_error(error_data)
+                    (is_degenerate_output_error(error_data)
+                     # The server's own repetition stop, already retried once
+                     # inside the request: for a run nobody is watching it is
+                     # the same loop, not the end of the task (live 17-12: a
+                     # run ended at round 9 with no file written after its
+                     # reasoning had looped five times).
+                     or (unattended and str(error_data.get("error_class") or "") == "provider_repetition_exhausted"))
                     # Three retries, plus one more per ten rounds: a long task
                     # on a model that loops now and then (the GLM on the
                     # Sparks) used to end on its third loop at round 13.
@@ -15103,6 +15118,7 @@ async def _stream_agent_loop_body(
                 ):
                     _degenerate_output_hit = True
                     _degenerate_output_reason = str(error_data.get("error") or "")[:500]
+                    _degenerate_output_class = str(error_data.get("error_class") or "")
                     break
                 if (
                     _xr.permits("image_input_refused", int(_images_refused), 1)
@@ -16035,8 +16051,17 @@ async def _stream_agent_loop_body(
             gen_overrides = dict(gen_overrides or {})
             gen_overrides["repeat_penalty"] = max(1.15, float(gen_overrides.get("repeat_penalty") or 0) or 1.15)
             temperature = max(0.7, float(temperature or 0))
+            # A round cut while it had only reasoned (nothing said, no call
+            # started) was looping in its head whatever shape the repetition
+            # took: a phrase, a list of near-identical cases, one item over
+            # and over. A cleaner sampler does not help there; being told to
+            # stop settling it in thought and to act does.
+            _cut_while_reasoning = (
+                not round_response.strip() and "argument" not in _degenerate_output_reason
+                and (bool(round_reasoning.strip()) or _degenerate_output_class == "provider_repetition_exhausted"))
             _reasoning_loop = ("reasoning loop" in _degenerate_output_reason
-                               or "sentence template" in _degenerate_output_reason)
+                               or "sentence template" in _degenerate_output_reason
+                               or _cut_while_reasoning)
             # A reasoning loop keeps the turn's context: the model went round
             # in circles recalling something, which the context did not cause,
             # and those blocks sit near the start of the prompt, so dropping
@@ -16070,6 +16095,9 @@ async def _stream_agent_loop_body(
                         "inspect_image for the material; python for a calculation), or carry on "
                         "with what is already established, write it down, and mark the rest as "
                         "uncertain."
+                        + (" A long list of cases is settled by running them, not by going through them "
+                           "in thought: put a first version on disk now and test the cases against it."
+                           if _cut_while_reasoning else "")
                     ),
                 })
                 # This round thinks briefly; the turn's own effort returns
@@ -16083,6 +16111,10 @@ async def _stream_agent_loop_body(
                 gen_overrides["think"] = True
                 gen_overrides["reasoning_effort"] = "low"
                 gen_overrides["reasoning_budget"] = int(get_setting("think_mode_budget_light", 1024) or 1024)
+                # From the third loop of a turn the retry itself runs without
+                # thinking: low effort is a request some servers ignore, and a
+                # round that cannot reason has to act. Later rounds think again.
+                _no_think_next_round = _reasoning_loops >= 3
             yield f'data: {json.dumps({"type": "response_replace", "text": full_response.strip()})}\n\n'
             yield (
                 "data: " + json.dumps({
