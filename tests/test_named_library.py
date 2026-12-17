@@ -1,34 +1,48 @@
+import pytest
+
 from src.named_library import audit_addendum, named_packages, unused_named_packages
 
-REQUEST = (
-    'Given the query "terminal-bench" retrieve the document with the 5th highest cosine similarity using the '
-    "bge-small-zh-v1.5 embedding model. You have the mteb package at version 1.36.8 installed."
-)
+
+def _bash(command):
+    return {"role": "assistant", "tool_calls": [{"function": {"name": "bash", "arguments": {"command": command}}}]}
 
 
-def _bash(cmd):
-    return {"role": "assistant", "tool_calls": [{"function": {"name": "bash", "arguments": {"command": cmd}}}]}
+@pytest.mark.parametrize("text", [
+    "The spectro package is installed, but use only the standard library.",
+    "Use the standard library instead of the spectro package.",
+    "You may use the spectro library.", "Do not use the spectro library.",
+    "Use the spectro library or a standalone implementation.",
+    "Compare with the spectro package.", "No uses el paquete spectro.",
+    "```text\nUse the spectro library.\n```",
+])
+def test_availability_alternatives_and_prohibitions_are_not_requirements(text):
+    assert not named_packages(text)
+    assert audit_addendum(unused_named_packages(text, [])) == ""
 
 
-def test_names_the_package_from_the_request():
-    assert named_packages(REQUEST) == ["mteb"]
-    assert named_packages("Use the standard library only.") == []
+def test_version_and_previous_task_do_not_establish_use():
+    request = "Use the spectro package to parse the file."
+    history = [_bash("python -m spectro parse"), {"role": "user", "content": request},
+               _bash('python -c "import spectro; print(spectro.__version__)"')]
+    assert unused_named_packages(request, history) == ["spectro"]
+    assert unused_named_packages("Usa el paquete `folio` para exportar.", []) == ["folio"]
 
 
-def test_reading_only_the_version_does_not_count():
-    msgs = [_bash('python -c "import mteb; print(mteb.__version__)"'),
-            _bash("python -c \"from sentence_transformers import SentenceTransformer; m=SentenceTransformer('x')\"")]
-    assert unused_named_packages(REQUEST, msgs) == ["mteb"]
-    note = audit_addendum(["mteb"])
-    assert note.startswith("\n8.") and "`mteb`" in note and "reading its version does not count" in note
+@pytest.mark.parametrize("cmd", [
+    'python -c "from spectro import read; read()"',
+    'python -c "import spectro as s; s.read()"',
+    "python -m spectro parse", "spectro parse",
+])
+def test_visible_use_suppresses_reminder(cmd):
+    assert unused_named_packages("Use the spectro library.", [_bash(cmd)]) == []
 
 
-def test_real_use_counts():
-    for cmd in ('python -c "from mteb import get_model; m = get_model(\'x\')"',
-                'python - <<EOF\nimport mteb as mt\nm = mt.get_model("x")\nEOF',
-                "python -m mteb run -m x"):
-        assert unused_named_packages(REQUEST, [_bash(cmd)]) == []
-    written = {"role": "assistant", "tool_calls": [{"function": {"name": "write_file", "arguments":
-               '{"path": "/app/rank.py", "content": "import mteb\\nmodel = mteb.get_model(\\"x\\")\\n"}'}}]}
-    assert unused_named_packages(REQUEST, [written]) == []
-    assert audit_addendum([]) == ""
+@pytest.mark.parametrize("text,expected", [
+    ("Usa la biblioteca estándar para generar el informe.", []),
+    ("Usa la biblioteca interna para la validación.", []),
+    ("Use the internal library to validate.", []),
+    ("Usa el módulo csv para leer el fichero.", ["csv"]),
+    ("Usa la biblioteca `interna` para la validación.", []),
+])
+def test_a_description_of_a_library_is_not_taken_as_its_name(text, expected):
+    assert named_packages(text) == expected

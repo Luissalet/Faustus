@@ -3171,14 +3171,11 @@ def _workspace_coding_rules(workspace: Optional[str]) -> str:
         "- For multi-step coding work, call `todowrite` and keep the task list current.\n"
         "- Before writing new code, check whether it needs to exist at all and whether the codebase, the standard library or an installed dependency already does it; the smallest change that does the job wins.\n"
         "- Change repo files with `apply_patch` for related source edits, `edit_file` for one exact replacement, or `write_file` for new/full files. Do not use `create_document`, shell redirects, heredocs, or `sed -i` to modify repo files.\n"
-        "- For code repair tasks, find the canonical helper, parser, validator, service, or boundary function responsible for the behavior and patch it there when possible. Hidden tests often call helpers directly.\n"
-        "- Before choosing a fix, find how this codebase already solves the same kind of problem (grep for the idiom: a signal or event handler, a cache refreshed on change, a shared validator) and follow that convention rather than inventing a new mechanism.\n"
-        "- For a bug in a published project, its upstream history or later releases may already hold the maintainers' fix: if the network is available, look (`git log`, the project's repository or release branches) and match their approach and tests.\n"
-        "- When the task names a library or tool to compute something with, go through its public API: a lower-level path (loading the model or data directly) can skip its preprocessing (prompts, normalisation, tokenisation) and change the answer. If you must take another path, show on a sample that both give the same output; if they differ, the named library's answer is the one to deliver, not the lower-level one.\n"
-        "- Examples in the request (sample output, sample values) show the format, not data to match. If the input you were given cannot reproduce an example's values, the example came from other data: keep the conventions the input itself declares (its own addresses, units, offsets, field names) rather than shifting or rescaling real data so the example's keys appear. A program you write will be run on other inputs too.\n"
-        "- When the task is to recover, inspect or repair data in files (a damaged database, a disk image, logs), copy the originals first and work on the copies: opening a SQLite database, even to read it, can checkpoint and delete its -wal/-journal files, and a tool that rewrites in place cannot be undone.\n"
-        "- When asked to remove or replace every occurrence of something, search for the kind and not only for the instances you saw first (by pattern, case-insensitively, in every file type, data and embedded text included) and finish with that search finding nothing. Stay within the kinds the request names: every file without one stays byte for byte as it was.\n"
-        "- Keep existing public names working (module-level constants, functions, classes, parameters): other code and hidden tests may still import or patch them. Fix how they are computed or kept up to date rather than deleting or renaming them.\n"
+        "- Fix behavior at its source. Check callers, local tests and similar code. Preserve public interfaces unless the requested change calls for a migration.\n"
+        "- Use references appropriate to the target version and the user's constraints. Check any external guidance against the local contract.\n"
+        "- Follow required APIs and settings. Distinguish required values and worked examples from illustrations of a format. Derive variable values from the actual input.\n"
+        "- For recovery or potentially destructive inspection, preserve the original and related files together. Work on a consistent copy when opening the source could change it.\n"
+        "- For bulk changes, identify the requested scope and exclusions. Distinguish an exhaustive list from examples of a broader category. Check for missed matches and unintended edits.\n"
         "- If output is huge, use `rg`, `grep`, `head`, `tail`, focused `sed -n`, or scripts that summarize only relevant parts. Do not flood the context with full logs or full files.\n"
         "- If a command fails, use the failure output to choose the next diagnostic or patch. Do not silently stop or claim success.\n"
         "- After code changes, run the smallest relevant verification command you can infer from the repo (for example a focused test, `py_compile`, `node --check`, lint, or build). If verification cannot run, say exactly why.\n"
@@ -7870,8 +7867,8 @@ def _append_tool_results(
     `vision_capable` / `image_description` stamped by the loop.
     """
     tool_result_records = tool_result_records or []
-    # A task that states its current time gets the exact age of each timestamp
-    # in a tool result (src/time_anchor.py): models misjudge "within 24 hours".
+    # A task that states its current time gets the distance of each timestamp
+    # in a tool result when their clock bases are comparable.
     try:
         from src.time_anchor import annotate as _anchor_times, declared_now as _declared_now
         _task_now = _declared_now(messages)
@@ -8765,7 +8762,7 @@ _AUDITED_REQUESTS_MAX = 512
 
 def _audit_key(session_id: Any, messages: List[Dict]) -> str:
     request = _user_request_text(messages) or ""
-    return f"{session_id or ''}:{hashlib.sha1(request.encode('utf-8', 'replace')).hexdigest()}"
+    return f"{session_id or ''}:{_user_turn_count(messages)}:{hashlib.sha1(request.encode('utf-8', 'replace')).hexdigest()}"
 
 
 def _request_already_audited(session_id: Any, messages: List[Dict]) -> bool:
@@ -8783,56 +8780,36 @@ def _remember_audited_request(session_id: Any, messages: List[Dict]) -> None:
 
 
 COMPLETION_AUDIT_NOTE = (
-    "[Harness check - automatic runtime message, not a new user request] Before this run ends, audit the work: "
-    "nobody will review it after you, and it is judged only on what the task statement asks for.\n"
-    "1. Re-read the original task statement and list every requirement it states: files and paths, names, output "
-    "format, exact messages, edge cases, limits on speed or size, commands that must work, things that must NOT change. "
-    "If the task names documentation as the source of truth (docstrings, a spec, a README), every behaviour it describes "
-    "is a requirement: list each one, its edge cases included (empty, zero-length, boundaries, invalid input). Work out "
-    "each expected value from the documented definition itself (for example, which values satisfy it in that case), "
-    "never from what the current code returns: the code is what is being fixed.\n"
-    "2. A requirement you already checked with a tool after your last change to it is checked: point to that check "
-    "instead of repeating it. Check every other one now with a tool (run it, read the file, time it, try the edge "
-    "case) - not from memory. A check compares the result with the value the requirement says it must have and "
-    "fails loudly when they differ (assert, a test, a diff): printing outputs and reading them is not a check. Batch "
-    "the checks into as few commands as you can.\n"
-    "3. Fix whatever fails, then check it again.\n"
-    "4. Leave the workspace as the request wants it: remove what you made only for your own use (test scripts and "
-    "builds, caches, logs) from where results are delivered, and keep everything the task asked you to fetch, "
-    "unpack, build or keep: a checker may inspect where the result came from, and deleting the only copy cannot "
-    "be undone.\n"
-    "Then give a short final answer: what you delivered and how it was checked, without restating the task."
+    "[Harness check - automatic runtime message, not a new user request] Before this run ends, audit the work:\n"
+    "1. Check the original requirements, including constraints, delivery paths, formats and what must stay unchanged. "
+    "Derive expected results independently from the specified sources and relevant boundary cases.\n"
+    "2. Reuse valid checks made after the last relevant change. For remaining requirements, compare actual outcomes "
+    "to expectations with tools where possible. Prefer tests or diffs that expose mismatches.\n"
+    "3. Fix failures within scope, recheck affected behavior and report unresolved issues.\n"
+    "4. Remove only your own unneeded temporary artifacts. Preserve existing work and all requested deliverables.\n"
+    "Report the result and supporting checks in the requested format."
 )
 
 
 UNATTENDED_DIRECTIVE = (
-    "## UNATTENDED RUN - OVERRIDES ANY RULE ABOUT ASKING THE USER\n"
-    "Nobody will read a question or approve anything until this run ends. Never stop to ask: pick the most reasonable "
-    "reading of the request, follow it through to the end, and state the assumptions you made in your final answer.\n"
-    "- Work in the workspace you were given; the shell, package managers, git (clone included) and the network are yours to use.\n"
-    "- Do not stop at a plan or at partial progress: the run is judged only on the final state of the files and on what you finally answer.\n"
-    "- Put a first working version of the requested output on disk early (a simpler or slower approach is fine), "
-    "check it, then improve it: a run that ends while you are still deliberating leaves nothing to judge.\n"
-    "- Before you finish, check the result the way the request will be checked: run the program, the tests or the exact "
-    "commands the request names, and read the output files you were asked to produce. Fix what fails and check again.\n"
-    "- Keep the final answer to a few lines (what you delivered, how you checked it, assumptions): nobody reads a long "
-    "report, and writing one only delays the end of the run.\n"
+    "## UNATTENDED RUN\n"
+    "Nobody can answer a question or approve anything until this run ends. Work within the request and its "
+    "constraints: where it leaves something open, take the most reasonable reading, carry it through and state the "
+    "assumptions in your final answer. Do not infer consent for commitments the request does not cover.\n"
+    "- The workspace you were given, its shell, package managers, git and the network are yours to use for the requested work.\n"
+    "- Complete the requested work instead of stopping at a plan or at partial progress. When producing files, get a "
+    "working version in place early, then verify and refine it.\n"
+    "- Check the delivered result against the request, including any specified commands or tests. Fix failures and recheck.\n"
+    "- Keep the final answer to a few lines unless the user asks for more detail or a specific format.\n"
     "- Long commands (builds, installs, training) are fine: bound them with `timeout`, or start them in the background and "
     "poll, instead of giving up on them.\n"
-    "- When you act for someone under written rules (a policy, terms, a procedure), the rules decide and the "
-    "record the tools show is the only evidence:\n"
-    "  - Before any action that changes something, list every condition the rules attach to that action and check "
-    "each one against the record. All must hold: a condition that allows the action does not cancel one that "
-    "forbids it. Refuse only what a rule forbids, and say which rule; an allowed sequence is not a loophole.\n"
-    "  - Judge each action against the state at the moment it runs, after the earlier steps. For limits in time, "
-    "compute the exact difference between the record's timestamp and the current time the task gives.\n"
-    "  - Offer only what matches every filter the person stated and the rules allow, allowed options first and "
-    "cheapest first; say what the rules exclude and why.\n"
-    "  - For money, add up the itemized figures the tools show, comparing the same items before and after, and "
-    "give the exact net total for everything they asked before they decide. State only effects the tools or the "
-    "rules show.\n"
-    "  - Carry out everything they confirmed. If a result differs from what you told them, finish what they "
-    "confirmed and tell them the difference.\n"
+    "- Filter options by the stated requirements and rank them by the user's priorities. Distinguish unknown facts from exclusions.\n"
+    "- Apply the policy for each action to the state at that step. Respect joint requirements, alternatives, exceptions "
+    "and sequence restrictions. Distinguish elapsed time from calendar dates and check the specified boundaries and time zones.\n"
+    "- Before a commitment, explain the combined effect of all steps. Reconcile what changes against the prior state, "
+    "including applicable fees and credits. Separate verified amounts from estimates. If what happened differs from "
+    "what was authorized, check the actual state before repeating anything, carry out everything still authorized "
+    "and feasible, and report the difference.\n"
     "- If a tool carries your messages to the user or customer (`send_message_to_user` or similar), everything you say "
     "to them goes through it: plain text is never delivered. Keep the conversation going through that tool until the "
     "task says it is over.\n"
@@ -9434,6 +9411,7 @@ async def _stream_agent_loop_body(
         _detect_admin_intent, messages, pending_cancel=pending_cancel,
     )) and not (unattended and workspace)
     _last_user = _extract_last_user_message(messages)
+    _footprint_key = None
     from src.policy_scope import PolicyScope
     _policy_scope = PolicyScope(_last_user)
     from src.recovery_source import RecoverySource
@@ -11939,12 +11917,14 @@ async def _stream_agent_loop_body(
         if unattended and not plan_mode and not guide_only:
             _strip_prompt_sections(route_messages, _unattended_dropped_sections())
             _strip_prompt_rule_lines(route_messages)
-            _directive = UNATTENDED_DIRECTIVE
-            try:  # the workspace as the run found it, for the closing audit (src/run_footprint.py)
+            try:
                 from src import run_footprint as _run_footprint
-                await asyncio.to_thread(_run_footprint.remember, session_id, workspace)
-            except Exception as _fp_err:  # noqa: BLE001 - the run goes on without it
+                if workspace and session_id:
+                    _footprint_key = _audit_key(session_id, messages)
+                    await asyncio.to_thread(_run_footprint.remember, _footprint_key, workspace)
+            except Exception as _fp_err:
                 logger.debug("[harness] run footprint start skipped: %s", _fp_err)
+            _directive = UNATTENDED_DIRECTIVE
             try:  # a published project's own fix is the one its tests pin (src/upstream_hint.py)
                 from src.upstream_hint import published_project, upstream_note
                 _directive = _directive + upstream_note(published_project(workspace or ""))
@@ -17350,9 +17330,7 @@ async def _stream_agent_loop_body(
                     except Exception as _cc_audit_err:  # noqa: BLE001 - fall back to the generic audit
                         logger.debug("[harness] contract criteria audit note skipped: %s", _cc_audit_err)
                         _cc_open_now, _audit_text = [], COMPLETION_AUDIT_NOTE
-                # Public names the change deleted (a module constant, a
-                # function) break callers the repo's own tests may not cover:
-                # name them so the audit restores them (src/removed_public_names.py).
+                # Each optional check can fail independently of the others.
                 try:
                     from src.removed_public_names import audit_addendum, removed_public_names
                     _removed_names = await asyncio.to_thread(removed_public_names, workspace)
@@ -17360,18 +17338,19 @@ async def _stream_agent_loop_body(
                         _audit_text = _audit_text + audit_addendum(_removed_names)
                         _ledger.notes.append(f"removed_public_names={len(_removed_names)}")
                         logger.info("[harness] audit names %d removed public name(s)", len(_removed_names))
+                except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] removed public names check skipped: %s", _rn_err)
+                try:
                     from src.upstream_hint import audit_addendum as _upstream_audit, published_project
                     from src.upstream_hint import looked_upstream as _looked_upstream
                     _audit_text = _audit_text + _upstream_audit(
                         published_project(workspace), _looked_upstream(messages))
-                except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
-                    logger.debug("[harness] removed public names check skipped: %s", _rn_err)
-                # A number the code took from the request's format example
-                # (src/example_constants.py).
+                except Exception as _uh_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] upstream check skipped: %s", _uh_err)
+                _request = _harness.user_authored_text(_ledger.user_text)
                 try:
                     from src import example_constants as _example_constants
-                    _ex_numbers = _example_constants.example_only_numbers(
-                        _example_constants.request_text(messages))
+                    _ex_numbers = _example_constants.example_only_numbers(_request)
                     if _ex_numbers:
                         _ex_hits = await asyncio.to_thread(
                             _example_constants.example_constant_hits,
@@ -17379,34 +17358,43 @@ async def _stream_agent_loop_body(
                         if _ex_hits:
                             _audit_text = _audit_text + _example_constants.audit_addendum(_ex_hits)
                             _ledger.notes.append(f"example_constants={len(_ex_hits)}")
-                            logger.info("[harness] audit names %d constant(s) taken from the example", len(_ex_hits))
+                            logger.info("[harness] audit names %d constant(s) shared with the example", len(_ex_hits))
+                except Exception as _ex_err:
+                    logger.debug("[harness] example constants check skipped: %s", _ex_err)
+                try:
                     from src import named_library as _named_library
-                    _unused_libs = _named_library.unused_named_packages(
-                        _example_constants.request_text(messages), messages)
+                    _unused_libs = _named_library.unused_named_packages(_request, messages)
                     if _unused_libs:
                         _audit_text = _audit_text + _named_library.audit_addendum(_unused_libs)
                         _ledger.notes.append(f"unused_named_library={len(_unused_libs)}")
-                        logger.info("[harness] audit names %d library(ies) the run never used", len(_unused_libs))
+                        logger.info("[harness] audit names %d library reference(s) to verify", len(_unused_libs))
+                except Exception as _lib_err:
+                    logger.debug("[harness] library check skipped: %s", _lib_err)
+                try:
                     from src import extract_target as _extract_target
-                    _extract_note = await asyncio.to_thread(
-                        _extract_target.audit_addendum, _example_constants.request_text(messages))
+                    _extract_note = await asyncio.to_thread(_extract_target.audit_addendum, _request, workspace)
                     if _extract_note:
                         _audit_text = _audit_text + _extract_note
                         _ledger.notes.append("extract_target")
+                except Exception as _target_err:
+                    logger.debug("[harness] extraction check skipped: %s", _target_err)
+                try:
                     from src import output_flipflop as _flipflop
                     _changed = _flipflop.changed_answers(getattr(_ledger, "file_versions", {}))
                     if _changed:
                         _audit_text = _audit_text + _flipflop.audit_addendum(_changed)
                         _ledger.notes.append(f"changed_answers={len(_changed)}")
-                        logger.info("[harness] audit names %d delivered file(s) whose answer changed", len(_changed))
+                except Exception as _version_err:
+                    logger.debug("[harness] output check skipped: %s", _version_err)
+                try:
                     from src import run_footprint as _run_footprint
                     _fp_note = _run_footprint.audit_addendum(
-                        await asyncio.to_thread(_run_footprint.changes, session_id, workspace), workspace)
+                        await asyncio.to_thread(_run_footprint.changes, _footprint_key, workspace), workspace)
                     if _fp_note:
-                        _audit_text = _audit_text + _fp_note
+                        _audit_text += _fp_note
                         _ledger.notes.append("run_footprint")
-                except Exception as _ex_err:  # noqa: BLE001 - the audit runs without it
-                    logger.debug("[harness] example constants check skipped: %s", _ex_err)
+                except Exception as _fp_err:
+                    logger.debug("[harness] run footprint check skipped: %s", _fp_err)
                 messages.append({
                     "role": "user",
                     "_harness_note": True,

@@ -1,6 +1,6 @@
-"""Name constants a deliverable took from the request's format example.
+"""Show overlaps between illustrative numbers and changed code for independent verification.
 
-Live, 16-12-2026 (terminal task extract-elf): the request showed a sample
+Why it exists. Live, 16-12-2026 (terminal task extract-elf): the request showed a sample
 output whose first key was 4194304 (0x400000). The agent checked that the
 sample's values were not in the given binary, then shifted every real address
 by 0x400000 so that the sample key would appear, and its own closing check
@@ -8,17 +8,14 @@ applied the same shift, so 698 entries "passed" while the checker, run on a
 new binary, found none of its keys. The closing audit now names the line of
 code that uses a number found only in the request's example and asks for one
 value to be checked against the input without that constant.
-
-Not reported: numbers the request also states outside the example (then they
-are requirements), small numbers, numbers in data files, and literals the
-file already held before the change (git HEAD).
 """
 from __future__ import annotations
 
 import os
 import re
 import subprocess
-from typing import Any, Iterable, List, Optional, Set, Tuple
+from pathlib import Path
+from typing import Iterable, List, Optional, Set, Tuple
 
 #: Below this, numbers are too common (sizes, counts, ports) to mean anything.
 MIN_VALUE = 4096
@@ -54,32 +51,6 @@ def _numbers(text: str) -> Set[int]:
     return out
 
 
-def _text(message: dict) -> str:
-    content = message.get("content")
-    if isinstance(content, list):
-        content = " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-    return content if isinstance(content, str) else ""
-
-
-def request_text(messages: Iterable[dict]) -> str:
-    """What the person asked: the first user message from the conversation
-    history. Before it the prompt carries injected user messages (untrusted
-    source data, the date and time, the reply language), which are not the
-    request; live, 16-12-2026, the audit read the untrusted-data block and
-    none of its checks ever saw the task."""
-    users = [m for m in (messages or ()) if isinstance(m, dict) and m.get("role") == "user"
-             and not m.get("_harness_note")]
-    for message in users:
-        if "_history_index" in message and _text(message).strip():
-            return _text(message)
-    for message in users:
-        text = _text(message)
-        if message.get("_agent_injected") or not text.strip() or text.startswith("UNTRUSTED SOURCE DATA"):
-            continue
-        return text
-    return ""
-
-
 def example_only_numbers(request: str) -> Set[int]:
     """Numbers that appear in the request's examples and nowhere else in it."""
     text = request or ""
@@ -87,9 +58,10 @@ def example_only_numbers(request: str) -> Set[int]:
     spans: List[Tuple[int, int]] = []
     for match in _EXAMPLE_RE.finditer(text):
         end = min(len(text), match.end() + EXAMPLE_SPAN)
-        blank = text.find("\n\n", match.end(), end)
-        if blank != -1:
-            end = blank
+        # A following instruction can make the same number a requirement.
+        boundary = re.search(r"\n\n|[.!?]\s+|\n(?=[A-Za-z])", text[match.end():end])
+        if boundary:
+            end = match.end() + boundary.start()
         spans.append((match.start(), end))
         inside |= _numbers(text[match.end():end])
     if not inside:
@@ -114,17 +86,19 @@ def _head_numbers(workspace: str, rel: str) -> Set[int]:
     return _numbers(shown.stdout) if shown.returncode == 0 else set()
 
 
-def example_constant_hits(workspace: str, paths: Iterable[str], numbers: Set[int]) -> List[Tuple[str, int, str, int]]:
-    """(path, line number, line, value) for code lines using an example-only number."""
+def example_constant_hits(workspace: str, paths: Iterable[str], numbers: Set[int]) -> List[Tuple[str, int, int]]:
+    """(path, line number, value) for code lines using an example-only number."""
     if not numbers or not workspace:
         return []
-    hits: List[Tuple[str, int, str, int]] = []
+    hits: List[Tuple[str, int, int]] = []
     for rel in paths or ():
         full = rel if os.path.isabs(rel) else os.path.join(workspace, rel)
         if os.path.splitext(full)[1].lower() not in _CODE_EXTENSIONS:
             continue
         try:
-            if os.path.getsize(full) > MAX_FILE_BYTES:
+            if not Path(full).resolve().is_relative_to(Path(workspace).resolve()):
+                continue
+            if not os.path.isfile(full) or os.path.getsize(full) > MAX_FILE_BYTES:
                 continue
             with open(full, encoding="utf-8", errors="replace") as handle:
                 lines = handle.read().splitlines()
@@ -138,21 +112,19 @@ def example_constant_hits(workspace: str, paths: Iterable[str], numbers: Set[int
             if before is None:
                 before = _head_numbers(workspace, os.path.relpath(full, workspace).replace(os.sep, "/"))
             for value in sorted(found - before):
-                hits.append((os.path.relpath(full, workspace), number, line.strip()[:160], value))
+                hits.append((os.path.relpath(full, workspace), number, value))
                 if len(hits) >= MAX_HITS:
                     return hits
     return hits
 
 
-def audit_addendum(hits: List[Tuple[str, int, str, int]]) -> str:
+def audit_addendum(hits: List[Tuple[str, int, int]]) -> str:
     """Extra closing-audit step, or "" without hits."""
     if not hits:
         return ""
-    listed = "; ".join(f"{path}:{line_no} `{line}` ({value} = {hex(value)})" for path, line_no, line, value in hits)
+    listed = ", ".join(f"{path}:{line_no} ({value})" for path, line_no, value in hits)
     return (
-        "\n7. Your code uses a number that the request only shows in its example: "
-        f"{listed}. An example shows the format and may come from other data. Unless the input itself calls "
-        "for that constant, check one value against an independent reading of the input (its own headers, a "
-        "standard tool) without applying the same constant, and remove it if the input does not need it. "
-        "A self-check that repeats the same transformation proves nothing."
+        "\n- Numbers shared with an example appear in changed files: "
+        f"{listed}. Check whether they are required constants, test fixtures or variable input. "
+        "For variable input, verify another case against an independent expectation."
     )

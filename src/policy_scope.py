@@ -43,13 +43,13 @@ def _contrasts(body: str):
             continue
         allowed = modal[0].casefold() in {"can", "may", "allowed", "puede", "pueden"}
         for label in names.findall(_words(line)):
-            clauses.setdefault(label, {}).setdefault((heading, allowed), excerpt)
+            clauses.setdefault(label, {}).setdefault((heading, allowed), []).append(excerpt)
 
     pairs = {}
     for label, rules in clauses.items():
-        for (operation, allowed), line in rules.items():
+        for (operation, allowed), lines in rules.items():
             if any(other != operation and sign != allowed for other, sign in rules):
-                pairs.setdefault(label, []).append(f"{operation}: {line}")
+                pairs.setdefault(label, []).extend(f"{operation}: {line}" for line in lines)
     return pairs
 
 
@@ -60,7 +60,8 @@ class PolicyScope:
         self._pending = {}
         if isinstance(request, str) and "<" in request:
             for block in _BLOCK.finditer(request):
-                self._pending.update(_contrasts(block[2]))
+                for label, lines in _contrasts(block[2]).items():
+                    self._pending.setdefault(label, []).extend(lines)
 
     def note(self, result: dict) -> str:
         if not self._pending or not isinstance(result, dict):

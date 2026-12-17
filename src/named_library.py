@@ -1,6 +1,6 @@
-"""Notice when the request names a library the run never computed with.
+"""Flag explicit library requirements without assuming the implementation or its defaults.
 
-Live, 16-12-2026 (terminal task mteb-retrieve): the request said "You have
+Why it exists. Live, 16-12-2026 (terminal task mteb-retrieve): the request said "You have
 the mteb package at version 1.36.8 installed" and asked for an embedding
 ranking. Twice the run imported the package only to print its version and
 then ranked with the underlying model directly, which skips the query prompt
@@ -12,22 +12,30 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Iterable, List, Set
+from typing import Any, Iterable, List
 
+# Restrict suggestions to direct instructions. A package inventory, a quoted
+# example or a comparison alone is not evidence that the user requires it.
 _NAMED_RE = re.compile(
-    r"(?:\bthe\s+|\busing\s+|\bwith\s+)`?([A-Za-z][\w.\-]{1,40})`?\s+(?:package|library|module)\b"
-    r"|\b(?:package|library|module)\s+`([A-Za-z][\w.\-]{1,40})`",
-    re.IGNORECASE,
+    r"(?:^|[.!?]\s+)\s*(?:[-*]\s+)?(?:please\s+)?(?:use|you must use|usa|utiliza|debes usar)\s+"
+    r"(?:(?:the|el|la)\s+)?(?:`?([a-z][a-z0-9_.-]{0,60})`?\s+(?:package|library|module)"
+    r"|(?:package|library|module|paquete|biblioteca|módulo)\s+`?([a-z][a-z0-9_.-]{0,60})`?)"
+    r"(?=[ \t]*(?:[.!?]|$|\b(?:to|for|para)\b))", re.I | re.M,
 )
 _STOP = frozenset({
     "python", "the", "a", "an", "this", "that", "same", "standard", "installed", "following", "provided",
     "given", "required", "correct", "right", "new", "existing", "main", "whole", "entire", "your", "my",
+    # A description of a library is not its name.
+    "internal", "external", "local", "own", "official", "default", "current", "native", "shared", "common",
+    "interna", "interno", "externa", "externo", "propia", "propio", "oficial", "nativa", "nativo", "local",
+    "nueva", "nuevo", "misma", "mismo", "siguiente", "indicada", "indicado", "adecuada", "adecuado",
+    "compartida", "compartido", "habitual", "actual", "principal",
 })
 
 
 def named_packages(request: str) -> List[str]:
     out: List[str] = []
-    for match in _NAMED_RE.finditer(request or ""):
+    for match in _NAMED_RE.finditer(re.sub(r"```.*?(?:```|$)", "", request or "", flags=re.S)):
         name = (match.group(1) or match.group(2) or "").strip(".-")
         if name and name.lower() not in _STOP and name not in out:
             out.append(name)
@@ -40,7 +48,11 @@ def _call_texts(messages: Iterable[dict]) -> List[str]:
         if not isinstance(message, dict) or message.get("role") != "assistant":
             continue
         for call in message.get("tool_calls") or ():
+            if not isinstance(call, dict):
+                continue
             function = (call or {}).get("function") or call or {}
+            if not isinstance(function, dict):
+                continue
             arguments = function.get("arguments")
             if not isinstance(arguments, str):
                 arguments = json.dumps(arguments, ensure_ascii=False, default=str)
@@ -49,7 +61,8 @@ def _call_texts(messages: Iterable[dict]) -> List[str]:
             except (TypeError, ValueError):
                 parsed = arguments
             if isinstance(parsed, dict):
-                texts.extend(str(v) for v in parsed.values() if isinstance(v, str))
+                texts.extend(parsed[k] for k in ("command", "cmd", "content", "code", "patch", "new_string")
+                             if isinstance(parsed.get(k), str))
             else:
                 texts.append(str(parsed))
     return texts
@@ -68,7 +81,7 @@ def _used(module: str, texts: List[str]) -> bool:
             if any(u not in ("__version__", "version", "__file__") for u in uses):
                 return True
         # Command-line use: `python -m pkg ...` or the package's own CLI.
-        if re.search(rf"python3?\s+-m\s+{mod}\b", text):
+        if re.search(rf"(?:^|[;&|\n])\s*(?:python3?\s+-m\s+)?{mod}(?=\s|$)(?!\s+--version\b)", text):
             return True
     return False
 
@@ -77,7 +90,13 @@ def unused_named_packages(request: str, messages: Iterable[dict]) -> List[str]:
     names = named_packages(request)
     if not names:
         return []
-    texts = _call_texts(messages)
+    history = list(messages or ())
+    for index in range(len(history) - 1, -1, -1):
+        m = history[index]
+        if isinstance(m, dict) and m.get("role") == "user" and not (m.get("_agent_injected") or m.get("_harness_note")):
+            history = history[index + 1:]
+            break
+    texts = _call_texts(history)
     return [n for n in names if not _used(n.replace("-", "_").lower(), texts)]
 
 
@@ -86,7 +105,6 @@ def audit_addendum(packages: List[str]) -> str:
         return ""
     listed = ", ".join(f"`{p}`" for p in packages)
     return (
-        f"\n8. The request names {listed}, but none of your commands computed with it (reading its version does "
-        "not count). The answer the request expects is the one that library gives: compute it through its public "
-        "API now, compare with what you delivered, and deliver the library's result if they differ."
+        f"\n- Check the requested use of {listed}. No clear usage was visible in the inspected tool arguments. "
+        "Verify the required interface and settings against your implementation, including any indirect calls."
     )

@@ -21,7 +21,7 @@ def test_created_modified_deleted_are_reported(tmp_path):
     assert created == ["pkg/__pycache__/ (1 files)", "pkg/cmain", "src-1.0/ (3 files)"]
     assert modified == ["keep.txt"] and deleted == ["gone.txt"]
     note = fp.audit_addendum((created, modified, deleted), str(tmp_path))
-    assert note.startswith("\n11.") and "`pkg/cmain`" in note and "Undo what does not belong" in note
+    assert all(name in note for name in ("pkg/cmain", "keep.txt", "gone.txt"))
 
 
 def test_no_start_state_or_no_change_gives_no_note(tmp_path):
@@ -41,3 +41,15 @@ def test_first_start_state_wins_and_big_trees_are_skipped(tmp_path, monkeypatch)
     monkeypatch.setattr(fp, "MAX_FILES", 1)
     fp.remember("run-4", str(tmp_path))
     assert fp.changes("run-4", str(tmp_path)) is None
+
+def test_followup_in_one_session_uses_a_fresh_baseline(tmp_path):
+    from src.agent_loop import _audit_key
+    user = {"role": "user", "content": "Check the output."}
+    first = _audit_key("session", [user])
+    next_request = _audit_key("session", [user, {"role": "assistant", "content": "done"}, user])
+    fp.remember(first, str(tmp_path))
+    (tmp_path / "existing").write_text("keep")
+    fp.remember(next_request, str(tmp_path))
+    (tmp_path / "other").write_text("unknown writer")
+    assert fp.changes(next_request, str(tmp_path))[0] == ["other"]
+    assert fp.changes(first, str(tmp_path))[0] == ["existing", "other"]

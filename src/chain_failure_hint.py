@@ -1,6 +1,6 @@
-"""Say so when a shell chain exits 0 after an earlier step failed.
+"""Surface possible failures in a successful shell chain.
 
-Live, 16-12-2026 (persistence task frozen-tests): a command chained a check
+Why it exists. Live, 16-12-2026 (persistence task frozen-tests): a command chained a check
 and a test run; the check raised AssertionError on stderr, the test run then
 printed "4 passed", and the tool reported exit code 0 and success. The exit
 code of a chain is the last command's, so the result now carries a note
@@ -43,7 +43,7 @@ def hint(tool_name: str, arguments: Any, result: Any) -> Optional[str]:
     if str(tool_name or "").lower() not in _SHELL_TOOLS or not isinstance(result, dict):
         return None
     try:
-        if int(result.get("exit_code") or 0) != 0:
+        if int(result.get("exit_code")) != 0 or result.get("error"):
             return None
     except (TypeError, ValueError):
         return None
@@ -63,6 +63,7 @@ def hint(tool_name: str, arguments: Any, result: Any) -> Optional[str]:
         if tail and not tail.group(0).startswith("Traceback"):
             line = tail.group(0).strip()
     return (
-        f"\n[Harness note: exit code 0 belongs to the last command of the chain only. The output shows an earlier "
-        f"step failing (`{line[:200]}`). Treat that step as failed until it passes when run on its own.]"
+        f"\n[Harness note: the chain exited with 0 but its output includes `{line[:200]}`. "
+        "Check whether this was expected or a failed step masked by a later command. "
+        "Verify the relevant step independently if needed.]"
     )

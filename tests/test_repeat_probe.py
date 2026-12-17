@@ -30,7 +30,7 @@ def test_native_repeat_compares_execution_results_but_keeps_live_clocks(monkeypa
 
     monkeypatch.setattr(tool_clock, "enabled", lambda: True)
     history = []
-    marker = "this exact call has now returned"
+    marker = repeat_note(3)
 
     def append(i, **changes):
         raw = {

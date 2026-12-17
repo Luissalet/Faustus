@@ -16,29 +16,29 @@ def _repo(tmp_path, files):
 
 BASE = (
     "from app import utils\n\n"
-    "LEVEL_TAGS = utils.get_level_tags()\n"
+    "EXPORT_FORMATS = utils.get_formats()\n"
     "_cache = {}\n\n"
     "def helper():\n    return 1\n\n"
-    "class Message:\n    def level_tag(self):\n        return LEVEL_TAGS.get(1, '')\n"
+    "class Message:\n    def level_tag(self):\n        return EXPORT_FORMATS.get(1, '')\n"
 )
 
 
 def test_a_deleted_module_constant_is_reported(tmp_path):
     _repo(tmp_path, {"base.py": BASE})
     (tmp_path / "base.py").write_text(
-        BASE.replace("LEVEL_TAGS = utils.get_level_tags()\n", "").replace("LEVEL_TAGS.get", "utils.get_level_tags().get"),
+        BASE.replace("EXPORT_FORMATS = utils.get_formats()\n", "").replace("EXPORT_FORMATS.get", "utils.get_formats().get"),
         encoding="utf-8",
     )
     removed = removed_public_names(str(tmp_path))
-    assert removed == [("base.py", "LEVEL_TAGS")]
+    assert removed == [("base.py", "EXPORT_FORMATS")]
     note = audit_addendum(removed)
-    assert "`LEVEL_TAGS` (base.py)" in note and note.startswith("\n5.")
+    assert "`EXPORT_FORMATS` (base.py)" in note
 
 
 def test_rewritten_or_private_names_are_not_reported(tmp_path):
     _repo(tmp_path, {"base.py": BASE, "ui.js": "export function render() {}\nexport const SIZE = 1\n"})
     changed = (
-        BASE.replace("LEVEL_TAGS = utils.get_level_tags()", "LEVEL_TAGS = dict(utils.get_level_tags())")
+        BASE.replace("EXPORT_FORMATS = utils.get_formats()", "EXPORT_FORMATS = dict(utils.get_formats())")
         .replace("_cache = {}\n", "")
         .replace("def helper():\n    return 1", "def helper():\n    return 2")
     )
@@ -56,7 +56,7 @@ def test_outside_a_git_work_tree_nothing_is_reported(tmp_path):
 
 def test_helpers_removed_from_test_files_are_not_reported(tmp_path):
     (tmp_path / "tests").mkdir()
-    _repo(tmp_path, {"tests/base.py": "class override_settings_tags:\n    pass\n", "test_x.py": "HELPER = 1\n"})
+    _repo(tmp_path, {"tests/base.py": "class temporary_formats:\n    pass\n", "test_x.py": "HELPER = 1\n"})
     (tmp_path / "tests" / "base.py").write_text("", encoding="utf-8")
     (tmp_path / "test_x.py").write_text("", encoding="utf-8")
     assert removed_public_names(str(tmp_path)) == []
