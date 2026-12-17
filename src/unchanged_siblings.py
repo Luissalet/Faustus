@@ -185,7 +185,9 @@ def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
     return (
         "\n- Your own search also showed " + listed + ", which this request left unchanged next to the lines it "
         "replaced. Does that place share the change, or must it keep its behaviour? Settle it by tracing where the values "
-        "it handles come from and where they go, not by what they are called. If it bears on the request and it "
-        "is allowed, check it with a test of its behaviour (reading or compiling it is not one), or say what was left "
-        "unverified."
+        "it handles come from and where they go, not by what they are called. What would this place do differently if "
+        "the change applied here? Where relevant and allowed, exercise an input that tells the requested behaviour from "
+        "the previous one: a check that would also have passed before shows only compatibility, and reading or "
+        "compiling is not a check. If the two places have separate contracts, name the evidence for that boundary. "
+        "State what was left unverified."
     )

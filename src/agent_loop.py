@@ -11940,7 +11940,9 @@ async def _stream_agent_loop_body(
             _strip_prompt_rule_lines(route_messages)
             try:
                 from src import run_footprint as _run_footprint
-                if workspace and session_id:
+                if workspace and session_id and _footprint_key is None:
+                    # The first key of the turn stands: a route rebuilt later
+                    # must not take an already edited tree for the start.
                     _footprint_key = _audit_key(session_id, messages)
                     await asyncio.to_thread(_run_footprint.remember, _footprint_key, workspace)
             except Exception as _fp_err:

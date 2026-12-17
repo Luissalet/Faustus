@@ -69,7 +69,10 @@ def test_the_other_place_the_search_showed_is_asked_about(repo):
     assert "`pkg/reader.py` line 2" in note
     assert "short" not in note and "NAME" not in note                # places, never the pattern or the values
     assert "Does that place share the change, or must it keep its behaviour?" in note
-    assert "reading or compiling it is not one" in note
+    assert "reading or" in note and "compiling is not a check" in note
+    assert "exercise an input that tells the requested behaviour from the previous one" in note
+    assert "a check that would also have passed before shows only compatibility" in note
+    assert "If the two places have separate contracts, name the evidence for that boundary" in note
     assert "tracing where the values it handles come from and where they go, not by what they are called" in note
     for order in ("change it too", "update it", "must be changed", "apply the same"):
         assert order not in note.lower()
