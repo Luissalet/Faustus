@@ -10,9 +10,13 @@ did not (benchmark, 15-12: three repository fixes lost that way).
 
 A name in local metadata is not evidence of publication: a private
 application has a ``pyproject.toml`` with a name too. The project counts as
-published only when its own metadata or its git remote points at a public
-code host or package index, or its README links to a page of that name on
-one, and nothing in the metadata marks it private.
+published only when its metadata, its git remote or its README points at a
+page of the project's own name on a public code host or package index, and
+nothing in the metadata marks it private. A link to another project (a
+dependency fetched from a code host, a tool the README mentions) says
+nothing about this one. A private repository on a public host cannot be
+told apart from here; the search then finds nothing and the run falls back
+on the codebase's own conventions.
 """
 from __future__ import annotations
 
@@ -43,22 +47,23 @@ def _read(path: Path, limit: int = 200_000) -> str:
 
 
 def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", text.lower())
+    text = text.lower()
+    return re.sub(r"[^a-z0-9]+", "", text[:-4] if text.endswith(".git") else text)
 
 
 def _public_provenance(root: Path, name: str = "") -> bool:
-    """Whether the tree itself says where it is published. A README links to
-    many projects, so there only a page carrying this project's name counts."""
+    """Whether the tree itself says where it is published: a page that
+    carries this project's own name on a public code host or package index."""
     metadata = "\n".join(_read(root / filename) for filename in _METADATA_FILES)
     if _PRIVATE_RE.search(metadata):
         return False
-    if _PUBLIC_HOST_RE.search(metadata) or _PUBLIC_HOST_RE.search(_read(root / ".git" / "config", 20_000)):
-        return True
     slug = _slug(name.rsplit("/", 1)[-1])
     if len(slug) < 3:
         return False
-    for filename in _README_FILES:
-        for match in _PUBLIC_HOST_RE.finditer(_read(root / filename, 100_000)):
+    sources = [metadata, _read(root / ".git" / "config", 20_000)]
+    sources += [_read(root / filename, 100_000) for filename in _README_FILES]
+    for text in sources:
+        for match in _PUBLIC_HOST_RE.finditer(text):
             if slug in {_slug(part) for part in re.split(r"[/#?]", match.group(1))[:3]}:
                 return True
     return False

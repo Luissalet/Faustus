@@ -81,3 +81,15 @@ def test_a_readme_counts_only_when_it_links_to_the_project_itself(tmp_path):
     assert published_project(str(tmp_path)) == ""
     (tmp_path / "README.md").write_text("Get it: git clone git://github.com/sympy/sympy.git\n", encoding="utf-8")
     assert published_project(str(tmp_path)) == "sympy"
+
+
+def test_a_dependency_fetched_from_a_code_host_is_not_the_project_s_own_page(tmp_path):
+    _git(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "local-app"\ndependencies = ["widget @ https://github.com/vendor/widget/archive/main.zip"]\n',
+        encoding="utf-8")
+    assert published_project(str(tmp_path)) == ""
+    (tmp_path / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/vendor/widget.git\n', encoding="utf-8")
+    assert published_project(str(tmp_path)) == ""
+    (tmp_path / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/team/local-app.git\n', encoding="utf-8")
+    assert published_project(str(tmp_path)) == "local-app"
