@@ -11769,6 +11769,9 @@ async def _stream_agent_loop_body(
 
     async def _build_route_request_state(candidate_url, candidate_model, candidate_headers, source_messages, *,
                                          excluded_panel_edits=frozenset(), track_tool_offer=False):
+        # The start state is kept here and read at the closing audit of the
+        # enclosing turn: without this the audit never saw the key.
+        nonlocal _footprint_key
         compaction_state: Dict = {}
         from src.context_compactor import refresh_compaction_approvals
         compacted_source = refresh_compaction_approvals(
