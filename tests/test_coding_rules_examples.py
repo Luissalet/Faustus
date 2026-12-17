@@ -44,3 +44,9 @@ def test_the_contract_rule_fixes_no_value_and_allows_a_requested_change():
     both = next(l for l in rules.splitlines() if "makes an existing check fail" in l)
     assert "first look for an implementation that satisfies both the request and the check as it stands" in both
     assert "only when you can show that no such implementation exists" in both
+
+
+def test_two_routes_that_disagree_are_not_settled_by_preference():
+    directive = agent_loop.UNATTENDED_DIRECTIVE
+    assert "When two ways of getting the same result disagree, find out why before choosing between them" in directive
+    assert "goes through what the request names or says is at hand stands, unless the request says otherwise" in directive
