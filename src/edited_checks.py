@@ -220,8 +220,11 @@ def audit_addendum(places: List[Place]) -> str:
     return (
         "\n- This request edited existing checks while it changed the code they exercise: " + listed + ". A check "
         "that passes after you edited it shows the new behaviour; it does not show that what it checked before still "
-        "holds. For each place, say whether the request calls for the earlier behaviour to change. Where it does not, "
-        "or you cannot tell, and it is allowed, run the check as it stood before your edit against the code as it is "
-        "now, in an isolated copy that leaves your work untouched, and report what it shows. State what was left "
-        "unverified."
+        "holds. For each place, describe the exact situation the check set up before your edit, from its inputs and "
+        "fixtures and not from its name or message, and point to the part of the request that speaks of that same "
+        "situation. If the request speaks of a neighbouring situation and not of that one, both hold: the requested "
+        "behaviour where the request applies, and the earlier behaviour in the situation the check set up, so the "
+        "check as it stood should still pass next to a new one for what was requested. Where you cannot tell, and it "
+        "is allowed, run the check as it stood before your edit against the code as it is now, in an isolated copy "
+        "that leaves your work untouched, and report what it shows. State what was left unverified."
     )

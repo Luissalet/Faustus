@@ -296,9 +296,10 @@ def edit_note(runs: Optional[Dict[str, Dict[str, Any]]], path: str) -> str:
             return (
                 f"\n[Harness note] `{path}` holds a check that failed in this request's last run of it. A green "
                 "run after this edit shows the expectation as it is now written; the failure against the earlier "
-                "one stays a separate fact. Decide whether the request calls for the earlier behaviour to change. "
-                "If it does not, or you cannot tell, the code should also satisfy the check as it stood; say in "
-                "your answer which it is."
+                "one stays a separate fact. Describe the exact situation the check set up, from its inputs and "
+                "fixtures and not from its name or message, and find the part of the request that speaks of that "
+                "same situation. If the request speaks of a neighbouring one, or you cannot tell, the code should "
+                "also satisfy the check as it stood; say in your answer which it is."
             )
     return ""
 
