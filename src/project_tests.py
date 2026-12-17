@@ -311,7 +311,8 @@ def detect_test_command(workspace: str, override: Optional[str] = None,
             }
         return {
             "kind": "pytest", "python": py, "note": kind_note,
-            "argv": [py, "-m", "pytest", "-x", "-q", "--no-header", "-p", "no:cacheprovider", "--color=no"],
+            # -rfEp: failures and errors as always, plus each test that passed, so that "it passed" is something seen
+            "argv": [py, "-m", "pytest", "-x", "-q", "-rfEp", "--no-header", "-p", "no:cacheprovider", "--color=no"],
             "label": "pytest -x -q",
         }
     npm_script = _npm_test_script(workspace)
@@ -540,6 +541,11 @@ def _run_tests_once(
         result["command"] = shell_cmd
     else:
         argv = list(spec.get("argv") or [])
+        if argv and spec.get("kind") == "pytest" and not any(_REPORTS_PASSES_RE.match(str(a)) for a in argv):
+            # A spec made elsewhere (or before the runner was asked for it): a
+            # later comparison needs the passes named, not deduced.
+            cut = argv.index("--") if "--" in argv else len(argv)
+            argv = argv[:cut] + ["-rfEp"] + argv[cut:]
         if not argv:
             # Nothing runnable (e.g. no interpreter for pytest): that is
             # "could not verify", not a failing suite.
@@ -647,8 +653,16 @@ def _run_tests_once(
                           summary=f"timed out after {int(timeout)} s")
     finally:
         _release_cpu_heavy(cpu_heavy_ticket)
-    out = (stdout or "") + (("\n" + stderr) if stderr else "")
     result["duration_s"] = round(time.time() - t0, 1)
+    if spec.get("kind") == "pytest":
+        # The tests the runner itself says passed, read before anything is
+        # cut. Their lines are then left out so that the tail still shows the
+        # failures.
+        seen, stdout = _passes_the_runner_named(stdout or "")
+        if seen:
+            result["passed_ids"] = seen[:PASSED_IDS_MAX]
+            result["passed_ids_complete"] = len(seen) <= PASSED_IDS_MAX
+    out = (stdout or "") + (("\n" + stderr) if stderr else "")
     out = out[-OUTPUT_CAP:]
     result["output_tail"] = out[-TAIL_CHARS:].strip()
     if not result["timed_out"]:
@@ -694,6 +708,11 @@ def _kill_tree(proc: "subprocess.Popen") -> None:
 
 _PYTEST_SUMMARY_RE = re.compile(r"^=*\s*((?:\d+ \w+(?:, )?)+) in [\d.]+s\s*(?:\(.*\))?\s*=*\s*$", re.M)
 _PYTEST_FAILED_RE = re.compile(r"^(?:FAILED|ERROR) (\S+)(?: - (.*))?$", re.M)
+_PYTEST_PASSED_RE = re.compile(r"^PASSED (\S+)[^\n]*\n?", re.M)
+_REPORTS_PASSES_RE = re.compile(r"^-r[A-Za-z]*[pA][A-Za-z]*$")
+_PYTEST_SUMMARY_BLOCK_RE = re.compile(r"^=+ short test summary info =+[ \t]*\n", re.M)
+_PYTEST_PASSED_COUNT_RE = re.compile(r"\b(\d+) passed\b")
+PASSED_IDS_MAX = 5000
 _PYTEST_IMPORT_RE = re.compile(r"(ModuleNotFoundError|ImportError|No module named)", re.M)
 # `python -m pytest` without pytest exits 1 with a message that never contains
 # the word "error" — it used to be scored as "your changes broke the tests".
@@ -704,6 +723,38 @@ _PYTHON_SAYS_RE = re.compile(r"^(?:.*[\\/])?python[\w.\-]*(?:\.exe)?: No module 
 _IMPORT_FAILED_RE = re.compile(r"^ModuleNotFoundError: No module named ['\"]?pytest['\"]?\.?[ \t]*$")
 _STARTUP_FRAME_RE = re.compile(r"<frozen runpy>|[\\/]runpy\.py\b")
 _RUNNER_SPOKE_RE = re.compile(r"test session starts|^collected \d+ items?|^(?:FAILED|ERROR|PASSED) \S|^=+ .* =+$", re.M)
+
+
+def _passes_the_runner_named(stdout: str):
+    """`(ids, stdout without their lines)`: the tests pytest's own closing
+    summary names as passed. Only the runner's standard output is read, only
+    the last summary block in it, and only when the line that closes the run
+    counts exactly as many passes as the block names. The same words anywhere
+    else - printed by a test, by a run inside a test, on the error stream -
+    are somebody's output, not the runner's verdict; when the block cannot be
+    told apart, nothing is read. A reported failure may run over several
+    lines, so the block is not required to be status lines only."""
+    block = None
+    for block in _PYTEST_SUMMARY_BLOCK_RE.finditer(stdout):
+        pass
+    if block is None:
+        return [], stdout
+    lines = stdout[block.end():].split("\n")
+    last = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].strip()), None)
+    if last is None or not re.search(r"\bin [\d.]+ ?s\b", lines[last]):
+        return [], stdout
+    counted = _PYTEST_PASSED_COUNT_RE.search(lines[last])
+    ids: List[str] = []
+    keep: List[str] = []
+    for line in lines[:last]:
+        found = _PYTEST_PASSED_RE.match(line + "\n") if line.startswith("PASSED ") else None
+        if found:
+            ids.append(found.group(1))
+        else:
+            keep.append(line)
+    if not ids or counted is None or int(counted.group(1)) != len(ids):
+        return [], stdout
+    return ids, stdout[:block.end()] + "\n".join(keep + lines[last:])
 
 
 def runner_absent(out: str) -> bool:
@@ -886,14 +937,20 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
     res["attribution"] = "declared" if spec.get("kind") == "custom" else "unknown"
     changed = list(changed or [])
     files = list(res.get("related_files") or []) or _test_files_from_failures(res.get("failures") or [])
+    # Why the earlier state was not looked at, when it was not: "unknown"
+    # with no reason reads the same for a missing checkpoint and for a crash.
     if not checkpoint_sha or spec.get("kind") != "pytest" or not files:
+        res["not_compared"] = ("no checkpoint of the earlier state" if not checkpoint_sha else
+                               "not a pytest run" if spec.get("kind") != "pytest" else "no test files to run again")
         return res
     if not bool(_setting("agent_project_tests_baseline", True)):
+        res["not_compared"] = "the comparison is turned off"
         return res
     import tempfile
     try:
         from src import workspace_checkpoints as wc
     except Exception:
+        res["not_compared"] = "checkpoints are not available"
         return res
     tmp = tempfile.mkdtemp(prefix="odysseus-baseline-")
     try:
@@ -912,29 +969,17 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         res["pre_existing"] = [f for f in cur if _failure_id(f) in before]
         res["new_failures"] = [f for f in cur if _failure_id(f) not in before]
         # Additive (VER-02): the baseline failures that do NOT reappear now —
-        # what this turn actually fixed, not just what it left broken. A run
-        # that stops at its first failure never got to the tests after it:
-        # their absence from its failures is not a pass. Files are run in the
-        # order they were given, so a test in a file that comes before the
-        # one where the run stopped did run, and passed; one in that file or
-        # in a later one is listed as not reached and is not called fixed.
+        # what this turn actually fixed, not just what it left broken. Not
+        # failing is not passing: the run may have stopped before reaching a
+        # test, skipped it or left it out. "Fixed" is an earlier failure the
+        # run itself names as passed; the rest is unconfirmed, whatever the
+        # options of the runner suggest.
         absent = [f for f in (base.get("failures") or []) if _failure_id(f) not in cur_ids]
-        stopped_early = bool(cur) and any(a in ("-x", "--exitfirst") or str(a).startswith("--maxfail")
-                                          for a in (spec.get("argv") or []))
-        if stopped_early:
-            order = [f for f in (res.get("related_files") or []) if str(f).endswith(".py")]
-            stops = [order.index(file) for file in (fid.split("::", 1)[0] for fid in cur_ids) if file in order]
-            stop_at = min(stops) if stops else None
-            passed, unreached = [], []
-            for f in absent:
-                file = _failure_id(f).split("::", 1)[0]
-                ran = stop_at is not None and file in order and order.index(file) < stop_at
-                (passed if ran else unreached).append(f)
-            res["fixed"] = passed
-            if unreached:
-                res["not_reached"] = unreached
-        else:
-            res["fixed"] = absent
+        passed = set(res.get("passed_ids") or [])
+        res["fixed"] = [f for f in absent if _failure_id(f) in passed]
+        unconfirmed = [f for f in absent if _failure_id(f) not in passed]
+        if unconfirmed:
+            res["unconfirmed"] = unconfirmed
         exempt = [f for f in res["pre_existing"]
                   if not _name_related_test(_failure_id(f).split("::", 1)[0], changed)]
         res["exempt"] = exempt
@@ -943,6 +988,8 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
             res["summary"] = (res.get("summary") or "failed") + " — all failing before this change too (pre-existing)"
     except Exception as e:  # noqa: BLE001
         logger.debug("[project-tests] baseline comparison failed: %s", e)
+        if res.get("attribution") != "compared":
+            res["not_compared"] = f"the comparison broke ({type(e).__name__})"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return res
@@ -1140,8 +1187,8 @@ def compact(res: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         return None
     keys = ("ran", "kind", "label", "scope", "ok", "exit_code", "output_matched", "timed_out", "duration_s",
             "summary", "failures", "inconclusive", "command", "related_files", "interpreter", "attribution",
-            "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed",
-            "node_tests", "ui_verify")
+            "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed", "unconfirmed",
+            "node_tests", "ui_verify", "verifier_error", "not_compared")
     out = {k: res.get(k) for k in keys if k in res}
     out["output_tail"] = (res.get("output_tail") or "")[-1500:]
     return out

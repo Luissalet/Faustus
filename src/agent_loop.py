@@ -17566,6 +17566,15 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
                 except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
+                try:  # assertions of its own checks that failed and were then changed (src/refitted_checks.py)
+                    from src import refitted_checks as _refitted_audit
+                    _refit_note = _refitted_audit.audit_addendum(getattr(_ledger, "refits", None))
+                    if _refit_note:
+                        _audit_text += _refit_note
+                        _ledger.notes.append(f"refitted_checks={len(_ledger.refits)}")
+                        logger.info("[harness] audit names %d assertion(s) changed after failing", len(_ledger.refits))
+                except Exception as _rf_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] refitted checks skipped: %s", _rf_err)
                 try:  # test runs of this request whose failures nothing cleared (src/suite_outcome.py)
                     from src import suite_outcome as _suite_outcome
                     if _ledger.mutations or _tree_changed:
@@ -18138,6 +18147,7 @@ async def _stream_agent_loop_body(
                     if _tests_on and _ledger.tests_need_run():
                         _ledger.tests_runs += 1
                         _tests_source_epoch = _ledger.mutation_epoch
+                        _tests_announced = False
                         try:
                             from src import project_tests as _ptests
                             _tests_python = str(getattr(_ledger, "test_interpreter", "") or "") or None
@@ -18148,6 +18158,7 @@ async def _stream_agent_loop_body(
                             _tres = None
                             if _tspec:
                                 yield f'data: {json.dumps({"type": "harness_check", "status": "tests_running", "round": round_num, "label": _tspec.get("label")})}\n\n'
+                                _tests_announced = True
                                 _tres = await asyncio.to_thread(
                                     _ptests.run_for_turn, workspace, _ledger.mutated_paths(),
                                     override=_hopts.get("test_command"),
@@ -18170,6 +18181,19 @@ async def _stream_agent_loop_body(
                         except Exception as _pt_err:
                             logger.debug("[harness] project tests failed to run: %s", _pt_err)
                             _tres = None
+                            if _tests_announced:
+                                # The check was started and broke inside the runtime. That is
+                                # not "there were no tests", and it is not the project failing
+                                # either: no repair is asked for, and the close is not a pass.
+                                logger.warning("[harness] the closing test run broke inside the runtime: %s", _pt_err)
+                                try:
+                                    _ledger.record_tests({
+                                        "ran": False, "ok": None, "inconclusive": True, "verifier_error": True,
+                                        "summary": "the closing test run could not be carried out "
+                                                   "(an error of the runtime, not of the project)",
+                                    }, _tests_source_epoch)
+                                except Exception:  # noqa: BLE001 - the turn goes on without the record
+                                    logger.debug("[harness] could not record the broken test run", exc_info=True)
                         # AUTO follows the current accumulated turn budget, including extensions.
                         _tests_fix_limit = _rounds_budget if _tests_max_fix == -1 else _tests_max_fix
                         if (_tres and _tres.get("ran") and _tres.get("ok") is False
@@ -19687,6 +19711,24 @@ async def _stream_agent_loop_body(
                         result["output"] = str(result.get("output") or "") + _fc_note
                 except Exception:  # noqa: BLE001 - a note never breaks a turn
                     logger.debug("[harness] failed-check edit note skipped", exc_info=True)
+                try:  # an assertion of the command's own check, gone from the next run of it (src/refitted_checks.py)
+                    _rf_code = result.get("exit_code") if isinstance(result, dict) else None
+                    # Only a command that ran and ended: one held for a go-ahead or
+                    # handed back unrun has no result to read.
+                    if (block.tool_type in _harness.SHELL_TOOLS and isinstance(_rf_code, int)
+                            and not isinstance(_rf_code, bool)
+                            and not (result.get("blocked") or result.get("ask_user"))):
+                        from src import refitted_checks as _refitted
+                        _rf_note = _refitted.observe(
+                            _ledger, block.content,
+                            str(result.get("output") or result.get("stdout") or "") + "\n" + str(result.get("stderr") or ""),
+                            bool(isinstance(_ledger_ev, dict) and _ledger_ev.get("ok")) and _rf_code == 0,
+                            whole=block.tool_type == "python", round_num=round_num)
+                        if _rf_note:
+                            result["output"] = str(result.get("output") or "") + _rf_note
+                            logger.info("[harness] an assertion that failed is gone from the next run of the check")
+                except Exception:  # noqa: BLE001 - a note never breaks a turn
+                    logger.debug("[harness] refitted check note skipped", exc_info=True)
                 try:  # a place the search showed, tied to the line this edit replaced (src/unchanged_siblings.py)
                     _sib_edit = await asyncio.to_thread(
                         _sibling_edit_note, _ledger, _ledger_ev, workspace, _footprint_key)
@@ -20133,7 +20175,7 @@ async def _stream_agent_loop_body(
                     pass
             elif not result.get("error") and (block.tool_type == "inspect_image" or result.get("images")):
                 # Any image the model looked at: inspect_image, or a crop it
-                # made and opened with read_file (exam 30 did that, so the
+                # made and opened with read_file (seen live, so the
                 # per-image count in inspect_image never reached its note).
                 _image_views_since_write += 1
                 _iv_every = 0

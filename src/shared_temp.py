@@ -40,7 +40,6 @@ _KEEP = 128
 _AT_START: "OrderedDict[str, Dict[str, FrozenSet[str]]]" = OrderedDict()
 _HANDED_BACK: "OrderedDict[str, float]" = OrderedDict()
 _lock = threading.Lock()
-_SPLIT = re.compile(r"&&|\|\||;|\n|\|")
 _TARGET = re.compile(r"\s*(\"[^\"]+\"|'[^']+'|[^\s;&|<>]+)")
 
 
@@ -148,7 +147,10 @@ def targets(command: str) -> List[str]:
 
     for found in _RMTREE.finditer(command):
         add(found.group(2))
-    for part in (p.strip() for p in _SPLIT.split(command)):
+    from src.agent_harness import split_shell_parts
+    # Cut where the shell would: a separator inside quoted text is text. A
+    # line whose quoting does not close is not taken apart at all.
+    for part in (p.strip() for p in (split_shell_parts(command, pipes=True) or [])):
         if not part:
             continue
         for target in _redirect_targets(part):

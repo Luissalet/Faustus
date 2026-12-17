@@ -271,4 +271,6 @@ def test_a_comment_or_a_neighbour_on_the_line_is_not_what_the_statement_carries(
     ])
     own = ["pkg/writer.py"]
     found = us.unchanged_siblings(str(tmp_path), own, own, _seen(search))
-    assert {line: state for _p, line, _o, _a, state in found} == {2: "earlier", 3: "earlier"}
+    # the comment is not the statement; with two statements on a line, which one holds it is not told
+    assert {line: state for _p, line, _o, _a, state in found} == {2: "earlier", 3: "unknown"}
+    assert "could not be determined" in us.audit_addendum(found)

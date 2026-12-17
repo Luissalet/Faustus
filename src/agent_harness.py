@@ -232,13 +232,53 @@ def shell_command_looks_mutating(command: str) -> bool:
     return bool(_MUTATING_SHELL_RE.search(stripped))
 
 
+def split_shell_parts(command: str, pipes: bool = False) -> Optional[List[str]]:
+    """The parts of a command line chained with `&&`, `||`, `;` or a new line
+    (and `|` when `pipes`), cut only where the operator stands outside quotes
+    and is not escaped. None when the quoting does not close: the line cannot
+    be told apart, and the caller keeps to what it knows about the whole."""
+    text = command or ""
+    parts: List[str] = []
+    start = index = 0
+    quote = ""
+    while index < len(text):
+        char = text[index]
+        if quote:
+            if char == "\\" and quote == '"' and index + 1 < len(text):
+                index += 2
+                continue
+            if char == quote:
+                quote = ""
+        elif char == "\\" and index + 1 < len(text):
+            index += 2
+            continue
+        elif char in "\"'":
+            quote = char
+        else:
+            width = 0
+            if text.startswith("&&", index) or text.startswith("||", index):
+                width = 2
+            elif char in ";\n" or (pipes and char == "|"):
+                width = 1
+            if width:
+                parts.append(text[start:index])
+                index += width
+                start = index
+                continue
+        index += 1
+    if quote:
+        return None
+    parts.append(text[start:])
+    return [p for p in parts if p.strip()]
+
+
 def mutating_shell_parts(command: str) -> Optional[List[str]]:
     """The parts of a chained command that change something, when it has
     several parts and they can be told apart; None otherwise (the whole
     command is then all that is known). A file one part only reads is not
     changed because another part of the same line removes a cache."""
-    parts = [p for p in re.split(r"&&|\|\||;|\n", command or "") if p.strip()]
-    if len(parts) < 2:
+    parts = split_shell_parts(command)
+    if parts is None or len(parts) < 2:
         return None
     hot = [p for p in parts if shell_command_looks_mutating(p)]
     return hot or None
@@ -1853,6 +1893,11 @@ class TurnLedger:
         self.test_interpreter: str = ""
         #: Failing tests the runtime could not attribute to the turn and has already asked about once.
         self.tests_unattributed_shown: set = set()
+        #: Assertions of the request's own inline checks: failed and not yet followed up, changed or
+        #: left out after failing, and how many notes said so (src/refitted_checks.py).
+        self.inline_failures: List[Dict[str, Any]] = []
+        self.refits: List[Dict[str, Any]] = []
+        self.refit_notes: int = 0
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
         #: Lines this request's searches printed, by file (src/unchanged_siblings.py).

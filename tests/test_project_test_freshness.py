@@ -112,7 +112,9 @@ def test_failed_fresh_check_cannot_revive_previous_pass(tmp_path, monkeypatch):
         raise OSError("own checker could not start")
     monkeypatch.setattr(project_tests, "run_for_turn", unavailable)
     finish()
-    assert ledger.tests is None
+    # The check was started and broke inside the runtime: what is left is a record of
+    # that, never the earlier pass and never a pass of its own.
+    assert ledger.tests["verifier_error"] is True and not ledger.tests.get("ran") and ledger.tests.get("ok") is None
     assert len(ledger.tests_history) == 1
     assert ledger.tests_history[0]["source_epoch"] < ledger.mutation_epoch
 

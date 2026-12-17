@@ -244,8 +244,11 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
                     # Over the statement's own code when that can be told; otherwise
                     # nothing is claimed to be there already.
                     code = statement(where[text])
-                    carried = _elements(code) if code is not None else set()
-                    pair = (path, where[text], origin, at, "new" if came & carried else "earlier")
+                    if code is None:
+                        state = "unknown"   # which statement of the line holds what is not told: nothing is claimed
+                    else:
+                        state = "new" if came & _elements(code) else "earlier"
+                    pair = (path, where[text], origin, at, state)
                     if mark(pair) not in already and pair not in hits:
                         hits.append(pair)
         if hits:
@@ -274,8 +277,9 @@ def _listed(found: List[Pair]) -> str:
     """Each unchanged line with the replaced line it is tied to, so that each
     can be settled on its own and a check of one is not taken for all."""
     reads = {"new": "what the replacement brought already appears in that statement",
-             "earlier": "only what was replaced appears in that statement"}
-    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, 'undetermined')})"
+             "earlier": "only what was replaced appears in that statement",
+             "unknown": "whether it already carries what the replacement brought could not be determined"}
+    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, reads['unknown'])})"
                      for path, line, origin, at, status in found)
 
 

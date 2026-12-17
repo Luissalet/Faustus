@@ -874,6 +874,9 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         out["new_failures"] = list(compared.get("new_failures") or [])
         out["preexisting"] = list(compared.get("pre_existing") or [])
         out["fixed"] = list(compared.get("fixed") or [])
+        if compared.get("unconfirmed"):
+            # failed before, not seen failing now, and not seen passing either
+            out["unconfirmed"] = list(compared.get("unconfirmed") or [])
         return out
 
     baseline = _run_baseline_tree(workspace, checkpoint_sha, spec, timeout_s=timeout_s)
@@ -889,7 +892,9 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         out["preexisting"] = [marker]
     elif failed_after and not failed_before:
         out["new_failures"] = [marker]
-    elif failed_before and not failed_after:
+    elif failed_before and after.get("ran") and after.get("ok") is True and not after.get("inconclusive"):
+        # Fixed is a check that failed before and is seen to succeed now; one
+        # that did not run or could not conclude has shown nothing.
         out["fixed"] = [marker]
     return out
 

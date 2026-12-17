@@ -29,6 +29,8 @@ def test_a_file_read_beside_a_stash_listing_is_not_a_changed_file(tmp_path):
     ("cd pkg && sed -i s/a/b/ mod.py", ["mod.py"], []),
     ("sed -i s/a/b/ pkg/mod.py", ["pkg/mod.py"], []),
     ("cat pkg/a.txt > pkg/b.txt", ["pkg/a.txt", "pkg/b.txt"], []),      # one part: all that is known is the whole of it
+    ("cat pkg/a.txt; sed -i 's/a/b/;s/c/d/' pkg/b.py", ["pkg/b.py"], ["pkg/a.txt"]),   # the `;` inside the quotes is the program
+    ("cat pkg/a.txt && sed -i \"s/x && y/z/\" pkg/b.py", ["pkg/b.py"], ["pkg/a.txt"]),
 ])
 def test_only_the_parts_that_change_something_name_what_changed(tmp_path, command, changed, untouched):
     ledger = TurnLedger(str(tmp_path))
@@ -38,3 +40,12 @@ def test_only_the_parts_that_change_something_name_what_changed(tmp_path, comman
         assert path in recorded, recorded
     for path in untouched:
         assert path not in recorded, recorded
+
+
+def test_a_chain_is_cut_only_outside_quotes():
+    from src.agent_harness import split_shell_parts
+    assert split_shell_parts("a; b && c || d\ne") == ["a", " b ", " c ", " d", "e"]
+    assert split_shell_parts("echo 'a;b' ; echo \"c && d\"") == ["echo 'a;b' ", " echo \"c && d\""]
+    assert split_shell_parts("echo a\\;b; c") == ["echo a\\;b", " c"]
+    assert split_shell_parts("a | b; c") == ["a | b", " c"] and split_shell_parts("a | b; c", pipes=True) == ["a ", " b", " c"]
+    assert split_shell_parts("echo 'unclosed; rm x") is None

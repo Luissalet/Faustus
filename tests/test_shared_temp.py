@@ -33,6 +33,7 @@ def test_what_was_there_before_the_request_is_handed_back_once(shared):
 
 def test_overwriting_by_redirection_and_removal_inside_it_count_too(shared):
     assert st.first_attempt("bash", f"python build.py > {shared / 'report.txt'}", session_id="session-1", run_id="r1")
+    assert st.first_attempt("bash", f"echo \"a;b\" > {shared / 'report.txt'}", session_id="session-1", run_id="r1b")
     inside = st.first_attempt("bash", f"cd {shared} && rm -r theirs/data.bin", session_id="session-1", run_id="r2")
     assert inside and "(inside `" in inside                                    # says what was there: the entry it lies in
     assert st.first_attempt("python", f"import shutil\nshutil.rmtree('{(shared / 'theirs').as_posix()}')",
@@ -51,6 +52,8 @@ def test_overwriting_by_redirection_and_removal_inside_it_count_too(shared):
     lambda root: f"echo \"send it > {root / 'report.txt'} later\"",   # a quoted sentence is not a destination
     lambda root: f"python build.py > {root / 'theirs' / 'new.txt'}",   # a new file: nothing there to lose
     lambda root: f"rm -rf {root / 'theirs' / 'not-there'}",            # nothing by that name inside it
+    lambda root: f"echo \"a;b > {root / 'report.txt'}\"",              # a separator inside the quotes does not make one
+    lambda root: f"echo \"a && b > {root / 'report.txt'}\"",
 ])
 def test_the_runs_own_and_what_is_not_touched_go_through(shared, make):
     assert st.first_attempt("bash", make(shared), session_id="session-1", run_id="run-a") is None

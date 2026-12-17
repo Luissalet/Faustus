@@ -53,7 +53,7 @@ _last_events = []
 
 
 def _notes(msgs):
-    return [i for i, m in enumerate(msgs) if "images since you last wrote" in str(m.get("content"))]
+    return [i for i, m in enumerate(msgs) if "images since you last" in str(m.get("content")) and m.get("role") == "user"]
 
 
 def test_a_note_after_two_images_and_after_the_results(tmp_path, monkeypatch):

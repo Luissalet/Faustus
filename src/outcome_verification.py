@@ -243,6 +243,13 @@ def _read_tool_results(t: _Tally, rows: Iterable[Any], *, source: str = "tool") 
 
 def _read_tests(t: _Tally, tests: Any, label: str = "tests") -> None:
     data = _mapping(tests)
+    if data and data.get("verifier_error"):
+        # The check was started and could not be carried out: not the same
+        # as there being no tests to run, which says nothing either way.
+        t.section(label)
+        t.doubt("tests_not_carried_out", label,
+                str(data.get("summary") or "the test run could not be carried out")[:_DETAIL])
+        return
     if not data or not data.get("ran"):
         return
     t.section(label)
