@@ -8702,7 +8702,7 @@ def _unattended_relay_tool(tool_names, ledger_events, request_text: str = "") ->
         return None
 
 
-def _conversation_only_task(tool_names, request_text: str) -> bool:
+def _conversation_only_task(tool_names, request_text: str, ledger_events=None) -> bool:
     """A headless task whose work is a conversation: the request itself sends
     the work through the relay tool (it names that tool, or picks the server
     the tool belongs to as its means) and names no file to leave behind. What
@@ -8718,8 +8718,7 @@ def _conversation_only_task(tool_names, request_text: str) -> bool:
     text = request_text or ""
     try:
         from src import relay_channel
-        relay = relay_channel.relay_tool(tool_names or ())
-        if relay is None or not text or not relay_channel.directed(text, relay, _mcp_schemas()):
+        if not text or relay_channel.chosen(tool_names or (), text, ledger_events, _mcp_schemas()) is None:
             return False
         from src import deliverables
         return not deliverables.requested_files(text)
@@ -17236,9 +17235,10 @@ async def _stream_agent_loop_body(
                         "[Harness check - automatic runtime message, not a new user request] "
                         "Nobody reads plain text in this run, so this message of yours was NOT delivered:\n"
                         + _hc_text[:1500]
-                        + f"\nEverything you say to the user goes through `{_relay_tool}`. Call it now with "
-                        "what you want to say, then keep working through the tools until the task says "
-                        "the conversation is over."
+                        + f"\nWhat you say to the person reaches them only through `{_relay_tool}`. If this "
+                        "message should go to them now, and nothing the request puts first is still pending, "
+                        "send it through that tool; otherwise do what is pending first. Keep working through "
+                        "the tools until the exchange is finished."
                     ),
                 })
                 yield (
@@ -17270,7 +17270,7 @@ async def _stream_agent_loop_body(
             # What the run did prevails over how the request read: a real
             # local change is audited even in a conversation.
             _conversation_only = not _ledger.mutations and _conversation_only_task(
-                _tool_names_sent, _user_request_text(messages) or _last_user or "")
+                _tool_names_sent, _user_request_text(messages) or _last_user or "", _ledger.events)
             if unattended and workspace and not _completion_audit_done:
                 _audit_skip = [
                     name for name, failed in (
@@ -17328,6 +17328,15 @@ async def _stream_agent_loop_body(
                         logger.info("[harness] audit names %d removed public name(s)", len(_removed_names))
                 except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] removed public names check skipped: %s", _rn_err)
+                try:
+                    from src import replaced_check_inputs as _replaced_inputs
+                    _replaced = await asyncio.to_thread(_replaced_inputs.replaced_inputs, workspace)
+                    if _replaced:
+                        _audit_text = _audit_text + _replaced_inputs.audit_addendum(_replaced)
+                        _ledger.notes.append(f"replaced_check_inputs={len(_replaced)}")
+                        logger.info("[harness] audit names %d replaced check value(s)", len(_replaced))
+                except Exception as _ri_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] replaced check inputs skipped: %s", _ri_err)
                 _request = _harness.user_authored_text(_ledger.user_text)
                 try:
                     from src import example_constants as _example_constants

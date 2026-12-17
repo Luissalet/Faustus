@@ -8,14 +8,17 @@ in front of the run again.
 
 Evidence is taken when a test command is executed, never by re-reading text:
 a transcript that was only read, or a line of data that happens to say
-"1 failed", is not a run. Each run is kept under its scope (the runner and
-what it was pointed at, without the interpreter path, output shaping or
-verbosity). A run fails when its output reports a positive number of
-failures in any of its parts, whatever a pipe did to the exit code, or when
-it exits non-zero without reporting anything. Only a later green run of the
-same scope, or of one that covers it, clears a failure: another tool's OK or
-a different test passing does not. Nothing is executed here and no cause is
-presumed.
+"1 failed", is not a run. Each run is kept under its scope: the runner, the
+directory it ran in, what it was pointed at and every argument that is not
+known to change only how the run is shown or scheduled. An argument whose
+effect is unknown is kept, so two runs that differ by it are different runs.
+A run fails when its output reports a positive number of failures in any of
+its parts, whatever a pipe did to the exit code, or when it exits non-zero
+without reporting anything. A failure is cleared only by a later run that
+completed green and demonstrably covers it: the same scope, or the same
+directory and arguments pointed at something that contains it. Another
+tool's OK, another directory, another package or a run that leaves part out
+clears nothing. Nothing is executed here and no cause is presumed.
 """
 from __future__ import annotations
 
@@ -64,9 +67,10 @@ _SUBCOMMAND_RUNNERS = {
     "deno": ("test",), "bun": ("test",), "django-admin": ("test",),
 }
 _TEST_SCRIPT = re.compile(r"^(?:run[_-]?)?tests?(?:[_-]\w+)?(?:\.\w+)?$", re.I)
-_VERBOSITY = re.compile(r"^(?:-v+|-q+|--verbose|--quiet|--tb(?:=\S+)?|--color(?:=\S+)?|--no-header|-r\w*|--verbosity(?:=\S+)?)$")
-#: Flags whose value says how to run, not what: both are left out of the scope.
-_VALUE_FLAGS = frozenset({"-n", "-j", "--parallel", "-p", "--timeout", "-c", "-o", "-W", "--maxfail"})
+_VERBOSITY = re.compile(r"^(?:-v+|-q+|--verbose|--quiet|--tb(?:=\S+)?|--color(?:=\S+)?|--no-header|-r\w*|--verbosity(?:=\S+)?"
+                        r"|-s|-x|--exitfirst|--failfast|--no-fail-fast)$")
+#: Flags whose value says how the run is scheduled, not what runs: both are left out of the scope.
+_VALUE_FLAGS = frozenset({"-n", "-j", "--jobs", "--parallel", "--timeout", "--maxfail", "--durations"})
 #: Flags that select which tests run: they are part of the scope.
 _SELECT_FLAGS = frozenset({"-k", "-m", "-run", "--run", "-t", "--filter", "--tests", "--grep", "-g", "--testNamePattern"})
 
@@ -91,12 +95,23 @@ def _segments(command: str) -> List[List[str]]:
     return out
 
 
-def scope(command: str) -> Optional[str]:
+def _join_dir(base: str, step: str) -> str:
+    step = step.strip("\"'")
+    if not base or step.startswith(("/", "\\", "~")) or re.match(r"^[A-Za-z]:", step):
+        return step
+    return base.rstrip("/\\") + "/" + step
+
+
+def scope(command: str, cwd: str = "") -> Optional[str]:
     """What a test command runs, in a form two runs of the same thing share,
     or None when the command is not a test run."""
+    where = str(cwd or "")
     for tokens in _segments(command):
         head = _base(tokens[0])
         rest = tokens[1:]
+        if head.lower() in ("cd", "pushd") and rest:
+            where = _join_dir(where, rest[0])
+            continue
         runner: Optional[str] = None
         if _RUNNERS.match(head):
             runner = head.lower()
@@ -145,10 +160,12 @@ def scope(command: str) -> Optional[str]:
                 pending_flag = "skip"
                 continue
             if token.startswith("-"):
-                if token.split("=", 1)[0] in _SELECT_FLAGS:
-                    targets.append(token)
+                if token.split("=", 1)[0] not in _VALUE_FLAGS:
+                    targets.append(token)  # selecting, or of unknown effect: part of what ran
                 continue
             targets.append(token.strip("\"'"))
+        if where:
+            targets.append("cd=" + where.replace(" ", "_"))
         return runner + "|" + " ".join(sorted(targets))
     return None
 
@@ -185,23 +202,32 @@ def _covers(wider: str, narrower: str) -> bool:
     n_runner, _, n_targets = narrower.partition("|")
     if w_runner != n_runner:
         return False
-    w_list, n_list = w_targets.split(), n_targets.split()
-    if not w_list:
-        return True  # the whole suite
-    if not n_list:
+    def parts(items: List[str]):
+        where = [t for t in items if t.startswith("cd=")]
+        flags = [t for t in items if t.startswith("-")]
+        return where, set(flags), [t for t in items if not t.startswith(("cd=", "-"))]
+    w_dir, w_flags, w_paths = parts(w_targets.split())
+    n_dir, n_flags, n_paths = parts(n_targets.split())
+    if w_dir != n_dir:
+        return False  # another directory is another suite
+    if not w_flags <= n_flags:
+        return False  # the later run carried an argument the failing one did not: it may have left part out
+    if any(f.split("=", 1)[0] not in _SELECT_FLAGS for f in n_flags - w_flags):
+        return False  # the failing run carried an argument of unknown effect
+    if not w_paths:
+        return True  # everything in that directory under those arguments
+    if not n_paths:
         return False
-
-    if any(t.startswith("-") for t in w_list):
-        return sorted(w_list) == sorted(n_list)  # a selection covers only itself
 
     def under(target: str, root: str) -> bool:
         return target == root or any(target.startswith(root.rstrip("./:") + sep) for sep in (".", "/", "::", "\\"))
-    return all(any(under(t, root) for root in w_list) for t in n_list)
+    return all(any(under(t, root) for root in w_paths) for t in n_paths)
 
 
-def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_num: int = 0) -> None:
+def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_num: int = 0,
+            cwd: str = "") -> None:
     """Record what one executed command showed about the tests it ran."""
-    key = scope(command or "")
+    key = scope(command or "", cwd)
     if key is None or not isinstance(result, dict):
         return
     output = str(result.get("output") or result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")
@@ -221,6 +247,8 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
         while len(runs) > MAX_RUNS:
             runs.pop(next(iter(runs)))
         return
+    if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0 and not piped:
+        return  # a summary of passes from a run that did not end well clears nothing
     for earlier in [k for k in runs if _covers(key, k)]:
         runs.pop(earlier, None)
 
@@ -237,7 +265,10 @@ def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
     parts = []
     for key, run in open_runs[-3:]:
         named = (": " + ", ".join(f"`{n}`" for n in run.get("names") or [])) if run.get("names") else ""
-        parts.append(f"`{key.replace('|', ' ').strip()}` ended with `{run.get('line')}`{named}")
+        shown = " ".join(t for t in key.replace("|", " ").split() if not t.startswith("cd="))
+        where = next((t[3:] for t in key.replace("|", " ").split() if t.startswith("cd=")), "")
+        shown += f" (in {where})" if where else ""
+        parts.append(f"`{shown}` ended with `{run.get('line')}`{named}")
     return (
         "\n- Failures remain unexplained in the checks this task ran: " + "; ".join(parts) + ". Review whether they "
         "come from your change and whether an equivalent comparison already exists. If it is allowed and needed, "

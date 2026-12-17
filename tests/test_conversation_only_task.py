@@ -100,7 +100,7 @@ def run(monkeypatch, tmp_path):
     # conversation counts as closed, so a final text is not sent back to it.
     monkeypatch.setattr(al, "_unattended_relay_tool",
                         lambda names, events, **_: None if events else RELAY, raising=False)
-    monkeypatch.setattr("src.relay_channel.relay_tool", lambda names: RELAY)
+    monkeypatch.setattr("src.relay_channel.relay_tools", lambda names: [RELAY])
     executed = []
 
     async def _fake_exec(block, *a, **k):

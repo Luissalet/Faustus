@@ -6,18 +6,24 @@ that channel governs both things that depend on it: the reminder that an
 undelivered message must go through the tool, and the reading of a request
 as "only a conversation" (which has no files to audit).
 
-The channel is in effect only on evidence: the request directs the work
-through it (it tells the agent to use the tool, or picks the tool's server
-as the means), or the run has already delivered through it. A messaging tool
-merely being on offer is not evidence, nor is a request that forbids it or
-only talks about it. The exchange is over when a tool that ends it has
-succeeded; a failed or uncertain ending leaves it open. No protocol text of
-any particular service is recognised here.
+Two questions are kept apart. Which channel was chosen is settled on
+evidence only: the run already delivered through it, or the request tells
+the agent to use it. A messaging tool merely being on offer is not evidence,
+nor is a request that forbids it, discards it for another means, explains it
+or quotes it. With several candidates and nothing that singles one out, no
+recipient is deduced, and the answer does not depend on the order of the
+catalogue. Whether to speak now is not decided here: choosing a channel
+authorises no message and settles no condition the request puts first.
+
+The exchange on a channel is over when a tool that ends it has succeeded
+after the last delivery through it; a failed ending, or the ending of
+another channel, leaves it open. No protocol text of any particular service
+is recognised here.
 """
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, List, Optional
 
 _RELAY_TOOL_RE = re.compile(
     r"(?:^|__)(?:send_message_to_(?:user|customer)|(?:send|reply|respond|say|talk)_to_(?:user|customer)"
@@ -27,69 +33,138 @@ _END_TOOL_RE = re.compile(r"(?:^|__)(?:end_conversation|end_chat|close_conversat
 _USE_RE = re.compile(
     r"\b(?:use|using|call|calling|invoke|through|via|with|usa|usar|usando|llama|llamar|mediante|con)\b", re.I)
 _REFUSE_RE = re.compile(
-    r"\b(?:never|not|don't|do not|without|no|avoid|nunca|sin|evita|jamás)\b", re.I)
+    r"\b(?:never|not|don't|dont|do not|without|no|avoid|nunca|sin|evita|evitar|jamás|ni)\b", re.I)
+#: Between the verb and the tool: the tool is what is being set aside.
+_DISCARD_RE = re.compile(r"\b(?:instead of|rather than|in place of|over|en lugar de|en vez de|antes que)\b", re.I)
+#: Before the verb: the request talks about using it, it does not ask for it.
+_ABOUT_RE = re.compile(r"\b(?:how to|how you would|whether to|cómo|como)\s*$", re.I)
+_CLAUSE_END = re.compile(r"[.!?;\n,]|\s(?:but|pero|sino)\s", re.I)
+#: The action binds to its object within this many characters.
+_BIND = 60
+
+
+def relay_tools(tool_names: Iterable[Any]) -> List[str]:
+    """The messaging tools among those on offer, by name, in a fixed order."""
+    return sorted({str(n) for n in (tool_names or ()) if n and _RELAY_TOOL_RE.search(str(n))})
 
 
 def relay_tool(tool_names: Iterable[Any]) -> Optional[str]:
-    """The messaging tool among those on offer, by its name, or None."""
-    return next((str(n) for n in (tool_names or ()) if n and _RELAY_TOOL_RE.search(str(n))), None)
+    """The only messaging tool on offer, or None when there is none or several."""
+    found = relay_tools(tool_names)
+    return found[0] if len(found) == 1 else None
 
 
-def _clause_before(text: str, start: int) -> str:
-    """The part of the sentence that leads up to position `start`."""
-    head = text[max(0, start - 160):start]
-    return re.split(r"[.!?;\n]", head)[-1]
+def _own_words(text: str) -> str:
+    """The request without material it only carries: fenced blocks and quoted
+    passages of more than one word."""
+    text = re.sub(r"```.*?(?:```|$)", " ", text or "", flags=re.S)
+
+    def carried(match: "re.Match[str]") -> str:
+        return " " if re.search(r"\s", match.group(1).strip()) else match.group(0)
+    for pair in (r'"([^"\n]*)"', r"\u201c([^\u201c\u201d\n]*)\u201d", r"\u00ab([^\u00ab\u00bb\n]*)\u00bb"):
+        text = re.sub(pair, carried, text)
+    return text
+
+
+def _clause(text: str, start: int, end: int):
+    """The clause around text[start:end], and where the span starts in it."""
+    left = 0
+    for match in _CLAUSE_END.finditer(text, 0, start):
+        left = match.end()
+    after = _CLAUSE_END.search(text, end)
+    right = after.start() if after else len(text)
+    return text[left:right], start - left
+
+
+def _told_to_use(text: str, name: str) -> bool:
+    for match in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
+        clause, at = _clause(text, match.start(), match.end())
+        if _REFUSE_RE.search(clause):
+            continue
+        verbs = list(_USE_RE.finditer(clause, 0, at))
+        if not verbs:
+            continue
+        verb = verbs[-1]
+        between = clause[verb.end():at]
+        if len(between) > _BIND or _DISCARD_RE.search(between) or _ABOUT_RE.search(clause[:verb.start()]):
+            continue
+        return True
+    return False
+
+
+def _server_picked(text: str, relay: str, schemas: Optional[list]) -> bool:
+    if not (str(relay).startswith("mcp__") and schemas):
+        return False
+    try:
+        from src import named_mcp_server
+        picked = named_mcp_server.named_server_tools(text, schemas)
+        return any(relay in tools for tools in picked.values())
+    except Exception:  # noqa: BLE001 - unknown: not picked
+        return False
 
 
 def directed(request_text: str, relay: str, schemas: Optional[list] = None) -> bool:
     """Whether the request sends the work through `relay`: it tells the agent
     to use that tool, or picks the server the tool belongs to as its means."""
-    text = request_text or ""
-    if not relay or not text:
+    text = _own_words(request_text)
+    if not relay or not text.strip():
         return False
-    # Material the request only carries (a fenced block, a quoted sentence) is not its own instruction.
-    text = re.sub(r"```.*?(?:```|$)", " ", text, flags=re.S)
-    text = re.sub(r"[\"\u201c][^\"\u201c\u201d\n]*\s[^\"\u201c\u201d\n]*\s[^\"\u201c\u201d\n]*[\"\u201d]", " ", text)
-    short = str(relay).split("__")[-1]
-    for match in re.finditer(rf"(?<![\w-]){re.escape(short)}(?![\w-])", text):
-        clause = _clause_before(text, match.start())
-        if _USE_RE.search(clause) and not _REFUSE_RE.search(clause):
-            return True
-    if str(relay).startswith("mcp__") and schemas:
-        try:
-            from src import named_mcp_server
-            picked = named_mcp_server.named_server_tools(text, schemas)
-            return any(relay in tools for tools in picked.values())
-        except Exception:  # noqa: BLE001 - unknown: not directed
-            return False
-    return False
+    names = {str(relay), str(relay).split("__")[-1]}
+    return any(_told_to_use(text, name) for name in names) or _server_picked(text, relay, schemas)
 
 
-def _events(ledger_events: Iterable[Any], pattern: "re.Pattern[str]", name: str = ""):
-    for ev in ledger_events or ():
-        if not isinstance(ev, dict):
-            continue
-        tool = str(ev.get("tool") or "")
-        if (name and tool == name) or (not name and pattern.search(tool)):
-            yield ev
+def _ok_events(ledger_events: Iterable[Any]):
+    for index, ev in enumerate(ledger_events or ()):
+        if isinstance(ev, dict) and ev.get("ok"):
+            yield index, str(ev.get("tool") or "")
+
+
+def _identity(tool: str) -> str:
+    return tool.rsplit("__", 1)[0] if "__" in tool else ""
 
 
 def delivered(ledger_events: Iterable[Any], relay: str) -> bool:
     """The run has already got a message through `relay`."""
-    return any(ev.get("ok") for ev in _events(ledger_events, _RELAY_TOOL_RE, relay))
+    return any(tool == relay for _, tool in _ok_events(ledger_events))
 
 
-def closed(ledger_events: Iterable[Any]) -> bool:
-    """A tool that ends the exchange has succeeded."""
-    return any(ev.get("ok") for ev in _events(ledger_events, _END_TOOL_RE))
+def chosen(tool_names: Iterable[Any], request_text: str, ledger_events: Iterable[Any] = None,
+           schemas: Optional[list] = None) -> Optional[str]:
+    """The channel to the person, or None when the evidence singles none out."""
+    candidates = relay_tools(tool_names)
+    if not candidates:
+        return None
+    last = None
+    for _, tool in _ok_events(ledger_events):
+        if tool in candidates:
+            last = tool
+    if last:
+        return last
+    text = _own_words(request_text)
+    picked = [c for c in candidates if directed(request_text, c, schemas)]
+    if len(picked) > 1:  # one name on several servers: something must single one out
+        exact = [c for c in picked if re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", text)]
+        picked = exact if len(exact) == 1 else [c for c in picked if _server_picked(text, c, schemas)]
+    return picked[0] if len(picked) == 1 else None
+
+
+def closed(ledger_events: Iterable[Any], relay: str = "") -> bool:
+    """A tool that ends the exchange on `relay` succeeded after the last
+    delivery through it. An ending on another connection is another exchange."""
+    mine = _identity(relay)
+    ended = spoke = -1
+    for index, tool in _ok_events(ledger_events):
+        if relay and tool == relay:
+            spoke = index
+        elif _END_TOOL_RE.search(tool) and (not relay or not mine or not _identity(tool) or _identity(tool) == mine):
+            ended = index
+    return ended > spoke
 
 
 def effective(tool_names: Iterable[Any], request_text: str, ledger_events: Iterable[Any],
               schemas: Optional[list] = None) -> Optional[str]:
-    """The tool the agent's words must go through right now, or None."""
-    relay = relay_tool(tool_names)
-    if relay is None or closed(ledger_events):
+    """The channel the agent's words must go through while the exchange is open, or None."""
+    relay = chosen(tool_names, request_text, ledger_events, schemas)
+    if relay is None or closed(ledger_events, relay):
         return None
-    if delivered(ledger_events, relay) or directed(request_text, relay, schemas):
-        return relay
-    return None
+    return relay

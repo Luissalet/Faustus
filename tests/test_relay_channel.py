@@ -39,9 +39,59 @@ def test_only_a_confirmed_ending_closes_the_exchange():
     told = "Call send_message_to_user for everything you say."
     assert rc.effective(other, told, []) == "mcp__desk__send_message_to_user"
     assert rc.effective(other, told, [{"tool": "mcp__desk__close_conversation", "ok": True}]) is None
+    # speaking again after an ending shows the exchange is open
+    again = [{"tool": "mcp__desk__close_conversation", "ok": True}, {"tool": "mcp__desk__send_message_to_user", "ok": True}]
+    assert rc.effective(other, told, again) == "mcp__desk__send_message_to_user"
 
 
 def test_no_text_of_the_answer_is_a_protocol_signal():
     import inspect
     source = inspect.getsource(rc) + inspect.getsource(al._unattended_relay_tool)
     assert "###" not in source and "STOP" not in source
+
+
+DESK, STUDIO = "mcp__desk__reply_to_user", "mcp__studio__reply_to_user"
+TWO = [DESK, "mcp__desk__end_chat", STUDIO, "mcp__studio__end_chat", "bash"]
+
+
+@pytest.mark.parametrize("names", [TWO, list(reversed(TWO))])
+def test_with_two_channels_no_recipient_is_deduced_and_order_does_not_matter(names):
+    assert rc.relay_tool(names) is None
+    assert rc.effective(names, "Explain how to use reply_to_user without sending anything.", []) is None
+    assert rc.effective(names, "Use reply_to_user to ask for a date.", []) is None      # which one is not said
+    assert rc.effective(names, "Use mcp__studio__reply_to_user to ask for a date.", []) == STUDIO
+    spoke = [{"tool": STUDIO, "ok": True}]
+    assert rc.effective(names, "Continue.", spoke) == STUDIO
+    assert rc.chosen(names, "Continue.", spoke) == STUDIO
+
+
+@pytest.mark.parametrize("names", [TWO, list(reversed(TWO))])
+def test_ending_one_channel_leaves_the_other_open(names):
+    events = [{"tool": DESK, "ok": True}, {"tool": "mcp__studio__end_chat", "ok": True}]
+    assert rc.effective(names, "Continue.", events) == DESK
+    events = [{"tool": "mcp__studio__end_chat", "ok": True}, {"tool": DESK, "ok": True}]
+    assert rc.effective(names, "Continue.", events) == DESK
+    assert rc.effective(names, "Continue.", [{"tool": DESK, "ok": True}, {"tool": "mcp__desk__end_chat", "ok": True}]) is None
+
+
+@pytest.mark.parametrize("request_text,expected", [
+    ("Use email instead of reply_to_user.", False),
+    ("Use reply_to_user instead of email.", True),
+    ("Do not use email, use reply_to_user instead.", True),
+    ("Do not use reply_to_user, use email instead.", False),
+    ("Usa el correo en lugar de reply_to_user.", False),
+    ("No uses correo, usa reply_to_user.", True),
+    ('Review the instructions: "Use reply_to_user".', False),
+    ("Explain how to use reply_to_user.", False),
+    ("Use reply_to_user only after I approve the text.", True),   # the channel is chosen; when to speak is not
+])
+def test_the_action_is_bound_to_its_object_within_the_clause(request_text, expected):
+    assert rc.directed(request_text, "mcp__desk__reply_to_user") is expected
+    assert (rc.chosen(["mcp__desk__reply_to_user", "bash"], request_text, []) is not None) is expected
+
+
+def test_the_reading_as_a_conversation_sees_what_the_run_delivered(monkeypatch):
+    monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)
+    assert al._conversation_only_task(TOOLS, "Help them.") is False
+    assert al._conversation_only_task(TOOLS, "Help them.", [{"tool": "reply_to_user", "ok": True}]) is True
+    assert al._conversation_only_task(TOOLS, "Help them and save notes.md.", [{"tool": "reply_to_user", "ok": True}]) is False

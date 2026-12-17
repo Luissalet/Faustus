@@ -108,6 +108,8 @@ def test_a_plain_text_reply_in_a_headless_conversation_is_sent_back_through_the_
     assert len(seen) == 3
     last = json.dumps(seen[1])
     assert "NOT delivered" in last and "email on your account" in last and "send_message_to_user" in last
+    # choosing the channel authorises no message: the reminder orders none
+    assert "Call it now" not in last and "nothing the request puts first is still pending" in last
 
 
 def test_an_attended_turn_ends_on_its_plain_text_answer(monkeypatch):

@@ -42,15 +42,15 @@ def test_what_a_run_reports(text, failed, name):
 
 
 @pytest.mark.parametrize("command,expected", [
-    (RUN, "runtests.py|pkg.test_loader"),
-    ("cd /w/tests && python runtests.py pkg.test_loader -v 1 | grep -E '^(Ran|OK|FAILED)'", "runtests.py|pkg.test_loader"),
+    (RUN, "runtests.py|cd=/w/tests pkg.test_loader"),
+    ("cd /w/tests && python runtests.py pkg.test_loader -v 1 | grep -E '^(Ran|OK|FAILED)'", "runtests.py|cd=/w/tests pkg.test_loader"),
     ("python -m pytest -q tests/test_a.py", "pytest|tests/test_a.py"),
     ("timeout 300 pytest tests/test_a.py -x -q 2>&1 | tail -5", "pytest|tests/test_a.py"),
     ("uv run pytest", "pytest|"),
     ("go test ./... -run TestParse", "go test|-run=TestParse ./..."),
     ("pytest -k loader -n 4 tests/", "pytest|-k=loader tests/"),
     ("npm run test:unit", "npm test:unit|"),
-    ("cargo test --release", "cargo test|"),
+    ("cargo test --release", "cargo test|--release"),
     ("./run_tests.sh fast", "run_tests.sh|fast"),
     ("cat old_run.log", None), ("grep -rn 'failed' logs/", None), ("echo '1 failed login in 2 s'", None),
     ("test -f result.txt && echo yes", None), ("python build.py", None), ("ls tests/", None),
@@ -66,12 +66,14 @@ def _ran(runs, command, output, exit_code=0, rnd=1):
 def test_a_failure_stands_until_the_same_or_a_wider_run_is_green():
     runs = {}
     _ran(runs, RUN, UNITTEST_FAIL)                     # exit 0 behind a pipe: the text is the evidence
-    assert [k for k, _ in pending(runs)] == ["runtests.py|pkg.test_loader"]
-    _ran(runs, "python runtests.py pkg.test_other", UNITTEST_OK, rnd=2)   # a different test going green
+    assert [k for k, _ in pending(runs)] == ["runtests.py|cd=/w/tests pkg.test_loader"]
+    _ran(runs, "cd /w/tests && python runtests.py pkg.test_other", UNITTEST_OK, rnd=2)   # a different test going green
     _ran(runs, "git status --short", "OK\n", rnd=3)                       # another tool saying OK
     _ran(runs, "cat notes.txt", "Tests: 12 passed\n", rnd=4)              # text that was only read
     assert len(pending(runs)) == 1
-    _ran(runs, "python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=5)   # the wider suite, green
+    _ran(runs, "python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=5)   # elsewhere: clears nothing
+    assert len(pending(runs)) == 1
+    _ran(runs, "cd /w/tests && python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=6)   # the wider suite
     assert pending(runs) == [] and audit_addendum(runs) == ""
 
 
@@ -114,7 +116,7 @@ def test_the_note_orders_nothing_be_moved_and_presumes_no_cause():
     runs = {}
     _ran(runs, RUN, UNITTEST_FAIL)
     note = audit_addendum(runs)
-    assert "`runtests.py pkg.test_loader` ended with `FAILED (failures=1)`" in note
+    assert "`runtests.py pkg.test_loader (in /w/tests)` ended with `FAILED (failures=1)`" in note
     assert "`test_load_empty_dir (pkg.LoaderTests)`" in note
     assert "without altering the existing work" in note and "state what was left unverified" in note
     for word in ("stash", "regression of that change", "must pass"):
@@ -151,3 +153,45 @@ def test_a_check_that_fails_once_and_passes_on_the_same_run_leaves_nothing_pendi
     observe(runs, "pytest tests/test_io.py", {"output": "1 failed, 4 passed in 0.2s", "exit_code": 1}, 2)
     observe(runs, "pytest tests/test_io.py", {"output": "5 passed in 0.2s", "exit_code": 0}, 3)
     assert not pending(runs) and audit_addendum(runs) == ""
+
+
+RED = {"output": "1 failed, 2 passed in 0.3s", "exit_code": 1}
+GREEN = {"output": "3 passed in 0.3s", "exit_code": 0}
+
+
+@pytest.mark.parametrize("failing,later,result", [
+    ("cd red && pytest", "cd blue && pytest", GREEN),                     # another directory
+    ("cargo test -p alpha", "cargo test -p beta", {"output": "test result: ok. 3 passed", "exit_code": 0}),
+    ("pytest pkg", "pytest pkg --ignore=pkg/a", GREEN),                   # the later run left part out
+    ("pytest pkg --runxfail", "pytest pkg", GREEN),                       # an argument of unknown effect
+    ("pytest pkg", "pytest pkg", {"output": "2 passed in 1.2s", "exit_code": 2}),   # passes, but it did not end well
+])
+def test_a_later_run_that_does_not_demonstrably_cover_the_failure_clears_nothing(failing, later, result):
+    runs = {}
+    red = dict(RED, output="test result: FAILED. 1 failed") if failing.startswith("cargo") else RED
+    observe(runs, failing, red, 1)
+    observe(runs, later, result, 2)
+    assert len(pending(runs)) == 1, runs
+
+
+@pytest.mark.parametrize("failing,later", [
+    ("pytest pkg", "pytest -q pkg"),
+    ("pytest pkg -x", "python -m pytest pkg --tb=short"),
+    ("cd app && pytest tests/test_io.py", "cd app && pytest tests"),
+    ("pytest pkg -k slow", "pytest pkg"),
+])
+def test_the_same_scope_shown_or_scheduled_differently_clears_it(failing, later):
+    runs = {}
+    observe(runs, failing, RED, 1)
+    observe(runs, later, GREEN, 2)
+    assert not pending(runs), runs
+
+
+def test_the_directory_a_command_ran_in_is_part_of_its_scope():
+    runs = {}
+    observe(runs, "pytest", RED, 1, cwd="/srv/red")
+    observe(runs, "pytest", GREEN, 2, cwd="/srv/blue")
+    assert len(pending(runs)) == 1
+    assert "(in /srv/red)" in audit_addendum(runs)
+    observe(runs, "pytest", GREEN, 3, cwd="/srv/red")
+    assert not pending(runs)

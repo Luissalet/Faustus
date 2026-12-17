@@ -2026,9 +2026,10 @@ class TurnLedger:
         if tool in SHELL_TOOLS:
             try:  # what an executed test command showed, failed or not
                 from src import suite_outcome as _suite_outcome
+                _args = arguments if isinstance(arguments, dict) else {}
                 _suite_outcome.observe(
-                    self.test_runs, arguments.get("command", "") if isinstance(arguments, dict) else content,
-                    result, round_num)
+                    self.test_runs, _args.get("command", "") if _args else content, result, round_num,
+                    cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""))
             except Exception:  # noqa: BLE001 - a guard never breaks a turn
                 pass
         if ok and self.user_text and (tool in SHELL_TOOLS or kind in ("mutation", "effect")):
