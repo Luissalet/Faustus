@@ -4,9 +4,11 @@ from src import agent_loop
 def test_general_rules_carry_no_nouns_of_one_task_family():
     texts = (agent_loop.UNATTENDED_DIRECTIVE, agent_loop.COMPLETION_AUDIT_NOTE,
              agent_loop._workspace_coding_rules("/app"))
-    for word in ("reservation", "insurance", "fares", "bags", "hf_", "embedding", "hidden test", "checker"):
+    for word in ("reservation", "insurance", "fares", "bags", "hf_", "embedding", "hidden test", "checker",
+                 "airline", "flight", "booking", "customer", "refund", "fee", "credit", "money", "price",
+                 "payment", "transaction", "send_message_to_user", "kata"):
         for text in texts:
-            assert word not in text.lower()
+            assert word not in text.lower(), word
 
 
 def test_an_unattended_run_is_told_it_cannot_ask_and_what_it_may_use():
