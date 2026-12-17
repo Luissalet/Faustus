@@ -11924,13 +11924,7 @@ async def _stream_agent_loop_body(
                     await asyncio.to_thread(_run_footprint.remember, _footprint_key, workspace)
             except Exception as _fp_err:
                 logger.debug("[harness] run footprint start skipped: %s", _fp_err)
-            _directive = UNATTENDED_DIRECTIVE
-            try:  # a published project's own fix is the one its tests pin (src/upstream_hint.py)
-                from src.upstream_hint import published_project, upstream_note
-                _directive = _directive + upstream_note(published_project(workspace or ""))
-            except Exception as _uh_err:  # noqa: BLE001 - the plain directive still applies
-                logger.debug("[harness] upstream hint skipped: %s", _uh_err)
-            _prepend_agent_directive(route_messages, _directive)
+            _prepend_agent_directive(route_messages, UNATTENDED_DIRECTIVE)
         if guide_only:
             _prepend_agent_directive(route_messages, GUIDE_ONLY_DIRECTIVE)
             if _tool_documentation_context:
@@ -17340,13 +17334,6 @@ async def _stream_agent_loop_body(
                         logger.info("[harness] audit names %d removed public name(s)", len(_removed_names))
                 except Exception as _rn_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] removed public names check skipped: %s", _rn_err)
-                try:
-                    from src.upstream_hint import audit_addendum as _upstream_audit, published_project
-                    from src.upstream_hint import looked_upstream as _looked_upstream
-                    _audit_text = _audit_text + _upstream_audit(
-                        published_project(workspace), _looked_upstream(messages))
-                except Exception as _uh_err:  # noqa: BLE001 - the audit runs without it
-                    logger.debug("[harness] upstream check skipped: %s", _uh_err)
                 _request = _harness.user_authored_text(_ledger.user_text)
                 try:
                     from src import example_constants as _example_constants
