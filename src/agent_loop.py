@@ -14997,6 +14997,15 @@ async def _stream_agent_loop_body(
         except Exception as _rr_err:  # noqa: BLE001 - never cost a round
             logger.debug("[agent] follow-up reasoning budget skipped: %s", _rr_err)
             _round_overrides = gen_overrides
+        # What this request is sent with, apart from what the turn is set to:
+        # a round that is cut never reaches its round_info.
+        _think_configured = gen_overrides.get("think") if isinstance(gen_overrides, dict) else None
+        _think_applied = _round_overrides.get("think") if isinstance(_round_overrides, dict) else None
+        if _think_applied != _think_configured:
+            yield "data: " + json.dumps({
+                "type": "harness_check", "status": "round_thinking", "round": round_num,
+                "think": _think_applied, "configured": _think_configured,
+            }) + "\n\n"
         _tool_trouble_since_stream = False
         if _panel_tools:
             yield "data: " + json.dumps(_panel_tools) + "\n\n"
@@ -16545,7 +16554,8 @@ async def _stream_agent_loop_body(
                 # Legacy field: historically this stores the pre-cap value.
                 "temperature_capped": _temperature_capped_from,
                 "max_tokens": max_tokens,
-                "think": (gen_overrides or {}).get("think") if isinstance(gen_overrides, dict) else None,
+                "think": _think_applied,
+                "think_configured": _think_configured,
                 # Wall-clock for the model call — with output_tokens gives tok/s.
                 "elapsed_s": round(time.time() - _round_start, 2),
                 "reasoning_chars": len(round_reasoning),

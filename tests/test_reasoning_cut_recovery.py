@@ -100,3 +100,10 @@ def test_the_third_loop_of_a_turn_is_retried_without_thinking_and_then_thinks_ag
     assert overrides[1].get("think") is True and overrides[2].get("think") is True
     assert overrides[3].get("think") is False and "reasoning_budget" not in overrides[3]
     assert overrides[4].get("think") is True
+    events = [json.loads(line[5:]) for chunk in raw for line in chunk.splitlines()
+              if line.startswith("data:") and line[5:].strip().startswith("{")]
+    switched = [e for e in events if e.get("status") == "round_thinking"]
+    assert [(e["think"], e["configured"]) for e in switched] == [(False, True)]
+    infos = [e for e in events if e.get("type") == "round_info"]
+    assert [e["think"] for e in infos][:2] == [False, True], infos
+    assert all(e["think_configured"] is True for e in infos)
