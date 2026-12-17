@@ -70,6 +70,7 @@ def test_the_other_place_the_search_showed_is_asked_about(repo):
     assert "short" not in note and "NAME" not in note                # places, never the pattern or the values
     assert "Does that place share the change, or must it keep its behaviour?" in note
     assert "reading or compiling it is not one" in note
+    assert "tracing where the values it handles come from and where they go, not by what they are called" in note
     for order in ("change it too", "update it", "must be changed", "apply the same"):
         assert order not in note.lower()
     assert us.audit_addendum([]) == ""

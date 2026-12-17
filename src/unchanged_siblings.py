@@ -184,7 +184,8 @@ def audit_addendum(found: List[Tuple[str, List[int]]]) -> str:
     listed = "; ".join(f"`{path}` line " + ", ".join(str(n) for n in lines) for path, lines in found)
     return (
         "\n- Your own search also showed " + listed + ", which this request left unchanged next to the lines it "
-        "replaced. Does that place share the change, or must it keep its behaviour? If it bears on the request and it "
+        "replaced. Does that place share the change, or must it keep its behaviour? Settle it by tracing where the values "
+        "it handles come from and where they go, not by what they are called. If it bears on the request and it "
         "is allowed, check it with a test of its behaviour (reading or compiling it is not one), or say what was left "
         "unverified."
     )
