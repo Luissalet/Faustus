@@ -1898,6 +1898,17 @@ class TurnLedger:
         self.inline_failures: List[Dict[str, Any]] = []
         self.refits: List[Dict[str, Any]] = []
         self.refit_notes: int = 0
+        #: What each of this request's own test commands showed, in order (src/suite_outcome.py).
+        self.test_evidence: List[Dict[str, Any]] = []
+        #: What this request's own test commands were pointed at, as written (src/suite_outcome.py).
+        self.test_targets: List[str] = []
+        #: Files the tree showed this request changed with no recorded edit, and the state
+        #: (modification time, size) each was in when that was last counted.
+        self.unrecorded_seen: Dict[str, Tuple[Any, ...]] = {}
+        #: The same files as they were named, to look at them again once they leave that set.
+        self.unrecorded_paths: Dict[str, str] = {}
+        #: How many events the ledger held the last time the tree was looked at for such changes.
+        self.unrecorded_looked_at: int = 0
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
         #: Lines this request's searches printed, by file (src/unchanged_siblings.py).
@@ -2012,6 +2023,65 @@ class TurnLedger:
     def tests_need_run(self) -> bool:
         return bool(self.mutations) and self.tests_epoch != self.mutation_epoch
 
+    def note_unrecorded_changes(self, own_paths: Iterable[str], round_num: int = 0) -> List[str]:
+        """Count as this request's changes the files in `own_paths` that no
+        recorded call accounts for, and return them. `own_paths` must already
+        be attributed: files that matched the last commit when the request
+        began and differ now (`run_footprint.own_changes`), so work that was
+        in the tree before is never taken for the request's. A file changed
+        by a command the ledger read as a plain shell call (a script that
+        rewrites it) otherwise leaves no mutation, and the closing checks that
+        wait for one never run. The state of every such file is kept, also
+        of one a recorded edit made: when it changes again with no recorded
+        edit in between, a check that passed on the earlier state no longer
+        speaks for it. Each state is counted once: asked again with nothing
+        changed since, nothing is added."""
+        def _recorded(events: List[Dict[str, Any]]) -> Set[str]:
+            return {_norm(p) for e in events if e.get("ok") and e.get("kind") == "mutation"
+                    and not e.get("unrecorded") for p in e.get("paths") or []}
+        ever = _recorded(self.events)
+        since_last_look = _recorded(self.events[self.unrecorded_looked_at:])
+        fresh: List[str] = []
+        # Looked at: what is the request's own now, and what was at an earlier
+        # look and no longer is. A file that left that set because its content
+        # went back (a script restored it) is in another state than the one a
+        # check passed on; one that left it with its content as it was (it was
+        # committed) is in the same state, and belonging to the set is not
+        # what is compared.
+        now = [str(p) for p in own_paths]
+        seen_now = {_norm(p) for p in now}
+        left = [path for key, path in self.unrecorded_paths.items() if key not in seen_now]
+        for path in now + left:
+            key = _norm(str(path))
+            if not key:
+                continue
+            self.unrecorded_paths.setdefault(key, str(path))
+            # The state is the content itself: two different contents may share
+            # size and modification time. Only a very large file falls back to those.
+            try:
+                full = os.path.join(self.workspace or "", str(path))
+                stat = os.stat(full)
+                if stat.st_size <= 8_000_000:
+                    with open(full, "rb") as handle:
+                        state: Tuple[Any, ...] = ("sha", hashlib.sha256(handle.read()).hexdigest())
+                else:
+                    state = ("meta", stat.st_mtime_ns, stat.st_size)
+            except OSError:
+                state = ("gone",)
+            before = self.unrecorded_seen.get(key)
+            self.unrecorded_seen[key] = state       # kept for every file, recorded edit or not
+            if before == state:
+                continue        # the same state that was already looked at
+            if key in since_last_look or (before is None and key in ever):
+                continue        # a recorded edit accounts for this state, and it already asked for the checks
+            fresh.append(str(path).replace("\\", "/"))
+        if fresh:
+            self.events.append({"round": round_num, "tool": "shell", "ok": True, "kind": "mutation",
+                                "paths": fresh, "error": None, "unrecorded": True})
+            self._invalidate_tests()
+        self.unrecorded_looked_at = len(self.events)
+        return fresh
+
     def record_tests(self, result: Optional[Dict[str, Any]], source_epoch: int) -> None:
         evidence = {**result, "source_epoch": source_epoch} if result is not None else None
         if evidence and evidence.get("ran"):
@@ -2107,9 +2177,19 @@ class TurnLedger:
             try:  # what an executed test command showed, failed or not
                 from src import suite_outcome as _suite_outcome
                 _args = arguments if isinstance(arguments, dict) else {}
-                _suite_outcome.observe(
+                _seen = _suite_outcome.observe(
                     self.test_runs, _args.get("command", "") if _args else content, result, round_num,
                     cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""))
+                if _seen:
+                    _seen["epoch"] = self.mutation_epoch        # to tell later whether files were edited after it
+                    self.test_evidence.append(_seen)
+                    del self.test_evidence[:-60]
+                for _target in _suite_outcome.targets(
+                        _args.get("command", "") if _args else content,
+                        str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or "")):
+                    if _target not in self.test_targets:
+                        self.test_targets.append(_target)
+                del self.test_targets[:-40]
             except Exception:  # noqa: BLE001 - a guard never breaks a turn
                 pass
             try:  # the interpreter the tests were started with, when the runner did start

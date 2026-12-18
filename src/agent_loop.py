@@ -17566,6 +17566,15 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
                 except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
+                try:  # an earlier close did not decide: what the task's own runs showed, in a line
+                    if (isinstance(_ledger.tests, dict) and getattr(_ledger, "test_evidence", None)
+                            and (not _ledger.tests.get("ran") or _ledger.tests.get("inconclusive"))):
+                        from src import suite_outcome as _so_note
+                        _audit_text += _so_note.observed_note(
+                            _so_note.observed_summary(_ledger.test_evidence, _ledger.mutation_epoch),
+                            getattr(_ledger, "test_runs", None))
+                except Exception as _on_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] observed note skipped: %s", _on_err)
                 try:  # assertions of its own checks that failed and were then changed (src/refitted_checks.py)
                     from src import refitted_checks as _refitted_audit
                     _refit_note = _refitted_audit.audit_addendum(getattr(_ledger, "refits", None))
@@ -18144,6 +18153,28 @@ async def _stream_agent_loop_body(
                     # (src/project_tests.py). "It parses" became "it works".
                     # Recheck each new generation of known effects, including
                     # repeated edits of the same path. Keep the run count informational.
+                    try:  # an undecided close shows what the request's own runs showed, as it stands now
+                        if (isinstance(_ledger.tests, dict) and getattr(_ledger, "test_evidence", None)
+                                and (not _ledger.tests.get("ran") or _ledger.tests.get("inconclusive"))):
+                            from src import suite_outcome as _so_view
+                            _ledger.tests["observed_runs"] = _so_view.observed_summary(
+                                _ledger.test_evidence, _ledger.mutation_epoch)
+                    except Exception:  # noqa: BLE001 - the close goes out without the view
+                        logger.debug("[harness] observed runs not refreshed", exc_info=True)
+                    try:  # files the tree shows this request changed and no recorded call accounts for
+                        if (_tests_on and workspace and _footprint_key and any(
+                                e.get("tool") in _harness.SHELL_TOOLS for e in _ledger.events if isinstance(e, dict))):
+                            from src import run_footprint as _rf_tree
+                            _own_tree = await asyncio.to_thread(_rf_tree.own_changes, _footprint_key, workspace)
+                            # None: the tree could not be read, and nothing is concluded. An
+                            # empty list is a reading too: files seen before may have gone back.
+                            _unrecorded = (_ledger.note_unrecorded_changes(_own_tree[0], round_num)
+                                           if _own_tree is not None else [])
+                            if _unrecorded:
+                                logger.info("[harness] round %s: %d file(s) changed with no recorded edit now count "
+                                            "as this request's changes", round_num, len(_unrecorded))
+                    except Exception:  # noqa: BLE001 - decide on the recorded calls alone
+                        logger.debug("[harness] unrecorded changes not looked at", exc_info=True)
                     if _tests_on and _ledger.tests_need_run():
                         _ledger.tests_runs += 1
                         _tests_source_epoch = _ledger.mutation_epoch
@@ -18164,9 +18195,19 @@ async def _stream_agent_loop_body(
                                     override=_hopts.get("test_command"),
                                     checkpoint_sha=(_ledger.checkpoint or {}).get("sha") if isinstance(_ledger.checkpoint, dict) else None,
                                     **({"preferred_python": _tests_python} if _tests_python else {}),
+                                    **({"observed_targets": list(_ledger.test_targets)}
+                                       if getattr(_ledger, "test_targets", None) else {}),
                                 )
                                 if _tres is not None:
                                     _tres["ui_verify"] = _ledger.ui_verify_status(_last_user)
+                                    # The independent check did not decide: beside it, what the
+                                    # request's own test commands showed. Shown, never counted.
+                                    if ((not _tres.get("ran") or _tres.get("inconclusive"))
+                                            and getattr(_ledger, "test_evidence", None)):
+                                        from src import suite_outcome as _so_seen
+                                        _observed = _so_seen.observed_summary(_ledger.test_evidence, _ledger.mutation_epoch)
+                                        if _observed:
+                                            _tres["observed_runs"] = _observed
                                 _ledger.record_tests(_ptests.compact(_tres), _tests_source_epoch)
                                 # H5: tests accepted as pre_existing/exempt
                                 # start a clock (src/test_debt.py); after N

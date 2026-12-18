@@ -33,7 +33,7 @@ _SCAN = 60_000
 # A positive count of failures, per runner family.
 _FAILING = (
     re.compile(r"^FAILED \((?:failures|errors|unexpected successes)=[1-9]\d*[^)\n]*\)", re.M),
-    re.compile(r"^(?:[\w ]+: )?=*\s*(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?|exceptions?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
+    re.compile(r"^(?:[\w ]+: )?=*\s*(?:[\w ]{1,40}: )?(?:\d+ \w+, )*[1-9]\d* (?:failed|errors?|exceptions?)\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
     re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?[1-9]\d* failed\b[^\n]*$", re.M),
     re.compile(r"^\s*[1-9]\d* failing\b[^\n]*$", re.M),
     re.compile(r"^FAIL\t\S+[^\n]*$", re.M),
@@ -41,7 +41,7 @@ _FAILING = (
 )
 _PASSING = (
     re.compile(r"^OK(?: \([^)\n]*\))?\s*$", re.M),
-    re.compile(r"^=*\s*[1-9]\d* passed\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
+    re.compile(r"^(?:[\w ]+: )?=*\s*(?:[\w ]{1,40}: )?[1-9]\d* passed\b[^\n]*\bin [\d.]+ ?s[^\n]*$", re.M),
     re.compile(r"^Tests?:?\s+(?:[^\n]*?\s)?[1-9]\d* passed\b[^\n]*$", re.M),
     re.compile(r"^\s*[1-9]\d* passing\b[^\n]*$", re.M),
     re.compile(r"^ok  ?\t\S+[^\n]*$", re.M),
@@ -76,6 +76,13 @@ _VERBOSITY = re.compile(r"^(?:-v+|-q+|--verbose|--quiet|--tb(?:=\S+)?|--color(?:
 _VALUE_FLAGS = frozenset({"-n", "-j", "--jobs", "--parallel", "--timeout", "--maxfail", "--durations"})
 #: Flags that select which tests run: they are part of the scope.
 _SELECT_FLAGS = frozenset({"-k", "-m", "-run", "--run", "-t", "--filter", "--tests", "--grep", "-g", "--testNamePattern"})
+#: Flags whose value names something left OUT of the run: kept with their value as one item of the
+#: scope, so the value is never read as something the run was pointed at.
+_EXCLUDE_FLAGS = frozenset({"--ignore", "--ignore-glob", "--deselect", "--exclude", "--skip", "--exclude-dir"})
+#: Options known to take exactly one value that is not something to run. Only how a run is shown uses
+#: this: the word after one of them is its value, so the words after that are again what was run.
+_ONE_VALUE_FLAGS = frozenset({"-p", "-o", "-c", "-W", "--rootdir", "--settings", "--config", "--basetemp", "--junitxml",
+                              "--import-mode", "--confcutdir"})
 
 
 def _base(token: str) -> str:
@@ -89,7 +96,7 @@ def _segments(command: str) -> List[List[str]]:
     for step in re.split(r"&&|\|\||;|\n", command or ""):
         first = step.split("|", 1)[0]
         first = _REDIRECT.sub(" ", " " + first + " ")
-        tokens = re.findall(r"\"[^\"]*\"|'[^']*'|\S+", first)
+        tokens = re.findall(r"(?:\"[^\"]*\"|'[^']*'|[^\s\"']+|[\"'])+", first)
         while tokens and (_ENV_ASSIGN.match(tokens[0]) or _base(tokens[0]).lower() in _WRAPPERS
                           or re.fullmatch(r"-{1,2}[\w-]+(?:=\S+)?|\d+[smh]?", tokens[0])):
             tokens.pop(0)
@@ -121,6 +128,34 @@ _REDIRECT = re.compile(r"(?:\d+|&)?>{1,2}\s*(\S*)")
 _NOWHERE = frozenset({"/dev/null", "NUL", "nul", "$null"})
 #: What a test run's output may be piped into and still be only read.
 _READERS = frozenset({"tail", "head", "grep", "egrep", "fgrep", "wc", "cat"})
+
+
+def targets(command: str, cwd: str = "") -> List[str]:
+    """The files or folders a test command was pointed at, as the command
+    gave them (joined to the directory it moved into), for whoever wants to
+    check them against a project. Nothing is run and nothing is assumed to
+    exist. A selection inside a file keeps its `::` part. Only a run known
+    to have asked for what it names, whole, gives targets: one that chose
+    cases by name, left something out, only collected, re-ran what failed
+    last, or carried any option whose effect on what runs is not known
+    (`-k`, `-kexpr`, `-m`, `--deselect`, `--ignore`, `--collect-only`,
+    `--lf`...) names none. Options that only change how a run is shown or
+    scheduled are not part of a scope and do not count."""
+    found: List[str] = []
+    for key in _scopes(command or "", cwd):
+        items = key.partition("|")[2].split()
+        if any(item.startswith("-") for item in items):
+            continue    # an option that selects, leaves out, only collects, or whose effect is not known
+        where = next((t[3:].replace("%20", " ") for t in items if t.startswith("cd=")), "")
+        for item in items:
+            if item.startswith(("cd=", "-")) or "=" in item.split("::", 1)[0]:
+                continue
+            path = item.replace("%20", " ")
+            if where and not re.match(r"^(?:[A-Za-z]:)?[\\/]", path):
+                path = where.rstrip("/\\") + "/" + path
+            if path not in found:
+                found.append(path)
+    return found
 
 
 def _sends_output_elsewhere(part: str) -> bool:
@@ -179,13 +214,52 @@ _INLINE_RUN = re.compile(
 
 
 def _scopes(command: str, cwd: str = "") -> List[str]:
+    return [key for key, _ in _parsed(command, cwd)]
+
+
+def label(command: str, cwd: str = "") -> str:
+    """How a test command may be shown to a reader, or "" when it is not a
+    test run: the runner, the arguments known to be what it was pointed at,
+    where and with what it was started, and that it was filtered or carried
+    other options. No option's value is shown, a filter's is one unit left
+    out whole, and a word that may be the value of an option this module does
+    not know (any word after such an option written without `=`) is counted,
+    not shown. What a word looks like decides nothing."""
+    found = _parsed(command or "", cwd)
+    if not found:
+        return ""
+    return found[0][1] if len(found) == 1 else "several test runs in one command"
+
+
+def _label(runner: str, words: List[str], where: str, launcher: str, selected: bool, left_out: bool,
+           other: int, hidden: int) -> str:
+    notes = []
+    if len(words) > 6:
+        notes.append(f"{len(words) - 6} more argument(s)")
+    if selected:
+        notes.append("some cases selected")
+    if left_out:
+        notes.append("something left out")
+    if other:
+        notes.append(f"{other} other option(s)")
+    if hidden:
+        notes.append(f"{hidden} argument(s) not shown")
+    return (" ".join([runner] + [w[:80] for w in words[:6]]) + (f" (in {where[:80]})" if where else "")
+            + (f" (started with {launcher[:80]})" if launcher else "") + (f" [{'; '.join(notes)}]" if notes else ""))
+
+
+def _parsed(command: str, cwd: str = "") -> List[Tuple[str, str]]:
+    """Each test run of the command as (identity, how it may be shown). The
+    identity tells runs apart and may hold whatever the command carried; it
+    is never a text to show."""
     inline = _INLINE_RUN.search(command or "")
     if inline:
         # What it runs is written in code that is not read here: only the same command is the same run.
         import hashlib
         digest = hashlib.sha1(re.sub(r"\s+", " ", command.strip()).encode("utf-8", "replace")).hexdigest()[:10]
-        return [f"{inline.group(1)}|-c={digest}" + (f" cd={str(cwd).replace(' ', '%20')}" if cwd else "")]
-    found: List[str] = []
+        return [(f"{inline.group(1)}|-c={digest}" + (f" cd={str(cwd).replace(' ', '%20')}" if cwd else ""),
+                 _label(inline.group(1), [], str(cwd or ""), "", False, False, 0, 0) + " [tests written in the command]")]
+    found: List[Tuple[str, str]] = []
     where = str(cwd or "")
     for tokens in _segments(command):
         head = _base(tokens[0])
@@ -218,8 +292,20 @@ def _scopes(command: str, cwd: str = "") -> List[str]:
         if runner is None:
             continue
         targets: List[str] = []
+        # Which interpreter or runner binary started it, when the command says so with a path:
+        # two different ones are not known to be the same environment.
+        launcher = (tokens[0].strip("\"'") if (re.search(r"[\\/]", tokens[0]) or re.search(r"\d", head))
+                    and (_INTERPRETERS.match(head) or _RUNNERS.match(head)) else "")    # a script run directly is the runner itself
         here = where
         pending_flag = ""   # "" none, "skip" a value to drop, "num" a verbosity level, else a selecting flag
+        # For showing it: the words known to be arguments of the run, and what else it carried.
+        words: List[str] = []
+        selected = left_out = False
+        other = hidden = 0
+        takes_one = False   # the option just read is known to take the next word as its value
+        # A word after an option of unknown effect written without "=" may be that option's value; so may any
+        # word of a command whose quotes do not pair up, where the words themselves are not certain.
+        unsure = any(re.search(r"[\"']", re.sub(r"\"[^\"]*\"|'[^']*'", "", t)) for t in rest)
         for token in rest:
             if pending_flag == "num":
                 pending_flag = ""
@@ -229,11 +315,13 @@ def _scopes(command: str, cwd: str = "") -> List[str]:
                 pending_flag = ""
                 continue
             elif pending_flag:
-                targets.append(f"{pending_flag}={token.strip(chr(34) + chr(39))}")
+                targets.append(f"{pending_flag}={token.strip(chr(34) + chr(39)).replace(' ', '%20')}")
                 pending_flag = ""
                 continue
-            if token in _SELECT_FLAGS:
+            if token in _SELECT_FLAGS or token in _EXCLUDE_FLAGS:
                 pending_flag = token
+                selected = selected or token in _SELECT_FLAGS
+                left_out = left_out or token in _EXCLUDE_FLAGS
                 continue
             if _VERBOSITY.match(token):
                 pending_flag = "num" if token in ("-v", "--verbosity") else ""
@@ -242,27 +330,174 @@ def _scopes(command: str, cwd: str = "") -> List[str]:
                 pending_flag = "skip"
                 continue
             if token.startswith("-"):
-                if token.split("=", 1)[0] not in _VALUE_FLAGS:
-                    targets.append(token)  # selecting, or of unknown effect: part of what ran
+                name = token.split("=", 1)[0]
+                if name not in _VALUE_FLAGS:
+                    targets.append(token.replace(" ", "%20"))  # selecting, or of unknown effect: part of what ran
+                    if name in _SELECT_FLAGS:
+                        selected = True
+                    elif name in _EXCLUDE_FLAGS:
+                        left_out = True
+                    else:
+                        other += 1
+                        if "=" not in token:
+                            takes_one = token in _ONE_VALUE_FLAGS
+                            unsure = unsure or not takes_one
                 continue
             targets.append(token.strip("\"'").replace(" ", "%20"))
+            if takes_one:
+                takes_one = False       # the value of an option known to take one: not shown, and not an argument
+            elif unsure:
+                hidden += 1
+            else:
+                words.append(token.strip("\"'"))
         if here:
             targets.append("cd=" + here.replace(" ", "%20"))
-        found.append(runner + "|" + " ".join(sorted(targets)))
+        if launcher:
+            targets.append("via=" + launcher.replace("\\", "/").replace(" ", "%20"))
+        found.append((runner + "|" + " ".join(sorted(targets)),
+                      _label(runner, words, here, launcher.replace("\\", "/"), selected, left_out, other, hidden)))
     return found
 
 
-def read(output: str) -> Tuple[Optional[bool], str, List[str]]:
+#: Runner families that close a run with one summary line: whatever looks like
+#: a summary before the last one was printed inside the run, not by it.
+_CLOSING = (0, 1)
+#: What a numbering tool puts before a line: `12:` or `12-` (a search with
+#: line numbers), or padding, the number and a tab (a numbered listing).
+_LINE_NUMBER = re.compile(r"^(?:\d+[:\-]|[ \t]*\d+\t)", re.M)
+_NUMBERERS = frozenset({"grep", "egrep", "fgrep", "rg"})
+
+
+def numbers_own_output(command: str) -> bool:
+    """A step of the command numbers the lines of the run's own output: it
+    reads the stream of a step before it through a pipe, or a file an earlier
+    step of this same command wrote. Numbered lines of any other file are
+    somebody else's output and are left as they are."""
+    try:
+        from src.agent_harness import split_shell_parts
+        steps = split_shell_parts(str(command or ""), pipes=True)
+    except Exception:  # noqa: BLE001 - no reading is the safe answer
+        return False
+    if not steps:
+        return False
+    text = str(command or "")
+    written: List[str] = []
+    import shlex
+    for index, step in enumerate(steps):
+        try:
+            words = shlex.split(step, posix=True)     # a quoted pattern is one argument, spaces and all
+        except ValueError:
+            words = step.split()
+        if not words:
+            continue
+        head = _base(words[0])
+        flags = [w for w in words[1:] if w.startswith("-") and not w.startswith("--")]
+        numbering = ((head in _NUMBERERS and (any("n" in f[1:] for f in flags) or "--line-number" in words))
+                     or (head == "cat" and any("n" in f[1:] for f in flags)) or head == "nl")
+        if numbering:
+            names = [w for w in words[1:] if not w.startswith("-")]
+            if any(name in written for name in names):
+                return True
+            files = names[1:] if head in _NUMBERERS else names
+            if index and not files and re.search(r"(?<!\|)\|\s*" + re.escape(step.strip()[:40]), text):
+                return True         # fed by a pipe and pointed at no file of its own
+        for found in _REDIRECT.finditer(step):
+            target = found.group(1).strip("\"'")
+            if target and not target.startswith("&") and target not in _NOWHERE:
+                written.append(target)
+    return False
+
+
+def own_output_only(command: str) -> bool:
+    """Everything the command prints comes from its test run: each step is the
+    run itself (to the screen, into a file, or through filters that only
+    read), a change of directory, a setting, an `echo`, or a filter reading a
+    file this same command's run wrote. A step that lists any other file, or
+    does anything else, can print a summary that is not this run's. A file
+    is the run's own only when the run replaced it (`>`, not `>>`: what was
+    appended to may hold an earlier verdict) and it is read back before the
+    command moves to another directory, where the same name is another file.
+    An `echo` whose words could themselves be read as a summary is another
+    producer too."""
+    try:
+        from src.agent_harness import split_shell_parts
+    except Exception:  # noqa: BLE001
+        return False
+    import shlex
+    written: List[str] = []
+    ran = False
+    steps = split_shell_parts(str(command or ""), pipes=False)     # outside quotes: code passed inline keeps its own
+    if steps is None:
+        return False
+    for part in (p.strip() for p in steps):
+        if not part:
+            continue
+        stages = split_shell_parts(part, pipes=True) or [part]
+        for index, stage in enumerate(stages):
+            try:
+                words = shlex.split(stage, posix=True)
+            except ValueError:
+                return False
+            words = [w for w in words if not _ENV_ASSIGN.match(w)] if index == 0 else words
+            if not words:
+                continue
+            head = _base(words[0])
+            files = [w for w in words[1:] if not w.startswith("-") and not re.fullmatch(r"\d*>+&?\d*|&\d", w)]
+            if index == 0 and head == "cd":
+                written = [w for w in written if re.match(r"^(?:[A-Za-z]:)?[\\/]", w)]   # relative names moved away
+                continue
+            if index == 0 and head in ("export", "set"):
+                continue
+            if index == 0 and head == "echo":
+                if read(" ".join(words[1:]) + "\n")[0] is not None or len(stages) > 1:
+                    return False
+                continue
+            if head in _READERS or head in ("rg", "nl"):
+                named = files[1:] if head in _NUMBERERS else files
+                named = [f for f in named if f not in ("2>&1",)]
+                if index == 0 and not named:
+                    return False            # reads its own standard input from nowhere
+                if any(f not in written for f in named):
+                    return False            # lists a file this run did not write
+                continue
+            if index == 0 and scope(stage) is not None:
+                ran = True
+                for found in _REDIRECT.finditer(stage):
+                    target = found.group(1).strip("\"'")
+                    if not target or target.startswith("&") or target in _NOWHERE:
+                        continue
+                    if ">>" in found.group(0):
+                        written = [w for w in written if w != target]       # appended to: not this run's alone
+                    else:
+                        written.append(target)
+                continue
+            return False
+    return ran
+
+
+def read(output: str, numbered: bool = False, single: bool = False) -> Tuple[Optional[bool], str, List[str]]:
     """(failed, line, names) from a run's output: True when any part reports a
     positive number of failures, False when parts report passes and none
-    fails, None when it reports nothing."""
+    fails, None when it reports nothing. `numbered`: the command numbered the
+    lines of its own output, so a leading line number is not part of a line.
+    `single`: one run, so for runners that close with one summary line a
+    summary of passes printed after the last failing one is the verdict, and
+    the earlier one was output of the run (a test that runs tests, a log)."""
     body = (output or "")[-_SCAN:]
+    if numbered:
+        body = _LINE_NUMBER.sub("", body)
     line = ""
-    for pattern in _FAILING:
+    for index, pattern in enumerate(_FAILING):
         found = list(pattern.finditer(body))
-        if found:
-            line = found[-1].group(0).strip(" =")[:160]
-            break
+        if not found:
+            continue
+        if single and index in _CLOSING:
+            later = [m for m in _PASSING[index].finditer(body)
+                     if m.start() > found[-1].start() and not pattern.match(m.group(0))]
+            if later:
+                continue            # a closing summary of passes came after it
+        line = found[-1].group(0).strip(" =")[:160]
+        break
     if line:
         names: List[str] = []
         for pattern in _NAMES:
@@ -278,8 +513,12 @@ def read(output: str) -> Tuple[Optional[bool], str, List[str]]:
     return None, "", []
 
 
-def _covers(wider: str, narrower: str) -> bool:
-    """A run of `wider` also ran everything `narrower` ran."""
+def _covers(wider: str, narrower: str, any_launcher: bool = False) -> bool:
+    """A run of `wider` also ran everything `narrower` ran. Unless
+    `any_launcher`, both must have been started the same way: the same named
+    interpreter or runner binary (a path, or a name carrying a version), or
+    neither naming one. A run through one says nothing about what another
+    would do, and a bare name is not a stand-in for every named one."""
     w_runner, _, w_targets = wider.partition("|")
     n_runner, _, n_targets = narrower.partition("|")
     if "compound" in (w_runner, n_runner):
@@ -289,9 +528,14 @@ def _covers(wider: str, narrower: str) -> bool:
     def parts(items: List[str]):
         where = [t for t in items if t.startswith("cd=")]
         flags = [t for t in items if t.startswith("-")]
-        return where, set(flags), [t for t in items if not t.startswith(("cd=", "-"))]
-    w_dir, w_flags, w_paths = parts(w_targets.split())
-    n_dir, n_flags, n_paths = parts(n_targets.split())
+        return where, set(flags), [t for t in items if not t.startswith(("cd=", "-", "via="))]
+    w_items, n_items = w_targets.split(), n_targets.split()
+    w_via = [t for t in w_items if t.startswith("via=")]
+    n_via = [t for t in n_items if t.startswith("via=")]
+    if not any_launcher and w_via != n_via:
+        return False    # started another way (or one of them does not say how): not known to be the same environment
+    w_dir, w_flags, w_paths = parts(w_items)
+    n_dir, n_flags, n_paths = parts(n_items)
     if w_dir != n_dir:
         return False  # another directory is another suite
     if not w_flags <= n_flags:
@@ -315,32 +559,154 @@ def _covers(wider: str, narrower: str) -> bool:
 
 
 def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_num: int = 0,
-            cwd: str = "") -> None:
-    """Record what one executed command showed about the tests it ran."""
+            cwd: str = "") -> Optional[Dict[str, Any]]:
+    """Record what one executed command showed about the tests it ran, and
+    return what was read from it for whoever keeps a history: `{"scope",
+    "verdict", "line", "round", "own_output"}` with verdict "failed",
+    "passed", "incomplete" or "nothing". None when it was not a test run."""
     key = scope(command or "", cwd)
     if key is None or not isinstance(result, dict):
-        return
+        return None
+    shown = label(command or "", cwd)
     output = str(result.get("output") or result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")
-    failed, line, names = read(output)
+    # The last summary is the verdict only when the run is the one source of
+    # what the command printed: one run, and nothing else in the command that
+    # writes (a listing of an older log after it prints summaries too).
+    own = own_output_only(command or "")
+    sole = own and not key.startswith("compound|")
+    failed, line, names = read(output, numbered=numbers_own_output(command or ""), single=sole)
     piped = "|" in (command or "")
     exit_code = result.get("exit_code")
+    incomplete = False
     if failed is None:
         # Nothing reported: a non-zero status that no pipe could have altered
-        # is a run that did not complete; anything else says nothing.
+        # is a command that did not complete its run. That is kept apart from
+        # a run that reported failures: the tests may never have started, or
+        # another step of the command may be what ended it.
         if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0 and not piped:
-            failed, line = True, f"exit code {exit_code}, no test summary"
+            failed, line, incomplete = True, f"exit code {exit_code}, no test summary", True
         else:
-            return
+            return {"scope": key, "shown": shown, "verdict": "nothing", "line": "", "round": round_num, "own_output": own}
+    seen = {"scope": key, "shown": shown, "verdict": "incomplete" if incomplete else "failed" if failed else "passed",
+            "line": line, "round": round_num, "own_output": own}
     if failed:
+        earlier = runs.get(key)
+        if incomplete and earlier and not earlier.get("incomplete"):
+            # The same run reported failures before and now ended without a
+            # result: the failures it named still stand, and so does the fact
+            # that it has not completed since. Only a pass clears either.
+            earlier["unfinished_since"] = round_num
+            return seen
         runs.pop(key, None)
-        runs[key] = {"line": line, "names": names, "round": round_num, "asserted": bool(_ASSERTED.search(line))}
+        runs[key] = {"line": line, "names": names, "round": round_num, "shown": shown,
+                     "asserted": not incomplete and bool(_ASSERTED.search(line)), "incomplete": incomplete}
         while len(runs) > MAX_RUNS:
             runs.pop(next(iter(runs)))
-        return
+        return seen
     if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0:
-        return  # a summary of passes from a command that did not end well clears nothing
+        seen["verdict"] = "nothing"     # a summary of passes from a command that did not end well clears nothing
+        return seen
+    if not own:
+        return seen  # a summary of passes that another step of the command may have printed clears nothing
+    # Only a run started the same way settles anything. For a run that never
+    # reported, the same tests completing green when started another way is
+    # worth keeping beside it: it is evidence about the tests, not about the
+    # first environment, so the record stays and says so.
     for earlier in [k for k in runs if _covers(key, k)]:
         runs.pop(earlier, None)
+    for earlier in [k for k in runs if runs[k].get("incomplete") and _covers(key, k, any_launcher=True)]:
+        runs[earlier]["green_elsewhere"] = round_num
+    return seen
+
+
+def present(key: str) -> str:
+    """A scope shown when only its identity is at hand (`label` is the way
+    to show a command, and what `observe` keeps beside each reading). The
+    identity has lost the order of the words, so with any option this module
+    does not know, no argument is shown: any of them may be that option's
+    value. An option is shown by what it does, never with its value."""
+    runner, _, rest = key.partition("|")
+    if runner == "compound":
+        return "several test runs in one command"
+    items = rest.split()
+    flags = [t for t in items if t.startswith("-")]
+    known = _SELECT_FLAGS | _EXCLUDE_FLAGS
+    unknown = [f for f in flags if f.split("=", 1)[0] not in known and not f.startswith("-c=")]
+    words = [t for t in items if not t.startswith(("-", "cd=", "via="))]
+    hidden = len(words) if unknown else 0
+    if unknown:
+        words = []
+    shown = " ".join([runner] + [w.replace("%20", " ")[:80] for w in words[:6]])
+    where = next((t[3:].replace("%20", " ") for t in items if t.startswith("cd=")), "")
+    via = next((t[4:].replace("%20", " ") for t in items if t.startswith("via=")), "")
+    notes = []
+    if any(f.split("=", 1)[0] in _SELECT_FLAGS for f in flags):
+        notes.append("some cases selected")
+    if any(f.split("=", 1)[0] in _EXCLUDE_FLAGS for f in flags):
+        notes.append("something left out")
+    if unknown:
+        notes.append(f"{len(unknown)} other option(s)")
+    if hidden:
+        notes.append(f"{hidden} argument(s) not shown")
+    return (shown + (f" (in {where[:80]})" if where else "") + (f" (started with {via[:80]})" if via else "")
+            + (f" [{'; '.join(notes)}]" if notes else ""))
+
+
+def observed_summary(history: Optional[List[Dict[str, Any]]], epoch: int, limit: int = 5) -> List[Dict[str, Any]]:
+    """What the request's own test commands showed, for a close whose
+    independent check could not decide: the last reading of each scope, with
+    what was run (runner, targets and any selection, where), the line that
+    was read, the round, whether files were edited after it, and whether the
+    command's output was the run's alone. It is a record of what was seen:
+    nothing here is run again, and none of it is a verdict of the close."""
+    last: Dict[str, Dict[str, Any]] = {}
+    unclear: Dict[str, int] = {}
+    for item in history or []:
+        if not isinstance(item, dict) or not item.get("scope"):
+            continue
+        key = item["scope"]
+        # Reliable: a verdict read from output that was the run's alone. Anything
+        # else that came later (a summary another step may have printed, a
+        # command that ended badly, nothing readable) does not replace it: it is
+        # counted beside it as an attempt that settled nothing.
+        if item.get("own_output") and item.get("verdict") in ("passed", "failed", "incomplete"):
+            last.pop(key, None)
+            last[key] = item
+            unclear[key] = 0
+        elif key in last:
+            unclear[key] = unclear.get(key, 0) + 1
+    rows = []
+    for key, item in list(last.items())[-limit:]:
+        rows.append({
+            "run": str(item.get("shown") or present(key)),
+            "verdict": item["verdict"], "line": str(item.get("line") or "")[:160], "round": item.get("round") or 0,
+            "edited_since": int(item.get("epoch") or 0) < int(epoch or 0),
+            "own_output": True, "later_unclear": unclear.get(key, 0),
+        })
+    return rows
+
+
+def observed_note(rows: Optional[List[Dict[str, Any]]], pending_runs: Optional[Dict[str, Dict[str, Any]]] = None) -> str:
+    """One line for the closing audit when the independent check could not
+    decide: what the request's own runs showed, by scope and verdict, whether
+    files were edited after, and whether a later attempt settled nothing. It
+    carries no command, variable or output, repeats no failure the audit
+    already lists, and is a record: it asks for nothing and decides nothing."""
+    said = []
+    # When there is room for two, the ones whose later attempt settled nothing go first, then the most recent.
+    ordered = sorted(rows or [], key=lambda row: (0 if row.get("later_unclear") else 1, -int(row.get("round") or 0)))
+    for row in ordered:
+        if row.get("verdict") == "failed" and pending_runs:
+            continue        # the audit already names the failures that stand
+        extra = [f"round {row.get('round')}"]
+        extra.append("files were edited after it" if row.get("edited_since") else "no file edited since")
+        if row.get("later_unclear"):
+            extra.append("a later attempt gave no clear result")
+        said.append(f"`{str(row.get('run'))[:120]}`: {row.get('verdict')} ({', '.join(extra)})")
+    if not said:
+        return ""
+    return ("\n- The independent check of this close did not decide. On record from this task's own test runs "
+            "(a record, not a verdict): " + "; ".join(said[:2]) + ".")
 
 
 #: The summary counts checks that ran and did not hold, not only ones that could not run.
@@ -383,16 +749,31 @@ def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
     open_runs = pending(runs)
     if not open_runs:
         return ""
+
+    def _shown(key: str, run: Dict[str, Any]) -> str:
+        return str(run.get("shown") or present(key))
+
     parts = []
-    for key, run in open_runs[-3:]:
+    for key, run in [item for item in open_runs if not item[1].get("incomplete")][-3:]:
         named = (": " + ", ".join(f"`{n}`" for n in run.get("names") or [])) if run.get("names") else ""
-        shown = " ".join(t for t in key.replace("|", " ").split() if not t.startswith("cd="))
-        where = next((t[3:] for t in key.replace("|", " ").split() if t.startswith("cd=")), "")
-        shown += f" (in {where})" if where else ""
-        parts.append(f"`{shown}` ended with `{run.get('line')}`{named}")
-    return (
-        "\n- Failures remain unexplained in the checks this task ran: " + "; ".join(parts) + ". Review whether they "
-        "come from your change and whether an equivalent comparison already exists. If it is allowed and needed, "
-        "compare against an isolated reference without altering the existing work. Fix regressions within the "
-        "request and state what was left unverified."
-    )
+        again = " (run again since, without reaching a result)" if run.get("unfinished_since") else ""
+        parts.append(f"`{_shown(key, run)}` ended with `{run.get('line')}`{named}{again}")
+    unfinished = [f"`{_shown(key, run)}` ({run.get('line')}"
+                  + ("; the same tests completed green when started another way" if run.get("green_elsewhere") else "") + ")"
+                  for key, run in [item for item in open_runs if item[1].get("incomplete")][-3:]]
+    text = ""
+    if parts:
+        text += (
+            "\n- Failures remain unexplained in the checks this task ran: " + "; ".join(parts) + ". Review whether "
+            "they come from your change and whether an equivalent comparison already exists. If it is allowed and "
+            "needed, compare against an isolated reference without altering the existing work. Fix regressions "
+            "within the request and state what was left unverified."
+        )
+    if unfinished:
+        text += (
+            "\n- Test commands of this task ended without reporting a result: " + "; ".join(unfinished) + ". That "
+            "is neither a pass nor a failing test: the run may not have started, or another step of the same "
+            "command may have ended it. No later run that covers them completed. Either run them to a result or "
+            "state plainly that they were not verified."
+        )
+    return text

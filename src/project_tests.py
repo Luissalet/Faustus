@@ -359,17 +359,55 @@ def _imports_any(path: str, stems: List[str]) -> bool:
     return False
 
 
-def related_test_files(workspace: str, changed: Iterable[str], limit: int = 12) -> List[str]:
+def _observed_test_files(workspace: str, observed: Optional[Iterable[str]]) -> List[str]:
+    """Of the targets this request's own test commands named, the ones that
+    are test files inside the project: checked against the tree, not taken
+    from the text. Anything outside the project, missing, not a test file,
+    or run only in part (`file::case`: a run of some cases is evidence about
+    those cases, not a reason to run the whole file) is left out."""
+    root = os.path.realpath(workspace)
+    found: List[str] = []
+    for raw in observed or ():
+        target = str(raw or "").strip().strip("\"'").replace("\\", "/")
+        if not target or target.startswith("-") or "::" in target:
+            continue
+        full = os.path.realpath(target if os.path.isabs(target) else os.path.join(workspace, target))
+        try:
+            inside = os.path.commonpath([root, full]) == root
+        except ValueError:
+            inside = False
+        if not inside or not os.path.isfile(full):
+            continue
+        rel = os.path.relpath(full, root).replace(os.sep, "/")
+        if _is_any_test_file(rel) and rel not in found:
+            found.append(rel)
+    return found
+
+
+def related_test_files(workspace: str, changed: Iterable[str], limit: int = 12,
+                       observed: Optional[Iterable[str]] = None) -> List[str]:
     """Test files (relative, forward slashes) that relate to the changed paths:
     the changed test files themselves + `test_<stem>*.py` / `<stem>_test.py`
     for every changed source module + test files that import / name the
     changed module (a `tests/test_api.py` exercising `server.py` — seen on the
     bench: the name-only match ran test_server.py and missed the failing
-    test_api.py)."""
+    test_api.py).
+
+    Tests are looked for under the project's `tests`/`test` folder and also
+    under one beside the changed file or above it (a package that keeps its
+    tests inside itself). `observed`: targets the request's own test commands
+    ran whole; those that are test files inside the project are candidates.
+
+    Order, which matters when the list is cut to `limit`: test files the
+    request edited; then the ones its own commands ran whole; then files
+    that share the changed module's name, the nearer to it in the tree the
+    earlier; then files that only import or mention it."""
     if not workspace:
         return []
     stems: List[str] = []
     out: List[str] = []
+    beside: List[str] = []
+    source_dirs: List[str] = []
     for raw in changed:
         if not raw:
             continue
@@ -389,12 +427,24 @@ def related_test_files(workspace: str, changed: Iterable[str], limit: int = 12) 
         stem = base.rsplit(".", 1)[0] if "." in base else base
         if stem and stem not in ("__init__", "index", "main", "app") and len(stem) >= 3:
             stems.append(stem.lower())
+            folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            if folder not in source_dirs:
+                source_dirs.append(folder)
+            while folder:               # a tests folder beside the changed file, or above it
+                for name in ("tests", "test"):
+                    nested = f"{folder}/{name}"
+                    if nested not in beside and os.path.isdir(os.path.join(workspace, nested)):
+                        beside.append(nested)
+                folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
+    seen_by_request = _observed_test_files(workspace, observed)
     if not stems:
-        return out[:limit]
+        return (out + [f for f in seen_by_request if f not in out])[:limit]
     roots = [d for d in ("tests", "test") if os.path.isdir(os.path.join(workspace, d))]
+    roots += [d for d in beside if d not in roots]
     if not roots:
         roots = ["."]
     by_content: List[str] = []
+    by_name: List[str] = []
     scanned = 0
     for d in roots:
         try:
@@ -412,8 +462,8 @@ def related_test_files(workspace: str, changed: Iterable[str], limit: int = 12) 
                         or low.startswith(f"test_{s}.")
                         for s in stems
                     ):
-                        if rel not in out:
-                            out.append(rel)
+                        if rel not in out and rel not in by_name:
+                            by_name.append(rel)
                     elif scanned < _IMPORT_SCAN_MAX_FILES:
                         scanned += 1
                         if _imports_any(os.path.join(dirpath, fn), stems) and rel not in by_content:
@@ -422,7 +472,24 @@ def related_test_files(workspace: str, changed: Iterable[str], limit: int = 12) 
                     break  # top-level only when there is no tests dir
         except OSError:
             continue
-    for rel in by_content:
+    # When the list has to be cut, what is tied to the request goes first:
+    # the test files it edited, then the ones its own commands ran whole.
+    # A file that only shares a name with the changed module comes after,
+    # the nearer to that module in the tree the earlier; one that only
+    # mentions it comes last.
+    def _nearness(rel: str) -> int:
+        parts = rel.split("/")[:-1]
+        best = 0
+        for folder in source_dirs:
+            shared = 0
+            for mine, theirs in zip(parts, folder.split("/") if folder else []):
+                if mine != theirs:
+                    break
+                shared += 1
+            best = max(best, shared)
+        return best
+    by_name.sort(key=lambda rel: -_nearness(rel))       # stable: equals keep the order they were found in
+    for rel in seen_by_request + by_name + by_content:
         if rel not in out:
             out.append(rel)
     return out[:limit]
@@ -564,7 +631,7 @@ def _run_tests_once(
             result["scope"] = "related"
             result["related_files"] = rel
         elif spec.get("kind") == "pytest" and scope == "related" and changed is not None:
-            rel = related_test_files(workspace, changed)
+            rel = related_test_files(workspace, changed, observed=spec.get("observed_targets"))
             py_rel = [f for f in rel if f.endswith(".py")]
             if py_rel:
                 argv = argv + ["--"] + py_rel
@@ -954,13 +1021,17 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         return res
     tmp = tempfile.mkdtemp(prefix="odysseus-baseline-")
     try:
+        res["comparison_tried"] = True
         if not wc.export_tree(workspace, checkpoint_sha, tmp):
             res["baseline"] = {"ran": False, "summary": "checkpoint export failed"}
+            res["not_compared"] = "the earlier state could not be rebuilt from its checkpoint"
             return res
         base_spec = dict(spec)
         base = run_tests(tmp, base_spec, test_files=files)
         res["baseline"] = compact(base)
         if not base.get("ran") or base.get("inconclusive"):
+            why = " ".join(str(base.get("summary") or "no result").split())[:160]
+            res["not_compared"] = f"the same tests on the earlier state did not reach a verdict ({why})"
             return res
         res["attribution"] = "compared"
         before = {_failure_id(f) for f in (base.get("failures") or [])}
@@ -1037,28 +1108,44 @@ def run_node_tests(
     return res
 
 
+_NODE_NOT_COMPARED = "the node tests are not run on the earlier state"
+
+
 def _merge_node_tests(primary: Optional[Dict[str, Any]], node: Dict[str, Any]) -> Dict[str, Any]:
     """Pytest result plus `node --test`. Overall ok is AND of both runs."""
     related = list(dict.fromkeys(
         list((primary or {}).get("related_files") or [])
         + list(node.get("related_files") or [])
     ))
+    node_failed = bool(node.get("ran")) and not (bool(node.get("ok")) and not node.get("inconclusive"))
     if not primary or not primary.get("ran"):
         out = dict(node)
         out["related_files"] = related
         if primary and primary.get("summary"):
             out["pytest_skipped"] = primary.get("summary")
+        if node_failed and not node.get("inconclusive"):
+            # Nothing ran these on the earlier state: whose failure it is is not known.
+            out["attribution"] = "unknown"
+            out["not_compared"] = _NODE_NOT_COMPARED
+            out["unattributed"] = list(node.get("failures") or [])
         return out
     out = dict(primary)
     out["node_tests"] = {
         k: node.get(k) for k in (
             "ran", "kind", "ok", "summary", "exit_code", "command",
-            "failures", "inconclusive", "duration_s", "related_files",
+            "failures", "inconclusive", "duration_s", "related_files", "timed_out",
         ) if k in node
     }
     out["related_files"] = related
     node_ran = bool(node.get("ran"))
     node_ok = bool(node.get("ok")) and not node.get("inconclusive")
+    # Each run's verdict is weighed on its own. A failure one of them reported
+    # in full stands whatever the other did; a run that did not reach a verdict
+    # (it timed out) makes the whole undecided only when nothing failed for sure.
+    primary_failed_for_sure = primary.get("ok") is False and not primary.get("inconclusive")
+    node_failed_for_sure = node_ran and node.get("ok") is False and not node.get("inconclusive")
+    undecided = bool(primary.get("inconclusive")) or (node_ran and bool(node.get("inconclusive")))
+    out["pytest_verdict"] = {k: primary.get(k) for k in ("ok", "inconclusive", "timed_out", "summary") if k in primary}
     node_sum = node.get("summary") or ("passed" if node_ok else "failed")
     if node_ran:
         out["summary"] = (out.get("summary") or "") + f"; node --test: {node_sum}"
@@ -1068,17 +1155,32 @@ def _merge_node_tests(primary: Optional[Dict[str, Any]], node: Dict[str, Any]) -
         if not node_ok:
             out["ok"] = False
             out["failures"] = list(out.get("failures") or []) + list(node.get("failures") or [])
+            if node_failed_for_sure:
+                # Each runner keeps its own attribution. What pytest's comparison
+                # found says nothing about these: they are not "pre-existing"
+                # because pytest's were, and not "new" because pytest was green.
+                out["unattributed"] = list(node.get("failures") or [])
+                out["pre_existing_only"] = False
+                if not primary_failed_for_sure:
+                    out["attribution"] = "unknown"          # every failure there is comes from the uncompared run
+                    out["not_compared"] = _NODE_NOT_COMPARED
         if out.get("kind") == "pytest":
             out["kind"] = "pytest+node"
     elif node.get("inconclusive"):
         note = node.get("summary") or "node tests skipped"
         out["summary"] = (out.get("summary") or "") + f"; {note}"
+    if node_ran:
+        if primary_failed_for_sure or node_failed_for_sure:
+            out["ok"], out["inconclusive"] = False, False
+        elif undecided:
+            out["inconclusive"] = True          # a pass beside a run without a verdict is not a pass of both
     return out
 
 
 def run_for_turn(workspace: str, changed: Iterable[str], *, override: Optional[str] = None,
                  checkpoint_sha: Optional[str] = None,
-                 preferred_python: Optional[str] = None) -> Optional[Dict[str, Any]]:
+                 preferred_python: Optional[str] = None,
+                 observed_targets: Optional[Iterable[str]] = None) -> Optional[Dict[str, Any]]:
     """Detect + run. None when the feature is off or no runner exists. With a
     checkpoint, failures are compared against the pre-turn state."""
     if not workspace:
@@ -1087,6 +1189,8 @@ def run_for_turn(workspace: str, changed: Iterable[str], *, override: Optional[s
         return None
     override = override or str(_setting("agent_project_test_command", "") or "").strip() or None
     spec = detect_test_command(workspace, override, preferred_python=preferred_python)
+    if spec and observed_targets:
+        spec["observed_targets"] = list(observed_targets)
     changed_list = list(changed)
     scope = str(_setting("agent_project_tests_scope", "related") or "related")
     res: Optional[Dict[str, Any]] = None
@@ -1114,12 +1218,14 @@ def repeats_unattributed(ledger: Any, res: Dict[str, Any]) -> bool:
     turn, is one the turn has already been asked about. Asked once, the agent
     can find out whose failure it is; asked again about the same failures, it
     can only be pushed into changing something to make them go away."""
-    if res.get("attribution") != "unknown":
-        return False
+    loose = {_failure_id(f) for f in (res.get("unattributed") or [])}
+    known_new = {_failure_id(f) for f in (res.get("new_failures") or [])} - loose
+    if res.get("attribution") != "unknown" and not (loose and not known_new):
+        return False        # a comparison showed failures this change brought: that is asked for every time
     shown = getattr(ledger, "tests_unattributed_shown", None)
     if shown is None:
         return False
-    ids = {_failure_id(f) for f in (res.get("failures") or [])}
+    ids = loose if res.get("attribution") != "unknown" else {_failure_id(f) for f in (res.get("failures") or [])}
     if ids and ids <= shown:
         return True
     shown.update(ids)
@@ -1144,8 +1250,18 @@ def failure_message(res: Dict[str, Any]) -> str:
         if tail:
             lines.append("Output (tail):")
             lines.append(tail[-2500:])
+        # Say what is actually known about the comparison: never tried for lack
+        # of an earlier state, or tried and without a result, and why.
+        reason = str(res.get("not_compared") or "")
+        if not reason or reason.startswith("no checkpoint"):
+            known = "The runtime has no earlier state of this project to compare with"
+        elif res.get("comparison_tried"):
+            known = ("The runtime tried to compare with the state before your change and has no result from it: "
+                     + reason)
+        else:
+            known = "No comparison with the state before your change is available (" + reason + ")"
         lines.append(
-            "The runtime has no earlier state of this project to compare with, so it does not know whether your "
+            known + ", so it does not know whether your "
             "change caused this. Find out before changing anything on account of it: run the failing test on the "
             "code as it was before your change (your change set aside and then put back, or a clean copy) and "
             "compare. If it fails the same way without your change, it is not yours: leave it and the test as they "
@@ -1153,16 +1269,23 @@ def failure_message(res: Dict[str, Any]) -> str:
             "or weaken tests to make them pass."
         )
         return "\n".join(lines)
+    loose = list(res.get("unattributed") or [])
+    brought = [f for f in (res.get("new_failures") or []) if f not in loose]
     lines = [
         "[Harness check — automatic message from the runtime, not from the user]",
-        f"The project's tests FAILED after your changes ({res.get('label') or res.get('command')}"
+        (f"The project's tests FAILED after your changes ({res.get('label') or res.get('command')}" if brought or not loose
+         else f"Tests of this project are failing ({res.get('label') or res.get('command')}")
         + (f", scope: {', '.join(res.get('related_files') or [])}" if res.get("related_files") else "") + "):",
         f"Result: {res.get('summary') or 'failed'}",
     ]
     pre = list(res.get("pre_existing") or [])
     for f in (res.get("failures") or [])[:8]:
-        tag = " (this one already failed before your change)" if f in pre else ""
+        tag = (" (this one already failed before your change)" if f in pre else
+               " (not compared with the state before your change: whose it is is not known)" if f in loose else "")
         lines.append(f"- {f}{tag}")
+    if loose:
+        lines.append("For a failure that was not compared, find out whose it is before changing anything on its "
+                     "account: run that test on the code as it was before your change and compare.")
     if pre:
         lines.append("A test that already failed before your change may be what the user asked you to fix, or "
                      "someone else's broken test: decide from the request. If it is unrelated, leave it and say so.")
@@ -1188,7 +1311,7 @@ def compact(res: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     keys = ("ran", "kind", "label", "scope", "ok", "exit_code", "output_matched", "timed_out", "duration_s",
             "summary", "failures", "inconclusive", "command", "related_files", "interpreter", "attribution",
             "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed", "unconfirmed",
-            "node_tests", "ui_verify", "verifier_error", "not_compared")
+            "node_tests", "ui_verify", "verifier_error", "not_compared", "comparison_tried", "unattributed", "observed_runs", "pytest_verdict")
     out = {k: res.get(k) for k in keys if k in res}
     out["output_tail"] = (res.get("output_tail") or "")[-1500:]
     return out

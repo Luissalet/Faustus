@@ -864,6 +864,9 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         # No baseline possible: every after-failure stays unclassified rather
         # than being silently called "new" with nothing to compare it to.
         out["new_failures"] = list(after.get("failures") or [])
+        out["attribution"] = "unknown"
+        out["not_compared"] = ("the check did not run now" if not after.get("ran")
+                               else "no checkpoint of the earlier state")
         return out
 
     if kind == "tests":
@@ -874,6 +877,11 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         out["new_failures"] = list(compared.get("new_failures") or [])
         out["preexisting"] = list(compared.get("pre_existing") or [])
         out["fixed"] = list(compared.get("fixed") or [])
+        # Whether the earlier state was actually compared: when it was not,
+        # "new_failures" holds failures nobody attributed, not regressions.
+        out["attribution"] = compared.get("attribution") or "unknown"
+        if compared.get("not_compared"):
+            out["not_compared"] = compared.get("not_compared")
         if compared.get("unconfirmed"):
             # failed before, not seen failing now, and not seen passing either
             out["unconfirmed"] = list(compared.get("unconfirmed") or [])

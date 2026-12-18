@@ -42,7 +42,7 @@ def test_what_a_run_reports(text, failed, name):
 
 
 @pytest.mark.parametrize("command,expected", [
-    (RUN, "runtests.py|cd=/w/tests pkg.test_loader"),
+    (RUN, "runtests.py|cd=/w/tests pkg.test_loader via=/opt/env/bin/python"),    # the interpreter it names is part of what ran
     ("cd /w/tests && python runtests.py pkg.test_loader -v 1 | grep -E '^(Ran|OK|FAILED)'", "runtests.py|cd=/w/tests pkg.test_loader"),
     ("python -m pytest -q tests/test_a.py", "pytest|tests/test_a.py"),
     ("timeout 300 pytest tests/test_a.py -x -q 2>&1 | tail -5", "pytest|tests/test_a.py"),
@@ -66,14 +66,14 @@ def _ran(runs, command, output, exit_code=0, rnd=1):
 def test_a_failure_stands_until_the_same_or_a_wider_run_is_green():
     runs = {}
     _ran(runs, RUN, UNITTEST_FAIL)                     # exit 0 behind a pipe: the text is the evidence
-    assert [k for k, _ in pending(runs)] == ["runtests.py|cd=/w/tests pkg.test_loader"]
+    assert [k for k, _ in pending(runs)] == ["runtests.py|cd=/w/tests pkg.test_loader via=/opt/env/bin/python"]
     _ran(runs, "cd /w/tests && python runtests.py pkg.test_other", UNITTEST_OK, rnd=2)   # a different test going green
     _ran(runs, "git status --short", "OK\n", rnd=3)                       # another tool saying OK
     _ran(runs, "cat notes.txt", "Tests: 12 passed\n", rnd=4)              # text that was only read
     assert len(pending(runs)) == 1
     _ran(runs, "python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=5)   # elsewhere: clears nothing
     assert len(pending(runs)) == 1
-    _ran(runs, "cd /w/tests && python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=6)   # the wider suite
+    _ran(runs, "cd /w/tests && /opt/env/bin/python runtests.py pkg -v 1 | grep -E '^(Ran|OK)'", UNITTEST_OK, rnd=6)   # the wider suite, started the same way
     assert pending(runs) == [] and audit_addendum(runs) == ""
 
 
@@ -116,7 +116,8 @@ def test_the_note_orders_nothing_be_moved_and_presumes_no_cause():
     runs = {}
     _ran(runs, RUN, UNITTEST_FAIL)
     note = audit_addendum(runs)
-    assert "`runtests.py pkg.test_loader (in /w/tests)` ended with `FAILED (failures=1)`" in note
+    assert ("`runtests.py pkg.test_loader (in /w/tests) (started with /opt/env/bin/python)` ended with "
+            "`FAILED (failures=1)`") in note
     assert "`test_load_empty_dir (pkg.LoaderTests)`" in note
     assert "without altering the existing work" in note and "state what was left unverified" in note
     for word in ("stash", "regression of that change", "must pass"):

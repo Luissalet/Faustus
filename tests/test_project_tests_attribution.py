@@ -158,3 +158,121 @@ def test_a_pass_is_read_from_the_runners_summary_not_from_what_a_test_printed(tm
             return "1 failed in 0.1s\n", head + "PASSED tests/test_a.py::test_a\n1 passed in 0.1s\n"
     monkeypatch.setattr(pt, "popen_hidden", lambda argv, **kw: _Err(""))
     assert "passed_ids" not in pt.run_tests(str(tmp_path), spec, scope="all")     # the error stream is not the verdict
+
+
+def test_the_message_says_whether_the_comparison_was_not_possible_or_was_tried_without_result(tmp_path, monkeypatch):
+    spec = {"kind": "pytest", "argv": ["py", "-m", "pytest"], "label": "pytest"}
+    failing = {"ran": True, "ok": False, "failures": ["tests/test_a.py::test_a — boom"], "summary": "1 failed",
+               "related_files": ["tests/test_a.py"]}
+    # no checkpoint at all
+    res = pt.compare_with_baseline(str(tmp_path), None, spec, dict(failing))
+    text = pt.failure_message(res)
+    assert "has no earlier state of this project to compare with" in text and "tried to compare" not in text
+    # the earlier state could not be rebuilt
+    from src import workspace_checkpoints as wc
+    monkeypatch.setattr(wc, "export_tree", lambda workspace, sha, dest: False)
+    res = pt.compare_with_baseline(str(tmp_path), "abc", spec, dict(failing))
+    assert res["attribution"] == "unknown" and "could not be rebuilt" in res["not_compared"]
+    text = pt.failure_message(res)
+    assert "tried to compare with the state before your change" in text and "could not be rebuilt" in text
+    assert "has no earlier state" not in text
+    # it was rebuilt, and the same tests did not reach a verdict there
+    monkeypatch.setattr(wc, "export_tree", lambda workspace, sha, dest: True)
+    monkeypatch.setattr(pt, "run_tests", lambda *a, **k: {"ran": True, "ok": None, "inconclusive": True,
+                                                          "summary": "exit code 4: error while loading conftest"})
+    res = pt.compare_with_baseline(str(tmp_path), "abc", spec, dict(failing))
+    assert res["attribution"] == "unknown"
+    text = pt.failure_message(res)
+    assert "did not reach a verdict (exit code 4: error while loading conftest)" in text
+    assert "FAILED after your changes" not in text and "does not know whether your change caused this" in text
+    # and when the comparison did happen, nothing of this is said
+    monkeypatch.setattr(pt, "run_tests", lambda *a, **k: {"ran": True, "ok": False, "failures": ["tests/test_a.py::test_a — boom"],
+                                                          "summary": "1 failed"})
+    res = pt.compare_with_baseline(str(tmp_path), "abc", spec, dict(failing))
+    assert res["attribution"] == "compared" and "not_compared" not in res
+
+
+def test_reasons_that_were_never_an_attempt_are_not_called_one(tmp_path, monkeypatch):
+    failing = {"ran": True, "ok": False, "failures": ["tests/test_a.py::test_a — boom"], "summary": "1 failed",
+               "related_files": ["tests/test_a.py"]}
+    monkeypatch.setattr(pt, "_setting", lambda key, default=None: False if key == "agent_project_tests_baseline" else default)
+    res = pt.compare_with_baseline(str(tmp_path), "abc", {"kind": "pytest", "argv": ["py"], "label": "pytest"}, dict(failing))
+    text = pt.failure_message(res)
+    assert res["not_compared"] == "the comparison is turned off" and not res.get("comparison_tried")
+    assert "No comparison with the state before your change is available (the comparison is turned off)" in text
+    assert "tried to compare" not in text
+
+
+def _node(failures, ok=False):
+    return {"ran": True, "kind": "node", "ok": ok, "summary": "1 failed" if failures else "2 passed",
+            "failures": list(failures), "related_files": ["tests/menu.test.mjs"], "command": "node --test"}
+
+
+def test_each_runner_keeps_its_own_attribution_when_results_are_merged():
+    theirs = "tests/menu.test.mjs::opens — boom"
+    old = "tests/test_a.py::test_old — boom"
+    # pytest: only failures that were there before. node: a failure nobody compared.
+    pytest_res = {"ran": True, "kind": "pytest", "ok": False, "summary": "1 failed", "failures": [old],
+                  "attribution": "compared", "pre_existing": [old], "new_failures": [], "exempt": [old],
+                  "pre_existing_only": True, "related_files": ["tests/test_a.py"], "label": "pytest"}
+    merged = pt._merge_node_tests(dict(pytest_res), _node([theirs]))
+    assert merged["pre_existing_only"] is False                 # not every failure is exempt any more
+    assert merged["unattributed"] == [theirs] and merged["attribution"] == "compared"
+    text = pt.failure_message(merged)
+    assert "FAILED after your changes" not in text and "Tests of this project are failing" in text
+    assert "not compared with the state before your change" in text and "already failed before your change" in text
+    # asked once about what nobody compared, then not again for the same failure
+    class _L:
+        tests_unattributed_shown = set()
+    assert pt.repeats_unattributed(_L, merged) is False and pt.repeats_unattributed(_L, merged) is True
+    # pytest green, node failing: everything that fails is uncompared
+    green = {"ran": True, "kind": "pytest", "ok": True, "summary": "3 passed", "failures": [], "label": "pytest"}
+    merged = pt._merge_node_tests(dict(green), _node([theirs]))
+    assert merged["attribution"] == "unknown" and "node tests are not run on the earlier state" in merged["not_compared"]
+    assert "FAILED after your changes" not in pt.failure_message(merged)
+    # node alone
+    alone = pt._merge_node_tests(None, _node([theirs]))
+    assert alone["attribution"] == "unknown" and alone["unattributed"] == [theirs]
+    # a failure a comparison did show as brought by the change is asked for every time, uncompared ones beside it or not
+    new = "tests/test_a.py::test_new — boom"
+    both = dict(pytest_res, failures=[old, new], new_failures=[new], pre_existing_only=False)
+    merged = pt._merge_node_tests(both, _node([theirs]))
+    assert "FAILED after your changes" in pt.failure_message(merged)
+    class _M:
+        tests_unattributed_shown = set()
+    assert pt.repeats_unattributed(_M, merged) is False and pt.repeats_unattributed(_M, merged) is False
+    # and node passing changes nothing of pytest's verdict
+    merged = pt._merge_node_tests(dict(pytest_res), _node([], ok=True))
+    assert merged["pre_existing_only"] is True and "unattributed" not in merged
+
+
+def test_each_runs_verdict_is_weighed_on_its_own_when_one_of_them_did_not_reach_one():
+    timed_out = {"ran": True, "kind": "pytest", "ok": False, "inconclusive": True, "timed_out": True,
+                 "summary": "timed out after 600 s", "failures": [], "label": "pytest"}
+    theirs = "tests/menu.test.mjs::opens — boom"
+    # pytest ran out of time, node failed for sure: the failure stands and reaches whoever reads the result
+    merged = pt._merge_node_tests(dict(timed_out), _node([theirs]))
+    assert merged["ok"] is False and merged["inconclusive"] is False and merged["failures"] == [theirs]
+    assert merged["attribution"] == "unknown" and merged["unattributed"] == [theirs]
+    assert merged["pytest_verdict"]["timed_out"] is True and merged["node_tests"]["ok"] is False
+    # pytest green, node ran out of time: nothing failed for sure, so nothing is asked to be repaired
+    green = {"ran": True, "kind": "pytest", "ok": True, "summary": "3 passed", "failures": [], "label": "pytest"}
+    slow = {"ran": True, "kind": "node", "ok": False, "inconclusive": True, "timed_out": True,
+            "summary": "timed out after 120 s", "failures": [], "related_files": ["tests/menu.test.mjs"]}
+    merged = pt._merge_node_tests(dict(green), slow)
+    assert merged["inconclusive"] is True and "unattributed" not in merged
+    assert merged["node_tests"]["timed_out"] is True and merged["pytest_verdict"]["ok"] is True
+    # both green stays green
+    merged = pt._merge_node_tests(dict(green), _node([], ok=True))
+    assert merged["ok"] is True and not merged.get("inconclusive")
+
+
+def test_a_verification_without_a_checkpoint_says_it_was_not_compared(tmp_path, monkeypatch):
+    from src import dispatch
+    spec = {"kind": "pytest", "argv": ["py", "-m", "pytest"], "label": "pytest"}
+    monkeypatch.setattr(dispatch, "_verification_spec", lambda workspace, verify: (dict(spec), "auto"))
+    monkeypatch.setattr(pt, "run_tests", lambda *a, **k: {"ran": True, "ok": False, "summary": "1 failed", "kind": "pytest",
+                                                          "failures": ["tests/test_a.py::test_a — boom"]})
+    out = dispatch.run_verification(str(tmp_path), "auto", [])
+    assert out.get("attribution") == "unknown" and "no checkpoint" in str(out.get("not_compared"))
+    assert out.get("new_failures")                                   # still listed, and not called regressions

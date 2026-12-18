@@ -959,11 +959,15 @@ def run_verification(workspace: Optional[str], verify: str, changed: List[str], 
     spec["expected_output_contains"] = expected_output
     from src import project_tests as pt
     res = pt.run_tests(workspace, spec, changed=list(changed or []), scope=scope, timeout_s=timeout_s)
-    if res.get("ran") and res.get("ok") is False and not res.get("inconclusive") and checkpoint_sha:
+    if res.get("ran") and res.get("ok") is False and not res.get("inconclusive"):
+        # Also without a checkpoint: the comparison then records that it could
+        # not be made and why, so the failures are not read as regressions.
         try:
             res = pt.compare_with_baseline(workspace, checkpoint_sha, spec, res, changed=list(changed or []))
         except Exception as e:  # noqa: BLE001
             logger.debug("dispatch: baseline comparison failed: %s", e)
+            res.setdefault("attribution", "unknown")
+            res.setdefault("not_compared", f"the comparison broke ({type(e).__name__})")
     out = {
         "mode": mode, "ran": bool(res.get("ran")), "ok": res.get("ok"), "inconclusive": bool(res.get("inconclusive")),
         "kind": res.get("kind"), "command": _squash(res.get("command"), 300), "scope": res.get("scope"),
@@ -984,6 +988,11 @@ def run_verification(workspace: Optional[str], verify: str, changed: List[str], 
             out[k] = [_squash(f, 200) for f in res[k][:10]]
     if res.get("pre_existing_only"):
         out["pre_existing_only"] = True
+    # Whether the earlier state was compared at all: without it, "new_failures"
+    # lists failures nobody attributed, and a reader must not take them for regressions.
+    for k in ("attribution", "not_compared"):
+        if res.get(k):
+            out[k] = str(res[k])[:200]
     return out
 
 
@@ -2186,7 +2195,7 @@ def _record_turn(job: DispatchJob) -> None:
         if v and v.get("ran"):
             hz["tests"] = {k: v.get(k) for k in ("ran", "ok", "summary", "command", "failures", "kind", "scope", "output_tail",
                                                  "inconclusive", "related_files", "duration_s", "pre_existing", "pre_existing_only",
-                                                 "new_failures", "timed_out") if k in v}
+                                                 "new_failures", "timed_out", "attribution", "not_compared") if k in v}
             hz["tests"]["label"] = v.get("command") or v.get("kind")
             hz["tests_fix_rounds"] = max(0, int(v.get("attempts") or 1) - 1)
         meta["harness"] = hz
