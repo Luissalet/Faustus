@@ -17551,9 +17551,10 @@ async def _stream_agent_loop_body(
                     if _did_change and _own_changes is None:
                         logger.info("[harness] edited checks not looked at: the state at the start is not known")
                     if _did_change and _own:
-                        _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own)
+                        _edited_pairs: list = []
+                        _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own, 10.0, _edited_pairs)
                         if _edited:
-                            _audit_text += _edited_checks.audit_addendum(_edited)
+                            _audit_text += _edited_checks.audit_addendum(_edited, _edited_pairs)
                             _ledger.notes.append(f"edited_checks={len(_edited)}")
                             logger.info("[harness] audit names %d edited existing check(s)", len(_edited))
                 except Exception as _ec_err:  # noqa: BLE001 - the audit runs without it

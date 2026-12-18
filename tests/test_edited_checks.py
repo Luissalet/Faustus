@@ -205,3 +205,163 @@ def test_changed_head_lines_are_those_of_the_last_commit(repo):
     _edit(repo, "tests/test_reader.py", "assert doc.pages == 3,", "assert doc.pages == 4,")
     assert ec.changed_head_lines(str(repo), "tests/test_reader.py") == frozenset({6})
     assert ec.changed_head_lines(str(repo / "nowhere"), "tests/test_reader.py") is None
+
+
+def _with_pairs(repo, own=OWN):
+    pairs = []
+    places = ec.edited_checks(str(repo), own, pairs=pairs)
+    return places, pairs, ec.audit_addendum(places, pairs)
+
+
+def _more(repo, name, body):
+    """Another committed file of checks, each on a line of its own between lines that stay."""
+    (repo / "tests" / name).write_text("from app.reader import load\n\n" + body, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "more")
+    if "strict=True" not in (repo / "app" / "reader.py").read_text(encoding="utf-8"):
+        _code_moved(repo)
+    return ["app/reader.py", f"tests/{name}"]
+
+
+def test_a_check_that_pairs_beyond_doubt_is_shown_as_it_stood_and_as_it_is_without_values(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "doc.pages == 3,", "doc.sheets == 41,")
+    places, pairs, note = _with_pairs(repo)
+    assert places == [("tests/test_reader.py", 6, "condition")]
+    assert pairs == [("tests/test_reader.py", 6, "condition",
+                      "assert doc.pages == \u2026, \u2026", "assert doc.sheets == \u2026, \u2026")]
+    assert ("As they stood and as they are now, values left out: `tests/test_reader.py` line 6: "
+            "`assert doc.pages == \u2026, \u2026` became `assert doc.sheets == \u2026, \u2026`. A check that passes") in note
+    assert "41" not in note and "three pages" not in note
+    assert note.count("`tests/test_reader.py` line 6") == 2            # once in the list, once with its two forms
+    # the same places, asked for without the two forms: the note as it was
+    assert ec.audit_addendum(places) == note.replace(ec._shown_pairs(places, pairs), "")
+
+
+def test_a_value_changed_in_the_same_assertion_is_said_as_that_from_the_kind_of_the_place(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "doc.pages == 3,", "doc.pages == 4,")
+    places, pairs, note = _with_pairs(repo)
+    assert places == [("tests/test_reader.py", 6, "value")] and [p[2] for p in pairs] == ["value"]
+    assert "`assert doc.pages == \u2026, \u2026` (the same code, with a value in it changed)" in note
+    assert " became " not in note and "== 3" not in note and "== 4" not in note
+    # said from the kind, never from two forms that happen to read the same
+    same = [("tests/test_reader.py", 6, "condition", "assert a", "assert a")]
+    assert "the same code" not in ec._shown_pairs(places, same) and " became " in ec._shown_pairs(places, same)
+
+
+@pytest.mark.parametrize("old,new,places", [
+    # two lines changed together: which became which is a guess
+    ('    assert doc.pages == 3, "the saved file should keep its three pages"\n    assert doc.title\n',
+     '    assert doc.sheets == 3, "the saved file should keep its three pages"\n    assert doc.name\n', 2),
+    ('load("sample.v1")', 'load("sample.v2")', 1),                      # not an assertion
+    ("    assert doc.title\n", "", 1),                                 # removed: there is no second form
+    ("    assert doc.title\n", "    doc.title.strip()\n", 1),          # an assertion became something else
+    ("    assert doc.title\n", "    if doc: assert doc.name\n", 1),    # no longer the only thing on its line
+    ("    assert doc.title\n", "    assert doc.name; doc.close()\n", 1),
+])
+def test_where_the_pairing_is_in_doubt_the_place_stands_alone(repo, old, new, places):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", old, new)
+    found, pairs, note = _with_pairs(repo)
+    assert len(found) == places and pairs == [] and "As they stood" not in note
+    assert note == ec.audit_addendum(found)
+
+
+def test_no_literal_however_it_is_written_reaches_the_note(repo):
+    body = "".join(f"def test_{i}():\n    {line}\n\n" for i, line in enumerate([
+        "assert old(0xDAD123)", "assert old(1.25e12, 7j, b'PRIVATE')", "assert old(f'{PRIVATE_CALL()} PRIVATE') == 'PRIVATE'",
+        "self.assertEqual(old(-12), 'PRIVATE')", 'assert old("""PRIVATE\n    more PRIVATE""")']))
+    own = _more(repo, "test_values.py", body)
+    for i in range(5):
+        _edit(repo, "tests/test_values.py", f"def test_{i}():\n    assert old(" if i != 3 else "self.assertEqual(old(",
+              f"def test_{i}():\n    assert new(" if i != 3 else "self.assertEqual(new(")
+    places, pairs, note = _with_pairs(repo, own)
+    assert len(places) == 5
+    assert [(line, before, after) for _, line, _, before, after in pairs] == [
+        (4, "assert old(\u2026)", "assert new(\u2026)"),
+        (7, "assert old(\u2026, \u2026, \u2026)", "assert new(\u2026, \u2026, \u2026)"),
+        (10, "assert old(\u2026) == \u2026", "assert new(\u2026) == \u2026"),
+        (13, "self.assertEqual(old(-\u2026), \u2026)", "self.assertEqual(new(-\u2026), \u2026)"),
+    ]                                                   # the one that spans lines keeps its place and nothing else
+    for carried in ("DAD", "1.25", "7j", "PRIVATE", "12", "more"):
+        assert carried not in note
+    # what only looks like an assertion, and a file that is not Python
+    (repo / "tests" / "test_view.js").write_text("test('x', () => {\n  expect(old(`PRIVATE ${a}`)).toBe(/PRIVATE/);\n});\n",
+                                                 encoding="utf-8")
+    own = _more(repo, "test_text.py", 'def test_a():\n    msg = f("assert(foo)")\n    assert msg\n')
+    _edit(repo, "tests/test_text.py", 'msg = f("assert(foo)")', 'msg = g("assert(foo)")')
+    _edit(repo, "tests/test_view.js", "expect(old(", "expect(fresh(")
+    places, pairs, note = _with_pairs(repo, own + ["tests/test_view.js"])
+    assert len(places) == 2 and pairs == [] and "PRIVATE" not in note and "As they stood" not in note
+
+
+def test_only_a_few_are_shown_each_one_cut_and_a_difference_the_cut_hides_is_not_shown(repo):
+    long = "very_long_name_" * 14
+    body = "".join(f"def test_{i}():\n    assert kept_{i}() == {i}00\n\n" for i in range(5))
+    body += f"def test_side():\n    assert {long}same({long}left)\n"
+    own = _more(repo, "test_more.py", body)
+    for i in range(4):
+        _edit(repo, "tests/test_more.py", f"assert kept_{i}() == {i}00", f"assert other_{i}({long}x) != 'PRIVATE'")
+    _edit(repo, "tests/test_more.py", f"same({long}left)", f"same({long}right)")
+    places, pairs, note = _with_pairs(repo, own)
+    assert len(places) == 5 and len(pairs) == 4 and note.count(" became ") == 3      # the last one differs past the cut
+    assert "other_3" not in note and "`tests/test_more.py` line 4, line 7, line 10, line 13, line 19" in note
+    assert all(len(before) <= 160 and len(after) <= 160 and after.endswith("\u2026") for *_, before, after in pairs)
+    assert "PRIVATE" not in note and "00" not in note and "the same code" not in note
+
+
+def test_a_version_that_does_not_parse_shows_nothing_beside_the_place(repo):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "doc.pages == 3,", "doc.sheets == 41,")
+    _edit(repo, "tests/test_reader.py", "# formats since 2020", "def broken(:")
+    places, pairs, note = _with_pairs(repo)
+    assert ("tests/test_reader.py", 6, "condition") in places and pairs == [] and "As they stood" not in note
+
+
+def test_the_loop_hands_the_audit_the_two_forms():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "src" / "agent_loop.py").read_text(encoding="utf-8")
+    assert "_edited_checks.edited_checks, workspace, _own, 10.0, _edited_pairs)" in source
+    assert "_edited_checks.audit_addendum(_edited, _edited_pairs)" in source
+
+
+def test_a_changed_value_is_not_shown_when_the_change_may_be_inside_an_interpolation(repo):
+    body = ("def test_a():\n    assert f\"{old()}\" == name\n\n"
+            "def test_b():\n    assert label(f'{x}') == 3\n\n"
+            "def test_c():\n    assert old(f'{y}') == name\n")
+    own = _more(repo, "test_inside.py", body)
+    _edit(repo, "tests/test_inside.py", 'f"{old()}" == name', 'f"{new()}" == name')
+    _edit(repo, "tests/test_inside.py", "label(f'{x}') == 3", "label(f'{x + 1}') == 3")
+    _edit(repo, "tests/test_inside.py", "assert old(f'{y}') == name", "assert fresh(f'{y}') == name")
+    places, pairs, note = _with_pairs(repo, own)
+    assert [(line, kind) for _, line, kind in places] == [(4, "value"), (7, "value"), (10, "condition")]
+    # the two whose change is in what is not shown keep their place; the one changed outside it is shown
+    assert pairs == [("tests/test_inside.py", 10, "condition", "assert old(\u2026) == name", "assert fresh(\u2026) == name")]
+    assert "the same code" not in note
+
+
+def test_a_form_is_shown_only_while_the_line_still_reads_as_the_change_gave_it():
+    was = "def test_a():\n    assert old(x)\n"
+    now = "def test_a():\n    assert new(x)\n"
+    place = [("tests/test_t.py", 2, "condition")]
+    candidate = [("tests/test_t.py", 2, 2, "condition", "    assert old(x)", "    assert new(x)")]
+    shown = ec._shown_forms(candidate, place, {"tests/test_t.py": now}, {"tests/test_t.py": was})
+    assert shown == [("tests/test_t.py", 2, "condition", "assert old(x)", "assert new(x)")]
+    # the file moved on after the change was read: another assertion stands at that line now
+    other = now.replace("assert new(x)", "assert unrelated(x)")
+    assert ec._shown_forms(candidate, place, {"tests/test_t.py": other}, {"tests/test_t.py": was}) == []
+    # the same for the earlier version, and for one that was never read
+    assert ec._shown_forms(candidate, place, {"tests/test_t.py": now}, {"tests/test_t.py": was.replace("old", "older")}) == []
+    assert ec._shown_forms(candidate, place, {"tests/test_t.py": now}, {}) == []
+    assert ec._shown_forms(candidate, [], {"tests/test_t.py": now}, {"tests/test_t.py": was}) == []      # a place not reported
+
+
+def test_the_earlier_version_is_read_once(repo, monkeypatch):
+    _code_moved(repo)
+    _edit(repo, "tests/test_reader.py", "doc.pages == 3,", "doc.sheets == 41,")
+    read = []
+    real = ec._head_text
+    monkeypatch.setattr(ec, "_head_text", lambda root, path, timeout: read.append(path) or real(root, path, timeout))
+    _, pairs, _ = _with_pairs(repo)
+    assert len(pairs) == 1 and read == ["tests/test_reader.py"]

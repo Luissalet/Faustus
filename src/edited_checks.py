@@ -16,6 +16,20 @@ files known to have been clean when the request began and modified since
 are looked at, so work that was already in the tree is never taken for the
 request's own. Without that knowledge nothing is reported.
 
+Beside the places, for a few of them, the check as it stood and as it is
+now, each with its values left out. Only for Python, only where the syntax
+of both versions of the file says each line is one assertion and nothing
+else, and only where the change pairs one line with one line beyond doubt.
+The two forms are written back from the syntax tree with every text, bytes
+and number literal left out (`None`, `True` and `False` stay: they are not
+data), so nothing inside a string, a number however it is spelled, a comment
+or an interpolation is carried. A changed value is not shown at all when
+either form holds a string with interpolations: what changed may be inside
+it, and what is inside is not shown. Each form is shown only while the line
+of the file still reads as the change gave it. Seeing the two forms together is what lets
+the question below be answered about this check and not about checks in
+general. In every other case the place stands alone.
+
 What is not: lines that were only added, comments, a diagnostic message
 reworded, a local name renamed throughout, a value replaced whose earlier
 form is still exercised in the file, a change to checks or to documents
@@ -42,8 +56,76 @@ _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _BINDS = r"(?:^\s*{n}\s*(?::[^=]*)?=(?!=)|\bfor\s+{n}\b|\bas\s+{n}\b|\b(?:def|function)\s+\w+\([^)]*\b{n}\b|\b(?:let|const|var)\s+{n}\b)"
 _MESSAGE_WORDS = 4
 _MAX_REPORTED = 8
+_MAX_PAIRS = 3
+_FRAGMENT = 160
+_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 Place = Tuple[str, int, str]  # path, line in the file as it is now, kind
+Pair = Tuple[str, int, str, str, str]  # path, line now, kind, the check as it stood, the check as it is now
+
+
+def _assertions(source: str) -> Optional[dict]:
+    """line -> statement, for each assertion of Python source that is one
+    whole line and the only thing on it: an `assert`, or a call to a method
+    whose name begins with `assert` standing as a statement. None when the
+    source does not parse."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    lines = source.splitlines()
+    simple = [node for node in ast.walk(tree) if isinstance(node, ast.stmt)
+              and not isinstance(getattr(node, "body", None), list) and not hasattr(node, "cases")]
+    held: dict = {}
+    for node in simple:
+        for line in range(node.lineno, (getattr(node, "end_lineno", None) or node.lineno) + 1):
+            held[line] = held.get(line, 0) + 1
+    found: dict = {}
+    for node in simple:
+        if (getattr(node, "end_lineno", None) or node.lineno) != node.lineno or held.get(node.lineno) != 1:
+            continue
+        call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
+        named = call is not None and isinstance(call.func, ast.Attribute) and call.func.attr.startswith("assert")
+        text = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
+        if (isinstance(node, ast.Assert) or named) and node.col_offset == len(text) - len(text.lstrip()):
+            found[node.lineno] = node
+    return found
+
+
+class _WithoutValues(ast.NodeTransformer):
+    """Every literal replaced by one mark: text, bytes and numbers, and a
+    string with interpolations as a whole, what it interpolates included."""
+
+    def visit_Constant(self, node):
+        if node.value is None or node.value is Ellipsis or isinstance(node.value, bool):
+            return node
+        return ast.copy_location(ast.Name(id="\u2026", ctx=ast.Load()), node)
+
+    def visit_JoinedStr(self, node):
+        return ast.copy_location(ast.Name(id="\u2026", ctx=ast.Load()), node)
+
+    visit_TemplateStr = visit_JoinedStr
+
+
+def _interpolates(node: ast.AST) -> bool:
+    """Does the statement hold a string that interpolates expressions?"""
+    kinds = tuple(k for k in (ast.JoinedStr, getattr(ast, "TemplateStr", None)) if k is not None)
+    return any(isinstance(inner, kinds) for inner in ast.walk(node))
+
+
+def _fragment(node: ast.AST) -> str:
+    """A statement written back from its syntax tree with its values left
+    out, on one line; "" when that cannot be done."""
+    import copy
+    try:
+        shown = ast.unparse(_WithoutValues().visit(copy.deepcopy(node)))
+    except Exception:  # noqa: BLE001 - then the place stands alone
+        return ""
+    return re.sub(r"\s+", " ", _CONTROLS.sub(" ", shown)).strip().replace("`", "'")
+
+
+def _cut(shown: str) -> str:
+    return shown if len(shown) <= _FRAGMENT else shown[:_FRAGMENT - 1].rstrip() + "\u2026"
 
 
 def _is_code(path: str) -> bool:
@@ -118,16 +200,21 @@ def _widened_import(before: str, after: str) -> bool:
 
 
 def _hunk_places(path: str, start: int, removed: List[str], added: List[str], code_text: str,
-                 file_removed: List[str]) -> List[Place]:
-    old = [c for c in (_code(line) for line in removed) if c]
+                 file_removed: List[str], candidates: Optional[list] = None, old_start: int = 0) -> List[Place]:
+    """`candidates`, when given, receives (path, line before, line now, kind,
+    the line as the change removed it, the line as the change added it) for
+    each place whose line pairs with one earlier line beyond doubt."""
+    old = [(index, c) for index, c in ((i, _code(line)) for i, line in enumerate(removed)) if c]
     new = [(offset, c) for offset, c in ((i, _code(line)) for i, line in enumerate(added)) if c]
     if not old:
         return []
     if not new:
         return [(path, start, "removed")]
+    shapes_old = [_shape(c)[0] for _, c in old]
+    shapes_new = [_shape(c)[0] for _, c in new]
     places: List[Place] = []
     free = list(new)
-    for line in old:
+    for index, line in old:
         shape, literals = _shape(line)
         same = next((i for i, (_, other) in enumerate(free) if _shape(other)[0] == shape), None)
         if same is not None:
@@ -138,6 +225,9 @@ def _hunk_places(path: str, start: int, removed: List[str], added: List[str], co
             if all(_exercised(code_text, a) for a, _ in changed):
                 continue  # the earlier value is still exercised
             places.append((path, start + offset, "value"))
+            # one line of that form before and one after: the two are the same line
+            if candidates is not None and shapes_old.count(shape) == 1 and shapes_new.count(shape) == 1:
+                candidates.append((path, old_start + index, start + offset, "value", removed[index], added[offset]))
             continue
         widened = next((i for i, (_, other) in enumerate(free) if _widened_import(line, other)), None)
         if widened is not None:
@@ -148,8 +238,11 @@ def _hunk_places(path: str, start: int, removed: List[str], added: List[str], co
         if renamed is not None:
             free.pop(renamed)
             continue
-        offset = free.pop(0)[0] if free else 0
+        offset, other = free.pop(0) if free else (0, "")
         places.append((path, start + offset, "condition"))
+        # one line replaced by one line and nothing else in the change: no other pairing is possible
+        if candidates is not None and len(old) == 1 and len(new) == 1 and other:
+            candidates.append((path, old_start + index, start + offset, "condition", removed[index], added[offset]))
     return places
 
 
@@ -205,23 +298,25 @@ def _head_text(root: Path, path: str, timeout: float) -> Optional[str]:
     return proc.stdout if proc.returncode == 0 else None
 
 
-def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None) -> List[Place]:
+def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None,
+                    candidates: Optional[list] = None) -> List[Place]:
     """`imports` maps a path to (old import lines, new import lines): those
-    lines are left to the whole-statement comparison of the caller."""
+    lines are left to the whole-statement comparison of the caller.
+    `candidates`: see `_hunk_places`."""
     places: List[Place] = []
     path = ""
     start = 0
     old_start = 0
     removed: List[str] = []
     added: List[str] = []
-    hunks: List[Tuple[int, List[str], List[str]]] = []
+    hunks: List[Tuple[int, int, List[str], List[str]]] = []
 
     def flush() -> None:
         if removed or added:
             old_skip, new_skip = (imports or {}).get(path, (set(), set()))
             gone = ["" if old_start + i in old_skip else line for i, line in enumerate(removed)]
             came = ["" if start + i in new_skip else line for i, line in enumerate(added)]
-            hunks.append((start, gone, came))
+            hunks.append((start, old_start, gone, came))
         removed.clear()
         added.clear()
 
@@ -229,9 +324,9 @@ def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None) -> L
         flush()
         if path and hunks:
             code_text = "\n".join(_code(line) for line in texts.get(path, "").splitlines())
-            file_removed = [c for _, lines, _ in hunks for c in (_code(line) for line in lines) if c]
-            for at, gone, came in hunks:
-                for place in _hunk_places(path, at, gone, came, code_text, file_removed):
+            file_removed = [c for _, _, lines, _ in hunks for c in (_code(line) for line in lines) if c]
+            for at, was_at, gone, came in hunks:
+                for place in _hunk_places(path, at, gone, came, code_text, file_removed, candidates, was_at):
                     if place not in places:
                         places.append(place)
         hunks.clear()
@@ -261,11 +356,14 @@ def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None) -> L
     return places
 
 
-def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: float = 10.0) -> List[Place]:
+def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: float = 10.0,
+                  pairs: Optional[List[Pair]] = None) -> List[Place]:
     """Places where this request edited existing checks while it also changed
     code that is not a test. `own_paths` are the files, relative to the
     workspace, that were clean when the request began and modified since;
-    None or empty reports nothing."""
+    None or empty reports nothing. `pairs`, when a list is given, receives
+    for the places reported the two forms of each check that can be shown
+    (see `Pair` and `_shown_forms`), values left out."""
     root = Path(workspace or "")
     own = sorted({str(p).replace("\\", "/") for p in (own_paths or ()) if p})
     checks = [p for p in own if _is_test_path(p) and _is_code(p)]
@@ -289,12 +387,62 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
             texts[path] = (root / path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             texts[path] = ""
-    imports, rebound = _imports_compared(root, checks, texts, timeout)
-    places = _places_in_diff(proc.stdout, texts, imports)
-    return (rebound + places)[:_MAX_REPORTED]
+    heads: dict = {}
+    imports, rebound = _imports_compared(root, checks, texts, timeout, heads)
+    candidates: list = []
+    places = _places_in_diff(proc.stdout, texts, imports, candidates if pairs is not None else None)
+    reported = (rebound + places)[:_MAX_REPORTED]
+    if pairs is not None:
+        pairs.extend(_shown_forms(candidates, reported, texts, heads))
+    return reported
 
 
-def _imports_compared(root: Path, paths: List[str], texts: dict, timeout: float) -> Tuple[dict, List[Place]]:
+def _line(text: str, number: int) -> Optional[str]:
+    lines = text.splitlines()
+    return lines[number - 1] if 0 < number <= len(lines) else None
+
+
+def _shown_forms(candidates: list, reported: List[Place], texts: dict, heads: dict) -> List[Pair]:
+    """The candidates that can be shown: in a Python file, a line that the
+    syntax of the earlier version says was one assertion and nothing else,
+    paired with one that the syntax of the present version says is the same
+    kind of line. `texts` and `heads` are the two versions as they were read
+    (the earlier one, by the comparison of imports: no second reading). The
+    change was read at another moment than the files, so each form is
+    written only when the line at that place still reads, in the version it
+    is taken from, exactly as the change gave it; otherwise what would be
+    shown is some other line. Shown as the kind the place was reported with:
+    two forms that read the same once cut are left out when the place is a
+    changed condition (the cut hides the difference), two that differ are
+    left out when it is a changed value (they should not), and a changed
+    value is left out when either form interpolates (the change may be in
+    what is not shown)."""
+    at = {(path, line) for path, line, _ in reported}
+    read: dict = {}
+    shown: List[Pair] = []
+    for path, old_line, new_line, kind, removed, added in candidates:
+        if (path, new_line) not in at or not path.endswith(".py") or path not in heads:
+            continue
+        if _line(heads[path], old_line) != removed.rstrip("\r\n") or _line(texts.get(path, ""), new_line) != added.rstrip("\r\n"):
+            continue
+        if path not in read:
+            read[path] = (_assertions(heads[path]), _assertions(texts.get(path, "")))
+        was, now = read[path]
+        if not was or not now or old_line not in was or new_line not in now:
+            continue
+        if kind == "value" and (_interpolates(was[old_line]) or _interpolates(now[new_line])):
+            continue
+        before, after = _fragment(was[old_line]), _fragment(now[new_line])
+        if not before or not after:
+            continue
+        if (kind == "value") != (before == after) or (kind == "condition" and _cut(before) == _cut(after)):
+            continue
+        shown.append((path, new_line, kind, _cut(before), _cut(after)))
+    return shown
+
+
+def _imports_compared(root: Path, paths: List[str], texts: dict, timeout: float,
+                      heads: Optional[dict] = None) -> Tuple[dict, List[Place]]:
     """For Python files: the import lines of both versions (left out of the
     line-by-line comparison, however they are wrapped), and a place for each
     file where a name bound before is now bound from elsewhere or not at all.
@@ -306,6 +454,8 @@ def _imports_compared(root: Path, paths: List[str], texts: dict, timeout: float)
         if not path.endswith((".py", ".pyi")):
             continue
         before = _head_text(root, path, timeout)
+        if heads is not None and before is not None:
+            heads[path] = before        # the earlier version as read here, for whoever needs it again
         old = _import_facts(before) if before is not None else None
         new = _import_facts(texts.get(path, ""))
         if not old or not new:
@@ -371,8 +521,23 @@ def changed_existing_lines(workspace: str, path: str, timeout: float = 10.0) -> 
     return bool(rebound or _places_in_diff(proc.stdout, {rel: text}, imports))
 
 
-def audit_addendum(places: List[Place]) -> str:
-    """The extra audit step naming where existing checks were edited, or ""."""
+def _shown_pairs(places: List[Place], pairs: Optional[List[Pair]]) -> str:
+    """A few of the places with the check as it stood and as it is now, or ""."""
+    at = {(path, line) for path, line, _ in places}
+    shown = []
+    for path, line, kind, before, after in pairs or []:
+        if (path, line) not in at or not before or not after:
+            continue
+        shown.append(f"`{path}` line {line}: `{before}` (the same code, with a value in it changed)" if kind == "value"
+                     else f"`{path}` line {line}: `{before}` became `{after}`")
+        if len(shown) == _MAX_PAIRS:
+            break
+    return (" As they stood and as they are now, values left out: " + "; ".join(shown) + ".") if shown else ""
+
+
+def audit_addendum(places: List[Place], pairs: Optional[List[Pair]] = None) -> str:
+    """The extra audit step naming where existing checks were edited, or "".
+    `pairs` (from `edited_checks`) adds the two forms of a few of them."""
     if not places:
         return ""
     by_path: dict = {}
@@ -380,7 +545,8 @@ def audit_addendum(places: List[Place]) -> str:
         by_path.setdefault(path, []).append(f"line {line}" + (" (removed)" if kind == "removed" else ""))
     listed = "; ".join(f"`{path}` " + ", ".join(items) for path, items in by_path.items())
     return (
-        "\n- This request edited existing checks while it changed the code they exercise: " + listed + ". A check "
+        "\n- This request edited existing checks while it changed the code they exercise: " + listed + "."
+        + _shown_pairs(places, pairs) + " A check "
         "that passes after you edited it shows the new behaviour; it does not show that what it checked before still "
         "holds. For each place, ask first whether some implementation satisfies both the request and the check as "
         "it stood. Read the situation the check set up from its inputs and fixtures, not from its name or message: "
