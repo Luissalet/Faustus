@@ -176,7 +176,11 @@ def _shown_note(paths: List[str], whole: List[str], partial: List[str]) -> str:
             f"Not shown: {len(unseen)}.")
 
 
-def _ahead(behind: int) -> str:
+def _ahead(behind: int, gaps: int = 0) -> str:
+    if gaps:
+        # across a gap neither the workspace's distance from that version nor a list of changes is exact
+        return ("only part of the history published since could be fetched: changes may be missing here, and "
+                "this workspace's own commits on top of that version are not counted")
     if behind == 0:
         return "this workspace is at that version"
     return f"this workspace has {behind} commit{'s' if behind != 1 else ''} of its own on top of that version"
@@ -280,10 +284,11 @@ class ProjectOriginTool:
             lines.append(f"{opened['url']} was read in this session for an earlier state of this workspace, which has "
                          "changed since. It is read again, for the present one, the next time something is asked of it.")
         elif opened["status"] == "verified":
-            lines.append(f"Opened {opened['url']}: its history holds commit {opened['base']}; {_ahead(opened['behind'])}. "
+            lines.append(f"Opened {opened['url']}: its history holds commit {opened['base']}; {_ahead(opened['behind'], opened.get('gaps', 0))}. "
                          f"Published head read: {opened['head']}.")
         else:
-            lines.append(f"Opened {opened['url']}: {opened['status']}; this workspace's version was not found in its history.")
+            where = "the part of its history that could be fetched" if opened.get("gaps") else "its history"
+            lines.append(f"Opened {opened['url']}: {opened['status']}; this workspace's version was not found in {where}.")
         lines.append(f"Attempts to reach it used in this session: {standing['attempts']} of {sessions.ATTEMPTS}.")
         return {"output": "\n".join(lines), "exit_code": 0, "status": ident.status, "url": ident.url,
                 "opened": opened, "attempts": standing["attempts"]}
@@ -298,10 +303,12 @@ class ProjectOriginTool:
         except (TypeError, ValueError):
             limit = 12
         out = sessions.later_changes(session, why, paths, limit, url=url)
-        where = f"{out['origin']}, after commit {out['base']} ({_ahead(out['behind'])})"
+        where = f"{out['origin']}, after commit {out['base']} ({_ahead(out['behind'], out.get('gaps', 0))})"
         names = ", ".join(out["paths"])
         if out["total"] == 0:
-            return {"output": f"No published change touches {names} in {where}.", "exit_code": 0, "total": 0, "changes": []}
+            # with gaps, nothing found is nothing found in what could be fetched, and no more than that
+            none = "None of the published changes that could be fetched touches" if out.get("gaps") else "No published change touches"
+            return {"output": f"{none} {names} in {where}.", "exit_code": 0, "total": 0, "changes": []}
         lines = [f"{out['total']} published change{'s' if out['total'] != 1 else ''} touch {names} in {where}."]
         if not out.get("listed", True):
             lines.append("That is too many to list. Name fewer files.")

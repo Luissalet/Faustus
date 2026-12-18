@@ -313,7 +313,8 @@ def test_a_workspace_whose_version_is_not_in_the_declared_history_gets_nothing(d
     _commit(elsewhere, {"app/core.py": "x = 1\n"}, "another project", "2024-01-15T12:00:00+00:00")
     ctx = dict(desk["ctx"], workspace=str(elsewhere))
     got = _call(desk, ctx=ctx, action="later_changes", path="app/core.py")
-    assert got["exit_code"] == 1 and "was not found in the declared origin's history" in got["error"]
+    # the history was fetched from a date, so what it cannot be found in is the part that was fetched
+    assert got["exit_code"] == 1 and "was not found in the part of the declared origin's history that could be fetched" in got["error"]
     assert "unrelated" in _call(desk, ctx=ctx, action="identity")["output"]
 
 

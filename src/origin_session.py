@@ -422,6 +422,9 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
             raise Refused("this session has ended")
         return origin
     box: dict = {}
+    # Who answers for what the opening did is settled once, under this: either whoever waited takes its
+    # result, or it was left to itself and counts and clears after itself. Never both, never neither.
+    handed = threading.Lock()
 
     def work() -> None:
         try:
@@ -431,7 +434,17 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
                                                not_after=not_after)
         except Exception as exc:  # noqa: BLE001 - carried to whoever waits, if anyone still does
             box["error"] = exc
-        if box.get("abandoned") or session.closed:
+        with handed:
+            box["ended"] = True
+            left = bool(box.get("abandoned"))
+        if left:
+            # Nobody waited for it to end, so nobody counted what it went on to ask: one was counted
+            # when it began, and whatever it made beyond that is added here.
+            made = (box["origin"].operations if box.get("origin") is not None
+                    else int(getattr(box.get("error"), "operations", 0) or 0))
+            with session.lock:
+                session.attempts += max(0, made - 1)
+        if left or session.closed:
             if box.get("origin") is not None:
                 box["origin"]._discard()
             if session.closed:
@@ -442,8 +455,10 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
     thread.join(max(0.05, not_after - time.monotonic()))
-    if thread.is_alive():
-        box["abandoned"] = True
+    with handed:
+        if not box.get("ended"):
+            box["abandoned"] = True
+    if box.get("abandoned"):
         session.stray = thread
         raise Refused("the origin did not answer within the time allowed here")
     if session.closed:
@@ -480,6 +495,21 @@ def origin_for(session: Session, permission: str, *, url: Optional[str] = None,
         held = session.origin
         if (held is not None and held.url == target and held.status != "unavailable" and session.local_head == head
                 and held.repo.exists()):
+            if held.gaps and held.again and not_after is None and session.remaining > 0:
+                # It was opened inside the short time of a look nobody asked for, which does not wait
+                # for a whole history. This time something is asked by name, with the ordinary time.
+                before = (held.base, held.gaps)
+                try:
+                    reader.mend(held, local)
+                finally:
+                    _settle(session)
+                if (held.base, held.gaps) != before:
+                    # What was noted and viewed was measured against the history with gaps: a file with
+                    # nothing listed then may have changes now, and a change seen then may lie before
+                    # the version found now. None of it is carried over.
+                    session.noted.clear()
+                    session.viewed.clear()
+                    session.shown.clear()
             _mark_used(session)
             return held
         if session.stray is not None:
@@ -502,10 +532,14 @@ def origin_for(session: Session, permission: str, *, url: Optional[str] = None,
         try:
             origin = _open(session, target, budget, not_after)
         except Refused as exc:
+            # one was counted before it was made; an opening may have made more before it gave up
+            session.attempts += max(0, int(getattr(exc, "operations", 0) or 0) - 1)
             record(session, "open " + target, permission, False, str(exc))
             raise
         if origin.operations == 0:
             session.attempts -= 1               # nothing was asked of the network: no history of its own to compare
+        else:
+            session.attempts += origin.operations - 1   # an opening that had to fetch twice is two attempts
         session.origin, session.local_head, session.counted = origin, head, origin.operations
         _mark_used(session)
         record(session, "open " + target, permission, True, origin.status, ids=[i for i in (origin.base, origin.head) if i])
@@ -597,7 +631,7 @@ def standing(session: Session) -> dict:
         local = reader._local_commits(session.root) if origin is not None else []
         return {"attempts": session.attempts, "remaining": session.remaining,
                 "opened": None if origin is None else {"url": origin.url, "status": origin.status,
-                                                       "base": origin.base[:12], "behind": origin.behind,
+                                                       "base": origin.base[:12], "behind": origin.behind, "gaps": origin.gaps, "again": origin.again,
                                                        "head": origin.head[:12],
                                                        # opened for the version the workspace is at now?
                                                        "for_this_version": bool(local) and local[0][0] == session.local_head},

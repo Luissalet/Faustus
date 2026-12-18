@@ -36,6 +36,20 @@ histories nothing is read. The published head is fixed by its id when the
 origin is opened, and every later question is asked of that id, so an
 origin opened earlier keeps describing the history it saw.
 
+The history is first asked for from a date. A history joined by merges
+comes back cut wherever a line older than that date was merged in, and
+whatever lies under such a place is missing from everything listed
+afterwards: the workspace's version may be held and still not be joined to
+the head. Those places are counted. When there are any, the whole history
+of the same head is asked for by its id, into a store of its own, and the
+workspace's version is looked for again there; nothing is offered as
+already held for that, of the workspace or of anything else. A whole
+history already there for that same head is the same history, and is not
+fetched twice. It is not started inside an opening that was given a short
+time: that one hands over what it has, and the whole is fetched when
+something is asked for by name. When the whole cannot be had, what was
+fetched stays, and says that it has gaps instead of passing for complete.
+
 An operation is what this module asks of git, not a count of physical
 connections: within one, git may itself connect again to the same pinned
 address for an object it was promised, behind the same door, clock and
@@ -83,6 +97,8 @@ MAX_FILE_BYTES = 1_000_000
 #: Characters kept of a whole patch or comparison, and later changes listed at most.
 MAX_FULL = 300_000
 MAX_LISTED = 5_000
+#: Cut places looked at one by one; a history with more than these is not whole.
+MAX_CUTS = 400
 _HEAD = "refs/published/head"
 _DISCARDED = "discarded-by-origin-reader"
 _HEX = re.compile(r"^[0-9a-f]{7,40}$")
@@ -92,12 +108,15 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 class Refused(Exception):
     """The reader will not do this; the message says why in one sentence."""
 
+    #: Network operations an opening had made when it gave up with this; whoever counts attempts counts them.
+    operations = 0
+
 
 @dataclass(frozen=True)
 class Budget:
     operations: int = 8         #: network operations for one origin in one session
     seconds: float = 45.0       #: wall clock for any one of them
-    megabytes: float = 200.0    #: size of the fetched store on disk
+    megabytes: float = 200.0    #: size on disk of everything fetched into the store, whichever repository holds it
 
 
 class _Door:
@@ -485,6 +504,9 @@ class Origin:
     base: str = ""                #: the local commit found in the published history
     behind: int = 0               #: first-parent commits between the workspace's HEAD and `base`
     head: str = ""                #: the published head that was fetched
+    gaps: int = 0                 #: places after `base` where what was fetched stops short of what is published
+    whole: bool = False           #: read from the store that holds the whole history of `head`, not the one cut by date
+    again: bool = False           #: the whole history was not asked for, the opening having a short time; it is when asked by name
     operations: int = 0
     log: List[dict] = field(default_factory=list)   #: every attempt: what, whether it worked, why not
     trace: Optional[str] = None
@@ -493,7 +515,10 @@ class Origin:
 
     @property
     def repo(self) -> Path:
-        return self.store / (hashlib.sha256(self.url.encode()).hexdigest()[:16] + ".git")
+        # The whole history of a head is kept by that head: another head is another history, and is not
+        # fetched on top of this one.
+        name = hashlib.sha256(self.url.encode()).hexdigest()[:16]
+        return self.store / (name + ("." + self.head[:12] if self.whole else "") + ".git")
 
     def _git(self, args: Sequence[str], *, network: bool = False, binary: bool = False, config: Sequence[str] = ()):
         """(return code, stdout, stderr). A network call is counted, timed and watched for size."""
@@ -543,7 +568,7 @@ class Origin:
 
             def watch() -> None:
                 while proc.poll() is None:
-                    if _size(self.repo) > limit:
+                    if _size(self.store) > limit:      # all of it: what was fetched before still takes its room
                         over.set()
                         _stop(proc)
                         return
@@ -560,7 +585,7 @@ class Origin:
             if network:
                 self._discard()
             raise Refused("the origin did not answer within the time allowed" if network else "a local read took too long") from None
-        if over.is_set() or (network and _size(self.repo) > self.budget.megabytes * 1_000_000):
+        if over.is_set() or (network and _size(self.store) > self.budget.megabytes * 1_000_000):
             self._discard()
             raise Refused("the origin's history is larger than this session may download")
         text_err = err.decode("utf-8", "replace")
@@ -630,7 +655,9 @@ def open_origin(url: str, workspace: str, store: str, *, budget: Optional[Budget
                 transport: Optional[object] = None, trace: Optional[str] = None,
                 not_after: Optional[float] = None) -> Origin:
     """Fetch the published history since the workspace's version (commits and
-    trees, no file contents) and say whether the workspace belongs to it.
+    trees, no file contents) and say whether the workspace belongs to it. If
+    what comes back has gaps, the whole history of the same head is fetched
+    as well, when an operation and the time are left for it.
     `not_after`, a moment on the monotonic clock, bounds the opening alone:
     past it nothing is started, and what is running is given no longer. It
     does not carry over to what is asked of the opened origin afterwards."""
@@ -638,6 +665,46 @@ def open_origin(url: str, workspace: str, store: str, *, budget: Optional[Budget
     if not transport.accepts(url):
         raise Refused("not an address this reader connects to")
     origin = Origin(url, Path(store), budget or Budget(), transport, trace=trace, not_after=not_after)
+    fresh = not origin.repo.exists()    # then whatever it holds afterwards came with this opening
+    _start(origin)
+    local = _local_commits(workspace)
+    if not local:
+        origin.not_after = None
+        return origin       # declared only: nothing is fetched until something is asked for by name
+    try:
+        day = datetime.datetime.fromtimestamp(min(stamp for _, stamp in local), datetime.timezone.utc).date()
+        since = (day - datetime.timedelta(days=1)).isoformat()
+        code, _, err = origin._git(["fetch", "--quiet", "--no-tags", "--filter=blob:none", "--shallow-since=" + since,
+                                    url, "+HEAD:" + _HEAD], network=True)
+        origin._note("history since " + since, code == 0, err)
+        if code != 0:
+            origin._discard()
+            raise Refused("the declared origin could not be read")
+        head = origin._git(["rev-parse", "--verify", "--quiet", _HEAD + "^{commit}"])[1].strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", head):
+            raise Refused("the declared origin could not be read")
+        origin.head = head      # by id from here on: the name it was fetched under may move
+        _place(origin, local)
+        origin.gaps = _cuts(origin)
+        if origin.gaps and (origin.status == "verified" or (fresh and _arrived(origin, local))):
+            # Within the same count of operations, and only in an opening nobody is waiting on for a
+            # moment. With no version found it is done only when a commit of the workspace came with this
+            # very fetch and is not joined to the head: then a cut stands between them. A workspace the
+            # repository does not hold brings nothing of the kind, and is not made to cost the whole
+            # history every time to be told the same. In a store that was there before, a commit being
+            # held does not say when it came; nothing is concluded from it, and what is said of such a
+            # workspace is only what the fetched part can bear.
+            mend(origin, local)
+        return origin
+    except Refused as exc:
+        exc.operations = origin.operations
+        raise
+    finally:
+        origin.not_after = None     # the time allowed was for the opening, all of it, and for nothing after
+
+
+def _start(origin: Origin) -> None:
+    """The store about to be fetched into: an empty repository, unless it is already there."""
     origin.store.mkdir(parents=True, exist_ok=True)
     if (origin.repo / _DISCARDED).exists():
         raise Refused("what an earlier fetch left behind could not be cleared")
@@ -646,35 +713,103 @@ def open_origin(url: str, workspace: str, store: str, *, budget: Optional[Budget
                               capture_output=True, env=_environment(str(origin.store), None), timeout=20)
         if made.returncode != 0:
             raise Refused("the store for the published history could not be created")
-    local = _local_commits(workspace)
-    if not local:
-        origin.not_after = None
-        return origin       # declared only: nothing is fetched until something is asked for by name
-    day = datetime.datetime.fromtimestamp(min(stamp for _, stamp in local), datetime.timezone.utc).date()
-    since = (day - datetime.timedelta(days=1)).isoformat()
-    code, _, err = origin._git(["fetch", "--quiet", "--no-tags", "--filter=blob:none", "--shallow-since=" + since,
-                                url, "+HEAD:" + _HEAD], network=True)
-    origin.not_after = None
-    origin._note("history since " + since, code == 0, err)
-    if code != 0:
-        origin._discard()
-        raise Refused("the declared origin could not be read")
-    head = origin._git(["rev-parse", "--verify", "--quiet", _HEAD + "^{commit}"])[1].strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", head):
-        raise Refused("the declared origin could not be read")
-    origin.head = head      # by id from here on: the name it was fetched under may move
+
+
+def _place(origin: Origin, local: Sequence[tuple]) -> None:
+    """Find the workspace's version in the history that hangs from the fetched head."""
+    origin.status, origin.base, origin.behind = "unrelated", "", 0
     for behind, (commit, _) in enumerate(local):
         # an ancestor of THIS head; a commit merely held from an earlier fetch proves nothing
-        if origin._git(["merge-base", "--is-ancestor", commit, head])[0] == 0:
+        if origin._git(["merge-base", "--is-ancestor", commit, origin.head])[0] == 0:
             origin.status, origin.base, origin.behind = "verified", commit, behind
-            return origin
-    origin.status = "unrelated"
-    return origin
+            return
+
+
+def _marks(origin: Origin) -> List[str]:
+    """The commits at which the store in use was cut: held, but without the commits they were made from."""
+    try:
+        marks = (origin.repo / "shallow").read_text(encoding="ascii", errors="replace").split()
+    except OSError:
+        return []
+    return [m for m in marks if re.fullmatch(r"[0-9a-f]{40}", m)]
+
+
+def _arrived(origin: Origin, local: Sequence[tuple]) -> bool:
+    """Whether the store in use holds any of the workspace's commits that were looked for."""
+    return any(origin._has(commit + "^{commit}") for commit, _ in local)
+
+
+def _cuts(origin: Origin) -> int:
+    """Places where the fetched history stops short, other than behind the workspace's version, which is
+    where it was asked to stop. With the version found, they are the cut commits between it and the head:
+    under each of them, published changes are missing. With no version found there is nothing to measure
+    them against: any of them may be what keeps the workspace's version out of sight, or none."""
+    marks = _marks(origin)
+    if not marks or origin.status != "verified" or len(marks) > MAX_CUTS:
+        return len(marks)
+    code, out, _ = origin._git(["rev-list", f"{origin.base}..{origin.head}"])
+    if code != 0:
+        return len(marks)
+    return len(set(marks).intersection(out.split()))
+
+
+def _whole_held(origin: Origin) -> bool:
+    """The store in use holds the history of the fixed head, and none of it cut."""
+    got = origin._git(["rev-parse", "--verify", "--quiet", _HEAD + "^{commit}"])[1].strip()
+    return got == origin.head and not (origin.repo / "shallow").exists()
+
+
+def mend(origin: Origin, local: Sequence[tuple]) -> bool:
+    """Fetch the whole history of the head already fixed, into a store of its own, and find the
+    workspace's version in it again. The origin is asked for that head by its id and nothing is offered
+    as already held, so nothing of the workspace is named for it. True when what is held afterwards is
+    whole. When it cannot be had (no operation left, no time, too large, an origin that is itself cut
+    short) what was fetched before stays as it was, and goes on saying that it has gaps.
+
+    A whole history can be many times what was fetched by date, and how long it takes is not known
+    beforehand. Inside an opening that was given a moment to end by, it is not started: what is there is
+    handed over in time, gaps said, and the whole is fetched when something is asked for by name."""
+    if not origin.gaps or origin.whole or not re.fullmatch(r"[0-9a-f]{40}", origin.head or ""):
+        return not origin.gaps
+    if origin.not_after is not None:
+        origin.again = True
+        return False
+    kept = (origin.status, origin.base, origin.behind)
+    origin.whole = True
+    made = False
+    try:
+        if origin.repo.exists() and not (origin.repo / _DISCARDED).exists() and not _whole_held(origin):
+            _remove(origin.repo)        # what an attempt that never ended left there is not built upon
+        made = not origin.repo.exists()
+        _start(origin)
+        if made:
+            code, _, err = origin._git(["fetch", "--quiet", "--no-tags", "--filter=blob:none", origin.url,
+                                        "+" + origin.head + ":" + _HEAD], network=True,
+                                       config=["-c", "fetch.negotiationAlgorithm=noop"])
+            origin._note("whole history of " + origin.head[:12], code == 0, err)
+            if code != 0:
+                origin._discard()
+                raise Refused("the declared origin could not be read")
+            if not _whole_held(origin):
+                origin._discard()
+                raise Refused("the declared origin did not give the whole history of that head")
+        _place(origin, local)
+    except Refused as exc:
+        if made:
+            _remove(origin.repo)    # made for this attempt and holding nothing that was asked for
+        origin.whole = False
+        origin.status, origin.base, origin.behind = kept
+        origin.again = False
+        return False
+    origin.gaps, origin.again = 0, False
+    return True
 
 
 def _require(origin: Origin) -> None:
     if origin.status != "verified":
-        raise Refused("this workspace's version was not found in the declared origin's history")
+        raise Refused("this workspace's version was not found in "
+                      + ("the part of the declared origin's history that could be fetched" if origin.gaps
+                         else "the declared origin's history"))
 
 
 def later_changes(origin: Origin, paths: Sequence[str], limit: int = 12) -> dict:
@@ -688,18 +823,21 @@ def later_changes(origin: Origin, paths: Sequence[str], limit: int = 12) -> dict
     if code != 0 or not count.strip().isdigit():
         raise Refused("the fetched history could not be read")
     if int(count) > MAX_LISTED:
-        return {"origin": origin.url, "base": origin.base[:12], "behind": origin.behind, "paths": wanted,
+        return {"origin": origin.url, "base": origin.base[:12], "behind": origin.behind, "gaps": origin.gaps, "again": origin.again, "paths": wanted,
                 "total": int(count), "changes": [], "listed": False}
     code, out, _ = origin._git(["log", "--reverse", "--format=%H%x1f%ct%x1f%s%x1e", span, "--", *wanted])
     if code != 0:
         raise Refused("the fetched history could not be read")
     rows = []
+    # A commit the history was cut at has nothing under it to be compared with: it would read as having
+    # written every file it holds. It is a place where changes are missing, not one of them.
+    cut = set(_marks(origin)) if origin.gaps else set()
     for record in out.split("\x1e"):
         parts = record.strip("\n").split("\x1f")
-        if len(parts) == 3 and re.fullmatch(r"[0-9a-f]{40}", parts[0]) and parts[1].isdigit():
+        if len(parts) == 3 and re.fullmatch(r"[0-9a-f]{40}", parts[0]) and parts[1].isdigit() and parts[0] not in cut:
             day = datetime.datetime.fromtimestamp(int(parts[1]), datetime.timezone.utc).date().isoformat()
             rows.append({"id": parts[0][:12], "date": day, "subject": _clean(parts[2], 120)})
-    return {"origin": origin.url, "base": origin.base[:12], "behind": origin.behind, "paths": wanted,
+    return {"origin": origin.url, "base": origin.base[:12], "behind": origin.behind, "gaps": origin.gaps, "again": origin.again, "paths": wanted,
             "total": len(rows), "changes": rows[:max(1, min(int(limit), 30))], "listed": True}
 
 
