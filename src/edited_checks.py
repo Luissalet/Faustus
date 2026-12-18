@@ -18,8 +18,9 @@ request's own. Without that knowledge nothing is reported.
 
 Beside the places, for a few of them, the check as it stood and as it is
 now, each with its values left out. Only for Python, only where the syntax
-of both versions of the file says each line is one assertion and nothing
-else, and only where the change pairs one line with one line beyond doubt.
+of both versions of the file identifies one assertion on each side.
+For a wrapped assertion the entire changed block must fit in it and
+the lines of the statement outside that block must agree exactly.
 The two forms are written back from the syntax tree with every text, bytes
 and number literal left out (`None`, `True` and `False` stay: they are not
 data), so nothing inside a string, a number however it is spelled, a comment
@@ -65,8 +66,8 @@ Pair = Tuple[str, int, str, str, str]  # path, line now, kind, the check as it s
 
 
 def _assertions(source: str) -> Optional[dict]:
-    """line -> statement, for each assertion of Python source that is one
-    whole line and the only thing on it: an `assert`, or a call to a method
+    """line -> statement, for each assertion alone on its lines:
+    an `assert`, or a call to a method
     whose name begins with `assert` standing as a statement. None when the
     source does not parse."""
     try:
@@ -82,13 +83,19 @@ def _assertions(source: str) -> Optional[dict]:
             held[line] = held.get(line, 0) + 1
     found: dict = {}
     for node in simple:
-        if (getattr(node, "end_lineno", None) or node.lineno) != node.lineno or held.get(node.lineno) != 1:
-            continue
         call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
         named = call is not None and isinstance(call.func, ast.Attribute) and call.func.attr.startswith("assert")
         text = lines[node.lineno - 1] if node.lineno <= len(lines) else ""
-        if (isinstance(node, ast.Assert) or named) and node.col_offset == len(text) - len(text.lstrip()):
-            found[node.lineno] = node
+        if not (isinstance(node, ast.Assert) or named) or node.col_offset != len(text) - len(text.lstrip()):
+            continue
+        span = range(node.lineno, (node.end_lineno or node.lineno) + 1)
+        if any(held[line] != 1 for line in span):
+            continue
+        # A physical line inside a string cannot be compared as code.
+        if len(span) > 1 and any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno
+                                 for n in ast.walk(node)):
+            continue
+        found.update(dict.fromkeys(span, node))
     return found
 
 
@@ -202,8 +209,8 @@ def _widened_import(before: str, after: str) -> bool:
 def _hunk_places(path: str, start: int, removed: List[str], added: List[str], code_text: str,
                  file_removed: List[str], candidates: Optional[list] = None, old_start: int = 0) -> List[Place]:
     """`candidates`, when given, receives (path, line before, line now, kind,
-    the line as the change removed it, the line as the change added it) for
-    each place whose line pairs with one earlier line beyond doubt."""
+    the removed text, the added text) for changes whose two forms can be
+    checked against the statements in the complete files."""
     old = [(index, c) for index, c in ((i, _code(line)) for i, line in enumerate(removed)) if c]
     new = [(offset, c) for offset, c in ((i, _code(line)) for i, line in enumerate(added)) if c]
     if not old:
@@ -243,6 +250,12 @@ def _hunk_places(path: str, start: int, removed: List[str], added: List[str], co
         # one line replaced by one line and nothing else in the change: no other pairing is possible
         if candidates is not None and len(old) == 1 and len(new) == 1 and other:
             candidates.append((path, old_start + index, start + offset, "condition", removed[index], added[offset]))
+    # A changed condition can have a reworded diagnostic in the same edit.
+    # Keep the entire block. Only the syntax of both files can show whether
+    # it belongs to a single assertion on both sides.
+    if (candidates is not None and (len(old) > 1 or len(new) > 1)
+            and places == [(path, start, "condition")]):
+        candidates.append((path, old_start, start, "condition", "\n".join(removed), "\n".join(added)))
     return places
 
 
@@ -397,9 +410,16 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
     return reported
 
 
-def _line(text: str, number: int) -> Optional[str]:
-    lines = text.splitlines()
-    return lines[number - 1] if 0 < number <= len(lines) else None
+def _surrounding(source: str, node: ast.stmt, number: int, change: str) -> Optional[tuple]:
+    """Lines of this assertion on either side of the exact change, or None
+    when the change does not fit, or is no longer what is there."""
+    lines = source.splitlines()
+    block = change.split("\n")
+    start = number - 1
+    stop = start + len(block)
+    if stop > node.end_lineno or lines[start:stop] != block:
+        return None
+    return lines[node.lineno - 1:start], lines[stop:node.end_lineno]
 
 
 def _shown_forms(candidates: list, reported: List[Place], texts: dict, heads: dict) -> List[Pair]:
@@ -423,12 +443,13 @@ def _shown_forms(candidates: list, reported: List[Place], texts: dict, heads: di
     for path, old_line, new_line, kind, removed, added in candidates:
         if (path, new_line) not in at or not path.endswith(".py") or path not in heads:
             continue
-        if _line(heads[path], old_line) != removed.rstrip("\r\n") or _line(texts.get(path, ""), new_line) != added.rstrip("\r\n"):
-            continue
         if path not in read:
             read[path] = (_assertions(heads[path]), _assertions(texts.get(path, "")))
         was, now = read[path]
         if not was or not now or old_line not in was or new_line not in now:
+            continue
+        context = _surrounding(heads[path], was[old_line], old_line, removed)
+        if context is None or context != _surrounding(texts[path], now[new_line], new_line, added):
             continue
         if kind == "value" and (_interpolates(was[old_line]) or _interpolates(now[new_line])):
             continue
