@@ -8764,7 +8764,11 @@ def _sibling_edit_note(ledger, event, workspace, footprint_key) -> str:
         return ""
     ledger.notes.extend(unchanged_siblings.mark(pair) for pair in found)
     logger.info("[harness] an edit replaced a line next to %d unchanged place(s) its search showed", len(found))
-    return unchanged_siblings.edit_note(found)
+    try:    # a test of the project shown to import an unchanged place: a pointer in the same note, never its own
+        links = unchanged_siblings.test_links(workspace, found, own[1])
+    except Exception:  # noqa: BLE001 - the note is given without it
+        links = {}
+    return unchanged_siblings.edit_note(found, links)
 
 
 def _failed_check_edit_note(ledger, event, tool: str, content: str, footprint_key, workspace: str = "") -> str:
@@ -17561,7 +17565,12 @@ async def _stream_agent_loop_body(
                             _siblings.unchanged_siblings, workspace, _own_changes[0], _own_changes[1],
                             _ledger.search_lines)
                         if _sib:
-                            _audit_text += _siblings.audit_addendum(_sib)
+                            try:    # a test of the project shown to import an unchanged place, as a pointer
+                                _sib_links = await asyncio.to_thread(
+                                    _siblings.test_links, workspace, _sib, _own_changes[1])
+                            except Exception:  # noqa: BLE001 - the audit names the places without it
+                                _sib_links = {}
+                            _audit_text += _siblings.audit_addendum(_sib, _sib_links)
                             _ledger.notes.append(f"unchanged_siblings={len(_sib)}")
                             logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
                 except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it

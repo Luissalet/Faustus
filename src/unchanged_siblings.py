@@ -24,6 +24,29 @@ nothing. Having read the other file is not a check of its behaviour, so it
 does not silence the note. Nothing is executed, the note shows places and
 never the pattern or the values, and it asks: the unchanged place may be
 exactly right as it is.
+
+An import of the unchanged place among the tests. When the note is given
+anyway, it can also name one file among the project's tests where an import
+statement names the module the unchanged line is in (`test_links`), with
+its line: somewhere to look for what is expected of that place. It is a
+pointer and nothing more. The statement was read from the file's text, not
+run: it does not show that the place is exercised (a package can hand out
+another object under that name), that the behaviour is covered, or that
+anything must change, and it opens no round. What is shown has to be there,
+not guessed: the file is one the project tracks and this request did not
+modify, a file named as a test before any helper kept beside the tests;
+the import is a statement of the file as parsed (text in a comment or a
+string is not one; nor one under the type-checking flag, its alias or the
+other branch of its plain negation, while a condition that merely mentions
+the flag decides nothing); a relative import that climbs out of every
+folder of the project is not followed; and the dotted name it gives,
+whatever alias it binds, leads to this file and to no other file of the
+project. Two
+modules of the same name in different packages are told apart by that
+path, and a name that could be either is not used; nor is the bare last
+word of a file inside a folder, which an installed package may share. Nothing is imported or
+run, only tracked files are read, and the look is bounded in files, bytes
+and time; when it finds nothing, nothing is said.
 """
 from __future__ import annotations
 
@@ -31,6 +54,7 @@ import ast
 import io
 import re
 import subprocess
+import time
 import tokenize
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
@@ -259,6 +283,190 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
     return found
 
 
+#: Limits of the look for a test that imports an unchanged place: tracked paths listed, test files read,
+#: bytes read of each, and seconds for the whole of it.
+MAX_LISTED = 20000
+MAX_TESTS_READ = 300
+MAX_TEST_BYTES = 300_000
+TEST_LINK_SECONDS = 2.0
+
+Link = Tuple[str, int]  # the file among the tests, and the line of the import statement
+_NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+def _tracked(root: Path, timeout: float) -> List[str]:
+    """Paths the project tracks, or [] when that cannot be told (then nothing is claimed)."""
+    try:
+        proc = subprocess.run(["git", "--no-optional-locks", "-C", str(root), "ls-files", "-z"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    listed = [p for p in proc.stdout.split("\0") if p]
+    return [] if len(listed) > MAX_LISTED else listed    # too large to tell one module from another cheaply
+
+
+def _import_names(path: str, tracked: List[str]) -> List[str]:
+    """Dotted names that lead to this Python file and to no other file the
+    project tracks. Each ending of its path that is made of identifiers is a
+    candidate (`lib/pkg/mod.py` gives `lib.pkg.mod`, `pkg.mod`, `mod`): which
+    of them a test can use depends on what the project puts on its import
+    path, and that is not looked into. So a candidate counts only if no
+    other tracked file could answer to the same name, and a single word
+    counts only when it is the file's whole path: the last word alone of a
+    file further down (`mod`) is a name an installed package may also have,
+    which nothing here can see."""
+    parts = path.replace("\\", "/").split("/")
+    if not parts[-1].endswith(".py"):
+        return []
+    stem = parts[-1][:-3]
+    tail = parts[:-1] if stem == "__init__" else parts[:-1] + [stem]
+    names = []
+    for start in range(len(tail)):
+        chosen = tail[start:]
+        if not all(_NAME.fullmatch(p) for p in chosen) or (len(chosen) == 1 and start):
+            continue
+        as_module, as_package = "/".join(chosen) + ".py", "/".join(chosen) + "/__init__.py"
+        answering = [p for p in tracked
+                     if p in (as_module, as_package) or p.endswith("/" + as_module) or p.endswith("/" + as_package)]
+        if answering == [path.replace("\\", "/")]:
+            names.append(".".join(chosen))
+    return names
+
+
+def _flag_names(tree: ast.AST) -> set:
+    """Names the type-checking flag goes by in this file: its own, and any it was imported as."""
+    names = {"TYPE_CHECKING"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module in ("typing", "typing_extensions"):
+            names.update(alias.asname for alias in node.names if alias.name == "TYPE_CHECKING" and alias.asname)
+    return names
+
+
+def _runs(node: ast.AST, flags: set) -> Optional[List[ast.AST]]:
+    """The statements of an `if` on the type-checking flag that are there
+    to run, or None when the node is not one. Only the flag itself (`if
+    FLAG:` keeps its `else`) and its plain negation (`if not FLAG:` keeps
+    its body) are read; a condition that combines the flag with anything
+    else says nothing here about which branch runs."""
+    if not isinstance(node, ast.If):
+        return None
+
+    def is_flag(test: ast.AST) -> bool:
+        return ((isinstance(test, ast.Name) and test.id in flags)
+                or (isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"))
+
+    if is_flag(node.test):
+        return list(node.orelse)
+    if isinstance(node.test, ast.UnaryOp) and isinstance(node.test.op, ast.Not) and is_flag(node.test.operand):
+        return list(node.body)
+    return None
+
+
+def _imports(tree: ast.AST, own_dirs: List[str]) -> List[Tuple[str, int, bool]]:
+    """(dotted name, line, written relative to the file) for every name the
+    file's import statements bring in, whatever they bind it to. A relative
+    import is resolved against the file's own place in the project."""
+    found: List[Tuple[str, int, bool]] = []
+    flags = _flag_names(tree)
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        kept = _runs(node, flags)
+        if kept is not None:
+            pending.extend(kept)            # the branch kept for type checking is not followed
+            continue
+        if isinstance(node, ast.Import):
+            found.extend((alias.name, node.lineno, False) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                up = node.level - 1
+                if up >= len(own_dirs):
+                    continue    # it climbs out of every folder of the project: what it names is not under it
+                base = ".".join(own_dirs[:len(own_dirs) - up] + ([base] if base else []))
+            if base:
+                found.append((base, node.lineno, bool(node.level)))
+            found.extend(((base + "." if base else "") + alias.name, node.lineno, bool(node.level))
+                         for alias in node.names if alias.name != "*")
+        pending.extend(ast.iter_child_nodes(node))
+    return found
+
+
+def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Iterable[str]] = None,
+               timeout: float = TEST_LINK_SECONDS) -> Dict[str, Link]:
+    """For each unchanged place, one file among the project's tests with an
+    import statement that names the module it is in: `{unchanged path:
+    (file, line of the statement)}`. Only what the module docstring calls
+    shown; {} when nothing is."""
+    started = time.monotonic()
+    root = Path(workspace or "")
+    wanted = sorted({pair[0].replace("\\", "/") for pair in found or [] if pair[0].endswith(".py")})
+    if not workspace or not wanted or not root.is_dir():
+        return {}
+    tracked = _tracked(root, timeout)
+    if not tracked:
+        return {}
+    names = {path: _import_names(path, tracked) for path in wanted}
+    names = {path: found_names for path, found_names in names.items() if found_names}
+    if not names:
+        return {}
+    touched = {str(p).replace("\\", "/") for p in (modified_paths or ())}
+    tests = [p for p in tracked if p.endswith(".py") and _is_test_path(p) and p not in touched and p not in wanted]
+
+    def nearness(test: str) -> Tuple[int, int, int, str]:
+        # A file named as a test goes before any helper or shared setup kept among the tests,
+        # however near: those are read only when no test file shows the import.
+        base = test.rsplit("/", 1)[-1]
+        named = 0 if re.match(r"test_.+\.py$|.+_test\.py$", base) else 1
+        best = 0
+        for path in names:
+            shared = 0
+            for a, b in zip(test.split("/")[:-1], path.split("/")[:-1]):
+                if a != b:
+                    break
+                shared += 1
+            stem = path.rsplit("/", 1)[-1][:-3]
+            best = max(best, shared * 2 + (1 if stem != "__init__" and stem in test.rsplit("/", 1)[-1] else 0))
+        return (named, -best, len(test), test)
+
+    words = {path: {name.rsplit(".", 1)[-1] for name in found_names} for path, found_names in names.items()}
+    links: Dict[str, Link] = {}
+    read = 0
+    for test in sorted(tests, key=nearness):
+        if len(links) == len(names) or read >= MAX_TESTS_READ or time.monotonic() - started > timeout:
+            break
+        full = _inside(root, test)
+        if full is None:
+            continue
+        try:
+            with open(full, "rb") as handle:
+                raw = handle.read(MAX_TEST_BYTES + 1)
+        except OSError:
+            continue
+        read += 1
+        if len(raw) > MAX_TEST_BYTES:
+            continue    # not read whole: nothing is concluded from part of a file
+        text = raw.decode("utf-8", errors="replace")
+        open_paths = [path for path in names if path not in links and any(word in text for word in words[path])]
+        if not open_paths:
+            continue
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+        brought = _imports(tree, test.split("/")[:-1])
+        for path in open_paths:
+            whole = path[:-3].replace("/", ".")
+            whole = whole[:-len(".__init__")] if whole.endswith(".__init__") else whole
+            lines = [line for name, line, relative in brought
+                     if (name == whole if relative else name in names[path])]
+            if lines:
+                links[path] = (test, min(lines))
+    return links
+
+
 def mark(pair: Pair) -> str:
     return f"sibling_shown:{pair[2]}:{pair[3]}>{pair[0]}:{pair[1]}"
 
@@ -273,33 +481,52 @@ _QUESTION = (
 )
 
 
-def _listed(found: List[Pair]) -> str:
+_POINTER = (
+    " An import statement found among the tests is somewhere to look for what is expected of that place. It "
+    "was read from the file's text, not run: it does not show that the place is exercised, that this behaviour "
+    "is covered, or that anything there must change."
+)
+
+
+def _listed(found: List[Pair], links: Optional[Dict[str, Link]] = None) -> str:
     """Each unchanged line with the replaced line it is tied to, so that each
-    can be settled on its own and a check of one is not taken for all."""
+    can be settled on its own and a check of one is not taken for all; and,
+    where one was shown, a test of the project that imports its module."""
     reads = {"new": "what the replacement brought already appears in that statement",
              "earlier": "only what was replaced appears in that statement",
              "unknown": "whether it already carries what the replacement brought could not be determined"}
-    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, reads['unknown'])})"
+
+    def imported_by(path: str) -> str:
+        link = (links or {}).get(path.replace("\\", "/"))
+        return (f"; an import statement naming this module was found among the project's tests, in `{link[0]}` "
+                f"line {link[1]}") if link else ""
+
+    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, reads['unknown'])}"
+                     f"{imported_by(path)})"
                      for path, line, origin, at, status in found)
 
 
-def audit_addendum(found: List[Pair]) -> str:
+def _pointer(found: List[Pair], links: Optional[Dict[str, Link]]) -> str:
+    return _POINTER if links and any(pair[0].replace("\\", "/") in links for pair in found) else ""
+
+
+def audit_addendum(found: List[Pair], links: Optional[Dict[str, Link]] = None) -> str:
     """The extra audit step naming those places, or ""."""
     if not found:
         return ""
     return (
-        "\n- Your own search also showed " + _listed(found) + ", which this request left unchanged next to the "
-        "lines it replaced. " + _QUESTION + " State what was left unverified."
+        "\n- Your own search also showed " + _listed(found, links) + ", which this request left unchanged next to the "
+        "lines it replaced. " + _QUESTION + _pointer(found, links) + " State what was left unverified."
     )
 
 
-def edit_note(found: List[Pair]) -> str:
+def edit_note(found: List[Pair], links: Optional[Dict[str, Link]] = None) -> str:
     """The same question in the result of the edit that replaced the line,
     while the work is still open: asked only at the end, it is answered by
     defending what was already delivered."""
     if not found:
         return ""
     return (
-        "\n[Harness note] Your search also showed " + _listed(found) + ", tied to the line this edit replaced and "
-        "still as it was. " + _QUESTION
+        "\n[Harness note] Your search also showed " + _listed(found, links) + ", tied to the line this edit replaced and "
+        "still as it was. " + _QUESTION + _pointer(found, links)
     )
