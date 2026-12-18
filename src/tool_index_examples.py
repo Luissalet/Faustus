@@ -1799,6 +1799,18 @@ EXAMPLES: Dict[str, List[str]] = {
         "cómo arreglamos esto la última vez",
     ],
 
+    # ── The project's own published source: has this file moved since this copy ──
+    "project_origin": [
+        "has this file changed upstream since the version we have here",
+        "was this already fixed in a later version of the project",
+        "compare this file with the latest published version of the project",
+        "what did the project change in this file after our copy was taken",
+        "mira si esto ya se arregló después en el repositorio publicado",
+        "qué ha cambiado en este fichero aguas arriba desde nuestra versión",
+        "compara este fichero con la última versión publicada del proyecto",
+        "which repository does this project folder say its source is",
+    ],
+
     # ── Prior art (GIT-08) — reuse, adapt or write, verified live ──────────
     "prior_art": [
         "before we build this, does something like it already exist",

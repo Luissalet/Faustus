@@ -250,6 +250,8 @@ class Origin:
     operations: int = 0
     log: List[dict] = field(default_factory=list)   #: every attempt: what, whether it worked, why not
     trace: Optional[str] = None
+    #: While opening only: the moment (monotonic clock) after which nothing may be started.
+    not_after: Optional[float] = None
 
     @property
     def repo(self) -> Path:
@@ -262,9 +264,19 @@ class Origin:
         if network:
             if self.operations >= self.budget.operations:
                 raise Refused("this session's budget of network operations for the origin is spent")
+            if self.not_after is not None and time.monotonic() >= self.not_after:
+                # not even the address is looked up for a request nobody waits for any more
+                raise Refused("the time allowed ran out before the origin was asked")
             # may refuse before anything is sent
             door = [*self.transport.arguments(self.url), "-c", "fetch.fsckObjects=true"]
             allow = self.transport.protocol
+            seconds = self.budget.seconds
+            if self.not_after is not None:
+                # asked here, after the address was resolved: whoever set the limit may have stopped
+                # waiting already, and a request started late would be one nobody is there for
+                seconds = min(seconds, self.not_after - time.monotonic())
+                if seconds <= 0:
+                    raise Refused("the time allowed ran out before the origin was asked")
             self.operations += 1
         else:
             door = _OFFLINE
@@ -286,7 +298,7 @@ class Origin:
                     time.sleep(0.2)
             threading.Thread(target=watch, daemon=True).start()
         try:
-            out, err = proc.communicate(timeout=self.budget.seconds if network else 30.0)
+            out, err = proc.communicate(timeout=seconds if network else 30.0)
         except subprocess.TimeoutExpired:
             _stop(proc)
             try:
@@ -363,13 +375,17 @@ def _local_commits(workspace: str) -> List[tuple]:
 
 
 def open_origin(url: str, workspace: str, store: str, *, budget: Optional[Budget] = None,
-                transport: Optional[object] = None, trace: Optional[str] = None) -> Origin:
+                transport: Optional[object] = None, trace: Optional[str] = None,
+                not_after: Optional[float] = None) -> Origin:
     """Fetch the published history since the workspace's version (commits and
-    trees, no file contents) and say whether the workspace belongs to it."""
+    trees, no file contents) and say whether the workspace belongs to it.
+    `not_after`, a moment on the monotonic clock, bounds the opening alone:
+    past it nothing is started, and what is running is given no longer. It
+    does not carry over to what is asked of the opened origin afterwards."""
     transport = transport or Https()
     if not transport.accepts(url):
         raise Refused("not an address this reader connects to")
-    origin = Origin(url, Path(store), budget or Budget(), transport, trace=trace)
+    origin = Origin(url, Path(store), budget or Budget(), transport, trace=trace, not_after=not_after)
     origin.store.mkdir(parents=True, exist_ok=True)
     if (origin.repo / _DISCARDED).exists():
         raise Refused("what an earlier fetch left behind could not be cleared")
@@ -380,11 +396,13 @@ def open_origin(url: str, workspace: str, store: str, *, budget: Optional[Budget
             raise Refused("the store for the published history could not be created")
     local = _local_commits(workspace)
     if not local:
+        origin.not_after = None
         return origin       # declared only: nothing is fetched until something is asked for by name
     day = datetime.datetime.fromtimestamp(min(stamp for _, stamp in local), datetime.timezone.utc).date()
     since = (day - datetime.timedelta(days=1)).isoformat()
     code, _, err = origin._git(["fetch", "--quiet", "--no-tags", "--filter=blob:none", "--shallow-since=" + since,
                                 url, "+HEAD:" + _HEAD], network=True)
+    origin.not_after = None
     origin._note("history since " + since, code == 0, err)
     if code != 0:
         origin._discard()
@@ -481,7 +499,8 @@ def change(origin: Origin, commit: str, paths: Sequence[str], max_chars: int = 1
     touched = [_clean(name, 200) for name in names.split("\x00") if name.strip()]
     return {"origin": origin.url, "id": full[:12], "date": day, "subject": _clean(subject, 120), "paths": wanted,
             "also_touched": [name for name in touched if name not in wanted][:40], "touched_total": len(touched),
-            "patch": patch[:max_chars], "truncated": len(patch) > max_chars, "full_patch": patch[:MAX_FULL]}
+            "patch": patch[:max_chars], "truncated": len(patch) > max_chars, "full_patch": patch[:MAX_FULL],
+            "patch_chars": len(patch)}
 
 
 def current(origin: Origin, path: str, local_text: str, max_chars: int = 12_000) -> dict:
@@ -510,4 +529,5 @@ def current(origin: Origin, path: str, local_text: str, max_chars: int = 12_000)
     diff = _CONTROL.sub(" ", "\n".join(difflib.unified_diff(
         ours.split("\n"), theirs.split("\n"), "workspace/" + wanted, "published/" + wanted, n=3, lineterm="")))
     return {"origin": origin.url, "path": wanted, "published": True, "head": origin.head[:12], "same": ours == theirs,
-            "diff": diff[:max_chars], "truncated": len(diff) > max_chars, "full_diff": diff[:MAX_FULL]}
+            "diff": diff[:max_chars], "truncated": len(diff) > max_chars, "full_diff": diff[:MAX_FULL],
+            "diff_chars": len(diff)}

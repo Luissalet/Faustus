@@ -231,6 +231,7 @@ def build_report(snapshot: dict) -> dict:
             enabled=search != "disabled" or provider == research_search, provider=provider, data="Search queries; a self-hosted search engine still queries external engines.")
     add("web", "web_fetch", "Web pages", scope="external", data="Requested URLs and queries sent to the sites visited by web and browser tools.")
     add("web", "prior_art", "Source lookup", "https://api.github.com", enabled=cfg.get("prior_art_enabled", True), data="Search terms and source lookup requests.")
+    add("web", "project_origin", "Published source of a project", scope="external", enabled=cfg.get("project_origin_enabled", True), data="The repository address a project folder itself declares, a date, and ids named by that repository's own history. Never the request, a diff, a local path or a local commit.")
     for component in ("tts", "stt"):
         provider = cfg.get(component + "_provider", "disabled")
         ep = next((e for e in endpoints if e["id"] == str(provider).removeprefix("endpoint:")), None) if str(provider).startswith("endpoint:") else None

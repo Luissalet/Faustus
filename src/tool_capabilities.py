@@ -192,6 +192,17 @@ _register(
     result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
 )
 _register(
+    # project_origin: git's own read of the repository the project folder
+    # declares, to an address resolved and pinned beforehand. Nothing the
+    # model writes travels: paths are matched locally against what was
+    # fetched, and a change is asked for by an id the published history
+    # itself named. What comes back (subjects, patches) is other people's
+    # text, never Faustus-authored.
+    {"project_origin"},
+    ToolEffect.BROKERED_NETWORK_READ,
+    result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
+)
+_register(
     # Uncertainty sensor: pure maths over what the model supplies; when a case_id
     # is given it keeps the case record under the data dir.
     {"uncertainty_next_observation"},

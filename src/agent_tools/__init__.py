@@ -129,6 +129,7 @@ from .goal_tools import GoalDefineTool, GoalStatusTool, GoalEvaluateTool, GoalEv
 from .plan_tools import PlanStatusTool, PlanTaskTool, PlanDoneTool, PlanSkipTool, PlanNextTool
 from .contract_tools import CriteriaCheckTool
 from .prior_art_tools import PriorArtTool
+from .origin_tools import ProjectOriginTool
 from .uncertainty_tool import UncertaintyNextObservationTool
 from .delivery_tool import DeliveryPackageTool, ScopeCompareTool, CommissionOfficeTool, ReviewDeskTool
 from .app_dock_tools import AppOpenTool, AppViewTool, AppActTool
@@ -423,6 +424,9 @@ TOOL_HANDLERS = {
     # Prior art (GIT-08): reuse, adapt, or write, with every repository name
     # checked live before it reaches the user. See src/prior_art.py.
     "prior_art": PriorArtTool().execute,
+    # The published repository a project folder declares as its source, read
+    # for the files being worked on. See src/origin_session.py.
+    "project_origin": ProjectOriginTool().execute,
     # Which observation to make next among competing hypotheses (src/uncertainty_sensor.py).
     "uncertainty_next_observation": UncertaintyNextObservationTool().execute,
     # Reproducible delivery package: editables/exports reopened from source and zip (src/delivery_package.py).
@@ -705,6 +709,9 @@ TOOL_TAGS = {"bash", "python", "powershell", "web_search", "web_fetch", "read_fi
              # Prior art (GIT-08): reuse/adapt/write, verified live against
              # GitHub -- src/agent_tools/prior_art_tools.py.
              "prior_art",
+             # The project's own declared source, later history of a file --
+             # src/agent_tools/origin_tools.py.
+             "project_origin",
              # Uncertainty sensor -- src/agent_tools/uncertainty_tool.py.
              "uncertainty_next_observation",
              # Delivery package -- src/agent_tools/delivery_tool.py.

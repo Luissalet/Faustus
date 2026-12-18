@@ -3238,6 +3238,12 @@ def setup_chat_routes(
             _explicit_web_intent = _explicit_web_intent or bool(_tool_intent and _tool_intent.category == "web")
             if is_web_search_explicitly_denied(allow_web_search) or not _search_enabled:
                 disabled_tools.update(WEB_TOOL_NAMES)
+            # Reading the project's own published source has a switch of its
+            # own (src/origin_policy.py). The person's explicit "off" for the
+            # network withdraws it; not having asked for a web search does not.
+            from src import origin_policy as _origin_policy
+            if _origin_policy.refused_with_the_network(allow_web_search) or not _origin_policy.enabled():
+                disabled_tools.add(_origin_policy.TOOL)
             # A bound workspace is a task on the user's own files: the word
             # "web" in it ("web search is enabled for this run", "a web app")
             # is not a request to only look something up. Live, 24-09-2026:

@@ -521,6 +521,12 @@ DEFAULT_SETTINGS = {
     # api.github.com (src/prior_art.py:_headers).
     "prior_art_enabled": True,
     "prior_art_github_token": "",
+    # Reading the repository a project folder declares as its own source: its
+    # later history for the files being worked on (src/origin_policy.py,
+    # src/origin_reader.py). Off withdraws the tool and every lookup made on
+    # a workspace's behalf. Only the declared address, a date and ids named
+    # by that repository's history are sent.
+    "project_origin_enabled": True,
     "research_endpoint_id": "",
     "research_model": "",
     "research_search_provider": "",
