@@ -187,7 +187,9 @@ class EvalApp:
         log_path = os.path.join(self.data_dir, "server.log")
         self._log = open(log_path, "a", encoding="utf-8")
         self._proc = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", str(self.port)],
+            # The same application, with room coordination kept in this process: a test server has no Hub
+            # of its own and must not read from, or bind its temporary stores to, the one in daily use.
+            [sys.executable, "-m", "uvicorn", "tests.eval.isolated_server:app", "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=str(self.repo), env=self._env(), stdout=self._log, stderr=subprocess.STDOUT,
         )
         try:
