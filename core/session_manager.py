@@ -730,6 +730,13 @@ class SessionManager:
                     slot_cache.clear(session_id)
                 except Exception as e:  # noqa: BLE001 - never blocks a delete
                     logger.debug(f"Slot cache clear failed for deleted session {session_id}: {e}")
+                try:
+                    # What the session fetched of a project's published history goes
+                    # with it (src/origin_session.py).
+                    from src import origin_session
+                    origin_session.forget(session_id)
+                except Exception as e:  # noqa: BLE001 - never blocks a delete
+                    logger.debug(f"Published history cleanup failed for deleted session {session_id}: {e}")
                 return True
             return False
 

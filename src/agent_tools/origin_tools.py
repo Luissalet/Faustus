@@ -335,7 +335,8 @@ class ProjectOriginTool:
         final = _deliver(result, ctx)
         # read off what came out, not what went in
         whole, partial = delivered_files(full, out["paths"], str(final.get("output") or ""))
-        sessions.mark_viewed(session, out.get("record"), out["id"], whole, partial)
+        sessions.mark_viewed(session, out.get("record"), out["id"], whole, partial,
+                             str(ctx.get("turn_id") or ctx.get("run_id") or ""))
         final["shown_whole"], final["shown_partly"] = whole, partial
         return final
 

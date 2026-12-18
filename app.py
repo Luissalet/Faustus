@@ -2389,6 +2389,16 @@ app.router.lifespan_context = _lifespan
 async def _startup_event():
     global upload_cleanup_task
     logger.info("Application starting up...")
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            # Published history that sessions fetched and nobody removed, once it
+            # has not been used for a day (src/origin_session.py).
+            from src import origin_session as _origin_session
+            _stale = _origin_session.forget_stale()
+            if _stale:
+                logger.info("Removed %d unused store(s) of fetched published history", _stale)
+        except Exception:  # noqa: BLE001 - never blocks a start
+            logger.debug("Published history cleanup skipped at start-up", exc_info=True)
     # A death with no trace (killed from outside, native crash) is reported
     # on the next start, and native faults leave their stacks in crash.log.
     if "PYTEST_CURRENT_TEST" not in os.environ:

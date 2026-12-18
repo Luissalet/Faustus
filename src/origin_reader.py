@@ -503,6 +503,20 @@ def change(origin: Origin, commit: str, paths: Sequence[str], max_chars: int = 1
             "patch_chars": len(patch)}
 
 
+def touched(origin: Origin, commit: str) -> List[str]:
+    """The names of every file a published change touched. Asked of what was
+    already fetched: names are in the history itself, nothing is brought."""
+    _require(origin)
+    full = _published(origin, commit)
+    parent = origin._git(["rev-parse", "--verify", "--quiet", full + "^1^{commit}"])[1].strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", parent):
+        raise Refused("the change before that one is outside what was fetched")
+    code, names, _ = origin._git(["diff-tree", "-r", "-z", "--no-commit-id", "--name-only", parent, full])
+    if code != 0:
+        raise Refused("the fetched history could not be read")
+    return [_clean(name, 200) for name in names.split("\x00") if name.strip()]
+
+
 def current(origin: Origin, path: str, local_text: str, max_chars: int = 12_000) -> dict:
     """How the workspace's file differs from its latest published version. The
     comparison is made here; the workspace's text goes nowhere."""

@@ -10744,6 +10744,21 @@ async def _stream_agent_loop_body(
                     _hot_seed |= _WORKSPACE_TERMINUS_TOOLS
                 logger.info("[tool-rag] Workspace bound; adding file/terminal tools: %s", sorted(_missing))
 
+    # A project folder that declares one repository as its own source: the tool that reads that
+    # repository's later history of a file is offered with the folder (src/origin_notes.py). After
+    # the selection above, which replaces the set for work in a folder; only where the request may
+    # use it, and never into a set of tools somebody else fixed.
+    if workspace and not relevant_tools and not guide_only and _relevant_tools is not None:
+        try:
+            from src import origin_notes as _origin_seed
+            if (_origin_seed.may_act(tool_policy, disabled_tools, guide_only, relevant_tools)
+                    and await asyncio.to_thread(_origin_seed.identity_fact, workspace, disabled_tools)):
+                _relevant_tools = set(_relevant_tools) | {_origin_seed.TOOL}
+                if _hot_seed is not None:
+                    _hot_seed.add(_origin_seed.TOOL)
+        except Exception:  # noqa: BLE001 - the turn runs without it
+            logger.debug("[harness] declared source not read for the tool set", exc_info=True)
+
     # And now the low-signal floor, on top of whatever the retrieval chose.
     # A bound Agent workspace keeps the executable file/terminal floor; Plan
     # mode's resolved floor remains read-only. Retrieval can still add tools
@@ -13321,8 +13336,9 @@ async def _stream_agent_loop_body(
             _effectful_used = True
         # Evidence ledger + Progress panel for the replayed (approved) action —
         # the same bookkeeping the in-loop tool path does.
+        _approved_ev = None     # this call's own event, or none
         try:
-            _ledger.record(approved.tool_name, approved.content, approved_result, 0)
+            _approved_ev = _ledger.record(approved.tool_name, approved.content, approved_result, 0)
             if approved.tool_name == "todowrite" and isinstance(approved_result, dict) and isinstance(approved_result.get("todos"), list) and not approved_result.get("error"):
                 _annotated_todos = _ledger.record_progress(approved_result["todos"], 0)
                 try:
@@ -13379,6 +13395,19 @@ async def _stream_agent_loop_body(
         formatted_approved_result = format_tool_result(
             desc, approved_result, tool=approved.tool_name, command=approved.content or "",
         )
+        try:  # published changes of the files the approved call plainly read or changed (src/origin_notes.py)
+            from src import origin_notes as _origin_approved
+            if workspace and _origin_approved.may_act(tool_policy, disabled_tools, guide_only, relevant_tools):
+                _approved_origin_note = await asyncio.to_thread(
+                    _origin_approved.note, _ledger, _approved_ev, approved.tool_name, approved.content or "",
+                    workspace, owner, session_id, disabled_tools)
+                if _approved_origin_note:
+                    # Beside the formatted result, not inside the tool's own: what it quotes was published
+                    # by other people and is observed as that, not as output of the approved call.
+                    formatted_approved_result = f"{formatted_approved_result}\n{_approved_origin_note}"
+                    run_security.observe_tool_result(_origin_approved.TOOL, {"output": _approved_origin_note}, "")
+        except Exception:  # noqa: BLE001 - a note never blocks a resume
+            logger.debug("[harness] published history note skipped on the approved call", exc_info=True)
         try:
             if _scrub_approval_card_from_history(messages, approved.tool_name):
                 logger.info("[approval] replaced the card text in the replayed history with a runtime note")
@@ -13463,6 +13492,18 @@ async def _stream_agent_loop_body(
             "role": "system",
             "content": _lang_note("This question is time-sensitive: search the web before answering."),
         })
+    # The repository this project folder declares as its source, said once with the request as a
+    # fact of the folder (src/origin_notes.py). It lives for this request only: the next one reads
+    # the folder again, under the permission it then has.
+    if workspace:
+        try:
+            from src import origin_notes as _origin_fact_source
+            if _origin_fact_source.may_act(tool_policy, disabled_tools, guide_only, relevant_tools):
+                _origin_fact = await asyncio.to_thread(_origin_fact_source.identity_fact, workspace, disabled_tools)
+                if _origin_fact:
+                    messages.append({"role": "system", "_harness_note": True, "content": _lang_note(_origin_fact)})
+        except Exception:  # noqa: BLE001 - the turn runs without it
+            logger.debug("[harness] declared source not stated", exc_info=True)
 
     # Quantities for N people: ask for the per-person arithmetic before the
     # answer is written (src/answer_checks.servings_requested).
@@ -17541,6 +17582,7 @@ async def _stream_agent_loop_body(
                         logger.info("[harness] audit names %d change(s) to the repository's history", len(_hist))
                 except Exception as _hist_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] history check skipped: %s", _hist_err)
+                _did_change, _own_changes = False, None      # this round's own, whatever an earlier round left
                 try:  # existing checks this request edited along with the code (src/edited_checks.py)
                     from src import edited_checks as _edited_checks
                     from src import run_footprint as _run_footprint
@@ -17576,6 +17618,20 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
                 except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
+                try:  # published changes of the files this request changed, as a record (src/origin_notes.py)
+                    from src import origin_notes as _origin_close_source
+                    if (_did_change and _own_changes and _own_changes[0] and workspace
+                            and _origin_close_source.may_act(tool_policy, disabled_tools, guide_only, relevant_tools)):
+                        _origin_close = await asyncio.to_thread(
+                            _origin_close_source.audit_addendum, workspace, owner, session_id, _own_changes[0],
+                            _own_changes[1], disabled_tools, _context_turn_id)
+                        if _origin_close:
+                            _audit_text += _origin_close
+                            _ledger.notes.append("published_history=recorded")
+                            run_security.observe_tool_result(_origin_close_source.TOOL, {"output": _origin_close}, "")
+                            logger.info("[harness] audit records published changes of the files this request changed")
+                except Exception as _origin_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] published history record skipped: %s", _origin_err)
                 try:  # an earlier close did not decide: what the task's own runs showed, in a line
                     if (isinstance(_ledger.tests, dict) and getattr(_ledger, "test_evidence", None)
                             and (not _ledger.tests.get("ran") or _ledger.tests.get("inconclusive"))):
@@ -19756,6 +19812,8 @@ async def _stream_agent_loop_body(
                     logger.debug("[schema-receipt] comparison unavailable", exc_info=True)
 
             # Evidence ledger: record what really ran (success, kind, paths).
+            _ledger_ev = None       # this call's own event: a failure to record must not leave the last call's in its place
+            _ledger.origin_pending = None       # and no note of an earlier call waits for this one's result
             try:
                 _ledger_ev = _ledger.record(block.tool_type, block.content, result, round_num)
                 try:  # an edit that took effect: a check closed for failing alike every time may run once more
@@ -19808,6 +19866,17 @@ async def _stream_agent_loop_body(
                         result["output"] = str(result.get("output") or "") + _sib_edit
                 except Exception:  # noqa: BLE001 - a note never breaks a turn
                     logger.debug("[harness] sibling edit note skipped", exc_info=True)
+                try:  # published changes of the files this call plainly read or changed (src/origin_notes.py)
+                    from src import origin_notes as _origin_call
+                    if workspace and _origin_call.may_act(tool_policy, disabled_tools, guide_only, relevant_tools):
+                        _origin_note = await asyncio.to_thread(
+                            _origin_call.note, _ledger, _ledger_ev, block.tool_type, block.content, workspace,
+                            owner, session_id, disabled_tools)
+                        if _origin_note:
+                            # kept for THIS call, by the call itself, until its result has been shortened and formatted
+                            _ledger.origin_pending = (block, _origin_note)
+                except Exception:  # noqa: BLE001 - a note never breaks a turn
+                    logger.debug("[harness] published history note skipped", exc_info=True)
                 try:
                     from src import task_constraints as _task_constraints
                     _tc_note = _task_constraints.reminder(
@@ -20895,6 +20964,18 @@ async def _stream_agent_loop_body(
             # carry the relevant policy excerpts to the next model round.
             if _scope_note := _policy_scope.note(_model_result):
                 formatted = f"{formatted}\n\n{_scope_note}"
+            _origin_pending = getattr(_ledger, "origin_pending", None)
+            if _origin_pending and _origin_pending[0] is block:
+                # Added to what the model reads, after the result was shortened and formatted: the tool's own
+                # result, its stored copy and its receipts stay what the tool produced. What the note quotes
+                # was published by other people, and is observed as that, not as output of this call.
+                _ledger.origin_pending = None
+                formatted = f"{formatted}\n{_origin_pending[1]}"
+                _ledger.notes.append(f"published_history@{round_num}:{block.tool_type}")
+                try:
+                    run_security.observe_tool_result("project_origin", {"output": _origin_pending[1]}, "")
+                except Exception:  # noqa: BLE001 - the note is delivered either way
+                    logger.debug("[harness] published history note not observed", exc_info=True)
             tool_results.append(formatted)
             tool_result_texts.append(formatted)
             _record = {

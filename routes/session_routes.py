@@ -1172,6 +1172,12 @@ def setup_session_routes(
             db.query(DbSession).delete()
             db.commit()
             session_manager.sessions.clear()
+            try:
+                # Everything any session fetched of a project's published history (src/origin_session.py).
+                from src import origin_session
+                origin_session.forget_everything()
+            except Exception as exc:  # noqa: BLE001 - never blocks the delete
+                logger.debug("Published history cleanup failed during all-session delete: %s", exc)
             logger.info(f"Admin deleted all {count} sessions and {removed_images} linked images")
             return {"status": "deleted", "count": count, "images_deleted": removed_images}
         except Exception as e:

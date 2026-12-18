@@ -27,9 +27,17 @@ def desk(world, monkeypatch):
     monkeypatch.setattr(project_origin, "normalise", lambda raw: raw if str(raw).startswith("file:///") else real(raw))
     monkeypatch.setattr(sessions, "_transport", lambda: Local(world["url"]))
     monkeypatch.setattr(sessions, "_SESSIONS", {})
+    monkeypatch.setattr(sessions, "_LIVES", {})
+    monkeypatch.setattr(sessions, "_ALL_LIFE", [sessions._STEADY])
+    # A data folder of this test's own: what one test ends must not be what another, run beside it, is
+    # reading. Short, because what is fetched goes several folders deep in it.
+    import tempfile
+    data = tempfile.mkdtemp(prefix="fo")
+    monkeypatch.setattr("src.constants.DATA_DIR", data)
     world["declared"] = declared
     world["ctx"] = {"owner": "someone", "session_id": "session-one", "workspace": str(world["ws"]), "disabled_tools": set()}
-    return world
+    yield world
+    reader._remove(reader.Path(data))
 
 
 def _call(desk, **args):
@@ -246,7 +254,7 @@ def test_sessions_do_not_share_what_they_fetched_counted_or_saw(desk):
         assert part not in os.path.basename(sessions.store_of(first))      # nothing a caller wrote is in the name
     assert _call(desk, ctx=two, action="later_changes", path="app/core.py")["exit_code"] == 0
     assert second.attempts == 1 and os.path.isdir(sessions.store_of(second))
-    assert sessions.forget("someone", "session-one") == 1
+    assert sessions.forget("session-one") == 1
     assert not os.path.isdir(sessions.store_of(first)) and os.path.isdir(sessions.store_of(second))
     assert _session(desk, one) is not first and _session(desk, two) is second
 
@@ -398,12 +406,13 @@ def test_what_a_session_fetched_is_removed_by_owner_and_session_even_after_this_
     kept = sessions.store_of(_session(desk))
     assert os.path.isdir(kept)
     sessions._SESSIONS.clear()                                            # as after a restart
-    assert sessions.forget("someone", "session-one") == 0 and not os.path.isdir(kept)
+    assert sessions.forget("session-one") == 0 and not os.path.isdir(kept)
     assert _call(desk, action="later_changes", path="app/core.py")["exit_code"] == 0
     again = sessions.store_of(_session(desk))
     assert os.path.isdir(again)
     sessions.forget_everything()
-    assert not os.path.isdir(os.path.dirname(os.path.dirname(again))) and sessions._SESSIONS == {}
+    assert not os.path.isdir(sessions._folder_of("session-one")) and sessions._SESSIONS == {}
+    assert not os.path.isdir(sessions._root_folder())
 
 
 def test_an_opening_given_up_on_does_not_ask_the_origin_afterwards(desk, monkeypatch):
@@ -470,3 +479,153 @@ def test_past_its_limit_an_opening_does_not_even_look_the_address_up(tmp_path):
     with pytest.raises(reader.Refused, match="ran out before the origin was asked"):
         origin._git(["fetch", "--quiet", "file:///nowhere"], network=True)
     assert origin.operations == 0
+
+
+@pytest.mark.parametrize("deadline", [None, 30.0])
+@pytest.mark.parametrize("everything", [False, True])
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize("started_again", [False, True])
+def test_a_session_ended_while_it_opens_is_given_nothing_and_leaves_nothing(desk, monkeypatch, deadline, everything,
+                                                                            fails, started_again):
+    """Ending a session (or all of them) while one of its openings is under
+    way: the opening's result is given to nobody, nothing of that session
+    stays on disk whether the opening then works or fails, and a session
+    started since under the same id keeps what is its own."""
+    import threading
+    under_way, let_go = threading.Event(), threading.Event()
+    real = reader.open_origin
+
+    def held_open(url, workspace, store, **kwargs):
+        under_way.set()
+        assert let_go.wait(30)
+        if fails:
+            raise reader.Refused("the origin did not answer")
+        return real(url, workspace, store, **kwargs)
+    monkeypatch.setattr(reader, "open_origin", held_open)
+    old = _session(desk)
+    got = {}
+
+    def ask():
+        try:
+            got["value"] = sessions.later_changes(old, "allowed in a test", ["app/core.py"], deadline=deadline)
+        except sessions.Refused as exc:
+            got["refused"] = str(exc)
+    asking = threading.Thread(target=ask)
+    asking.start()
+    assert under_way.wait(30)
+    ending = threading.Thread(target=sessions.forget_everything if everything else (lambda: sessions.forget("session-one")))
+    ending.start()
+    for _ in range(1000):                       # the ending marks the session before it waits for whoever is at work
+        if old.closed:
+            break
+        time.sleep(0.01)
+    assert old.closed
+    witness = ""
+    if started_again:
+        new = _session(desk)                    # the same id again, before the old opening has ended
+        assert new is not old and sessions.store_of(new) != sessions.store_of(old)
+        os.makedirs(sessions.store_of(new))
+        witness = os.path.join(sessions.store_of(new), "witness")
+        open(witness, "w").close()
+    let_go.set()
+    asking.join(60)
+    ending.join(60)
+    assert not asking.is_alive() and not ending.is_alive()
+    assert "value" not in got and got.get("refused")
+    if not fails:
+        assert "ended" in got["refused"]
+    assert old.origin is None and not os.path.exists(sessions._life_folder(old))
+    with pytest.raises(sessions.Refused, match="ended"):
+        sessions.later_changes(old, "allowed in a test", ["app/core.py"])
+    assert not os.path.exists(sessions._life_folder(old))
+    if started_again:
+        assert os.path.isfile(witness)
+        assert sorted(os.listdir(sessions._folder_of("session-one"))) == [new.life]
+    else:
+        assert not os.path.exists(sessions._folder_of("session-one"))
+
+
+def test_a_session_that_outlasts_the_wait_of_its_ending_still_leaves_nothing(desk, monkeypatch):
+    """The ending waits a while for whoever is using the session, not for
+    ever. One still reading after that removes what it holds when it lets go."""
+    import threading
+    assert _call(desk, action="later_changes", path="app/core.py")["exit_code"] == 0
+    old = _session(desk)
+    store = sessions.store_of(old)
+    assert os.path.isdir(store)
+    reading, let_go = threading.Event(), threading.Event()
+    real = reader.later_changes
+
+    def held_read(origin, paths, limit=12):
+        reading.set()
+        assert let_go.wait(30)
+        return real(origin, paths, limit)
+    monkeypatch.setattr(reader, "later_changes", held_read)
+    got = {}
+
+    def ask():
+        try:
+            got["value"] = sessions.later_changes(old, "allowed in a test", ["app/core.py"])
+        except Exception as exc:  # noqa: BLE001 - whatever it is, it is looked at below
+            got["error"] = exc
+    asking = threading.Thread(target=ask)
+    asking.start()
+    assert reading.wait(30)
+
+    class _Short:                               # the session's lock, for an ending that will not wait
+        def __init__(self, lock):
+            self._lock = lock
+
+        def acquire(self, timeout=-1):
+            return self._lock.acquire(timeout=0.05) if timeout and timeout > 0 else self._lock.acquire()
+
+        def release(self):
+            self._lock.release()
+
+        def __enter__(self):
+            self._lock.acquire()
+            return self
+
+        def __exit__(self, *exc):
+            self._lock.release()
+    old.lock = _Short(old.lock)
+    assert sessions.forget("session-one") == 1  # gave up waiting; removed what was there
+    assert old.closed
+    let_go.set()
+    asking.join(60)
+    assert not asking.is_alive()
+    assert old.origin is None and not os.path.exists(store)
+    assert not os.path.exists(sessions._folder_of("session-one"))
+
+
+def test_two_endings_that_cross_leave_the_session_started_after_them_what_is_its_own(desk):
+    """One ending waits for whoever uses the session; everything is ended
+    meanwhile and the same id starts again. When the first ending goes on, it
+    removes what ended, not what was started since."""
+    import threading
+    assert _call(desk, action="later_changes", path="app/core.py")["exit_code"] == 0
+    old = _session(desk)
+    old_life = sessions._life_folder(old)
+    assert os.path.isdir(old_life)
+    old.lock.acquire()                          # somebody is using the session
+    try:
+        first = threading.Thread(target=lambda: sessions.forget("session-one"))
+        first.start()
+        for _ in range(1000):
+            if old.closed:
+                break
+            time.sleep(0.01)
+        assert old.closed
+        sessions.forget_everything()
+        new = _session(desk)
+        assert new is not old and not new.closed and new.life != old.life
+        os.makedirs(sessions.store_of(new))
+        witness = os.path.join(sessions.store_of(new), "witness")
+        open(witness, "w").close()
+    finally:
+        old.lock.release()
+    first.join(60)
+    assert not first.is_alive()
+    assert not new.closed and os.path.isfile(witness)
+    assert not os.path.exists(old_life)
+    assert sorted(os.listdir(sessions._folder_of("session-one"))) == [new.life]
