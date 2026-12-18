@@ -748,9 +748,13 @@ def change(origin: Origin, commit: str, paths: Sequence[str], max_chars: int = 1
     stamp, _, subject = head.strip().partition("\x1f")
     day = datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc).date().isoformat() if stamp.isdigit() else ""
     patch = _CONTROL.sub(" ", patch)
-    touched = [_clean(name, 200) for name in names.split("\x00") if name.strip()]
+    # Compare full paths before shortening them for display. Some of the
+    # requested paths may not have changed at all.
+    touched = [name for name in names.split("\x00") if name.strip()]
+    others = [name for name in touched if name not in wanted]
     return {"origin": origin.url, "id": full[:12], "date": day, "subject": _clean(subject, 120), "paths": wanted,
-            "also_touched": [name for name in touched if name not in wanted][:40], "touched_total": len(touched),
+            "also_touched": [_clean(name, 200) for name in others[:40]], "also_touched_total": len(others),
+            "touched_total": len(touched),
             "patch": patch[:max_chars], "truncated": len(patch) > max_chars, "full_patch": patch[:MAX_FULL],
             "patch_chars": len(patch)}
 

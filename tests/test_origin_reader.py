@@ -149,6 +149,7 @@ def test_a_change_gives_its_patch_for_the_paths_asked_and_only_the_names_of_the_
     assert "+    return o.get('b', o.get('a'))" in got["patch"] and "-    return o.get('a')" in got["patch"]
     assert "test_b" not in got["patch"] and "notes" not in got["patch"]
     assert got["also_touched"] == ["docs/notes.txt", "tests/test_core.py"] and got["touched_total"] == 3
+    assert got["also_touched_total"] == 2
     assert (got["id"], got["date"], got["truncated"]) == (fix[:12], "2024-02-01", False)
     short = reader.change(origin, fix[:12], ["app/core.py"], max_chars=40)
     assert short["truncated"] and len(short["patch"]) == 40 and short["full_patch"] == got["patch"]

@@ -72,6 +72,37 @@ def test_later_changes_are_listed_as_other_peoples_text_and_the_attempt_is_recor
     assert _call(desk, action="identity")["opened"]["status"] == "verified"
 
 
+def test_other_file_count_ignores_requested_files_absent_from_the_change(desk):
+    files = {f"x{i:02}.txt": "new\n" for i in range(43)}
+    change = _commit(desk["pub"], files, "many files", "2024-05-01T12:00:00+00:00")
+    got = _call(desk, action="change", id=change[:12], paths=["README", "x00.txt"])
+    assert got["shown_whole"] == ["x00.txt"]
+    assert f"and {42 - origin_tools.MAX_OTHERS} more." in got["output"]
+
+
+def test_history_reports_network_allowance_after_reads_without_charging_cached_data(desk, monkeypatch):
+    monkeypatch.setattr(sessions, "ATTEMPTS", 2)
+    listed = _call(desk, action="later_changes", path="app/core.py")
+    assert "Origin network attempts left for this workspace in this session: 1." in listed["output"]
+    args = dict(action="change", id=desk["ids"]["fix"][:12], path="app/core.py")
+    first = _call(desk, **args)
+    again = _call(desk, **args)
+    for result in (first, again):
+        assert result["shown_whole"] == ["app/core.py"]
+        assert "Origin network attempts left for this workspace in this session: 0." in result["output"]
+        assert "Only locally available history" in result["output"]
+    assert _session(desk).attempts == 2
+
+
+def test_allowance_does_not_displace_a_result_at_the_size_limit(desk, monkeypatch):
+    args = dict(action="later_changes", path="app/core.py")
+    first = _call(desk, **args)
+    original, separator, _ = first["output"].partition("\nOrigin network attempts left")
+    assert separator
+    monkeypatch.setattr(origin_tools, "_result_chars", lambda: len(original))
+    assert _call(desk, **args)["output"] == original
+
+
 def test_a_change_shown_whole_is_recorded_as_shown_and_reading_it_again_costs_nothing(desk):
     fix = desk["ids"]["fix"][:12]
     got = _call(desk, action="change", id=fix, paths=["app/core.py"])
@@ -141,6 +172,7 @@ def test_a_file_counts_as_shown_only_when_its_whole_part_is_in_the_text_that_was
 
 def test_current_reads_the_local_side_as_a_file_read_would_and_a_comparison_is_not_a_change_seen(desk):
     got = _call(desk, action="current", path="app/core.py")
+    assert f"Origin network attempts left for this workspace in this session: {_session(desk).remaining}." in got["output"]
     assert got["exit_code"] == 0 and got["same"] is False and "-    return o.get('local-only-key')" in got["output"]
     assert origin_tools.NOTICE in got["output"]
     same = _call(desk, action="current", path="README")
