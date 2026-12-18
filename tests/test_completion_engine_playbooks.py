@@ -36,6 +36,7 @@ from src.completion_engine.contracts import (
     ImprovementCandidate,
 )
 from src.completion_engine.playbooks import code
+from src.contracts.base import ContractError
 
 
 def _contract(**overrides) -> CompletionContract:
@@ -388,6 +389,40 @@ def test_an_uninstalled_analyser_is_a_gap_and_carries_the_install_hint():
     assert candidate.category == "verification"
     assert "install ruff" in candidate.detail
     assert candidate.verification
+
+
+@pytest.mark.parametrize("source,prefix", [("playbook", "re-run "), ("tests", "run ")])
+@pytest.mark.parametrize("length", [500, 501, 512, 2048])
+def test_generated_verification_is_complete_or_explicitly_omitted(source, prefix, length):
+    value = "check " + "é" * (length - len(prefix) - len("check "))
+    report = {"ran": False, "label": value, "summary": "incomplete " + "x" * 2100}
+    if source == "playbook":
+        report.update(ran=True, inconclusive=True, label="unit", command=value)
+    data = _input(tests=report)
+    found = discovery.discover(data, sources=[source])
+    key = "playbook:tests:inconclusive" if source == "playbook" else "tests:not_run"
+    gap = next(c for c in found if c.dedupe_key == key)
+    assert gap.detail.startswith("incomplete ") and len(gap.detail) <= 2000
+    assert gap.evidence_refs and len(gap.evidence_refs[0]) == 512
+    assert ImprovementCandidate.parse(gap.to_dict()).verification == gap.verification
+    if length <= 500:
+        assert gap.verification == (prefix + value,)
+    else:
+        assert not gap.verification and not gap.safe_to_run_unasked
+        assert "verification omitted" in gap.detail
+    if source == "playbook":
+        assert any(c.dedupe_key == "playbook:static_analysis:unavailable" for c in found)
+
+
+def test_generated_steps_are_not_partially_kept_and_external_input_remains_strict():
+    payload = code.candidates(_input())[0].to_dict()
+    payload["verification"] = ["check syntax", "x" * 501]
+    payload.pop("detail", None)
+    with pytest.raises(ContractError, match="verification"):
+        ImprovementCandidate.parse(payload)
+    candidate = ImprovementCandidate.from_discovery(payload)
+    assert not candidate.verification and "verification omitted" in candidate.detail
+    assert len(payload["verification"]) == 2 and "detail" not in payload
 
 
 def test_an_inconclusive_test_run_is_a_gap_and_a_green_one_is_not():

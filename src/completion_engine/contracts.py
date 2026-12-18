@@ -805,6 +805,23 @@ class ImprovementCandidate:
              "required_permissions", "required_effects", "dependencies",
              "verification", "evidence_refs", "dedupe_key", "created_at")
 
+    _VERIFICATION_LIMIT = 500
+    _DETAIL_LIMIT = 2000
+
+    @classmethod
+    def from_discovery(cls, payload: Mapping[str, Any]) -> "ImprovementCandidate":
+        """Keep a finding even when its generated check cannot be represented.
+
+        A command prefix can mean something different. A partial set of
+        checks would still satisfy safe_to_run_unasked's verification gate.
+        Omit the whole set and explain why, leaving external parsing strict.
+        """
+        if any(len(step) > cls._VERIFICATION_LIMIT for step in payload.get("verification", ())):
+            note = f"Generated verification omitted because a step exceeds {cls._VERIFICATION_LIMIT} characters."
+            detail = payload.get("detail", "")[:cls._DETAIL_LIMIT - len(note) - 1].rstrip()
+            payload = dict(payload, verification=[], detail=f"{detail}\n{note}" if detail else note)
+        return cls.parse(payload, "candidate")
+
     @classmethod
     def parse(cls, raw: Any, path: str = "candidate") -> "ImprovementCandidate":
         data = as_mapping(raw, path)
@@ -865,13 +882,13 @@ class ImprovementCandidate:
                                  required=False, default="full") or "full",
             status=status,
             rejection_reason=reason,
-            detail=text(data, "detail", path, required=False, max_len=2000),
+            detail=text(data, "detail", path, required=False, max_len=cls._DETAIL_LIMIT),
             resources=text_list(data, "resources", path, default=(), max_len=512),
             required_permissions=text_list(data, "required_permissions", path,
                                            default=(), max_len=120),
             required_effects=effects,
             dependencies=text_list(data, "dependencies", path, default=(), max_len=120),
-            verification=text_list(data, "verification", path, default=(), max_len=500),
+            verification=text_list(data, "verification", path, default=(), max_len=cls._VERIFICATION_LIMIT),
             evidence_refs=evidence,
             dedupe_key=text(data, "dedupe_key", path, required=False, max_len=300),
             created_at=timestamp(data, "created_at", path) or now_iso(),
