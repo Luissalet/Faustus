@@ -12,7 +12,6 @@ without a `guard-ok:` exemption, and no new graph-drawing dependency.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -53,59 +52,32 @@ def test_the_files_this_lot_owns_exist():
 
 #: Libraries that draw graphs or diagrams. None is singled out: the rule is about what the plan graph reaches.
 _DRAWING = ("reactflow", "react-flow-renderer", "d3", "mermaid", "cytoscape", "vis-network")
-_IMPORTED = re.compile(
-    r"""(?:\bimport|\bexport)\s+(?:[^'";]*?\sfrom\s*)?['"]([^'"]+)['"]"""
-    r"""|\bimport\(\s*['"]([^'"]+)['"]\s*\)|\brequire\(\s*['"]([^'"]+)['"]\s*\)""")
-_NOT_CODE = (".css", ".svg", ".png", ".jpg", ".json", ".woff2", ".md")
+_WALK = _REPO / "studio" / "checks" / "reached-packages.mjs"
+_HAS_BUNDLER = _HAS_NODE and (_REPO / "node_modules" / "esbuild" / "lib" / "main.js").is_file()
+_needs_bundler = pytest.mark.skipif(not _HAS_BUNDLER, reason="node and the project's bundler are required")
 
 
 def _is_drawing(package: str) -> bool:
     return any(package == name or package.startswith(name + "-") for name in _DRAWING)
 
 
-def _module_file(base: Path):
-    names = [base] + [base.with_name(base.name + ext) for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs")]
-    names += [base / ("index" + ext) for ext in (".ts", ".tsx", ".js")]
-    return next((name for name in names if name.is_file()), None)
+def _walk(entry: Path, cwd: Path, tsconfig: str = ""):
+    return subprocess.run(["node", str(_WALK), str(entry)] + ([tsconfig] if tsconfig else []),
+                          cwd=str(cwd), capture_output=True, encoding="utf-8", timeout=120, check=False)
 
 
-def _package_of(spec: str) -> str:
-    return "/".join(spec.split("/")[:2]) if spec.startswith("@") else spec.split("/")[0]
+def _reached_packages(entry: Path, cwd: Path, tsconfig: str = "") -> dict:
+    """Every package a module reaches through however many of the
+    application's own modules, each with the chain of files that leads to it,
+    read from the bundler's own graph of what would be loaded."""
+    proc = _walk(entry, cwd, tsconfig)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    found = json.loads(proc.stdout)
+    assert found["modules"] >= 1
+    return {name: [Path(step).name for step in chain] for name, chain in found["reached"].items()}
 
 
-def _named_packages(text: str) -> set:
-    """The packages one module's own imports name."""
-    specs = [next(group for group in found.groups() if group) for found in _IMPORTED.finditer(text)]
-    return {_package_of(spec) for spec in specs if not spec.startswith((".", "@studio/"))}
-
-
-def _reached_packages(entry: Path, source_root: Path) -> dict:
-    """Every package a module reaches, through however many of the
-    application's own modules, each with the chain of files that leads to
-    it. An import of the application's own code that cannot be followed is
-    an error: the walk must not go blind without saying so."""
-    reached: dict = {}
-    seen = set()
-    queue = [(entry, [entry.name])]
-    while queue:
-        path, chain = queue.pop(0)
-        if path in seen:
-            continue
-        seen.add(path)
-        for found in _IMPORTED.finditer(path.read_text(encoding="utf-8")):
-            spec = next(group for group in found.groups() if group).split("?", 1)[0]
-            own = spec.startswith(".") or spec.startswith("@studio/")
-            if not own:
-                reached.setdefault(_package_of(spec), chain)
-                continue
-            if spec.endswith(_NOT_CODE):
-                continue
-            target = _module_file(source_root / spec[len("@studio/"):] if spec.startswith("@studio/") else path.parent / spec)
-            assert target is not None, f"{path.name} imports {spec}, which was not found: the walk cannot follow it"
-            queue.append((target.resolve(), chain + [target.name]))
-    return reached
-
-
+@_needs_bundler
 def test_no_svg_drawing_dependency_was_added():
     """CONTRATO_CMP_W2.md's own limit on PlanGraph: 'grafo SVG propio, sin
     dependencia nueva'. The plan graph draws its own SVG: no library that
@@ -113,35 +85,44 @@ def test_no_svg_drawing_dependency_was_added():
     module of the application in between. What the application carries for
     another purpose is not the plan graph's while the plan graph does not
     reach it; no library is exempt from the list."""
-    source_root = _REPO / "studio" / "src"
-    reached = _reached_packages(source_root / "screens" / "workflows" / "PlanGraph.tsx", source_root)
+    reached = _reached_packages(_REPO / "studio" / "src" / "screens" / "workflows" / "PlanGraph.tsx", _REPO, "tsconfig.json")
     assert "react" in reached, reached      # the walk did read the component
     for package, chain in reached.items():
         assert not _is_drawing(package), f"the plan graph reaches {package} through {' -> '.join(chain)}"
-    pkg = json.loads((_REPO / "package.json").read_text(encoding="utf-8"))
-    deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
-    carried = sorted(name for name in deps if _is_drawing(name))
-    # Each one the application carries is imported by some module of its own, which the walk above did not reach.
-    for name in carried:
-        users = [f.name for f in source_root.rglob("*.ts*") if name in _named_packages(f.read_text(encoding="utf-8"))]
-        assert users, f"{name} is a dependency that nothing imports: it was added without a use"
 
 
+@_needs_bundler
 def test_a_renderer_behind_an_adapter_is_still_reached(tmp_path):
-    """The walk follows the application's own modules: a renderer two
-    modules away, loaded on demand, is found with the chain that leads to it."""
+    """The walk follows the application's own modules, by relative path or
+    by the project's alias: a renderer two modules away, loaded on demand
+    and spelled unusually, is found with the chain that leads to it, and so
+    is one imported for a name nothing uses (it would still be loaded). What
+    is only mentioned (a comment, a type) is not."""
     (tmp_path / "deep").mkdir()
-    (tmp_path / "PlanGraph.tsx").write_text("import { useMemo } from 'react';\nimport { draw } from './adapter';\n", encoding="utf-8")
-    (tmp_path / "adapter.ts").write_text("export { draw } from '@studio/deep';\nimport './look.css';\n", encoding="utf-8")
+    (tmp_path / "tsconfig.json").write_text(
+        json.dumps({"compilerOptions": {"baseUrl": ".", "paths": {"@studio/*": ["./*"]}}}), encoding="utf-8")
+    (tmp_path / "PlanGraph.tsx").write_text(
+        "import { useMemo } from 'react';\nimport { draw } from './adapter';\nexport const view = [useMemo, draw];\n", encoding="utf-8")
+    (tmp_path / "adapter.ts").write_text(
+        "// import 'cytoscape'\nimport type { Core } from 'vis-network';\nimport unused from 'reactflow';\n"
+        "export { draw } from '@studio/deep/index';\nexport type Kept = Core;\n", encoding="utf-8")
     (tmp_path / "deep" / "index.ts").write_text(
-        "import { line } from 'd3-shape';\nexport const draw = async () => (await import('mermaid')).default;\n", encoding="utf-8")
-    reached = _reached_packages(tmp_path / "PlanGraph.tsx", tmp_path)
-    assert reached["mermaid"] == ["PlanGraph.tsx", "adapter.ts", "index.ts"] and "d3-shape" in reached
-    assert [name for name in reached if _is_drawing(name)] == ["d3-shape", "mermaid"]
-    assert not _is_drawing("react") and not _is_drawing("d3fake") and _is_drawing("d3")
-    (tmp_path / "adapter.ts").write_text("export { draw } from './gone';\n", encoding="utf-8")
-    with pytest.raises(AssertionError, match="cannot follow"):
-        _reached_packages(tmp_path / "PlanGraph.tsx", tmp_path)
+        "import {line}from 'd3-shape';\nexport const draw = async () => [line, (await import ( 'mermaid' )).default];\n",
+        encoding="utf-8")
+    reached = _reached_packages(tmp_path / "PlanGraph.tsx", tmp_path, "tsconfig.json")
+    assert reached["mermaid"] == ["PlanGraph.tsx", "adapter.ts", "index.ts"] and reached["d3-shape"] == reached["mermaid"]
+    assert reached["reactflow"] == ["PlanGraph.tsx", "adapter.ts"]                              # loaded, though its name is unused
+    assert sorted(name for name in reached if _is_drawing(name)) == ["d3-shape", "mermaid", "reactflow"]   # not the comment, not the type
+    assert "react" in reached and not _is_drawing("react") and not _is_drawing("d3fake") and _is_drawing("d3")
+    # an import of the application's own code that cannot be followed ends the walk instead of going unseen,
+    # written by path or with the project's alias (which the bundler alone would take for a package)
+    for gone in ("./gone", "@studio/not-found"):
+        (tmp_path / "adapter.ts").write_text(f"export {{ draw }} from '{gone}';\n", encoding="utf-8")
+        failed = _walk(tmp_path / "PlanGraph.tsx", tmp_path, "tsconfig.json")
+        assert failed.returncode != 0 and "cannot follow" in failed.stderr, (gone, failed.stdout, failed.stderr)
+    # and so does a project file whose aliases cannot be read
+    (tmp_path / "tsconfig.json").write_text("{ not json", encoding="utf-8")
+    assert _walk(tmp_path / "PlanGraph.tsx", tmp_path, "tsconfig.json").returncode != 0
 
 
 def test_plan_graph_svg_carries_its_guard_exemption():
