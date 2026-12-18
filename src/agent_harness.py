@@ -2019,6 +2019,9 @@ class TurnLedger:
     # -- recording ----------------------------------------------------------
     def _invalidate_tests(self) -> None:
         self.mutation_epoch += 1
+        if self.events and self.events[-1].get("kind") in ("mutation", "effect"):
+            # which change of the files this event was, for whoever orders a run against the edits later
+            self.events[-1]["epoch"] = self.mutation_epoch
         self.tests = None
         # A configuration skip is not a verdict about a particular source.
         if self.review and ("source_epoch" in self.review or self.review.get("verdict") != "skipped"):
@@ -2193,7 +2196,8 @@ class TurnLedger:
                 self.case_note = _case_verdicts.observe(
                     self.case_book, _args.get("command", "") if _args else content, result, round_num,
                     self.mutation_epoch,
-                    cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""))
+                    cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""),
+                    root=str(self.workspace or ""))
                 for _target in _suite_outcome.targets(
                         _args.get("command", "") if _args else content,
                         str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or "")):

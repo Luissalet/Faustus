@@ -43,7 +43,7 @@ import ast
 import re
 import subprocess
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import Any, Iterable, List, Optional, Tuple
 
 from src.removed_public_names import _is_test_path
 
@@ -369,14 +369,49 @@ def _places_in_diff(diff: str, texts: dict, imports: Optional[dict] = None,
     return places
 
 
+def _functions(source: str) -> Optional[List[Tuple[Tuple[str, ...], str, int, int]]]:
+    """(classes around it, name, first line, last line) of every function a runner could name a case by:
+    those of the module and of its classes, however deep the classes. None when the source does not parse."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    found: List[Tuple[Tuple[str, ...], str, int, int]] = []
+
+    def walk(body: list, classes: Tuple[str, ...]) -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                walk(node.body, classes + (node.name,))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                found.append((classes, node.name, node.lineno, node.end_lineno or node.lineno))
+    walk(tree.body, ())
+    return found
+
+
+def _block(source: str, line: int) -> Optional[Tuple[Tuple[str, ...], str]]:
+    """The function `line` is in, with the classes around it, when exactly one function of that name is
+    written there; None otherwise (no function, a second one of the same name, a source that does not parse)."""
+    functions = _functions(source)
+    holding = [f for f in functions or [] if f[2] <= line <= f[3]]
+    if len(holding) != 1:
+        return None
+    classes, name = holding[0][0], holding[0][1]
+    if sum(1 for f in functions or [] if (f[0], f[1]) == (classes, name)) != 1:
+        return None
+    return classes, name
+
+
 def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: float = 10.0,
-                  pairs: Optional[List[Pair]] = None) -> List[Place]:
+                  pairs: Optional[List[Pair]] = None, blocks: Optional[dict] = None) -> List[Place]:
     """Places where this request edited existing checks while it also changed
     code that is not a test. `own_paths` are the files, relative to the
     workspace, that were clean when the request began and modified since;
     None or empty reports nothing. `pairs`, when a list is given, receives
     for the places reported the two forms of each check that can be shown
-    (see `Pair` and `_shown_forms`), values left out."""
+    (see `Pair` and `_shown_forms`), values left out. `blocks`, when a dict
+    is given with it, receives for those pairs {(path, line now): (classes,
+    function)}: the function the check is in, when the earlier version and
+    the present one put it in the same one and each names it once."""
     root = Path(workspace or "")
     own = sorted({str(p).replace("\\", "/") for p in (own_paths or ()) if p})
     checks = [p for p in own if _is_test_path(p) and _is_code(p)]
@@ -406,8 +441,73 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
     places = _places_in_diff(proc.stdout, texts, imports, candidates if pairs is not None else None)
     reported = (rebound + places)[:_MAX_REPORTED]
     if pairs is not None:
-        pairs.extend(_shown_forms(candidates, reported, texts, heads))
+        shown = _shown_forms(candidates, reported, texts, heads)
+        pairs.extend(shown)
+        if blocks is not None:
+            at = {(pair[0], pair[1]) for pair in shown}
+            for path, old_line, new_line, *_ in candidates:
+                if (path, new_line) not in at:
+                    continue
+                was, now = _block(heads.get(path) or "", old_line), _block(texts.get(path) or "", new_line)
+                if was is not None and was == now:
+                    blocks[(path, new_line)] = now
     return reported
+
+
+def _plain(path: Any) -> str:
+    """A path of the record as the pairs write theirs: forward slashes, nothing in front."""
+    text = str(path).replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def on_record(pairs: Optional[List[Pair]], blocks: Optional[dict], events: Optional[Iterable[dict]],
+              edits_now: int, book: Any) -> dict:
+    """{(path, line now): a sentence} for the pairs whose case the request's own runs read as failed just
+    before the check was edited and as passed just after, by a record complete enough to say so.
+
+    What is taken from the record, and nothing from names or text: the order of this request's edits
+    (`events`, each change of the files numbered as it was made, up to `edits_now`) and what its runs
+    printed about one case of the function the check is in (`book`, src/case_verdicts.py). The sentence is
+    written only when every edit of the request is on record with the files it touched, the check's file
+    was first edited after the failed reading and last before the passed one, and no other file was
+    recorded as edited between the two readings. An edit found afterwards by its effect, with no call on
+    record for it, cannot be put in order: one of those and nothing is said. A file is clean when a
+    request begins or it is not among the pairs at all, so the failed reading was of the check as it
+    stood. Otherwise the pair stays as it is shown."""
+    from src import case_verdicts
+    if not pairs or not blocks or not isinstance(book, dict):
+        return {}
+    changes: List[Tuple[int, set]] = []
+    for event in events or ():
+        if not isinstance(event, dict) or not event.get("ok") or event.get("kind") not in ("mutation", "effect"):
+            continue
+        number = event.get("epoch")
+        touched = {_plain(p) for p in event.get("paths") or () if p}
+        if (not isinstance(number, int) or isinstance(number, bool) or event.get("unrecorded")
+                or event.get("kind") != "mutation" or not touched):
+            return {}
+        changes.append((number, touched))
+    if sorted(number for number, _ in changes) != list(range(1, int(edits_now or 0) + 1)):
+        return {}       # an edit that is not on record, or a record that no longer goes back to the start
+    said: dict = {}
+    for path, line, _kind, _before, _after in pairs:
+        block = blocks.get((path, line))
+        mine = [number for number, touched in changes if path in touched]
+        if block is None or not mine:
+            continue
+        got = case_verdicts.failed_then_passed(book, case_verdicts.place_of(path, block[0], block[1]), min(mine), max(mine))
+        if got is None:
+            continue
+        if any(touched != {path} for number, touched in changes if got["failed_epoch"] < number <= got["passed_epoch"]):
+            continue
+        which = "a case in this function" if got["one_of_several"] else "the case this line is in"
+        said[(path, line)] = (
+            f"on record from this task's own runs: {which} was reported as failed in round {got['failed_round']}, "
+            f"before the check was edited, and as passed in round {got['passed_round']}, after it, with the "
+            "same runner and working directory; no edits to other files were recorded between those runs")
+    return said
 
 
 def _surrounding(source: str, node: ast.stmt, number: int, change: str) -> Optional[tuple]:
@@ -542,23 +642,27 @@ def changed_existing_lines(workspace: str, path: str, timeout: float = 10.0) -> 
     return bool(rebound or _places_in_diff(proc.stdout, {rel: text}, imports))
 
 
-def _shown_pairs(places: List[Place], pairs: Optional[List[Pair]]) -> str:
-    """A few of the places with the check as it stood and as it is now, or ""."""
+def _shown_pairs(places: List[Place], pairs: Optional[List[Pair]], records: Optional[dict] = None) -> str:
+    """A few of the places with the check as it stood and as it is now, or "".
+    `records` (from `on_record`) adds, to the ones it has, what the request's own runs said."""
     at = {(path, line) for path, line, _ in places}
     shown = []
     for path, line, kind, before, after in pairs or []:
         if (path, line) not in at or not before or not after:
             continue
-        shown.append(f"`{path}` line {line}: `{before}` (the same code, with a value in it changed)" if kind == "value"
-                     else f"`{path}` line {line}: `{before}` became `{after}`")
+        form = (f"`{path}` line {line}: `{before}` (the same code, with a value in it changed)" if kind == "value"
+                else f"`{path}` line {line}: `{before}` became `{after}`")
+        record = (records or {}).get((path, line))
+        shown.append(form + (f" ({record})" if record else ""))
         if len(shown) == _MAX_PAIRS:
             break
     return (" As they stood and as they are now, values left out: " + "; ".join(shown) + ".") if shown else ""
 
 
-def audit_addendum(places: List[Place], pairs: Optional[List[Pair]] = None) -> str:
+def audit_addendum(places: List[Place], pairs: Optional[List[Pair]] = None, records: Optional[dict] = None) -> str:
     """The extra audit step naming where existing checks were edited, or "".
-    `pairs` (from `edited_checks`) adds the two forms of a few of them."""
+    `pairs` (from `edited_checks`) adds the two forms of a few of them, and
+    `records` (from `on_record`) what the request's own runs said of those."""
     if not places:
         return ""
     by_path: dict = {}
@@ -567,7 +671,7 @@ def audit_addendum(places: List[Place], pairs: Optional[List[Pair]] = None) -> s
     listed = "; ".join(f"`{path}` " + ", ".join(items) for path, items in by_path.items())
     return (
         "\n- This request edited existing checks while it changed the code they exercise: " + listed + "."
-        + _shown_pairs(places, pairs) + " A check "
+        + _shown_pairs(places, pairs, records) + " A check "
         "that passes after you edited it shows the new behaviour; it does not show that what it checked before still "
         "holds. For each place, ask first whether some implementation satisfies both the request and the check as "
         "it stood. Read the situation the check set up from its inputs and fixtures, not from its name or message: "

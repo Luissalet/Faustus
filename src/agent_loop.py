@@ -17594,9 +17594,20 @@ async def _stream_agent_loop_body(
                         logger.info("[harness] edited checks not looked at: the state at the start is not known")
                     if _did_change and _own:
                         _edited_pairs: list = []
-                        _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own, 10.0, _edited_pairs)
+                        _edited_blocks: dict = {}
+                        _edited = await asyncio.to_thread(_edited_checks.edited_checks, workspace, _own, 10.0,
+                                                          _edited_pairs, _edited_blocks)
                         if _edited:
-                            _audit_text += _edited_checks.audit_addendum(_edited, _edited_pairs)
+                            _edited_records: dict = {}
+                            try:  # what this request's own runs said of the case an edited check is in
+                                _edited_records = _edited_checks.on_record(
+                                    _edited_pairs, _edited_blocks, _ledger.events, _ledger.mutation_epoch,
+                                    getattr(_ledger, "case_book", None))
+                            except Exception:  # noqa: BLE001 - the pairs are shown without it
+                                logger.debug("[harness] run record of edited checks skipped", exc_info=True)
+                            _audit_text += _edited_checks.audit_addendum(_edited, _edited_pairs, _edited_records)
+                            if _edited_records:
+                                _ledger.notes.append(f"edited_checks_on_record={len(_edited_records)}")
                             _ledger.notes.append(f"edited_checks={len(_edited)}")
                             logger.info("[harness] audit names %d edited existing check(s)", len(_edited))
                 except Exception as _ec_err:  # noqa: BLE001 - the audit runs without it

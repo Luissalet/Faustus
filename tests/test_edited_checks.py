@@ -322,8 +322,12 @@ def test_a_version_that_does_not_parse_shows_nothing_beside_the_place(repo):
 def test_the_loop_hands_the_audit_the_two_forms():
     from pathlib import Path
     source = (Path(__file__).resolve().parents[1] / "src" / "agent_loop.py").read_text(encoding="utf-8")
-    assert "_edited_checks.edited_checks, workspace, _own, 10.0, _edited_pairs)" in source
-    assert "_edited_checks.audit_addendum(_edited, _edited_pairs)" in source
+    flat = " ".join(source.split())
+    assert "_edited_checks.edited_checks, workspace, _own, 10.0, _edited_pairs, _edited_blocks)" in flat
+    # and what the request's own runs said of the case each is in, from the turn's record of edits and runs
+    assert ("_edited_checks.on_record( _edited_pairs, _edited_blocks, _ledger.events, _ledger.mutation_epoch,"
+            in flat)
+    assert "_edited_checks.audit_addendum(_edited, _edited_pairs, _edited_records)" in flat
 
 
 def test_a_changed_value_is_not_shown_when_the_change_may_be_inside_an_interpolation(repo):

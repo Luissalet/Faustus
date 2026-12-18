@@ -44,8 +44,9 @@ change to the test itself (src/edited_checks.py, src/refitted_checks.py).
 from __future__ import annotations
 
 import hashlib
+import posixpath
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from src import suite_outcome
 
@@ -76,11 +77,14 @@ _UT_LINE = re.compile(
 _UT_REPORT = re.compile(r"^(?P<word>FAIL|ERROR): " + _UT_HEAD, re.M)
 
 
-def cases(output: str, numbered: bool = False) -> Dict[str, str]:
+def cases(output: str, numbered: bool = False, errors: Optional[set] = None,
+          mixed: Optional[set] = None) -> Dict[str, str]:
     """{case: "passed" | "failed"} for every case the output names with a
     verdict of its own. A case named more than once in one run (its line and
     its report, its call and its teardown) has one verdict: failed if any
-    line says so."""
+    line says so. `errors`, when a set is given, receives the cases some
+    line gave the runner's word for an error rather than for a failure, and
+    `mixed` the cases this one output named both as passed and as not."""
     body = (output or "")[-_SCAN:]
     if numbered:
         body = suite_outcome._LINE_NUMBER.sub("", body)
@@ -88,8 +92,12 @@ def cases(output: str, numbered: bool = False) -> Dict[str, str]:
 
     def note(case: str, word: str) -> None:
         verdict = _WORDS[word]
+        if mixed is not None and case in found and found[case] != verdict:
+            mixed.add(case)
         if found.get(case) != "failed":
             found[case] = verdict
+        if word == "ERROR" and errors is not None:
+            errors.add(case)
 
     for pattern in (_PY_LINE, _PY_WORD_FIRST):
         for match in pattern.finditer(body):
@@ -172,18 +180,96 @@ def _described(ran: Dict[str, str]) -> str:
     return f"both commands started it as `{ran['started'][:120]}`, {where}"
 
 
+def place_of(path: str, classes: Any, function: str) -> str:
+    """A digest of where a case is written: its file as the workspace names it, the classes around it and
+    its function. Parameters are no part of it: every case of one function is at one place."""
+    return _digest(_SEP.join((str(path), ".".join(str(c) for c in classes), str(function))), 24)
+
+
+def _place(case: str, cd: str, root: str) -> str:
+    """The place of a case whose identity begins with a file, or "" when it names none, or when the folder
+    the run was started from cannot be put under the workspace with certainty: a run names its files from
+    where it was started, and only that folder says which file of the workspace one is."""
+    parts = case.split("[", 1)[0].split("::")
+    path = parts[0].replace("\\", "/")
+    if len(parts) < 2 or not path.endswith(".py") or path.startswith(("/", "~", "$")) or re.match(r"[A-Za-z]:", path):
+        return ""
+    folder = (cd or "").replace("\\", "/")
+    if folder:
+        if folder.startswith(("~", "$")) or "$(" in folder or "`" in folder:
+            return ""
+        if folder.startswith("/") or re.match(r"[A-Za-z]:", folder):
+            base = posixpath.normpath((root or "").replace("\\", "/"))
+            at = posixpath.normpath(folder)
+            if re.match(r"[A-Za-z]:", base):
+                base, at = base.lower(), at[:len(base)].lower() + at[len(base):]
+            if not root or not (at + "/").startswith(base.rstrip("/") + "/"):
+                return ""
+            folder = at[len(base.rstrip("/")) + 1:]
+        path = (folder.rstrip("/") + "/" + path) if folder else path
+    path = posixpath.normpath(path)
+    if path.startswith(("../", "/")) or path == "..":
+        return ""
+    return place_of(path, parts[1:-1], parts[-1])
+
+
+def failed_then_passed(book: Any, place: str, first_edit: int, last_edit: int) -> Optional[Dict[str, Any]]:
+    """What the record says of a case written at `place`, a function of a file that was first changed at
+    the edit numbered `first_edit` and last at `last_edit`: that the reading of it just before the first of
+    those edits was a failure and the very next reading of it, made the same way after the last of them,
+    was a pass. None when the record does not say exactly that.
+
+    It is the two readings on either side of the edits that are taken, whatever they were; an earlier
+    failure or a later pass is not looked for. They must be one after the other, started the same way,
+    with no reading of that case between them. A reading the runner called an error is no verdict about
+    the case. A case that was read both ways on one state of the files (by one run, by two, or by two
+    started differently) is said nothing about, and neither is one read as failed or in error again
+    afterwards, or one whose function has another case read as not passed since the last edit. A record
+    that had to let go of any case says nothing at all: what is no longer kept might have been the reading
+    that forbids it. A failure on record is the runner's verdict about the case: it is not shown here
+    which of its lines failed."""
+    if not isinstance(book, dict) or not place or book.get("let_go"):
+        return None
+    history, marks = book.get("history") or {}, book.get("marks") or {}
+    torn = book.get("torn") or {}
+    found: List[Dict[str, Any]] = []
+    for key, mark in marks.items():
+        if not isinstance(mark, dict) or mark.get("place") != place:
+            continue
+        readings = history.get(key) or []
+        if any(r.get("verdict") != "passed" and int(r.get("epoch") or 0) >= last_edit for r in readings):
+            return None
+        if mark.get("which") in torn:
+            continue        # this very case, parameters and all, was read both ways on one state of the files
+        for before, after in zip(readings, readings[1:]):
+            if (before.get("verdict") == "failed" and not before.get("error") and after.get("verdict") == "passed"
+                    and isinstance(before.get("seq"), int) and after.get("seq") == before["seq"] + 1
+                    and int(before.get("epoch") or 0) < first_edit <= last_edit <= int(after.get("epoch") or 0)
+                    and mark.get("bad") == before["seq"]):
+                found.append({"failed_round": before.get("round"), "passed_round": after.get("round"),
+                              "failed_epoch": int(before.get("epoch") or 0), "passed_epoch": int(after.get("epoch") or 0),
+                              "one_of_several": bool(mark.get("variant"))})
+    if not found:
+        return None
+    found.sort(key=lambda got: (got["failed_epoch"], got["passed_epoch"], str(got["failed_round"])))
+    return dict(found[0], one_of_several=found[0]["one_of_several"] or len(found) > 1)
+
+
 def observe(book: Dict[str, Any], command: str, result: Any, round_num: int = 0, epoch: int = 0,
-            cwd: str = "") -> str:
+            cwd: str = "", root: str = "") -> str:
     """Record what one executed command's output says about each case it
     names, and return the note for that command's result when a case an
-    earlier reading had as passed is failed here; else ""."""
+    earlier reading had as passed is failed here; else "". `root` is the
+    workspace, for telling which of its files a case is written in."""
     if not isinstance(book, dict) or not isinstance(result, dict):
         return ""
     parsed = suite_outcome._parsed(command or "", cwd)
     if len(parsed) != 1 or not suite_outcome.own_output_only(command or ""):
         return ""    # not one test run, or output that is not the run's alone: nothing is read
     output = str(result.get("output") or result.get("stdout") or "") + "\n" + str(result.get("stderr") or "")
-    found = cases(output, numbered=suite_outcome.numbers_own_output(command or ""))
+    errors: set = set()
+    mixed: set = set()
+    found = cases(output, numbered=suite_outcome.numbers_own_output(command or ""), errors=errors, mixed=mixed)
     started = _started_as(command or "")
     if not started:
         return ""    # how the run was started cannot be told apart from another: nothing is compared
@@ -193,6 +279,15 @@ def observe(book: Dict[str, Any], command: str, result: Any, round_num: int = 0,
     history: Dict[str, List[Dict[str, Any]]] = book.setdefault("history", {})
     turns: Dict[str, Dict[str, Any]] = book.setdefault("turns", {})
     ways: Dict[str, int] = book.setdefault("ways", {})
+    # For each case and way of starting on record: where the case is written, how many times it was read
+    # and which reading was the last that was not a pass. And for each case, however it was started and
+    # from whichever folder: its latest reading (`latest`), and whether it was ever read both ways on one
+    # state of the files (`torn`). There a case is the place it is written at with its parameters, so that
+    # one file named from two folders is one case and two files named alike are two; a case with no place
+    # that can be told is only the identity its runner printed.
+    marks: Dict[str, Dict[str, Any]] = book.setdefault("marks", {})
+    latest: Dict[str, List[Any]] = book.setdefault("latest", {})
+    torn: Dict[str, bool] = book.setdefault("torn", {})
     if not found:
         # A run made that way that names no case (a summary alone, or nothing) withdraws nothing. It is
         # remembered only as a later run, so that a change still standing can say no verdict came after it.
@@ -203,9 +298,27 @@ def observe(book: Dict[str, Any], command: str, result: Any, round_num: int = 0,
     ways[way] = round_num
     new: List[Dict[str, Any]] = []
     for case, verdict in found.items():
-        key = way + ":" + _digest(case)     # the identity is compared, never kept: it may hold anything
+        which = _digest(case)
+        key = way + ":" + which             # the identity is compared, never kept: it may hold anything
         readings = history.get(key) or []
         previous = readings[-1] if readings else None
+        mark = marks.get(key)
+        if mark is None or not readings:
+            where = _place(case, ran["cd"], root)
+            mark = marks[key] = {"place": where, "seq": 0, "bad": 0, "variant": "[" in case,
+                                 "which": ("p:" + where + ":" + _digest(case.partition("[")[1] + case.partition("[")[2], 16))
+                                 if where else "c:" + which}
+        mark["seq"] += 1
+        if verdict != "passed":
+            mark["bad"] = mark["seq"]
+        one = mark["which"]
+        before = latest.get(one)
+        if case in mixed or (before and before[0] == int(epoch or 0) and before[1] != verdict):
+            torn[one] = True
+        latest[one] = [int(epoch or 0), verdict]
+        reading = {"verdict": verdict, "round": round_num, "epoch": int(epoch or 0), "seq": mark["seq"]}
+        if case in errors:
+            reading["error"] = True
         if verdict == "passed":
             turns.pop(key, None)        # named as passed again, run the same way: the change no longer stands
         elif key in turns:
@@ -217,9 +330,16 @@ def observe(book: Dict[str, Any], command: str, result: Any, round_num: int = 0,
             turns[key] = turn
             new.append(turn)
         history.pop(key, None)          # most recently read last
-        history[key] = (readings + [{"verdict": verdict, "round": round_num, "epoch": int(epoch or 0)}])[-MAX_READINGS:]
+        history[key] = (readings + [reading])[-MAX_READINGS:]
     for key in [k for k in history if k not in turns][:max(0, len(history) - MAX_CASES)]:
         history.pop(key, None)
+        book["let_go"] = True           # from here on the record is not everything that was read
+    for gone in [k for k in marks if k not in history]:
+        marks.pop(gone, None)
+    held = {mark.get("which") for mark in marks.values()}
+    for kept in (latest, torn):
+        for gone in [k for k in kept if k not in held]:
+            kept.pop(gone, None)
     kept = {key.split(":", 1)[0] for key in history} | {key.split(":", 1)[0] for key in turns}
     for gone in [w for w in ways if w not in kept]:
         ways.pop(gone, None)            # a way of running with no case left on record
