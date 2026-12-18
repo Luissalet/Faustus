@@ -52,6 +52,14 @@ CORE_SCHEMAS = {
                     'properties': {'url': {'type': 'string',
                                            'description': 'The URL or domain to fetch (http/https; a bare domain '
                                                           'like example.com is fine)'},
+                                   'page_id': {'type': 'string',
+                                               'description': 'Read a saved preview by id with the same URL, without '
+                                                              'downloading again. Available in this session until evicted.'},
+                                   'offset': {'type': 'integer', 'minimum': 0,
+                                              'description': 'With page_id, resume at this zero-based character offset.'},
+                                   'query': {'type': 'string', 'maxLength': 512,
+                                             'description': 'With page_id, show the first literal match at or after '
+                                                            'offset, ignoring case. Searches the saved text only.'},
                                    'inspect': {'type': 'boolean',
                                                'description': 'Return passive HTTP observations instead of page text.'},
                                    'full': {'type': 'boolean',

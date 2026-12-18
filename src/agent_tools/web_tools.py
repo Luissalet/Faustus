@@ -5,6 +5,7 @@ import re
 from typing import Dict, Any
 
 from src.constants import MAX_OUTPUT_CHARS
+from src import web_fetch_pages
 
 class WebSearchTool:
     async def execute(self, content: str, ctx: dict) -> dict:
@@ -159,7 +160,7 @@ def _with_browser_outcome(err, via_browser) -> str:
     return f"{text} {note}".strip()
 
 
-async def _read_with_browser(url: str, ctx: dict, *, why: str = "") -> "dict | None":
+async def _read_with_browser(url: str, ctx: dict, *, why: str = "", scope=None) -> "dict | None":
     """A page a plain fetch was refused on (HTTP 403, a Cloudflare or bot
     challenge, a page that needs JavaScript) read through the integrated
     browser instead, as the person would. None when the browser is off or
@@ -234,15 +235,13 @@ async def _read_with_browser(url: str, ctx: dict, *, why: str = "") -> "dict | N
     note = (f"[read with the integrated browser: a plain fetch was refused ({why[:160]}). "
             "This is the page's accessibility snapshot; refs like [ref=e12] can be used with the "
             "browser tools to click or read further.]\n\n")
-    body = text[:MAX_OUTPUT_CHARS - len(note)]
-    output = note + body
+    response = web_fetch_pages.preview(scope, url, note, text, browser=True)
     evidence = _evidence_for_fetch(
-        url, body, owner_id=str(ctx.get("owner") or "system") if isinstance(ctx, dict) else "system",
+        url, text, owner_id=str(ctx.get("owner") or "system") if isinstance(ctx, dict) else "system",
         project_id=(ctx.get("project_id") or None) if isinstance(ctx, dict) else None,
-        truncated=len(text) > len(body), fetched_bytes=len(text.encode("utf-8")), total_bytes=None,
+        truncated=False, fetched_bytes=len(text.encode("utf-8")), total_bytes=None,
     ).to_mapping()
-    return {"output": output, "exit_code": 0, "read_with": "integrated_browser", "read_status": "ok",
-            "untrusted_content": True, "evidence_refs": [evidence]}
+    return dict(response, read_with="integrated_browser", read_status="ok", evidence_refs=[evidence])
 
 
 class WebFetchTool:
@@ -253,6 +252,7 @@ class WebFetchTool:
         url = ""
         max_bytes = None
         inspect_http = False
+        saved = None
         look_flag = None          # None: automatic (setting); True: always look; False: never
         look_question = ""
         if raw.startswith("{"):
@@ -260,6 +260,8 @@ class WebFetchTool:
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict):
                     url = str(parsed.get("url") or "").strip()
+                    if any(k in parsed for k in ("page_id", "offset", "query")):
+                        saved = parsed
                     inspect_http = parsed.get("inspect") is True
                     if isinstance(parsed.get("look"), bool):
                         look_flag = parsed["look"]
@@ -283,6 +285,9 @@ class WebFetchTool:
             return {"error": f"web_fetch: unsupported URL scheme (only http/https): {url[:80]}", "exit_code": 1}
         if not low.startswith(("http://", "https://")):
             url = "https://" + url
+        scope = web_fetch_pages.session(ctx or {})
+        if saved is not None:
+            return await asyncio.to_thread(web_fetch_pages.read, scope, url, saved, ctx or {})
         loop = asyncio.get_running_loop()
         try:
             def _fetch():
@@ -311,7 +316,7 @@ class WebFetchTool:
             return {"error": f"web_fetch: {url}: {e}", "exit_code": 1}
         err = result.get("error")
         if not inspect_http and result.get("read_status") == "blocked":
-            via_browser = await _read_with_browser(url, ctx, why=str(err or ""))
+            via_browser = await _read_with_browser(url, ctx, why=str(err or ""), scope=scope)
             if via_browser is not None and "browser_failed" not in via_browser:
                 return via_browser
             err = _with_browser_outcome(err, via_browser)
@@ -373,7 +378,7 @@ class WebFetchTool:
             # person would see.
             if not inspect_http:
                 via_browser = await _read_with_browser(
-                    url, ctx, why=str(err or "no readable text content (the page may need JavaScript)"))
+                    url, ctx, why=str(err or "no readable text content (the page may need JavaScript)"), scope=scope)
                 if via_browser is not None and "browser_failed" not in via_browser:
                     return via_browser
                 if err:
@@ -423,24 +428,11 @@ class WebFetchTool:
         header = (f"# {title}\n" if title else "") + f"Source: {url}\n\n"
         if look_note:
             size_note += f"[note: {look_note}]\n\n"
-        if capture_block:
-            room = max(2000, MAX_OUTPUT_CHARS - len(size_note) - len(header) - len(capture_block) - 40)
-            output = size_note + header + (text[:room] if len(text) > room else text) + capture_block
-        else:
-            output = size_note + header + text
         download_truncated = bool(result.get("truncated"))
         fetched_bytes = result.get("fetched_bytes")
         total_bytes = result.get("total_bytes")
-
-        output_truncated = len(output) > MAX_OUTPUT_CHARS
-        if output_truncated:
-            output = output[:MAX_OUTPUT_CHARS] + "\n\n[...truncated]"
-
-        # WEB-02: declared, never silent -- two independent truncation points
-        # (the download budget in fetch_webpage_content, and the output-char
-        # cap here) collapse into one explicit `truncated`/`kept_bytes` pair
-        # instead of the caller having to notice a "[...truncated]" string.
-        response: Dict[str, Any] = {"output": output, "exit_code": 0}
+        response = web_fetch_pages.preview(scope, url, size_note + header, text, capture_block,
+                                           partial=download_truncated, fetched_bytes=fetched_bytes)
         response["web_sources"] = [{"url": url, "title": title or url}]
         response["source_type"] = source_type
         response["is_official"] = is_official
@@ -461,11 +453,6 @@ class WebFetchTool:
             response["look"] = look.as_dict()
             if look.has_text:
                 response["from_capture"] = True
-        response["truncated"] = download_truncated or output_truncated
-        if download_truncated:
-            response["kept_bytes"] = fetched_bytes
-        elif output_truncated:
-            response["kept_bytes"] = len(output)
 
         # EvidenceRef (WEB-02): URL, content hash, capture time -- best-effort,
         # must never turn a successful fetch into a failure (mirrors
