@@ -7436,6 +7436,13 @@ async def _image_record_extras(
         vision_ok = is_vision_model(model)
     extras["vision_capable"] = bool(vision_ok)
     if vision_ok:
+        # Keep the visual reading independent. Only the completion audit needs
+        # to know if the optional local reader disagrees with a later write.
+        if evidence is not None:
+            try:
+                await asyncio.to_thread(evidence.observe_native, result)
+            except Exception as exc:  # noqa: BLE001 - keep the original image available
+                logger.debug("[agent] independent image reading failed: %s", exc)
         return extras
     try:
         from src.screen_ocr import format_lines, ocr_result_lines

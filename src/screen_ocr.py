@@ -102,7 +102,7 @@ def format_lines(lines: List[Dict[str, Any]], limit: int = 250) -> str:
     return "\n".join(rows)
 
 
-def ocr_result_lines(result: Any) -> List[Dict[str, Any]]:
+def ocr_result_lines(result: Any, *, max_pixels: int = 0) -> List[Dict[str, Any]]:
     """Keep the original lines and scores available before formatting the listing."""
     if not available():
         return []
@@ -115,6 +115,8 @@ def ocr_result_lines(result: Any) -> List[Dict[str, Any]]:
             return []
         raw = base64.b64decode(images[0]["data"])
         with Image.open(io.BytesIO(raw)) as img:
+            if max_pixels and img.width * img.height > max_pixels:
+                return []
             return read_text(img)
     except Exception as exc:  # noqa: BLE001 - OCR never breaks a round
         logger.debug("screen OCR of tool image failed: %s", exc)
