@@ -39,7 +39,9 @@ def test_record_new_test_id_starts_at_one_turn(test_debt):
     entries = test_debt.record(PROJECT, res, turn=1)
     assert len(entries) == 1
     e = entries[0]
-    assert e["test_id"] == "tests/test_e2e.py::test_real_end_to_end[star]"
+    # named without the value the test was run with; which case it is goes by the key
+    assert e["test_id"] == e["name"] == test_debt._shown("tests/test_e2e.py::test_real_end_to_end[star]")
+    assert "star" not in e["name"] and e["key"]
     assert e["turns_seen"] == 1
     assert e["dismissed"] is False
 
@@ -75,7 +77,7 @@ def test_record_reproduces_the_silhouettes_star_regression_timeline(test_debt):
     assert entries[0]["turns_seen"] == 3
     overdue = test_debt.overdue(PROJECT)
     assert len(overdue) == 1
-    assert overdue[0]["test_id"] == "tests/test_e2e.py::test_real_end_to_end[star]"
+    assert overdue[0]["test_id"] == test_debt._shown("tests/test_e2e.py::test_real_end_to_end[star]")
 
 
 def test_record_drops_a_test_id_that_stopped_being_reported_fixed(test_debt):
@@ -210,7 +212,7 @@ def test_todo_items_shape_is_todowrite_compatible(test_debt):
     assert item["status"] == "pending"
     assert item["priority"] == "high"
     assert item["content"]
-    assert item["id"] == "test_debt:tests/test_x.py::test_a"
+    assert item["id"] == "test_debt:" + item["key"] and item["test_id"] == "tests/test_x.py::test_a"
 
 
 def test_todo_items_text_is_bilingual(test_debt):

@@ -18234,7 +18234,11 @@ async def _stream_agent_loop_body(
                                     _pid_for_debt = str(_hopts.get("project_id") or "")
                                     if _pid_for_debt and bool(get_setting("agent_test_debt", True)):
                                         from src import test_debt as _tdebt
-                                        _tdebt.record(_pid_for_debt, _ledger.tests, turn=_context_turn_id)
+                                        # The result as the run gave it, while it is the one the turn
+                                        # stands on: which test is which is settled on whole names, and
+                                        # the copy kept for people no longer has them.
+                                        _tdebt.record(_pid_for_debt, _tres if _ledger.tests is not None else None,
+                                                      turn=_context_turn_id)
                                 except Exception as _td_err:
                                     logger.debug("[harness] test_debt record skipped: %s", _td_err)
                         except Exception as _pt_err:
