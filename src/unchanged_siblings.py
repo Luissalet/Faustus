@@ -46,7 +46,10 @@ modules of the same name in different packages are told apart by that
 path, and a name that could be either is not used; nor is the bare last
 word of a file inside a folder, which an installed package may share. Nothing is imported or
 run, only tracked files are read, and the look is bounded in files, bytes
-and time; when it finds nothing, nothing is said.
+and time; when it finds nothing, nothing is said. For a literal key
+change, the same pointer can locate keys written in literal inputs to
+calls with the reader's name. This is a comparison of spellings in one
+file. Neither the identity of the callee nor coverage follows from it.
 """
 from __future__ import annotations
 
@@ -113,7 +116,7 @@ def _code_only(segment: str) -> Optional[str]:
     return " ".join(kept)
 
 
-def _statements(path: str, source: str) -> Callable[[int], Optional[str]]:
+def _statements(tree: ast.AST, source: str) -> Callable[[int], Optional[str]]:
     """line number -> the code of the one simple statement that holds it, for
     Python source that parses: its own extent, comments left out. A call or
     an assignment wrapped over several lines says one thing, so what it
@@ -121,12 +124,6 @@ def _statements(path: str, source: str) -> Callable[[int], Optional[str]]:
     the same line, is not part of it. None where that cannot be told (not
     Python, does not parse, two statements share the line): the caller then
     claims nothing beyond the line it was shown."""
-    if not path.endswith((".py", ".pyi")):
-        return lambda number: None
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return lambda number: None
     simple = [node for node in ast.walk(tree)
               if isinstance(node, ast.stmt) and not isinstance(getattr(node, "body", None), list)
               and not hasattr(node, "cases")]
@@ -152,6 +149,18 @@ def _chains(line: str, without: Iterable[str]) -> set:
     return found
 
 
+def _single_changes(lines: List[str], changed: set) -> Dict[tuple, List[int]]:
+    """Index lines with one changed element by the exact text on either side.
+    Preserve indentation and punctuation. Duplicate contexts cannot identify a pair."""
+    locations: Dict[tuple, List[int]] = {}
+    for i, line in enumerate(lines):
+        hits = [m for m in _ELEMENT.finditer(line) if m.group() in changed]
+        if len(hits) == 1:
+            hit = hits[0]
+            locations.setdefault((line[:hit.start()], line[hit.end():]), []).append(i)
+    return locations
+
+
 def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
     """path -> (removed line, elements on it that its replacement dropped,
     line where the replacement now stands, elements the replacement brought)."""
@@ -165,11 +174,21 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
         if path and removed and added:
             kept = set().union(*(_elements(line) for line in added))
             before = set().union(*(_elements(line) for line in removed))
-            for offset, line in enumerate(removed):
-                gone = _elements(line) - kept
-                if gone:
-                    out.setdefault(path, []).append(
-                        (line.strip(), gone, start + min(offset, len(added) - 1), kept - before))
+            if len(removed) == 1 and (len(added) == 1 or len(kept - before) == 1):
+                # A single replacement may wrap onto several lines.
+                if before - kept:
+                    out.setdefault(path, []).append((removed[0].strip(), before - kept, start, kept - before))
+            else:
+                # The order may have changed. Never credit a reader with an
+                # element brought by another edit in the same block.
+                old = _single_changes(removed, before - kept)
+                new = _single_changes(added, kept - before)
+                for context, offsets in old.items():
+                    matches = new.get(context, [])
+                    if len(offsets) == len(matches) == 1:
+                        line, index = removed[offsets[0]], matches[0]
+                        out.setdefault(path, []).append(
+                            (line.strip(), _elements(line) - kept, start + index, _elements(added[index]) - before))
         removed.clear()
         added.clear()
 
@@ -198,6 +217,52 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
 #: the unchanged line already carries what the replacement brought ("new") or only
 #: what it took away ("earlier").
 Pair = Tuple[str, int, str, int, str]
+
+_Lookup = Tuple[str, Tuple[str, ...], str, str]  # function, mapping path, earlier and replacement keys
+
+
+class _Findings(list):
+    """Keep transient lookup details out of the public tuples and ledger marks."""
+    def __init__(self):
+        super().__init__()
+        self.lookups: Dict[Pair, _Lookup] = {}
+
+
+def _lookup(tree: ast.AST, number: int, gone: set, came: set) -> Optional[_Lookup]:
+    """One literal key read from a parameter, possibly through nested mappings."""
+    if len(gone) != 1 or len(came) != 1:
+        return None
+    try:
+        old, new = (ast.literal_eval(next(iter(tokens))) for tokens in (gone, came))
+    except (SyntaxError, ValueError):
+        return None
+    if not isinstance(old, str) or not isinstance(new, str) or old == new:
+        return None
+    functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                 and n.lineno <= number <= n.end_lineno]
+    if len(functions) != 1:
+        return None
+    func = functions[0]
+    params = func.args.posonlyargs + func.args.args
+    if params and params[0].arg in ('self', 'cls'):
+        params = params[1:]
+    if not params:
+        return None
+    reads = [n.func.value for n in ast.walk(func) if isinstance(n, ast.Call)
+             and isinstance(n.func, ast.Attribute) and n.func.attr == 'get' and n.args
+             and isinstance(n.args[0], ast.Constant) and n.args[0].lineno == number and n.args[0].value == old]
+    if len(reads) != 1:
+        return None
+    mapping = reads[0]
+    path = []
+    while isinstance(mapping, ast.Subscript) and isinstance(mapping.slice, ast.Constant):
+        if not isinstance(mapping.slice.value, str):
+            return None
+        path.append(mapping.slice.value)
+        mapping = mapping.value
+    if isinstance(mapping, ast.Name) and mapping.id == params[0].arg:
+        return func.name, tuple(reversed(path)), old, new
+    return None
 
 
 def _inside(root: Path, path: str) -> Optional[Path]:
@@ -242,7 +307,7 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
     if not anchors:
         return []
     already = set(shown or ())
-    found: List[Pair] = []
+    found = _Findings()
     files = 0
     for path in sorted(others):
         full = _inside(root, path)
@@ -253,11 +318,15 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
         except OSError:
             continue
         current = source.splitlines()
-        statement = _statements(path, source)
+        try:
+            tree = ast.parse(source) if path.endswith((".py", ".pyi")) else None
+        except (SyntaxError, ValueError, RecursionError):
+            tree = None
+        statement = _statements(tree, source) if tree else lambda number: None
         where = {}
         for number, line in enumerate(current, 1):
             where.setdefault(line.strip(), number)
-        hits: List[Pair] = []
+        hits: Dict[Pair, Tuple[set, set]] = {}
         for text in seen[path]:
             if text not in where:
                 continue  # that line is no longer there as it was shown
@@ -273,10 +342,16 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
                     else:
                         state = "new" if came & _elements(code) else "earlier"
                     pair = (path, where[text], origin, at, state)
-                    if mark(pair) not in already and pair not in hits:
-                        hits.append(pair)
+                    if mark(pair) not in already:
+                        hits[pair] = gone, came
         if hits:
-            found.extend(sorted(hits, key=lambda p: p[1])[:MAX_PER_FILE])
+            selected = sorted(hits, key=lambda p: p[1])[:MAX_PER_FILE]
+            found.extend(selected)
+            for pair in selected:
+                if tree and pair[-1] != 'unknown':
+                    lookup = _lookup(tree, pair[1], *hits[pair])
+                    if lookup:
+                        found.lookups[pair] = lookup
             files += 1
         if files >= MAX_FILES:
             break
@@ -364,19 +439,35 @@ def _runs(node: ast.AST, flags: set) -> Optional[List[ast.AST]]:
     return None
 
 
+def _walk(tree: ast.AST, *, tests_only: bool = False) -> Iterable[ast.AST]:
+    """Skip type-only branches. For input examples look inside test bodies
+    only, excluding nested definitions, decorators and default arguments."""
+    flags = _flag_names(tree)
+    pending = [(tree, False)]
+    while pending:
+        node, inside = pending.pop()
+        kept = _runs(node, flags)
+        if kept is not None:
+            pending.extend((child, inside) for child in kept)
+            continue
+        if tests_only:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if not inside and node.name.startswith("test"):
+                    pending.extend((child, True) for child in node.body)
+                continue
+            if isinstance(node, ast.Lambda) or (inside and isinstance(node, ast.ClassDef)):
+                continue
+        if inside or not tests_only:
+            yield node
+        pending.extend((child, inside) for child in ast.iter_child_nodes(node))
+
+
 def _imports(tree: ast.AST, own_dirs: List[str]) -> List[Tuple[str, int, bool]]:
     """(dotted name, line, written relative to the file) for every name the
     file's import statements bring in, whatever they bind it to. A relative
     import is resolved against the file's own place in the project."""
     found: List[Tuple[str, int, bool]] = []
-    flags = _flag_names(tree)
-    pending = [tree]
-    while pending:
-        node = pending.pop()
-        kept = _runs(node, flags)
-        if kept is not None:
-            pending.extend(kept)            # the branch kept for type checking is not followed
-            continue
+    for node in _walk(tree):
         if isinstance(node, ast.Import):
             found.extend((alias.name, node.lineno, False) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
@@ -390,8 +481,58 @@ def _imports(tree: ast.AST, own_dirs: List[str]) -> List[Tuple[str, int, bool]]:
                 found.append((base, node.lineno, bool(node.level)))
             found.extend(((base + "." if base else "") + alias.name, node.lineno, bool(node.level))
                          for alias in node.names if alias.name != "*")
-        pending.extend(ast.iter_child_nodes(node))
     return found
+
+
+class _Links(dict):
+    def __init__(self):
+        super().__init__()
+        self.inputs: Dict[Pair, str] = {}
+
+
+def _literal_keys(arg: ast.AST, path: Tuple[str, ...]) -> Dict[str, int]:
+    """Locations only in a literal mapping with unambiguous keys at every level."""
+    for step in (*path, None):
+        if not isinstance(arg, ast.Dict):
+            return {}
+        keys = {k.value: (k.lineno, v) for k, v in zip(arg.keys, arg.values)
+                if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+        if len(keys) != len(arg.keys):
+            return {}  # duplicate, dynamic or unpacked keys
+        if step is None:
+            return {key: line for key, (line, _) in keys.items()}
+        if step not in keys:
+            return {}
+        arg = keys[step][1]
+    return {}
+
+
+def _input_note(tree: ast.AST, lookup: _Lookup) -> str:
+    name, path, old, new = lookup
+    sites: Dict[str, int] = {}
+    together = False
+    for call in _walk(tree, tests_only=True):
+        if not isinstance(call, ast.Call) or not call.args:
+            continue
+        if not ((isinstance(call.func, ast.Name) and call.func.id == name)
+                or (isinstance(call.func, ast.Attribute) and call.func.attr == name)):
+            continue
+        keys = _literal_keys(call.args[0], path)
+        together |= old in keys and new in keys
+        for key, line in keys.items():
+            if key in (old, new):
+                sites[key] = min(line, sites.get(key, line))
+    if not sites:
+        return ""
+
+    def location(key: str) -> str:
+        return f"at line {sites[key]}" if key in sites else "unseen in those inputs"
+
+    combination = ""
+    if len(sites) == 2:
+        combination = ", seen together" if together else ", seen only separately in those inputs"
+    return ("; in unambiguous literal first arguments here at the same mapping path in test calls "
+            f"named like the reader, earlier key {location(old)}, replacement key {location(new)}{combination}")
 
 
 def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Iterable[str]] = None,
@@ -432,7 +573,7 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
         return (named, -best, len(test), test)
 
     words = {path: {name.rsplit(".", 1)[-1] for name in found_names} for path, found_names in names.items()}
-    links: Dict[str, Link] = {}
+    links = _Links()
     read = 0
     for test in sorted(tests, key=nearness):
         if len(links) == len(names) or read >= MAX_TESTS_READ or time.monotonic() - started > timeout:
@@ -464,6 +605,9 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
                      if (name == whole if relative else name in names[path])]
             if lines:
                 links[path] = (test, min(lines))
+                for pair, lookup in getattr(found, 'lookups', {}).items():
+                    if pair[0] == path and time.monotonic() - started <= timeout:
+                        links.inputs[pair] = _input_note(tree, lookup)
     return links
 
 
@@ -496,14 +640,17 @@ def _listed(found: List[Pair], links: Optional[Dict[str, Link]] = None) -> str:
              "earlier": "only what was replaced appears in that statement",
              "unknown": "whether it already carries what the replacement brought could not be determined"}
 
-    def imported_by(path: str) -> str:
+    def describe(pair: Pair) -> str:
+        path, line, origin, at, status = pair
         link = (links or {}).get(path.replace("\\", "/"))
-        return (f"; an import statement naming this module was found among the project's tests, in `{link[0]}` "
-                f"line {link[1]}") if link else ""
+        detail = reads.get(status, reads["unknown"])
+        if link:
+            detail += (f"; an import statement naming this module was found among the project's tests, "
+                       f"in `{link[0]}` line {link[1]}")
+            detail += getattr(links, 'inputs', {}).get(pair, '')
+        return f"`{path}` line {line} (with `{origin}` line {at}; {detail})"
 
-    return "; ".join(f"`{path}` line {line} (with `{origin}` line {at}; {reads.get(status, reads['unknown'])}"
-                     f"{imported_by(path)})"
-                     for path, line, origin, at, status in found)
+    return "; ".join(map(describe, found))
 
 
 def _pointer(found: List[Pair], links: Optional[Dict[str, Link]]) -> str:
