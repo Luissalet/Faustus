@@ -89,6 +89,28 @@ def _base(token: str) -> str:
     return re.sub(r"\.exe$", "", re.split(r"[\\/]", token.strip("\"'"))[-1], flags=re.I)
 
 
+def without_parameters(case: str) -> str:
+    """A test case's name as it may be shown. A name is a file, `::`, and
+    the case; what stands between brackets at the end of the case are the
+    values it was run with, which may be anything, so a short mark takes
+    their place. The mark is the same for the same values and differs for
+    different ones, so two cases can still be told apart, here and in any
+    other note that names them. When the case opens a bracket and does not
+    end with its close (the line it was read from was cut inside the
+    values), nothing from the bracket on is shown and no mark is made up
+    from a piece of them. Brackets in the file's path are part of the path,
+    and a name with no case part is left as it is. Comparing cases is done
+    on the name as printed, never on this."""
+    path, separator, name = str(case).partition("::")
+    head, bracket, rest = name.partition("[")
+    if not separator or not bracket:
+        return str(case)
+    if not rest.endswith("]"):
+        return f"{path}::{head}[...]"
+    import hashlib
+    return f"{path}::{head}[#{hashlib.sha1(rest[:-1].encode('utf-8', 'replace')).hexdigest()[:6]}]"
+
+
 def _segments(command: str) -> List[List[str]]:
     """Token lists of the command's steps, without env assignments, output
     shaping after a pipe and redirections."""
@@ -244,7 +266,7 @@ def _label(runner: str, words: List[str], where: str, launcher: str, selected: b
         notes.append(f"{other} other option(s)")
     if hidden:
         notes.append(f"{hidden} argument(s) not shown")
-    return (" ".join([runner] + [w[:80] for w in words[:6]]) + (f" (in {where[:80]})" if where else "")
+    return (" ".join([runner] + [without_parameters(w)[:80] for w in words[:6]]) + (f" (in {where[:80]})" if where else "")
             + (f" (started with {launcher[:80]})" if launcher else "") + (f" [{'; '.join(notes)}]" if notes else ""))
 
 
@@ -636,7 +658,7 @@ def present(key: str) -> str:
     hidden = len(words) if unknown else 0
     if unknown:
         words = []
-    shown = " ".join([runner] + [w.replace("%20", " ")[:80] for w in words[:6]])
+    shown = " ".join([runner] + [without_parameters(w.replace("%20", " "))[:80] for w in words[:6]])
     where = next((t[3:].replace("%20", " ") for t in items if t.startswith("cd=")), "")
     via = next((t[4:].replace("%20", " ") for t in items if t.startswith("via=")), "")
     notes = []
@@ -755,7 +777,7 @@ def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
 
     parts = []
     for key, run in [item for item in open_runs if not item[1].get("incomplete")][-3:]:
-        named = (": " + ", ".join(f"`{n}`" for n in run.get("names") or [])) if run.get("names") else ""
+        named = (": " + ", ".join(f"`{without_parameters(n)}`" for n in run.get("names") or [])) if run.get("names") else ""
         again = " (run again since, without reaching a result)" if run.get("unfinished_since") else ""
         parts.append(f"`{_shown(key, run)}` ended with `{run.get('line')}`{named}{again}")
     unfinished = [f"`{_shown(key, run)}` ({run.get('line')}"

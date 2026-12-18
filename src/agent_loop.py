@@ -17603,6 +17603,15 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names test runs left failing")
                 except Exception as _so_err:
                     logger.debug("[harness] test outcome check skipped: %s", _so_err)
+                try:  # a case this task's own runs had as passed and then as failed, still standing (src/case_verdicts.py)
+                    from src import case_verdicts as _case_verdicts
+                    _cv_audit = _case_verdicts.audit_addendum(getattr(_ledger, "case_book", None))
+                    if _cv_audit:
+                        _audit_text += _cv_audit
+                        _ledger.notes.append(f"case_turns={len(_case_verdicts.pending(_ledger.case_book))}")
+                        logger.info("[harness] audit names case(s) reported passed and then failed")
+                except Exception as _cv_err:  # noqa: BLE001 - the audit runs without it
+                    logger.debug("[harness] case verdicts skipped: %s", _cv_err)
                 messages.append({
                     "role": "user",
                     "_harness_note": True,
@@ -19779,6 +19788,14 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] an assertion that failed is gone from the next run of the check")
                 except Exception:  # noqa: BLE001 - a note never breaks a turn
                     logger.debug("[harness] refitted check note skipped", exc_info=True)
+                try:  # a case an earlier run of this task had as passed, failed in this one (src/case_verdicts.py)
+                    _cv_note = getattr(_ledger, "case_note", "")
+                    if _cv_note and isinstance(result, dict) and block.tool_type in _harness.SHELL_TOOLS:
+                        result["output"] = str(result.get("output") or "") + _cv_note
+                        _ledger.case_note = ""
+                        logger.info("[harness] a case reported passed earlier is reported failed by this run")
+                except Exception:  # noqa: BLE001 - a note never breaks a turn
+                    logger.debug("[harness] case verdict note skipped", exc_info=True)
                 try:  # a place the search showed, tied to the line this edit replaced (src/unchanged_siblings.py)
                     _sib_edit = await asyncio.to_thread(
                         _sibling_edit_note, _ledger, _ledger_ev, workspace, _footprint_key)

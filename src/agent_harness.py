@@ -1911,6 +1911,10 @@ class TurnLedger:
         self.unrecorded_looked_at: int = 0
         #: Test runs of this request whose failures nothing later cleared (src/suite_outcome.py).
         self.test_runs: Dict[str, Dict[str, Any]] = {}
+        #: What the request's own runs said about single cases, and the note for the command just
+        #: recorded when one it had as passed is now failed (src/case_verdicts.py).
+        self.case_book: Dict[str, Any] = {}
+        self.case_note: str = ""
         #: Lines this request's searches printed, by file (src/unchanged_siblings.py).
         self.search_lines: Dict[str, Dict[str, int]] = {}
         from src import task_constraints as _tc
@@ -2184,6 +2188,12 @@ class TurnLedger:
                     _seen["epoch"] = self.mutation_epoch        # to tell later whether files were edited after it
                     self.test_evidence.append(_seen)
                     del self.test_evidence[:-60]
+                self.case_note = ""
+                from src import case_verdicts as _case_verdicts
+                self.case_note = _case_verdicts.observe(
+                    self.case_book, _args.get("command", "") if _args else content, result, round_num,
+                    self.mutation_epoch,
+                    cwd=str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or ""))
                 for _target in _suite_outcome.targets(
                         _args.get("command", "") if _args else content,
                         str(_args.get("cwd") or _args.get("workdir") or _args.get("working_directory") or "")):
