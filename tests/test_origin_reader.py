@@ -298,6 +298,8 @@ def test_the_real_door_pins_a_public_address_and_refuses_what_it_cannot_guarante
 
 
 def test_git_runs_without_the_users_configuration_credentials_or_proxies(monkeypatch, tmp_path):
+    # Restoring an empty value on Windows can drop it from the environment inherited by later Git processes.
+    monkeypatch.setattr(os, "environ", os.environ.copy())
     for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
                  "GIT_SSL_NO_VERIFY", "GIT_PROXY_COMMAND", "GH_TOKEN", "GIT_DIR", "SSH_AUTH_SOCK"):
         monkeypatch.setenv(name, "x")
