@@ -350,7 +350,7 @@ def test_an_opening_nobody_waited_for_counts_what_it_went_on_to_ask_and_keeps_no
     session.stray.join(120)
     assert not session.stray.is_alive() and session.attempts == 2          # it fetched twice; the second is counted too
     store = sessions.store_of(session)
-    assert [name for name in os.listdir(store) if name.count(".") == 2] == []      # and what it brought whole is gone
+    assert [name for name in os.listdir(store) if name.endswith(".git")] == []     # neither history it brought stays
 
 
 def test_a_note_about_a_file_says_when_the_list_under_it_may_be_missing_changes():
@@ -358,3 +358,81 @@ def test_a_note_about_a_file_says_when_the_list_under_it_may_be_missing_changes(
     assert "fetches the rest" not in origin_notes._ahead(2, 1) and "fetches the rest" in origin_notes._ahead(2, 1, True)
     assert origin_notes._ahead(2) == "this folder has 2 commits of its own on top of that version"
     assert origin_tools._ahead(0, 3).startswith(GAP) and origin_tools._ahead(0) == "this workspace is at that version"
+
+
+# --- what a request is told unasked ---------------------------------------------------------------------------------
+
+def _read(path):
+    return {"ok": True, "kind": "read", "paths": [path]}, "read_file", '{"path": "%s"}' % path
+
+
+def _note(desk, ledger, call):
+    ctx = desk["ctx"]
+    event, tool, content = call
+    return origin_notes.note(ledger, event, tool, content, ctx["workspace"], ctx["owner"], ctx["session_id"], ctx["disabled_tools"])
+
+
+def _out(total=0, gaps=0, again=False, listed=True, changes=()):
+    return {"origin": "https://code.example.org/a/b", "base": "0123456789ab", "behind": 1, "gaps": gaps, "again": again,
+            "total": total, "listed": listed, "changes": list(changes), "paths": []}
+
+
+def test_a_file_with_nothing_listed_is_passed_over_in_silence_only_when_the_history_was_whole():
+    pack = origin_notes._pack
+    assert pack([("a.py", _out())]) == ("", {"a.py"})
+    assert pack([("a.py", _out(total=5001, listed=False))]) == ("", {"a.py"})
+    for out in (_out(gaps=1, again=True), _out(total=5001, listed=False, gaps=1, again=True)):
+        text, accounted = pack([("a.py", out)])
+        assert accounted == {"a.py"} and "Nothing is listed for a.py, but" in text and "changes to it may exist" in text
+        assert "only part of the history published after commit 0123456789ab" in text and "may exist" in text
+        assert 'project_origin with action "later_changes" fetches the rest.' in text
+    assert "fetches the rest" not in pack([("a.py", _out(gaps=1))])[0]     # said only while the rest can be fetched
+    change = {"id": "abcdefabcdef", "date": "2024-01-01", "subject": "a subject"}
+    text, accounted = pack([("a.py", _out(total=1, gaps=1, again=True, changes=[change])), ("b.py", _out(gaps=1, again=True)),
+                            ("c.py", _out())])
+    assert accounted == {"a.py", "b.py", "c.py"} and "abcdefabcdef" in text and GAP in text
+    assert "Nothing is listed for b.py, but" in text and "c.py" not in text
+    text, accounted = pack([("a.py", _out(gaps=1)), ("b.py", _out(total=5001, listed=False, gaps=1))])
+    assert accounted == {"a.py", "b.py"} and text.count("[Harness note]") == 1      # one notice for all of them
+    assert "Nothing is listed for a.py, b.py, but" in text and "changes to them may exist" in text
+    many = [("some/folder/of/the/project/file%03d.py" % i, _out(gaps=1, again=True)) for i in range(300)]
+    text, accounted = pack(many)
+    assert len(text) <= origin_notes.MAX_NOTE and 0 < len(accounted) < 300
+    assert text.count("[Harness note]") == 1 and all((path in text) == (path in accounted) for path, _ in many)  # unnamed, unaccounted
+
+
+def test_a_look_at_a_file_with_nothing_listed_says_once_that_it_was_partial(desk):
+    import types
+    turn = types.SimpleNamespace()
+    said = _note(desk, turn, _read("app/side.py"))
+    assert "Nothing is listed for app/side.py, but" in said and "fetches the rest" in said
+    assert desk["ids"]["late"][:12] not in said and _session(desk).noted == {"app/side.py"}
+    assert _note(desk, turn, _read("app/side.py")) == ""                  # said once
+    listed = _note(desk, turn, _read("app/core.py"))
+    assert desk["ids"]["late"][:12] in listed and GAP in listed and "fetches the rest" in listed
+    got = _call(desk, action="later_changes", path="app/side.py")          # by name: the whole history, and nothing in it
+    assert got["total"] == 0 and GAP not in got["output"] and "No published change touches app/side.py" in got["output"]
+    assert _session(desk).noted == set()                                   # the partial look is not taken for this one
+
+
+def test_a_history_completed_while_a_look_was_on_its_way_is_not_marked_with_what_that_look_found(desk, monkeypatch):
+    import types
+    session, real = _session(desk), sessions.later_changes
+
+    def and_then_completed(*args, **kwargs):
+        out = real(*args, **kwargs)
+        assert reader.mend(session.origin, reader._local_commits(str(desk["ws"]))) is True
+        return out
+    monkeypatch.setattr(sessions, "later_changes", and_then_completed)
+    assert _note(desk, types.SimpleNamespace(), _read("app/side.py")) == ""
+    assert session.noted == set() and session.origin.whole and session.origin.gaps == 0
+
+
+def test_a_partial_look_points_to_the_rest_only_while_an_attempt_is_left_to_fetch_it(desk, monkeypatch):
+    import types
+    monkeypatch.setattr(sessions, "ATTEMPTS", 1)
+    turn = types.SimpleNamespace()
+    said = _note(desk, turn, _read("app/side.py"))
+    assert "Nothing is listed for app/side.py, but" in said and "fetches the rest" not in said
+    listed = _note(desk, turn, _read("app/core.py"))
+    assert GAP in listed and "fetches the rest" not in listed and _session(desk).attempts == 1

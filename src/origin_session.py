@@ -206,7 +206,7 @@ def _retire(session: Session) -> None:
     origin, session.origin, session.counted = session.origin, None, 0
     try:
         if origin is not None:
-            origin._discard()
+            origin._abandon()
     except Exception:  # noqa: BLE001 - the folder goes below either way
         pass
     reader._remove(reader.Path(_life_folder(session)))
@@ -416,7 +416,7 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
         finally:
             if session.closed:              # ended while it was being opened, whether or not the opening worked
                 if origin is not None:
-                    origin._discard()
+                    origin._abandon()
                 _retire(session)
         if session.closed:
             raise Refused("this session has ended")
@@ -446,7 +446,7 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
                 session.attempts += max(0, made - 1)
         if left or session.closed:
             if box.get("origin") is not None:
-                box["origin"]._discard()
+                box["origin"]._abandon()
             if session.closed:
                 # its own life's folder only: the id may belong to a session started since
                 reader._remove(reader.Path(_life_folder(session)))
@@ -464,7 +464,7 @@ def _open(session: Session, target: str, budget: reader.Budget, not_after: Optio
     if session.closed:
         # ended while it was being opened: what came back is not given to anybody, and does not stay
         if box.get("origin") is not None:
-            box["origin"]._discard()
+            box["origin"]._abandon()
         _retire(session)
         raise Refused("this session has ended")
     if "error" in box:

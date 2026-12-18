@@ -600,6 +600,15 @@ class Origin:
         self.status, self.base = "unavailable", ""
         _remove(self.repo)
 
+    def _abandon(self) -> None:
+        """Nobody is to be given this origin: everything it fetched goes, the history cut by date and
+        the whole one alike."""
+        head = self.head if re.fullmatch(r"[0-9a-f]{40}", self.head or "") else ""
+        for whole in ((True, False) if head else (False,)):
+            self.whole = whole
+            _remove(self.repo)
+        self.status, self.base = "unavailable", ""
+
     def _has(self, name: str) -> bool:
         return self._git(["cat-file", "-e", name])[0] == 0
 

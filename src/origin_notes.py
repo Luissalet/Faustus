@@ -258,16 +258,44 @@ def _said(path: str, out: dict) -> str:
     return "\n".join(lines)
 
 
+def _partial(paths: List[str], out: dict) -> str:
+    """For files with nothing to list, looked up in a history that has gaps: one notice that the look
+    was partial. It does not say there are changes, and it points to the rest only while the rest can
+    still be fetched."""
+    more = ' project_origin with action "later_changes" fetches the rest.' if out.get("again") else ""
+    return (f"\n[Harness note] Nothing is listed for {', '.join(paths)}, but only part of the history published "
+            f"after commit {out['base']} of {out['origin']} could be fetched: published changes to "
+            f"{'it' if len(paths) == 1 else 'them'} may exist.{more}")
+
+
+def _with_partial(text: str, accounted: set, partial: list) -> tuple[str, set]:
+    """Add one notice for the files whose look was partial, naming as many as the note's size allows.
+    Only a file named in the note is accounted for."""
+    named: List[str] = []
+    for path, out in partial:
+        if len(text) + len(_partial([*named, path], out)) > MAX_NOTE:
+            break
+        named.append(path)
+    if named:
+        text += _partial(named, partial[0][1])
+        accounted.update(named)
+    return text, accounted
+
+
 def _pack(results: list) -> tuple[str, set]:
     """Return the note and only the paths it accounts for. A lookup with
-    nothing to list is complete too. A path lost to the size cap is not."""
-    accounted = {p for p, out in results if not out["total"] or not out.get("listed", True)}
-    files = [(p, out) for p, out in results if p not in accounted]
+    nothing to list is complete too, and is passed over in silence, when the
+    history it was made in is whole; in one with gaps it is said, briefly,
+    that the look was partial. A path lost to the size cap is not accounted."""
+    unlisted = [(p, out) for p, out in results if not out["total"] or not out.get("listed", True)]
+    accounted = {p for p, out in unlisted if not out.get("gaps")}
+    partial = [(p, out) for p, out in unlisted if out.get("gaps")]
+    files = [(p, out) for p, out in results if out["total"] and out.get("listed", True)]
     if not files:
-        return "", accounted
+        return _with_partial("", accounted, partial)
     full = "".join(_said(p, out) for p, out in files)
     if len(full) <= MAX_NOTE:
-        return full, accounted.union(p for p, _ in files)
+        return _with_partial(full, accounted.union(p for p, _ in files), partial)
 
     # Share the introduction. Fit whole paths and ids before spending the
     # remaining space on subjects, so one busy file cannot crowd out the rest.
@@ -285,7 +313,7 @@ def _pack(results: list) -> tuple[str, set]:
             accounted.add(path)
             room -= size
     if not rows:
-        return "", accounted
+        return _with_partial("", accounted, partial)
     parts = [heading]
     left = sum(len(changes) for _, changes in rows)
     for label, changes in rows:
@@ -299,7 +327,7 @@ def _pack(results: list) -> tuple[str, set]:
             parts.append(subject)
             room -= len(subject)
             left -= 1
-    return "".join(parts), accounted
+    return _with_partial("".join(parts), accounted, partial)
 
 
 def note(ledger: Any, event: Dict[str, Any], tool: str, content: Any, workspace: Any, owner: Any, session_id: Any,
@@ -360,6 +388,14 @@ def note(ledger: Any, event: Dict[str, Any], tool: str, content: Any, workspace:
         with sessions._held(session, not_after):
             if session.origin is not opened:
                 return ""
+            now = (str(getattr(opened, "base", ""))[:12], int(getattr(opened, "gaps", 0) or 0))
+            if any((out["base"], int(out.get("gaps", 0) or 0)) != now for _, out in found if "gaps" in out):
+                # The history was completed while this was on its way: what was looked up belongs to
+                # the one with gaps, and marks nothing in the one that replaced it.
+                return ""
+            if getattr(session, "remaining", 1) <= 0:
+                # the rest cannot be fetched in this session any more: nothing points to it
+                found = [(p, dict(out, again=False)) for p, out in found]
             text, accounted = _pack([(p, out) for p, out in found if p not in session.noted])
             if time.monotonic() >= not_after:
                 ledger.origin_quiet = True
