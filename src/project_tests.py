@@ -34,7 +34,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src import output_oracle
 from src.native_env import native_host_environment
@@ -731,7 +731,10 @@ def _run_tests_once(
             result["passed_ids_complete"] = len(seen) <= PASSED_IDS_MAX
     out = (stdout or "") + (("\n" + stderr) if stderr else "")
     out = out[-OUTPUT_CAP:]
-    result["output_tail"] = out[-TAIL_CHARS:].strip()
+    # The excerpt is shown and kept: values go out of the names in it before it
+    # is cut, while a name can still be recognised whole. The verdict below is
+    # read from the output as it came.
+    result["output_tail"] = _tail_of(_hide_values(out))
     if not result["timed_out"]:
         parsed = parse_output(spec.get("kind") or "", exit_code, out)
         result.update(parsed)
@@ -774,8 +777,59 @@ def _kill_tree(proc: "subprocess.Popen") -> None:
 # ---------------------------------------------------------------------------
 
 _PYTEST_SUMMARY_RE = re.compile(r"^=*\s*((?:\d+ \w+(?:, )?)+) in [\d.]+s\s*(?:\(.*\))?\s*=*\s*$", re.M)
-_PYTEST_FAILED_RE = re.compile(r"^(?:FAILED|ERROR) (\S+)(?: - (.*))?$", re.M)
+_PYTEST_FAILED_RE = re.compile(r"^(?:FAILED|ERROR) (\S.*)$", re.M)
 _PYTEST_PASSED_RE = re.compile(r"^PASSED (\S+)[^\n]*\n?", re.M)
+
+
+def _node_and_message(text: str):
+    """`(name, message, whole)` from what follows the status word on a line
+    of the runner's summary (`name - message`), or None when the line is not
+    one. A test's name may carry the values it was run with between
+    brackets, and those may hold spaces, dashes and brackets of their own:
+    the name ends at the bracket that closes the first one opened, and only
+    when the line ends there or goes on with ` - `. When that close cannot
+    be found (the line was cut, or the values do not pair their brackets),
+    or what follows it holds a closing bracket of its own that nothing
+    opened (the values may run on to there), the name is not known whole:
+    the whole text is given back as the name, so that two such lines are
+    never taken for the same test, with `whole` False."""
+    text = (text or "").rstrip()
+    first = re.match(r"\S+", text)
+    if not first:
+        return None
+    case = text.find("::")
+    opened = text.find("[", case) if case != -1 else -1
+    if opened == -1 or opened > first.end():
+        # no values in the name: it is the first word, alone or followed by its message
+        rest = text[first.end():]
+        if rest and not rest.startswith(" - "):
+            return None
+        return first.group(0), rest[3:].strip(), True
+    depth = 0
+    for at in range(opened, len(text)):
+        if text[at] == "[":
+            depth += 1
+        elif text[at] == "]":
+            depth -= 1
+            if depth == 0:
+                rest = text[at + 1:]
+                if (not rest or rest.startswith(" - ")) and not _closes_unopened(rest):
+                    return text[:at + 1], rest[3:].strip(), True
+                break
+    return text, "", False
+
+
+def _closes_unopened(text: str) -> bool:
+    """The text holds a closing bracket that nothing in it opened."""
+    depth = 0
+    for char in text:
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            if depth == 0:
+                return True
+            depth -= 1
+    return False
 _REPORTS_PASSES_RE = re.compile(r"^-r[A-Za-z]*[pA][A-Za-z]*$")
 _PYTEST_SUMMARY_BLOCK_RE = re.compile(r"^=+ short test summary info =+[ \t]*\n", re.M)
 _PYTEST_PASSED_COUNT_RE = re.compile(r"\b(\d+) passed\b")
@@ -790,6 +844,15 @@ _PYTHON_SAYS_RE = re.compile(r"^(?:.*[\\/])?python[\w.\-]*(?:\.exe)?: No module 
 _IMPORT_FAILED_RE = re.compile(r"^ModuleNotFoundError: No module named ['\"]?pytest['\"]?\.?[ \t]*$")
 _STARTUP_FRAME_RE = re.compile(r"<frozen runpy>|[\\/]runpy\.py\b")
 _RUNNER_SPOKE_RE = re.compile(r"test session starts|^collected \d+ items?|^(?:FAILED|ERROR|PASSED) \S|^=+ .* =+$", re.M)
+
+
+def _tail_of(out: str, chars: int = TAIL_CHARS) -> str:
+    """The end of a run's output, from the start of a line: a cut in the
+    middle of one would leave a piece of whatever it named."""
+    tail = out[-chars:]
+    if len(out) > chars and "\n" in tail:
+        tail = tail.split("\n", 1)[1]
+    return tail.strip()
 
 
 def _passes_the_runner_named(stdout: str):
@@ -812,14 +875,21 @@ def _passes_the_runner_named(stdout: str):
         return [], stdout
     counted = _PYTEST_PASSED_COUNT_RE.search(lines[last])
     ids: List[str] = []
+    named = 0       # lines that name a pass, to check against the closing count
     keep: List[str] = []
     for line in lines[:last]:
         found = _PYTEST_PASSED_RE.match(line + "\n") if line.startswith("PASSED ") else None
         if found:
-            ids.append(found.group(1))
+            named += 1
+            # The name whole, values included: two cases of one test are two names.
+            # A name that cannot be read whole is counted and proves nothing: it is
+            # not evidence that any particular test passed.
+            read = _node_and_message(line[len("PASSED "):])
+            if read and read[2]:
+                ids.append(read[0])
         else:
             keep.append(line)
-    if not ids or counted is None or int(counted.group(1)) != len(ids):
+    if not named or counted is None or int(counted.group(1)) != named:
         return [], stdout
     return ids, stdout[:block.end()] + "\n".join(keep + lines[last:])
 
@@ -850,6 +920,7 @@ def parse_output(kind: str, exit_code: Optional[int], out: str) -> Dict[str, Any
     ok = exit_code == 0
     summary = ""
     failures: List[str] = []
+    unclear: List[str] = []     # failures whose name could not be read whole
     inconclusive = False
     if kind == "pytest":
         m = None
@@ -858,9 +929,15 @@ def parse_output(kind: str, exit_code: Optional[int], out: str) -> Dict[str, Any
         if m:
             summary = m.group(1).strip()
         for fm in _PYTEST_FAILED_RE.finditer(out):
-            item = fm.group(1) + (f" — {fm.group(2).strip()}" if fm.group(2) else "")
+            read = _node_and_message(fm.group(1))
+            if read is None:
+                continue
+            node, message, whole = read
+            item = node + (f" — {message}" if message else "")
             if item not in failures:
                 failures.append(item)
+                if not whole:
+                    unclear.append(_failure_id(item))
         if exit_code == 5:                     # no tests collected
             ok, inconclusive, summary = True, True, summary or "no tests collected"
         elif exit_code not in (0, 1) and exit_code is not None:
@@ -938,15 +1015,46 @@ def parse_output(kind: str, exit_code: Optional[int], out: str) -> Dict[str, Any
         summary = "ok" if ok else f"{len(failures)} failing" if failures else "FAIL"
     if not summary:
         summary = "passed" if ok else f"exit code {exit_code}"
-    return {"ok": ok, "summary": summary[:300], "failures": failures[:20], "inconclusive": inconclusive}
+    parsed = {"ok": ok, "summary": summary[:300], "failures": failures[:20], "inconclusive": inconclusive}
+    kept = {_failure_id(f) for f in parsed["failures"]}
+    if any(u in kept for u in unclear):
+        parsed["unclear_ids"] = [u for u in unclear if u in kept]
+    return parsed
 
 
 # ---------------------------------------------------------------------------
 # Glue for the agent loop
 # ---------------------------------------------------------------------------
 
+def _split_failure(item: str) -> Tuple[str, str]:
+    """`(name, message)` of a failure as it is kept (`name — message`). The
+    values in a name may hold that separator too, so a name with values
+    ends where its first bracket is closed, not at the first separator; a
+    name kept unread-whole (see `_node_and_message`) is the whole item."""
+    item = item or ""
+    case = item.find("::")
+    opened = item.find("[", case) if case != -1 else -1
+    if opened != -1 and not re.search(r"\s", item[:opened]):
+        depth = 0
+        for at in range(opened, len(item)):
+            if item[at] == "[":
+                depth += 1
+            elif item[at] == "]":
+                depth -= 1
+                if depth == 0:
+                    rest = item[at + 1:]
+                    if not rest:
+                        return item, ""
+                    if rest.startswith(" — "):
+                        return item[:at + 1], rest[3:].strip()
+                    break
+        return item.strip(), ""
+    name, _, message = item.partition(" — ")
+    return name.strip(), message.strip()
+
+
 def _failure_id(item: str) -> str:
-    return (item or "").split(" — ", 1)[0].strip()
+    return _split_failure(item)[0]
 
 
 def _name_related_test(rel: str, changed: Iterable[str]) -> bool:
@@ -973,7 +1081,7 @@ def _test_files_from_failures(failures: Iterable[str]) -> List[str]:
     """`tests/test_a.py::test_x — AssertionError` → `tests/test_a.py`."""
     out: List[str] = []
     for item in failures:
-        node = (item or "").split(" — ", 1)[0].strip()
+        node = _failure_id(item)
         path = node.split("::", 1)[0].strip().replace("\\", "/")
         if path and path not in out:
             out.append(path)
@@ -1037,8 +1145,16 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         before = {_failure_id(f) for f in (base.get("failures") or [])}
         cur = list(res.get("failures") or [])
         cur_ids = {_failure_id(f) for f in cur}
-        res["pre_existing"] = [f for f in cur if _failure_id(f) in before]
-        res["new_failures"] = [f for f in cur if _failure_id(f) not in before]
+        # A failure whose name was not read whole, now or before, is matched with
+        # nothing: the same beginning is not the same test. It stays a failure
+        # nobody attributed, beside the ones the comparison did settle.
+        unclear = set(res.get("unclear_ids") or []) | set(base.get("unclear_ids") or [])
+        loose = [f for f in cur if _failure_id(f) in unclear]
+        res["pre_existing"] = [f for f in cur if _failure_id(f) in before and f not in loose]
+        res["new_failures"] = [f for f in cur if f not in res["pre_existing"]]
+        if loose:
+            res["unattributed"] = list(res.get("unattributed") or []) + [f for f in loose
+                                                                           if f not in (res.get("unattributed") or [])]
         # Additive (VER-02): the baseline failures that do NOT reappear now —
         # what this turn actually fixed, not just what it left broken. Not
         # failing is not passing: the run may have stopped before reaching a
@@ -1046,7 +1162,7 @@ def compare_with_baseline(workspace: str, checkpoint_sha: Optional[str], spec: D
         # run itself names as passed; the rest is unconfirmed, whatever the
         # options of the runner suggest.
         absent = [f for f in (base.get("failures") or []) if _failure_id(f) not in cur_ids]
-        passed = set(res.get("passed_ids") or [])
+        passed = set(res.get("passed_ids") or []) - unclear     # a name not read whole is no one's pass
         res["fixed"] = [f for f in absent if _failure_id(f) in passed]
         unconfirmed = [f for f in absent if _failure_id(f) not in passed]
         if unconfirmed:
@@ -1232,6 +1348,85 @@ def repeats_unattributed(ledger: Any, res: Dict[str, Any]) -> bool:
     return False
 
 
+def shown_failure(item: str) -> str:
+    """A failure as it is shown: the test's name without the values it was
+    run with (the mark every other note uses for them), then its message.
+    What is compared is always the failure as it was read, never this."""
+    from src.suite_outcome import without_parameters
+    node, message = _split_failure(str(item or ""))
+    case = node.find("::")
+    opened = node.find("[", case) if case != -1 else -1
+    if opened != -1:
+        # Values are marked only when the name is known to end where they close.
+        # A name kept unread-whole shows nothing from the opening on: a mark made
+        # from a piece of it would be a mark of nothing.
+        depth, close = 0, -1
+        for at in range(opened, len(node)):
+            if node[at] == "[":
+                depth += 1
+            elif node[at] == "]":
+                depth -= 1
+                if depth == 0:
+                    close = at
+                    break
+        if close != len(node) - 1:
+            return node[:opened] + "[...]"
+    return without_parameters(node) + (" — " + message if message else "")
+
+
+_NAMED_WITH_VALUES = re.compile(r"(::[^\s\[\]:]+)\[")
+_SECTION_HEADING = re.compile(r"^(_{3,} )(.*?)( _{3,})$")
+
+
+def _hide_values(text: str) -> str:
+    """A run's output with the values taken out of every test name in it:
+    `file::test[values]` wherever it stands, and the heading of a test's own
+    section (`___ test[values] ___`, also the ones for its setup and
+    teardown). The mark is the one `shown_failure` gives the same name.
+    Where the bracket that closes the values is not on the line, or what
+    follows the close may still be part of them (text stuck to it, or a
+    closing bracket nothing opened), nothing from the opening to the end of
+    the line is kept. Doing it twice changes nothing."""
+    from src.suite_outcome import without_parameters
+    lines = []
+    for line in str(text or "").split("\n"):
+        heading = _SECTION_HEADING.match(line)
+        if heading and "[" in heading.group(2) and "::" not in heading.group(2):
+            inner = heading.group(2)
+            opened = inner.index("[")
+            if inner.endswith("]"):
+                marked = without_parameters("x::y[" + inner[opened + 1:])[len("x::y"):]
+            else:
+                marked = "[...]"
+            lines.append(heading.group(1) + inner[:opened] + marked + heading.group(3))
+            continue
+        done, at = "", 0
+        while True:
+            found = _NAMED_WITH_VALUES.search(line, at)
+            if not found:
+                done += line[at:]
+                break
+            opened = found.end() - 1
+            depth, close = 0, -1
+            for i in range(opened, len(line)):
+                if line[i] == "[":
+                    depth += 1
+                elif line[i] == "]":
+                    depth -= 1
+                    if depth == 0:
+                        close = i
+                        break
+            after = line[close + 1:] if close != -1 else ""
+            if close == -1 or (after and not after[0].isspace()) or _closes_unopened(after):
+                done += line[at:opened] + "[...]"
+                break
+            name = "x" + found.group(1) + line[opened:close + 1]
+            done += line[at:found.start()] + without_parameters(name)[len("x"):]
+            at = close + 1
+        lines.append(done)
+    return "\n".join(lines)
+
+
 def failure_message(res: Dict[str, Any]) -> str:
     """The bounded fix-round instruction for the model."""
     if res.get("attribution") == "unknown":
@@ -1245,8 +1440,8 @@ def failure_message(res: Dict[str, Any]) -> str:
             f"Result: {res.get('summary') or 'failed'}",
         ]
         for f in (res.get("failures") or [])[:8]:
-            lines.append(f"- {f}")
-        tail = (res.get("output_tail") or "").strip()
+            lines.append(f"- {shown_failure(f)}")
+        tail = _hide_values(res.get("output_tail") or "").strip()
         if tail:
             lines.append("Output (tail):")
             lines.append(tail[-2500:])
@@ -1279,17 +1474,20 @@ def failure_message(res: Dict[str, Any]) -> str:
         f"Result: {res.get('summary') or 'failed'}",
     ]
     pre = list(res.get("pre_existing") or [])
+    unclear = set(res.get("unclear_ids") or [])
     for f in (res.get("failures") or [])[:8]:
         tag = (" (this one already failed before your change)" if f in pre else
+               " (its name could not be read whole from the output, so it was matched with nothing from the state "
+               "before your change: whose it is is not known)" if f in loose and _failure_id(f) in unclear else
                " (not compared with the state before your change: whose it is is not known)" if f in loose else "")
-        lines.append(f"- {f}{tag}")
+        lines.append(f"- {shown_failure(f)}{tag}")
     if loose:
         lines.append("For a failure that was not compared, find out whose it is before changing anything on its "
                      "account: run that test on the code as it was before your change and compare.")
     if pre:
         lines.append("A test that already failed before your change may be what the user asked you to fix, or "
                      "someone else's broken test: decide from the request. If it is unrelated, leave it and say so.")
-    tail = (res.get("output_tail") or "").strip()
+    tail = _hide_values(res.get("output_tail") or "").strip()
     if tail:
         lines.append("Output (tail):")
         lines.append(tail[-2500:])
@@ -1313,5 +1511,23 @@ def compact(res: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             "new_failures", "pre_existing", "pre_existing_only", "exempt", "baseline", "fixed", "unconfirmed",
             "node_tests", "ui_verify", "verifier_error", "not_compared", "comparison_tried", "unattributed", "observed_runs", "pytest_verdict")
     out = {k: res.get(k) for k in keys if k in res}
-    out["output_tail"] = (res.get("output_tail") or "")[-1500:]
+    # This copy is read by people and kept: test names go without the values they
+    # were run with. The result itself is left as it was read, to compare with.
+    for key in _FAILURE_LISTS:
+        if isinstance(out.get(key), list):
+            out[key] = [shown_failure(f) for f in out[key]]
+    for key in ("node_tests", "baseline"):
+        inner = out.get(key)
+        if isinstance(inner, dict):
+            inner = dict(inner)
+            for name in _FAILURE_LISTS:
+                if isinstance(inner.get(name), list):
+                    inner[name] = [shown_failure(f) for f in inner[name]]
+            if isinstance(inner.get("output_tail"), str):
+                inner["output_tail"] = _hide_values(inner["output_tail"])
+            out[key] = inner
+    out["output_tail"] = _hide_values(res.get("output_tail") or "")[-1500:]
     return out
+
+
+_FAILURE_LISTS = ("failures", "new_failures", "pre_existing", "exempt", "fixed", "unconfirmed", "unattributed")

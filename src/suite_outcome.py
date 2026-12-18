@@ -105,6 +105,8 @@ def without_parameters(case: str) -> str:
     head, bracket, rest = name.partition("[")
     if not separator or not bracket:
         return str(case)
+    if rest == "...]" or re.fullmatch(r"#[0-9a-f]{6}\]", rest):
+        return str(case)        # already as it is shown: doing it twice changes nothing
     if not rest.endswith("]"):
         return f"{path}::{head}[...]"
     import hashlib
