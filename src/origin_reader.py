@@ -46,18 +46,23 @@ returned as data, cut to size and stripped of control characters.
 """
 from __future__ import annotations
 
+import base64
 import datetime
 import difflib
 import hashlib
+import hmac
 import os
 import shutil
 import stat
 import tempfile
 import uuid
 import re
+import secrets
 import signal
 import subprocess
 import threading
+import select
+import socket
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,8 +73,11 @@ from src import project_origin
 
 #: Local commits looked for in the published history: HEAD and its first-parent ancestors.
 ANCESTORS = 6
-#: The oldest git that can pin the address it connects to (`http.curloptResolve`).
-MIN_GIT = (2, 37)
+#: The oldest git this reader works with, and the oldest that can itself be told which address a name
+#: stands for (`http.curloptResolve`). One between the two is led to that address through a door on
+#: this machine (`_Door`); one older than both is not used.
+MIN_GIT = (2, 32)
+PIN_GIT = (2, 37)
 MAX_PATHS = 8
 MAX_FILE_BYTES = 1_000_000
 #: Characters kept of a whole patch or comparison, and later changes listed at most.
@@ -92,15 +100,233 @@ class Budget:
     megabytes: float = 200.0    #: size of the fetched store on disk
 
 
+class _Door:
+    """For a git that cannot be told which address a name stands for: a listener on this machine, given
+    to git as its proxy for one request. It carries one thing, a connection to the declared host on
+    port 443, and carries it to the one address chosen for that host; everything else is refused. What
+    passes through is the encrypted conversation between git and the origin: git still checks the name
+    on the origin's certificate, and nothing here can read or change what is said.
+
+    It is for the one request it was opened for. Whoever asks must show a word made for that request,
+    which only that git was given, and through its environment, not on its command line; nobody else on
+    this machine gets a way out through here. It holds a few connections at a time and a bounded number
+    in all, forgets each when it ends, and closing it ends every one of them, one still being made
+    included."""
+
+    PORT = 443
+    WAIT = 20.0         #: seconds to get to the address
+    ASK = 5.0           #: seconds a caller has, in all, to say what it wants
+    QUIET = 120.0       #: seconds a carried connection may say nothing
+    HEAD = 8192         #: bytes of request read at most
+    AT_ONCE = 4         #: connections held at one time
+    IN_ALL = 64         #: connections accepted while it is open
+    NAME = "origin"
+
+    def __init__(self, host: str, address: str) -> None:
+        self.host, self.address = host.lower(), address
+        self._word = secrets.token_urlsafe(24)
+        self._expected = b"Basic " + base64.b64encode(f"{self.NAME}:{self._word}".encode("ascii"))
+        self._closed = threading.Event()
+        self._held: List[socket.socket] = []
+        self._threads: List[threading.Thread] = []
+        self._now = self._ever = 0
+        self._lock = threading.Lock()
+        self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            self._listener.bind(("127.0.0.1", 0))
+            self._listener.listen(self.AT_ONCE)
+            self._listener.settimeout(0.2)
+        except OSError:
+            self._listener.close()
+            raise
+        self.port = self._listener.getsockname()[1]
+        self._server = threading.Thread(target=self._serve, daemon=True)
+        self._server.start()
+
+    def __repr__(self) -> str:                  # never the word
+        return f"<door to {self.host}:443 on port {self.port}>"
+
+    def environment(self) -> Dict[str, str]:
+        """What the one git this door is for is given, where no other process is shown it."""
+        return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.proxy",
+                "GIT_CONFIG_VALUE_0": f"http://{self.NAME}:{self._word}@127.0.0.1:{self.port}"}
+
+    def close(self) -> None:
+        self._closed.set()
+        with self._lock:
+            held, self._held = self._held, []
+            threads, self._threads = self._threads, []
+        for sock in (self._listener, *held):
+            try:
+                sock.close()
+            except OSError:
+                pass
+        for thread in (self._server, *threads):
+            if thread is not threading.current_thread():
+                thread.join(2.0)
+
+    def _hold(self, sock: socket.socket) -> bool:
+        with self._lock:
+            if self._closed.is_set():
+                return False
+            self._held.append(sock)
+            return True
+
+    def _let_go(self, *socks: Optional[socket.socket]) -> None:
+        for sock in socks:
+            if sock is None:
+                continue
+            with self._lock:
+                if sock in self._held:
+                    self._held.remove(sock)
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+    def _serve(self) -> None:
+        while not self._closed.is_set():
+            try:
+                conn, _ = self._listener.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            with self._lock:
+                room = (not self._closed.is_set() and self._now < self.AT_ONCE and self._ever < self.IN_ALL)
+                if room:
+                    self._now += 1
+                    self._ever += 1
+                    self._held.append(conn)
+                    thread = threading.Thread(target=self._carry, args=(conn,), daemon=True)
+                    self._threads = [t for t in self._threads if t.is_alive()] + [thread]
+            if not room:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                continue
+            thread.start()
+
+    def _asked(self, conn: socket.socket) -> Optional[tuple]:
+        """(request line fields, headers, bytes that came after the request), or None when no whole
+        request arrived within the size and the time allowed."""
+        until = time.monotonic() + self.ASK
+        head = b""
+        while b"\r\n\r\n" not in head:
+            left = until - time.monotonic()
+            if len(head) >= self.HEAD or left <= 0:
+                return None
+            conn.settimeout(left)           # for the whole request, however many pieces it comes in
+            piece = conn.recv(min(4096, self.HEAD - len(head)))
+            if not piece:
+                return None
+            head += piece
+        request, after = head.split(b"\r\n\r\n", 1)
+        lines = request.decode("latin-1").split("\r\n")
+        headers: Dict[str, str] = {}
+        for line in lines[1:]:
+            name, colon, value = line.partition(":")
+            if not colon:
+                return None
+            headers[name.strip().lower()] = value.strip()
+        return lines[0].split(" "), headers, after
+
+    def _dial(self, far: socket.socket) -> None:
+        """Connect, looking every moment at whether this door was closed meanwhile: a connection on its
+        way is given up then, not waited for."""
+        far.setblocking(False)
+        far.connect_ex((self.address, self.PORT))
+        until = time.monotonic() + self.WAIT
+        while True:
+            if self._closed.is_set() or time.monotonic() >= until:
+                raise OSError("not connected")
+            _, there, failed = select.select([], [far], [far], 0.2)
+            if there or failed:
+                wrong = far.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                if wrong or (failed and not there):
+                    raise OSError(wrong or 1, "not connected")
+                return
+
+    @staticmethod
+    def _say(conn: socket.socket, status: str, extra: str = "") -> None:
+        conn.sendall(f"HTTP/1.1 {status}\r\n{extra}Content-Length: 0\r\nConnection: close\r\n\r\n".encode("ascii"))
+
+    def _carry(self, conn: socket.socket) -> None:
+        far: Optional[socket.socket] = None
+        try:
+            asked = self._asked(conn)
+            if asked is None:
+                return
+            fields, headers, after = asked
+            shown = headers.get("proxy-authorization", "").encode("latin-1")
+            if not hmac.compare_digest(shown, self._expected):
+                # whoever it is learns nothing here, not even where this leads
+                self._say(conn, "407 Proxy Authentication Required", 'Proxy-Authenticate: Basic realm="origin"\r\n')
+                return
+            if (len(fields) != 3 or fields[0] != "CONNECT" or fields[1].lower() != f"{self.host}:443"
+                    or fields[2] not in ("HTTP/1.1", "HTTP/1.0")):
+                self._say(conn, "403 Forbidden")
+                return
+            # Held before it is connected, so that closing this door stops it on its way too.
+            far = socket.socket(socket.AF_INET6 if ":" in self.address else socket.AF_INET, socket.SOCK_STREAM)
+            if not self._hold(far):
+                return
+            try:
+                self._dial(far)
+            except OSError:
+                if not self._closed.is_set():
+                    self._say(conn, "502 Bad Gateway")
+                return
+            conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            if after:
+                far.sendall(after)
+            conn.settimeout(self.WAIT)
+            far.settimeout(self.WAIT)
+            ends = {conn: far, far: conn}
+            quiet = 0.0
+            while not self._closed.is_set() and quiet < self.QUIET:
+                ready, _, _ = select.select([conn, far], [], [], 1.0)
+                if not ready:
+                    quiet += 1.0
+                    continue
+                quiet = 0.0
+                for sock in ready:
+                    data = sock.recv(65536)
+                    if not data:
+                        return
+                    ends[sock].sendall(data)
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._let_go(conn, far)
+            with self._lock:
+                self._now -= 1
+
+
 class Https:
     """The only transport outside tests."""
     protocol = "https"
+    _door: Optional[_Door] = None
 
     def accepts(self, url: str) -> bool:
         return project_origin.normalise(url) == url
 
+    def done(self) -> None:
+        """The request these arguments were for has ended: nothing stays open on this machine for it."""
+        door, self._door = self._door, None
+        if door is not None:
+            door.close()
+
+    def environment(self) -> Dict[str, str]:
+        """What the git of the request is given besides its arguments, where other processes are not
+        shown it. Nothing, unless the request goes through a door."""
+        return self._door.environment() if self._door is not None else {}
+
     def arguments(self, url: str) -> List[str]:
-        if _git_version() < MIN_GIT:
+        self.done()
+        version = _git_version()
+        if version < MIN_GIT:
             raise Refused("this git cannot pin the address it connects to")
         from src import outbound_fetch
         try:
@@ -111,11 +337,23 @@ class Https:
             raise Refused("the declared address is not a public destination")
         host = urlsplit(url).hostname or ""
         address = str(addresses[0])
-        if ":" in address:
-            address = "[" + address + "]"
+        if version >= PIN_GIT:
+            if ":" in address:
+                address = "[" + address + "]"
+            reach = ["-c", f"http.curloptResolve={host}:443:{address}", "-c", "http.proxy="]
+        else:
+            # This git takes no address for a name. It is given a door on this machine that leads to the
+            # chosen address and nowhere else. Where the door is, and the word it asks for, reach git by
+            # its environment (`environment`), which names no host that may go round a proxy; a proxy
+            # named here, on the command line, would be read after that one and take its place.
+            try:
+                self._door = _Door(host, address)
+            except OSError:
+                raise Refused("no way to the declared address could be opened on this machine") from None
+            reach = ["-c", "http.proxyAuthMethod=basic"]
         return ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                "-c", "http.followRedirects=false", "-c", f"http.curloptResolve={host}:443:{address}",
-                "-c", "http.proxy=", "-c", "http.extraHeader=", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"]
+                "-c", "http.followRedirects=false", *reach,
+                "-c", "http.extraHeader=", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"]
 
 
 _ALWAYS = ["-c", "credential.helper=", "-c", "core.askPass=", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
@@ -259,6 +497,17 @@ class Origin:
 
     def _git(self, args: Sequence[str], *, network: bool = False, binary: bool = False, config: Sequence[str] = ()):
         """(return code, stdout, stderr). A network call is counted, timed and watched for size."""
+        try:
+            return self._run(args, network=network, binary=binary, config=config)
+        finally:
+            if network:
+                # whatever the transport opened on this machine for the request is closed with it,
+                # however the request ended
+                done = getattr(self.transport, "done", None)
+                if done is not None:
+                    done()
+
+    def _run(self, args: Sequence[str], *, network: bool, binary: bool, config: Sequence[str]):
         home = str(self.store)
         allow = ""
         if network:
@@ -283,8 +532,11 @@ class Origin:
         options = list(getattr(self.transport, "options", lambda: [])()) if network else []
         cmd = ["git", *_ALWAYS, *door, *config, "--literal-pathspecs", "--git-dir", str(self.repo), args[0], *options, *args[1:]]
         group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        env = _environment(home, self.trace, allow)
+        if network:
+            env.update(getattr(self.transport, "environment", dict)())
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                                env=_environment(home, self.trace, allow), cwd=home, **group)
+                                env=env, cwd=home, **group)
         over = threading.Event()
         if network:
             limit = self.budget.megabytes * 1_000_000

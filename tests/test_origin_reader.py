@@ -291,7 +291,7 @@ def test_the_real_door_pins_a_public_address_and_refuses_what_it_cannot_guarante
         reader.Https().arguments(url)
     monkeypatch.setattr(outbound_fetch, "classify_destination",
                         lambda u, **kw: (outbound_fetch.ZONE_PUBLIC, [ipaddress.ip_address("203.0.113.7")]))
-    monkeypatch.setattr(reader, "_version", (2, 30))
+    monkeypatch.setattr(reader, "_version", (2, 31))
     with pytest.raises(reader.Refused, match="pin"):
         reader.Https().arguments(url)
 
@@ -448,3 +448,340 @@ def test_a_workspace_git_declines_to_read_offers_no_history_and_nothing_is_looke
     assert (origin.status, origin.operations, origin.log) == ("declared", 0, [])
     monkeypatch.undo()
     assert reader._local_commits(str(world["ws"]))[0][0] == world["ids"]["local"]      # the same folder, read as its keeper
+
+
+class _StandIn:
+    """A listener on this machine in the place of the origin: it answers what it is sent, in capitals,
+    or says one thing and hangs up. It counts who reached it, and is stopped and waited for, not left
+    to be woken by a close."""
+
+    def __init__(self, says=None):
+        import socket
+        import threading
+        self._socket = socket
+        self._says = says
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.sock.settimeout(0.1)
+        self.port = self.sock.getsockname()[1]
+        self.reached = 0
+        self._stop = threading.Event()
+        self._talks = []
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self):
+        import threading
+        while not self._stop.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except self._socket.timeout:
+                continue
+            except OSError:
+                return
+            self.reached += 1
+            talk = threading.Thread(target=self._talk, args=(conn,), daemon=True)
+            talk.start()
+            self._talks.append(talk)
+
+    def _talk(self, conn):
+        conn.settimeout(0.2)
+        try:
+            if self._says is not None:
+                try:
+                    conn.recv(4096)
+                except self._socket.timeout:
+                    pass
+                conn.sendall(self._says)
+                return
+            while not self._stop.is_set():
+                try:
+                    data = conn.recv(4096)
+                except self._socket.timeout:
+                    continue
+                if not data:
+                    break
+                conn.sendall(data.upper())
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join(5)
+        for talk in self._talks:
+            talk.join(5)
+        self.sock.close()
+        assert not self._thread.is_alive()
+
+
+def _knock(port, request):
+    """Send a request to the door; (the connection, what came back up to the end of its head or its closing)."""
+    import socket
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    sock.sendall(request)
+    head = b""
+    try:
+        while b"\r\n\r\n" not in head:
+            piece = sock.recv(4096)
+            if not piece:
+                break
+            head += piece
+    except OSError:
+        pass
+    return sock, head
+
+
+def _in_a_moment(true):
+    """Whether `true()` comes to hold shortly: the stand-in and the door count on threads of their own."""
+    for _ in range(500):
+        if true():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@pytest.fixture
+def doorway(monkeypatch):
+    """An older git's way to a declared host whose chosen address is a stand-in on this machine."""
+    import base64
+    from src import outbound_fetch
+    far = _StandIn()
+    monkeypatch.setattr(reader._Door, "PORT", far.port)
+    monkeypatch.setattr(reader, "_version", (2, 34))
+    monkeypatch.setattr(outbound_fetch, "classify_destination",
+                        lambda u, **kw: (outbound_fetch.ZONE_PUBLIC, [ipaddress.ip_address("127.0.0.1")]))
+    way = reader.Https()
+    url = "https://code.example.org/team/widgets"
+    args = way.arguments(url)
+    door = way._door
+    given = way.environment()["GIT_CONFIG_VALUE_0"]
+    word = given.split("//", 1)[1].rsplit("@", 1)[0]                   # name:word, as git is given it
+    shows = b"Proxy-Authorization: Basic " + base64.b64encode(word.encode("ascii")) + b"\r\n"
+    yield {"way": way, "door": door, "far": far, "args": args, "url": url, "word": word.split(":", 1)[1], "shows": shows}
+    way.done()
+    far.stop()
+
+
+def test_a_git_that_takes_no_address_gets_a_door_and_is_told_of_it_by_its_environment_alone(doorway, monkeypatch):
+    way, door, args, word = doorway["way"], doorway["door"], doorway["args"], doorway["word"]
+    pairs = [args[i + 1] for i in range(0, len(args), 2)]
+    assert args[0::2] == ["-c"] * len(pairs)
+    # no proxy on the command line: one named there would be read after the environment's and replace it
+    assert not [p for p in pairs if p.startswith(("http.proxy=", "http.curloptResolve"))]
+    assert {"protocol.allow=never", "protocol.https.allow=always", "http.followRedirects=false",
+            "http.proxyAuthMethod=basic", "http.extraHeader="} <= set(pairs)
+    env = way.environment()
+    assert sorted(env) == ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"]
+    assert (env["GIT_CONFIG_COUNT"], env["GIT_CONFIG_KEY_0"]) == ("1", "http.proxy")
+    assert env["GIT_CONFIG_VALUE_0"] == f"http://origin:{word}@127.0.0.1:{door.port}"
+    assert len(word) >= 24 and word not in " ".join(args) and word not in repr(door) and word not in repr(way)
+    # another request: the door before is closed and the new one asks for a word of its own
+    way.arguments(doorway["url"])
+    assert door._closed.is_set() and door._listener.fileno() == -1 and door._held == []
+    assert not door._server.is_alive()
+    assert way._door is not door and way.environment()["GIT_CONFIG_VALUE_0"] != env["GIT_CONFIG_VALUE_0"]
+    latest = way._door
+    way.done()
+    assert latest._closed.is_set() and latest._listener.fileno() == -1 and way.environment() == {}
+    way.done()                                                          # closing twice is nothing
+    # a git that can be told the address itself is given no door and nothing by its environment
+    monkeypatch.setattr(reader, "_version", (2, 37))
+    newer = reader.Https()
+    assert [a for a in newer.arguments(doorway["url"]) if a.startswith("http.curloptResolve=")]
+    assert newer._door is None and newer.environment() == {}
+
+
+def test_the_door_carries_the_declared_host_for_whoever_shows_its_word_and_nothing_else(doorway, monkeypatch):
+    import base64
+    door, far, shows = doorway["door"], doorway["far"], doorway["shows"]
+    ask = b"CONNECT code.example.org:443 HTTP/1.1\r\nHost: code.example.org:443\r\n"
+    wrong = b"Proxy-Authorization: Basic " + base64.b64encode(b"origin:not-the-word") + b"\r\n"
+    # without the word, or with another: asked for it, told nothing, and nothing is connected anywhere
+    for request in (ask + b"\r\n", ask + wrong + b"\r\n",
+                    ask + shows.replace(b"Basic ", b"Bearer ") + b"\r\n"):
+        sock, head = _knock(door.port, request)
+        assert head.startswith(b"HTTP/1.1 407") and b"Proxy-Authenticate: Basic" in head, request
+        assert b"example" not in head
+        sock.close()
+    assert far.reached == 0
+    # with the word, anything but the declared host on port 443, asked for properly: refused
+    for line in (b"CONNECT other.example.org:443 HTTP/1.1", b"CONNECT code.example.org:80 HTTP/1.1",
+                 b"CONNECT code.example.org.evil.example:443 HTTP/1.1", b"CONNECT 127.0.0.1:443 HTTP/1.1",
+                 b"GET http://code.example.org/ HTTP/1.1", b"CONNECT code.example.org:443",
+                 b"CONNECT code.example.org:443 HTTP/9.9", b"CONNECT code.example.org:443 HTTP/1.1 more",
+                 b"CONNECT  code.example.org:443 HTTP/1.1"):
+        sock, head = _knock(door.port, line + b"\r\n" + shows + b"\r\n")
+        assert head.startswith(b"HTTP/1.1 403"), line
+        sock.close()
+    # a request that does not end within the size allowed gets no answer at all
+    sock, head = _knock(door.port, ask + b"X-Fill: " + b"a" * 9000)
+    assert head == b""
+    sock.close()
+    sock, head = _knock(door.port, b"CONNECT code.example.org:443 HTTP/1.1\r\nno colon here\r\n" + shows + b"\r\n")
+    assert head == b""
+    sock.close()
+    # nor one that keeps coming in pieces past the time a request has in all
+    monkeypatch.setattr(reader._Door, "ASK", 0.6)
+    import socket
+    slow = socket.create_connection(("127.0.0.1", door.port), timeout=10)
+    began = time.monotonic()
+    try:
+        for piece in (b"CONNECT code.example.org:443 HTTP/1.1\r\n", b"X-One: 1\r\n", b"X-Two: 2\r\n", b"X-Three: 3\r\n",
+                      b"X-Four: 4\r\n", shows, b"\r\n"):
+            slow.sendall(piece)
+            time.sleep(0.25)                # each piece well within the time; all of them together, not
+        assert slow.recv(64) == b""
+    except OSError:
+        pass                                # closed on us while still sending: the same answer
+    assert time.monotonic() - began < 5
+    slow.close()
+    monkeypatch.setattr(reader._Door, "ASK", 5.0)
+    assert _in_a_moment(lambda: door._held == [] and door._now == 0)    # each one forgotten when it ended
+    assert far.reached == 0
+    # the declared host, port 443, with the word: carried both ways to the chosen address
+    sock, head = _knock(door.port, b"CONNECT Code.Example.org:443 HTTP/1.1\r\n" + shows + b"\r\n")
+    assert head == b"HTTP/1.1 200 Connection established\r\n\r\n"
+    sock.sendall(b"hello")
+    assert sock.recv(16) == b"HELLO"
+    assert far.reached == 1 and len(door._held) == 2 and door._now == 1
+    sock.close()
+    assert _in_a_moment(lambda: door._held == [] and door._now == 0)
+    # an address that cannot be reached is said to git as such
+    def nowhere(self, far_socket):
+        raise OSError("nothing there")
+    monkeypatch.setattr(reader._Door, "_dial", nowhere)
+    sock, head = _knock(door.port, ask + shows + b"\r\n")
+    assert head.startswith(b"HTTP/1.1 502")
+    sock.close()
+    assert far.reached == 1
+
+
+def test_the_door_holds_few_at_a_time_a_bounded_number_in_all_and_closing_it_ends_every_one(doorway, monkeypatch):
+    import threading
+    way, door, far, shows = doorway["way"], doorway["door"], doorway["far"], doorway["shows"]
+    ask = b"CONNECT code.example.org:443 HTTP/1.1\r\n" + shows + b"\r\n"
+    monkeypatch.setattr(reader._Door, "AT_ONCE", 2)
+    one, head_one = _knock(door.port, ask)
+    two, head_two = _knock(door.port, ask)
+    assert head_one.startswith(b"HTTP/1.1 200") and head_two.startswith(b"HTTP/1.1 200")
+    assert _in_a_moment(lambda: far.reached == 2)
+    three, head_three = _knock(door.port, ask)                          # no room: closed at once, nothing asked
+    assert head_three == b"" and far.reached == 2 and door._now == 2
+    three.close()
+    started = time.monotonic()
+    way.done()                                                          # closing ends the two that were open
+    assert time.monotonic() - started < 5
+    for sock in (one, two):
+        sock.settimeout(5)
+        try:
+            assert sock.recv(16) == b""
+        except OSError:
+            pass                                                        # ended from the other side: as good
+        sock.close()
+    assert door._held == [] and door._now == 0 and door._listener.fileno() == -1
+    assert not door._server.is_alive() and not [t for t in door._threads if t.is_alive()]
+
+    # a bounded number in all, whoever asks and whatever for
+    monkeypatch.setattr(reader._Door, "IN_ALL", 3)
+    way.arguments(doorway["url"])
+    door = way._door
+    for _ in range(3):
+        sock, head = _knock(door.port, b"CONNECT code.example.org:443 HTTP/1.1\r\n\r\n")
+        assert head.startswith(b"HTTP/1.1 407")
+        sock.close()
+    assert _in_a_moment(lambda: door._now == 0)
+    sock, head = _knock(door.port, b"CONNECT code.example.org:443 HTTP/1.1\r\n\r\n")
+    assert head == b"" and door._ever == 3
+    sock.close()
+
+    # one still on its way to the address is given up when the door is closed, not waited for
+    monkeypatch.setattr(reader._Door, "IN_ALL", 64)
+    way.arguments(doorway["url"])
+    door = way._door
+    shows = b"Proxy-Authorization: Basic " + __import__("base64").b64encode(
+        way.environment()["GIT_CONFIG_VALUE_0"].split("//", 1)[1].rsplit("@", 1)[0].encode("ascii")) + b"\r\n"
+    on_its_way = threading.Event()
+    real_select = reader.select.select
+
+    def never_there(read, write, failed, wait):
+        if write:                                                       # the connection being made: not yet
+            on_its_way.set()
+            time.sleep(min(wait, 0.05))
+            return [], [], []
+        return real_select(read, write, failed, wait)
+    monkeypatch.setattr(reader.select, "select", never_there)
+    reached = far.reached
+    got = {}
+
+    def ask_and_wait():
+        got["sock"], got["head"] = _knock(door.port, b"CONNECT code.example.org:443 HTTP/1.1\r\n" + shows + b"\r\n")
+    asking = threading.Thread(target=ask_and_wait)
+    asking.start()
+    assert on_its_way.wait(10)
+    assert _in_a_moment(lambda: len(door._held) == 2)                   # held before it is connected
+    started = time.monotonic()
+    way.done()
+    assert time.monotonic() - started < 5
+    asking.join(10)
+    assert not asking.is_alive() and got["head"] == b""                 # no answer: it was never there
+    got["sock"].close()
+    assert door._held == [] and door._now == 0 and not [t for t in door._threads if t.is_alive()]
+    assert far.reached in (reached, reached + 1)                        # the stand-in may have seen it arrive; nobody used it
+
+
+def test_git_itself_goes_through_the_door_with_the_word_and_shows_it_nowhere(world, monkeypatch, tmp_path):
+    """The git of this machine, given what an older one is given: it reaches the stand-in, which only
+    whoever shows the word can, and the word is in none of what git writes or this reader reports."""
+    from src import outbound_fetch
+    far = _StandIn(says=b"this is no origin\n")       # plain words where git expects a handshake: it gives up at once
+    made = []
+
+    class Remembered(reader._Door):
+        def __init__(self, host, address):
+            super().__init__(host, address)
+            made.append(self)
+    monkeypatch.setattr(reader, "_Door", Remembered)
+    monkeypatch.setattr(Remembered, "PORT", far.port)
+    monkeypatch.setattr(reader, "_version", (2, 34))
+    monkeypatch.setattr(outbound_fetch, "classify_destination",
+                        lambda u, **kw: (outbound_fetch.ZONE_PUBLIC, [ipaddress.ip_address("127.0.0.1")]))
+    trace = tmp_path / "trace.txt"
+    way = reader.Https()
+    try:
+        with pytest.raises(reader.Refused) as refusal:                  # the stand-in is no origin: it speaks no TLS
+            reader.open_origin("https://code.example.org/team/widgets", str(world["ws"]), str(world["store"]),
+                               transport=way, trace=str(trace))
+    finally:
+        far.stop()
+    assert made and far.reached >= 1                                    # git got there, so it showed the word
+    assert all(door._closed.is_set() and door._held == [] for door in made) and way._door is None
+    written = "".join(p.read_text(encoding="utf-8", errors="replace")
+                      for p in (trace, tmp_path / "trace.txt.packet") if p.exists())
+    assert "code.example.org" in written                                # the trace is there, and it is git's
+    for door in made:
+        assert door._word not in written and door._word not in str(refusal.value)
+
+
+def test_what_a_door_opened_for_a_request_is_closed_with_it_however_it_ends(world):
+    class Counting(Local):
+        asked = closed = 0
+
+        def arguments(self, url):
+            type(self).asked += 1
+            return super().arguments(url)
+
+        def done(self):
+            type(self).closed += 1
+    door = Counting(world["url"])
+    origin = reader.open_origin(world["url"], str(world["ws"]), str(world["store"]), transport=door)
+    assert origin.status == "verified" and Counting.asked == Counting.closed >= 1
+    closed = Counting.closed
+    origin.budget = reader.Budget(operations=origin.operations)       # nothing left: refused before anything runs
+    with pytest.raises(reader.Refused):
+        origin._git(["fetch", "--quiet", world["url"]], network=True)
+    assert Counting.closed == closed + 1
+    origin._git(["rev-parse", "--git-dir"])                             # a read asks nothing of any door
+    assert Counting.closed == closed + 1
