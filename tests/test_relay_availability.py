@@ -114,6 +114,16 @@ def test_confirmed_delivery_after_a_pause_is_recorded():
     assert channel.delivered(ledger.events, RELAY) and not channel.closed(ledger.events, RELAY)
 
 
+def test_observation_failure_cannot_drop_the_tool_receipt(monkeypatch):
+    def broken(*args):
+        raise ValueError("unavailable status")
+
+    ledger = TurnLedger()
+    monkeypatch.setattr(channel, "observe", broken)
+    event = record(ledger)
+    assert ledger.events == [event] and event["ok"] and not paused(ledger)
+
+
 @pytest.mark.parametrize("data,is_error,expected", [
     (TERMINAL, False, True), (TERMINAL, True, False), (None, False, False),
 ])
