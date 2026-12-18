@@ -154,3 +154,83 @@ def test_shown_beside_an_undecided_close_and_never_counted_as_a_pass():
     assert with_seen["outcome"] == without["outcome"]
     assert [p["kind"] for p in with_seen["positive"]] == [p["kind"] for p in without["positive"]]
     assert not any(p["kind"] == "tests_passed" for p in with_seen["positive"])
+
+
+def test_a_way_of_starting_that_never_reported_is_said_apart_from_tests_that_have_no_result():
+    no_runner = {"output": "/usr/bin/python: No module named pytest\n", "exit_code": 1}
+    green = {"output": "=== 4 passed in 0.1s ===\n", "exit_code": 0}
+    failing = {"output": "FAILED tests/test_cart.py::test_total - assert 3 == 4\n=== 1 failed in 0.1s ===\n", "exit_code": 1}
+    other_way = "/opt/env/bin/python -m pytest tests/test_cart.py"
+
+    def bullets(runs):
+        return [b for b in so.audit_addendum(runs).split("\n- ") if b]
+
+    runs = {}
+    so.observe(runs, "/usr/bin/python -m pytest tests/test_cart.py", no_runner, 1)
+    so.observe(runs, other_way, green, 2)
+    only, = bullets(runs)
+    # the tests have a result, from the other way of starting them: nothing says they were not verified
+    assert "the same tests completed green when started another way: `" in only and "Those tests have a result" in only
+    assert "Nothing here asks you to make it work" in only and "say which way of starting the tests gave the result" in only
+    assert "No later run" not in only and "not verified" not in only and "unverified" not in only
+    # beside it, a file that never reported and that nothing else ran: that one is not verified, and each is said apart
+    so.observe(runs, "/usr/bin/python -m pytest tests/test_stock.py", no_runner, 3)
+    open_one, settled = bullets(runs)
+    assert "test_stock.py" in open_one and "test_cart.py" not in open_one
+    assert "No later run started the same way reported a result" in open_one and "that covers them completed" not in open_one
+    assert "check what they reported about the same tests before treating those tests as unverified" in open_one
+    assert "If none did, run them to a result or state plainly that they were not verified" in open_one
+    assert "test_cart.py" in settled and "test_stock.py" not in settled and "Those tests have a result" in settled
+    # the other way reports failures later: its green is no longer the last word, and both facts stay on the record
+    so.observe(runs, other_way, failing, 4)
+    cart = next(run for key, run in runs.items() if run.get("incomplete") and "test_cart" in key)
+    assert cart["green_elsewhere"] == 2 and cart["failed_elsewhere"] == 4
+    failed, open_two, on_record = bullets(runs)
+    assert "Failures remain unexplained" in failed and "`tests/test_cart.py::test_total`" in failed
+    # a failure is a result too: nothing says no later run completed, and nothing is asked twice
+    assert "test_stock.py" in open_two and "test_cart.py" not in open_two
+    assert "test_cart.py" in on_record and "completed green and reported failures in a later run" in on_record
+    assert "Those failures are a result too" in on_record and "Nothing here asks you to make it work" in on_record
+    for asked in ("No later run", "not verified", "unverified", "run them to a result"):
+        assert asked not in on_record
+    assert "Those tests have a result" not in so.audit_addendum(runs)
+    # green again that way: the failure is settled by the run that reported it, and the first way is back to what it was
+    so.observe(runs, other_way, green, 5)
+    assert "failed_elsewhere" not in cart and cart["green_elsewhere"] == 5
+    open_one, settled = bullets(runs)
+    assert "test_stock.py" in open_one and "test_cart.py" in settled and "Failures remain" not in so.audit_addendum(runs)
+    # what counts is the order things happened in, not the round: two of them can share one
+    so.observe(runs, other_way, failing, 6)
+    so.observe(runs, other_way, green, 6)
+    assert "failed_elsewhere" not in cart
+    so.observe(runs, other_way, green, 7)
+    so.observe(runs, other_way, failing, 7)
+    assert cart["failed_elsewhere"] == 7 and "Those tests have a result" not in so.audit_addendum(runs)
+    # a wider run that fails on something else, or a failure another step of the command may have printed,
+    # says nothing about these tests: the green stays the last word about them, and each fact stands on its own
+    runs = {}
+    so.observe(runs, "/usr/bin/python -m pytest tests/test_cart.py", no_runner, 1)
+    so.observe(runs, other_way, green, 2)
+    elsewhere = {"output": "FAILED tests/test_stock.py::test_count - assert 1 == 2\n=== 1 failed, 3 passed in 0.1s ===\n", "exit_code": 1}
+    so.observe(runs, "/opt/env/bin/python -m pytest tests", elsewhere, 3)
+    so.observe(runs, other_way + "; cat old_run.log", failing, 4)
+    cart = next(run for key, run in runs.items() if run.get("incomplete"))
+    assert "failed_elsewhere" not in cart and cart["green_elsewhere"] == 2
+    note = so.audit_addendum(runs)
+    assert "Those tests have a result" in note and "reported failures in a later run" not in note
+    assert "Failures remain unexplained" in note and "`tests/test_stock.py::test_count`" in note
+    so.observe(runs, other_way, failing, 5)                       # the very same tests, its own output: now it is linked
+    assert cart["failed_elsewhere"] == 5
+    # the shortest of these: it never reported one way, and the other way reports failures with no pass before.
+    # Nothing links the two, so what is said of the first is only what is known of it: nothing claims that no
+    # run of those tests completed, and the failure is asked about where failures are
+    short = {}
+    so.observe(short, "/usr/bin/python -m pytest tests/test_cart.py", no_runner, 1)
+    so.observe(short, other_way, failing, 2)
+    failed, residual = bullets(short)
+    assert "Failures remain unexplained" in failed and "`tests/test_cart.py::test_total`" in failed
+    assert "test_cart.py" in residual and "No later run started the same way reported a result" in residual
+    assert "Other runs of this task may have" in residual and "completed" not in residual
+    # the way that never reported is settled only by itself
+    so.observe(runs, "/usr/bin/python -m pytest tests/test_cart.py", green, 8)
+    assert not any(run.get("incomplete") and "test_cart" in key for key, run in runs.items())

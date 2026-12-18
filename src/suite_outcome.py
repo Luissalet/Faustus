@@ -646,6 +646,18 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
         runs.pop(key, None)
         runs[key] = {"line": line, "names": names, "round": round_num, "shown": shown,
                      "asserted": not incomplete and bool(_ASSERTED.search(line)), "incomplete": incomplete}
+        if not incomplete and own:
+            # A run that never reported, whose tests completed green when
+            # started another way: when that other way reports failures later,
+            # the green is no longer the last word about those tests. Both
+            # facts stay on the record, in the order they came. Said only of
+            # the very same tests: a wider run that fails may be failing on
+            # something else, and a failure another step of the command may
+            # have printed is not this run's. Those stay facts of their own.
+            for other in [k for k in runs if k != key and runs[k].get("incomplete")
+                          and runs[k].get("green_elsewhere") is not None
+                          and _covers(key, k, any_launcher=True) and _covers(k, key, any_launcher=True)]:
+                runs[other]["failed_elsewhere"] = round_num
         while len(runs) > MAX_RUNS:
             runs.pop(next(iter(runs)))
         return seen
@@ -662,6 +674,7 @@ def observe(runs: Dict[str, Dict[str, Any]], command: str, result: Any, round_nu
         runs.pop(earlier, None)
     for earlier in [k for k in runs if runs[k].get("incomplete") and _covers(key, k, any_launcher=True)]:
         runs[earlier]["green_elsewhere"] = round_num
+        runs[earlier].pop("failed_elsewhere", None)     # green again since: that is the last word now
     return seen
 
 
@@ -804,9 +817,25 @@ def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
         named = (": " + ", ".join(f"`{without_parameters(n)}`" for n in run.get("names") or [])) if run.get("names") else ""
         again = " (run again since, without reaching a result)" if run.get("unfinished_since") else ""
         parts.append(f"`{_shown(key, run)}` ended with `{run.get('line')}`{named}{again}")
-    unfinished = [f"`{_shown(key, run)}` ({run.get('line')}"
-                  + ("; the same tests completed green when started another way" if run.get("green_elsewhere") else "") + ")"
-                  for key, run in [item for item in open_runs if item[1].get("incomplete")][-3:]]
+    # A run that ended without a result is one of three things, and they are
+    # said apart. Nothing on record links a result to its tests: what is
+    # said is only what is known, that this way of starting them reported
+    # none, and the reader is sent to what other runs reported before the
+    # tests are called unverified (another run may hold a result that is not
+    # linked here: a failure with no pass before it, a wider run, a filtered
+    # one). They completed green started another way: what
+    # is open is the first way of starting them, not the tests. They
+    # completed green that other way and reported failures later: a failure
+    # is a result too, and it is asked about where failures are listed; here
+    # it is only put on record beside the attempt that never reported.
+    without = [item for item in open_runs if item[1].get("incomplete")]
+
+    def _listed(wanted) -> List[str]:
+        return [f"`{_shown(key, run)}` ({run.get('line')})" for key, run in without if wanted(run)][-3:]
+
+    unfinished = _listed(lambda run: run.get("green_elsewhere") is None)
+    elsewhere = _listed(lambda run: run.get("green_elsewhere") is not None and run.get("failed_elsewhere") is None)
+    failed_since = _listed(lambda run: run.get("green_elsewhere") is not None and run.get("failed_elsewhere") is not None)
     text = ""
     if parts:
         text += (
@@ -819,7 +848,23 @@ def audit_addendum(runs: Optional[Dict[str, Dict[str, Any]]]) -> str:
         text += (
             "\n- Test commands of this task ended without reporting a result: " + "; ".join(unfinished) + ". That "
             "is neither a pass nor a failing test: the run may not have started, or another step of the same "
-            "command may have ended it. No later run that covers them completed. Either run them to a result or "
-            "state plainly that they were not verified."
+            "command may have ended it. No later run started the same way reported a result. Other runs of this "
+            "task may have: check what they reported about the same tests before treating those tests as "
+            "unverified. If none did, run them to a result or state plainly that they were not verified."
+        )
+    if elsewhere:
+        text += (
+            "\n- Test commands of this task ended without reporting a result when started one way, and the same "
+            "tests completed green when started another way: " + "; ".join(elsewhere) + ". Those tests have a "
+            "result: the one from the other way of starting them. What has none is this way of starting them, "
+            "which may never have got as far as a test. Nothing here asks you to make it work. When you report, "
+            "say which way of starting the tests gave the result."
+        )
+    if failed_since:
+        text += (
+            "\n- Test commands of this task ended without reporting a result when started one way; started another "
+            "way, the same tests completed green and reported failures in a later run: " + "; ".join(failed_since)
+            + ". Those failures are a result too, and they stand with the failures of this task. This line only "
+            "records that the first way of starting the tests never reported. Nothing here asks you to make it work."
         )
     return text
