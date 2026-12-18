@@ -79,8 +79,10 @@ def _export_bytes(fmt: str, name: str) -> bytes:
     if fmt == "docx":
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
+            # The route and the expected bytes are built separately. Use
+            # ZipInfo's fixed timestamp so crossing a clock tick cannot change them.
             zf.writestr(
-                "word/document.xml",
+                zipfile.ZipInfo("word/document.xml"),
                 f'<?xml version="1.0"?><w:document><w:body><w:p>{name}</w:p>'
                 "</w:body></w:document>",
             )
