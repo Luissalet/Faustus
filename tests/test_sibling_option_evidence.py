@@ -31,7 +31,7 @@ NEW = """def export(settings):
 """
 
 
-def _run(root, writes=WRITES, reads=READS, calls=CALLS, new=NEW):
+def _run(root, writes=WRITES, reads=READS, calls=CALLS, new=NEW, ledger=None):
     seen = {}
     for path, source in [('pkg/export.py', writes), ('pkg/reader.py', reads), ('tests/test_grid.py', calls)]:
         file = root / path
@@ -42,6 +42,10 @@ def _run(root, writes=WRITES, reads=READS, calls=CALLS, new=NEW):
     for args in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'base']):
         subprocess.run(['git', '-C', str(root), '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
                         *args], check=True, capture_output=True)
+    if ledger is not None:
+        from src import run_footprint
+        run_footprint.remember('input-note', str(root))
+        ledger.search_lines = seen
     (root / 'pkg/export.py').write_text(new, encoding='utf-8')
     own = ['pkg/export.py']
     pairs = us.unchanged_siblings(str(root), own, own, seen)
@@ -93,7 +97,7 @@ def test_unrelated_or_ambiguous_inputs_leave_only_the_import(tmp_path, calls):
 
 def test_ambiguous_writes_do_not_assign_keys_by_position(tmp_path):
     pairs, links = _run(tmp_path, writes=WRITES.replace('HEIGHT', 'WIDTH'), new=NEW.replace('HEIGHT', 'WIDTH'))
-    assert not pairs or all(pair[-1] == 'unknown' for pair in pairs)
+    assert pairs and all(pair[-1] == 'unknown' for pair in pairs)
     assert us.audit_addendum(pairs, links) == us.audit_addendum(pairs, dict(links))
 
 
@@ -130,3 +134,39 @@ def test_wrapping_the_replacement_maintains_the_original_link(tmp_path):
     new = WRITES.replace("['width'] = settings['WIDTH']", "['columns'] = (\n        settings['WIDTH'])")
     pairs, _ = _run(tmp_path, new=new)
     assert pairs == [('pkg/reader.py', 2, 'pkg/export.py', 2, 'earlier')]
+
+
+@pytest.mark.parametrize('writes,new', [
+    (WRITES, "def export(settings):\n    write('columns', 'rows', settings['WIDTH'], settings['HEIGHT'])\n"),
+    ("def export(settings):\n    pick('width', settings['WIDTH'], 'height', settings['HEIGHT'])\n",
+     "def export(settings):\n    pick('columns', settings['WIDTH'],\n         'rows', settings['HEIGHT'])\n"),
+])
+def test_unpaired_edits_still_point_to_the_block_without_claiming_a_match(tmp_path, writes, new):
+    pairs, links = _run(tmp_path, writes=writes, new=new)
+    assert [(p[1], p[3], p[4]) for p in pairs] == [(2, 2, 'unknown'), (5, 2, 'unknown')]
+    assert 'start of the block' in us.edit_note(pairs, links)
+    assert us.edit_note(pairs, links) == us.edit_note(pairs, dict(links))
+
+
+def test_a_multi_element_edit_does_not_hide_its_neighbour(tmp_path):
+    writes = WRITES.replace("settings['WIDTH']", "settings['WIDTH'] or 'auto'")
+    new = NEW.replace("settings['WIDTH']", "settings['WIDTH'] or 'fixed'")
+    pairs, links = _run(tmp_path, writes=writes, new=new)
+    assert [(p[1], p[4]) for p in pairs] == [(2, 'unknown'), (5, 'new')]
+    assert 'earlier key' not in us.edit_note([pairs[0]], links)
+    assert 'earlier key at line 6' in us.edit_note([pairs[1]], links)
+
+
+def test_input_locations_reach_the_edit_result_but_not_the_ledger(tmp_path):
+    from types import SimpleNamespace
+    from src import agent_loop
+
+    ledger = SimpleNamespace(notes=[])
+    _run(tmp_path, ledger=ledger)
+    event = {'ok': True, 'kind': 'mutation', 'paths': ['pkg/export.py']}
+    note = agent_loop._sibling_edit_note(ledger, event, str(tmp_path), 'input-note')
+    assert 'earlier key at line 5, replacement key unseen in those inputs' in note
+    assert 'earlier key at line 6, replacement key at line 8' in note
+    assert all(mark.startswith('sibling_shown:') for mark in ledger.notes)
+    assert 'width' not in repr(ledger.notes) and 'rows' not in repr(ledger.notes)
+    assert agent_loop._sibling_edit_note(ledger, event, str(tmp_path), 'input-note') == ''

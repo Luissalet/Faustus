@@ -161,10 +161,11 @@ def _single_changes(lines: List[str], changed: set) -> Dict[tuple, List[int]]:
     return locations
 
 
-def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
+def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, Optional[set]]]]:
     """path -> (removed line, elements on it that its replacement dropped,
-    line where the replacement now stands, elements the replacement brought)."""
-    out: Dict[str, List[Tuple[str, set, int, set]]] = {}
+    line where the replacement now stands, elements the replacement brought).
+    When the last field is None the line points only to the start of the block."""
+    out: Dict[str, List[Tuple[str, set, int, Optional[set]]]] = {}
     path = ""
     start = 0
     removed: List[str] = []
@@ -183,12 +184,14 @@ def _replaced_lines(diff: str) -> Dict[str, List[Tuple[str, set, int, set]]]:
                 # element brought by another edit in the same block.
                 old = _single_changes(removed, before - kept)
                 new = _single_changes(added, kept - before)
-                for context, offsets in old.items():
-                    matches = new.get(context, [])
-                    if len(offsets) == len(matches) == 1:
-                        line, index = removed[offsets[0]], matches[0]
-                        out.setdefault(path, []).append(
-                            (line.strip(), _elements(line) - kept, start + index, _elements(added[index]) - before))
+                paired = {offsets[0]: new[key][0] for key, offsets in old.items()
+                          if len(offsets) == 1 and len(new.get(key, [])) == 1}
+                for offset, line in enumerate(removed):
+                    gone = _elements(line) - kept
+                    if gone:
+                        index = paired.get(offset)
+                        came = _elements(added[index]) - before if index is not None else None
+                        out.setdefault(path, []).append((line.strip(), gone, start + (index or 0), came))
         removed.clear()
         added.clear()
 
@@ -229,7 +232,7 @@ class _Findings(list):
 
 
 def _lookup(tree: ast.AST, number: int, gone: set, came: set) -> Optional[_Lookup]:
-    """One literal key read from a parameter, possibly through nested mappings."""
+    """One literal key read with .get from the first parameter, possibly through nested mappings."""
     if len(gone) != 1 or len(came) != 1:
         return None
     try:
@@ -301,7 +304,7 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
         return []
     if proc.returncode != 0 or not proc.stdout:
         return []
-    anchors: List[Tuple[str, set, str, int, set]] = []
+    anchors: List[Tuple[str, set, str, int, Optional[set]]] = []
     for path, lines in _replaced_lines(proc.stdout).items():
         anchors.extend((text, gone, path, at, came) for text, gone, at, came in lines if text in seen.get(path, {}))
     if not anchors:
@@ -337,13 +340,13 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
                     # Over the statement's own code when that can be told; otherwise
                     # nothing is claimed to be there already.
                     code = statement(where[text])
-                    if code is None:
-                        state = "unknown"   # which statement of the line holds what is not told: nothing is claimed
+                    if code is None or came is None:
+                        state = "unknown"
                     else:
                         state = "new" if came & _elements(code) else "earlier"
                     pair = (path, where[text], origin, at, state)
                     if mark(pair) not in already:
-                        hits[pair] = gone, came
+                        hits[pair] = gone, came or set()
         if hits:
             selected = sorted(hits, key=lambda p: p[1])[:MAX_PER_FILE]
             found.extend(selected)
@@ -606,7 +609,7 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
             if lines:
                 links[path] = (test, min(lines))
                 for pair, lookup in getattr(found, 'lookups', {}).items():
-                    if pair[0] == path and time.monotonic() - started <= timeout:
+                    if pair[0].replace("\\", "/") == path and time.monotonic() - started <= timeout:
                         links.inputs[pair] = _input_note(tree, lookup)
     return links
 
@@ -638,7 +641,8 @@ def _listed(found: List[Pair], links: Optional[Dict[str, Link]] = None) -> str:
     where one was shown, a test of the project that imports its module."""
     reads = {"new": "what the replacement brought already appears in that statement",
              "earlier": "only what was replaced appears in that statement",
-             "unknown": "whether it already carries what the replacement brought could not be determined"}
+             "unknown": "the edit location may be the start of the block; whether the statement already "
+                        "carries what the replacement brought could not be determined"}
 
     def describe(pair: Pair) -> str:
         path, line, origin, at, status = pair
