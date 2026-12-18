@@ -178,6 +178,86 @@ def test_a_file_named_as_a_test_goes_before_a_helper_kept_among_the_tests(tmp_pa
     assert us.test_links(root, [PAIR]) == {PLACE: ("tests/conftest.py", 2)}                  # shown as what it is: a file among the tests
 
 
+@pytest.mark.parametrize("filename", ["test_reader.py", "reader_test.py", "test_reader_streams.py",
+                                      "async_reader_test.py"])
+def test_module_name_beats_an_incidental_import_with_one_read_left(tmp_path, monkeypatch, filename):
+    suite = "tests/flows/" + filename
+    root = _project(tmp_path, {
+        "lib/shop/test_debt.py": "def helper():\n    from shop import reader\n",
+        "lib/shop/test_breaders.py": "from shop import reader\n",
+        suite: "from shop import reader\n\ndef test_read():\n    pass\n",
+    })
+    monkeypatch.setattr(us, "MAX_TESTS_READ", 1)
+    assert us.test_links(root, [PAIR]) == {PLACE: (suite, 1)}
+
+
+def test_name_helps_find_an_import_but_never_supplies_one(tmp_path):
+    root = _project(tmp_path, {
+        "tests/test_reader.py": "from other import reader\n",
+        "lib/shop/test_reader_errors.py": "from . import reader\n",
+        "tests/test_reader_errors.py": "import shop.reader\n",
+    })
+    assert us.test_links(root, [PAIR]) == {PLACE: ("lib/shop/test_reader_errors.py", 1)}
+    assert us.test_links(root, [PAIR], modified_paths=["lib/shop/test_reader_errors.py"]) == {
+        PLACE: ("tests/test_reader_errors.py", 1)}
+
+
+def test_each_module_gets_its_own_test_when_one_imports_both(tmp_path):
+    writer = "lib/shop/writer.py"
+    other = (writer, 3, "lib/shop/transport.py", 4, "earlier")
+    root = _project(tmp_path, {
+        "lib/shop/test_reader.py": "from shop import reader, writer\n",
+        "tests/test_writer.py": "import shop.writer\n",
+    })
+    for pairs in ([PAIR, other], [other, PAIR]):
+        assert us.test_links(root, pairs) == {
+            PLACE: ("lib/shop/test_reader.py", 1), writer: ("tests/test_writer.py", 1)}
+
+
+def test_switching_files_never_attaches_inputs_of_the_previous_file(tmp_path, monkeypatch):
+    writer = "lib/shop/writer.py"
+    other = (writer, 3, "lib/shop/transport.py", 4, "earlier")
+    found = us._Findings()
+    found.extend([PAIR, other])
+    found.lookups[other] = ("connect", (), "short", "expanded")
+    root = _project(tmp_path, {
+        "lib/shop/test_reader.py": "from shop import reader, writer\ndef test_old():\n    writer.connect({'short': 1})\n",
+        "tests/test_writer.py": "import shop.writer\ndef test_new():\n    shop.writer.connect({'expanded': 2})\n",
+    })
+    with monkeypatch.context() as cap:
+        cap.setattr(us, "MAX_TESTS_READ", 1)
+        first = us.test_links(root, found)
+        assert first[writer][0] == "lib/shop/test_reader.py" and "earlier key at line 3" in first.inputs[other]
+    best = us.test_links(root, found)
+    assert best[writer][0] == "tests/test_writer.py" and "replacement key at line 3" in best.inputs[other]
+    assert "earlier key at line" not in best.inputs[other]
+
+    # Expire after the better import is found, just before checking its inputs.
+    clock = [0.0]
+    original = us._imports
+
+    def imports(tree, dirs):
+        if dirs == ["tests"]:
+            clock[0] = 10.0
+        return original(tree, dirs)
+
+    monkeypatch.setattr(us, "_imports", imports)
+    monkeypatch.setattr(us.time, "monotonic", lambda: clock[0])
+    expired = us.test_links(root, found)
+    assert expired[writer] == best[writer] and other not in expired.inputs
+
+
+def test_exact_name_precedes_a_qualified_name_but_the_latter_is_a_fallback(tmp_path, monkeypatch):
+    root = _project(tmp_path, {
+        "lib/shop/test_reader_options.py": "from . import reader\n",
+        "tests/test_reader.py": "from shop import reader\n",
+    })
+    monkeypatch.setattr(us, "MAX_TESTS_READ", 1)
+    assert us.test_links(root, [PAIR]) == {PLACE: ("tests/test_reader.py", 1)}
+    assert us.test_links(root, [PAIR], modified_paths=["tests/test_reader.py"]) == {
+        PLACE: ("lib/shop/test_reader_options.py", 1)}
+
+
 def test_only_a_test_the_project_tracks_and_the_request_left_alone_counts(tmp_path):
     root = _project(tmp_path, {"tests/test_tracked.py": "from shop import reader\n", "lib/shop/helpers.py": "from shop import reader\n"})
     _write(tmp_path, {"tests/test_written_now.py": "from shop import reader\n"})                  # not tracked

@@ -538,6 +538,33 @@ def _input_note(tree: ast.AST, lookup: _Lookup) -> str:
             f"named like the reader, earlier key {location(old)}, replacement key {location(new)}{combination}")
 
 
+def _test_rank(test: str, path: str) -> Tuple[int, int, int, str]:
+    """Spend the bounded reads on conventional names first. A name never proves an import."""
+    parts = test.split("/")
+    source = path.split("/")
+    shared = 0
+    for a, b in zip(parts[:-1], source[:-1]):
+        if a != b:
+            break
+        shared += 1
+    stem = source[-1][:-3]
+    if stem == "__init__" and len(source) > 1:
+        stem = source[-2]
+    base = parts[-1][:-3]
+    subjects = []
+    if base.startswith("test_") and len(base) > 5:
+        subjects.append(base[5:])
+    if base.endswith("_test") and len(base) > 5:
+        subjects.append(base[:-5])
+    if stem in subjects:
+        tier = 0
+    elif any(f"_{stem}_" in f"_{subject}_" for subject in subjects):
+        tier = 1
+    else:
+        tier = 2 if subjects else 3  # helpers kept among the tests come last
+    return tier, -shared, len(test), test
+
+
 def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Iterable[str]] = None,
                timeout: float = TEST_LINK_SECONDS) -> Dict[str, Link]:
     """For each unchanged place, one file among the project's tests with an
@@ -559,28 +586,22 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
     touched = {str(p).replace("\\", "/") for p in (modified_paths or ())}
     tests = [p for p in tracked if p.endswith(".py") and _is_test_path(p) and p not in touched and p not in wanted]
 
-    def nearness(test: str) -> Tuple[int, int, int, str]:
-        # A file named as a test goes before any helper or shared setup kept among the tests,
-        # however near: those are read only when no test file shows the import.
-        base = test.rsplit("/", 1)[-1]
-        named = 0 if re.match(r"test_.+\.py$|.+_test\.py$", base) else 1
-        best = 0
-        for path in names:
-            shared = 0
-            for a, b in zip(test.split("/")[:-1], path.split("/")[:-1]):
-                if a != b:
-                    break
-                shared += 1
-            stem = path.rsplit("/", 1)[-1][:-3]
-            best = max(best, shared * 2 + (1 if stem != "__init__" and stem in test.rsplit("/", 1)[-1] else 0))
-        return (named, -best, len(test), test)
-
+    # Read a file only once even if it imports several modules. Its best rank
+    # determines when to read it, but each module keeps its own best import.
+    order = sorted(min(_test_rank(test, path) for path in names) for test in tests)
+    chosen = {}
     words = {path: {name.rsplit(".", 1)[-1] for name in found_names} for path, found_names in names.items()}
     links = _Links()
     read = 0
-    for test in sorted(tests, key=nearness):
-        if len(links) == len(names) or read >= MAX_TESTS_READ or time.monotonic() - started > timeout:
+    for rank in order:
+        if read >= MAX_TESTS_READ or time.monotonic() - started > timeout:
             break
+        if len(chosen) == len(names) and rank >= max(chosen.values()):
+            break  # no remaining file can improve any module's link
+        test = rank[-1]
+        candidates = [p for p in names if p not in chosen or _test_rank(test, p) < chosen[p]]
+        if not candidates:
+            continue
         full = _inside(root, test)
         if full is None:
             continue
@@ -593,7 +614,7 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
         if len(raw) > MAX_TEST_BYTES:
             continue    # not read whole: nothing is concluded from part of a file
         text = raw.decode("utf-8", errors="replace")
-        open_paths = [path for path in names if path not in links and any(word in text for word in words[path])]
+        open_paths = [path for path in candidates if any(word in text for word in words[path])]
         if not open_paths:
             continue
         try:
@@ -607,10 +628,13 @@ def test_links(workspace: str, found: List[Pair], modified_paths: Optional[Itera
             lines = [line for name, line, relative in brought
                      if (name == whole if relative else name in names[path])]
             if lines:
+                chosen[path] = _test_rank(test, path)
                 links[path] = (test, min(lines))
                 for pair, lookup in getattr(found, 'lookups', {}).items():
-                    if pair[0].replace("\\", "/") == path and time.monotonic() - started <= timeout:
-                        links.inputs[pair] = _input_note(tree, lookup)
+                    if pair[0].replace("\\", "/") == path:
+                        links.inputs.pop(pair, None)
+                        if time.monotonic() - started <= timeout:
+                            links.inputs[pair] = _input_note(tree, lookup)
     return links
 
 
