@@ -240,10 +240,21 @@ class ProjectOriginTool:
             if action == "identity":
                 return self._identity(sessions, session)
             if action == "later_changes":
-                return self._later(sessions, session, why, args, url)
-            if action == "change":
-                return self._change(sessions, session, why, args, url, ctx)
-            return self._current(sessions, session, why, url, ctx, local)
+                result = self._later(sessions, session, why, args, url)
+            elif action == "change":
+                result = self._change(sessions, session, why, args, url, ctx)
+            else:
+                result = self._current(sessions, session, why, url, ctx, local)
+            # The reader has settled the cost of this call. Cached data may
+            # still be read at zero. Never displace a patch or its delivery note.
+            remaining = session.remaining
+            note = f"\nOrigin network attempts left for this workspace in this session: {remaining}."
+            if not remaining:
+                note += " Only locally available history can be read."
+            size = sum(len(v) for v in result.values() if isinstance(v, str))
+            if result.get("output") and size + len(note) <= _result_chars():
+                result["output"] += note
+            return result
         except sessions.Refused as exc:
             return {"error": f"project_origin: {exc}", "exit_code": 1}
 
@@ -311,7 +322,7 @@ class ProjectOriginTool:
         full, total = out["full_patch"], int(out.get("patch_chars") or len(out["full_patch"]))
         head = [f"Published change {out['id']} ({out['date']}) in {out['origin']}, for: {', '.join(out['paths'])}.", NOTICE,
                 f"Subject: {out['subject']}"]
-        others = _others(out["also_touched"], out["touched_total"] - len(out["paths"]) - len(out["also_touched"]))
+        others = _others(out["also_touched"], out["also_touched_total"] - len(out["also_touched"]))
         if others:
             head.append(others)
         # what is left for the patch once everything else in the result is counted
