@@ -12309,6 +12309,8 @@ This can discard local changes in tracked files.	Puede descartar cambios locales
 This can delete one or more sets of temporarily saved changes.	Puede borrar uno o varios conjuntos de cambios guardados temporalmente.
 This can rewrite repository history.	Puede reescribir el historial del repositorio.
 This can delete a reference from the repository.	Puede borrar una referencia del repositorio.
+This can remove the record that makes dropped commits recoverable.	Puede borrar el registro que permite recuperar commits descartados.
+This can permanently delete commits and objects that nothing references.	Puede borrar para siempre commits y objetos a los que nada hace referencia.
 This can remove a database, schema, or table and its data.	Puede borrar una base de datos, un esquema o una tabla con sus datos.
 This can remove all rows from a table.	Puede borrar todas las filas de una tabla.
 This can delete every row because the statement has no filter.	Puede borrar todas las filas porque la sentencia carece de filtro.

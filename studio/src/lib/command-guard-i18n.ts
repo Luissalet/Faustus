@@ -24,6 +24,8 @@ const ruleReasons: Record<string, () => string> = {
   'git.stash_drop': () => t('This can delete one or more sets of temporarily saved changes.'),
   'git.filter_branch': () => t('This can rewrite repository history.'),
   'git.update_ref_delete': () => t('This can delete a reference from the repository.'),
+  'git.reflog_expire': () => t('This can remove the record that makes dropped commits recoverable.'),
+  'git.gc_prune_now': () => t('This can permanently delete commits and objects that nothing references.'),
   'db.drop_object': () => t('This can remove a database, schema, or table and its data.'),
   'db.truncate': () => t('This can remove all rows from a table.'),
   'db.delete_without_where': () => t('This can delete every row because the statement has no filter.'),
