@@ -441,7 +441,7 @@ def _candidate(*, title: str, layer: str, category: str, relation: str,
         payload["detail"] = str(detail)[:2000]
     if verification:
         payload["verification"] = _clean(verification, limit=16)
-    return ImprovementCandidate.parse(payload, "candidate")
+    return ImprovementCandidate.from_discovery(payload)
 
 
 def _clean(values: Sequence[Any], *, limit: int) -> List[str]:

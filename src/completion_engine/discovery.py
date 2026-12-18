@@ -172,7 +172,7 @@ def _candidate(*, title: str, layer: str, category: str, source: str,
         payload["dedupe_key"] = str(dedupe_key)[:300]
     if required_effects:
         payload["required_effects"] = _clean(required_effects, limit=16)
-    return ImprovementCandidate.parse(payload, "candidate")
+    return ImprovementCandidate.from_discovery(payload)
 
 
 def _clean(values: Sequence[Any], *, limit: int) -> List[str]:
