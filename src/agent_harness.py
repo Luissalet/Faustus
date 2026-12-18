@@ -2144,6 +2144,12 @@ class TurnLedger:
         ev["verification_key"] = hashlib.sha256(json.dumps(
             identity, sort_keys=True, ensure_ascii=False, default=str,
         ).encode("utf-8", errors="surrogatepass")).hexdigest()
+        if tool.startswith("mcp__"):
+            try:
+                from src import relay_channel
+                relay_channel.observe(ev, arguments, result, self.events, self.notes)
+            except Exception:  # noqa: BLE001 - a reminder must not interrupt tool recording
+                logger.debug("Conversation availability check skipped", exc_info=True)
         if ok and _has_remote_source_result(tool, content, result):
             ev["remote_source_read"] = True
         if ok and _has_computed_list_result(tool, content, result):

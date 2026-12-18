@@ -17373,9 +17373,12 @@ async def _stream_agent_loop_body(
                 if unattended and _hc_text else None
             )
             if _relay_tool:
+                from src import relay_channel as _relay_channel
+                if _relay_channel.pause_reminder(_relay_tool, _ledger.events, _ledger.notes, _mcp_schemas):
+                    _relay_tool = None
+            if _relay_tool:
                 # Saying it again and again while nothing the run does succeeds
                 # changes nothing: after a few in a row the turn is let end.
-                from src import relay_channel as _relay_channel
                 _relay_done_now = sum(1 for _e in _ledger.events if isinstance(_e, dict) and _e.get("ok"))
                 _relay_say, _relay_streak = _relay_channel.insist(_relay_streak, _relay_done_now, _relay_done_at_last)
                 _relay_done_at_last = _relay_done_now
