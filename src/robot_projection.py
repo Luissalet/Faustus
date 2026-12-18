@@ -526,12 +526,16 @@ def _event_row(event: Any) -> Dict[str, Any]:
 
 def _verification(value: Any) -> Dict[str, Any]:
     """The verdict as scalars plus the failure lines — never ``output_tail``,
-    1500 raw characters whose signal is already in ``summary``/``failures``."""
-    verdict = _scalars(value, drop=("output_tail",))
+    1500 raw characters whose signal is already in ``summary``/``failures``,
+    nor ``failures_key``, which is there to compare two rounds and tells a
+    reader nothing."""
+    verdict = _scalars(value, drop=("output_tail", "failures_key"))
     failures = _strings(_dict(value).get("failures"), 10)
     if failures:
         verdict["failures"] = failures
-    for key in ("new_failures", "pre_existing"):
+    # "failure_whose" goes with "failures", one for one: whose each is was settled
+    # where the verdict was made, and is not to be worked out again from the lists.
+    for key in ("new_failures", "pre_existing", "unattributed", "failure_whose"):
         rows = _strings(_dict(value).get(key), 10)
         if rows:
             verdict[key] = rows

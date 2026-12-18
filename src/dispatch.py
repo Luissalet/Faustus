@@ -265,6 +265,9 @@ def _round_artifact(job: "DispatchJob", v: Dict[str, Any]) -> str:
     parts = [
         str(v.get("summary") or ""),
         "\n".join(str(f) for f in (v.get("failures") or [])[:20]),
+        # the failures as they were read, in one mark: two rounds whose failures
+        # only read alike did not leave the same thing behind
+        ("failures: " + str(v.get("failures_key"))) if v.get("failures_key") else "",
         str(v.get("output_tail") or "")[-2000:],
         "changed: " + ", ".join(touched),
     ]
@@ -972,9 +975,18 @@ def run_verification(workspace: Optional[str], verify: str, changed: List[str], 
         "mode": mode, "ran": bool(res.get("ran")), "ok": res.get("ok"), "inconclusive": bool(res.get("inconclusive")),
         "kind": res.get("kind"), "command": _squash(res.get("command"), 300), "scope": res.get("scope"),
         "exit_code": res.get("exit_code"), "timed_out": bool(res.get("timed_out")), "duration_s": res.get("duration_s"),
-        "summary": _squash(res.get("summary"), 300), "failures": [_squash(f, 200) for f in (res.get("failures") or [])[:10]],
-        "output_tail": str(res.get("output_tail") or "")[-1500:],
+        # Failures and output leave the way `project_tests` shows them (a test's
+        # name without the values it was run with): shown first, cut after.
+        "summary": _squash(res.get("summary"), 300),
+        "failures": [_squash(pt.shown_failure(f), 200) for f in (res.get("failures") or [])[:10]],
+        "output_tail": pt.shown_output(str(res.get("output_tail") or ""))[-1500:],
     }
+    if res.get("failures"):
+        # Whose each one is, in the same order, and one mark for the whole set:
+        # both made from the failures as they were read. Two that are shown
+        # alike, or cut alike, are still two, and one may have failed before.
+        out["failure_whose"] = pt.whose_failures(res)[:10]
+        out["failures_key"] = pt.failures_key(res, salt=_FAILURES_KEY_SALT)
     if res.get("output_matched") is not None:
         # Only ever present when something was declared. Without it a run the
         # oracle overturned reads as `ok: False` beside a summary saying "47
@@ -983,9 +995,9 @@ def run_verification(workspace: Optional[str], verify: str, changed: List[str], 
         out["expected_output_contains"] = str(expected_output or "")
     if res.get("related_files"):
         out["related_files"] = [str(p) for p in res["related_files"][:12]]
-    for k in ("new_failures", "pre_existing"):
+    for k in ("new_failures", "pre_existing", "unattributed"):
         if res.get(k):
-            out[k] = [_squash(f, 200) for f in res[k][:10]]
+            out[k] = [_squash(pt.shown_failure(f), 200) for f in res[k][:10]]
     if res.get("pre_existing_only"):
         out["pre_existing_only"] = True
     # Whether the earlier state was compared at all: without it, "new_failures"
@@ -994,6 +1006,17 @@ def run_verification(workspace: Optional[str], verify: str, changed: List[str], 
         if res.get(k):
             out[k] = str(res[k])[:200]
     return out
+
+
+# Mixed into the mark a verdict carries for its failures (`failures_key`). The
+# mark is there to compare two rounds of one job; made with a value that never
+# leaves this process, it says nothing to whoever else reads the verdict.
+_FAILURES_KEY_SALT = __import__("secrets").token_hex(16)
+
+# What of a verdict is kept with the message, for the tests line people read.
+_TESTS_BLOCK_KEYS = ("ran", "ok", "summary", "command", "failures", "kind", "scope", "output_tail",
+                     "inconclusive", "related_files", "duration_s", "pre_existing", "pre_existing_only",
+                     "new_failures", "timed_out", "attribution", "not_compared", "unattributed", "failure_whose")
 
 
 def verification_failed(v: Optional[Dict[str, Any]]) -> bool:
@@ -1018,9 +1041,18 @@ def _fixer_instruction(job: DispatchJob, v: Dict[str, Any], attempt: int) -> str
         f"[Verification failed after the workers' changes — fix round {attempt}]",
         f"The command `{v.get('command') or v.get('summary')}` FAILED in the workspace: {v.get('summary') or 'failed'}.",
     ]
+    # Whose a failure is was decided when the verdict was made, on the failures
+    # as they were read: looking a shown one up in another list would give two
+    # that read alike the same answer. A verdict kept from before that was
+    # recorded has only the lists.
+    whose = v.get("failure_whose")
     pre = set(v.get("pre_existing") or [])
-    for f in (v.get("failures") or [])[:8]:
-        lines.append(f"- {f}" + (" (already failed before the workers' change)" if f in pre else ""))
+    compared = v.get("attribution") == "compared"
+    for i, f in enumerate((v.get("failures") or [])[:8]):
+        mark = (whose[i] if i < len(whose) else "") if isinstance(whose, list) else ("earlier" if f in pre else "")
+        lines.append(f"- {f}" + (" (already failed before the workers' change)" if mark == "earlier" else
+                                 " (matched with nothing from before the workers' change: whose it is is not known)"
+                                 if mark == "unknown" and compared else ""))
     tail = (v.get("output_tail") or "").strip()
     if tail:
         lines.append("Output (tail):")
@@ -2193,9 +2225,7 @@ def _record_turn(job: DispatchJob) -> None:
         if job.changes and job.changes.get("git"):
             hz["git"] = {"changed_count": job.changes["git"].get("dirty_count"), "shortstat": job.changes["git"].get("shortstat"), "changed": []}
         if v and v.get("ran"):
-            hz["tests"] = {k: v.get(k) for k in ("ran", "ok", "summary", "command", "failures", "kind", "scope", "output_tail",
-                                                 "inconclusive", "related_files", "duration_s", "pre_existing", "pre_existing_only",
-                                                 "new_failures", "timed_out", "attribution", "not_compared") if k in v}
+            hz["tests"] = {k: v.get(k) for k in _TESTS_BLOCK_KEYS if k in v}
             hz["tests"]["label"] = v.get("command") or v.get("kind")
             hz["tests_fix_rounds"] = max(0, int(v.get("attempts") or 1) - 1)
         meta["harness"] = hz
@@ -2969,7 +2999,8 @@ evidence is still there). `verdict` says it in one line.
 `result.files_changed` is that list; `result.claimed_only` names files a
 worker said it changed but did not. `result.verification` is the run Faustus
 made: `ok`, `summary`, `failures`, `pre_existing` (failed before the job
-too), `command`, `output_tail`; `attempts` > 1 means a fix round ran.
+too), `unattributed` (matched with nothing from before it), `command`,
+`output_tail`; `attempts` > 1 means a fix round ran.
 Per worker: status, files it claims, tool/round/token counts, its `outcome`
 (`success` / `expected_error` / `cancelled` / `panic` — a worker the user
 stopped is `cancelled`, not a failure) and its last words (≤ 1200 chars) —

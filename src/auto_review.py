@@ -1025,7 +1025,10 @@ def verification_from_run_verifier(result: Optional[Mapping[str, Any]]) -> Any:
     have) becomes `Verification.failures`; a run whose only failures were
     already failing before this turn (`preexisting` non-empty, no
     `new_failures`) sets `pre_existing_only`, matching what `evidence_gaps`
-    already does with that flag.
+    already does with that flag. A failure in `unattributed` (matched with
+    nothing from the earlier state) is carried as a failure too, wherever
+    the caller listed it: a run that has one is not a run whose failures
+    were all there before.
     """
     from src.contracts.changeset import Verification
 
@@ -1035,6 +1038,8 @@ def verification_from_run_verifier(result: Optional[Mapping[str, Any]]) -> Any:
     if ok is not None:
         ok = bool(ok) if ran else None  # the contract refuses ok set without ran
     new_failures = [str(f) for f in (data.get("new_failures") or [])]
+    listed = list(new_failures)
+    new_failures += [str(f) for f in (data.get("unattributed") or []) if str(f) not in listed]
     preexisting = [str(f) for f in (data.get("preexisting") or [])]
     pre_existing_only = bool(ran and ok is False and preexisting and not new_failures)
     return Verification(

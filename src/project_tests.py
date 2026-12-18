@@ -1374,6 +1374,44 @@ def shown_failure(item: str) -> str:
     return without_parameters(node) + (" — " + message if message else "")
 
 
+def whose_failures(res: Dict[str, Any]) -> List[str]:
+    """For each failure of a result, in its order, whose it is as far as the
+    comparison settled it: "earlier" (it failed before the change too),
+    "change" (compared, and it did not fail before), "unknown" (matched with
+    nothing, or nothing was compared) or "declared" (the check was declared
+    for the work, so its failures are the work's to resolve). Decided on the
+    failures as they were read: two that are shown alike are still two, and a
+    copy made to be read cannot tell them apart."""
+    attribution = res.get("attribution")
+    earlier = list(res.get("pre_existing") or [])
+    loose = list(res.get("unattributed") or [])
+    whose = []
+    for failure in res.get("failures") or []:
+        if attribution == "compared":
+            whose.append("earlier" if failure in earlier else "unknown" if failure in loose else "change")
+        else:
+            whose.append("declared" if attribution == "declared" else "unknown")
+    return whose
+
+
+def failures_key(res: Dict[str, Any], salt: str = "") -> str:
+    """One short mark for the failures of a result as they were read, names
+    whole: two results whose failures are shown alike and are not the same
+    failures get two marks. It is for telling two results apart. With a
+    `salt` the caller keeps to itself, the mark tells nobody else anything,
+    not even whether a name they guess is among the failures."""
+    import hashlib
+    names = sorted(_failure_id(str(f)) for f in (res.get("failures") or []))
+    if not names:
+        return ""
+    return hashlib.sha256("\n".join([str(salt)] + names).encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def shown_output(text: str) -> str:
+    """A run's output as it is shown: no values in the test names it holds."""
+    return _hide_values(text)
+
+
 _NAMED_WITH_VALUES = re.compile(r"(::[^\s\[\]:]+)\[")
 _SECTION_HEADING = re.compile(r"^(_{3,} )(.*?)( _{3,})$")
 

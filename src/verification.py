@@ -806,6 +806,28 @@ def criteria_summary(verdicts: Iterable[CriterionVerdict]) -> Dict[str, Any]:
 # VER-02 — deterministic verifiers with a before/after baseline
 # ─────────────────────────────────────────────────────────────────────────
 
+_SHOWN_LISTS = ("new_failures", "fixed", "preexisting", "unconfirmed", "unattributed")
+
+
+def _as_shown(out: Dict[str, Any], read: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The verdict as it leaves: every failure the way `project_tests` shows
+    it. Called last, once the lists are made, because what is compared is the
+    failures as they were read. `read` is the result the lists were made
+    from: whose each failure of the run is goes beside them, in their order,
+    decided there too."""
+    shown = project_tests.shown_failure
+    for key in _SHOWN_LISTS:
+        if isinstance(out.get(key), list):
+            out[key] = [shown(f) for f in out[key]]
+    for side in ("after", "baseline"):
+        part = out.get(side)
+        if isinstance(part, dict) and isinstance(part.get("failed"), list):
+            part["failed"] = [shown(f) for f in part["failed"]]
+    if read is not None and isinstance(out.get("after"), dict):
+        out["after"]["whose"] = project_tests.whose_failures(dict(read))
+    return out
+
+
 def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = None,
                  changed: Optional[Iterable[str]] = None, override: Optional[str] = None,
                  timeout_s: Optional[float] = None) -> Dict[str, Any]:
@@ -818,6 +840,14 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
          "baseline": {"ran", "ok", "failed": [...], "summary"} | None,
          "after":    {"ran", "ok", "failed": [...], "summary"},
          "new_failures": [...], "fixed": [...], "preexisting": [...]}
+
+    Every failure leaves the way `project_tests` shows it: the test's name
+    without the values it was run with. The lists are made first, from the
+    failures as they were read, and `after["whose"]` says for each failure of
+    the run, in order, whose it is ("earlier", "change", "unknown" or
+    "declared"), so nobody has to look one up in another list. A failure
+    matched with nothing from the earlier state is in `unattributed` and
+    stays in `new_failures`: it is a failure, and nobody's as far as is known.
 
     For "tests" this is `src.project_tests` end to end — detection, the
     scoped pytest run, `compare_with_baseline` — reshaped into the above; the
@@ -867,7 +897,7 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         out["attribution"] = "unknown"
         out["not_compared"] = ("the check did not run now" if not after.get("ran")
                                else "no checkpoint of the earlier state")
-        return out
+        return _as_shown(out, {"failures": after.get("failures"), "attribution": "unknown"})
 
     if kind == "tests":
         compared = project_tests.compare_with_baseline(workspace, checkpoint_sha, spec, dict(after), changed=changed)
@@ -885,14 +915,19 @@ def run_verifier(kind: str, workspace: str, *, checkpoint_sha: Optional[str] = N
         if compared.get("unconfirmed"):
             # failed before, not seen failing now, and not seen passing either
             out["unconfirmed"] = list(compared.get("unconfirmed") or [])
-        return out
+        if compared.get("unattributed"):
+            # failing now and matched with nothing from the earlier state: still
+            # failures (they stay in "new_failures"), and nobody's as far as is known
+            out["unattributed"] = list(compared.get("unattributed") or [])
+        return _as_shown(out, compared)
 
     baseline = _run_baseline_tree(workspace, checkpoint_sha, spec, timeout_s=timeout_s)
     if baseline is None:
         out["new_failures"] = list(after.get("failures") or [])
-        return out
+        return _as_shown(out, {"failures": after.get("failures"), "attribution": "unknown"})
     out["baseline"] = {"ran": baseline.get("ran"), "ok": baseline.get("ok"),
                        "failed": list(baseline.get("failures") or []), "summary": baseline.get("summary")}
+    _as_shown(out)      # before the lists below: they hold the check's own label, not failures read from a run
     failed_before = bool(baseline.get("ran")) and baseline.get("ok") is False and not baseline.get("inconclusive")
     failed_after = bool(after.get("ran")) and after.get("ok") is False and not after.get("inconclusive")
     marker = f"{kind}: {spec.get('label') or spec.get('command') or kind}"
