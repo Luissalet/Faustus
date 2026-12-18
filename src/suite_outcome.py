@@ -499,6 +499,28 @@ def own_output_only(command: str) -> bool:
     return ran
 
 
+_RAN = re.compile(r"^Ran ([0-9]{1,12}) tests? in [0-9.]+ ?s$")
+
+
+def _with_total(body: str, closing: "re.Match") -> str:
+    """The line a run of this family closes with, and the count the same run
+    gave just above it (`Ran N tests in …`, nothing but blank lines between
+    the two): one block, kept as one, each figure as the run gave it. How the
+    count relates to what the closing line's brackets hold is not said,
+    because it is not one thing: a test with parts of its own can be one in
+    the count and several in the brackets, and a failure before any test ran
+    is in the brackets with a count of none. Nothing is worked out from the
+    two. A count that is not a plain number of a size a run can have is left
+    out, and the closing line stays as it is."""
+    line = closing.group(0).strip(" =")
+    above = body[:closing.start()].rstrip().rsplit("\n", 1)[-1].strip()
+    ran = _RAN.match(above)
+    if not ran:
+        return line[:160]
+    said = f" [tests run: {int(ran.group(1))}]"
+    return line.strip()[:160 - len(said)] + said
+
+
 def read(output: str, numbered: bool = False, single: bool = False) -> Tuple[Optional[bool], str, List[str]]:
     """(failed, line, names) from a run's output: True when any part reports a
     positive number of failures, False when parts report passes and none
@@ -520,7 +542,7 @@ def read(output: str, numbered: bool = False, single: bool = False) -> Tuple[Opt
                      if m.start() > found[-1].start() and not pattern.match(m.group(0))]
             if later:
                 continue            # a closing summary of passes came after it
-        line = found[-1].group(0).strip(" =")[:160]
+        line = _with_total(body, found[-1]) if index == 0 else found[-1].group(0).strip(" =")[:160]
         break
     if line:
         names: List[str] = []
@@ -530,10 +552,10 @@ def read(output: str, numbered: bool = False, single: bool = False) -> Tuple[Opt
                 if name and name not in names:
                     names.append(name)
         return True, line, names[:MAX_NAMES]
-    for pattern in _PASSING:
+    for index, pattern in enumerate(_PASSING):
         found = list(pattern.finditer(body))
         if found:
-            return False, found[-1].group(0).strip(" =")[:160], []
+            return False, (_with_total(body, found[-1]) if index == 0 else found[-1].group(0).strip(" =")[:160]), []
     return None, "", []
 
 

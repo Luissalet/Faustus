@@ -117,7 +117,7 @@ def test_the_note_orders_nothing_be_moved_and_presumes_no_cause():
     _ran(runs, RUN, UNITTEST_FAIL)
     note = audit_addendum(runs)
     assert ("`runtests.py pkg.test_loader (in /w/tests) (started with /opt/env/bin/python)` ended with "
-            "`FAILED (failures=1)`") in note
+            "`FAILED (failures=1) [tests run: 24]`") in note
     assert "`test_load_empty_dir (pkg.LoaderTests)`" in note
     assert "without altering the existing work" in note and "state what was left unverified" in note
     for word in ("stash", "regression of that change", "must pass"):
@@ -275,3 +275,35 @@ def test_exceptions_counted_in_a_summary_are_failures():
     out = "tests finished: 9 passed, 2 exceptions, in 3.21 seconds"
     observe(runs, "bin/test pkg/core/tests/test_shape.py", {"output": out, "exit_code": 1}, 1)
     assert len(pending(runs)) == 1
+
+
+def test_the_count_a_run_gave_above_its_closing_line_stays_with_it_as_the_total():
+    from src.suite_outcome import read
+    block = "test_a (pkg.T) ... ok\n" + "-" * 70 + "\nRan 127 tests in 0.512s\n\nOK (skipped=1)\n"
+    failed, line, _ = read(block)
+    # both figures, each as the run gave it
+    assert failed is False and line == "OK (skipped=1) [tests run: 127]"
+    assert read("Ran 1 test in 0.001s\r\n\r\nOK\r\n")[1] == "OK [tests run: 1]"
+    failed, line, _ = read("Ran 12 tests in 3.2s\n\nFAILED (failures=2, skipped=1)\n")
+    assert failed is True and line == "FAILED (failures=2, skipped=1) [tests run: 12]"
+    # how one relates to the other is not said: a test with parts of its own is one in the count and
+    # several in the brackets, and a failure before any test ran has a count of none
+    assert read("Ran 1 test in 0.002s\n\nOK (skipped=2)\n")[1] == "OK (skipped=2) [tests run: 1]"
+    assert read("Ran 1 test in 0.002s\n\nFAILED (failures=2)\n")[1] == "FAILED (failures=2) [tests run: 1]"
+    assert read("Ran 0 tests in 0.000s\n\nFAILED (errors=1)\n")[1] == "FAILED (errors=1) [tests run: 0]"
+    for said in (line, read("Ran 1 test in 0.002s\n\nOK (skipped=2)\n")[1]):
+        assert "passed" not in said and "includes" not in said and "in all" not in said
+    # a count is a plain number of a size a run can have; anything else leaves the closing line as it is
+    assert read("Ran " + "9" * 12 + " tests in 0.1s\n\nOK\n")[1] == "OK [tests run: " + "9" * 12 + "]"
+    for odd in ("9" * 13, "9" * 130, "9" * 4500, "\u0661\u0662", "1e3", "-1"):
+        assert read("Ran " + odd + " tests in 0.1s\n\nOK\n")[1].strip() == "OK"
+    # only the count of the same block: not one with other output between, nor one that is not there
+    assert read("Ran 5 tests in 1s\nsomething else\n\nOK\n")[1].strip() == "OK"
+    assert read("OK\n")[1].strip() == "OK" and read("Ran 5 tests\n\nOK\n")[1].strip() == "OK"
+    assert read("Ran 3 tests in 0.1s\n\n==== 3 passed in 0.1s ====\n")[1] == "3 passed in 0.1s"
+    # two blocks: the closing line of the last one goes with its own count
+    two = "Ran 4 tests in 0.1s\n\nOK\n\nRan 9 tests in 0.2s\n\nOK (expected failures=1)\n"
+    assert read(two)[1] == "OK (expected failures=1) [tests run: 9]"
+    # the lines of the output numbered by the command itself
+    assert read("1:Ran 2 tests in 0.1s\n2:\n3:OK\n", numbered=True)[1] == "OK [tests run: 2]"
+    assert len(read("Ran 7 tests in 0.1s\n\nOK (" + "x" * 300 + ")\n")[1]) <= 160

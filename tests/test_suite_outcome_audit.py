@@ -32,7 +32,8 @@ def _audit(loop, monkeypatch, command, output):
 def test_a_change_followed_by_a_failing_run_is_named_at_the_audit(loop, monkeypatch):
     audit = _audit(loop, monkeypatch, "echo fixed > app.py && python -m unittest 2>&1 | tail -20", FAILING)
     assert "Failures remain unexplained in the checks this task ran" in audit
-    assert "`unittest` ended with `FAILED (failures=1)`" in audit and "`test_keeps_empty (pkg.Tests)`" in audit
+    assert "`unittest` ended with `FAILED (failures=1) [tests run: 3]`" in audit
+    assert "`test_keeps_empty (pkg.Tests)`" in audit
 
 
 @pytest.mark.parametrize("command,output", [
