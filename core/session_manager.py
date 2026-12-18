@@ -737,6 +737,11 @@ class SessionManager:
                     origin_session.forget(session_id)
                 except Exception as e:  # noqa: BLE001 - never blocks a delete
                     logger.debug(f"Published history cleanup failed for deleted session {session_id}: {e}")
+                try:
+                    from src import web_fetch_pages
+                    web_fetch_pages.forget(session_id)
+                except Exception as e:  # noqa: BLE001 - the database commit already succeeded
+                    logger.warning("Saved web page cleanup failed for deleted session %s: %s", session_id, e)
                 return True
             return False
 

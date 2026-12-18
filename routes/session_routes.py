@@ -1178,6 +1178,11 @@ def setup_session_routes(
                 origin_session.forget_everything()
             except Exception as exc:  # noqa: BLE001 - never blocks the delete
                 logger.debug("Published history cleanup failed during all-session delete: %s", exc)
+            try:
+                from src import web_fetch_pages
+                web_fetch_pages.forget()
+            except Exception as exc:  # noqa: BLE001 - the database commit already succeeded
+                logger.warning("Saved web page cleanup failed during all-session delete: %s", exc)
             logger.info(f"Admin deleted all {count} sessions and {removed_images} linked images")
             return {"status": "deleted", "count": count, "images_deleted": removed_images}
         except Exception as e:
