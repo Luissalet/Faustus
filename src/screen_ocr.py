@@ -102,19 +102,25 @@ def format_lines(lines: List[Dict[str, Any]], limit: int = 250) -> str:
     return "\n".join(rows)
 
 
-def ocr_result_image(result: Any) -> str:
-    """OCR listing of the first image of a tool result, in that image's pixels."""
+def ocr_result_lines(result: Any) -> List[Dict[str, Any]]:
+    """Keep the original lines and scores available before formatting the listing."""
     if not available():
-        return ""
+        return []
     try:
         from PIL import Image
         from src.tool_images import normalize_result_images
 
         images = normalize_result_images(result)
         if not images:
-            return ""
+            return []
         raw = base64.b64decode(images[0]["data"])
-        return format_lines(read_text(Image.open(io.BytesIO(raw))))
+        with Image.open(io.BytesIO(raw)) as img:
+            return read_text(img)
     except Exception as exc:  # noqa: BLE001 - OCR never breaks a round
         logger.debug("screen OCR of tool image failed: %s", exc)
-        return ""
+        return []
+
+
+def ocr_result_image(result: Any) -> str:
+    """OCR listing of the first image of a tool result, in that image's pixels."""
+    return format_lines(ocr_result_lines(result))

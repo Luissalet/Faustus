@@ -7418,6 +7418,8 @@ async def _image_record_extras(
     model: str,
     endpoint_url: str,
     owner: Optional[str],
+    *,
+    evidence=None,
 ) -> Dict[str, Any]:
     """`vision_capable` (+ `image_description`) for a tool-result record.
 
@@ -7436,13 +7438,16 @@ async def _image_record_extras(
     if vision_ok:
         return extras
     try:
-        from src.screen_ocr import ocr_result_image
-        screen_text = await asyncio.to_thread(ocr_result_image, result)
+        from src.screen_ocr import format_lines, ocr_result_lines
+        lines = await asyncio.to_thread(ocr_result_lines, result)
+        screen_text = format_lines(lines)
     except Exception as exc:  # noqa: BLE001 - OCR never breaks a round
         logger.debug("[agent] OCR of tool image failed: %s", exc)
         screen_text = ""
     if screen_text:
         extras["image_text"] = screen_text
+        if evidence is not None:
+            evidence.observe(lines)
     # Same resolver as chat attachments (src/vision_routing.py): a configured
     # Vision model, or an auto-detected one (local vision-capable models
     # first). Only when none exists is the image left as a note.
@@ -12718,6 +12723,7 @@ async def _stream_agent_loop_body(
     _relay_done_at_last = 0
     _transport_retries = 0
     _completion_audit_done = False
+    _image_evidence = None  # only this request's OCR of files, never a desktop capture
     # Two consecutive marker-only rounds mean the nudge itself isn't working
     # (seen live: the model echoed `<<faustus_ctx_ack>>` twice in a row even
     # after being told to answer). At that point re-nudging a third time is
@@ -17632,6 +17638,8 @@ async def _stream_agent_loop_body(
                             logger.info("[harness] audit names %d unchanged place(s) its search showed", len(_sib))
                 except Exception as _sib_err:  # noqa: BLE001 - the audit runs without it
                     logger.debug("[harness] unchanged siblings skipped: %s", _sib_err)
+                if _image_evidence is not None:
+                    _audit_text += _image_evidence.audit_addendum(_ledger.mutation_epoch)
                 try:  # published changes of the files this request changed, as a record (src/origin_notes.py)
                     from src import origin_notes as _origin_close_source
                     if (_did_change and _own_changes and _own_changes[0] and workspace
@@ -19830,6 +19838,8 @@ async def _stream_agent_loop_body(
             _ledger.origin_pending = None       # and no note of an earlier call waits for this one's result
             try:
                 _ledger_ev = _ledger.record(block.tool_type, block.content, result, round_num)
+                if _image_evidence is not None and block.tool_type == "write_file":
+                    _image_evidence.written(_ledger_ev, block.content)
                 try:  # an edit that took effect: a check closed for failing alike every time may run once more
                     if (isinstance(_ledger_ev, dict) and _ledger_ev.get("ok") and _ledger_ev.get("kind") == "mutation"
                             and block.tool_type in _harness.FILE_MUTATION_TOOLS):
@@ -21005,11 +21015,16 @@ async def _stream_agent_loop_body(
             # (sync) only has to pick text or image.
             if result.get("images"):
                 try:
+                    _source_image = block.tool_type == "read_file" and (_ledger_ev or {}).get("ok")
+                    if _source_image and _image_evidence is None:
+                        from src.image_text_evidence import ImageTextEvidence
+                        _image_evidence = ImageTextEvidence(_harness.user_authored_text(_ledger.user_text))
                     _record.update(await _image_record_extras(
                         result,
                         _round_actual_model,
                         (_pinned_fallback_candidate[0] if _pinned_fallback_candidate else endpoint_url),
                         owner,
+                        evidence=_image_evidence if _source_image else None,
                     ))
                 except Exception as _img_err:  # noqa: BLE001
                     logger.debug("[agent] tool image probe skipped: %s", _img_err)
