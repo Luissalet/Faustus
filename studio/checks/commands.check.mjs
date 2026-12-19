@@ -82,9 +82,23 @@ const assert = (cond, msg) => {
 }
 
 {
-  const { ragRemove } = await load(join('adapters', 'commands.ts'), 'adapters.mjs');
+  const { ragList, ragRemove } = await load(join('adapters', 'commands.ts'), 'adapters.mjs');
   const original = globalThis.fetch;
   try {
+    const { parseMarkdown, inlineText } = await load(join('lib', 'markdown.ts'), 'markdown.mjs');
+    const paths = ['C:\\Manuales\\[parte]', 'Manuales\\[guía](v2) y _faro_.txt',
+      '[x] informe.md', 'a\x60b\x60\x60c.txt', '[enlace](https://example.invalid)', 'uno\n- dos.pdf'];
+    globalThis.fetch = async () => Response.json({
+      directories: paths.slice(0, 1), files: paths.slice(1).map(name => ({ name })),
+    });
+    const parsed = parseMarkdown(await ragList());
+    const items = parsed.blocks.filter(b => b.kind === 'list').flatMap(b => b.items);
+    assert(items.length === paths.length && items.every((item, i) => {
+      const [part] = item.blocks;
+      return !item.task && item.blocks.length === 1 && part.kind === 'para'
+        && inlineText(part.children) === paths[i].replaceAll('\n', '\\n')
+        && part.children.every(node => ['text', 'code'].includes(node.kind));
+    }), 'rag list displays paths literally without links, tasks or extra rows');
     globalThis.fetch = async (url, init) => {
       assert(url.endsWith('?directory=a%20%26%20b') && init.method === 'DELETE', 'remove encodes folder names');
       return Response.json({success: true, removed_count: 7});

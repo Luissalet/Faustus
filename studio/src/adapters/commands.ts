@@ -194,6 +194,13 @@ export async function agentsMd(workspace: string, write: boolean): Promise<strin
 
 /* ── /rag ── */
 
+// Studio's Markdown reader treats punctuation after a backslash as an
+// escape. Keep path components literal, including embedded backticks.
+function ragPath(path: string): string {
+  return path.replaceAll('\r', '\\r').replaceAll('\n', '\\n')
+    .split('`').map(part => part && '`' + part + '`').join('\\`');
+}
+
 export async function ragList(): Promise<string> {
   const d = await getJson<Record<string, unknown>>('/api/personal');
   const dirs = asArray<unknown>(d.directories).map((x) => (typeof x === 'string' ? x : str((x as Record<string, unknown>).path)));
@@ -202,11 +209,11 @@ export async function ragList(): Promise<string> {
   const lines: string[] = [];
   if (dirs.length) {
     lines.push(`#### ${tn(dirs.length, '{n} folder', '{n} folders')}`, '');
-    for (const dir of dirs) lines.push(`- \`${dir}\``);
+    for (const dir of dirs) lines.push('- ' + ragPath(dir));
   }
   if (files.length) {
     lines.push('', `#### ${tn(files.length, '{n} file', '{n} files')}`, '');
-    for (const f of files.slice(0, 30)) lines.push(`- ${str(f.name) || str(f.path)}`);
+    for (const f of files.slice(0, 30)) lines.push('- ' + ragPath(str(f.name) || str(f.path)));
     if (files.length > 30) lines.push(t('…and {n} more.', { n: String(files.length - 30) }));
   }
   return lines.join('\n');
@@ -231,7 +238,7 @@ export async function ragRefresh(directory: string): Promise<string> {
   ];
   if (num(d.failed_count)) {
     lines.push(t('Could not refresh {n} paths. Retry when they are available.', { n: num(d.failed_count) }));
-    for (const path of asArray<string>(d.failed_paths).slice(0, 10)) lines.push(`- \`${path}\``);
+    for (const path of asArray<string>(d.failed_paths).slice(0, 10)) lines.push('- ' + ragPath(path));
   }
   return lines.join('\n');
 }
@@ -247,7 +254,7 @@ export async function ragRemove(directory: string): Promise<string> {
   if (data?.success !== true || !Number.isSafeInteger(data.removed_count) || data.removed_count < 0) {
     throw new Error(failure);
   }
-  return t('Removed from your index · {dir} · Passages removed · {n}', { dir: directory, n: data.removed_count });
+  return t('Removed from your index · {dir} · Passages removed · {n}', { dir: ragPath(directory), n: data.removed_count });
 }
 
 /* ── /ping and /probe ── */

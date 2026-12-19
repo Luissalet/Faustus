@@ -7,6 +7,7 @@ MCP server exposing RAG document management (list, sources, search, add_director
 import asyncio
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -29,6 +30,15 @@ server = Server("rag")
 _rag_manager = None
 _personal_docs_manager = None
 _initialized = False
+
+
+def _list_path(path):
+    """Keep each local name on one line and inside a Markdown code span."""
+    value = str(path).replace("\r", "\\r").replace("\n", "\\n")
+    fence = "`" * (1 + max(map(len, re.findall(r"`+", value)), default=0))
+    if value.startswith(("`", " ")) or value.endswith(("`", " ")):
+        value = f" {value} "
+    return f"{fence}{value}{fence}"
 
 
 def _ensure_init():
@@ -175,12 +185,12 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             if dirs:
                 lines.append(f"**Indexed directories ({len(dirs)}):**")
                 for d in dirs:
-                    lines.append(f"  - `{d}`")
+                    lines.append(f"  - {_list_path(d)}")
             if files:
                 lines.append(f"\n**Indexed files ({len(files)}):**")
                 for f in files[:50]:
                     fname = f.get("name", str(f)) if isinstance(f, dict) else str(f)
-                    lines.append(f"  - {fname}")
+                    lines.append(f"  - {_list_path(fname)}")
                 if len(files) > 50:
                     lines.append(f"  ... and {len(files) - 50} more")
             if not lines:
