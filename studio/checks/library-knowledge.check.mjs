@@ -80,6 +80,11 @@ const lookup = [];
 let browsing;
 let finishListing;
 const neighborhoods = [];
+const context = 'Relevant documents:\n\n[guide.pdf p7]\nExa\n[Truncated]';
+const clipboard = [];
+Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => clipboard.push(text)}});
+const contextButton = label => [...spanish.host.querySelectorAll('.fs-passages button')]
+  .find(el => el.textContent === label);
 globalThis.fetch = async (url, init) => {
   if (url.startsWith('/api/rag/sources?')) {
     if (browsing) return new Promise(resolve => { browsing = init.signal; finishListing = resolve; });
@@ -97,7 +102,8 @@ globalThis.fetch = async (url, init) => {
   lookup.push(args);
   const passage = {id: 'hit', rank: 1, chunk_id: 0, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
     text: 'Example', context_status: 'partial', context_chars: 3, used: true};
-  return Response.json({document_source: args.document_source, results: args.source === 'brain' ? [] : [passage]});
+  return Response.json({document_source: args.document_source,
+    context: args.source === 'brain' ? '' : context, results: args.source === 'brain' ? [] : [passage]});
 };
 await m.act(async () => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'lamp');
@@ -107,10 +113,27 @@ const submit = () => m.act(async () => { form.dispatchEvent(new window.Event('su
 await submit();
 assert.equal(lookup[0].query, 'lamp');
 assert.equal(lookup[0].source, 'documents');
+assert.equal(lookup[0].include_context, true);
+assert.ok(!spanish.host.querySelector('.fs-passage__context'));
+await m.act(async () => contextButton('Ver contexto').click());
+assert.equal(spanish.host.querySelector('.fs-passage__context').textContent, context);
+await m.act(async () => contextButton('Copiar contexto').click());
+assert.deepEqual(clipboard, [context]);
+assert.equal(lookup.length, 1);
+assert.match(spanish.host.textContent, /Copiado/);
 assert.ok(spanish.host.querySelector('[data-status=partial]'));
 await m.act(async () => spanish.host.querySelector('.fs-passage button').click());
 assert.equal(lookup[1].document_source, 'docs/guide.pdf');
+assert.ok(!spanish.host.querySelector('.fs-passage__context'));
+assert.doesNotMatch(spanish.host.textContent, /Copiado/);
 assert.equal(neighborhoods.length, 0);
+navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+document.execCommand = () => false;
+await m.act(async () => contextButton('Copiar contexto').click());
+assert.equal(spanish.host.querySelector('.fs-passage__context').textContent, context,
+  'a denied clipboard leaves a selectable preview');
+assert.match(spanish.host.textContent, /cópialo a mano/);
+assert.equal(lookup.length, 2);
 const openNeighbors = () => [...spanish.host.querySelectorAll('.fs-passage button')]
   .find(el => /pasajes cercanos/i.test(el.textContent)).click();
 await m.act(async () => openNeighbors());
@@ -144,6 +167,7 @@ assert.ok(!spanish.host.querySelector('.fs-passage-picker'));
 assert.equal(lookup[3].source, 'brain');
 assert.ok(!('document_source' in lookup[3]));
 assert.match(spanish.host.textContent, /No hay fragmentos/);
+assert.ok(!contextButton('Copiar contexto'));
 await m.act(async()=>spanish.root.unmount());
 console.log('PASS Library → Knowledge, native Memory/Brain, return, legacy queries, Spanish and read-only navigation');
 await window.happyDOM.abort();

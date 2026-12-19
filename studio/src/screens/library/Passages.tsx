@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { ApiError } from '../../adapters/api';
 import {
   listDocuments, passageNeighbors, searchPassages,
-  type DocumentPage, type Passage, type PassageNeighbors, type PassageSource,
+  type DocumentPage, type Passage, type PassageNeighbors, type PassageSearch, type PassageSource,
 } from '../../adapters/passages';
 import { Button } from '../../components';
 import { t } from '../../i18n';
@@ -174,6 +174,26 @@ function DocumentPicker({ choose, paste, cancel }: {
   );
 }
 
+function ContextPreview({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
+  async function copy() {
+    const ok = await writeClipboardText(text);
+    setCopied(ok);
+    if (!ok) setOpen(true);
+  }
+  return (
+    <div className="fs-passage__line">
+      <Button size="sm" label={open ? t('Hide context') : t('View context')} aria-expanded={open}
+        onClick={() => setOpen(!open)} />
+      <Button size="sm" variant="ghost" icon={Copy} label={t('Copy context')} onClick={copy} />
+      <span className="fs-muted">{t('{n} characters', { n: Array.from(text).length })}</span>
+      {copied !== null && <span role="status">{copied ? t('Copied') : t('Could not copy — select it and copy by hand.')}</span>}
+      {open && <pre className="fs-passage__context" tabIndex={0}>{text}</pre>}
+    </div>
+  );
+}
+
 export function Passages() {
   const [source, setSource] = useState<PassageSource>('documents');
   const [query, setQuery] = useState('');
@@ -185,7 +205,8 @@ export function Passages() {
   useEffect(() => {
     if (editingScope && !picking) pathInput.current?.focus();
   }, [editingScope, picking]);
-  const [results, setResults] = useState<Passage[] | null>(null);
+  const [search, setSearch] = useState<PassageSearch | null>(null);
+  const results = search?.results ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -194,7 +215,7 @@ export function Passages() {
   function reset() {
     request.current?.abort();
     setBusy(false);
-    setResults(null);
+    setSearch(null);
     setError('');
   }
 
@@ -208,8 +229,8 @@ export function Passages() {
     request.current = controller;
     setBusy(true);
     try {
-      const rows = await searchPassages(query.trim(), source, document, controller.signal);
-      if (!controller.signal.aborted) setResults(rows);
+      const data = await searchPassages(query.trim(), source, document, controller.signal);
+      if (!controller.signal.aborted) setSearch(data);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof ApiError && e.status === 409
         ? t('Update the server to preview the exact context.')
@@ -252,6 +273,7 @@ export function Passages() {
           : !results.length ? t('No matching passages.')
           : t('{used} of {total} passages in context', { used: results.filter(r => r.used).length, total: results.length })}
       </div>
+      {search?.context && <ContextPreview text={search.context} />}
       {error && <p role="alert">{error}</p>}
       {results && <ol>{results.map(row => <Citation key={JSON.stringify([row.rank, row.source, row.id])} row={row} notes={source === 'brain'}
         narrow={source === 'documents' && row.source && !scope ? () => void run(row.source) : undefined} />)}</ol>}

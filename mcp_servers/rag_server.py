@@ -80,7 +80,7 @@ async def list_tools() -> list[Tool]:
                     "expected_locator": {"type": "string",
                                          "description": "For neighbors, pass the original metadata.locator or an empty string if absent."},
                     "include_context": {"type": "boolean", "default": False,
-                                        "description": "Also return passage inclusion, reason and character count for chat."},
+                                        "description": "Return the assembled context, its character count and the inclusion details of each passage."},
                     "directory": {"type": "string", "description": "Directory path for add, refresh or remove. Refresh reconciles edits and missing files for the configured owner."},
                 },
                 "required": ["action"],
@@ -154,7 +154,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             from src.rag_context import document_passages, pack_context
 
             passages = document_passages(rows, ChatProcessor.RAG_SIMILARITY_THRESHOLD)
-            pack_context(passages)
+            block = pack_context(passages)
+            result.update(context=block, context_chars=len(block))
             result["results"] = [
                 {**row, "used": passage["used"], "context_chars": passage["context_chars"],
                  "context_status": passage["context_status"]}

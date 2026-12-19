@@ -52,6 +52,7 @@ class RagTraceBody(BaseModel):
     document_source: Optional[str] = Field(None, min_length=1)
     threshold: Optional[float] = Field(None, ge=0.0, le=1.0)
     max_tokens: int = Field(400, ge=16, le=4000)
+    include_context: bool = False
 
 
 def _threshold(value: Optional[float]) -> float:
@@ -125,8 +126,11 @@ def setup_rag_trace_routes() -> APIRouter:
             threshold = _threshold(body.threshold)
             results = await asyncio.to_thread(search_documents, body.query, body.k, owner, threshold, body.document_source)
         block = pack_context(results)
-        return {"source": body.source, "query": body.query, "k": body.k, "threshold": threshold,
-                "document_source": body.document_source, "results": results}, block
+        trace = {"source": body.source, "query": body.query, "k": body.k, "threshold": threshold,
+                 "document_source": body.document_source, "results": results}
+        if body.include_context:
+            trace.update(context=block, context_chars=len(block))
+        return trace, block
 
     @router.post("/api/rag/neighbors")
     def rag_neighbors(body: PassageNeighborsBody, response: Response,

@@ -42,6 +42,13 @@ def test_search_returns_the_passages_in_order_and_marks_what_the_chat_would_use(
     assert [r["used"] for r in out["results"]] == [True, True, False, True, True, False]      # below the threshold, and beyond the chat's five
     assert out["results"][0]["filename"] == "manual.md" and out["results"][0]["text"].startswith("The lamp")
     assert client.rag.calls[0][1] == 6
+    assert "context" not in out and "context_chars" not in out
+
+
+def test_context_can_be_empty_without_retrieving_twice(client):
+    out = client.post("/api/rag/search", json={"query": "q", "threshold": 1, "include_context": True}).json()
+    assert out["results"] and out["context"] == "" and out["context_chars"] == 0
+    assert len(client.rag.calls) == 1
 
 
 def test_a_threshold_given_in_the_request_replaces_the_chat_one(client):
@@ -123,7 +130,13 @@ def test_partial_context_matches_real_chat_snippets_and_answer(client, monkeypat
     seen = {}
     monkeypatch.setattr(endpoint_resolver, "resolve_endpoint", lambda _: ("http://example.invalid", "test", {}))
     monkeypatch.setattr(llm_core, "llm_call", lambda u, m, messages, **kw: seen.update(messages=messages) or "ok")
-    trace = client.post("/api/rag/answer", json={"query": "lamp"}).json()
+    args = {"query": "lamp", "include_context": True}
+    preview = client.post("/api/rag/search", json=args).json()
+    assert not seen and len(client.rag.calls) == 1
+    trace = client.post("/api/rag/answer", json=args).json()
+    for data in (preview, trace):
+        assert data["context"] == expected + "\n[Truncated]"
+        assert data["context_chars"] == len(data["context"])
     assert trace["context_passages"] == 2
     assert [(r["context_status"], r["context_chars"], r["used"]) for r in trace["results"]] == [
         ("full", 5, True), ("partial", 2, True), ("context_limit", 0, False)]
@@ -140,7 +153,10 @@ def test_note_preview_budget_and_rank_are_distinct(client, monkeypatch):
     from src.brain import notes
     monkeypatch.setattr(notes, "search", lambda *a, **kw: [{"path": str(i)} for i in range(6)])
     monkeypatch.setattr(notes, "read_note", lambda *a: {"content": "a" * 4500})
-    rows = client.post("/api/rag/search", json={"query": "q", "source": "brain", "k": 6}).json()["results"]
+    data = client.post("/api/rag/search", json={"query": "q", "source": "brain", "k": 6,
+                                                "include_context": True}).json()
+    assert data["context"].endswith("\n[Truncated]") and "[3]" not in data["context"]
+    rows = data["results"]
     assert all(r["note_truncated"] for r in rows)
     assert [r["context_status"] for r in rows] == ["full", "full", "partial", "context_limit", "context_limit", "rank_limit"]
 

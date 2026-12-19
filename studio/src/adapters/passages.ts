@@ -15,22 +15,29 @@ export interface Passage {
   context_chars: number;
 }
 
+export interface PassageSearch {
+  results: Passage[];
+  document_source?: string | null;
+  context?: string;
+  context_chars?: number;
+}
+
 export async function searchPassages(query: string, source: PassageSource, document: string, signal: AbortSignal) {
   const path = '/api/rag/search';
   const response = await fetch(path, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
-    body: JSON.stringify({ query, source, k: 10, document_source: document || undefined }),
+    body: JSON.stringify({ query, source, k: 10, include_context: true, document_source: document || undefined }),
   });
   if (!response.ok) throw new ApiError(await responseReason(response, path), response.status);
-  const data: { results: Passage[]; document_source?: string | null } = await response.json();
+  const data: PassageSearch = await response.json();
   // Older servers silently ignore unknown request fields. Never present an
   // unfiltered response as evidence from a particular document.
   if ((document && (data.document_source !== document || data.results.some(row => row.source !== document)))
     || data.results.some(row => !row.context_status)) {
     throw new ApiError('Incompatible passage search', 409);
   }
-  return data.results;
+  return data;
 }
 
 export interface DocumentPage {

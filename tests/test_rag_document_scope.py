@@ -78,7 +78,10 @@ def test_scoped_mcp_search_keeps_server_owner_and_reports_budget(monkeypatch):
     args = {"action": "search", "query": "lamp", "owner": "bea",
             "document_source": SOURCE, "include_context": True}
     result = asyncio.run(rag_server.call_tool("manage_rag", args))
-    hit, = json.loads(result[0].text)["results"]
+    data = json.loads(result[0].text)
+    assert data["context"] == "Relevant documents:\n\n[manual.pdf p4]\nlamp"
+    assert data["context_chars"] == len(data["context"])
+    hit, = data["results"]
     assert hit["id"] == "target" and hit["used"] and hit["context_chars"] == 4
     args["document_source"] = " "
     assert "non-empty" in asyncio.run(rag_server.call_tool("manage_rag", args))[0].text

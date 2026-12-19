@@ -81,3 +81,15 @@
 }
 .fs-passage__neighbors strong { font-size: var(--fs-label-size); }
 .fs-passage__neighbors p { margin-block-start: var(--fs-space-1); }
+
+.fs-passage__context {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  max-block-size: 18rem;
+  margin: 0;
+  overflow: auto;
+  padding: var(--fs-space-3);
+  background: var(--fs-surface-3);
+  white-space: pre-wrap;
+  line-height: var(--fs-body-line);
+}
