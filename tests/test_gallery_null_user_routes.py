@@ -28,6 +28,12 @@ def _client_with_gallery(monkeypatch, tmp_path):
                 GalleryAlbum(id="album-alice", name="Alice album", owner="alice"),
                 GalleryAlbum(id="album-bob", name="Bob album", owner="bob"),
                 GalleryImage(
+                    id="img-deleted",
+                    filename=f"{uuid.uuid4().hex}.png",
+                    owner="alice",
+                    is_active=False,
+                ),
+                GalleryImage(
                     id="img-alice",
                     filename=f"{uuid.uuid4().hex}.png",
                     prompt="alice prompt",
@@ -68,6 +74,7 @@ def test_auth_enabled_null_user_gallery_routes_fail_closed(monkeypatch, tmp_path
 
     library = client.get("/api/gallery/library").json()
     assert library["items"] == []
+    assert client.get("/api/gallery/img-alice").status_code == 404
     assert library["total"] == 0
     assert library["total_tagged"] == 0
     assert library["tags"] == []
@@ -101,6 +108,9 @@ def test_auth_disabled_null_user_gallery_routes_keep_single_user_mode(monkeypatc
     library = client.get("/api/gallery/library").json()
     assert {item["id"] for item in library["items"]} == {"img-alice", "img-bob"}
     assert library["total"] == 2
+    for item in library["items"]:
+        assert client.get(f"/api/gallery/{item['id']}").json() == item
+    assert client.get("/api/gallery/img-deleted").status_code == 404
     assert library["tags"] == ["alice-tag", "bob-tag"]
     assert library["models"] == ["model-a", "model-b"]
 
@@ -128,6 +138,11 @@ def test_authenticated_gallery_routes_remain_owner_scoped(monkeypatch, tmp_path)
     library = client.get("/api/gallery/library").json()
     assert [item["id"] for item in library["items"]] == ["img-alice"]
     assert library["total"] == 1
+    assert client.get("/api/gallery/img-alice").json() == library["items"][0]
+    for hidden in ("img-bob", "img-deleted", "missing"):
+        response = client.get(f"/api/gallery/{hidden}")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Image not found"}
     assert library["tags"] == ["alice-tag"]
     assert library["models"] == ["model-a"]
 

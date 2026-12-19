@@ -923,17 +923,15 @@ def setup_gallery_routes() -> APIRouter:
         user = get_current_user(request)
         db = SessionLocal()
         try:
-            row = (
+            query = (
                 db.query(GalleryImage, DbSession.name)
                 .outerjoin(DbSession, GalleryImage.session_id == DbSession.id)
-                .filter(GalleryImage.id == image_id)
-                .first()
+                .filter(GalleryImage.id == image_id, GalleryImage.is_active.is_(True))
             )
+            row = _owner_filter(query, user).first()
             if not row:
                 raise HTTPException(404, "Image not found")
             img, session_name = row
-            if not user or img.owner != user:
-                raise HTTPException(404, "Image not found")
             return _image_to_dict(img, session_name)
         finally:
             db.close()
