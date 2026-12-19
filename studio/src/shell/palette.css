@@ -40,6 +40,18 @@
   color: var(--fs-text-3);
 }
 
+.fs-palette__partial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fs-space-2);
+  padding: var(--fs-space-2) var(--fs-space-3);
+  border-block-end: 1px solid var(--fs-border);
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+}
+.fs-palette__partial button { flex: none; min-block-size: var(--fs-control-sm); }
+
 .fs-palette__list {
   max-block-size: 320px;
   overflow-y: auto;

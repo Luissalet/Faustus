@@ -2132,6 +2132,7 @@ export const es: Record<string, string> = {
   "Could not scan for nearby apps.": "No se pudieron buscar aplicaciones cercanas.",
   "Could not scan the folder.": "No se ha podido revisar la carpeta.",
   "Could not schedule.": "No se ha podido programar.",
+  "Could not search {sources}": "No se pudo buscar en {sources}",
   "Could not send the annotations.": "No se pudieron enviar las anotaciones.",
   "Could not send the message.": "No he podido enviar el mensaje.",
   "Could not send the test notification.": "No se pudo enviar la notificación de prueba.",
