@@ -266,6 +266,23 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
             logger.error(f"Error adding directory to RAG: {e}")
             raise HTTPException(500, f"Failed to add directory: {str(e)}")
     
+    @router.post("/refresh_directory")
+    async def refresh_directory(directory_request: DirectoryRequest,
+                                owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
+        """Reconcile the caller's indexed passages without deleting files."""
+        directory = _resolve_allowed_personal_dir(directory_request.directory)
+        async with _index_job_lock:
+            rag = _rag()
+            if not rag:
+                raise HTTPException(503, "RAG system is not available")
+            try:
+                return await run_in_threadpool(personal_docs_manager.refresh_directory,
+                                               directory, owner=owner, rag_manager=rag)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
     @router.delete("/remove_directory")
     async def remove_directory_from_rag(directory: str = Query(...), owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
         """

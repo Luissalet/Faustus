@@ -658,6 +658,42 @@ class VectorRAG:
     # Directory indexing
     # ------------------------------------------------------------------
 
+    def _file_passages(self, path: str, owner: Optional[str]):
+        """Extract once for both the original import and incremental refresh."""
+        ext = Path(path).suffix.lower()
+        base = {"source": path, "filename": os.path.basename(path),
+                "directory": os.path.dirname(path), "type": ext}
+        if owner:
+            base["owner"] = owner
+        pii_enabled = bool(get_setting("rag_pii_redaction", False))
+        if ext == ".pdf":
+            from src.personal_docs import extract_pdf_pages
+            pages = extract_pdf_pages(path)
+            if not any(page.strip() for page in pages):
+                raise ValueError("No readable PDF text")
+            pieces = self._split_pdf_into_chunks(pages)
+        else:
+            with open(path, encoding="utf-8") as file:
+                content = file.read()
+            if not content.strip():
+                return
+            pieces = ({"text": text} for text in self._split_into_chunks(content))
+
+        page_blocks = {}
+        for index, piece in enumerate(pieces):
+            meta = {**base, "chunk_id": index}
+            if ext == ".pdf":
+                start, end = piece["page_start"], piece["page_end"]
+                block = page_blocks.get(start, 0)
+                page_blocks[start] = block + 1
+                span = f"p{start}" if start == end else f"p{start}-{end}"
+                meta.update(page=start, page_end=end, block=block, locator=f"{span}#b{block}")
+            text = piece["text"]
+            if pii_enabled:
+                text, counts = redact_pii(text)
+                meta.update(_redaction_meta(counts))
+            yield text, meta
+
     def index_personal_documents(
         self, directory: str, file_extensions: Optional[set] = None, owner: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -683,62 +719,7 @@ class VectorRAG:
                         continue
 
                     try:
-                        meta = {
-                            'source': fpath,
-                            'filename': fname,
-                            'directory': root,
-                            'type': ext,
-                        }
-                        if owner:
-                            meta['owner'] = owner
-
-                        pii_enabled = bool(get_setting("rag_pii_redaction", False))
-
-                        if ext == '.pdf':
-                            from src.personal_docs import extract_pdf_pages
-                            pages = extract_pdf_pages(fpath)
-                            if not any(p.strip() for p in pages):
-                                continue
-
-                            page_block: Dict[int, int] = {}
-                            for i, piece in enumerate(self._split_pdf_into_chunks(pages)):
-                                page_start = piece['page_start']
-                                page_end = piece['page_end']
-                                block = page_block.get(page_start, 0)
-                                page_block[page_start] = block + 1
-                                locator = (
-                                    f"p{page_start}#b{block}" if page_start == page_end
-                                    else f"p{page_start}-{page_end}#b{block}"
-                                )
-                                chunk_text = piece['text']
-                                chunk_meta = {
-                                    **meta,
-                                    'chunk_id': i,
-                                    'page': page_start,
-                                    'page_end': page_end,
-                                    'block': block,
-                                    'locator': locator,
-                                }
-                                if pii_enabled:
-                                    chunk_text, redactions = redact_pii(chunk_text)
-                                    chunk_meta.update(_redaction_meta(redactions))
-                                if self.add_document(chunk_text, chunk_meta):
-                                    indexed += 1
-                                else:
-                                    failed += 1
-                            continue
-
-                        with open(fpath, 'r', encoding='utf-8') as f:
-                            content = f.read()
-
-                        if not content or not content.strip():
-                            continue
-
-                        for i, chunk in enumerate(self._split_into_chunks(content)):
-                            chunk_meta = {**meta, 'chunk_id': i}
-                            if pii_enabled:
-                                chunk, redactions = redact_pii(chunk)
-                                chunk_meta.update(_redaction_meta(redactions))
+                        for chunk, chunk_meta in self._file_passages(fpath, owner):
                             if self.add_document(chunk, chunk_meta):
                                 indexed += 1
                             else:
@@ -756,6 +737,136 @@ class VectorRAG:
         except Exception as e:
             logger.error(f"index_personal_documents {directory}: {e}")
             return {'success': False, 'indexed_count': indexed, 'failed_count': failed, 'message': str(e)}
+
+    def refresh_directory(self, directory: str, *, owner: str, excluded=()) -> Dict[str, Any]:
+        """Reconcile a tracked folder for one owner, never deleting source files."""
+        directory = os.path.abspath(directory)
+        if not isinstance(owner, str) or not self.healthy or not os.path.isdir(directory):
+            raise ValueError("Refresh requires an owner, an available index and an existing folder")
+        excluded = set(excluded)
+        # The metadata snapshot bounds retirement to rows present at the
+        # start. Unchanged files need no further request to the index.
+        previous = {}
+        collections = self._active_collections()
+        for name, collection in collections:
+            rows = collection.get(where={"owner": owner} if owner else None, include=["metadatas"])
+            for key, meta in zip(rows["ids"], rows["metadatas"], strict=True):
+                if not meta:
+                    continue
+                path = meta.get("source")
+                if ((meta.get("owner") or "") == owner and isinstance(path, str)
+                        and path.startswith(os.path.join(directory, ""))
+                        and meta.get("directory") == os.path.dirname(path)
+                        and Path(path).suffix.lower() in DEFAULT_FILE_EXTENSIONS):
+                    previous.setdefault(path, {}).setdefault(name, {})[key] = meta
+
+        removed = set()
+        added = unchanged = scanned = 0
+        failed = []
+
+        def remove_old(old, keep):
+            for name, collection in collections:
+                obsolete = old.get(name, {}).keys() - keep.get(name, set())
+                if obsolete:
+                    collection.delete(ids=list(obsolete))
+                    removed.update(obsolete)
+
+        walk_errors = []
+
+        def walk_error(exc):
+            walk_errors.append(exc.filename or directory)
+
+        def matches(old, wanted):
+            for name, _ in collections:
+                rows = old.get(name, {})
+                if len(rows) != len(wanted):
+                    return False
+                for text, fields in wanted.items():
+                    key = _generate_doc_id(text, *_origin(fields))
+                    if rows.get(key) != fields:
+                        return False
+            return True
+
+        is_junction = getattr(os.path, "isjunction", lambda _: False)
+
+        for root, dirs, files in os.walk(directory, onerror=walk_error):
+            prune_index_dirs(dirs)
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))
+                       and not is_junction(os.path.join(root, d))]
+            for filename in files:
+                path = os.path.join(root, filename)
+                if (not is_indexable_file(filename) or Path(path).suffix.lower() not in DEFAULT_FILE_EXTENSIONS
+                        or path in excluded or os.path.islink(path) or not os.path.isfile(path)):
+                    continue
+                old = previous.pop(path, {})
+                scanned += 1
+                try:
+                    before = os.stat(path)
+                    # An empty text file is a valid edit. A PDF extraction
+                    # failure instead raises before any previous row is touched.
+                    wanted = {}
+                    for text, meta in self._file_passages(path, owner):
+                        wanted.setdefault(text, meta)
+                    after = os.stat(path)
+                    if (before.st_mtime_ns, before.st_size, before.st_ino) != (
+                            after.st_mtime_ns, after.st_size, after.st_ino):
+                        raise OSError("File changed during extraction")
+                    if matches(old, wanted):
+                        unchanged += 1
+                        continue
+                    if wanted:
+                        out = self.add_documents_batch(list(wanted.items()))
+                        if not out["success"]:
+                            raise RuntimeError(out["message"])
+                        added += out["added_count"]
+                    keep = {}
+                    changed = False
+                    for name, collection in collections:
+                        live = collection.get(where=_document_filter(owner, path),
+                                              include=["documents", "metadatas"])
+                        found = set()
+                        keep[name] = set()
+                        for key, text, meta in zip(live["ids"], live["documents"], live["metadatas"], strict=True):
+                            if _origin(meta) != (owner, path) or text not in wanted or text in found:
+                                continue
+                            found.add(text)
+                            keep[name].add(key)
+                            # A retained PDF passage may have moved to another page.
+                            fields = wanted[text]
+                            if any(meta.get(k) != v for k, v in fields.items()):
+                                collection.update(ids=[key], metadatas=[fields])
+                                changed = True
+                        if found != wanted.keys():
+                            raise RuntimeError("Not all passages could be read back")
+                    remove_old(old, keep)
+                    if not changed and all(old.get(name, {}).keys() == ids for name, ids in keep.items()):
+                        unchanged += 1
+                except Exception as exc:
+                    logger.warning("Cannot refresh %s: %s", path, exc)
+                    failed.append(path)
+
+        # A partial walk, an offline root or an excluded file is not proof
+        # that a source was deleted. Only retire confirmed missing files.
+        if not os.path.isdir(directory):
+            walk_errors.append(directory)
+        failed.extend(walk_errors)
+        if not walk_errors:
+            for path, old in previous.items():
+                if path in excluded:
+                    continue
+                try:
+                    os.lstat(path)
+                except FileNotFoundError:
+                    try:
+                        remove_old(old, {})
+                    except Exception:
+                        failed.append(path)
+                except OSError:
+                    failed.append(path)
+
+        return {"success": not failed, "directory": directory, "scanned_files": scanned,
+                "unchanged_files": unchanged, "added_count": added, "removed_count": len(removed),
+                "failed_count": len(failed), "failed_paths": failed}
 
     def remove_directory(self, directory: str) -> Dict[str, Any]:
         """Remove all chunks under ``directory`` (recursively), and nothing else.

@@ -332,6 +332,17 @@ class PersonalDocsManager:
         else:
             logger.info(f"Directory already indexed: {directory}")
 
+    def refresh_directory(self, directory: str, *, owner: str, rag_manager):
+        """Refresh only a previously registered folder, retaining user exclusions."""
+        directory = os.path.abspath(directory)
+        if directory not in self.indexed_directories:
+            raise ValueError("Folder is not indexed")
+        if not os.path.isdir(directory):
+            raise FileNotFoundError("Indexed folder unavailable")
+        result = rag_manager.refresh_directory(directory, owner=owner, excluded=self.excluded_files)
+        self.refresh_index()
+        return result
+
     def remove_directory(self, directory: str):
         """Remove a directory from the tracking list."""
         # Normalize the path

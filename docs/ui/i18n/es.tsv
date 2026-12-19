@@ -12573,3 +12573,9 @@ Update the server to preview the exact context.	Actualiza el servidor para ver e
 Exact document source	Ruta exacta del documento indexado
 Limit to one document	Limitar a un documento
 Outside the context	Fuera del contexto
+Updates changed passages and removes missing files from the index.	Actualiza los pasajes modificados y retira del índice los archivos que han desaparecido.
+Usage: /rag refresh /path/to/folder	Uso de /rag refresh /ruta/a/la/carpeta
+Indexed `{dir}` · {n} passages · {failed} failures	Índice de `{dir}` · {n} pasajes · {failed} fallos
+Checked `{dir}` · {n} files · {same} unchanged	Revisión de `{dir}` · {n} archivos · {same} sin cambios
+Passages added · {added} · Removed · {removed}	Pasajes añadidos · {added} · Retirados · {removed}
+Could not refresh {n} paths. Retry when they are available.	No se han podido actualizar {n} rutas. Reinténtalo cuando estén disponibles.

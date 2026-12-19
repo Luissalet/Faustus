@@ -55,6 +55,9 @@ class RAGManager:
             owner=owner,
         )
     
+    def refresh_directory(self, directory: str, *, owner: str, excluded=()) -> Dict[str, Any]:
+        return self.vector_rag.refresh_directory(directory, owner=owner, excluded=excluded)
+
     def retrieve(self, query: str, k: int = 5) -> List[str]:
         """Retrieve relevant chunks - delegates to VectorRAG."""
         return self.vector_rag.retrieve(query, k)
