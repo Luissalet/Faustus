@@ -246,7 +246,7 @@ def _gallery(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
             snippet = img.caption or img.prompt or img.tags or ""
             out.append(_result(
                 source="gallery", id_=img.id, title=title, snippet=snippet,
-                url=f"/library?type=imagen&img={img.id}",
+                url=f"/library?type=imagen&img={urllib.parse.quote(img.id, safe='')}",
                 when=img.created_at.isoformat() if img.created_at else None,
             ))
         return out

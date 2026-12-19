@@ -8,6 +8,10 @@ Si una fuente falla, se muestran los resultados de las demás y el nombre de la 
 
 Con `/notas ruta azul` puedes encontrar una nota titulada «Ruta del norte» que tenga «Llegar al faro azul» entre sus pasos. Se buscan todas las palabras en cualquier orden entre el título, la etiqueta, el texto y los elementos de la lista, incluidos los completados. El fragmento muestra un elemento coincidente aunque la nota también tenga una descripción larga. Las notas archivadas quedan fuera de la búsqueda. Al elegir el resultado se abre la nota.
 
+## Galería
+
+Con `/galería azul` puedes abrir la imagen elegida aunque aún no aparezca en la cuadrícula. Si está fuera de la página cargada o de los filtros, el visor la abre por separado, sin recorrer el resto de páginas. Al cerrarlo se mantienen los filtros y la posición en la galería. Si el enlace ya no está disponible, puedes reintentar o cerrarlo.
+
 ## API y MCP
 
 `GET /api/search/all?q=faro&types=documents,chats&limit=6` consulta documentos y chats. El límite se aplica a cada fuente. Los parámetros opcionales `after` y `before` acotan los mensajes de chat por fecha ISO.

@@ -153,8 +153,18 @@ export async function loadGallery(query: GalleryQuery = {}, signal?: AbortSignal
   };
 }
 
+function imageRecord(id: string, signal?: AbortSignal) {
+  return getJson<Record<string, unknown>>(`/api/gallery/${enc(id)}`, signal);
+}
+
 export async function getImage(id: string): Promise<GalleryImage> {
-  return imageFrom(await getJson<Record<string, unknown>>(`/api/gallery/${enc(id)}`));
+  return imageFrom(await imageRecord(id));
+}
+
+export async function getLinkedImage(id: string, signal: AbortSignal): Promise<GalleryImage | null> {
+  if (!id || id === '.' || id === '..') return null;
+  const raw = await imageRecord(id, signal);
+  return raw.id === id && raw.is_active === true ? imageFrom(raw) : null;
 }
 
 export async function galleryStats(): Promise<GalleryStats> {

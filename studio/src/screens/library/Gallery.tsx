@@ -13,6 +13,7 @@ import {
   deleteImage,
   downloadZip,
   galleryStats,
+  getLinkedImage,
   listAlbums,
   loadGallery,
   patchImage,
@@ -121,7 +122,28 @@ export function ImageGallery({ query, say }: { query: string; say: (m: string) =
   useEffect(reloadAlbums, [reloadAlbums]);
 
   const openIndex = useMemo(() => (openId && items ? items.findIndex((x) => x.id === openId) : -1), [openId, items]);
-  const current = openIndex >= 0 && items ? items[openIndex] : null;
+  // A search result can be outside the loaded page or the current filters.
+  // Keep the linked image separate so closing it preserves the grid and cursor.
+  const [linked, setLinked] = useState<{ id: string; image: GalleryImage | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const linkedId = items && openIndex < 0 ? openId : null;
+  useEffect(() => {
+    if (!linkedId) {
+      setLinked(null);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    void getLinkedImage(linkedId, signal)
+      .catch(() => null)
+      .then((image) => {
+        if (!signal.aborted) setLinked({ id: linkedId, image });
+      });
+    return () => controller.abort();
+  }, [linkedId, items, attempt]);
+
+  const detail = linked?.id === linkedId ? linked : null;
+  const current = openIndex >= 0 && items ? items[openIndex] : detail?.image;
 
   const act = async (key: string, fn: () => Promise<void>, done?: string) => {
     setBusy(key);
@@ -314,6 +336,21 @@ export function ImageGallery({ query, say }: { query: string; say: (m: string) =
         </p>
       )}
 
+      {linkedId && !current && (
+        <div className="fs-gal__row fs-gal__progress" role="status" data-testid="gallery-link-status">
+          {detail ? (
+            <>
+              {t('Could not open the image')}
+              <Button variant="secondary" size="sm" label={t('Retry')} onClick={() => {
+                setLinked(null);
+                setAttempt((n) => n + 1);
+              }} />
+            </>
+          ) : t('Loading the images')}
+          <Button variant="ghost" size="sm" label={t('Close')} onClick={() => setParam('img', '')} />
+        </div>
+      )}
+
       {items === null ? (
         <div className="fs-grid">
           {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -371,9 +408,10 @@ export function ImageGallery({ query, say }: { query: string; say: (m: string) =
         <ImageViewer
           image={current}
           albums={albums}
-          index={openIndex}
-          count={items.length}
+          index={openIndex < 0 ? 0 : openIndex}
+          count={openIndex < 0 ? 1 : items.length}
           onStep={(d) => {
+            if (openIndex < 0) return;
             const next = items[openIndex + d];
             if (next) setParam('img', next.id);
           }}

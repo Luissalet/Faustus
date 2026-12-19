@@ -482,7 +482,7 @@ def test_gallery_adapter_filters_and_maps_owner_images(db_factory):
 
     db = db_factory()
     try:
-        db.add(GalleryImage(id="g1", owner="alice", filename="g1.png",
+        db.add(GalleryImage(id="g1 &+á", owner="alice", filename="g1.png",
                              prompt="a red dragon", is_active=True))
         db.add(GalleryImage(id="g2", owner="alice", filename="g2.png",
                              prompt="a blue whale", is_active=True))
@@ -496,9 +496,9 @@ def test_gallery_adapter_filters_and_maps_owner_images(db_factory):
 
     rows = unified_search._gallery("alice", "dragon", 10)
     ids = {r["id"] for r in rows}
-    assert ids == {"g1"}
+    assert ids == {"g1 &+á"}
     assert rows[0]["type"] == "gallery"
-    assert rows[0]["url"] == "/library?type=imagen&img=g1"
+    assert rows[0]["url"] == "/library?type=imagen&img=g1%20%26%2B%C3%A1"
     assert rows[0]["title"] == "a red dragon"
 
 
