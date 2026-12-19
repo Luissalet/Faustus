@@ -743,7 +743,7 @@ class VectorRAG:
         directory = os.path.abspath(directory)
         if not isinstance(owner, str) or not self.healthy or not os.path.isdir(directory):
             raise ValueError("Refresh requires an owner, an available index and an existing folder")
-        excluded = set(excluded)
+        excluded = {os.path.normcase(path) for path in excluded}
         # The metadata snapshot bounds retirement to rows present at the
         # start. Unchanged files need no further request to the index.
         previous = {}
@@ -771,6 +771,7 @@ class VectorRAG:
                     collection.delete(ids=list(obsolete))
                     removed.update(obsolete)
 
+        verified = {}
         walk_errors = []
 
         def walk_error(exc):
@@ -796,7 +797,10 @@ class VectorRAG:
             for filename in files:
                 path = os.path.join(root, filename)
                 if (not is_indexable_file(filename) or Path(path).suffix.lower() not in DEFAULT_FILE_EXTENSIONS
-                        or path in excluded or os.path.islink(path) or not os.path.isfile(path)):
+                        or os.path.normcase(path) in excluded or os.path.islink(path)):
+                    continue
+                if not os.path.isfile(path):
+                    failed.append(path)
                     continue
                 old = previous.pop(path, {})
                 scanned += 1
@@ -812,6 +816,7 @@ class VectorRAG:
                             after.st_mtime_ns, after.st_size, after.st_ino):
                         raise OSError("File changed during extraction")
                     if matches(old, wanted):
+                        verified[os.path.normcase(path)] = path
                         unchanged += 1
                         continue
                     if wanted:
@@ -839,6 +844,7 @@ class VectorRAG:
                         if found != wanted.keys():
                             raise RuntimeError("Not all passages could be read back")
                     remove_old(old, keep)
+                    verified[os.path.normcase(path)] = path
                     if not changed and all(old.get(name, {}).keys() == ids for name, ids in keep.items()):
                         unchanged += 1
                 except Exception as exc:
@@ -852,16 +858,29 @@ class VectorRAG:
         failed.extend(walk_errors)
         if not walk_errors:
             for path, old in previous.items():
-                if path in excluded:
+                key = os.path.normcase(path)
+                if key in excluded:
                     continue
                 try:
                     os.lstat(path)
                 except FileNotFoundError:
-                    try:
-                        remove_old(old, {})
-                    except Exception:
-                        failed.append(path)
+                    pass
                 except OSError:
+                    failed.append(path)
+                    continue
+                else:
+                    # On Windows the old spelling can still resolve after a
+                    # case-only rename. Retire it only after verifying its replacement.
+                    replacement = verified.get(key)
+                    try:
+                        if not replacement or not os.path.samefile(path, replacement):
+                            continue
+                    except OSError:
+                        failed.append(path)
+                        continue
+                try:
+                    remove_old(old, {})
+                except Exception:
                     failed.append(path)
 
         return {"success": not failed, "directory": directory, "scanned_files": scanned,

@@ -205,3 +205,52 @@ def test_a_file_edited_mid_read_keeps_previous_passages(setup, monkeypatch):
     result = rag.refresh_directory(str(folder), owner="ada")
     assert not result["success"] and result["failed_paths"] == [str(file)]
     assert texts(rag) == {"before"}
+
+
+def test_case_only_rename_retires_old_source_after_readback(setup):
+    folder, rag = setup
+    file = folder / "faro.txt"
+    file.write_text("before")
+    rag.index_personal_documents(str(folder), owner="ada")
+    renamed = file.rename(folder / "FARO.txt")
+    renamed.write_text("after")
+    result = rag.refresh_directory(str(folder), owner="ada")
+    assert result["added_count"] == result["removed_count"] == 1
+    for lane in rag._lanes:
+        row, = lane.collection.rows.values()
+        assert row["document"] == "after" and row["metadata"]["source"] == str(renamed)
+
+
+def test_refresh_observes_other_sessions_exclusions_and_untracking(setup, tmp_path):
+    folder, rag = setup
+    first = PersonalDocsManager(str(tmp_path))
+    second = PersonalDocsManager(str(tmp_path))
+    second.add_directory(str(folder), index=False)
+    file = folder / "private.txt"
+    file.write_text("excluded")
+    second.exclude_file(str(file))
+    file.rename(folder / "PRIVATE.txt")
+    if not file.exists():  # case-sensitive filesystem
+        second.exclude_file(str(folder / "PRIVATE.txt"))
+    result = first.refresh_directory(str(folder), owner="ada", rag_manager=rag)
+    assert result["scanned_files"] == 0 and not texts(rag)
+    assert all("excluded" not in row["chunks"] for row in first.index)
+    second.remove_directory(str(folder))
+    with pytest.raises(ValueError, match="not indexed"):
+        first.refresh_directory(str(folder), owner="ada", rag_manager=rag)
+
+
+@pytest.mark.parametrize("invalid", [None, "{", "[3]", "{}"])
+def test_refresh_never_interprets_unreadable_exclusions_as_permission(setup, tmp_path, invalid):
+    folder, rag = setup
+    docs = PersonalDocsManager(str(tmp_path))
+    docs.add_directory(str(folder), index=False)
+    (folder / "private.txt").write_text("excluded")
+    exclusions = tmp_path / "excluded_files.json"
+    if invalid is None:
+        exclusions.unlink()
+    else:
+        exclusions.write_text(invalid)
+    with pytest.raises(ValueError, match="Cannot verify"):
+        docs.refresh_directory(str(folder), owner="ada", rag_manager=rag)
+    assert not texts(rag)
