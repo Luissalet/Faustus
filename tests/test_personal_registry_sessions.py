@@ -125,3 +125,80 @@ def test_failed_registry_save_is_reported_and_can_be_retried(tmp_path, monkeypat
     assert not first.indexed_directories
     first.add_directory(str(folder), index=False)
     assert PersonalDocsManager(first.personal_dir).indexed_directories == [str(folder)]
+
+
+def fail_writing(patch, target):
+    write = personal_docs.write_json_atomic
+
+    def fail(path, data):
+        if path == target:
+            raise PermissionError("locked")
+        write(path, data)
+
+    patch.setattr(personal_docs, "write_json_atomic", fail)
+
+
+def test_partial_add_rolls_back_first_registration_and_retries_vector_call(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    docs, _ = sessions(tmp_path)
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    docs.rag_manager = Mock()
+    docs.rag_manager.index_personal_documents.return_value = {"indexed_count": 1}
+    with monkeypatch.context() as patch:
+        fail_writing(patch, docs._excluded_file)
+        with pytest.raises(PermissionError):
+            docs.add_directory(str(folder), owner="ada")
+    assert not PersonalDocsManager(docs.personal_dir).indexed_directories
+    docs.rag_manager.index_personal_documents.assert_not_called()
+    docs.add_directory(str(folder), owner="ada")
+    docs.rag_manager.index_personal_documents.assert_called_once_with(str(folder), owner="ada")
+
+
+def test_failed_folder_rename_does_not_expose_a_global_exclusion(tmp_path, monkeypatch):
+    docs, _ = sessions(tmp_path)
+    a, b = tmp_path / "old", tmp_path / "new"
+    a.mkdir()
+    (a / "private.txt").write_text("private")
+    docs.add_directory(str(a), index=False)
+    docs.exclude_file(str(a / "private.txt"))
+    a.rename(b)
+    with monkeypatch.context() as patch:
+        fail_writing(patch, docs._excluded_file)
+        with pytest.raises(PermissionError):
+            docs.rename_directory(str(a), str(b))
+    reopened = PersonalDocsManager(docs.personal_dir)
+    assert reopened.indexed_directories == [str(a)] and not reopened.index
+    reopened.rename_directory(str(a), str(b))
+    assert reopened.indexed_directories == [str(b)] and not reopened.index
+
+
+def test_failed_owner_write_keeps_global_exclusions_and_other_accounts(tmp_path, monkeypatch):
+    docs, _ = sessions(tmp_path)
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    target = folder / "private.txt"
+    target.write_text("hidden")
+    docs.add_directory(str(folder), index=False)
+    docs.exclude_file(str(target))
+    docs.exclude_file(str(target), owner="ada")
+    with monkeypatch.context() as patch:
+        fail_writing(patch, docs._owner_file("ada"))
+        with pytest.raises(PermissionError):
+            docs.add_directory(str(folder), index=False, owner="ada")
+    reopened = PersonalDocsManager(docs.personal_dir)
+    assert reopened.excluded_files == reopened._owner_exclusions("ada") == {str(target)}
+    assert not reopened.files_for_owner("bea")
+
+
+def test_failed_owner_rename_keeps_both_original_lists(tmp_path, monkeypatch):
+    docs, _ = sessions(tmp_path)
+    old, new = str(tmp_path / "old.txt"), str(tmp_path / "new.txt")
+    docs.exclude_file(old, owner="ada")
+    docs.exclude_file(new, owner="bea")
+    with monkeypatch.context() as patch:
+        fail_writing(patch, docs._owner_file("ada"))
+        with pytest.raises(PermissionError):
+            docs.rename_owner_exclusions("ada", "bea", {})
+    assert docs._owner_exclusions("ada") == {old}
+    assert docs._owner_exclusions("bea") == {new}

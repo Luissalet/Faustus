@@ -9,7 +9,7 @@ from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
 from core.kernel_file_lock import KernelFileLock
-from src.hoard_link.atomic import write_json_atomic
+from src.hoard_link.atomic import write_bytes_atomic, write_json_atomic
 from src.index_walk import is_indexable_file, personal_registry_paths, prune_index_dirs, prune_personal_dirs
 
 from src.markitdown_runtime import MARKITDOWN_EXTS
@@ -254,6 +254,30 @@ def _read_registry(path, *, missing=None):
         raise ValueError("Cannot verify indexed folders and exclusions") from exc
 
 
+def _write_registries(updates):
+    """Undo completed replacements on a later write error, under the registry lock."""
+    saved = []
+    try:
+        for path, values in updates.items():
+            try:
+                with open(path, "rb") as file:
+                    before = file.read()
+            except FileNotFoundError:
+                before = None
+            write_json_atomic(path, values)
+            saved.append((path, before))
+    except Exception:
+        for path, before in reversed(saved):
+            try:
+                if before is None:
+                    os.unlink(path)
+                else:
+                    write_bytes_atomic(path, before)
+            except OSError:
+                logger.exception("Could not restore registry %s", path)
+        raise
+
+
 class PersonalDocsManager:
     """Manager class for personal document indexing and retrieval."""
 
@@ -267,8 +291,10 @@ class PersonalDocsManager:
         self.excluded_files: Set[str] = set()  # Files removed from RAG listing
         self.directories_file = os.path.join(personal_dir, "indexed_directories.json")
         self._excluded_file = os.path.join(personal_dir, "excluded_files.json")
-        self.load_directories()
-        self._load_excluded()
+        if os.path.isdir(personal_dir):
+            with self._registry_lock():
+                self.load_directories()
+                self._load_excluded()
         self.refresh_index()
 
     def load_directories(self):
@@ -370,11 +396,13 @@ class PersonalDocsManager:
             if added:
                 folders.append(directory)
             changed = folders != self.indexed_directories or excluded != self.excluded_files
+            updates = {}
             if added:
-                write_json_atomic(self.directories_file, folders)
-            write_json_atomic(self._excluded_file, sorted(excluded))
+                updates[self.directories_file] = folders
+            updates[self._excluded_file] = sorted(excluded)
             if keep != paths:
-                write_json_atomic(self._owner_file(owner), sorted(keep))
+                updates[self._owner_file(owner)] = sorted(keep)
+            _write_registries(updates)
             self.indexed_directories, self.excluded_files = folders, excluded
 
         if added and index and self.rag_manager:
@@ -391,17 +419,17 @@ class PersonalDocsManager:
         directory = os.path.abspath(directory)
         # MCP and HTTP may have loaded their registries at different times.
         # Avoid the startup loaders' empty-list fallback on a failed read.
-        if not os.path.exists(self.directories_file):
-            raise ValueError("Folder is not indexed")
-        directories = _read_registry(self.directories_file)
-        if directory not in directories:
-            raise ValueError("Folder is not indexed")
-        excluded = set(_read_registry(self._excluded_file))
-        registry_changed = directories != self.indexed_directories or excluded != self.excluded_files
+        with self._registry_lock():
+            directories = _read_registry(self.directories_file, missing=[])
+            if directory not in directories:
+                raise ValueError("Folder is not indexed")
+            excluded = set(_read_registry(self._excluded_file))
+            owner_excluded = self._owner_exclusions(owner)
+            registry_changed = directories != self.indexed_directories or excluded != self.excluded_files
         if not os.path.isdir(directory):
             raise FileNotFoundError("Indexed folder unavailable")
         result = rag_manager.refresh_directory(directory, owner=owner,
-                                               excluded=excluded | self._owner_exclusions(owner))
+                                               excluded=excluded | owner_excluded)
         # A change in another session can affect paths outside this folder.
         if registry_changed:
             previous = self.indexed_directories, self.excluded_files
@@ -458,10 +486,12 @@ class PersonalDocsManager:
             folders, excluded = self._read_tracking()
             rewritten_dirs = list(dict.fromkeys(rewrite(p) for p in folders))
             rewritten_excluded = {rewrite(p) for p in excluded}
+            updates = {}
             if folders != rewritten_dirs:
-                write_json_atomic(self.directories_file, rewritten_dirs)
+                updates[self.directories_file] = rewritten_dirs
             if excluded != rewritten_excluded:
-                write_json_atomic(self._excluded_file, sorted(rewritten_excluded))
+                updates[self._excluded_file] = sorted(rewritten_excluded)
+            _write_registries(updates)
             changed = rewritten_dirs != self.indexed_directories or rewritten_excluded != self.excluded_files
             self.indexed_directories, self.excluded_files = rewritten_dirs, rewritten_excluded
         if changed:
@@ -477,8 +507,8 @@ class PersonalDocsManager:
             # Compare normalized keys but retain the destination's exact casing.
             mapped = {os.path.normcase(os.path.abspath(p)): dest for p, dest in path_map.items()}
             merged.update(mapped.get(os.path.normcase(os.path.abspath(p)), p) for p in paths)
-            write_json_atomic(self._owner_file(new_owner), sorted(merged))
-            write_json_atomic(self._owner_file(old_owner), [])
+            _write_registries({self._owner_file(new_owner): sorted(merged),
+                               self._owner_file(old_owner): []})
 
     def get_indexed_directories(self):
         """Get the list of all indexed directories."""
