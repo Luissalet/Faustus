@@ -195,5 +195,7 @@ sdk/ts/node_modules/
 .agents/
 .codex/
 .hoard-integration.json
+# Only the repository root contains the shared test runner configuration.
+!/.hoard-integration.json
 OBJETIVOS.md
 PENDIENTES.md
