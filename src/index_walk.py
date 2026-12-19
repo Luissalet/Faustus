@@ -6,6 +6,7 @@ index (``rag_vector.index_personal_documents``) and the keyword index
 drift — the drift is what left the keyword path sweeping in `.obsidian/`,
 `.git/`, and `node_modules/` after the vector path was fixed.
 """
+import os
 from typing import List, Set
 
 # Well-known non-hidden junk directories to skip. Matched case-insensitively so
@@ -33,3 +34,20 @@ def prune_index_dirs(dirs: List[str]) -> None:
 def is_indexable_file(name: str) -> bool:
     """A file is indexable only if it is not hidden (dot-prefixed)."""
     return not name.startswith('.')
+
+
+def personal_registry_paths(personal_dir=None) -> set[str]:
+    """Only these files in the personal storage root are application state."""
+    if personal_dir is None:
+        from src.constants import PERSONAL_DIR
+        personal_dir = PERSONAL_DIR
+    base = os.path.normcase(os.path.abspath(personal_dir))
+    return {os.path.join(base, name) for name in ("indexed_directories.json", "excluded_files.json")}
+
+
+def prune_personal_dirs(root, dirs):
+    """Do not cross folder links while walking an explicitly selected root."""
+    prune_index_dirs(dirs)
+    is_junction = getattr(os.path, "isjunction", lambda _: False)
+    dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))
+               and not is_junction(os.path.join(root, d))]

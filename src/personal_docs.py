@@ -8,7 +8,7 @@ from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
 from src.hoard_link.atomic import write_json_atomic
-from src.index_walk import prune_index_dirs, is_indexable_file
+from src.index_walk import is_indexable_file, personal_registry_paths, prune_personal_dirs
 
 from src.markitdown_runtime import MARKITDOWN_EXTS
 
@@ -121,7 +121,7 @@ def tokenize(s: str) -> Set[str]:
 def load_personal_index(
     personal_dir: str,
     extensions: Tuple[str, ...] = config.DEFAULT_EXTENSIONS,
-    *, excluded=(),
+    *, excluded=(), visited=None,
 ) -> List[Dict[str, Any]]:
     """Load and index personal documents.
 
@@ -131,13 +131,21 @@ def load_personal_index(
     ``node_modules/`` content (#5559).
     """
     files = []
+    if visited is None:
+        visited = set()
+    excluded = set(excluded) | personal_registry_paths()
     for root, dirs, names in os.walk(personal_dir):
-        prune_index_dirs(dirs)
+        key = os.path.normcase(os.path.abspath(root))
+        if key in visited:
+            dirs.clear()
+            continue
+        visited.add(key)
+        prune_personal_dirs(root, dirs)
         for name in sorted(names):
             if not is_indexable_file(name):
                 continue
-            p = os.path.join(root, name)
-            if os.path.normcase(os.path.abspath(p)) in excluded or not os.path.isfile(p):
+            p = os.path.abspath(os.path.join(root, name))
+            if os.path.normcase(p) in excluded or os.path.islink(p) or not os.path.isfile(p):
                 continue
             if not any(name.lower().endswith(ext) for ext in extensions):
                 continue
@@ -329,7 +337,7 @@ class PersonalDocsManager:
             return
         self.excluded_files.add(os.path.abspath(filepath))
         self._save_excluded()
-        self.index = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
+        self.index[:] = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
 
     def add_directory(self, directory: str, *, index: bool = True, owner: str = None):
         """Add a directory to the tracking list and optionally index it."""
@@ -479,33 +487,23 @@ class PersonalDocsManager:
 
     def refresh_index(self):
         """Refresh the document index including all tracked directories."""
-        self.index = []
-
-        # Index the base personal directory
-        excluded = {os.path.normcase(p) for p in self.excluded_files}
-        base_files = load_personal_index(self.personal_dir, excluded=excluded)
-        for f in base_files:
-            f['source_dir'] = self.personal_dir
-            self.index.append(f)
-
-        # Index additional directories
-        for directory in self.indexed_directories:
-            if not os.path.exists(directory):
-                logger.warning(f"Directory no longer exists: {directory}")
-                continue
-
+        # Build a fresh snapshot first. Readers keep the last complete list
+        # while PDFs are being extracted, including app startup references.
+        excluded = personal_registry_paths(self.personal_dir)
+        excluded.update(os.path.normcase(p) for p in self.excluded_files)
+        visited = set()
+        snapshot = []
+        for directory in (self.personal_dir, *self.indexed_directories):
             if not os.path.isdir(directory):
-                logger.warning(f"Path is not a directory: {directory}")
+                logger.warning("Directory unavailable: %s", directory)
                 continue
-
-            # Load files from this directory
-            dir_files = load_personal_index(directory, excluded=excluded)
-            for f in dir_files:
-                # Update the name to include the directory for clarity
-                f['source_dir'] = directory
-                f['name'] = f"{os.path.basename(directory)}/{f['name']}"
-                self.index.append(f)
-
+            files = load_personal_index(directory, excluded=excluded, visited=visited)
+            for record in files:
+                record["source_dir"] = directory
+                if directory != self.personal_dir:
+                    record["name"] = f"{os.path.basename(directory)}/{record['name']}"
+                snapshot.append(record)
+        self.index[:] = snapshot
         logger.info(f"Refreshed index: {len(self.index)} documents from {len(self.indexed_directories) + 1} directories")
 
     def retrieve(self, query: str, k: int = 5) -> List[str]:

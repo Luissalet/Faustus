@@ -17,7 +17,7 @@ import numpy as np
 from typing import List, Dict, Any, Optional, Set
 
 from src.constants import CHROMA_DIR
-from src.index_walk import prune_index_dirs, is_indexable_file
+from src.index_walk import is_indexable_file, personal_registry_paths, prune_personal_dirs
 from src.pii_redaction import redact_pii
 from src.settings import get_setting
 from pathlib import Path
@@ -748,19 +748,21 @@ class VectorRAG:
         indexed = 0
         failed = 0
 
+        internal = personal_registry_paths()
         try:
             for root, dirs, files in os.walk(directory):
                 # Prune in place so os.walk never descends into hidden or junk
                 # directories (#5559), via the shared index_walk policy. The
                 # passed-in root is exempt: a user who deliberately targets a
                 # hidden directory gets it.
-                prune_index_dirs(dirs)
+                prune_personal_dirs(root, dirs)
                 for fname in files:
                     if not is_indexable_file(fname):
                         continue
                     fpath = os.path.join(root, fname)
                     ext = Path(fname).suffix.lower()
-                    if ext not in file_extensions:
+                    if (ext not in file_extensions or os.path.islink(fpath)
+                            or os.path.normcase(os.path.abspath(fpath)) in internal):
                         continue
 
                     try:
@@ -833,16 +835,21 @@ class VectorRAG:
                         return False
             return True
 
-        is_junction = getattr(os.path, "isjunction", lambda _: False)
-
+        internal = personal_registry_paths()
         for root, dirs, files in os.walk(directory, onerror=walk_error):
-            prune_index_dirs(dirs)
-            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))
-                       and not is_junction(os.path.join(root, d))]
+            prune_personal_dirs(root, dirs)
             for filename in files:
                 path = os.path.join(root, filename)
                 if (not is_indexable_file(filename) or Path(path).suffix.lower() not in DEFAULT_FILE_EXTENSIONS
                         or os.path.normcase(path) in excluded or os.path.islink(path)):
+                    continue
+                if os.path.normcase(path) in internal:
+                    # An earlier import may have treated the two registries
+                    # as documents. Refresh retires their citations only.
+                    try:
+                        remove_old(previous.pop(path, {}), {})
+                    except Exception:
+                        failed.append(path)
                     continue
                 if not os.path.isfile(path):
                     failed.append(path)
