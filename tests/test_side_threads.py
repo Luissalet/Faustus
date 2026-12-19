@@ -762,6 +762,43 @@ def test_material_context_uses_one_document_read_per_batch(sm, db):
         event.remove(engine, "before_cursor_execute", track)
 
 
+def test_panel_reads_history_once_and_matches_stale_turn_map(sm):
+    from sqlalchemy import event
+    from core.database import engine
+    from src.side_threads import add_material, stale_turns_map, update_material, wires_for
+
+    _mk_session(sm, "main", n_messages=1)
+    first, second = [
+        add_material("alice", "main", kind="note", note_text=text)["wire"]["id"]
+        for text in ("one", "two")
+    ]
+    snapshots = [
+        [{"wire_id": first, "fingerprint": "old"}, {"wire_id": first}, {"wire_id": []}, None],
+        [{"wire_id": first, "fingerprint": "old"}, {"wire_id": second, "fingerprint": "old"}],
+    ]
+    for snapshot in snapshots:
+        sm.add_message("main", ChatMessage("assistant", "reply", metadata={"side_thread_wires": snapshot}))
+        sm.add_message("main", ChatMessage("user", "next", metadata={"side_thread_wires": snapshot}))
+    update_material("alice", first, archived=True)
+    reads = []
+
+    def track(conn, cursor, statement, *args):
+        if "from chat_messages" in " ".join(statement.lower().split()):
+            reads.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", track)
+    try:
+        items = wires_for("alice", "main")["materials"]
+        assert [x["stale_turns"] for x in items] == [{"count": 2, "last_index": 3}, {"count": 1, "last_index": 3}]
+        assert len(reads) == 1 and "chat_messages.content" not in reads[0]
+        reads.clear()
+        turns = stale_turns_map("alice", "main")["turns"]
+        assert {k: [i["wire_id"] for i in v] for k, v in turns.items()} == {"1": [first], "3": [first, second]}
+        assert len(reads) == 1 and "chat_messages.content" not in reads[0]
+    finally:
+        event.remove(engine, "before_cursor_execute", track)
+
+
 def test_material_snapshot_tracks_rendered_text_during_an_edit(sm, db, monkeypatch):
     from core.database import Document
     from src import side_threads as st

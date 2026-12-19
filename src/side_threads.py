@@ -463,41 +463,36 @@ def material_fingerprint(wire: DbSessionWire, *, documents=None) -> Optional[str
     return doc.fingerprint if doc is not None else None
 
 
-def _stale_turns_for_wire(session_id: str, wire_id: str, current_fingerprint: Optional[str]) -> Dict[str, Any]:
-    """F1: `{"count", "last_index"}` — how many of `session_id`'s OWN
-    assistant turns were saved with `metadata.side_thread_wires` recording
-    this wire at a fingerprint that is no longer `current_fingerprint`.
+def _saved_wire_uses(db, session_id: str):
+    """Read roles and metadata, preserving the full history's row indexes.
 
-    This is a different, more precise question than `wires_for`'s `stale`
-    flag (which only says the wire itself is stale *right now*): it asks
-    which already-written REPLIES were composed against an earlier version
-    of the block, so the Studio can flag exactly those turns for a targeted
-    "regenerate" instead of a blanket "something changed" banner.
-    `current_fingerprint=None` (source vanished) reports nothing stale —
-    there is no current version to compare against.
+    A wire contributes at most once to a reply even if the stored snapshot
+    repeats an entry. Skip malformed records without losing other wires.
     """
-    if current_fingerprint is None:
-        return {"count": 0, "last_index": None}
-    count = 0
-    last_index: Optional[int] = None
-    for idx, row in enumerate(_history_rows(session_id)):
+    rows = (
+        db.query(DbChatMessage.role, DbChatMessage.meta_data)
+        .filter(DbChatMessage.session_id == session_id)
+        .order_by(DbChatMessage.timestamp)
+        .yield_per(128)
+    )
+    for idx, row in enumerate(rows):
         if row.role != "assistant":
             continue
         snapshot = _row_meta(row).get("side_thread_wires")
         if not isinstance(snapshot, list):
             continue
+        seen = set()
         for entry in snapshot:
-            if isinstance(entry, dict) and entry.get("wire_id") == wire_id:
-                if entry.get("fingerprint") != current_fingerprint:
-                    count += 1
-                    last_index = idx
-                break
-    return {"count": count, "last_index": last_index}
+            wire_id = entry.get("wire_id") if isinstance(entry, dict) else None
+            if not isinstance(wire_id, str) or not wire_id or wire_id in seen:
+                continue
+            seen.add(wire_id)
+            yield idx, wire_id, entry.get("fingerprint")
 
 
 def _current_source_fingerprint(db, owner: Optional[str], wire: DbSessionWire, documents) -> Optional[str]:
     """The live fingerprint of a wire's source, dispatched by kind — the one
-    number `wires_for`'s `stale` and `_stale_turns_for_wire` both compare
+    number `wires_for`'s `stale` and the saved replies both compare
     the stored `source_fingerprint` (or a saved snapshot entry) against."""
     if wire.kind == "reference":
         src_row = _owned_row(db, wire.source_session_id, owner)
@@ -1022,6 +1017,17 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
         if self_row is None:
             raise SideThreadError(f"Session {session_id} not found", "excursos.not_found", 404)
 
+        # Collect one summary per distinct source, including references
+        # shown both in a child row and in the incoming list. Fill them
+        # together below so every row reflects the same history.
+        summaries: Dict[str, Dict[str, Any]] = {}
+        current: Dict[str, str] = {}
+
+        def stale_turns(wire_id: str, fingerprint_now: Optional[str]):
+            if fingerprint_now is not None:
+                current[wire_id] = fingerprint_now
+            return summaries.setdefault(wire_id, {"count": 0, "last_index": None})
+
         parent = None
         parent_wire = (
             db.query(DbSessionWire)
@@ -1074,7 +1080,7 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
                 # (the parent, wiring the excurso back in) — its stale turns
                 # are the parent's own replies, exactly like `references_in`.
                 ref_dict = _wire_to_dict(ref_wire)
-                ref_dict["stale_turns"] = _stale_turns_for_wire(session_id, ref_wire.id, child_fp)
+                ref_dict["stale_turns"] = stale_turns(ref_wire.id, child_fp)
             children.append({
                 "wire": _wire_to_dict(w),
                 "session": {"id": child_row.id, "name": child_row.name, "message_count": child_row.message_count or 0},
@@ -1103,7 +1109,7 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
                 "wire": _wire_to_dict(w),
                 "session": {"id": src_row.id, "name": src_row.name},
                 "stale": src_fp != w.source_fingerprint,
-                "stale_turns": _stale_turns_for_wire(session_id, w.id, src_fp),
+                "stale_turns": stale_turns(w.id, src_fp),
                 "tokens": estimate_tokens([{"role": "user", "content": block}]),
             })
 
@@ -1150,9 +1156,15 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
                 "wire": _wire_to_dict(w),
                 "document": doc_info,
                 "stale": cur_fp is not None and cur_fp != w.source_fingerprint,
-                "stale_turns": _stale_turns_for_wire(session_id, w.id, cur_fp),
+                "stale_turns": stale_turns(w.id, cur_fp),
                 "tokens": estimate_tokens([block]) if block else 0,
             })
+
+        if current:
+            for index, wire_id, saved in _saved_wire_uses(db, session_id):
+                if wire_id in current and current[wire_id] != saved:
+                    summaries[wire_id]["count"] += 1
+                    summaries[wire_id]["last_index"] = index
 
         return {
             "parent": parent,
@@ -1297,27 +1309,15 @@ def stale_turns_map(owner: Optional[str], session_id: str) -> Dict[str, Any]:
             if cur_fp is None:
                 continue
             wire_info[w.id] = {"fingerprint": cur_fp, "label": _wire_label(db, owner, w, documents)}
+
+        turns: Dict[str, List[Dict[str, str]]] = {}
+        if wire_info:
+            for idx, wire_id, saved in _saved_wire_uses(db, session_id):
+                info = wire_info.get(wire_id)
+                if info is not None and saved != info["fingerprint"]:
+                    turns.setdefault(str(idx), []).append({"wire_id": wire_id, "label": info["label"]})
     finally:
         db.close()
-
-    turns: Dict[str, List[Dict[str, str]]] = {}
-    for idx, row in enumerate(_history_rows(session_id)):
-        if row.role != "assistant":
-            continue
-        snapshot = _row_meta(row).get("side_thread_wires")
-        if not isinstance(snapshot, list):
-            continue
-        hits = []
-        for entry in snapshot:
-            if not isinstance(entry, dict):
-                continue
-            info = wire_info.get(entry.get("wire_id"))
-            if info is None:
-                continue
-            if entry.get("fingerprint") != info["fingerprint"]:
-                hits.append({"wire_id": entry.get("wire_id"), "label": info["label"]})
-        if hits:
-            turns[str(idx)] = hits
     return {"turns": turns}
 
 
