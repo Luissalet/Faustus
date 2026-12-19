@@ -413,6 +413,10 @@ class PersonalDocsManager:
                 logger.error(f"Failed to index directory {directory}: {e}")
         if changed:
             self.refresh_index()
+        else:
+            # Uploads and explicit imports may add files to a folder
+            # already tracked. Only its inventory needs to be rescanned.
+            self.refresh_index(scope=directory)
 
     def refresh_directory(self, directory: str, *, owner: str, rag_manager):
         """Refresh only a previously registered folder, retaining user exclusions."""

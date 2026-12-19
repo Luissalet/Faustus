@@ -164,3 +164,52 @@ def test_refresh_does_not_restore_an_edit_undone_during_extraction(tmp_path, mon
     refresh(manager, folder)
     assert [row["chunks"] for row in manager.index] == ([] if initial is None else [[initial]])
     assert not manager._pending_scans
+
+
+def test_second_upload_updates_the_list_without_scanning_other_folders(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from core.middleware import require_admin
+    from routes import personal_routes
+    from src.auth_helpers import require_user
+
+    book = tmp_path / "book.pdf"
+    book.write_bytes(b"pdf")
+    monkeypatch.setattr(personal_docs, "extract_pdf_text", lambda _: "other")
+    monkeypatch.setattr(personal_routes, "UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr(personal_routes, "require_privilege", lambda *args: "ada")
+    rows = []
+    rag = SimpleNamespace(_split_into_chunks=lambda text, **kw: [text],
+                          add_document=lambda text, meta: rows.append((text, meta)) or True)
+    monkeypatch.setattr(personal_routes, "get_rag_manager", lambda: rag)
+    docs = personal_docs.PersonalDocsManager(str(tmp_path))
+    app = FastAPI()
+    app.include_router(personal_routes.setup_personal_routes(docs, rag, True))
+    app.dependency_overrides[require_user] = lambda: "ada"
+    app.dependency_overrides[require_admin] = lambda: None
+    with TestClient(app) as client:
+        for text in ("harbor", "lighthouse"):
+            response = client.post("/api/personal/upload", files={"files": ("guide.txt", text, "text/plain")})
+            assert response.json()["indexed_count"] == 1
+            monkeypatch.setattr(personal_docs, "extract_pdf_text", lambda _: pytest.fail("unrelated PDF"))
+        listing = client.get("/api/personal").json()
+    assert len(rows) == 2 and len(listing["directories"]) == 1
+    assert len(listing["files"]) == 3
+    assert {row["path"] for row in listing["files"]} == {str(book), *(meta["source"] for _, meta in rows)}
+    assert {tuple(row["chunks"]) for row in docs.index} == {("harbor",), ("lighthouse",), ("other",)}
+
+
+def test_repeat_import_publishes_changes_and_respects_owner_exclusions(tmp_path):
+    folder = tmp_path / "guides"
+    folder.mkdir()
+    original = folder / "first.txt"
+    original.write_text("before")
+    docs = personal_docs.PersonalDocsManager(str(tmp_path))
+    docs.add_directory(str(folder), index=False)
+    docs.exclude_file(str(original), owner="ada")
+    original.write_text("after")
+    (folder / "second.txt").write_text("new")
+    docs.add_directory(str(folder), index=False, owner="bea")
+    assert [row["chunks"] for row in docs.files_for_owner("ada")] == [["new"]]
+    assert [row["chunks"] for row in docs.files_for_owner("bea")] == [["after"], ["new"]]
+    assert docs.indexed_directories == [str(folder)]
