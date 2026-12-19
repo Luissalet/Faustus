@@ -6172,6 +6172,7 @@ export const es: Record<string, string> = {
   "Open the chat": "Abrir la conversación",
   "Open the conversation it came from": "Abrir la conversación de la que salió",
   "Open the document": "Abrir el documento",
+  "Open the document in a new tab": "Abrir el documento en otra pestaña",
   "Open the image": "Abrir la imagen",
   "Open the image editor in another tab. Your chat draft stays here.": "Abrir el editor de imagen en otra pestaña. El borrador del chat se conserva aquí.",
   "Open the images": "Abrir las imágenes",

@@ -215,15 +215,22 @@ function statusOfMaterial(material: MaterialInfo): { label: string; tone: 'neutr
   return { label: material.wire.depth === 'full' ? t('Full') : t('Selection'), tone: 'ok' };
 }
 
+function hasFullDocument(materials: MaterialInfo[], documentId: string | null, except?: string) {
+  return materials.some(({ wire }) => wire.kind === 'document' && wire.document_id === documentId
+    && wire.depth === 'full' && !wire.archived && wire.id !== except);
+}
+
 /** F2: one `document` material wired into this session. */
 function DocumentMaterialRow({
   material,
+  materials,
   sessionId,
   onChanged,
   onNotice,
   onRegenerateTurn,
 }: {
   material: MaterialInfo;
+  materials: MaterialInfo[];
   sessionId: string;
   onChanged: () => void;
   onNotice: SideThreadsPanelProps['onNotice'];
@@ -233,6 +240,8 @@ function DocumentMaterialRow({
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const status = statusOfMaterial(material);
+  const fullElsewhere = hasFullDocument(materials, material.wire.document_id, material.wire.id);
+  const duplicate = fullElsewhere && material.wire.archived && depth === 'full';
 
   useEffect(() => {
     setDepth((material.wire.depth as MaterialDepth) || 'selection');
@@ -300,11 +309,14 @@ function DocumentMaterialRow({
           data-testid="material-depth"
         >
           <option value="selection">{t('Selection')}</option>
-          <option value="full">{t('Full')}</option>
+          <option value="full" disabled={fullElsewhere}>
+            {fullElsewhere && depth !== 'full' ? t('Already pinned') : t('Full')}
+          </option>
         </select>
       )}
       {material.stale && <Button size="sm" label={t('Update')} disabled={busy} onClick={refreshIt} />}
-      <Button size="sm" label={material.wire.archived ? t('Wire') : t('Withdraw')} disabled={busy} onClick={toggleArchived} />
+      <Button size="sm" label={duplicate ? t('Already pinned') : material.wire.archived ? t('Wire') : t('Withdraw')}
+        disabled={busy || duplicate} onClick={toggleArchived} />
       {confirmRemove ? (
         <>
           <Button size="sm" variant="danger-solid" label={t('Confirm removal')} disabled={busy} onClick={remove} testId="material-remove-confirm" />
@@ -513,13 +525,13 @@ function AddDocumentForm({ sessionId, materials, onChanged }: {
             : page.total === 1 ? t('{n} document', { n: 1 })
             : t('{n} of {total} documents', { n: (offset + 1) + '–' + (offset + page.documents.length), total: page.total })}</span>}
         {page?.documents.map(doc => {
-          const pinned = materials.some(({ wire }) => wire.kind === 'document' && wire.document_id === doc.id
-            && wire.depth === 'full' && !wire.archived);
+          const pinned = hasFullDocument(materials, doc.id);
           return <button key={doc.id} type="button" className="fs-st__choice" disabled={pinned}
             onClick={() => setSelected(doc)}>
             <strong>{doc.title}</strong>
             <span className="fs-muted">{pinned ? t('Already pinned') : doc.sessionName || (doc.language === 'text' ? t('Text') : doc.language)}
               {' · '}{t('Version {n}', { n: doc.versionCount })}</span>
+            <span className="fs-st__doc-id">#{doc.id}</span>
             {doc.preview && <span className="fs-st__excerpt">{doc.preview}</span>}
           </button>;
         })}
@@ -533,6 +545,10 @@ function AddDocumentForm({ sessionId, materials, onChanged }: {
       </>}
       {open && selected && <>
         <strong>{selected.title}</strong>
+        <span className="fs-st__doc-id">#{selected.id}</span>
+        <Link className="fs-link" to={`/documents/${encodeURIComponent(selected.id)}`} target="_blank" rel="noopener noreferrer">
+          {t('Open the document in a new tab')}
+        </Link>
         {selected.preview && <div className="fs-st__sample">{selected.preview}</div>}
         <span className="fs-muted">{t('Each turn uses the latest saved text, up to 40,000 characters, until you withdraw the document.')}</span>
         {error && <span role="alert">{error}</span>}
@@ -751,6 +767,7 @@ export default function SideThreadsPanel({ sessionId, onNotice, onRegenerateTurn
                     />
                   ) : (
                     <DocumentMaterialRow
+                      materials={wires.materials}
                       key={material.wire.id}
                       material={material}
                       sessionId={sessionId}

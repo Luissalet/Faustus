@@ -144,7 +144,9 @@ dispare por su cuenta.
 ## Fijar documentos desde Studio
 
 En **Cables de contexto → Materiales → Fijar un documento**, busca por título
-o contenido y elige una vista previa. **Fijar en este chat** usa el documento
+o contenido y elige una vista previa. Si dos documentos parecen iguales, puedes
+comparar sus identificadores y abrir el texto en otra pestaña antes de decidir.
+**Fijar en este chat** usa el documento
 guardado con `kind=document` y `depth=full`. En cada turno se leen hasta
 40.000 caracteres de la versión actual. La búsqueda y la vista previa no
 modifican la conversación. Al volver a fijar un documento completo retirado

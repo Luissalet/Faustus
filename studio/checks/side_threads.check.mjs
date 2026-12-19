@@ -314,7 +314,7 @@ for (const p of [
     if (url.endsWith('/thought-map')) return Response.json({});
     if (url.startsWith('/api/documents/library?')) {
       reads++;
-      return Response.json({ total: 1, documents: [doc] });
+      return Response.json({ total: 2, documents: [doc, { ...doc, id: 'ref/b' }] });
     }
     if (init.method === 'POST' || init.method === 'PATCH') {
       writes.push({ url, method: init.method, body: JSON.parse(init.body) });
@@ -335,7 +335,11 @@ for (const p of [
   await render('main');
   assert(reads === 0, 'loading wires does not fetch the library');
   await open();
+  const choices = host.querySelectorAll('.fs-st__choice');
+  assert(choices[0].textContent !== choices[1].textContent, 'identical titles and excerpts have distinct visible identifiers');
   await click('.fs-st__choice');
+  assert(host.querySelector('.fs-st__picker a')?.getAttribute('href') === '/documents/ref%2Fad'
+    && host.querySelector('.fs-st__picker').textContent.includes('#ref/ad'), 'the selected source can be read independently before confirmation');
   assert(writes.length === 0 && host.querySelector('.fs-st__sample')?.textContent === doc.preview,
     'choosing a result shows its saved excerpt without pinning');
   await click('[data-testid="material-confirm-document"]');
@@ -354,6 +358,10 @@ for (const p of [
   await click('[data-testid="material-confirm-document"]');
   assert(writes.length === 2 && writes[1].method === 'PATCH' && writes[1].url === '/api/session/other/materials/wire1'
     && writes[1].body.archived === false && writes[1].body.refresh === true, 'a withdrawn document reuses its wire');
+  materials.push({ ...materials[0], wire: { ...wire, id: 'quote', depth: 'selection', quotes: ['Saved'] } });
+  await render('both');
+  assert(host.querySelector('[data-testid="material-depth"] option[value="full"]').disabled,
+    'an existing selection cannot accidentally double the active full document');
   await act(async () => mounted.unmount());
   await window.happyDOM.close();
 }
