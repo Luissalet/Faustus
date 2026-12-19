@@ -81,6 +81,25 @@ const assert = (cond, msg) => {
   assert(flats.every((f) => r(f) !== null), 'every flat alias resolves');
 }
 
+{
+  const { ragRemove } = await load(join('adapters', 'commands.ts'), 'adapters.mjs');
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, init) => {
+      assert(url.endsWith('?directory=a%20%26%20b') && init.method === 'DELETE', 'remove encodes folder names');
+      return Response.json({success: true, removed_count: 7});
+    };
+    assert((await ragRemove('a & b')).endsWith('· 7'), 'remove reports the verified passage count');
+    for (const body of [{success: false}, {success: true}, {success: true, removed_count: -1}]) {
+      globalThis.fetch = async () => Response.json(body);
+      const rejected = await ragRemove('a').then(() => false, () => true);
+      assert(rejected, 'remove cannot claim success without a verified count');
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
 // ── parseCommand ──
 {
   assert(c.parseCommand('hola') === null, 'ordinary text is not a command');

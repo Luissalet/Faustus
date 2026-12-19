@@ -12585,3 +12585,5 @@ No matching documents	No hay documentos que coincidan
 {n} passages	{n} pasajes
 Change document	Cambiar de documento
 Paste path	Pegar ruta
+Could not verify removal. Check the index and retry.	No se pudo verificar la retirada. Comprueba el índice y vuelve a intentarlo.
+Removed from your index · {dir} · Passages removed · {n}	Retirada de tu índice · {dir} · Pasajes retirados · {n}

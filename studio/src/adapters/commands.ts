@@ -241,8 +241,13 @@ export async function ragRemove(directory: string): Promise<string> {
     method: 'DELETE',
     credentials: 'same-origin',
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return t('`{dir}` is no longer indexed.', { dir: directory });
+  const failure = t('Could not verify removal. Check the index and retry.');
+  if (!response.ok) throw new Error(failure);
+  const data = await response.json();
+  if (data?.success !== true || !Number.isSafeInteger(data.removed_count) || data.removed_count < 0) {
+    throw new Error(failure);
+  }
+  return t('Removed from your index · {dir} · Passages removed · {n}', { dir: directory, n: data.removed_count });
 }
 
 /* ── /ping and /probe ── */

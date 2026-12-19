@@ -305,29 +305,26 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
 
             rag = _rag()
 
+            if not rag:
+                raise HTTPException(503, "Document index unavailable")
+
             def _remove_directory():
-                # Always remove from personal_docs_manager tracking. This
-                # mutates the same unsynchronized list/index an add job touches
-                # and re-extracts text (refresh_index), so it is blocking work.
-                if hasattr(personal_docs_manager, 'remove_directory'):
-                    personal_docs_manager.remove_directory(directory)
-                # Remove from RAG vector store (best-effort).
-                if rag:
-                    try:
-                        rag.remove_directory(directory)
-                    except Exception as e:
-                        logger.warning(f"RAG removal failed for directory {directory}: {e}")
+                result = rag.remove_directory(directory, owner=owner)
+                if not result.get("success"):
+                    raise HTTPException(503, "Could not verify removal. Retry when the index is available.")
+                # The folder registry is shared. Keep it while other owners
+                # have passages, and never run an unscoped second delete.
+                if not result["shared"]:
+                    personal_docs_manager.remove_directory(directory, index=False)
+                return {
+                    "success": True,
+                    "message": f"Removed {result['removed_count']} passages from your index",
+                    "removed_count": result["removed_count"],
+                    "directory": directory,
+                }
 
-            # Same job lock as add/reload so remove cannot interleave with an
-            # in-flight add; offloaded off the event loop.
             async with _index_job_lock:
-                await run_in_threadpool(_remove_directory)
-
-            return {
-                "success": True,
-                "message": f"Successfully removed {directory} from RAG index",
-                "directory": directory
-            }
+                return await run_in_threadpool(_remove_directory)
 
         except HTTPException:
             raise

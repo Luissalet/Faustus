@@ -3,6 +3,7 @@ import os
 import re
 import json
 import logging
+import tempfile
 from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
@@ -229,6 +230,17 @@ def _string_list(values) -> list[str]:
     return [value for value in values or [] if isinstance(value, str)]
 
 
+def _read_registry(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            values = json.load(file)
+        if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
+            raise ValueError("Invalid registry")
+        return values
+    except (OSError, ValueError) as exc:
+        raise ValueError("Cannot verify indexed folders and exclusions") from exc
+
+
 class PersonalDocsManager:
     """Manager class for personal document indexing and retrieval."""
 
@@ -260,14 +272,23 @@ class PersonalDocsManager:
             logger.error(f"Error loading directories: {e}")
             self.indexed_directories = []
 
-    def save_directories(self):
+    def save_directories(self, *, strict=False):
         """Save the list of indexed directories to persistent storage."""
+        temp = None
         try:
-            with open(self.directories_file, 'w', encoding="utf-8") as f:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.personal_dir,
+                                             prefix=".directories-", delete=False) as f:
+                temp = f.name
                 json.dump(_string_list(self.indexed_directories), f, indent=2)
-            logger.info(f"Saved {len(self.indexed_directories)} indexed directories")
+            os.replace(temp, self.directories_file)
+            temp = None
         except Exception as e:
             logger.error(f"Error saving directories: {e}")
+            if strict:
+                raise
+        finally:
+            if temp is not None and os.path.exists(temp):
+                os.unlink(temp)
 
     def _load_excluded(self):
         """Load the set of excluded file paths from persistent storage."""
@@ -338,22 +359,12 @@ class PersonalDocsManager:
         directory = os.path.abspath(directory)
         # MCP and HTTP may have loaded their registries at different times.
         # Avoid the startup loaders' empty-list fallback on a failed read.
-        def registry(path):
-            try:
-                with open(path, encoding="utf-8") as file:
-                    values = json.load(file)
-                if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
-                    raise ValueError("Invalid registry")
-                return values
-            except (OSError, ValueError) as exc:
-                raise ValueError("Cannot verify indexed folders and exclusions") from exc
-
         if not os.path.exists(self.directories_file):
             raise ValueError("Folder is not indexed")
-        directories = registry(self.directories_file)
+        directories = _read_registry(self.directories_file)
         if directory not in directories:
             raise ValueError("Folder is not indexed")
-        excluded = set(registry(self._excluded_file))
+        excluded = set(_read_registry(self._excluded_file))
         self.indexed_directories = directories
         self.excluded_files = excluded
         if not os.path.isdir(directory):
@@ -362,32 +373,31 @@ class PersonalDocsManager:
         self.refresh_index()
         return result
 
-    def remove_directory(self, directory: str):
-        """Remove a directory from the tracking list."""
-        # Normalize the path
+    def remove_directory(self, directory: str, *, index: bool = True):
+        """Untrack a folder. Pass index=False after a verified, owner-scoped removal."""
         directory = os.path.abspath(directory)
-        
-        if directory in self.indexed_directories:
-            self.indexed_directories.remove(directory)
-            self.save_directories()
-            logger.info(f"Removed directory from tracking: {directory}")
-            
-            # Refresh the index to exclude the removed directory
-            self.refresh_index()
-            
-            # Targeted delete of just this directory's chunks. This previously
-            # called rag_manager.rebuild_index(), which delete+recreates the
-            # entire shared collection (every owner + the base index) and then
-            # re-indexed only the remaining tracked dirs — ownerless and never
-            # personal_dir — a catastrophic wipe (#1660). remove_directory now
-            # removes exactly this directory's chunks and leaves the rest intact.
-            if self.rag_manager:
-                try:
-                    self.rag_manager.remove_directory(directory)
-                except Exception as e:
-                    logger.error(f"Failed to remove directory from RAG index: {e}")
-        else:
-            logger.info(f"Directory not in index: {directory}")
+        if not index:
+            # A long-lived MCP process may not have seen folders added by Studio.
+            if not os.path.exists(self.directories_file):
+                return
+            self.indexed_directories = _read_registry(self.directories_file)
+        target = os.path.normcase(directory)
+        keep = [path for path in self.indexed_directories if os.path.normcase(path) != target]
+        if len(keep) == len(self.indexed_directories):
+            return
+        if index and self.rag_manager:
+            # Legacy direct callers remove only the tracked folder, never rebuild.
+            result = self.rag_manager.remove_directory(directory)
+            if not result.get("success"):
+                raise RuntimeError("Directory removal failed")
+        previous = self.indexed_directories
+        self.indexed_directories = keep
+        try:
+            self.save_directories(strict=True)
+        except Exception:
+            self.indexed_directories = previous
+            raise
+        self.refresh_index()
 
     def rename_directory(self, old_directory: str, new_directory: str, *, path_map: Dict[str, str] = None):
         """Rewrite tracked directory and excluded-file paths after an owner rename."""

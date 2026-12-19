@@ -209,10 +209,16 @@ async def test_add_and_remove_serialize(tmp_path, monkeypatch):
         enter(); time.sleep(0.25); leave()
         return {"success": True, "indexed_count": 1, "failed_count": 0}
 
-    def _slow_remove(self, directory):
+    def _slow_remove(self, directory, *, index):
+        assert index is False
         enter(); time.sleep(0.25); leave()
 
     monkeypatch.setattr(_FakeRag, "index_personal_documents", _slow_index)
+    def _remove(self, directory, *, owner):
+        assert owner == "tester"
+        return {"success": True, "shared": False, "removed_count": 1}
+
+    monkeypatch.setattr(_FakeRag, "remove_directory", _remove, raising=False)
     monkeypatch.setattr(_FakeDocsManager, "remove_directory", _slow_remove, raising=False)
 
     record = {}

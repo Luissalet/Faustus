@@ -212,7 +212,7 @@ class VectorRAG:
         collection = getattr(self, "_collection", None)
         return [("legacy", collection)] if collection is not None else []
 
-    def _collections_for_delete(self):
+    def _collections_for_delete(self, *, strict=False):
         collections = []
         seen = set()
 
@@ -233,17 +233,23 @@ class VectorRAG:
                 from src.chroma_client import get_chroma_client
 
                 client = get_chroma_client()
-                try:
-                    add("legacy", client.get_collection(COLLECTION_NAME))
-                except Exception:
-                    pass
-                for lane_name in (LANE_CUSTOM, LANE_FASTEMBED):
+                # A scoped removal must distinguish absent inactive lanes
+                # from a storage failure before changing any collection.
+                available = {getattr(c, "name", c) for c in client.list_collections()} if strict else None
+                names = [("legacy", COLLECTION_NAME)] + [
+                    (lane, collection_name(COLLECTION_NAME, lane)) for lane in (LANE_CUSTOM, LANE_FASTEMBED)
+                ]
+                for lane, name in names:
+                    if name in seen or (available is not None and name not in available):
+                        continue
                     try:
-                        add(lane_name, client.get_collection(collection_name(COLLECTION_NAME, lane_name)))
+                        add(lane, client.get_collection(name))
                     except Exception:
-                        pass
+                        if strict:
+                            raise
             except Exception:
-                pass
+                if strict:
+                    raise
 
         return collections
 
@@ -926,7 +932,7 @@ class VectorRAG:
                 "unchanged_files": unchanged, "added_count": added, "removed_count": len(removed),
                 "failed_count": len(failed), "failed_paths": failed}
 
-    def remove_directory(self, directory: str) -> Dict[str, Any]:
+    def remove_directory(self, directory: str, *, owner: Optional[str] = None) -> Dict[str, Any]:
         """Remove all chunks under ``directory`` (recursively), and nothing else.
 
         Selection is a Python-side path-boundary match on each chunk's stored
@@ -942,29 +948,45 @@ class VectorRAG:
         """
         if not self.healthy:
             return {"success": False, "message": "Collection not initialized"}
-        directory = os.path.abspath(directory)
+        if not directory or (owner is not None and not isinstance(owner, str)):
+            raise ValueError("Invalid directory or owner")
+        directory = os.path.normcase(os.path.abspath(directory))
+        prefix = os.path.join(directory, "")
         try:
-            removed_ids = set()
-            for _lane_name, collection in self._collections_for_delete():
-                results = collection.get(include=["metadatas"])
-                ids = [
-                    results["ids"][i]
-                    for i, m in enumerate(results["metadatas"])
-                    if isinstance(m, dict)
-                    and isinstance(m.get("source"), str)
-                    and (m["source"] == directory or m["source"].startswith(directory + os.sep))
-                ]
+            # None retains the legacy maintenance operation. An explicit
+            # empty owner selects only documents imported without an owner.
+            plan = []
+            shared = False
+            for _, collection in self._collections_for_delete(strict=owner is not None):
+                rows = collection.get(include=["metadatas"])
+                ids = []
+                for key, meta in zip(rows["ids"], rows["metadatas"], strict=True):
+                    if not isinstance(meta, dict) or not isinstance(meta.get("source"), str):
+                        continue
+                    path = os.path.normcase(meta["source"])
+                    if path != directory and not path.startswith(prefix):
+                        continue
+                    if owner is not None and (meta.get("owner") or "") != owner:
+                        shared = True
+                        continue
+                    ids.append(key)
                 if ids:
-                    collection.delete(ids=ids)
-                    removed_ids.update(ids)
-            if not removed_ids:
-                return {"success": True, "removed_count": 0, "message": "No docs found"}
+                    plan.append((collection, ids))
 
-            n = len(removed_ids)
-            logger.info(f"Removed {n} chunks from {directory}")
-            return {"success": True, "removed_count": n, "message": f"Removed {n} chunks"}
+            removed = set()
+            for collection, ids in plan:
+                for start in range(0, len(ids), 1000):
+                    batch = ids[start:start + 1000]
+                    collection.delete(ids=batch)
+                    if owner is not None and collection.get(ids=batch, include=[])["ids"]:
+                        raise RuntimeError("The index still contains selected passages")
+                    removed.update(batch)
+            n = len(removed)
+            logger.info("Removed %d chunks from %s", n, directory)
+            return {"success": True, "removed_count": n, "shared": shared,
+                    "message": f"Removed {n} chunks" if n else "No docs found"}
         except Exception as e:
-            logger.error(f"remove_directory {directory}: {e}")
+            logger.error("remove_directory %s: %s", directory, e)
             return {"success": False, "message": str(e)}
 
     def reindex_directory(

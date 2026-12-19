@@ -221,15 +221,17 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text="Error: remove_directory needs a directory path")]
         # Expand ~ to match add_directory, which indexes the expanded path.
         # Without this, removing "~/docs" never matches the stored absolute path.
-        directory = os.path.expanduser(directory)
-        if not _personal_docs_manager:
-            return [TextContent(type="text", text="Error: Personal docs manager not available")]
+        directory = os.path.abspath(os.path.expanduser(directory))
+        if not _personal_docs_manager or not _rag_manager:
+            return [TextContent(type="text", text="Error: Document index unavailable")]
+        owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
         try:
-            if hasattr(_personal_docs_manager, 'remove_directory'):
-                _personal_docs_manager.remove_directory(directory)
-            if _rag_manager and hasattr(_rag_manager, 'remove_directory'):
-                _rag_manager.remove_directory(directory)
-            return [TextContent(type="text", text=f"Directory '{directory}' removed from RAG index")]
+            result = await asyncio.to_thread(_rag_manager.remove_directory, directory, owner=owner)
+            if not result.get("success"):
+                return [TextContent(type="text", text="Error: Could not verify removal. Retry when the index is available.")]
+            if not result["shared"]:
+                await asyncio.to_thread(_personal_docs_manager.remove_directory, directory, index=False)
+            return [TextContent(type="text", text=f"Removed {result['removed_count']} passages from your index: {directory}")]
         except Exception as e:
             return [TextContent(type="text", text=f"Error: Failed to remove directory: {e}")]
 
