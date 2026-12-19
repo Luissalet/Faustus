@@ -8,6 +8,7 @@ import threading
 from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
+from core.kernel_file_lock import KernelFileLock
 from src.hoard_link.atomic import write_json_atomic
 from src.index_walk import is_indexable_file, personal_registry_paths, prune_index_dirs, prune_personal_dirs
 
@@ -240,7 +241,7 @@ def _string_list(values) -> list[str]:
     return [value for value in values or [] if isinstance(value, str)]
 
 
-def _read_registry(path):
+def _read_registry(path, *, missing=None):
     try:
         with open(path, encoding="utf-8") as file:
             values = json.load(file)
@@ -248,6 +249,8 @@ def _read_registry(path):
             raise ValueError("Invalid registry")
         return values
     except (OSError, ValueError) as exc:
+        if isinstance(exc, FileNotFoundError) and missing is not None:
+            return list(missing)
         raise ValueError("Cannot verify indexed folders and exclusions") from exc
 
 
@@ -308,11 +311,15 @@ class PersonalDocsManager:
             logger.error(f"Error loading excluded files: {e}")
             self.excluded_files = set()
 
-    def _save_excluded(self):
-        try:
-            write_json_atomic(self._excluded_file, sorted(self.excluded_files))
-        except Exception as e:
-            logger.error(f"Error saving excluded files: {e}")
+    def _registry_lock(self):
+        # The Studio and MCP processes can each hold an older snapshot.
+        # Lock only the read/modify/write, never extraction or vector calls.
+        return KernelFileLock(os.path.join(self.personal_dir, ".rag-registry.lock"))
+
+    def _read_tracking(self):
+        folders = _read_registry(self.directories_file, missing=self.indexed_directories)
+        excluded = set(_read_registry(self._excluded_file, missing=self.excluded_files))
+        return folders, excluded
 
     def _owner_file(self, owner: str) -> str:
         # Keep each owner's changes separate and out of document walks.
@@ -320,12 +327,7 @@ class PersonalDocsManager:
         return os.path.join(self.personal_dir, f".rag-excluded-{key}.json")
 
     def _owner_exclusions(self, owner: str) -> set[str]:
-        path = self._owner_file(owner)
-        try:
-            os.stat(path)
-        except FileNotFoundError:
-            return set()
-        return set(_read_registry(path))
+        return set(_read_registry(self._owner_file(owner), missing=[]))
 
     def files_for_owner(self, owner: str):
         excluded = {os.path.normcase(p) for p in self._owner_exclusions(owner)}
@@ -333,59 +335,56 @@ class PersonalDocsManager:
 
     def exclude_file(self, filepath: str, *, owner: str = None):
         """Keep legacy global exclusions and user-specific removals separate."""
-        if owner is not None:
-            paths = self._owner_exclusions(owner)
-            paths.add(os.path.abspath(filepath))
-            write_json_atomic(self._owner_file(owner), sorted(paths))
-            return
-        self.excluded_files.add(os.path.abspath(filepath))
-        self._save_excluded()
-        with self._index_lock:
-            self._pending_scans.clear()
-            self.index[:] = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
+        path = os.path.abspath(filepath)
+        with self._registry_lock():
+            if owner is not None:
+                paths = self._owner_exclusions(owner)
+                paths.add(path)
+                write_json_atomic(self._owner_file(owner), sorted(paths))
+                return
+            excluded = set(_read_registry(self._excluded_file, missing=self.excluded_files))
+            excluded.add(path)
+            write_json_atomic(self._excluded_file, sorted(excluded))
+            self.excluded_files = excluded
+            with self._index_lock:
+                self._pending_scans.clear()
+                blocked = {os.path.normcase(p) for p in excluded}
+                self.index[:] = [f for f in self.index if os.path.normcase(f["path"]) not in blocked]
 
     def add_directory(self, directory: str, *, index: bool = True, owner: str = None):
-        """Add a directory to the tracking list and optionally index it."""
-        # Normalize the path
+        """Track a folder and clear only exclusions inside its path boundary."""
         directory = os.path.abspath(directory)
+        target = os.path.normcase(directory)
+        prefix = os.path.join(target, "")
 
-        if owner is not None:
-            paths = self._owner_exclusions(owner)
-            prefix = os.path.join(os.path.normcase(directory), "")
-            keep = {p for p in paths if not os.path.normcase(p).startswith(prefix)}
+        def outside(path):
+            path = os.path.normcase(path)
+            return path != target and not path.startswith(prefix)
+
+        with self._registry_lock():
+            folders, excluded = self._read_tracking()
+            paths = self._owner_exclusions(owner) if owner is not None else set()
+            keep = {p for p in paths if outside(p)}
+            excluded = {p for p in excluded if outside(p)}
+            added = directory not in folders
+            if added:
+                folders.append(directory)
+            changed = folders != self.indexed_directories or excluded != self.excluded_files
+            if added:
+                write_json_atomic(self.directories_file, folders)
+            write_json_atomic(self._excluded_file, sorted(excluded))
             if keep != paths:
                 write_json_atomic(self._owner_file(owner), sorted(keep))
+            self.indexed_directories, self.excluded_files = folders, excluded
 
-        # Clear any exclusions for files in this directory. Match on a path
-        # boundary (the directory itself or paths under it) rather than a raw
-        # string prefix: a bare ``startswith(directory)`` also matches sibling
-        # directories that merely share a name prefix (e.g. adding ``/docs``
-        # would wrongly un-exclude files under ``/docs2``).
-        self.excluded_files = {
-            p for p in self.excluded_files
-            if not (p == directory or p.startswith(directory + os.sep))
-        }
-        self._save_excluded()
-
-        if directory not in self.indexed_directories:
-            self.indexed_directories.append(directory)
-            self.save_directories()
-            logger.info(f"Added directory to tracking: {directory}")
-            
-            # If RAG manager is available, index the directory immediately.
-            # Callers that already indexed with owner metadata can pass
-            # index=False so we do not create a second ownerless copy.
-            if index and self.rag_manager:
-                try:
-                    result = self.rag_manager.index_personal_documents(directory, owner=owner)
-                    logger.info(f"Indexed {result.get('indexed_count', 0)} chunks from {directory}")
-                except Exception as e:
-                    logger.error(f"Failed to index directory {directory}: {e}")
-            
-            # Refresh the local index to include the new directory
+        if added and index and self.rag_manager:
+            try:
+                result = self.rag_manager.index_personal_documents(directory, owner=owner)
+                logger.info(f"Indexed {result.get('indexed_count', 0)} chunks from {directory}")
+            except Exception as e:
+                logger.error(f"Failed to index directory {directory}: {e}")
+        if changed:
             self.refresh_index()
-        else:
-            logger.info(f"Directory already indexed: {directory}")
 
     def refresh_directory(self, directory: str, *, owner: str, rag_manager):
         """Refresh only a previously registered folder, retaining user exclusions."""
@@ -419,28 +418,24 @@ class PersonalDocsManager:
     def remove_directory(self, directory: str, *, index: bool = True):
         """Untrack a folder. Pass index=False after a verified, owner-scoped removal."""
         directory = os.path.abspath(directory)
-        if not index:
-            # A long-lived MCP process may not have seen folders added by Studio.
-            if not os.path.exists(self.directories_file):
-                return
-            self.indexed_directories = _read_registry(self.directories_file)
         target = os.path.normcase(directory)
-        keep = [path for path in self.indexed_directories if os.path.normcase(path) != target]
-        if len(keep) == len(self.indexed_directories):
-            return
         if index and self.rag_manager:
-            # Legacy direct callers remove only the tracked folder, never rebuild.
+            with self._registry_lock():
+                folders, _ = self._read_tracking()
+            if not any(os.path.normcase(p) == target for p in folders):
+                return
             result = self.rag_manager.remove_directory(directory)
             if not result.get("success"):
                 raise RuntimeError("Directory removal failed")
-        previous = self.indexed_directories
-        self.indexed_directories = keep
-        try:
-            self.save_directories(strict=True)
-        except Exception:
-            self.indexed_directories = previous
-            raise
-        self.refresh_index()
+        with self._registry_lock():
+            folders, excluded = self._read_tracking()
+            keep = [path for path in folders if os.path.normcase(path) != target]
+            if len(keep) != len(folders):
+                write_json_atomic(self.directories_file, keep)
+            changed = keep != self.indexed_directories or excluded != self.excluded_files
+            self.indexed_directories, self.excluded_files = keep, excluded
+        if changed:
+            self.refresh_index()
 
     def rename_directory(self, old_directory: str, new_directory: str, *, path_map: Dict[str, str] = None):
         """Rewrite tracked directory and excluded-file paths after an owner rename."""
@@ -459,41 +454,31 @@ class PersonalDocsManager:
                 return new_directory + abs_path[len(old_directory):]
             return abs_path
 
-        changed_dirs = False
-        rewritten_dirs = []
-        for directory in self.indexed_directories:
-            rewritten = rewrite(directory)
-            changed_dirs = changed_dirs or rewritten != os.path.abspath(directory)
-            if rewritten not in rewritten_dirs:
-                rewritten_dirs.append(rewritten)
-        if changed_dirs:
-            self.indexed_directories = rewritten_dirs
-            self.save_directories()
-
-        changed_excluded = False
-        rewritten_excluded = set()
-        for path in self.excluded_files:
-            rewritten = rewrite(path)
-            changed_excluded = changed_excluded or rewritten != os.path.abspath(path)
-            rewritten_excluded.add(rewritten)
-        if changed_excluded:
-            self.excluded_files = rewritten_excluded
-            self._save_excluded()
-
-        if changed_dirs or changed_excluded:
+        with self._registry_lock():
+            folders, excluded = self._read_tracking()
+            rewritten_dirs = list(dict.fromkeys(rewrite(p) for p in folders))
+            rewritten_excluded = {rewrite(p) for p in excluded}
+            if folders != rewritten_dirs:
+                write_json_atomic(self.directories_file, rewritten_dirs)
+            if excluded != rewritten_excluded:
+                write_json_atomic(self._excluded_file, sorted(rewritten_excluded))
+            changed = rewritten_dirs != self.indexed_directories or rewritten_excluded != self.excluded_files
+            self.indexed_directories, self.excluded_files = rewritten_dirs, rewritten_excluded
+        if changed:
             self.refresh_index()
 
     def rename_owner_exclusions(self, old_owner, new_owner, path_map):
-        paths = self._owner_exclusions(old_owner)
-        if not paths or old_owner == new_owner:
-            return
-        merged = self._owner_exclusions(new_owner)
-        # Windows accepts a different spelling of the same upload path.
-        # Compare normalized keys but retain the destination's exact casing.
-        mapped = {os.path.normcase(os.path.abspath(p)): dest for p, dest in path_map.items()}
-        merged.update(mapped.get(os.path.normcase(os.path.abspath(p)), p) for p in paths)
-        write_json_atomic(self._owner_file(new_owner), sorted(merged))
-        write_json_atomic(self._owner_file(old_owner), [])
+        with self._registry_lock():
+            paths = self._owner_exclusions(old_owner)
+            if not paths or old_owner == new_owner:
+                return
+            merged = self._owner_exclusions(new_owner)
+            # Windows accepts a different spelling of the same upload path.
+            # Compare normalized keys but retain the destination's exact casing.
+            mapped = {os.path.normcase(os.path.abspath(p)): dest for p, dest in path_map.items()}
+            merged.update(mapped.get(os.path.normcase(os.path.abspath(p)), p) for p in paths)
+            write_json_atomic(self._owner_file(new_owner), sorted(merged))
+            write_json_atomic(self._owner_file(old_owner), [])
 
     def get_indexed_directories(self):
         """Get the list of all indexed directories."""
