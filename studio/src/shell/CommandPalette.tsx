@@ -68,34 +68,43 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 /** Everything the owner has that matches, mixed (`GET /api/search/all`),
  *  once the query is two characters or more; 250 ms after the last key. */
 function useEverywhere(open: boolean, query: string, types: SearchSource[], when: SearchWhen = {}) {
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [answer, setAnswer] = useState<{
+    request: string; results: SearchHit[]; unavailable: SearchSource[]; failed: boolean;
+  } | null>(null);
   const q = query.trim();
   const key = types.join(',');
   const after = when.after ?? '';
   const before = when.before ?? '';
+  const request = JSON.stringify([q, key, after, before, attempt]);
   useEffect(() => {
-    if (!open || q.length < 2) {
-      setHits([]);
-      setLoading(false);
-      return;
-    }
+    setAnswer(null);
+    if (!open || q.length < 2) return;
     const controller = new AbortController();
-    setLoading(true);
-    const timer = window.setTimeout(() => {
-      searchAll(q, key ? (key.split(',') as SearchSource[]) : [], 6, controller.signal, { after, before })
-        .then((r) => setHits(r.results ?? []))
-        .catch(() => {
-          /* navigation still works without it */
-        })
-        .finally(() => setLoading(false));
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await searchAll(q, key ? (key.split(',') as SearchSource[]) : [], 6, controller.signal, { after, before });
+        if (controller.signal.aborted) return;
+        const unavailable = SEARCH_SOURCES.filter(source => Object.hasOwn(data.errors ?? {}, source));
+        setAnswer({ request, results: data.results ?? [], unavailable, failed: false });
+      } catch {
+        if (!controller.signal.aborted) setAnswer({ request, results: [], unavailable: [], failed: true });
+      }
     }, 250);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, q, key, after, before]);
-  return { hits, loading };
+  }, [open, request, q, key, after, before]);
+  // Reject the previous query's actions in the render before effect cleanup.
+  const current = open && answer?.request === request ? answer : null;
+  return {
+    hits: current?.results ?? [],
+    loading: open && q.length >= 2 && !current,
+    failed: current?.failed ?? false,
+    unavailable: current?.unavailable ?? [],
+    retry: () => setAttempt(n => n + 1),
+  };
 }
 
 export function CommandPalette() {
@@ -119,7 +128,7 @@ export function CommandPalette() {
   const scopeCmd = parseScopeCommand(query);
   const searchText = scopeCmd?.kind === 'run' ? scopeCmd.rest : scopeCmd?.kind === 'list' ? '' : query;
   const searchTypes = scopeCmd?.kind === 'run' ? [scopeCmd.scope] : types;
-  const { hits, loading } = useEverywhere(open, searchText, searchTypes, { after, before: until });
+  const { hits, loading, failed, unavailable, retry } = useEverywhere(open, searchText, searchTypes, { after, before: until });
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);
@@ -185,10 +194,22 @@ export function CommandPalette() {
           </label>
         </div>
       )}
+      {(failed || unavailable.length > 0) && (
+        <div className="fs-palette__partial" data-testid="palette-search-warning">
+          <span role="status">{failed ? t('Search failed') : t('Could not search {sources}', {
+            sources: unavailable.map(source => t(SOURCE_LABEL[source])).join(', '),
+          })}</span>
+          <button type="button" className="fs-palette__chip"
+            onKeyDown={event => { if (event.key === 'Enter') event.stopPropagation(); }}
+            onClick={() => { inputRef.current?.focus(); retry(); }}>
+            {t('Retry')}
+          </button>
+        </div>
+      )}
       <Command.List className="fs-palette__list">
         {/* cmdk does not count force-mounted items: with server hits on
             screen, "Nothing matches." would sit on top of them. */}
-        {hits.length === 0 && scopeCmd?.kind !== 'list' && (
+        {hits.length === 0 && !failed && !unavailable.length && scopeCmd?.kind !== 'list' && (
           <Command.Empty className="fs-palette__empty">{loading ? t('Searching…') : t('Nothing matches.')}</Command.Empty>
         )}
 
