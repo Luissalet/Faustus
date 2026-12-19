@@ -118,7 +118,8 @@ def tokenize(s: str) -> Set[str]:
 
 def load_personal_index(
     personal_dir: str,
-    extensions: Tuple[str, ...] = config.DEFAULT_EXTENSIONS
+    extensions: Tuple[str, ...] = config.DEFAULT_EXTENSIONS,
+    *, excluded=(),
 ) -> List[Dict[str, Any]]:
     """Load and index personal documents.
 
@@ -134,7 +135,7 @@ def load_personal_index(
             if not is_indexable_file(name):
                 continue
             p = os.path.join(root, name)
-            if not os.path.isfile(p):
+            if os.path.normcase(os.path.abspath(p)) in excluded or not os.path.isfile(p):
                 continue
             if not any(name.lower().endswith(ext) for ext in extensions):
                 continue
@@ -332,6 +333,35 @@ class PersonalDocsManager:
         else:
             logger.info(f"Directory already indexed: {directory}")
 
+    def refresh_directory(self, directory: str, *, owner: str, rag_manager):
+        """Refresh only a previously registered folder, retaining user exclusions."""
+        directory = os.path.abspath(directory)
+        # MCP and HTTP may have loaded their registries at different times.
+        # Avoid the startup loaders' empty-list fallback on a failed read.
+        def registry(path):
+            try:
+                with open(path, encoding="utf-8") as file:
+                    values = json.load(file)
+                if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
+                    raise ValueError("Invalid registry")
+                return values
+            except (OSError, ValueError) as exc:
+                raise ValueError("Cannot verify indexed folders and exclusions") from exc
+
+        if not os.path.exists(self.directories_file):
+            raise ValueError("Folder is not indexed")
+        directories = registry(self.directories_file)
+        if directory not in directories:
+            raise ValueError("Folder is not indexed")
+        excluded = set(registry(self._excluded_file))
+        self.indexed_directories = directories
+        self.excluded_files = excluded
+        if not os.path.isdir(directory):
+            raise FileNotFoundError("Indexed folder unavailable")
+        result = rag_manager.refresh_directory(directory, owner=owner, excluded=excluded)
+        self.refresh_index()
+        return result
+
     def remove_directory(self, directory: str):
         """Remove a directory from the tracking list."""
         # Normalize the path
@@ -409,10 +439,9 @@ class PersonalDocsManager:
         self.index = []
 
         # Index the base personal directory
-        base_files = load_personal_index(self.personal_dir)
+        excluded = {os.path.normcase(p) for p in self.excluded_files}
+        base_files = load_personal_index(self.personal_dir, excluded=excluded)
         for f in base_files:
-            if os.path.abspath(f.get("path", "")) in self.excluded_files:
-                continue
             f['source_dir'] = self.personal_dir
             self.index.append(f)
 
@@ -427,10 +456,8 @@ class PersonalDocsManager:
                 continue
 
             # Load files from this directory
-            dir_files = load_personal_index(directory)
+            dir_files = load_personal_index(directory, excluded=excluded)
             for f in dir_files:
-                if os.path.abspath(f.get("path", "")) in self.excluded_files:
-                    continue
                 # Update the name to include the directory for clarity
                 f['source_dir'] = directory
                 f['name'] = f"{os.path.basename(directory)}/{f['name']}"

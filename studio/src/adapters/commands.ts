@@ -214,7 +214,26 @@ export async function ragList(): Promise<string> {
 
 export async function ragAdd(directory: string): Promise<string> {
   const d = await post<Record<string, unknown>>('/api/personal/add_directory', { directory });
-  return t('Indexed `{dir}` ({n} files).', { dir: directory, n: String(num(d.indexed_count)) });
+  return t('Indexed `{dir}` · {n} passages · {failed} failures', {
+    dir: directory, n: num(d.indexed_count), failed: num(d.failed_count),
+  });
+}
+
+export async function ragRefresh(directory: string): Promise<string> {
+  const d = await post<Record<string, unknown>>('/api/personal/refresh_directory', { directory });
+  const lines = [
+    t('Checked `{dir}` · {n} files · {same} unchanged', {
+      dir: directory, n: num(d.scanned_files), same: num(d.unchanged_files),
+    }),
+    t('Passages added · {added} · Removed · {removed}', {
+      added: num(d.added_count), removed: num(d.removed_count),
+    }),
+  ];
+  if (num(d.failed_count)) {
+    lines.push(t('Could not refresh {n} paths. Retry when they are available.', { n: num(d.failed_count) }));
+    for (const path of asArray<string>(d.failed_paths).slice(0, 10)) lines.push(`- \`${path}\``);
+  }
+  return lines.join('\n');
 }
 
 export async function ragRemove(directory: string): Promise<string> {

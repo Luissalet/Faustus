@@ -60,6 +60,8 @@ const assert = (cond, msg) => {
 // ── Resolution ──
 {
   const r = (name, rest = '') => c.resolveCommand(name, rest);
+  assert(r('rag', 'refresh library/books 1')?.path === 'rag.refresh'
+    && r('rag', 'refresh library/books 1').args === 'library/books 1', 'refresh keeps the full folder path');
   assert(r('help')?.path === 'help', 'a bare command');
   assert(r('temperature')?.command.name === 'temp', 'an alias resolves to its command');
   assert(r('chats', 'mv Nombre')?.path === 'chats.rename', 'a subcommand alias');

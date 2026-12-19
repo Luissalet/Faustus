@@ -3338,6 +3338,15 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           await reportFrom(() => cmd.ragAdd(args));
           return true;
         }
+        case 'rag.refresh': {
+          if (!args) {
+            say(t('Usage: /rag refresh /path/to/folder'), 'warning');
+            return true;
+          }
+          report(t('Indexing `{dir}`…', { dir: args }));
+          await reportFrom(() => cmd.ragRefresh(args));
+          return true;
+        }
         case 'rag.remove': {
           if (!args) {
             say(t('Usage: /rag remove /path/to/folder'), 'warning');

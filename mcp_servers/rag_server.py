@@ -1,7 +1,7 @@
 """
 rag_server.py
 
-MCP server exposing RAG document management (list, search, add_directory, remove_directory).
+MCP server exposing RAG document management (list, search, add_directory, refresh_directory, remove_directory).
 """
 
 import asyncio
@@ -57,13 +57,13 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="manage_rag",
-            description="Search indexed passages with citations, list files, or add and remove indexed directories.",
+            description="Search indexed passages with citations, list files, or add, refresh and remove indexed directories.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["list", "search", "add_directory", "remove_directory"],
+                        "enum": ["list", "search", "add_directory", "refresh_directory", "remove_directory"],
                         "description": "The action to perform",
                     },
                     "query": {"type": "string", "description": "Passage search for the configured RAG owner"},
@@ -72,7 +72,7 @@ async def list_tools() -> list[Tool]:
                                         "description": "Exact metadata.source from a search result. Applies before ranking."},
                     "include_context": {"type": "boolean", "default": False,
                                         "description": "Also return passage inclusion, reason and character count for chat."},
-                    "directory": {"type": "string", "description": "Directory path (for add/remove)"},
+                    "directory": {"type": "string", "description": "Directory path for add, refresh or remove. Refresh reconciles edits and missing files for the configured owner."},
                 },
                 "required": ["action"],
             },
@@ -146,6 +146,24 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         except Exception as e:
             return [TextContent(type="text", text=f"Error: {e}")]
 
+    elif action == "refresh_directory":
+        owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+        directory = arguments.get("directory")
+        if not owner:
+            return [TextContent(type="text", text="Set ODYSSEUS_MCP_RAG_OWNER to refresh a folder.")]
+        if not isinstance(directory, str) or not directory.strip():
+            return [TextContent(type="text", text="Error: refresh_directory needs a directory path")]
+        if not _rag_manager or not _personal_docs_manager:
+            return [TextContent(type="text", text="Error: RAG manager not available")]
+        try:
+            result = await asyncio.to_thread(
+                _personal_docs_manager.refresh_directory, os.path.expanduser(directory.strip()),
+                owner=owner, rag_manager=_rag_manager,
+            )
+            return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+        except Exception as exc:
+            return [TextContent(type="text", text=f"Error: Failed to refresh directory: {exc}")]
+
     elif action == "add_directory":
         _dir = arguments.get("directory")
         directory = _dir.strip() if isinstance(_dir, str) else ""
@@ -159,18 +177,20 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         if not _rag_manager:
             return [TextContent(type="text", text="Error: RAG manager not available")]
         try:
-            result = _rag_manager.index_personal_documents(directory)
+            owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+            options = {"owner": owner} if owner else {}
+            result = await asyncio.to_thread(_rag_manager.index_personal_documents, directory, **options)
+            if not result.get("success", True):
+                return [TextContent(type="text", text=f"Error: {result.get('message', 'Indexing failed')}")]
             indexed = result.get("indexed_count", 0) if isinstance(result, dict) else 0
             # Record the directory so `list` and `remove_directory` can see it.
             # Indexing was just done above, so pass index=False to avoid a second
             # (ownerless) pass. Without this the directory was indexed but never
             # tracked in indexed_directories, so it was invisible/unremovable.
             if _personal_docs_manager and hasattr(_personal_docs_manager, "add_directory"):
-                try:
-                    _personal_docs_manager.add_directory(directory, index=False)
-                except Exception:
-                    pass
-            return [TextContent(type="text", text=f"Directory '{directory}' added to RAG index ({indexed} chunks indexed)")]
+                await asyncio.to_thread(_personal_docs_manager.add_directory, directory, index=False)
+            failed = result.get("failed_count", 0)
+            return [TextContent(type="text", text=f"Directory '{directory}' added to RAG index ({indexed} chunks indexed, {failed} failed)")]
         except Exception as e:
             return [TextContent(type="text", text=f"Error: Failed to index directory: {e}")]
 
@@ -194,7 +214,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text=f"Error: Failed to remove directory: {e}")]
 
     else:
-        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, add_directory, remove_directory")]
+        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, search, add_directory, refresh_directory, remove_directory")]
 
 
 async def run():
