@@ -6,7 +6,7 @@ gallery photos, skills and board issues each behind their own search box,
 so finding "that thing about X" means guessing which screen it lives on
 first. This module fans one query out to every source's *existing* internal
 search/list function (never an HTTP round trip), runs them concurrently
-with a per-source time budget so one slow or broken source can't stall the
+with a shared deadline so one slow or broken source can't stall the
 rest, and mixes the results into a single ranked list.
 """
 
@@ -382,7 +382,7 @@ def search(
 
     ``types`` unknown to :data:`SOURCES` are silently dropped; ``None``
     means every source. An empty/whitespace query returns immediately
-    without calling any source.
+    without calling any source. All sources share one wait budget in seconds.
     """
     started = time.monotonic()
     query = (q or "").strip()
@@ -413,13 +413,17 @@ def search(
              else pool.submit(_SOURCE_FUNCS[name], owner, query, cap)): name
             for name in wanted
         }
-        for future, name in futures.items():
-            try:
-                rows = future.result(timeout=time_budget)
-            except concurrent.futures.TimeoutError:
+        # Freeze the set at the deadline. Waiting on each future separately
+        # would give later sources more time and multiply the caller's wait.
+        remaining = max(0.0, time_budget - (time.monotonic() - started))
+        done, _ = concurrent.futures.wait(futures, timeout=remaining)
+        for future, name in futures.items():  # Stable order for tied scores.
+            if future not in done:
                 errors[name] = f"timed out after {time_budget:g}s"
                 counts[name] = 0
                 continue
+            try:
+                rows = future.result()
             except Exception as exc:  # noqa: BLE001 - one bad source must not sink the rest
                 logger.warning("unified_search: source %r failed: %s", name, exc)
                 errors[name] = str(exc)[:200] or exc.__class__.__name__
@@ -433,7 +437,7 @@ def search(
         # timeout — a genuinely slow source stays slow in the background
         # (best-effort cleanup by the interpreter's own atexit join) rather
         # than stalling every future call that shares this thread pool.
-        pool.shutdown(wait=False)
+        pool.shutdown(wait=False, cancel_futures=True)
 
     results = _mix(per_source, query)
     elapsed_ms = int((time.monotonic() - started) * 1000)
