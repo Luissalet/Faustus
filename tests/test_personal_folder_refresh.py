@@ -1,5 +1,7 @@
 """Updating one folder does not re-extract text from the rest of the library."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -97,3 +99,40 @@ def test_cross_session_registry_change_requires_full_refresh_even_after_failure(
         assert manager.indexed_directories == [str(first)]
     refresh(manager, first)
     assert {r["name"] for r in manager.index} == {"a/test.md", "b/test.md"}
+
+
+@pytest.mark.parametrize("slow", ["a", "b", "full"])
+def test_concurrent_refresh_keeps_both_edits_and_rechecks_overlaps(tmp_path, monkeypatch, slow):
+    folders = {name: tmp_path / name for name in ("a", "b")}
+    for folder in folders.values():
+        folder.mkdir()
+        (folder / "test.md").write_text("v1")
+    manager = personal_docs.PersonalDocsManager(str(tmp_path))
+    for folder in folders.values():
+        manager.add_directory(str(folder), index=False)
+        (folder / "test.md").write_text("v2")
+    started, release = Event(), Event()
+    scan = manager._scan_index
+
+    def pause_first(*args):
+        snapshot = scan(*args)
+        if not started.is_set():
+            started.set()
+            assert release.wait(10)
+        return snapshot
+
+    monkeypatch.setattr(manager, "_scan_index", pause_first)
+    fast = folders["a" if slow == "b" else "b"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = (pool.submit(manager.refresh_index) if slow == "full"
+                 else pool.submit(refresh, manager, folders[slow]))
+        try:
+            assert started.wait(10)
+            (fast / "test.md").write_text("v3")
+            assert pool.submit(refresh, manager, fast).result(timeout=5)["success"]
+        finally:
+            release.set()
+        first.result(timeout=5)
+    assert {Path(row["path"]).parent: row["chunks"] for row in manager.index} == {
+        folder: ["v3" if folder == fast else "v2"] for folder in folders.values()
+    }

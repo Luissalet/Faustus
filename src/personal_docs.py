@@ -4,6 +4,7 @@ import re
 import json
 import logging
 import hashlib
+import threading
 from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
@@ -257,6 +258,7 @@ class PersonalDocsManager:
         self.personal_dir = personal_dir
         self.rag_manager = rag_manager
         self.index = []
+        self._index_lock = threading.Lock()
         self.indexed_directories = []  # Track additional directories
         self.excluded_files: Set[str] = set()  # Files removed from RAG listing
         self.directories_file = os.path.join(personal_dir, "indexed_directories.json")
@@ -337,7 +339,8 @@ class PersonalDocsManager:
             return
         self.excluded_files.add(os.path.abspath(filepath))
         self._save_excluded()
-        self.index[:] = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
+        with self._index_lock:
+            self.index[:] = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
 
     def add_directory(self, directory: str, *, index: bool = True, owner: str = None):
         """Add a directory to the tracking list and optionally index it."""
@@ -496,23 +499,46 @@ class PersonalDocsManager:
 
     def refresh_index(self, *, scope=None):
         """Refresh all keyword entries or only those under one registered root."""
-        # Build a fresh snapshot first. Readers keep the last complete list
-        # while PDFs are being extracted, including app startup references.
+        prefix = os.path.join(os.path.normcase(os.path.abspath(scope)), "") if scope is not None else None
+
+        def selected():
+            if prefix is None:
+                return list(self.index)
+            return [row for row in self.index if os.path.normcase(row["path"]).startswith(prefix)]
+
+        # MCP can refresh two folders in parallel. Never hold the publication
+        # lock while extracting text. Retry if an overlapping scan published
+        # different content, including a full reload crossing a partial one.
+        for _ in range(3):
+            with self._index_lock:
+                before = selected()
+            snapshot = self._scan_index(scope, prefix)
+            with self._index_lock:
+                if selected() != before:
+                    continue
+                if prefix is None:
+                    self.index[:] = snapshot
+                else:
+                    # Merge into the current list, not the pre-scan snapshot.
+                    retained = []
+                    position = None
+                    for row in self.index:
+                        if not os.path.normcase(row["path"]).startswith(prefix):
+                            retained.append(row)
+                        elif position is None:
+                            position = len(retained)
+                    if position is None:
+                        position = len(retained)
+                    retained[position:position] = snapshot
+                    self.index[:] = retained
+                return
+        raise RuntimeError("The document inventory changed during refresh. Please retry.")
+
+    def _scan_index(self, scope, prefix):
         excluded = personal_registry_paths(self.personal_dir)
         excluded.update(os.path.normcase(p) for p in self.excluded_files)
         visited = set()
         snapshot = []
-        if scope is not None:
-            prefix = os.path.join(os.path.normcase(os.path.abspath(scope)), "")
-            retained = []
-            position = None
-            for row in self.index:
-                if not os.path.normcase(row["path"]).startswith(prefix):
-                    retained.append(row)
-                elif position is None:
-                    position = len(retained)
-            if position is None:
-                position = len(retained)
         for directory in (self.personal_dir, *self.indexed_directories):
             start = directory
             if scope is not None:
@@ -539,12 +565,7 @@ class PersonalDocsManager:
                 if directory != self.personal_dir:
                     record["name"] = f"{os.path.basename(directory)}/{record['name']}"
                 snapshot.append(record)
-        if scope is None:
-            self.index[:] = snapshot
-        else:
-            retained[position:position] = snapshot
-            self.index[:] = retained
-        logger.info(f"Refreshed index: {len(self.index)} documents from {len(self.indexed_directories) + 1} directories")
+        return snapshot
 
     def retrieve(self, query: str, k: int = 5) -> List[str]:
         """Retrieve relevant documents for a query."""
