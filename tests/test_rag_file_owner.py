@@ -1,4 +1,5 @@
 """Removing an exact document must not invalidate another account's citations."""
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -88,4 +89,14 @@ def test_owner_rename_moves_exclusions_and_preserves_existing_entries(setup, tmp
     docs.exclude_file(str(tmp_path / "previous.txt"), owner="new")
     docs.rename_owner_exclusions("ada", "new", {str(file): str(new_file)})
     assert docs._owner_exclusions("new") == {str(new_file), str(tmp_path / "previous.txt")}
+    assert not docs._owner_exclusions("ada")
+
+
+@pytest.mark.skipif(os.path.normcase("A") != os.path.normcase("a"), reason="case-insensitive paths")
+def test_rename_owner_preserves_exclusion_with_different_upload_spelling(setup, tmp_path):
+    file, docs, _, _, _ = setup
+    docs.exclude_file(str(file).upper(), owner="ada")
+    renamed = tmp_path / "uploads" / "new" / "Guide.txt"
+    docs.rename_owner_exclusions("ada", "new", {str(file): str(renamed)})
+    assert docs._owner_exclusions("new") == {str(renamed)}
     assert not docs._owner_exclusions("ada")

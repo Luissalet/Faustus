@@ -466,7 +466,10 @@ class PersonalDocsManager:
         if not paths or old_owner == new_owner:
             return
         merged = self._owner_exclusions(new_owner)
-        merged.update(path_map.get(p, p) for p in paths)
+        # Windows accepts a different spelling of the same upload path.
+        # Compare normalized keys but retain the destination's exact casing.
+        mapped = {os.path.normcase(os.path.abspath(p)): dest for p, dest in path_map.items()}
+        merged.update(mapped.get(os.path.normcase(os.path.abspath(p)), p) for p in paths)
         write_json_atomic(self._owner_file(new_owner), sorted(merged))
         write_json_atomic(self._owner_file(old_owner), [])
 
