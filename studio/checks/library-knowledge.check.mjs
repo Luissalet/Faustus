@@ -79,6 +79,7 @@ const input = form.querySelector('input[type=search]');
 const lookup = [];
 let browsing;
 let finishListing;
+const neighborhoods = [];
 globalThis.fetch = async (url, init) => {
   if (url.startsWith('/api/rag/sources?')) {
     if (browsing) return new Promise(resolve => { browsing = init.signal; finishListing = resolve; });
@@ -86,10 +87,15 @@ globalThis.fetch = async (url, init) => {
     return Response.json({sources: [{filename: 'guide.pdf', source: 'docs/guide.pdf', passages: 2}],
       offset: 0, limit: 6, total: 1});
   }
+  if (url === '/api/rag/neighbors') {
+    const body = JSON.parse(init.body);
+    neighborhoods.push(body);
+    return Response.json({...body, status: 'ok', before: {id: 'p', text: 'Previous page', locator: 'p6'}, after: null});
+  }
   assert.equal(url, '/api/rag/search');
   const args = JSON.parse(init.body);
   lookup.push(args);
-  const passage = {rank: 1, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
+  const passage = {id: 'hit', rank: 1, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
     text: 'Example', context_status: 'partial', context_chars: 3, used: true};
   return Response.json({document_source: args.document_source, results: args.source === 'brain' ? [] : [passage]});
 };
@@ -104,6 +110,15 @@ assert.equal(lookup[0].source, 'documents');
 assert.ok(spanish.host.querySelector('[data-status=partial]'));
 await m.act(async () => spanish.host.querySelector('.fs-passage button').click());
 assert.equal(lookup[1].document_source, 'docs/guide.pdf');
+assert.equal(neighborhoods.length, 0);
+const openNeighbors = () => [...spanish.host.querySelectorAll('.fs-passage button')]
+  .find(el => /pasajes cercanos/i.test(el.textContent)).click();
+await m.act(async () => openNeighbors());
+assert.deepEqual(neighborhoods, [{document_source: 'docs/guide.pdf', passage_id: 'hit'}]);
+assert.match(spanish.host.querySelector('.fs-passage__neighbors').textContent, /Pasaje anterior · p6Previous page/);
+assert.equal(lookup.length, 2, 'reading neighbors does not run another search');
+await m.act(async () => openNeighbors());
+assert.ok(!spanish.host.querySelector('.fs-passage__neighbors'));
 assert.equal(browsing, undefined, 'the index is fetched only on demand');
 const browse = async () => {
   await m.act(async () => form.querySelector('button[data-testid="choose-document"]').click());

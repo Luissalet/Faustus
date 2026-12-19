@@ -435,6 +435,58 @@ class VectorRAG:
     # Search — hybrid: vector similarity + keyword overlap
     # ------------------------------------------------------------------
 
+    def passage_neighbors(self, *, owner: str, document_source: str, passage_id: str):
+        """Read only the adjacent indexed positions, without reranking or opening a file."""
+        if not all(isinstance(s, str) and s.strip() for s in (owner, document_source, passage_id)):
+            raise ValueError("An owner, exact source and passage ID are required")
+        if not self.healthy:
+            raise RuntimeError("Document index unavailable")
+
+        result = {"document_source": document_source, "passage_id": passage_id,
+                  "before": None, "after": None}
+        scope = _document_filter(owner, document_source)
+        position = None
+        window = {}
+        for _, collection in self._active_collections():
+            anchor = collection.get(ids=[passage_id], where=scope, include=["metadatas"])
+            if not anchor["ids"]:
+                continue
+            meta = anchor["metadatas"][0] or {}
+            if anchor["ids"] != [passage_id] or _origin(meta) != (owner, document_source):
+                continue
+            index = meta.get("chunk_id")
+            if type(index) is not int or index < 0:
+                return {**result, "status": "unordered"}
+            if position is not None and position != index:
+                return {**result, "status": "conflict"}
+            position = index
+            slots = [index - 1, index, index + 1]
+            where = {"$and": [*scope["$and"], {"chunk_id": {"$in": slots}}]}
+            rows = collection.get(where=where, include=["documents", "metadatas"], limit=4)
+            # Duplicate positions indicate an edit or partial write. Never
+            # guess which version belongs next to the selected citation.
+            confirmed = False
+            for key, fields, text in zip(rows["ids"], rows["metadatas"], rows["documents"], strict=True):
+                if not fields or _origin(fields) != (owner, document_source):
+                    continue
+                slot = fields.get("chunk_id")
+                if type(slot) is not int or slot < 0 or slot not in slots:
+                    continue
+                if not isinstance(text, str) or (key == passage_id) != (slot == index):
+                    return {**result, "status": "conflict"}
+                row = {"id": key, "text": text, "locator": fields.get("locator"), "chunk_id": slot}
+                if slot in window and window[slot] != row:
+                    return {**result, "status": "conflict"}
+                window[slot] = row
+                confirmed |= key == passage_id
+            if not confirmed:
+                return {**result, "status": "conflict"}
+
+        if position is None:
+            return {**result, "status": "missing"}
+        return {**result, "status": "ok", "chunk_id": position,
+                "before": window.get(position - 1), "after": window.get(position + 1)}
+
     def list_sources(self, *, owner: str, query: str = "", offset: int = 0, limit: int = 20):
         """Page over this owner's distinct local citation paths, without reading passage text."""
         if not isinstance(owner, str) or not owner.strip():

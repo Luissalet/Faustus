@@ -32,6 +32,11 @@ class RAGManager:
         logger.info("RAGManager initialized as wrapper for VectorRAG")
     
     # Delegate all methods to VectorRAG
+    def passage_neighbors(self, *, owner: str, document_source: str, passage_id: str):
+        return self.vector_rag.passage_neighbors(
+            owner=owner, document_source=document_source, passage_id=passage_id,
+        )
+
     def list_sources(self, *, owner: str, query: str = "", offset: int = 0, limit: int = 20):
         return self.vector_rag.list_sources(owner=owner, query=query, offset=offset, limit=limit)
 

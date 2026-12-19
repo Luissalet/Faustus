@@ -57,13 +57,13 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="manage_rag",
-            description="Search indexed passages with citations, browse sources by filename or folder, list files, or add, refresh and remove indexed directories.",
+            description="Search indexed passages with citations, read neighboring passages, browse sources by filename or folder, list files, or add, refresh and remove indexed directories.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["list", "sources", "search", "add_directory", "refresh_directory", "remove_directory"],
+                        "enum": ["list", "sources", "search", "neighbors", "add_directory", "refresh_directory", "remove_directory"],
                         "description": "The action to perform",
                     },
                     "query": {"type": "string", "description": "Passage search or optional filename and folder filter for sources"},
@@ -73,6 +73,8 @@ async def list_tools() -> list[Tool]:
                     "k": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
                     "document_source": {"type": "string", "minLength": 1,
                                         "description": "Exact source from sources or metadata.source from search. Applies before ranking."},
+                    "passage_id": {"type": "string", "minLength": 1,
+                                   "description": "For neighbors, use the result id with its exact document_source."},
                     "include_context": {"type": "boolean", "default": False,
                                         "description": "Also return passage inclusion, reason and character count for chat."},
                     "directory": {"type": "string", "description": "Directory path for add, refresh or remove. Refresh reconciles edits and missing files for the configured owner."},
@@ -89,6 +91,22 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
 
     action = arguments.get("action", "")
+    if action == "neighbors":
+        owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+        if not owner:
+            return [TextContent(type="text", text="Set ODYSSEUS_MCP_RAG_OWNER to read adjacent passages.")]
+        source, key = arguments.get("document_source"), arguments.get("passage_id")
+        if not all(isinstance(s, str) and s.strip() for s in (source, key)):
+            return [TextContent(type="text", text="Neighbors requires document_source and passage_id.")]
+        from src.rag_singleton import get_rag_manager
+        try:
+            rag = await asyncio.to_thread(get_rag_manager)
+            result = await asyncio.to_thread(rag.passage_neighbors, owner=owner,
+                                             document_source=source, passage_id=key)
+        except Exception:
+            return [TextContent(type="text", text="Document index unavailable.")]
+        return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+
     if action == "sources":
         owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
         if not owner:
@@ -237,7 +255,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text=f"Error: Failed to remove directory: {e}")]
 
     else:
-        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, sources, search, add_directory, refresh_directory, remove_directory")]
+        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, sources, search, neighbors, add_directory, refresh_directory, remove_directory")]
 
 
 async def run():

@@ -1,8 +1,11 @@
-import { Copy, FileSearch, Search } from 'lucide-react';
+import { BookOpen, Copy, FileSearch, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../adapters/api';
-import { listDocuments, searchPassages, type DocumentPage, type Passage, type PassageSource } from '../../adapters/passages';
+import {
+  listDocuments, passageNeighbors, searchPassages,
+  type DocumentPage, type Passage, type PassageNeighbors, type PassageSource,
+} from '../../adapters/passages';
 import { Button } from '../../components';
 import { t } from '../../i18n';
 import { writeClipboardText } from '../../lib/clipboard-write';
@@ -19,9 +22,50 @@ function inclusion(row: Passage) {
   }
 }
 
+function Surroundings({ source, id }: { source: string; id: string }) {
+  const [data, setData] = useState<PassageNeighbors | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    passageNeighbors(source, id, controller.signal).then(result => {
+      if (!controller.signal.aborted) setData(result);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [source, id, attempt]);
+
+  if (failed) return <div className="fs-passage__line" role="alert">
+    {t('Could not load neighboring passages.')}
+    <Button size="sm" label={t('Retry')} onClick={() => { setFailed(false); setAttempt(attempt + 1); }} />
+  </div>;
+  if (!data) return <span role="status">{t('Loading neighboring passages…')}</span>;
+  if (data.status === 'conflict' || data.status === 'missing') {
+    return <span role="status">{t('The citation changed. Refresh the folder and search again.')}</span>;
+  }
+  if (data.status === 'unordered') return <span role="status">{t('This citation has no indexed position.')}</span>;
+  if (!data.before && !data.after) return <span role="status">{t('No neighboring passages are indexed.')}</span>;
+
+  return (
+    <div className="fs-passage__neighbors" aria-live="polite">
+      <span className="fs-muted">{t('For reading only. The chat context stays the same.')}</span>
+      {(['before', 'after'] as const).map(side => {
+        const part = data[side];
+        return part && <div key={side}>
+          <strong>{side === 'before' ? t('Previous passage') : t('Next passage')}
+            {part.locator && ' · ' + part.locator}</strong>
+          <p>{part.text}</p>
+        </div>;
+      })}
+    </div>
+  );
+}
+
 function Citation({ row, notes, narrow }: { row: Passage; notes: boolean; narrow?: () => void }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [reading, setReading] = useState(false);
   const locator = row.locator ? ' · ' + row.locator : '';
   // Python counts Unicode code points, not UTF-16 code units.
   const chars = Array.from(row.text);
@@ -49,11 +93,15 @@ function Citation({ row, notes, narrow }: { row: Passage; notes: boolean; narrow
         {chars.length > 360 && <Button size="sm" label={expanded ? t('Show less') : t('Show more')}
           aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />}
         {narrow && <Button size="sm" icon={FileSearch} label={t('Search this document')} onClick={narrow} />}
+        {!notes && row.id && row.source && <Button size="sm" variant="ghost" icon={BookOpen}
+          label={reading ? t('Hide nearby passages') : t('Read nearby passages')}
+          aria-expanded={reading} onClick={() => setReading(!reading)} />}
         {notes && <Link className="fs-link" to={'/brain?note=' + encodeURIComponent(row.source)}>{t('Open note')}</Link>}
         {passage && <Button size="sm" variant="ghost" icon={Copy} onClick={copy}
           label={row.context_status === 'partial' ? t('Copy included excerpt') : t('Copy citation')} />}
         {copied !== null && <span role="status">{copied ? t('Copied') : t('Could not copy the citation.')}</span>}
       </div>
+      {reading && !notes && row.id && row.source && <Surroundings source={row.source} id={row.id} />}
     </li>
   );
 }
@@ -205,7 +253,7 @@ export function Passages() {
           : t('{used} of {total} passages in context', { used: results.filter(r => r.used).length, total: results.length })}
       </div>
       {error && <p role="alert">{error}</p>}
-      {results && <ol>{results.map(row => <Citation key={row.rank} row={row} notes={source === 'brain'}
+      {results && <ol>{results.map(row => <Citation key={JSON.stringify([row.rank, row.source, row.id])} row={row} notes={source === 'brain'}
         narrow={source === 'documents' && row.source && !scope ? () => void run(row.source) : undefined} />)}</ol>}
     </section>
   );

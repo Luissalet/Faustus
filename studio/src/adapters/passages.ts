@@ -2,6 +2,7 @@ import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER, getJson, responseR
 
 export type PassageSource = 'documents' | 'brain';
 export interface Passage {
+  id?: string | null;
   rank: number;
   filename: string;
   source: string;
@@ -41,4 +42,34 @@ export interface DocumentPage {
 export function listDocuments(query: string, offset: number, signal: AbortSignal) {
   const params = new URLSearchParams({ query, offset: String(offset), limit: '6' });
   return getJson<DocumentPage>('/api/rag/sources?' + params, signal);
+}
+
+interface Neighbor {
+  id: string;
+  locator: string | null;
+  text: string;
+  chunk_id: number;
+}
+
+export interface PassageNeighbors {
+  status: 'ok' | 'missing' | 'unordered' | 'conflict';
+  document_source: string;
+  passage_id: string;
+  before: Neighbor | null;
+  after: Neighbor | null;
+}
+
+export async function passageNeighbors(source: string, id: string, signal: AbortSignal) {
+  const path = '/api/rag/neighbors';
+  const response = await fetch(path, {
+    method: 'POST', credentials: 'same-origin', signal,
+    headers: { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
+    body: JSON.stringify({ document_source: source, passage_id: id }),
+  });
+  if (!response.ok) throw new ApiError(await responseReason(response, path), response.status);
+  const data = await response.json() as PassageNeighbors;
+  if (data.document_source !== source || data.passage_id !== id) {
+    throw new ApiError('Incompatible passage response', 409);
+  }
+  return data;
 }

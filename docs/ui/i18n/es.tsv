@@ -12587,3 +12587,13 @@ Change document	Cambiar de documento
 Paste path	Pegar ruta
 Could not verify removal. Check the index and retry.	No se pudo verificar la retirada. Comprueba el índice y vuelve a intentarlo.
 Removed from your index · {dir} · Passages removed · {n}	Retirada de tu índice · {dir} · Pasajes retirados · {n}
+Could not load neighboring passages.	No se pudieron cargar los pasajes cercanos.
+Loading neighboring passages…	Cargando pasajes cercanos…
+The citation changed. Refresh the folder and search again.	La cita ha cambiado. Actualiza la carpeta y vuelve a buscar.
+This citation has no indexed position.	Esta cita no tiene una posición registrada en el índice.
+No neighboring passages are indexed.	No hay pasajes contiguos en el índice.
+For reading only. The chat context stays the same.	Estos pasajes son solo de lectura. El contexto del chat se mantiene igual.
+Previous passage	Pasaje anterior
+Next passage	Pasaje siguiente
+Hide nearby passages	Ocultar pasajes cercanos
+Read nearby passages	Leer pasajes cercanos

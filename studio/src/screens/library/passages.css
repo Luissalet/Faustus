@@ -72,3 +72,12 @@
 .fs-passage-picker__item span:last-child { grid-column: 1 / -1; }
 .fs-passage-picker__item:is(:hover, :focus-visible) { background: var(--fs-surface-3); }
 .fs-passage-picker__item:focus-visible { outline: 2px solid var(--fs-focus); }
+
+.fs-passage__neighbors {
+  display: grid;
+  gap: var(--fs-space-3);
+  padding-inline-start: var(--fs-space-3);
+  border-inline-start: 2px solid var(--fs-border);
+}
+.fs-passage__neighbors strong { font-size: var(--fs-label-size); }
+.fs-passage__neighbors p { margin-block-start: var(--fs-space-1); }

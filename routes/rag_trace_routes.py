@@ -38,6 +38,11 @@ ANSWER_SYSTEM = (
 )
 
 
+class PassageNeighborsBody(BaseModel):
+    document_source: str = Field(..., min_length=1)
+    passage_id: str = Field(..., min_length=1)
+
+
 class RagTraceBody(BaseModel):
     query: str = Field(..., min_length=1, max_length=4000)
     k: int = Field(CHAT_K, ge=1, le=50)
@@ -120,6 +125,26 @@ def setup_rag_trace_routes() -> APIRouter:
         block = pack_context(results)
         return {"source": body.source, "query": body.query, "k": body.k, "threshold": threshold,
                 "document_source": body.document_source, "results": results}, block
+
+    @router.post("/api/rag/neighbors")
+    def rag_neighbors(body: PassageNeighborsBody, response: Response,
+                      owner: str = Depends(require_user)) -> Dict[str, Any]:
+        """Additional reading for a citation, separate from the model context."""
+        from src.rag_singleton import get_rag_manager
+
+        if not owner.strip():
+            raise HTTPException(403, "A document owner is required")
+        if not body.document_source.strip() or not body.passage_id.strip():
+            raise HTTPException(400, "An exact source and passage ID are required")
+        response.headers["Cache-Control"] = "private, no-store"
+        try:
+            rag = get_rag_manager()
+            if rag:
+                return rag.passage_neighbors(owner=owner, document_source=body.document_source,
+                                             passage_id=body.passage_id)
+        except Exception:
+            logger.exception("Could not load neighboring passages")
+        raise HTTPException(503, "Document index unavailable")
 
     @router.get("/api/rag/sources")
     def rag_sources(response: Response, query: str = Query("", max_length=512),
