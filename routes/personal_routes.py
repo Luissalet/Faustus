@@ -186,10 +186,12 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
     
     @router.get("")
     def api_personal_list(owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
-        """Enhanced version that includes directories"""
-        files = [{"name": f["name"], "size": f["size"], "path": f.get("path", "")}
-                 for f in personal_docs_manager.files_for_owner(owner)]
-        directories = personal_docs_manager.get_indexed_directories() if hasattr(personal_docs_manager, "get_indexed_directories") else []
+        """List the current inventory, including changes made through MCP."""
+        try:
+            rows, directories = personal_docs_manager.list_inventory(owner)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(503, "Document inventory unavailable") from exc
+        files = [{"name": f["name"], "size": f["size"], "path": f["path"]} for f in rows]
         return {"files": files, "directories": directories}
     
     @router.post("/reload")
@@ -415,7 +417,7 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
             # while another job is mid-write over the same state.
             if uploaded_files and hasattr(personal_docs_manager, "add_directory"):
                 await run_in_threadpool(
-                    personal_docs_manager.add_directory, upload_dir, index=False
+                    personal_docs_manager.add_directory, upload_dir, index=False, restore_exclusions=False
                 )
 
         return {

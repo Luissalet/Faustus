@@ -37,7 +37,8 @@ class _FakePersonalDocs:
     def __init__(self):
         self.added = []
 
-    def add_directory(self, directory, index=False):
+    def add_directory(self, directory, index=False, *, restore_exclusions=True):
+        assert not restore_exclusions
         self.added.append((directory, index))
 
 

@@ -187,16 +187,29 @@ def test_second_upload_updates_the_list_without_scanning_other_folders(tmp_path,
     app.include_router(personal_routes.setup_personal_routes(docs, rag, True))
     app.dependency_overrides[require_user] = lambda: "ada"
     app.dependency_overrides[require_admin] = lambda: None
+    old = tmp_path / "uploads" / "ada" / "legacy.txt"
+    old.parent.mkdir(parents=True)
+    old.write_text("hidden")
+    docs.exclude_file(str(old))
+    monkeypatch.setattr(personal_docs, "extract_pdf_text", lambda _: pytest.fail("unrelated PDF"))
     with TestClient(app) as client:
         for text in ("harbor", "lighthouse"):
             response = client.post("/api/personal/upload", files={"files": ("guide.txt", text, "text/plain")})
             assert response.json()["indexed_count"] == 1
-            monkeypatch.setattr(personal_docs, "extract_pdf_text", lambda _: pytest.fail("unrelated PDF"))
+            assert docs.excluded_files == {str(old)}
         listing = client.get("/api/personal").json()
     assert len(rows) == 2 and len(listing["directories"]) == 1
     assert len(listing["files"]) == 3
     assert {row["path"] for row in listing["files"]} == {str(book), *(meta["source"] for _, meta in rows)}
     assert {tuple(row["chunks"]) for row in docs.index} == {("harbor",), ("lighthouse",), ("other",)}
+    with monkeypatch.context() as patch:
+        patch.setattr(personal_docs, "extract_pdf_text", lambda _: "other")
+        reopened = personal_docs.PersonalDocsManager(str(tmp_path))
+    assert reopened.excluded_files == {str(old)}
+    assert not any(row["path"] == str(old) for row in reopened.index)
+    reopened.add_directory(str(old.parent), index=False, owner="ada")
+    assert not reopened.excluded_files
+    assert any(row["path"] == str(old) for row in reopened.index)
 
 
 def test_repeat_import_publishes_changes_and_respects_owner_exclusions(tmp_path):
@@ -213,3 +226,22 @@ def test_repeat_import_publishes_changes_and_respects_owner_exclusions(tmp_path)
     assert [row["chunks"] for row in docs.files_for_owner("ada")] == [["new"]]
     assert [row["chunks"] for row in docs.files_for_owner("bea")] == [["after"], ["new"]]
     assert docs.indexed_directories == [str(folder)]
+
+
+def test_open_session_lists_later_files_without_extracting_text_or_changing_search(tmp_path, monkeypatch):
+    docs = personal_docs.PersonalDocsManager(str(tmp_path))
+    folder = tmp_path / "guides"
+    folder.mkdir()
+    (folder / "first.txt").write_text("first")
+    docs.add_directory(str(folder), index=False)
+    mcp = personal_docs.PersonalDocsManager(str(tmp_path))
+    (folder / "second.txt").write_text("second")
+    docs.add_directory(str(folder), index=False)
+    docs.exclude_file(str(folder / "first.txt"), owner="ada")
+    monkeypatch.setattr(personal_docs, "read_text_file", lambda _: pytest.fail("listing extracted text"))
+    files, folders = mcp.list_inventory("ada")
+    assert folders == [str(folder)]
+    assert [row["path"] for row in files] == [str(folder / "second.txt")]
+    assert "chunks" not in files[0]
+    assert [row["chunks"] for row in mcp.index] == [["first"]]
+    assert len(mcp.list_inventory("bea")[0]) == 2

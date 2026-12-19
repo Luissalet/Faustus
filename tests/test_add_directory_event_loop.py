@@ -78,7 +78,7 @@ class _FakeDocsManager:
         self._record = record
         self.index = []
 
-    def add_directory(self, directory, *, index=True, owner=None):
+    def add_directory(self, directory, *, index=True, owner=None, restore_exclusions=True):
         self._record["bookkeeping_thread"] = threading.get_ident()
         self._record["bookkeeping_index_flag"] = index
 

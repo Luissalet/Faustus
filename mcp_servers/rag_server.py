@@ -169,10 +169,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text="Personal docs manager not available. RAG may not be configured.")]
         try:
             owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
-            files = await asyncio.to_thread(_personal_docs_manager.files_for_owner, owner)
-            dirs = []
-            if hasattr(_personal_docs_manager, 'get_indexed_directories'):
-                dirs = _personal_docs_manager.get_indexed_directories()
+            files, dirs = await asyncio.to_thread(_personal_docs_manager.list_inventory, owner)
 
             lines = []
             if dirs:

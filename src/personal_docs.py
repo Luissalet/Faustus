@@ -123,7 +123,7 @@ def tokenize(s: str) -> Set[str]:
 def load_personal_index(
     personal_dir: str,
     extensions: Tuple[str, ...] = config.DEFAULT_EXTENSIONS,
-    *, excluded=(), visited=None,
+    *, excluded=(), visited=None, metadata_only=False,
 ) -> List[Dict[str, Any]]:
     """Load and index personal documents.
 
@@ -151,7 +151,14 @@ def load_personal_index(
                 continue
             if not any(name.lower().endswith(ext) for ext in extensions):
                 continue
-            size = os.path.getsize(p)
+            try:
+                size = os.path.getsize(p)
+            except FileNotFoundError:
+                continue
+            row = {"name": os.path.relpath(p, personal_dir), "path": p, "size": size}
+            files.append(row)
+            if metadata_only:
+                continue
             ext = os.path.splitext(name)[1].lower()
             if ext == ".pdf":
                 text = extract_pdf_text(p)
@@ -159,9 +166,7 @@ def load_personal_index(
                 text = extract_office_text(p)
             else:
                 text = read_text_file(p)
-            chunks = split_chunks(text)
-            display = os.path.relpath(p, personal_dir)
-            files.append({"name": display, "path": p, "size": size, "chunks": chunks})
+            row["chunks"] = split_chunks(text)
     return files
 
 def retrieve_personal_keyword(personal_index: List[Dict], query: str, k: int = 5) -> List[str]:
@@ -377,8 +382,9 @@ class PersonalDocsManager:
                 blocked = {os.path.normcase(p) for p in excluded}
                 self.index[:] = [f for f in self.index if os.path.normcase(f["path"]) not in blocked]
 
-    def add_directory(self, directory: str, *, index: bool = True, owner: str = None):
-        """Track a folder and clear only exclusions inside its path boundary."""
+    def add_directory(self, directory: str, *, index: bool = True, owner: str = None,
+                      restore_exclusions: bool = True):
+        """Track a folder. Only explicit re-imports restore excluded files."""
         directory = os.path.abspath(directory)
         target = os.path.normcase(directory)
         prefix = os.path.join(target, "")
@@ -389,13 +395,14 @@ class PersonalDocsManager:
 
         with self._registry_lock():
             folders, excluded = self._read_tracking()
-            paths = self._owner_exclusions(owner) if owner is not None else set()
+            changed_elsewhere = folders != self.indexed_directories or excluded != self.excluded_files
+            paths = self._owner_exclusions(owner) if restore_exclusions and owner is not None else set()
             keep = {p for p in paths if outside(p)}
-            excluded = {p for p in excluded if outside(p)}
+            if restore_exclusions:
+                excluded = {p for p in excluded if outside(p)}
             added = directory not in folders
             if added:
                 folders.append(directory)
-            changed = folders != self.indexed_directories or excluded != self.excluded_files
             updates = {}
             if added:
                 updates[self.directories_file] = folders
@@ -411,11 +418,10 @@ class PersonalDocsManager:
                 logger.info(f"Indexed {result.get('indexed_count', 0)} chunks from {directory}")
             except Exception as e:
                 logger.error(f"Failed to index directory {directory}: {e}")
-        if changed:
+        if changed_elsewhere or (added and restore_exclusions):
             self.refresh_index()
         else:
-            # Uploads and explicit imports may add files to a folder
-            # already tracked. Only its inventory needs to be rescanned.
+            # A direct upload only changes its own folder, even on first use.
             self.refresh_index(scope=directory)
 
     def refresh_directory(self, directory: str, *, owner: str, rag_manager):
@@ -559,12 +565,21 @@ class PersonalDocsManager:
                 return
         raise RuntimeError("The document inventory changed during refresh. Please retry.")
 
-    def _scan_index(self, scope, prefix):
+    def list_inventory(self, owner):
+        """Read current names and sizes even when another process did the upload."""
+        with self._registry_lock():
+            folders, excluded = self._read_tracking()
+            excluded.update(self._owner_exclusions(owner))
+        files = self._scan_index(None, None, listing=(folders, excluded))
+        return files, folders
+
+    def _scan_index(self, scope, prefix, *, listing=None):
+        folders, blocked = listing if listing is not None else (self.indexed_directories, self.excluded_files)
         excluded = personal_registry_paths(self.personal_dir)
-        excluded.update(os.path.normcase(p) for p in self.excluded_files)
+        excluded.update(os.path.normcase(p) for p in blocked)
         visited = set()
         snapshot = []
-        for directory in (self.personal_dir, *self.indexed_directories):
+        for directory in (self.personal_dir, *folders):
             start = directory
             if scope is not None:
                 root = os.path.join(os.path.normcase(os.path.abspath(directory)), "")
@@ -582,7 +597,7 @@ class PersonalDocsManager:
             if not os.path.isdir(start):
                 logger.warning("Directory unavailable: %s", start)
                 continue
-            files = load_personal_index(start, excluded=excluded, visited=visited)
+            files = load_personal_index(start, excluded=excluded, visited=visited, metadata_only=listing is not None)
             for record in files:
                 record["source_dir"] = directory
                 if start != directory:
