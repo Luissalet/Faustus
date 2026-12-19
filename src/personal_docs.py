@@ -259,6 +259,7 @@ class PersonalDocsManager:
         self.rag_manager = rag_manager
         self.index = []
         self._index_lock = threading.Lock()
+        self._pending_scans = {}
         self.indexed_directories = []  # Track additional directories
         self.excluded_files: Set[str] = set()  # Files removed from RAG listing
         self.directories_file = os.path.join(personal_dir, "indexed_directories.json")
@@ -340,6 +341,7 @@ class PersonalDocsManager:
         self.excluded_files.add(os.path.abspath(filepath))
         self._save_excluded()
         with self._index_lock:
+            self._pending_scans.clear()
             self.index[:] = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
 
     def add_directory(self, directory: str, *, index: bool = True, owner: str = None):
@@ -501,21 +503,25 @@ class PersonalDocsManager:
         """Refresh all keyword entries or only those under one registered root."""
         prefix = os.path.join(os.path.normcase(os.path.abspath(scope)), "") if scope is not None else None
 
-        def selected():
-            if prefix is None:
-                return list(self.index)
-            return [row for row in self.index if os.path.normcase(row["path"]).startswith(prefix)]
-
-        # MCP can refresh two folders in parallel. Never hold the publication
-        # lock while extracting text. Retry if an overlapping scan published
-        # different content, including a full reload crossing a partial one.
+        # MCP can refresh two folders in parallel. Track only in-flight
+        # scans. A publication invalidates overlapping reads even when an
+        # edit was undone or the folder is empty. Never lock extraction.
         for _ in range(3):
+            ticket = object()
             with self._index_lock:
-                before = selected()
-            snapshot = self._scan_index(scope, prefix)
+                self._pending_scans[ticket] = prefix
+            try:
+                snapshot = self._scan_index(scope, prefix)
+            except BaseException:
+                with self._index_lock:
+                    self._pending_scans.pop(ticket, None)
+                raise
             with self._index_lock:
-                if selected() != before:
+                if ticket not in self._pending_scans:
                     continue
+                for other, root in list(self._pending_scans.items()):
+                    if prefix is None or root is None or prefix.startswith(root) or root.startswith(prefix):
+                        del self._pending_scans[other]
                 if prefix is None:
                     self.index[:] = snapshot
                 else:

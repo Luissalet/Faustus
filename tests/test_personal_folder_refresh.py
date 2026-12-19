@@ -136,3 +136,31 @@ def test_concurrent_refresh_keeps_both_edits_and_rechecks_overlaps(tmp_path, mon
     assert {Path(row["path"]).parent: row["chunks"] for row in manager.index} == {
         folder: ["v3" if folder == fast else "v2"] for folder in folders.values()
     }
+
+
+@pytest.mark.parametrize("initial", ["original", None])
+def test_refresh_does_not_restore_an_edit_undone_during_extraction(tmp_path, monkeypatch, initial):
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    file = folder / "draft.txt"
+    if initial is not None:
+        file.write_text(initial)
+    manager = personal_docs.PersonalDocsManager(str(tmp_path))
+    manager.add_directory(str(folder), index=False)
+    file.write_text("abandoned")
+    scan = manager._scan_index
+
+    def undo_after_scan(*args):
+        obsolete = scan(*args)
+        monkeypatch.setattr(manager, "_scan_index", scan)
+        if initial is None:
+            file.unlink()
+        else:
+            file.write_text(initial)
+        refresh(manager, folder)
+        return obsolete
+
+    monkeypatch.setattr(manager, "_scan_index", undo_after_scan)
+    refresh(manager, folder)
+    assert [row["chunks"] for row in manager.index] == ([] if initial is None else [[initial]])
+    assert not manager._pending_scans
