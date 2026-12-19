@@ -162,6 +162,7 @@ def _notes(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
 def _documents(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
     """`routes/document/document_routes.py` GET /api/documents/library
     (search param), scoped with the same `_owner_session_filter`."""
+    from src.document_search import document_preview, filter_document_terms
     from core.database import Document, SessionLocal
     from routes.document.document_helpers import _owner_session_filter
 
@@ -172,17 +173,13 @@ def _documents(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]
             (Document.archived == False) | (Document.archived.is_(None))  # noqa: E712
         )
         query = _owner_session_filter(query, owner)
-        for tok in q.split():
-            term = f"%{tok}%"
-            query = query.filter(
-                Document.title.ilike(term) | Document.current_content.ilike(term)
-            )
-        rows = query.order_by(Document.updated_at.desc()).limit(limit).all()
+        query = filter_document_terms(query, q)
+        rows = query.order_by(Document.updated_at.desc(), Document.id.asc()).limit(limit).all()
         out: List[Dict[str, Any]] = []
         for doc in rows:
             out.append(_result(
                 source="documents", id_=doc.id, title=doc.title or "Untitled document",
-                snippet=doc.current_content or "",
+                snippet=document_preview(doc.current_content, q, limit=240),
                 url=f"/studio?doc={doc.id}",
                 when=doc.updated_at.isoformat() if doc.updated_at else None,
             ))

@@ -11,6 +11,7 @@ from sqlalchemy import case, func, or_
 from core.database import SessionLocal, Document, DocumentVersion
 from core.database import Session as DbSession
 from src.auth_helpers import get_current_user, _auth_disabled
+from src.document_search import document_preview, filter_document_terms
 from src.upload_handler import reserve_upload_references
 from src.process_hidden import popen_hidden
 
@@ -386,17 +387,7 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
             )
             q = _owner_session_filter(q, user)
 
-            # Search filter — split on whitespace and require EACH term to
-            # match (title OR content). A single `%foo bar%` LIKE only matched
-            # the exact adjacent phrase, so any multi-word query with a space
-            # silently returned nothing. Per-term AND makes "machine learning"
-            # match docs containing both words regardless of position/order.
-            if search:
-                for tok in search.split():
-                    term = f"%{tok}%"
-                    q = q.filter(
-                        Document.title.ilike(term) | Document.current_content.ilike(term)
-                    )
+            q = filter_document_terms(q, search)
 
             # Language filter. "pdf" is a display language derived from the
             # source marker; "markdown" excludes those wrappers.
@@ -416,14 +407,14 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
             # Sorting
             if sort == "oldest":
                 q = q.order_by(Document.created_at.asc())
-            elif sort == "edits":
+            elif sort in ("edits", "most-versions"):
                 q = q.order_by(Document.version_count.desc())
             elif sort == "alpha":
                 q = q.order_by(Document.title.asc())
             else:  # recent
                 q = q.order_by(Document.updated_at.desc())
 
-            rows = q.offset(offset).limit(limit).all()
+            rows = q.order_by(Document.id.asc()).offset(offset).limit(limit).all()
 
             documents = []
             for doc, session_name in rows:
@@ -433,7 +424,7 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
                     "session_name": session_name,
                     "title": doc.title,
                     "language": _library_language_for_document(doc),
-                    "preview": (doc.current_content or "")[:500],
+                    "preview": document_preview(doc.current_content, search),
                     "version_count": doc.version_count,
                     "created_at": (doc.created_at.isoformat() + "Z") if doc.created_at else None,
                     "updated_at": (doc.updated_at.isoformat() + "Z") if doc.updated_at else None,
