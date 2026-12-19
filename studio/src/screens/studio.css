@@ -3917,6 +3917,12 @@ aside.fs-panel {
   font-size: var(--fs-label-size);
 }
 
+/* Two reported paths can differ only in the number of spaces. */
+.fs-studio__report .fs-rich li code:not(pre > code) {
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
 .fs-studio__report .fs-rich__table {
   font-size: 1em;
 }

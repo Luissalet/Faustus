@@ -87,7 +87,7 @@ const assert = (cond, msg) => {
   try {
     const { parseMarkdown, inlineText } = await load(join('lib', 'markdown.ts'), 'markdown.mjs');
     const paths = ['C:\\Manuales\\[parte]', 'Manuales\\[guía](v2) y _faro_.txt',
-      '[x] informe.md', 'a\x60b\x60\x60c.txt', '[enlace](https://example.invalid)', 'uno\n- dos.pdf'];
+      'tres espacios.txt', 'tres   espacios.txt', '[x] informe.md', 'a\x60b\x60\x60c.txt', '[enlace](https://example.invalid)', 'uno\n- dos.pdf'];
     globalThis.fetch = async () => Response.json({
       directories: paths.slice(0, 1), files: paths.slice(1).map(name => ({ name })),
     });
