@@ -184,6 +184,38 @@ def test_slow_source_is_cut_by_the_time_budget(monkeypatch):
     assert elapsed < 0.5
 
 
+def test_parallel_sources_share_one_wait_and_keep_fast_results_in_order(monkeypatch):
+    from threading import Event
+
+    release = Event()
+
+    def blocked(*args):
+        release.wait(3)
+        return [_row("notes", "late", "late")]
+
+    for name in unified_search.SOURCES:
+        monkeypatch.setitem(unified_search._SOURCE_FUNCS, name, blocked)
+    for name in ("documents", "settings"):
+        monkeypatch.setitem(
+            unified_search._SOURCE_FUNCS, name,
+            lambda *args, source=name: [_row(source, source, "fast")],
+        )
+
+    try:
+        started = time.monotonic()
+        result = unified_search.search("owner", "q", time_budget=0.15)
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+
+    # Seven sequential waits would exceed one second. Allow ample headroom
+    # for thread startup while checking that even the last source is included.
+    assert elapsed < 0.8
+    assert [row["id"] for row in result["results"]] == ["documents", "settings"]
+    assert set(result["errors"]) == set(unified_search.SOURCES) - {"documents", "settings"}
+    assert all(result["counts"][key] == 0 for key in result["errors"])
+
+
 def test_url_formats(monkeypatch):
     def fake_chats(owner, q, limit):
         return [unified_search._result(
