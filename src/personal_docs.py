@@ -8,7 +8,7 @@ from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
 from src.hoard_link.atomic import write_json_atomic
-from src.index_walk import is_indexable_file, personal_registry_paths, prune_personal_dirs
+from src.index_walk import is_indexable_file, personal_registry_paths, prune_index_dirs, prune_personal_dirs
 
 from src.markitdown_runtime import MARKITDOWN_EXTS
 
@@ -393,13 +393,22 @@ class PersonalDocsManager:
         if directory not in directories:
             raise ValueError("Folder is not indexed")
         excluded = set(_read_registry(self._excluded_file))
-        self.indexed_directories = directories
-        self.excluded_files = excluded
+        registry_changed = directories != self.indexed_directories or excluded != self.excluded_files
         if not os.path.isdir(directory):
             raise FileNotFoundError("Indexed folder unavailable")
         result = rag_manager.refresh_directory(directory, owner=owner,
                                                excluded=excluded | self._owner_exclusions(owner))
-        self.refresh_index()
+        # A change in another session can affect paths outside this folder.
+        if registry_changed:
+            previous = self.indexed_directories, self.excluded_files
+            self.indexed_directories, self.excluded_files = directories, excluded
+            try:
+                self.refresh_index()
+            except Exception:
+                self.indexed_directories, self.excluded_files = previous
+                raise
+        else:
+            self.refresh_index(scope=directory)
         return result
 
     def remove_directory(self, directory: str, *, index: bool = True):
@@ -485,25 +494,56 @@ class PersonalDocsManager:
         """Get the list of all indexed directories."""
         return self.indexed_directories.copy()
 
-    def refresh_index(self):
-        """Refresh the document index including all tracked directories."""
+    def refresh_index(self, *, scope=None):
+        """Refresh all keyword entries or only those under one registered root."""
         # Build a fresh snapshot first. Readers keep the last complete list
         # while PDFs are being extracted, including app startup references.
         excluded = personal_registry_paths(self.personal_dir)
         excluded.update(os.path.normcase(p) for p in self.excluded_files)
         visited = set()
         snapshot = []
+        if scope is not None:
+            prefix = os.path.join(os.path.normcase(os.path.abspath(scope)), "")
+            retained = []
+            position = None
+            for row in self.index:
+                if not os.path.normcase(row["path"]).startswith(prefix):
+                    retained.append(row)
+                elif position is None:
+                    position = len(retained)
+            if position is None:
+                position = len(retained)
         for directory in (self.personal_dir, *self.indexed_directories):
-            if not os.path.isdir(directory):
-                logger.warning("Directory unavailable: %s", directory)
+            start = directory
+            if scope is not None:
+                root = os.path.join(os.path.normcase(os.path.abspath(directory)), "")
+                if prefix.startswith(root):
+                    # An explicitly registered hidden folder is visible from
+                    # its own root, but never through an ancestor that prunes it.
+                    segments = prefix[len(root):].rstrip(os.sep).split(os.sep) if prefix != root else []
+                    visible = segments.copy()
+                    prune_index_dirs(visible)
+                    if visible != segments:
+                        continue
+                    start = scope
+                elif not root.startswith(prefix):
+                    continue
+            if not os.path.isdir(start):
+                logger.warning("Directory unavailable: %s", start)
                 continue
-            files = load_personal_index(directory, excluded=excluded, visited=visited)
+            files = load_personal_index(start, excluded=excluded, visited=visited)
             for record in files:
                 record["source_dir"] = directory
+                if start != directory:
+                    record["name"] = os.path.relpath(record["path"], directory)
                 if directory != self.personal_dir:
                     record["name"] = f"{os.path.basename(directory)}/{record['name']}"
                 snapshot.append(record)
-        self.index[:] = snapshot
+        if scope is None:
+            self.index[:] = snapshot
+        else:
+            retained[position:position] = snapshot
+            self.index[:] = retained
         logger.info(f"Refreshed index: {len(self.index)} documents from {len(self.indexed_directories) + 1} directories")
 
     def retrieve(self, query: str, k: int = 5) -> List[str]:
