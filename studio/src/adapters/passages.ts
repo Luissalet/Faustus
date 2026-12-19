@@ -1,4 +1,4 @@
-import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER, responseReason } from './api';
+import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER, getJson, responseReason } from './api';
 
 export type PassageSource = 'documents' | 'brain';
 export interface Passage {
@@ -29,4 +29,16 @@ export async function searchPassages(query: string, source: PassageSource, docum
     throw new ApiError('Incompatible passage search', 409);
   }
   return data.results;
+}
+
+export interface DocumentPage {
+  sources: { source: string; filename: string; passages: number }[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export function listDocuments(query: string, offset: number, signal: AbortSignal) {
+  const params = new URLSearchParams({ query, offset: String(offset), limit: '6' });
+  return getJson<DocumentPage>('/api/rag/sources?' + params, signal);
 }

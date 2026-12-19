@@ -20,10 +20,10 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from src.auth_helpers import effective_user
+from src.auth_helpers import effective_user, require_user
 from src.rag_context import CHAT_K, document_passages, pack_context
 
 logger = logging.getLogger(__name__)
@@ -120,6 +120,24 @@ def setup_rag_trace_routes() -> APIRouter:
         block = pack_context(results)
         return {"source": body.source, "query": body.query, "k": body.k, "threshold": threshold,
                 "document_source": body.document_source, "results": results}, block
+
+    @router.get("/api/rag/sources")
+    def rag_sources(response: Response, query: str = Query("", max_length=512),
+                    offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
+                    owner: str = Depends(require_user)) -> Dict[str, Any]:
+        """Browse exact citation sources for a signed-in Studio user."""
+        from src.rag_singleton import get_rag_manager
+
+        if not owner.strip():
+            raise HTTPException(403, "A document owner is required")
+        response.headers["Cache-Control"] = "private, no-store"
+        try:
+            rag = get_rag_manager()
+            if rag:
+                return rag.list_sources(owner=owner, query=query, offset=offset, limit=limit)
+        except Exception:
+            logger.exception("Could not list indexed sources")
+        raise HTTPException(503, "Document index unavailable")
 
     @router.post("/api/rag/search")
     async def rag_search(request: Request, body: RagTraceBody) -> Dict[str, Any]:

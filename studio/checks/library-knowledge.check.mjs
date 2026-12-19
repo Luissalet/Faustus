@@ -77,7 +77,15 @@ assert.ok(form.querySelector('button[type=submit]').disabled);
 assert.ok(!requests.some(r => r.url === '/api/rag/search'), 'opening the preview does not run a query');
 const input = form.querySelector('input[type=search]');
 const lookup = [];
+let browsing;
+let finishListing;
 globalThis.fetch = async (url, init) => {
+  if (url.startsWith('/api/rag/sources?')) {
+    if (browsing) return new Promise(resolve => { browsing = init.signal; finishListing = resolve; });
+    browsing = init.signal;
+    return Response.json({sources: [{filename: 'guide.pdf', source: 'docs/guide.pdf', passages: 2}],
+      offset: 0, limit: 6, total: 1});
+  }
   assert.equal(url, '/api/rag/search');
   const args = JSON.parse(init.body);
   lookup.push(args);
@@ -96,14 +104,30 @@ assert.equal(lookup[0].source, 'documents');
 assert.ok(spanish.host.querySelector('[data-status=partial]'));
 await m.act(async () => spanish.host.querySelector('.fs-passage button').click());
 assert.equal(lookup[1].document_source, 'docs/guide.pdf');
+assert.equal(browsing, undefined, 'the index is fetched only on demand');
+const browse = async () => {
+  await m.act(async () => form.querySelector('button[data-testid="choose-document"]').click());
+  await m.act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+};
+await browse();
+const choice = spanish.host.querySelector('.fs-passage-picker__item');
+assert.match(choice.textContent, /2 pasajes/);
+await m.act(async () => choice.click());
+assert.equal(lookup[2].document_source, 'docs/guide.pdf');
+assert.ok(!spanish.host.querySelector('.fs-passage-picker'));
+await browse();
+assert.ok(finishListing && !browsing.aborted);
 await m.act(async () => {
   form.querySelector('select').value = 'brain';
   form.querySelector('select').dispatchEvent(new window.Event('change', {bubbles: true}));
 });
 assert.ok(!spanish.host.querySelector('.fs-passage'));
 await submit();
-assert.equal(lookup[2].source, 'brain');
-assert.ok(!('document_source' in lookup[2]));
+assert.ok(browsing.aborted);
+await m.act(async () => finishListing(Response.json({sources: [], total: 0})));
+assert.ok(!spanish.host.querySelector('.fs-passage-picker'));
+assert.equal(lookup[3].source, 'brain');
+assert.ok(!('document_source' in lookup[3]));
 assert.match(spanish.host.textContent, /No hay fragmentos/);
 await m.act(async()=>spanish.root.unmount());
 console.log('PASS Library → Knowledge, native Memory/Brain, return, legacy queries, Spanish and read-only navigation');

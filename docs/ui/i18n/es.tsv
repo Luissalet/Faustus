@@ -12579,3 +12579,9 @@ Indexed `{dir}` · {n} passages · {failed} failures	Índice de `{dir}` · {n} p
 Checked `{dir}` · {n} files · {same} unchanged	Revisión de `{dir}` · {n} archivos · {same} sin cambios
 Passages added · {added} · Removed · {removed}	Pasajes añadidos · {added} · Retirados · {removed}
 Could not refresh {n} paths. Retry when they are available.	No se han podido actualizar {n} rutas. Reinténtalo cuando estén disponibles.
+Document list unavailable. Paste an exact path or retry.	No se pudo cargar la lista. Pega la ruta exacta o vuelve a intentarlo.
+No matching documents	No hay documentos que coincidan
+1 passage	1 pasaje
+{n} passages	{n} pasajes
+Change document	Cambiar de documento
+Paste path	Pegar ruta

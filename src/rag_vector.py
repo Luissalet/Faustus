@@ -12,6 +12,7 @@ import uuid
 import time as _time
 import re
 import logging
+import unicodedata
 import numpy as np
 from typing import List, Dict, Any, Optional, Set
 
@@ -427,6 +428,44 @@ class VectorRAG:
     # ------------------------------------------------------------------
     # Search — hybrid: vector similarity + keyword overlap
     # ------------------------------------------------------------------
+
+    def list_sources(self, *, owner: str, query: str = "", offset: int = 0, limit: int = 20):
+        """Page over this owner's distinct local citation paths, without reading passage text."""
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError("A document owner is required")
+        if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50
+                or not isinstance(query, str) or len(query) > 512):
+            raise ValueError("Invalid source filter or page")
+        if not self.healthy:
+            raise RuntimeError("Document index unavailable")
+
+        def folded(value):
+            return "".join(c for c in unicodedata.normalize("NFD", value.casefold().replace("\\", "/"))
+                           if not unicodedata.combining(c))
+
+        words = folded(query).split()
+        sources = {}
+        for _, collection in self._active_collections():
+            start = 0
+            while True:
+                batch = collection.get(where={"owner": owner}, include=["metadatas"], limit=1000, offset=start)
+                for key, meta in zip(batch["ids"], batch["metadatas"], strict=True):
+                    source = (meta or {}).get("source")
+                    if not isinstance(source, str) or not source.strip() or meta.get("owner") != owner:
+                        continue
+                    sources.setdefault(source, set()).add(key)
+                if len(batch["ids"]) < 1000:
+                    break
+                start += len(batch["ids"])
+
+        rows = []
+        for source, keys in sources.items():
+            path = folded(source)
+            if all(word in path for word in words):
+                filename = source.replace("\\", "/").rsplit("/", 1)[-1] or source
+                rows.append({"source": source, "filename": filename, "passages": len(keys)})
+        rows.sort(key=lambda row: (folded(row["filename"]), folded(row["source"]), row["source"]))
+        return {"sources": rows[offset:offset + limit], "total": len(rows), "offset": offset, "limit": limit}
 
     def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False,
                document_source: Optional[str] = None) -> List[Dict[str, Any]]:

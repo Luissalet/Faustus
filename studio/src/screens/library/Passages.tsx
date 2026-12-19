@@ -2,7 +2,7 @@ import { Copy, FileSearch, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../../adapters/api';
-import { searchPassages, type Passage, type PassageSource } from '../../adapters/passages';
+import { listDocuments, searchPassages, type DocumentPage, type Passage, type PassageSource } from '../../adapters/passages';
 import { Button } from '../../components';
 import { t } from '../../i18n';
 import { writeClipboardText } from '../../lib/clipboard-write';
@@ -58,11 +58,85 @@ function Citation({ row, notes, narrow }: { row: Passage; notes: boolean; narrow
   );
 }
 
+function DocumentPicker({ choose, paste, cancel }: {
+  choose: (path: string) => void; paste: () => void; cancel: () => void;
+}) {
+  const [filter, setFilter] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<DocumentPage | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await listDocuments(filter.trim(), offset, controller.signal);
+        if (!controller.signal.aborted) {
+          if (offset && !data.sources.length) setOffset(0);
+          else setPage(data);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }, filter && !offset ? 300 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [filter, offset, retry]);
+
+  function go(start: number) {
+    setFailed(false);
+    setPage(null);
+    setOffset(start);
+  }
+
+  return (
+    <div className="fs-passage-picker">
+      <div className="fs-passage__line">
+        <input className="fs-field" ref={input} type="search" maxLength={512} value={filter}
+          aria-label={t('Filter by name or folder')} placeholder={t('Filter by name or folder')}
+          onKeyDown={event => { if (event.key === 'Escape') cancel(); }}
+          onChange={event => { go(0); setFilter(event.target.value); }} />
+        <Button size="sm" label={t('Paste path')} onClick={paste} />
+        <Button size="sm" variant="ghost" label={t('Cancel')} onClick={cancel} />
+      </div>
+      <div className="fs-passage__line">
+        <span className="fs-muted" role="status">{failed ? t('Document list unavailable. Paste an exact path or retry.')
+          : !page ? t('Loading documents')
+          : !page.total ? filter ? t('No matching documents') : t('No documents yet')
+          : page.total === 1 ? t('{n} document', { n: 1 })
+          : page.total <= page.limit ? t('{n} documents', { n: page.total })
+          : t('{n} of {total} documents', { n: (offset + 1) + '–' + (offset + page.sources.length), total: page.total })}</span>
+        {failed && <Button size="sm" label={t('Retry')} onClick={() => { go(0); setRetry(retry + 1); }} />}
+        {page && (offset > 0 || page.total > page.limit) && <>
+          <Button size="sm" label={t('Previous')} disabled={!offset} onClick={() => go(Math.max(0, offset - page.limit))} />
+          <Button size="sm" label={t('Next')} disabled={offset + page.limit >= page.total}
+            onClick={() => go(offset + page.limit)} />
+        </>}
+      </div>
+      {page?.sources.map(row => (
+        <button key={row.source} type="button" className="fs-passage-picker__item" onClick={() => choose(row.source)}>
+          <strong>{row.filename}</strong>
+          <span className="fs-muted">{row.passages === 1 ? t('1 passage') : t('{n} passages', { n: row.passages })}</span>
+          <span className="fs-muted" dir="auto">{row.source}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Passages() {
   const [source, setSource] = useState<PassageSource>('documents');
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('');
   const [editingScope, setEditingScope] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const pathInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editingScope && !picking) pathInput.current?.focus();
+  }, [editingScope, picking]);
   const [results, setResults] = useState<Passage[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -78,6 +152,8 @@ export function Passages() {
 
   async function run(document = scope) {
     reset();
+    setPicking(false);
+    setEditingScope(false);
     setScope(document);
     if (!query.trim() || (document && !document.trim())) return;
     const controller = new AbortController();
@@ -100,23 +176,29 @@ export function Passages() {
     <section className="fs-passages" aria-label={t('Passages')}>
       <form className="fs-passages__search" onSubmit={event => { event.preventDefault(); void run(); }}>
         <select className="fs-field" aria-label={t('Source')} value={source}
-          onChange={event => { reset(); setScope(''); setEditingScope(false); setSource(event.target.value as PassageSource); }}>
+          onChange={event => { reset(); setScope(''); setEditingScope(false); setPicking(false); setSource(event.target.value as PassageSource); }}>
           <option value="documents">{t('Indexed documents')}</option>
           <option value="brain">{t('Notes')}</option>
         </select>
-        <input className="fs-field" type="search" aria-label={t('Search passages')} placeholder={t('Search passages')}
+        <input className="fs-field" type="search" ref={searchInput} aria-label={t('Search passages')} placeholder={t('Search passages')}
           value={query} maxLength={4000} onChange={event => { reset(); setQuery(event.target.value); }} />
         <Button type="submit" variant="primary" icon={Search} label={t('Search')} loading={busy}
           disabled={!query.trim() || (!!scope && !scope.trim())} />
-        {source === 'documents' && <div className="fs-passage__line">
-          {editingScope || scope ? <>
-            <input className="fs-field" aria-label={t('Exact document source')} placeholder={t('Exact document source')}
-              value={scope} onChange={event => { reset(); setEditingScope(true); setScope(event.target.value); }} />
-            <Button size="sm" label={t('All documents')} onClick={() => { setEditingScope(false); void run(''); }} />
-          </> : <Button size="sm" variant="ghost" icon={FileSearch} label={t('Limit to one document')}
-            onClick={() => setEditingScope(true)} />}
+        {source === 'documents' && !picking && <div className="fs-passage__line">
+          {(editingScope || scope) && <input ref={pathInput} className="fs-field" aria-label={t('Exact document source')}
+            placeholder={t('Exact document source')} value={scope}
+            onChange={event => { reset(); setEditingScope(true); setScope(event.target.value); }} />}
+          <Button size="sm" variant="ghost" icon={FileSearch} testId="choose-document"
+            label={scope ? t('Change document') : t('Limit to one document')} onClick={() => setPicking(true)} />
+          {(scope || editingScope) && <Button size="sm" label={t('All documents')}
+            onClick={() => { setEditingScope(false); void run(''); }} />}
         </div>}
       </form>
+      {picking && <DocumentPicker paste={() => { setEditingScope(true); setPicking(false); }}
+        cancel={() => { setPicking(false); searchInput.current?.focus(); }} choose={path => {
+          void run(path);
+          searchInput.current?.focus();
+        }} />}
       <div className="fs-muted" role="status">
         {busy ? t('Searching…') : results === null ? t('Preview the passages that would go into the context without asking the model.')
           : !results.length ? t('No matching passages.')

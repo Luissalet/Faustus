@@ -1,7 +1,7 @@
 """
 rag_server.py
 
-MCP server exposing RAG document management (list, search, add_directory, refresh_directory, remove_directory).
+MCP server exposing RAG document management (list, sources, search, add_directory, refresh_directory, remove_directory).
 """
 
 import asyncio
@@ -57,19 +57,22 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="manage_rag",
-            description="Search indexed passages with citations, list files, or add, refresh and remove indexed directories.",
+            description="Search indexed passages with citations, browse sources by filename or folder, list files, or add, refresh and remove indexed directories.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["list", "search", "add_directory", "refresh_directory", "remove_directory"],
+                        "enum": ["list", "sources", "search", "add_directory", "refresh_directory", "remove_directory"],
                         "description": "The action to perform",
                     },
-                    "query": {"type": "string", "description": "Passage search for the configured RAG owner"},
+                    "query": {"type": "string", "description": "Passage search or optional filename and folder filter for sources"},
+                    "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "First source index"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20,
+                              "description": "Page size for sources"},
                     "k": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
                     "document_source": {"type": "string", "minLength": 1,
-                                        "description": "Exact metadata.source from a search result. Applies before ranking."},
+                                        "description": "Exact source from sources or metadata.source from search. Applies before ranking."},
                     "include_context": {"type": "boolean", "default": False,
                                         "description": "Also return passage inclusion, reason and character count for chat."},
                     "directory": {"type": "string", "description": "Directory path for add, refresh or remove. Refresh reconciles edits and missing files for the configured owner."},
@@ -86,6 +89,23 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
 
     action = arguments.get("action", "")
+    if action == "sources":
+        owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+        if not owner:
+            return [TextContent(type="text", text="Set ODYSSEUS_MCP_RAG_OWNER to list document sources.")]
+        from src.rag_singleton import get_rag_manager
+        try:
+            rag = await asyncio.to_thread(get_rag_manager)
+            result = await asyncio.to_thread(
+                rag.list_sources, owner=owner, query=arguments.get("query", ""),
+                offset=arguments.get("offset", 0), limit=arguments.get("limit", 20),
+            )
+        except ValueError:
+            return [TextContent(type="text", text="Invalid source filter or page.")]
+        except Exception:
+            return [TextContent(type="text", text="Document index unavailable.")]
+        return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+
     if action == "search":
         owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
         if not owner:
@@ -214,7 +234,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text=f"Error: Failed to remove directory: {e}")]
 
     else:
-        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, search, add_directory, refresh_directory, remove_directory")]
+        return [TextContent(type="text", text=f"Error: Unknown action '{action}'. Use: list, sources, search, add_directory, refresh_directory, remove_directory")]
 
 
 async def run():
