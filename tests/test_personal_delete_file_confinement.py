@@ -9,7 +9,8 @@ class _FakePersonalDocs:
     def __init__(self):
         self.excluded = []
 
-    def exclude_file(self, filepath):
+    def exclude_file(self, filepath, *, owner):
+        assert owner == "alice"
         self.excluded.append(filepath)
 
 
@@ -17,9 +18,10 @@ class _FakeRAG:
     def __init__(self):
         self.deleted_sources = []
 
-    def delete_by_source(self, filepath):
+    def remove_source(self, filepath, *, owner):
+        assert owner == "alice"
         self.deleted_sources.append(filepath)
-        return 1
+        return {"success": True, "removed_count": 1, "shared": False}
 
 
 def _delete_endpoint(personal_docs):

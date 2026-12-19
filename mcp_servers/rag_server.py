@@ -143,7 +143,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         if not _personal_docs_manager:
             return [TextContent(type="text", text="Personal docs manager not available. RAG may not be configured.")]
         try:
-            files = getattr(_personal_docs_manager, 'index', None) or []
+            owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+            files = await asyncio.to_thread(_personal_docs_manager.files_for_owner, owner)
             dirs = []
             if hasattr(_personal_docs_manager, 'get_indexed_directories'):
                 dirs = _personal_docs_manager.get_indexed_directories()
@@ -208,7 +209,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             # (ownerless) pass. Without this the directory was indexed but never
             # tracked in indexed_directories, so it was invisible/unremovable.
             if _personal_docs_manager and hasattr(_personal_docs_manager, "add_directory"):
-                await asyncio.to_thread(_personal_docs_manager.add_directory, directory, index=False)
+                await asyncio.to_thread(_personal_docs_manager.add_directory, directory, index=False, owner=owner)
             failed = result.get("failed_count", 0)
             return [TextContent(type="text", text=f"Directory '{directory}' added to RAG index ({indexed} chunks indexed, {failed} failed)")]
         except Exception as e:

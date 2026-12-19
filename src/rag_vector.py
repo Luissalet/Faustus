@@ -946,12 +946,21 @@ class VectorRAG:
         is abspath-normalized so it matches the absolute ``source`` that indexing
         always stores, regardless of how the caller passed it in.
         """
+        return self._remove_path(directory, owner=owner, recursive=True)
+
+    def remove_source(self, source: str, *, owner: str) -> Dict[str, Any]:
+        """Retire only one owner's exact file. Report other citations before disk cleanup."""
+        if not isinstance(owner, str):
+            raise ValueError("An owner is required")
+        return self._remove_path(source, owner=owner, recursive=False)
+
+    def _remove_path(self, target: str, *, owner: Optional[str], recursive: bool) -> Dict[str, Any]:
         if not self.healthy:
             return {"success": False, "message": "Collection not initialized"}
-        if not directory or (owner is not None and not isinstance(owner, str)):
-            raise ValueError("Invalid directory or owner")
-        directory = os.path.normcase(os.path.abspath(directory))
-        prefix = os.path.join(directory, "")
+        if not target or (owner is not None and not isinstance(owner, str)):
+            raise ValueError("Invalid path or owner")
+        target = os.path.normcase(os.path.abspath(target))
+        prefix = os.path.join(target, "")
         try:
             # None retains the legacy maintenance operation. An explicit
             # empty owner selects only documents imported without an owner.
@@ -964,7 +973,7 @@ class VectorRAG:
                     if not isinstance(meta, dict) or not isinstance(meta.get("source"), str):
                         continue
                     path = os.path.normcase(meta["source"])
-                    if path != directory and not path.startswith(prefix):
+                    if path != target and not (recursive and path.startswith(prefix)):
                         continue
                     if owner is not None and (meta.get("owner") or "") != owner:
                         shared = True
@@ -982,11 +991,11 @@ class VectorRAG:
                         raise RuntimeError("The index still contains selected passages")
                     removed.update(batch)
             n = len(removed)
-            logger.info("Removed %d chunks from %s", n, directory)
+            logger.info("Removed %d chunks from %s", n, target)
             return {"success": True, "removed_count": n, "shared": shared,
                     "message": f"Removed {n} chunks" if n else "No docs found"}
         except Exception as e:
-            logger.error("remove_directory %s: %s", directory, e)
+            logger.error("Removal failed for %s: %s", target, e)
             return {"success": False, "message": str(e)}
 
     def reindex_directory(

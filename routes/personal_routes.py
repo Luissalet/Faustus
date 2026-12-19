@@ -107,6 +107,9 @@ def rename_personal_upload_owner(
         rename_directory = getattr(personal_docs_manager, "rename_directory", None)
         if callable(rename_directory):
             rename_directory(old_dir, new_dir, path_map=path_map)
+        rename_exclusions = getattr(personal_docs_manager, "rename_owner_exclusions", None)
+        if callable(rename_exclusions):
+            rename_exclusions(old_owner, new_owner, path_map)
 
     rag_result = None
     if rag_manager is not None:
@@ -184,7 +187,8 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
     @router.get("")
     def api_personal_list(owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
         """Enhanced version that includes directories"""
-        files = [{"name": f["name"], "size": f["size"], "path": f.get("path", "")} for f in personal_docs_manager.index]
+        files = [{"name": f["name"], "size": f["size"], "path": f.get("path", "")}
+                 for f in personal_docs_manager.files_for_owner(owner)]
         directories = personal_docs_manager.get_indexed_directories() if hasattr(personal_docs_manager, "get_indexed_directories") else []
         return {"files": files, "directories": directories}
     
@@ -235,7 +239,7 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
                         # directory. Kept inside the offloaded call: it triggers
                         # refresh_index(), which re-extracts text across tracked
                         # directories.
-                        personal_docs_manager.add_directory(directory, index=False)
+                        personal_docs_manager.add_directory(directory, index=False, owner=owner)
                     return result
 
                 # Indexing walks, embeds, and stores the whole tree — minutes
@@ -426,14 +430,17 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
         """Delete a specific file from RAG index and optionally from disk."""
         try:
             def _delete_file():
-                # Remove chunks from RAG vector store (best-effort)
-                removed = 0
+                if not filepath.strip():
+                    raise HTTPException(400, "A document path is required")
                 rag = _rag()
-                if rag:
-                    try:
-                        removed = rag.delete_by_source(filepath)
-                    except Exception as e:
-                        logger.warning(f"RAG removal failed for {filepath}: {e}")
+                if not rag:
+                    raise HTTPException(503, "Document index unavailable")
+                result = rag.remove_source(filepath, owner=owner)
+                if not result.get("success"):
+                    raise HTTPException(503, "Could not verify removal. Retry when the index is available.")
+                # Persist the exclusion before touching disk. Other accounts
+                # can continue to find and refresh their copies of this path.
+                personal_docs_manager.exclude_file(filepath, owner=owner)
 
                 # Delete file from disk if it's in the caller's own uploads dir.
                 # Scope to the per-owner subdir, not the shared uploads root, so one
@@ -449,16 +456,15 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
                 except ValueError:
                     # commonpath raises on mixed drives / non-comparable paths
                     in_uploads = False
-                if in_uploads and abs_target != base_abs:
+                if (in_uploads and abs_target != base_abs and not result["shared"]
+                        and os.path.normcase(abs_target) == os.path.normcase(os.path.abspath(filepath))):
                     try:
                         os.remove(abs_target)
                         deleted_from_disk = True
                     except FileNotFoundError:
                         pass  # already gone — race with another request or cleanup
 
-                # Exclude the file from the listing (persists across restarts)
-                personal_docs_manager.exclude_file(filepath)
-                return removed, deleted_from_disk
+                return result["removed_count"], deleted_from_disk
 
             # Vector removal, the disk unlink and the exclusion write are one
             # transition over the same state add_directory mutates (#5634), and
@@ -472,6 +478,8 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
                 "removed_chunks": removed,
                 "deleted_from_disk": deleted_from_disk,
             }
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Failed to delete file {filepath}: {e}")
             raise HTTPException(500, f"Failed to delete file: {str(e)}")

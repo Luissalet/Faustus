@@ -3,10 +3,11 @@ import os
 import re
 import json
 import logging
-import tempfile
+import hashlib
 from typing import List, Dict, Set, Any, Tuple
 from dataclasses import dataclass
 
+from src.hoard_link.atomic import write_json_atomic
 from src.index_walk import prune_index_dirs, is_indexable_file
 
 from src.markitdown_runtime import MARKITDOWN_EXTS
@@ -274,21 +275,12 @@ class PersonalDocsManager:
 
     def save_directories(self, *, strict=False):
         """Save the list of indexed directories to persistent storage."""
-        temp = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.personal_dir,
-                                             prefix=".directories-", delete=False) as f:
-                temp = f.name
-                json.dump(_string_list(self.indexed_directories), f, indent=2)
-            os.replace(temp, self.directories_file)
-            temp = None
+            write_json_atomic(self.directories_file, _string_list(self.indexed_directories))
         except Exception as e:
             logger.error(f"Error saving directories: {e}")
             if strict:
                 raise
-        finally:
-            if temp is not None and os.path.exists(temp):
-                os.unlink(temp)
 
     def _load_excluded(self):
         """Load the set of excluded file paths from persistent storage."""
@@ -307,13 +299,34 @@ class PersonalDocsManager:
 
     def _save_excluded(self):
         try:
-            with open(self._excluded_file, 'w', encoding="utf-8") as f:
-                json.dump(_string_list(self.excluded_files), f)
+            write_json_atomic(self._excluded_file, sorted(self.excluded_files))
         except Exception as e:
             logger.error(f"Error saving excluded files: {e}")
 
-    def exclude_file(self, filepath: str):
-        """Exclude a file from the listing. Persists across restarts."""
+    def _owner_file(self, owner: str) -> str:
+        # Keep each owner's changes separate and out of document walks.
+        key = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+        return os.path.join(self.personal_dir, f".rag-excluded-{key}.json")
+
+    def _owner_exclusions(self, owner: str) -> set[str]:
+        path = self._owner_file(owner)
+        try:
+            os.stat(path)
+        except FileNotFoundError:
+            return set()
+        return set(_read_registry(path))
+
+    def files_for_owner(self, owner: str):
+        excluded = {os.path.normcase(p) for p in self._owner_exclusions(owner)}
+        return [row for row in self.index if os.path.normcase(os.path.abspath(row["path"])) not in excluded]
+
+    def exclude_file(self, filepath: str, *, owner: str = None):
+        """Keep legacy global exclusions and user-specific removals separate."""
+        if owner is not None:
+            paths = self._owner_exclusions(owner)
+            paths.add(os.path.abspath(filepath))
+            write_json_atomic(self._owner_file(owner), sorted(paths))
+            return
         self.excluded_files.add(os.path.abspath(filepath))
         self._save_excluded()
         self.index = [f for f in self.index if os.path.abspath(f.get("path", "")) != os.path.abspath(filepath)]
@@ -322,6 +335,13 @@ class PersonalDocsManager:
         """Add a directory to the tracking list and optionally index it."""
         # Normalize the path
         directory = os.path.abspath(directory)
+
+        if owner is not None:
+            paths = self._owner_exclusions(owner)
+            prefix = os.path.join(os.path.normcase(directory), "")
+            keep = {p for p in paths if not os.path.normcase(p).startswith(prefix)}
+            if keep != paths:
+                write_json_atomic(self._owner_file(owner), sorted(keep))
 
         # Clear any exclusions for files in this directory. Match on a path
         # boundary (the directory itself or paths under it) rather than a raw
@@ -369,7 +389,8 @@ class PersonalDocsManager:
         self.excluded_files = excluded
         if not os.path.isdir(directory):
             raise FileNotFoundError("Indexed folder unavailable")
-        result = rag_manager.refresh_directory(directory, owner=owner, excluded=excluded)
+        result = rag_manager.refresh_directory(directory, owner=owner,
+                                               excluded=excluded | self._owner_exclusions(owner))
         self.refresh_index()
         return result
 
@@ -439,6 +460,15 @@ class PersonalDocsManager:
 
         if changed_dirs or changed_excluded:
             self.refresh_index()
+
+    def rename_owner_exclusions(self, old_owner, new_owner, path_map):
+        paths = self._owner_exclusions(old_owner)
+        if not paths or old_owner == new_owner:
+            return
+        merged = self._owner_exclusions(new_owner)
+        merged.update(path_map.get(p, p) for p in paths)
+        write_json_atomic(self._owner_file(new_owner), sorted(merged))
+        write_json_atomic(self._owner_file(old_owner), [])
 
     def get_indexed_directories(self):
         """Get the list of all indexed directories."""

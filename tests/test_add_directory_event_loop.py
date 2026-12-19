@@ -68,9 +68,9 @@ class _FakeRag:
         self._record["add_document_thread"] = threading.get_ident()
         return True
 
-    def delete_by_source(self, filepath):
+    def remove_source(self, filepath, *, owner):
         self._record["delete_thread"] = threading.get_ident()
-        return 1
+        return {"success": True, "removed_count": 1, "shared": False}
 
 
 class _FakeDocsManager:
@@ -82,7 +82,8 @@ class _FakeDocsManager:
         self._record["bookkeeping_thread"] = threading.get_ident()
         self._record["bookkeeping_index_flag"] = index
 
-    def exclude_file(self, filepath):
+    def exclude_file(self, filepath, *, owner):
+        assert owner == "tester"
         self._record["exclude_thread"] = threading.get_ident()
 
 
@@ -335,13 +336,14 @@ async def test_add_and_delete_file_serialize(tmp_path, monkeypatch):
         enter(); time.sleep(0.25); leave()
         return {"success": True, "indexed_count": 1, "failed_count": 0}
 
-    def _slow_delete(self, filepath):
+    def _slow_delete(self, filepath, *, owner):
+        assert owner == "tester"
         self._record["delete_thread"] = threading.get_ident()
         enter(); time.sleep(0.25); leave()
-        return 1
+        return {"success": True, "removed_count": 1, "shared": False}
 
     monkeypatch.setattr(_FakeRag, "index_personal_documents", _slow_index)
-    monkeypatch.setattr(_FakeRag, "delete_by_source", _slow_delete)
+    monkeypatch.setattr(_FakeRag, "remove_source", _slow_delete)
 
     record = {}
     app = _build_app(tmp_path, monkeypatch, record)
@@ -358,7 +360,7 @@ async def test_add_and_delete_file_serialize(tmp_path, monkeypatch):
 
     assert all(r.status_code == 200 for r in results)
     assert record["delete_thread"] != threading.get_ident(), (
-        "rag.delete_by_source ran on the event loop thread"
+        "rag.remove_source ran on the event loop thread"
     )
     assert state["max_active"] == 1, (
         f"{state['max_active']} add/delete critical sections overlapped — "
