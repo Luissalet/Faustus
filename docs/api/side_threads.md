@@ -141,6 +141,16 @@ excurso influye en otra conversación sigue siendo un cable `reference`
 explícito (o, ahora, un material fijado a mano) — nunca algo que un agente
 dispare por su cuenta.
 
+## Fijar documentos desde Studio
+
+En **Cables de contexto → Materiales → Fijar un documento**, busca por título
+o contenido y elige una vista previa. **Fijar en este chat** usa el documento
+guardado con `kind=document` y `depth=full`. En cada turno se leen hasta
+40.000 caracteres de la versión actual. La búsqueda y la vista previa no
+modifican la conversación. Al volver a fijar un documento completo retirado
+se reactiva el cable anterior. El título del material abre su editor.
+Las selecciones conservan sus citas propias.
+
 ## Rutas
 
 Owner-scoped en todas: una sesión ajena responde exactamente igual que una

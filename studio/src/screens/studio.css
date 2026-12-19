@@ -5022,6 +5022,33 @@ aside.fs-panel { position: relative; }
   font: inherit;
 }
 
+.fs-st__picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-2);
+  overflow-wrap: anywhere;
+}
+.fs-st__picker .fs-field { min-inline-size: 0; block-size: var(--fs-control-lg); }
+.fs-st__choice {
+  display: grid;
+  gap: var(--fs-space-1);
+  grid-template-columns: minmax(0, 1fr);
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-block-start: 1px solid var(--fs-border);
+  padding: var(--fs-space-2);
+  cursor: pointer;
+  text-align: start;
+}
+.fs-st__choice:disabled { cursor: default; color: var(--fs-text-3); }
+.fs-st__choice:enabled:hover { background: var(--fs-surface-3); }
+.fs-st__choice:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: -2px; }
+.fs-st__excerpt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-st__sample { white-space: pre-wrap; max-block-size: 9rem; overflow: auto; }
+.fs-st__picker-actions { display: flex; flex-wrap: wrap; gap: var(--fs-space-2); }
+
 .fs-st__add-note {
   display: grid;
   gap: var(--fs-space-2);

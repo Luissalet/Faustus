@@ -281,8 +281,87 @@ for (const p of [
   assert(existsSync(path(p)), `missing ${p}`);
 }
 
+// Render the real panel and adapters. A preview must never write a wire.
+{
+  const { Window } = await import('happy-dom');
+  const window = new Window({ url: 'http://localhost/studio?s=main' });
+  for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'Event', 'MouseEvent']) {
+    Object.defineProperty(globalThis, key, { configurable: true, value: key === 'window' ? window : window[key] });
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const outfile = join(dir, 'panel.mjs');
+  await build({
+    stdin: {
+      contents: `export {default as Panel} from './studio/src/screens/studio/SideThreadsPanel';
+        export {createElement, act} from 'react';
+        export {createRoot} from 'react-dom/client';
+        export {MemoryRouter} from 'react-router';`,
+      resolveDir: root, loader: 'tsx',
+    },
+    bundle: true, format: 'esm', platform: 'node', outfile,
+    define: { 'process.env.NODE_ENV': '"development"' }, loader: { '.css': 'empty' }, logLevel: 'silent',
+  });
+  const { Panel, createElement: h, createRoot, act, MemoryRouter } = await import(pathToFileURL(outfile).href);
+  const doc = { id: 'ref/ad', title: 'Guide', preview: 'Saved excerpt' };
+  const wire = { id: 'wire1', kind: 'document', document_id: doc.id, depth: 'full', archived: false };
+  const writes = [];
+  let reads = 0;
+  let materials = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.endsWith('/side-threads')) return Response.json({ children: [], materials, parent: null });
+    if (url.endsWith('/context-preview')) return Response.json({ layers: [], total_tokens: 0 });
+    if (url.endsWith('/thought-map')) return Response.json({});
+    if (url.startsWith('/api/documents/library?')) {
+      reads++;
+      return Response.json({ total: 1, documents: [doc] });
+    }
+    if (init.method === 'POST' || init.method === 'PATCH') {
+      writes.push({ url, method: init.method, body: JSON.parse(init.body) });
+      materials = [{ wire, document: doc, stale_turns: { indices: [], total: 0 } }];
+      return Response.json({ wire });
+    }
+    return new Response(null, { status: 404 });
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const mounted = createRoot(host);
+  const render = sessionId => act(async () => mounted.render(h(MemoryRouter, null, h(Panel, { sessionId }))));
+  const click = selector => act(async () => host.querySelector(selector).click());
+  const open = async () => {
+    await click('[data-testid="material-add-document"]');
+    await act(async () => new Promise(resolve => window.setTimeout(resolve, 10)));
+  };
+  await render('main');
+  assert(reads === 0, 'loading wires does not fetch the library');
+  await open();
+  await click('.fs-st__choice');
+  assert(writes.length === 0 && host.querySelector('.fs-st__sample')?.textContent === doc.preview,
+    'choosing a result shows its saved excerpt without pinning');
+  await click('[data-testid="material-confirm-document"]');
+  assert(writes.length === 1 && writes[0].method === 'POST' && writes[0].url === '/api/session/main/materials'
+    && writes[0].body.document_id === doc.id && writes[0].body.kind === 'document' && writes[0].body.depth === 'full',
+    'confirmation pins the chosen document to this chat');
+  assert(host.querySelector('[data-testid="material-document"] a')?.getAttribute('href') === '/documents/ref%2Fad'
+    && !host.querySelector('[data-testid="material-depth"]'), 'a full document opens in the editor and has no invented selection');
+  await open();
+  assert(host.querySelector('.fs-st__choice').disabled, 'an active full document cannot be pinned twice');
+  materials = [{ ...materials[0], wire: { ...wire, archived: true } }];
+  await render('other');
+  assert(!host.querySelector('.fs-st__choice'), 'another chat starts with a closed picker');
+  await open();
+  await click('.fs-st__choice');
+  await click('[data-testid="material-confirm-document"]');
+  assert(writes.length === 2 && writes[1].method === 'PATCH' && writes[1].url === '/api/session/other/materials/wire1'
+    && writes[1].body.archived === false && writes[1].body.refresh === true, 'a withdrawn document reuses its wire');
+  await act(async () => mounted.unmount());
+  await window.happyDOM.close();
+}
+
 if (failed) {
   console.error(`\n${failed} check(s) failed.`);
   process.exit(1);
 }
 console.log('\nSide threads (Lote B, CONTRATO_EXCURSOS.md + CONTRATO_CABLES2 Lote B): all checks passed');
+// React act leaves MessagePorts open in the bundled DOM harness.
+process.exit(0);

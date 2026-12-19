@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button, EmptyState, Skeleton } from '../../components';
+import { loadDocLibrary, type LibraryDoc, type LibraryPage } from '../../adapters/documents';
 import {
   addMaterial,
   addReference,
@@ -244,7 +245,10 @@ function DocumentMaterialRow({
     setBusy(true);
     updateMaterial(sessionId, material.wire.id, { depth: next })
       .then(onChanged)
-      .catch(fail(t('Could not update the material.')))
+      .catch(error => {
+        setDepth(depth);
+        fail(t('Could not update the material.'))(error);
+      })
       .finally(() => setBusy(false));
   };
 
@@ -277,27 +281,28 @@ function DocumentMaterialRow({
 
   return (
     <li className="fs-st__material" data-testid="material-document">
-      {/* CONTRATO_CABLES2 F2 deviation: the contract asks for "enlace al
-          documento si hay ruta" — this panel has neither a document route
-          nor `Studio.tsx`'s `onOpenDoc` (a fichero ajeno's prop), so the
-          title renders as plain text rather than a broken/faked link. */}
-      <span className="fs-st__child-name" title={material.document?.title ?? material.wire.document_id ?? ''}>
-        {material.document?.title ?? t('(removed)')}
-      </span>
+      {material.document ? (
+        <Link className="fs-st__child-name fs-link" to={`/documents/${encodeURIComponent(material.document.id)}`}
+          title={t('Open in the editor')}>
+          {material.document.title || t('Untitled')}
+        </Link>
+      ) : <span className="fs-st__child-name">{t('(removed)')}</span>}
       <span className="fs-st__badge" data-tone={status.tone}>
         {status.label}
       </span>
-      <select
-        className="fs-st__depth"
-        aria-label={t('Material depth')}
-        value={depth}
-        disabled={busy}
-        onChange={(e) => changeDepth(e.target.value as MaterialDepth)}
-        data-testid="material-depth"
-      >
-        <option value="selection">{t('Selection')}</option>
-        <option value="full">{t('Full')}</option>
-      </select>
+      {!!material.wire.quotes?.length && (
+        <select
+          className="fs-st__depth"
+          aria-label={t('Material depth')}
+          value={depth}
+          disabled={busy}
+          onChange={(e) => changeDepth(e.target.value as MaterialDepth)}
+          data-testid="material-depth"
+        >
+          <option value="selection">{t('Selection')}</option>
+          <option value="full">{t('Full')}</option>
+        </select>
+      )}
       {material.stale && <Button size="sm" label={t('Update')} disabled={busy} onClick={refreshIt} />}
       <Button size="sm" label={material.wire.archived ? t('Wire') : t('Withdraw')} disabled={busy} onClick={toggleArchived} />
       {confirmRemove ? (
@@ -419,9 +424,129 @@ function NoteMaterialRow({
   );
 }
 
-/** F2 block: "Add a note" — the only way a `note` material is ever created
- *  from inside the panel (a `document` material is created from the
- *  Composer's "Fijar" pin — see `Composer.tsx`). */
+function AddDocumentForm({ sessionId, materials, onChanged }: {
+  sessionId: string; materials: MaterialInfo[]; onChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<LibraryPage | null>(null);
+  const [selected, setSelected] = useState<LibraryDoc | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  const active = useRef(true);
+  const limit = 4;
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => {
+    if (open && !selected) input.current?.focus();
+    if (selected) confirm.current?.focus();
+  }, [open, selected]);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await loadDocLibrary({ search: query.trim(), offset, limit }, controller.signal);
+        if (controller.signal.aborted) return;
+        if (offset > 0 && !data.documents.length) setOffset(0);
+        else setPage(data);
+      } catch {
+        if (!controller.signal.aborted) setError(t('Could not load the document library.'));
+      }
+    }, query && !offset ? 250 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [open, query, offset, retry]);
+
+  function reset(start: number) {
+    setError('');
+    setPage(null);
+    setOffset(start);
+    setSelected(null);
+  }
+
+  function cancel() {
+    setOpen(false);
+    setQuery('');
+    reset(0);
+    trigger.current?.focus();
+  }
+
+  async function pin() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const withdrawn = materials.find(({ wire }) => wire.kind === 'document' && wire.archived
+        && wire.document_id === selected.id && wire.depth === 'full' && !wire.quotes?.length);
+      if (withdrawn) await updateMaterial(sessionId, withdrawn.wire.id, { archived: false, refresh: true });
+      else await addMaterial(sessionId, { kind: 'document', documentId: selected.id, depth: 'full' });
+      if (active.current) {
+        cancel();
+        onChanged();
+      }
+    } catch {
+      if (active.current) setError(t('Could not pin this document. Choose another or retry.'));
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fs-st__picker">
+      <Button ref={trigger} size="sm" label={t('Pin a document')} disabled={busy} aria-expanded={open}
+        testId="material-add-document" onClick={() => open ? cancel() : setOpen(true)} />
+      {open && !selected && <>
+        <input ref={input} className="fs-field" type="search" value={query} maxLength={512}
+          aria-label={t('Search by title or content')} placeholder={t('Search by title or content')}
+          onChange={event => { reset(0); setQuery(event.target.value); }} />
+        {error ? <div role="alert">{error} <Button size="sm" label={t('Retry')}
+          onClick={() => { reset(0); setRetry(retry + 1); }} /></div>
+          : <span className="fs-muted" role="status">{!page ? t('Loading documents')
+            : !page.total ? query.trim() ? t('No matching documents') : t('No documents yet')
+            : page.total === 1 ? t('{n} document', { n: 1 })
+            : t('{n} of {total} documents', { n: (offset + 1) + '–' + (offset + page.documents.length), total: page.total })}</span>}
+        {page?.documents.map(doc => {
+          const pinned = materials.some(({ wire }) => wire.kind === 'document' && wire.document_id === doc.id
+            && wire.depth === 'full' && !wire.archived);
+          return <button key={doc.id} type="button" className="fs-st__choice" disabled={pinned}
+            onClick={() => setSelected(doc)}>
+            <strong>{doc.title}</strong>
+            <span className="fs-muted">{pinned ? t('Already pinned') : doc.sessionName || (doc.language === 'text' ? t('Text') : doc.language)}
+              {' · '}{t('Version {n}', { n: doc.versionCount })}</span>
+            {doc.preview && <span className="fs-st__excerpt">{doc.preview}</span>}
+          </button>;
+        })}
+        <div className="fs-st__picker-actions">
+          {page && page.total > limit && <>
+            <Button size="sm" label={t('Previous')} disabled={!offset} onClick={() => reset(Math.max(0, offset - limit))} />
+            <Button size="sm" label={t('Next')} disabled={offset + limit >= page.total} onClick={() => reset(offset + limit)} />
+          </>}
+          <Button size="sm" variant="ghost" label={t('Cancel')} onClick={cancel} />
+        </div>
+      </>}
+      {open && selected && <>
+        <strong>{selected.title}</strong>
+        {selected.preview && <div className="fs-st__sample">{selected.preview}</div>}
+        <span className="fs-muted">{t('Each turn uses the latest saved text, up to 40,000 characters, until you withdraw the document.')}</span>
+        {error && <span role="alert">{error}</span>}
+        <div className="fs-st__picker-actions">
+          <Button ref={confirm} size="sm" variant="primary" label={t('Pin to this chat')} loading={busy} disabled={busy}
+            onClick={pin} testId="material-confirm-document" />
+          <Button size="sm" label={t('Back')} disabled={busy}
+            onClick={() => { setError(''); setSelected(null); }} />
+        </div>
+      </>}
+    </div>
+  );
+}
+
 function AddNoteForm({ sessionId, onChanged, onNotice }: { sessionId: string; onChanged: () => void; onNotice: SideThreadsPanelProps['onNotice'] }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -637,6 +762,7 @@ export default function SideThreadsPanel({ sessionId, onNotice, onRegenerateTurn
                 )}
               </ul>
             )}
+            <AddDocumentForm key={sessionId} sessionId={sessionId} materials={wires.materials} onChanged={() => void load()} />
             <AddNoteForm sessionId={sessionId} onChanged={() => void load()} onNotice={onNotice} />
           </section>
 
