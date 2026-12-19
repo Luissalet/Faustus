@@ -15,8 +15,10 @@ const outfile=join(mkdtempSync(join(tmpdir(),'faustus-knowledge-')),'test.mjs');
 await build({stdin:{contents:`export {LibraryScreen} from './studio/src/screens/Library'; export {KnowledgeScreen} from './studio/src/screens/library/Knowledge'; export {ContextualTools} from './studio/src/shell/contextualTools'; export {setLang} from './studio/src/i18n'; export {createElement,act} from 'react'; export {createRoot} from 'react-dom/client'; export {MemoryRouter,Routes,Route,useLocation} from 'react-router';`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,format:'esm',platform:'node',outfile,define:{'process.env.NODE_ENV':'"development"'},loader:{'.css':'empty'},logLevel:'silent'});
 const m=await import(pathToFileURL(outfile).href);
 const requests=[];
+const offline=new Set();
 globalThis.fetch=async(input,init={})=>{
   const url=String(input);requests.push({url,method:init.method||'GET'});
+  if(offline.has(url))return new Response(null,{status:503});
   if(url==='/api/brain/tree')return Response.json({folders:['Notes'],notes:[]});
   if(url==='/api/memory')return Response.json({memory:[{id:'kept',text:'Original stored memory',category:'fact',timestamp:1}]});
   if(url==='/api/gallery/library')return Response.json({items:[]});
@@ -58,6 +60,25 @@ assert.equal(host.querySelector('[data-testid="library-type-knowledge"]').getAtt
 await click(host,'library-type-chats');
 assert.equal(at(host),'/library?type=chats');
 assert.ok(host.querySelector('[data-testid="library"]'));
+const sources = ['/api/gallery/library', '/api/documents/library'];
+assert.equal(requests.filter(({url}) => sources.includes(url)).length, 0,
+  'Documents, knowledge and chats do not request the combined overview');
+offline.add(sources[0]);
+offline.add(sources[1]);
+await click(host, 'library-type-todo');
+const retry = host.querySelector('[data-testid="empty-state"][role="alert"] button');
+assert.ok(retry, 'an outage offers a retry');
+assert.ok(host.querySelector('[data-testid="library-type-imagen"]'), 'tabs remain usable');
+assert.equal(host.querySelector('[data-testid="library-card"]'), null);
+offline.delete(sources[1]);
+await m.act(async () => retry.click());
+await settle();
+assert.ok(host.querySelector('[data-testid="library-partial"]'), 'one source recovered');
+offline.clear();
+await click(host, 'library-retry');
+assert.equal(host.querySelector('[data-testid="library-retry"]'), null);
+assert.equal(at(host), '/library');
+assert.equal(requests.filter(({url}) => sources.includes(url)).length, 6);
 await m.act(async()=>root.unmount());
 
 const legacy=await mount('/brain?note=Notes%2Fkept.md&view=graph#section');

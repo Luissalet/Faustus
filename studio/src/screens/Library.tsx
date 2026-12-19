@@ -1,7 +1,7 @@
 import { Check, Library as LibraryIcon, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { EmptyState, Skeleton, Toast } from '../components';
+import { Button, EmptyState, Skeleton, Toast } from '../components';
 import { ImageGallery } from './library/Gallery';
 import { DocumentsLibrary } from './library/Documents';
 import { ChatsLibrary } from './library/Chats';
@@ -37,6 +37,8 @@ export function LibraryScreen() {
   const [artifacts, setArtifacts] = useState<Artifact[] | null>(null);
   const [degraded, setDegraded] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((n) => n + 1);
 
   const type = params.get('type') ?? 'todo';
   const query = params.get('q') ?? '';
@@ -52,29 +54,32 @@ export function LibraryScreen() {
   }, []);
 
   useEffect(() => {
-    if (family) return;
-    const controller = new AbortController();
+    // Every other tab owns its data and must work even when the overview fails.
+    setArtifacts(null);
+    setDegraded([]);
     setFailed(false);
+    if (!federated) return;
+    const controller = new AbortController();
     loadLibrary(controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return;
         setArtifacts(result.artifacts);
         setDegraded(result.degraded);
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [family]);
+  }, [federated, attempt]);
 
   const visible = useMemo(() => {
     if (!artifacts) return [];
     const needle = query.trim().toLowerCase();
     return artifacts.filter((artifact) => {
-      if (type !== 'todo' && artifact.kind !== type) return false;
       if (!needle) return true;
       return [artifact.title, artifact.subtitle, artifact.session, artifact.meta]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(needle));
     });
-  }, [artifacts, type, query]);
+  }, [artifacts, query]);
 
   function setParam(key: string, value: string, fallback: string) {
     const next = new URLSearchParams(params);
@@ -91,24 +96,13 @@ export function LibraryScreen() {
 
   if (family) return <FamilyLibrary />;
 
-  if (failed) {
-    return (
-      <EmptyState
-        icon={LibraryIcon}
-        title={t('Could not read the library')}
-        body={t('Neither the gallery nor the documents responded.')}
-        primaryAction={{ label: t('Retry'), onClick: () => window.location.reload() }}
-      />
-    );
-  }
-
   return (
     <div className="fs-screen" data-testid="library">
       <header className="fs-screen__head">
         <div>
           <h1 className="fs-screen__title">{t('Library')}</h1>
           <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {artifacts ? `${tn(artifacts.length, '{n} artefact', '{n} artefacts')}. ${t('Images and documents, whichever subsystem created them.')}` : t('Images and documents, whichever subsystem created them.')}
+            {federated && artifacts && !degraded.length ? `${tn(artifacts.length, '{n} artefact', '{n} artefacts')}. ${t('Images and documents, whichever subsystem created them.')}` : t('Images and documents, whichever subsystem created them.')}
           </p>
         </div>
         <label className="fs-search">
@@ -147,7 +141,24 @@ export function LibraryScreen() {
         </>
       )}
 
-      {federated && !artifacts && (
+      {federated && failed && (
+        <EmptyState
+          icon={LibraryIcon}
+          tone="error"
+          title={t('Could not read the library')}
+          body={t('Neither the gallery nor the documents responded.')}
+          primaryAction={{ label: t('Retry'), onClick: retry }}
+        />
+      )}
+
+      {federated && degraded.length > 0 && (
+        <div className="fs-notice fs-gal__row" data-tone="warning" role="status" data-testid="library-partial">
+          {t('Results from {what} are missing.', { what: degraded.join(', ') })}
+          <Button size="sm" variant="secondary" label={t('Retry')} onClick={retry} testId="library-retry" />
+        </div>
+      )}
+
+      {federated && !failed && !artifacts && (
         <div className="fs-grid">
           {[0, 1, 2, 3, 4, 5].map((index) => (
             <Skeleton key={index} label={t('Loading the library')} height="200px" radius="panel" />
@@ -155,14 +166,12 @@ export function LibraryScreen() {
         </div>
       )}
 
-      {federated && artifacts && visible.length === 0 && (
+      {federated && artifacts && !degraded.length && visible.length === 0 && (
         <EmptyState
           icon={LibraryIcon}
-          title={
-            query || type !== 'todo' ? t('Nothing matches the filter') : t('The library is empty')
-          }
+          title={query ? t('Nothing matches the filter') : t('The library is empty')}
           body={
-            query || type !== 'todo'
+            query
               ? t('Try another text, or another kind of artefact.')
               : t('When you generate an image or write a document they will appear here, with the session that produced them and their recipe.')
           }
@@ -216,12 +225,6 @@ export function LibraryScreen() {
             </article>
           ))}
         </div>
-      )}
-
-      {federated && degraded.length > 0 && (
-        <p className="fs-notice" data-tone="warning">
-          {t('Could not read {what}. What you see is real; that part is missing.', { what: degraded.join(', ') })}
-        </p>
       )}
 
       {notice && (

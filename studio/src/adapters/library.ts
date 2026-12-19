@@ -1,5 +1,5 @@
 import { asArray, getJson } from './api';
-import { t } from '../i18n';
+import { t, tn } from '../i18n';
 
 /**
  * One view model over two subsystems (UI-041).
@@ -65,6 +65,8 @@ export async function loadLibrary(signal?: AbortSignal): Promise<{
     }),
   ]);
 
+  if (degraded.length === 2) throw new Error(t('Neither the gallery nor the documents responded.'));
+
   const artifacts: Artifact[] = [
     ...asArray<GalleryItem>(gallery, 'items').map((item) => ({
       id: `img-${item.id}`,
@@ -89,7 +91,7 @@ export async function loadLibrary(signal?: AbortSignal): Promise<{
       createdAt: item.updated_at ?? item.created_at,
       meta: [
         item.language,
-        item.version_count ? t('{n} versions', { n: item.version_count }) : null,
+        item.version_count ? tn(item.version_count, '{n} version', '{n} versions') : null,
       ]
         .filter(Boolean)
         .join(' · '),

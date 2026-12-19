@@ -4894,6 +4894,7 @@ Restrict a tool by its arguments — a domain, a path prefix, a pattern — not 
 Result	Resultado
 Result copied	Resultado copiado
 Results	Resultados
+Results from {what} are missing.	Faltan los resultados de {what}.
 Results per search	Resultados por búsqueda
 Resume	Reanudar
 Resume all	Reanudar todas
@@ -8262,6 +8263,7 @@ yours	tuyo
 {n} use	{n} uso
 {n} uses	{n} usos
 {n} variables	{n} variables
+{n} version	{n} versión
 {n} versions	{n} versiones
 {n} voice	{n} voz
 {n} voices	{n} voces
