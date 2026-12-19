@@ -30,7 +30,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from sqlalchemy import func
 
@@ -384,24 +384,41 @@ def reference_block(source_session, depth: str, chain_titles: List[str]) -> str:
     return "\n".join(lines)
 
 
-def _load_document_for_wire(document_id: Optional[str]) -> Optional[DbDocument]:
-    """Best-effort live fetch of a wired document, no owner check.
-
-    The wire's own creation/update already verified ownership once; reading
-    it back at prompt-build/preview time re-checking on every turn would
-    just be a second DB round trip for the same answer. A document that
-    vanished (or changed owner) since simply renders nothing here, exactly
-    like a `reference`'s source session disappearing in `_branch_chain`."""
-    if not document_id:
-        return None
-    db = SessionLocal()
-    try:
-        return db.query(DbDocument).filter(DbDocument.id == document_id).first()
-    finally:
-        db.close()
+class _MaterialDocument(NamedTuple):
+    title: Optional[str]
+    body: str
+    fingerprint: str
 
 
-def material_block(wire: DbSessionWire) -> Optional[Dict[str, Any]]:
+def _material_documents(db, owner: Optional[str], wires) -> Dict[str, _MaterialDocument]:
+    """One live read per distinct document for this operation only.
+
+    Compute the fingerprint from the same revision we render, retaining only
+    the bounded prompt text. Never look up a missing source again mid-turn.
+    """
+    ids = {w.document_id for w in wires if w.kind == "document" and w.document_id}
+    if not ids:
+        return {}
+    query = db.query(DbDocument).filter(DbDocument.id.in_(ids))
+    if owner is not None:
+        query = query.filter(DbDocument.owner == owner)
+    sources = {}
+    for doc in query.yield_per(16):
+        body = doc.current_content or ""
+        if len(body) > MAX_DOC_FULL_CHARS:
+            body = body[:MAX_DOC_FULL_CHARS] + "\n\n[…truncated at 40,000 characters…]"
+        sources[doc.id] = _MaterialDocument(doc.title, body, document_fingerprint(doc))
+    return sources
+
+
+def _material_document(wire, documents) -> Optional[_MaterialDocument]:
+    if documents is None:
+        with SessionLocal() as db:
+            documents = _material_documents(db, wire.owner, [wire])
+    return documents.get(wire.document_id)
+
+
+def material_block(wire: DbSessionWire, *, documents=None) -> Optional[Dict[str, Any]]:
     """Render one `document`/`note` material wire into the message the model
     receives (F2). Returns `None` for a `document` wire whose document has
     since been deleted — the caller drops it, the same "source vanished, the
@@ -423,68 +440,59 @@ def material_block(wire: DbSessionWire) -> Optional[Dict[str, Any]]:
     if wire.kind == "note":
         return {"role": "user", "content": "[Note]\n" + (wire.note_text or "")}
 
-    doc = _load_document_for_wire(wire.document_id)
+    doc = _material_document(wire, documents)
     if doc is None:
         return None
     title = doc.title or wire.document_id or "Untitled"
     if wire.depth == "full":
-        content = doc.current_content or ""
-        if len(content) > MAX_DOC_FULL_CHARS:
-            body = content[:MAX_DOC_FULL_CHARS] + "\n\n[…truncated at 40,000 characters…]"
-        else:
-            body = content
+        body = doc.body
     else:
         quotes = _json_loads_or_none(wire.quotes) or []
         body = "\n\n".join(f'{i + 1}. "{q}"' for i, q in enumerate(quotes)) or "(no quotes recorded)"
     return untrusted_context_message(f"wired document context: {title}", body)
 
 
-def material_fingerprint(wire: DbSessionWire) -> Optional[str]:
+def material_fingerprint(wire: DbSessionWire, *, documents=None) -> Optional[str]:
     """The CURRENT source fingerprint for a material wire — `None` when a
     `document` wire's document has been deleted (nothing to be stale
     against; `wires_for` treats that as `stale: False`, matching how a
     `reference` with a vanished source is handled)."""
     if wire.kind == "note":
         return note_fingerprint(wire.note_text)
-    doc = _load_document_for_wire(wire.document_id)
-    return document_fingerprint(doc) if doc is not None else None
+    doc = _material_document(wire, documents)
+    return doc.fingerprint if doc is not None else None
 
 
-def _stale_turns_for_wire(session_id: str, wire_id: str, current_fingerprint: Optional[str]) -> Dict[str, Any]:
-    """F1: `{"count", "last_index"}` — how many of `session_id`'s OWN
-    assistant turns were saved with `metadata.side_thread_wires` recording
-    this wire at a fingerprint that is no longer `current_fingerprint`.
+def _saved_wire_uses(db, session_id: str):
+    """Read roles and metadata, preserving the full history's row indexes.
 
-    This is a different, more precise question than `wires_for`'s `stale`
-    flag (which only says the wire itself is stale *right now*): it asks
-    which already-written REPLIES were composed against an earlier version
-    of the block, so the Studio can flag exactly those turns for a targeted
-    "regenerate" instead of a blanket "something changed" banner.
-    `current_fingerprint=None` (source vanished) reports nothing stale —
-    there is no current version to compare against.
+    A wire contributes at most once to a reply even if the stored snapshot
+    repeats an entry. Skip malformed records without losing other wires.
     """
-    if current_fingerprint is None:
-        return {"count": 0, "last_index": None}
-    count = 0
-    last_index: Optional[int] = None
-    for idx, row in enumerate(_history_rows(session_id)):
+    rows = (
+        db.query(DbChatMessage.role, DbChatMessage.meta_data)
+        .filter(DbChatMessage.session_id == session_id)
+        .order_by(DbChatMessage.timestamp)
+        .yield_per(128)
+    )
+    for idx, row in enumerate(rows):
         if row.role != "assistant":
             continue
         snapshot = _row_meta(row).get("side_thread_wires")
         if not isinstance(snapshot, list):
             continue
+        seen = set()
         for entry in snapshot:
-            if isinstance(entry, dict) and entry.get("wire_id") == wire_id:
-                if entry.get("fingerprint") != current_fingerprint:
-                    count += 1
-                    last_index = idx
-                break
-    return {"count": count, "last_index": last_index}
+            wire_id = entry.get("wire_id") if isinstance(entry, dict) else None
+            if not isinstance(wire_id, str) or not wire_id or wire_id in seen:
+                continue
+            seen.add(wire_id)
+            yield idx, wire_id, entry.get("fingerprint")
 
 
-def _current_source_fingerprint(db, owner: Optional[str], wire: DbSessionWire) -> Optional[str]:
+def _current_source_fingerprint(db, owner: Optional[str], wire: DbSessionWire, documents) -> Optional[str]:
     """The live fingerprint of a wire's source, dispatched by kind — the one
-    number `wires_for`'s `stale` and `_stale_turns_for_wire` both compare
+    number `wires_for`'s `stale` and the saved replies both compare
     the stored `source_fingerprint` (or a saved snapshot entry) against."""
     if wire.kind == "reference":
         src_row = _owned_row(db, wire.source_session_id, owner)
@@ -492,11 +500,11 @@ def _current_source_fingerprint(db, owner: Optional[str], wire: DbSessionWire) -
             return None
         return fingerprint(SimpleNamespace(history=_history_rows(src_row.id)))
     if wire.kind in ("document", "note"):
-        return material_fingerprint(wire)
+        return material_fingerprint(wire, documents=documents)
     return None
 
 
-def _wire_label(db, owner: Optional[str], wire: DbSessionWire) -> str:
+def _wire_label(db, owner: Optional[str], wire: DbSessionWire, documents) -> str:
     """Human-readable name for a wire's source, for `stale_turns_map`'s
     per-turn `{"wire_id", "label"}` entries — the excurso's name, the
     document's title, or the literal word "Note" (matching the `[Note]`
@@ -505,7 +513,7 @@ def _wire_label(db, owner: Optional[str], wire: DbSessionWire) -> str:
         src_row = _owned_row(db, wire.source_session_id, owner)
         return src_row.name if src_row is not None else "(removed)"
     if wire.kind == "document":
-        doc = _owned_document(db, wire.document_id, owner)
+        doc = documents.get(wire.document_id)
         return doc.title if doc is not None else "(removed)"
     if wire.kind == "note":
         return "Note"
@@ -896,7 +904,7 @@ def add_material(
             db.refresh(wire)
 
         wire_dict = _wire_to_dict(wire)
-        block = material_block(wire)
+        block = material_block(wire, documents=_material_documents(db, owner, [wire]))
         tokens = estimate_tokens([block]) if block else 0
         return {"wire": wire_dict, "tokens": tokens}
     finally:
@@ -961,7 +969,7 @@ def update_material(
         if context_order is not None:
             wire.context_order = int(context_order)
         if refresh:
-            fp = material_fingerprint(wire)
+            fp = material_fingerprint(wire, documents=_material_documents(db, owner, [wire]))
             if fp is not None:
                 wire.source_fingerprint = fp
 
@@ -1008,6 +1016,17 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
         self_row = _owned_row(db, session_id, owner)
         if self_row is None:
             raise SideThreadError(f"Session {session_id} not found", "excursos.not_found", 404)
+
+        # Collect one summary per distinct source, including references
+        # shown both in a child row and in the incoming list. Fill them
+        # together below so every row reflects the same history.
+        summaries: Dict[str, Dict[str, Any]] = {}
+        current: Dict[str, str] = {}
+
+        def stale_turns(wire_id: str, fingerprint_now: Optional[str]):
+            if fingerprint_now is not None:
+                current[wire_id] = fingerprint_now
+            return summaries.setdefault(wire_id, {"count": 0, "last_index": None})
 
         parent = None
         parent_wire = (
@@ -1061,7 +1080,7 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
                 # (the parent, wiring the excurso back in) — its stale turns
                 # are the parent's own replies, exactly like `references_in`.
                 ref_dict = _wire_to_dict(ref_wire)
-                ref_dict["stale_turns"] = _stale_turns_for_wire(session_id, ref_wire.id, child_fp)
+                ref_dict["stale_turns"] = stale_turns(ref_wire.id, child_fp)
             children.append({
                 "wire": _wire_to_dict(w),
                 "session": {"id": child_row.id, "name": child_row.name, "message_count": child_row.message_count or 0},
@@ -1090,7 +1109,7 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
                 "wire": _wire_to_dict(w),
                 "session": {"id": src_row.id, "name": src_row.name},
                 "stale": src_fp != w.source_fingerprint,
-                "stale_turns": _stale_turns_for_wire(session_id, w.id, src_fp),
+                "stale_turns": stale_turns(w.id, src_fp),
                 "tokens": estimate_tokens([{"role": "user", "content": block}]),
             })
 
@@ -1124,21 +1143,28 @@ def wires_for(owner: Optional[str], session_id: str) -> Dict[str, Any]:
             .order_by(DbSessionWire.context_order)
             .all()
         )
+        documents = _material_documents(db, owner, material_wires)
         for w in material_wires:
-            cur_fp = _current_source_fingerprint(db, owner, w)
+            cur_fp = material_fingerprint(w, documents=documents)
             doc_info = None
             if w.kind == "document":
-                doc = _owned_document(db, w.document_id, owner)
+                doc = documents.get(w.document_id)
                 if doc is not None:
-                    doc_info = {"id": doc.id, "title": doc.title}
-            block = material_block(w)
+                    doc_info = {"id": w.document_id, "title": doc.title}
+            block = material_block(w, documents=documents)
             materials.append({
                 "wire": _wire_to_dict(w),
                 "document": doc_info,
                 "stale": cur_fp is not None and cur_fp != w.source_fingerprint,
-                "stale_turns": _stale_turns_for_wire(session_id, w.id, cur_fp),
+                "stale_turns": stale_turns(w.id, cur_fp),
                 "tokens": estimate_tokens([block]) if block else 0,
             })
+
+        if current:
+            for index, wire_id, saved in _saved_wire_uses(db, session_id):
+                if wire_id in current and current[wire_id] != saved:
+                    summaries[wire_id]["count"] += 1
+                    summaries[wire_id]["last_index"] = index
 
         return {
             "parent": parent,
@@ -1276,33 +1302,22 @@ def stale_turns_map(owner: Optional[str], session_id: str) -> Dict[str, Any]:
             )
             .all()
         )
+        documents = _material_documents(db, owner, wires)
         wire_info: Dict[str, Dict[str, Any]] = {}
         for w in wires:
-            cur_fp = _current_source_fingerprint(db, owner, w)
+            cur_fp = _current_source_fingerprint(db, owner, w, documents)
             if cur_fp is None:
                 continue
-            wire_info[w.id] = {"fingerprint": cur_fp, "label": _wire_label(db, owner, w)}
+            wire_info[w.id] = {"fingerprint": cur_fp, "label": _wire_label(db, owner, w, documents)}
+
+        turns: Dict[str, List[Dict[str, str]]] = {}
+        if wire_info:
+            for idx, wire_id, saved in _saved_wire_uses(db, session_id):
+                info = wire_info.get(wire_id)
+                if info is not None and saved != info["fingerprint"]:
+                    turns.setdefault(str(idx), []).append({"wire_id": wire_id, "label": info["label"]})
     finally:
         db.close()
-
-    turns: Dict[str, List[Dict[str, str]]] = {}
-    for idx, row in enumerate(_history_rows(session_id)):
-        if row.role != "assistant":
-            continue
-        snapshot = _row_meta(row).get("side_thread_wires")
-        if not isinstance(snapshot, list):
-            continue
-        hits = []
-        for entry in snapshot:
-            if not isinstance(entry, dict):
-                continue
-            info = wire_info.get(entry.get("wire_id"))
-            if info is None:
-                continue
-            if entry.get("fingerprint") != info["fingerprint"]:
-                hits.append({"wire_id": entry.get("wire_id"), "label": info["label"]})
-        if hits:
-            turns[str(idx)] = hits
     return {"turns": turns}
 
 
@@ -1419,39 +1434,13 @@ def _reference_blocks_with_snapshot(
 
 
 def _material_blocks_with_snapshot(
-    session_id: str, *, rows=None
+    rows, documents: Dict[str, _MaterialDocument],
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Step 1 of `inherited_context_with_snapshot` (F2 — materials go FIRST:
-    "ThoughtDAG: materials → references → mainline"): one block per
-    non-archived `document`/`note` wire targeting `session_id`, plus its
-    snapshot entry. DB-only, like `_reference_blocks` is when `rows` is
-    already given — no `SessionManager` needed for a material, it belongs
-    directly to `session_id`."""
-    if rows is None:
-        db = SessionLocal()
-        try:
-            rows = (
-                db.query(DbSessionWire)
-                .filter(
-                    DbSessionWire.target_session_id == session_id,
-                    DbSessionWire.kind.in_(("document", "note")),
-                    DbSessionWire.archived == False,  # noqa: E712
-                )
-                .order_by(DbSessionWire.context_order)
-                .all()
-            )
-        finally:
-            db.close()
-    else:
-        rows = sorted(
-            (w for w in rows if w.kind in ("document", "note") and not w.archived),
-            key=lambda w: w.context_order,
-        )
-
+    """Render the ordered, active materials and their matching snapshot."""
     messages: List[Dict[str, Any]] = []
     snapshot: List[Dict[str, Any]] = []
     for w in rows:
-        block = material_block(w)
+        block = material_block(w, documents=documents)
         if block is None:
             continue
         messages.append(block)
@@ -1460,7 +1449,7 @@ def _material_blocks_with_snapshot(
             "kind": w.kind,
             "source_session_id": None,
             "document_id": w.document_id if w.kind == "document" else None,
-            "fingerprint": material_fingerprint(w),
+            "fingerprint": material_fingerprint(w, documents=documents),
         })
     return messages, snapshot
 
@@ -1576,16 +1565,20 @@ def inherited_context_with_snapshot(
         db = SessionLocal()
         try:
             rows = db.query(DbSessionWire).filter(DbSessionWire.target_session_id == session_id).all()
+            materials = sorted(
+                (w for w in rows if w.kind in ("document", "note") and not w.archived),
+                key=lambda w: w.context_order,
+            )
+            documents = _material_documents(db, owner, materials)
         finally:
             db.close()
 
         branch_wire = next((w for w in rows if w.kind == "branch"), None)
-        has_material = any(w.kind in ("document", "note") and not w.archived for w in rows)
         has_ref = any(w.kind == "reference" and not w.archived for w in rows)
-        if branch_wire is None and not has_material and not has_ref:
+        if branch_wire is None and not materials and not has_ref:
             return [], []
 
-        material_msgs, material_snapshot = _material_blocks_with_snapshot(session_id, rows=rows)
+        material_msgs, material_snapshot = _material_blocks_with_snapshot(materials, documents)
         ref_msgs, ref_snapshot = _reference_blocks_with_snapshot(session_manager, owner, session_id, rows=rows)
         branch_msgs = (
             _branch_chain(session_manager, owner, session_id, _depth=_depth, wire=branch_wire)
@@ -1640,29 +1633,23 @@ def context_preview(session_manager, owner: Optional[str], session_id: str) -> D
             .order_by(DbSessionWire.context_order)
             .all()
         )
+        documents = _material_documents(db, owner, material_wires)
     finally:
         db.close()
 
-    material_msgs, _material_snapshot = _material_blocks_with_snapshot(session_id, rows=material_wires)
+    material_msgs, snapshot = _material_blocks_with_snapshot(material_wires, documents)
+    fingerprints = {item["wire_id"]: item["fingerprint"] for item in snapshot}
     material_items = []
-    doc_db = SessionLocal()
-    try:
-        for w in material_wires:
-            cur_fp = material_fingerprint(w)
-            stale = cur_fp is not None and cur_fp != w.source_fingerprint
-            if w.kind == "note":
-                label = (w.note_text or "")[:60]
-            else:
-                doc = _owned_document(doc_db, w.document_id, owner)
-                label = doc.title if doc is not None else None
-            material_items.append({
-                "wire_id": w.id,
-                "kind": w.kind,
-                "label": label,
-                "stale": stale,
-            })
-    finally:
-        doc_db.close()
+    for w in material_wires:
+        if w.id not in fingerprints:
+            continue
+        label = (w.note_text or "")[:60] if w.kind == "note" else documents[w.document_id].title
+        material_items.append({
+            "wire_id": w.id,
+            "kind": w.kind,
+            "label": label,
+            "stale": fingerprints[w.id] != w.source_fingerprint,
+        })
 
     ref_blocks = _reference_blocks(session_manager, owner, session_id, rows=ref_wires)
     ref_items = []
