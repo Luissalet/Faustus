@@ -179,7 +179,7 @@ def _documents(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]
         for doc in rows:
             out.append(_result(
                 source="documents", id_=doc.id, title=doc.title or "Untitled document",
-                snippet=document_preview(doc.current_content, q, limit=240),
+                snippet=document_preview(doc.current_content, q, title=doc.title, limit=240),
                 url=f"/studio?doc={doc.id}",
                 when=doc.updated_at.isoformat() if doc.updated_at else None,
             ))

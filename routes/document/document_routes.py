@@ -424,7 +424,7 @@ def setup_document_routes(session_manager, upload_handler=None) -> APIRouter:
                     "session_name": session_name,
                     "title": doc.title,
                     "language": _library_language_for_document(doc),
-                    "preview": document_preview(doc.current_content, search),
+                    "preview": document_preview(doc.current_content, search, title=doc.title),
                     "version_count": doc.version_count,
                     "created_at": (doc.created_at.isoformat() + "Z") if doc.created_at else None,
                     "updated_at": (doc.updated_at.isoformat() + "Z") if doc.updated_at else None,

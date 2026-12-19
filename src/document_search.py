@@ -8,17 +8,33 @@ _PDF_POINTER = re.compile(r'<!--\s*pdf_(?:form_)?source\s+upload_id="[^"]+"[^>]*
 
 def filter_document_terms(query, search: str | None):
     """Match every term in either field. SQL wildcards are ordinary text."""
+    from sqlalchemy import case, func, or_
     from core.database import Document
 
-    for term in dict.fromkeys((search or "").split()):
+    terms = dict.fromkeys((search or "").split())
+    if not terms:
+        return query
+
+    # PDF imports put their upload pointer on the first line. Exclude it
+    # before counting and paging so hidden metadata cannot displace a hit.
+    body = Document.current_content
+    front = func.ltrim(body)
+    pointer = or_(
+        front.startswith('<!-- pdf_source upload_id="', autoescape=True),
+        front.startswith('<!-- pdf_form_source upload_id="', autoescape=True),
+    )
+    position = func.strpos if query.session.get_bind().dialect.name == "postgresql" else func.instr
+    end = position(front, "-->")
+    visible = case((pointer & (end > 0), func.substr(front, end + 3)), else_=body)
+    for term in terms:
         query = query.filter(
             Document.title.icontains(term, autoescape=True)
-            | Document.current_content.icontains(term, autoescape=True)
+            | visible.icontains(term, autoescape=True)
         )
     return query
 
 
-def document_preview(content: str | None, search: str | None, *, limit: int = 500) -> str:
+def document_preview(content: str | None, search: str | None, *, title: str | None = None, limit: int = 500) -> str:
     """Keep the original listing, but start search excerpts near a body hit."""
     body = content or ""
     phrase = (search or "").strip()
@@ -29,7 +45,8 @@ def document_preview(content: str | None, search: str | None, *, limit: int = 50
     body = _PDF_POINTER.sub("", body)
     # Prefer the exact phrase, then a distinctive term if other words were
     # matched by the title. Search the original string to keep Unicode offsets.
-    terms = sorted(dict.fromkeys(phrase.split()), key=len, reverse=True)
+    folded_title = (title or "").casefold()
+    terms = sorted(dict.fromkeys(phrase.split()), key=lambda term: (term.casefold() in folded_title, -len(term)))
     start = 0
     for term in dict.fromkeys([phrase, *terms]):
         hit = re.search(re.escape(term), body, re.IGNORECASE)
