@@ -49,12 +49,17 @@ KEYWORD_WEIGHT = 0.3
 COLLECTION_NAME = "odysseus_rag"
 
 
-def _generate_doc_id(text: str, owner: str = "") -> str:
-    # Owner-scope the id so two owners can index byte-identical chunks
-    # without the second one's add early-returning on the first's id and
-    # being silently dropped from their owner-filtered search results.
-    # Empty owner reproduces the legacy text-only id so the unowned/base
-    # index keeps its existing ids and isn't re-churned.
+def _origin(metadata):
+    return str(metadata.get("owner") or ""), str(metadata.get("source") or "")
+
+
+def _generate_doc_id(text: str, owner: str = "", source: Optional[str] = None) -> str:
+    if source is not None:
+        # Keep distinct documents independently citable and removable, even
+        # when a redacted passage or a whole file has identical content.
+        key = f"{len(owner)}:{owner}{len(source)}:{source}{text}"
+        return f"doc_s_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}"
+    # Existing citations use the legacy owner/text key.
     key = f"{owner}\x00{text}" if owner else text
     return f"doc_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}"
 
@@ -245,32 +250,7 @@ class VectorRAG:
     # ------------------------------------------------------------------
 
     def add_document(self, text: str, metadata: Dict[str, Any]) -> bool:
-        if not self.healthy:
-            logger.error("Collection not initialized")
-            return False
-        if not text or not isinstance(text, str):
-            return False
-        if not metadata or not isinstance(metadata, dict):
-            return False
-
-        doc_id = _generate_doc_id(text, metadata.get("owner") or "")
-        wrote = False
-        for lane in self._lanes:
-            try:
-                existing = lane.collection.get(ids=[doc_id])
-                if existing["ids"]:
-                    wrote = True
-                    continue
-                lane.collection.add(
-                    ids=[doc_id],
-                    embeddings=lane.encode([text]),
-                    documents=[text],
-                    metadatas=[metadata],
-                )
-                wrote = True
-            except Exception as e:
-                logger.warning("add_document failed in %s lane: %s", lane.name, e)
-        return wrote
+        return self.add_documents_batch([(text, metadata)])["success"]
 
     def add_documents_batch(self, docs: List[tuple]) -> Dict[str, Any]:
         if not self.healthy:
@@ -285,49 +265,56 @@ class VectorRAG:
         if not valid:
             return {"success": False, "message": "No valid documents"}
 
-        added_ids = set()
-        attempted_new = False
-        write_failed = False
+        # Match old owner/text IDs to their actual source before choosing an
+        # ID. Use the same ID in every lane, including a newly added lane.
+        candidates = {}
+        for text, meta in valid:
+            owner, source = _origin(meta)
+            legacy = _generate_doc_id(text, owner)
+            scoped = _generate_doc_id(text, owner, source)
+            candidates.setdefault(scoped, (legacy, text, meta))
+
+        lookup = list(candidates.keys() | {legacy for legacy, _, _ in candidates.values()})
+        lanes = []
+        origins = {}
         for lane in self._lanes:
-            all_ids = [_generate_doc_id(t, m.get("owner") or "") for t, m in valid]
             try:
-                existing = lane.collection.get(ids=all_ids)
-                existing_ids = set(existing.get("ids") or [])
-            except Exception:
-                existing_ids = set()
+                existing = lane.collection.get(ids=lookup, include=["metadatas"])
+                ids = existing["ids"]
+                for key, meta in zip(ids, existing["metadatas"] or []):
+                    origins.setdefault(key, set()).add(_origin(meta or {}))
+                lanes.append((lane, set(ids)))
+            except Exception as e:
+                logger.warning("Cannot check existing document sources in %s lane: %s", lane.name, e)
 
-            new_texts = []
-            new_metas = []
-            new_ids = []
-            for (text, meta), doc_id in zip(valid, all_ids):
-                if doc_id not in existing_ids:
-                    new_texts.append(text)
-                    new_metas.append(meta)
-                    new_ids.append(doc_id)
+        pending = {}
+        for scoped, (legacy, text, meta) in candidates.items():
+            origin = _origin(meta)
+            if scoped in origins and origins[scoped] != {origin}:
+                # A rename may have kept this ID under another owner or path.
+                return {"success": False, "message": "Document ID belongs to another source"}
+            reuse = origins.get(legacy) == {origin} or (not origin[1] and legacy not in origins)
+            key = legacy if reuse and scoped not in origins else scoped
+            pending[key] = (text, meta)
 
-            if new_texts:
-                attempted_new = True
-                lane_failed = False
-                for i in range(0, len(new_texts), 100):
-                    batch_texts = new_texts[i:i + 100]
-                    batch_ids = new_ids[i:i + 100]
-                    batch_metas = new_metas[i:i + 100]
-                    try:
-                        lane.collection.add(
-                            ids=batch_ids,
-                            embeddings=lane.encode(batch_texts),
-                            documents=batch_texts,
-                            metadatas=batch_metas,
-                        )
-                    except Exception as e:
-                        lane_failed = True
-                        write_failed = True
-                        logger.warning("add_documents_batch failed in %s lane: %s", lane.name, e)
-                        break
-                if not lane_failed:
-                    added_ids.update(new_ids)
+        added_ids = set()
+        accepted = False
+        for lane, existing_ids in lanes:
+            missing = [key for key in pending if key not in existing_ids]
+            try:
+                for i in range(0, len(missing), 100):
+                    batch_ids = missing[i:i + 100]
+                    texts = [pending[key][0] for key in batch_ids]
+                    lane.collection.add(
+                        ids=batch_ids, embeddings=lane.encode(texts), documents=texts,
+                        metadatas=[pending[key][1] for key in batch_ids],
+                    )
+                added_ids.update(missing)
+                accepted = True
+            except Exception as e:
+                logger.warning("add_documents_batch failed in %s lane: %s", lane.name, e)
 
-        if attempted_new and write_failed and not added_ids:
+        if not accepted:
             return {"success": False, "message": "No embedding lane accepted the batch"}
 
         return {

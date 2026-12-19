@@ -83,3 +83,83 @@ def test_scoped_mcp_search_keeps_server_owner_and_reports_budget(monkeypatch):
     args["document_source"] = " "
     assert "non-empty" in asyncio.run(rag_server.call_tool("manage_rag", args))[0].text
     assert collection.filters == [WHERE]
+
+
+def indexed_manager(*collections):
+    from tests.helpers.embedding_lanes import FakeEmbedder
+    rag = VectorRAG.__new__(VectorRAG)
+    rag._healthy = True
+    rag._lanes = [EmbeddingLane(c.name, FakeEmbedder(2, "test", "local"), c, c.name,
+                                "test", "", 2, "demo") for c in collections]
+    return rag
+
+
+def test_identical_text_can_be_cited_and_deleted_by_source(monkeypatch):
+    from tests.helpers.embedding_lanes import FakeCollection
+    collection = FakeCollection("index")
+    rag = indexed_manager(collection)
+    monkeypatch.setattr(rag, "_collections_for_delete", rag._active_collections)
+    first = {"source": SOURCE, "owner": "ada"}
+    second = {**first, "source": "archive B/manual.pdf"}
+    assert rag.add_document("lamp", first)
+    assert rag.add_document("lamp", second)
+    assert rag.add_document("lamp", first)
+    assert collection.count() == 2
+    assert rag.delete_by_source(SOURCE) == 1
+    assert collection.get()["metadatas"] == [second]
+
+
+def test_batch_keeps_one_row_per_source_and_owner_across_retries():
+    from tests.helpers.embedding_lanes import FakeCollection
+    collection = FakeCollection("index")
+    rag = indexed_manager(collection)
+    docs = [("lamp", {"owner": owner, "source": source})
+            for owner in ("ada", "bea") for source in (SOURCE, "B/manual.pdf")]
+    result = rag.add_documents_batch(docs + docs)
+    assert result["added_count"] == 4 and result["failed_count"] == 0
+    assert rag.add_documents_batch(docs[::-1])["added_count"] == 0
+    assert collection.count() == 4
+    other = FakeCollection("second")
+    indexed_manager(other).add_documents_batch(docs[::-1])
+    assert set(other.rows) == set(collection.rows)
+
+
+def test_legacy_citation_stays_stable_including_a_new_embedding_lane():
+    from tests.helpers.embedding_lanes import FakeCollection
+    from src.rag_vector import _generate_doc_id
+    old, new = FakeCollection("existing"), FakeCollection("new")
+    rag = indexed_manager(old, new)
+    prior = _generate_doc_id("lamp", "ada")
+    metadata = {"source": SOURCE, "owner": "ada", "locator": "p7"}
+    old.add(ids=[prior], embeddings=[[1., 1.]], documents=["lamp"], metadatas=[metadata])
+    alternate = {**metadata, "source": "B/manual.pdf"}
+    assert rag.add_document("lamp", alternate)
+    assert rag.add_document("lamp", metadata)
+    assert old.count() == new.count() == 2
+    assert set(old.rows) == set(new.rows)
+    assert new.rows[prior]["metadata"] == metadata
+    assert rag.add_documents_batch([("lamp", alternate), ("lamp", metadata)])["added_count"] == 0
+
+
+def test_sourceless_id_remains_stable_beside_a_sourced_copy():
+    from tests.helpers.embedding_lanes import FakeCollection
+    from src.rag_vector import _generate_doc_id
+    collection = FakeCollection("index")
+    rag = indexed_manager(collection)
+    assert rag.add_document("lamp", {"owner": "ada"})
+    assert _generate_doc_id("lamp", "ada") in collection.rows
+    assert rag.add_document("lamp", {"owner": "ada", "source": SOURCE})
+    assert collection.count() == 2
+
+
+def test_a_failed_source_lookup_is_not_a_successful_write(monkeypatch):
+    from tests.helpers.embedding_lanes import FakeCollection
+    collection = FakeCollection("index")
+    rag = indexed_manager(collection)
+
+    def offline(**kwargs):
+        raise OSError("offline")
+
+    monkeypatch.setattr(collection, "get", offline)
+    assert not rag.add_document("lamp", {"source": SOURCE})
+    assert collection.count() == 0
