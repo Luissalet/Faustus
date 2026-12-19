@@ -56,7 +56,7 @@ TOOLS = [
 _SOURCE_HELP = {
     "chats": "past conversations word for word (full text), opens the chat at the message",
     "brain": "brain vault notes, opens /brain at the note",
-    "notes": "quick notes (title, body, checklist items), opens /notes",
+    "notes": "quick notes (all words across title, label, body and checklist items), opens /notes",
     "documents": "documents (title and current text), opens the document",
     "gallery": "gallery images (prompt, tags, AI tags), opens the library",
     "skills": "skills by relevance, opens /skills",

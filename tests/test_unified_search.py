@@ -383,6 +383,46 @@ def test_board_adapter_maps_project_board_list_issues(monkeypatch):
     assert rows[0]["when"] == "2026-02-02T00:00:00"
 
 
+def test_note_words_can_span_title_label_goal_and_checklist(db_factory):
+    from core.database import Note
+
+    with db_factory() as db:
+        for key, owner, archived in [("goal & 1", "ada", False), ("old", "ada", True), ("other", "bea", False)]:
+            db.add(Note(
+                id=key, owner=owner, title="Ruta del norte", note_type="goal", label="Viajes",
+                content="Revisar el mapa " * 120, items='[{"text":"Llegar al faro azul","done":true}]',
+                archived=archived,
+            ))
+        db.add(Note(id="partial", owner="ada", title="Ruta del norte", label="Viajes",
+                    content="mapa", items="{bad", pinned=True))
+        db.commit()
+
+    for query in ("ruta azul", "AZUL norte", "mapa  Viajes\nazul ruta", "azul azul"):
+        rows = unified_search._notes("ada", query, 1)
+        assert [row["id"] for row in rows] == ["goal & 1"]
+        assert rows[0]["url"] == "/notes?n=goal%20%26%201"
+        assert "faro azul" in rows[0]["snippet"]
+        assert len(rows[0]["snippet"]) <= 240
+    assert not unified_search._notes("ada", "azul ajeno", 10)
+    assert unified_search._notes("ada", "viajes", 1)[0]["id"] == "partial"
+    assert "Viajes" in unified_search._notes("ada", "viajes", 1)[0]["snippet"]
+
+
+def test_note_excerpt_keeps_casefold_offsets_and_ignores_item_metadata(db_factory):
+    from core.database import Note
+
+    with db_factory() as db:
+        db.add(Note(id="n1", owner="ada", title="Cuaderno", content="ß" * 800 + " Straße del 10% " + "texto " * 200))
+        db.add(Note(id="n2", owner="ada", title="Compras", items='[null,{"id":"private-id","text":"café_azul"}]'))
+        db.commit()
+    assert not unified_search._notes("ada", "private-id", 1)
+    assert "café_azul" in unified_search._notes("ada", "CAFÉ_", 1)[0]["snippet"]
+    row = unified_search._notes("ada", "STRASSE 10%", 1)[0]
+    assert "Straße del 10%" in row["snippet"][:80]
+    assert row["snippet"].startswith("…") and row["snippet"].endswith("…")
+    assert len(row["snippet"]) <= 240
+
+
 def test_notes_adapter_filters_and_maps_owner_notes(db_factory):
     from core.database import Note
 

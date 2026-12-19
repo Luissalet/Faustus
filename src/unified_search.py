@@ -113,21 +113,37 @@ def _brain(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
     return out
 
 
+def _note_excerpt(text: str, folded: str, match: str) -> str:
+    """Keep a late hit visible in the compact card, preserving original spelling."""
+    offset = folded.find(match)
+    if len(folded) != len(text) and offset > 0:
+        # Case folding can expand a single character (e.g. ß → ss).
+        consumed = 0
+        for index, char in enumerate(text):
+            consumed += len(char.casefold())
+            if consumed > offset:
+                offset = index
+                break
+    start = max(0, offset - 24)
+    end = start + 240
+    return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
 def _notes(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
-    """No server search exists for quick notes: load the owner's notes the
-    way `GET /api/notes` does (`routes/note/note_routes.py::list_notes`) and
-    filter title/body case-insensitively in Python."""
+    """Match all words across the note's visible fields in the list's order."""
     from core.database import Note, SessionLocal
 
-    needle = (q or "").casefold()
+    terms = tuple(dict.fromkeys(q.casefold().split()))
     db = SessionLocal()
     try:
-        query = db.query(Note).filter(Note.archived == False)  # noqa: E712
+        query = db.query(
+            Note.id, Note.title, Note.content, Note.items, Note.label, Note.updated_at
+        ).filter(Note.archived == False)  # noqa: E712
         if owner is not None:
             query = query.filter(Note.owner == owner)
         rows = query.order_by(
-            Note.pinned.desc(), Note.sort_order.asc(), Note.updated_at.desc()
-        ).all()
+            Note.pinned.desc(), Note.sort_order.asc(), Note.updated_at.desc(), Note.id.asc()
+        ).yield_per(32)
 
         out: List[Dict[str, Any]] = []
         for note in rows:
@@ -143,13 +159,30 @@ def _notes(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
                         ]
                 except (TypeError, ValueError):
                     item_texts = []
-            haystack = " ".join([title, note.content or "", *item_texts]).casefold()
-            if needle and needle not in haystack:
+            folded_title = title.casefold()
+            needed = [term for term in terms if term not in folded_title]
+            # Prefer a matching list item over a long goal description.
+            # Only visible text participates, never JSON keys or item IDs.
+            fields = [*item_texts, note.content or "", note.label or ""]
+            snippet = ""
+            best = 0
+            remaining = set(needed)
+            for field in fields:
+                if best == len(needed):
+                    break
+                folded = field.casefold()
+                matches = [term for term in needed if term in folded]
+                remaining.difference_update(matches)
+                if len(matches) > best:
+                    best = len(matches)
+                    snippet = _note_excerpt(field, folded, max(matches, key=len))
+            if remaining:
                 continue
-            snippet = note.content or " ".join(item_texts)
+            if not needed:
+                snippet = note.content or " ".join(item_texts) or note.label or ""
             out.append(_result(
                 source="notes", id_=note.id, title=title or "(untitled note)",
-                snippet=snippet, url=f"/notes?n={note.id}",
+                snippet=snippet, url=f"/notes?n={urllib.parse.quote(note.id, safe='')}",
                 when=note.updated_at.isoformat() if note.updated_at else None,
             ))
             if len(out) >= limit:

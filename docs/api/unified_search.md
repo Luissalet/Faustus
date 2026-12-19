@@ -4,6 +4,10 @@ Pulsa **Ctrl+K** o **Cmd+K** y escribe al menos dos caracteres. La paleta busca 
 
 Si una fuente falla, se muestran los resultados de las demás y el nombre de la fuente que no respondió. **Reintentar** conserva la consulta y sus filtros. Cuando falla la petición completa, la paleta mantiene los accesos de navegación. Cambiar el texto, las fuentes o las fechas descarta la respuesta anterior.
 
+## Notas y listas
+
+Con `/notas ruta azul` puedes encontrar una nota titulada «Ruta del norte» que tenga «Llegar al faro azul» entre sus pasos. Se buscan todas las palabras en cualquier orden entre el título, la etiqueta, el texto y los elementos de la lista, incluidos los completados. El fragmento muestra un elemento coincidente aunque la nota también tenga una descripción larga. Las notas archivadas quedan fuera de la búsqueda. Al elegir el resultado se abre la nota.
+
 ## API y MCP
 
 `GET /api/search/all?q=faro&types=documents,chats&limit=6` consulta documentos y chats. El límite se aplica a cada fuente. Los parámetros opcionales `after` y `before` acotan los mensajes de chat por fecha ISO.
