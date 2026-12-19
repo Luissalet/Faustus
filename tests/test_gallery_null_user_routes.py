@@ -162,3 +162,24 @@ def test_authenticated_gallery_routes_remain_owner_scoped(monkeypatch, tmp_path)
         "total_untagged": 1,
         "image_ids": ["img-alice"],
     }
+
+
+def test_gallery_search_applies_before_counts_pagination_and_filters(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTH_ENABLED", "true")
+    monkeypatch.setattr(gallery_routes, "get_current_user", lambda request: "alice")
+    client = _client_with_gallery(monkeypatch, tmp_path)
+    with gallery_routes.SessionLocal() as db:
+        for i in range(3):
+            db.add(GalleryImage(id=f"coast{i}", owner="alice", filename=f"sea_{i}.jpg",
+                                prompt="Dawn", caption="Cape 10%", favorite=i < 2,
+                                tags="sky", ai_tags="blue"))
+        db.commit()
+    params = {"search": "10% sky sea_ BLUE dawn", "favorites": True, "limit": 1}
+    first = client.get("/api/gallery/library", params=params).json()
+    second = client.get("/api/gallery/library", params={**params, "offset": 1}).json()
+    assert first["total"] == first["total_tagged"] == 2
+    assert {row["id"] for row in first["items"] + second["items"]} == {"coast0", "coast1"}
+    for query in ("%%", "__", "bob", "blue missing"):
+        assert client.get("/api/gallery/library", params={"search": query}).json()["total"] == 0
+    for tag in ("%", "_"):
+        assert client.get("/api/gallery/library", params={"tag": tag}).json()["total"] == 0

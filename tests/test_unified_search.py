@@ -502,6 +502,48 @@ def test_gallery_adapter_filters_and_maps_owner_images(db_factory):
     assert rows[0]["title"] == "a red dragon"
 
 
+def test_gallery_matches_literal_words_across_visible_fields(db_factory):
+    from core.database import GalleryImage
+
+    with db_factory() as db:
+        db.add_all([
+            GalleryImage(id="photo", owner="alice", filename="faro_oeste.png",
+                         caption="Costa 10%", prompt="Noche", tags="sal",
+                         ai_tags="mar, " * 90 + "luz/azul"),
+            GalleryImage(id="decoy", owner="alice", filename="faroXoeste.png",
+                         caption="Costa 100", prompt="Noche", tags="sal", ai_tags="mar"),
+        ])
+        db.commit()
+
+    for query in ("faro_oeste", "10%", "luz/azul", "SAL  noche costa azul faro_"):
+        rows = unified_search._gallery("alice", query, 1)
+        assert [row["id"] for row in rows] == ["photo"]
+        assert rows[0]["title"] == "Costa 10%"
+        if "azul" in query:
+            assert "luz/azul" in rows[0]["snippet"]
+            assert "mar," not in rows[0]["snippet"]
+        if "SAL" in query:
+            assert all(part in rows[0]["snippet"] for part in ("sal", "Noche", "faro_", "azul"))
+    for query in ("%%", "__", "sal puerto"):
+        assert unified_search._gallery("alice", query, 10) == []
+
+
+def test_gallery_bounds_long_pasted_queries_without_dropping_the_tail(db_factory):
+    from datetime import datetime
+
+    from core.database import GalleryImage
+
+    prompt = " ".join(f"word{i}" for i in range(33))
+    with db_factory() as db:
+        for key in ("a", "b"):
+            db.add(GalleryImage(id=key, owner="alice", filename=f"{key}.png",
+                                prompt=prompt, created_at=datetime(2026, 1, 1)))
+        db.commit()
+
+    assert [r["id"] for r in unified_search._gallery("alice", prompt, 2)] == ["b", "a"]
+    assert unified_search._gallery("alice", prompt + " missing", 2) == []
+
+
 def test_board_adapter_skips_a_project_whose_issues_lookup_fails(monkeypatch):
     from services import projects as projects_module
     from src import project_board

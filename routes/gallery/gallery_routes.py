@@ -25,7 +25,7 @@ from src.optional_deps import patch_realesrgan_torchvision_compat
 
 from routes.gallery.gallery_helpers import (
     GalleryPatch, _extract_exif, _image_to_dict, _owner_filter, _human_size,
-    strip_location_exif,
+    _filter_gallery_terms, _gallery_terms, strip_location_exif,
 )
 
 logger = logging.getLogger(__name__)
@@ -716,15 +716,7 @@ def setup_gallery_routes() -> APIRouter:
             )
             q = _owner_filter(q, user)
 
-            # Search filter (prompt + tags + ai_tags)
-            if search:
-                term = f"%{search}%"
-                from sqlalchemy import or_
-                q = q.filter(or_(
-                    GalleryImage.prompt.ilike(term),
-                    GalleryImage.tags.ilike(term),
-                    GalleryImage.ai_tags.ilike(term),
-                ))
+            q = _filter_gallery_terms(q, _gallery_terms(search))
 
             # Tag filter. The UI stacks multiple tag pills by passing them
             # comma-separated — each tag adds a separate AND-filter so the
@@ -736,8 +728,8 @@ def setup_gallery_routes() -> APIRouter:
                     if not one:
                         continue
                     q = q.filter(_or(
-                        GalleryImage.tags.ilike(f"%{one}%"),
-                        GalleryImage.ai_tags.ilike(f"%{one}%"),
+                        GalleryImage.tags.icontains(one, autoescape=True),
+                        GalleryImage.ai_tags.icontains(one, autoescape=True),
                     ))
 
             # Model filter
@@ -786,9 +778,9 @@ def setup_gallery_routes() -> APIRouter:
                     rows = []
             else:
                 if sort == "oldest":
-                    q = q.order_by(GalleryImage.created_at.asc())
+                    q = q.order_by(GalleryImage.created_at.asc(), GalleryImage.id.asc())
                 else:  # recent
-                    q = q.order_by(GalleryImage.created_at.desc())
+                    q = q.order_by(GalleryImage.created_at.desc(), GalleryImage.id.desc())
                 rows = q.offset(offset).limit(limit).all()
 
             items = []

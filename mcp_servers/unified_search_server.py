@@ -58,7 +58,7 @@ _SOURCE_HELP = {
     "brain": "brain vault notes, opens /brain at the note",
     "notes": "quick notes (all words across title, label, body and checklist items), opens /notes",
     "documents": "documents (title and current text), opens the document",
-    "gallery": "gallery images (prompt, tags, AI tags), opens the library",
+    "gallery": "gallery images (words across caption, filename, prompt, tags and AI tags), opens the image",
     "skills": "skills by relevance, opens /skills",
     "board": "board issues of the first projects, opens the issue",
     "projects": "projects by name, folder, instructions or workspace path, opens the project",

@@ -158,6 +158,23 @@ def _image_to_dict(img: GalleryImage, session_name: str = None) -> Dict[str, Any
     }
 
 
+def _gallery_terms(search: Optional[str]) -> tuple[str, ...]:
+    """Bound the SQL expression for pasted text, keeping long prompts intact."""
+    text = (search or "").strip()
+    words = text.split(maxsplit=32)
+    return (text,) if len(words) > 32 else tuple(dict.fromkeys(words))
+
+
+def _filter_gallery_terms(query, terms: tuple[str, ...]):
+    from sqlalchemy import or_
+
+    fields = (GalleryImage.caption, GalleryImage.filename, GalleryImage.prompt,
+              GalleryImage.tags, GalleryImage.ai_tags)
+    for term in terms:
+        query = query.filter(or_(*(field.icontains(term, autoescape=True) for field in fields)))
+    return query
+
+
 def _owner_filter(q, user, model_cls=GalleryImage):
     """Apply owner filtering to a gallery query.
 

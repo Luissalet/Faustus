@@ -10,6 +10,8 @@ Con `/notas ruta azul` puedes encontrar una nota titulada «Ruta del norte» que
 
 ## Galería
 
+En **Biblioteca → Imágenes** y en la paleta puedes combinar palabras del nombre de archivo, el pie de foto, el prompt y las etiquetas manuales o de IA. Por ejemplo, `/galería faro_oeste azul` encuentra una foto llamada `faro_oeste.png` con la etiqueta «azul». Los caracteres `%` y `_` se buscan literalmente. Hasta 32 palabras se pueden escribir en cualquier orden. Si pegas un texto más largo se busca como una frase.
+
 Con `/galería azul` puedes abrir la imagen elegida aunque aún no aparezca en la cuadrícula. Si está fuera de la página cargada o de los filtros, el visor la abre por separado, sin recorrer el resto de páginas. Al cerrarlo se mantienen los filtros y la posición en la galería. Si el enlace ya no está disponible, puedes reintentar o cerrarlo.
 
 ## API y MCP

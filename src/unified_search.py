@@ -113,7 +113,7 @@ def _brain(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
     return out
 
 
-def _note_excerpt(text: str, folded: str, match: str) -> str:
+def _match_excerpt(text: str, folded: str, match: str, limit: int = 240) -> str:
     """Keep a late hit visible in the compact card, preserving original spelling."""
     offset = folded.find(match)
     if len(folded) != len(text) and offset > 0:
@@ -124,8 +124,8 @@ def _note_excerpt(text: str, folded: str, match: str) -> str:
             if consumed > offset:
                 offset = index
                 break
-    start = max(0, offset - 24)
-    end = start + 240
+    start = max(0, offset - min(24, max(0, limit - len(match))))
+    end = start + limit
     return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
 
 
@@ -175,7 +175,7 @@ def _notes(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
                 remaining.difference_update(matches)
                 if len(matches) > best:
                     best = len(matches)
-                    snippet = _note_excerpt(field, folded, max(matches, key=len))
+                    snippet = _match_excerpt(field, folded, max(matches, key=len))
             if remaining:
                 continue
             if not needed:
@@ -221,29 +221,51 @@ def _documents(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]
         db.close()
 
 
+def _gallery_excerpt(img, title: str, terms: tuple[str, ...]) -> str:
+    """Show matching tags and context for terms not visible in the title."""
+    visible = title[:80].casefold()
+    needed = {term.casefold() for term in terms if term.casefold() not in visible}
+    excerpts = []
+    # Reserve room for separators and ellipses within the 240 character preview.
+    width = 224 // max(1, min(len(needed), 5))
+    for key in ("tags", "ai_tags", "caption", "filename", "prompt"):
+        if not needed:
+            break
+        field = getattr(img, key)
+        if not field:
+            continue
+        folded = field.casefold()
+        matches = [term for term in needed if term in folded]
+        if not matches:
+            continue
+        if key in ("tags", "ai_tags") and not any("," in term for term in matches):
+            field = ", ".join(tag.strip() for tag in field.split(",")
+                              if any(term in tag.casefold() for term in matches))
+            folded = field.casefold()
+        match = max(matches, key=lambda term: (len(term), term))
+        excerpts.append(_match_excerpt(field, folded, match, limit=width))
+        needed.difference_update(matches)
+    return " · ".join(excerpts) or img.filename or img.tags or ""
+
+
 def _gallery(owner: Optional[str], q: str, limit: int) -> List[Dict[str, Any]]:
-    """`routes/gallery/gallery_routes.py` GET /api/gallery/library (search
-    param), scoped with the same `_owner_filter`."""
-    from sqlalchemy import or_
-
+    """Use the same visible fields, scope and ordering as the gallery grid."""
     from core.database import GalleryImage, SessionLocal
-    from routes.gallery.gallery_helpers import _owner_filter
+    from routes.gallery.gallery_helpers import _filter_gallery_terms, _gallery_terms, _owner_filter
 
+    terms = _gallery_terms(q)
     db = SessionLocal()
     try:
-        query = db.query(GalleryImage).filter(GalleryImage.is_active == True)  # noqa: E712
-        query = _owner_filter(query, owner, GalleryImage)
-        term = f"%{q}%"
-        query = query.filter(or_(
-            GalleryImage.prompt.ilike(term),
-            GalleryImage.tags.ilike(term),
-            GalleryImage.ai_tags.ilike(term),
-        ))
-        rows = query.order_by(GalleryImage.created_at.desc()).limit(limit).all()
+        query = db.query(
+            GalleryImage.id, GalleryImage.caption, GalleryImage.filename, GalleryImage.prompt,
+            GalleryImage.tags, GalleryImage.ai_tags, GalleryImage.created_at,
+        ).filter(GalleryImage.is_active.is_(True))
+        query = _filter_gallery_terms(_owner_filter(query, owner), terms)
+        rows = query.order_by(GalleryImage.created_at.desc(), GalleryImage.id.desc()).limit(limit)
         out: List[Dict[str, Any]] = []
         for img in rows:
-            title = img.prompt or img.filename or "Image"
-            snippet = img.caption or img.prompt or img.tags or ""
+            title = img.caption or img.prompt or img.filename or "Image"
+            snippet = _gallery_excerpt(img, title, terms)
             out.append(_result(
                 source="gallery", id_=img.id, title=title, snippet=snippet,
                 url=f"/library?type=imagen&img={urllib.parse.quote(img.id, safe='')}",
