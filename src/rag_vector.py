@@ -8,6 +8,7 @@ configurable embedding endpoint via EMBEDDING_URL env var.
 
 import os
 import hashlib
+import uuid
 import time as _time
 import re
 import logging
@@ -272,29 +273,57 @@ class VectorRAG:
             owner, source = _origin(meta)
             legacy = _generate_doc_id(text, owner)
             scoped = _generate_doc_id(text, owner, source)
-            candidates.setdefault(scoped, (legacy, text, meta))
+            clean_meta = dict(meta)
+            clean_meta.pop("rag_identity", None)
+            candidates.setdefault(scoped, (legacy, text, clean_meta))
 
         lookup = list(candidates.keys() | {legacy for legacy, _, _ in candidates.values()})
         lanes = []
         origins = {}
+        aliases = {}
         for lane in self._lanes:
             try:
                 existing = lane.collection.get(ids=lookup, include=["metadatas"])
-                ids = existing["ids"]
-                for key, meta in zip(ids, existing["metadatas"] or []):
-                    origins.setdefault(key, set()).add(_origin(meta or {}))
-                lanes.append((lane, set(ids)))
+                # Renames keep their cited ID. Only those exceptions need an
+                # index lookup by their current owner, path and text identity.
+                moved = lane.collection.get(where={"rag_identity": {"$in": list(candidates)}},
+                                            include=["metadatas"])
+                ids = set()
+                for result in (existing, moved):
+                    for key, meta in zip(result["ids"], result["metadatas"] or [], strict=True):
+                        ids.add(key)
+                        origin = _origin(meta or {})
+                        origins.setdefault(key, set()).add(origin)
+                        alias = (meta or {}).get("rag_identity")
+                        if alias in candidates and _origin(candidates[alias][2]) == origin:
+                            aliases[alias] = key
+                lanes.append((lane, ids))
             except Exception as e:
                 logger.warning("Cannot check existing document sources in %s lane: %s", lane.name, e)
 
         pending = {}
         for scoped, (legacy, text, meta) in candidates.items():
             origin = _origin(meta)
-            if scoped in origins and origins[scoped] != {origin}:
-                # A rename may have kept this ID under another owner or path.
-                return {"success": False, "message": "Document ID belongs to another source"}
-            reuse = origins.get(legacy) == {origin} or (not origin[1] and legacy not in origins)
-            key = legacy if reuse and scoped not in origins else scoped
+            if scoped in aliases:
+                key = aliases[scoped]
+                meta["rag_identity"] = scoped
+            elif origins.get(scoped) == {origin}:
+                key = scoped
+            elif origins.get(legacy) == {origin}:
+                key = legacy
+            elif len(lanes) != len(self._lanes):
+                # An unavailable lane may already hold a legacy citation.
+                # Never mint a competing ID that would survive its recovery.
+                return {"success": False, "message": "Cannot verify document identities in every lane"}
+            elif not origin[1] and legacy not in origins:
+                key = legacy
+            elif scoped in origins:
+                # The original name was reused after a rename. Keep the
+                # renamed row intact and remember the replacement's own ID.
+                key = "doc_r_" + uuid.uuid4().hex
+                meta["rag_identity"] = scoped
+            else:
+                key = scoped
             pending[key] = (text, meta)
 
         added_ids = set()
@@ -350,7 +379,7 @@ class VectorRAG:
             try:
                 results = collection.get(
                     where={"owner": old_owner},
-                    include=["metadatas"],
+                    include=["metadatas", "documents"],
                 )
             except Exception as e:
                 logger.warning("rename_owner metadata scan failed in %s lane: %s", lane_name, e)
@@ -364,14 +393,16 @@ class VectorRAG:
 
             new_metas = []
             selected_ids = []
-            for doc_id, meta in zip(ids, metadatas):
+            for doc_id, meta, text in zip(ids, metadatas, results["documents"]):
                 if not isinstance(meta, dict):
                     continue
                 next_meta = dict(meta)
                 if str(next_meta.get("owner", "")).strip().lower() == old_owner:
                     next_meta["owner"] = new_owner
                 for key in ("source", "directory"):
-                    next_meta[key] = _rewrite_owner_path(next_meta.get(key), path_map, path_prefixes)
+                    if key in next_meta:
+                        next_meta[key] = _rewrite_owner_path(next_meta[key], path_map, path_prefixes)
+                next_meta["rag_identity"] = _generate_doc_id(text, *_origin(next_meta))
                 selected_ids.append(doc_id)
                 new_metas.append(next_meta)
 

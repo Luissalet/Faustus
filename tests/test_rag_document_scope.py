@@ -163,3 +163,53 @@ def test_a_failed_source_lookup_is_not_a_successful_write(monkeypatch):
     monkeypatch.setattr(collection, "get", offline)
     assert not rag.add_document("lamp", {"source": SOURCE})
     assert collection.count() == 0
+
+
+def test_temporary_read_failure_cannot_create_a_second_id(monkeypatch):
+    from tests.helpers.embedding_lanes import FakeCollection
+    from src.rag_vector import _generate_doc_id
+    old, new = FakeCollection("existing"), FakeCollection("new")
+    rag = indexed_manager(old, new)
+    prior = _generate_doc_id("lamp", "ada")
+    metadata = {"source": SOURCE, "owner": "ada"}
+    old.add(ids=[prior], embeddings=[[1., 1.]], documents=["lamp"], metadatas=[metadata])
+    with monkeypatch.context() as patch:
+        def offline(**kwargs):
+            raise OSError("offline")
+        patch.setattr(old, "get", offline)
+        assert not rag.add_document("lamp", metadata)
+        assert new.count() == 0
+    assert rag.add_document("lamp", metadata)
+    assert set(old.rows) == set(new.rows) == {prior}
+
+
+def test_rename_preserves_citation_and_reused_name_accepts_independent_batch(monkeypatch):
+    from tests.helpers.embedding_lanes import FakeCollection
+
+    class RenamableCollection(FakeCollection):
+        def get(self, where=None, **kwargs):
+            if where and "rag_identity" in where:
+                wanted = where["rag_identity"]["$in"]
+                ids = [key for key, row in self.rows.items() if row["metadata"].get("rag_identity") in wanted]
+                return super().get(ids=ids, **kwargs)
+            return super().get(where=where, **kwargs)
+
+        def update(self, ids, metadatas):
+            for key, metadata in zip(ids, metadatas):
+                self.rows[key]["metadata"] = metadata
+
+    collection = RenamableCollection("index")
+    rag = indexed_manager(collection)
+    monkeypatch.setattr(rag, "_collections_for_delete", rag._active_collections)
+    meta = {"source": SOURCE, "owner": "ada"}
+    assert rag.add_document("lamp", meta)
+    prior, = collection.rows
+    assert rag.rename_owner("ada", "bea")["success"]
+    assert rag.add_document("lamp", {**meta, "owner": "bea"})
+    assert list(collection.rows) == [prior]
+    batch = [("lamp", meta), ("different", meta)]
+    assert rag.add_documents_batch(batch)["added_count"] == 2
+    assert rag.add_documents_batch(batch)["added_count"] == 0
+    assert collection.count() == 3
+    assert collection.rows[prior]["metadata"]["owner"] == "bea"
+    assert "rag_identity" not in meta
