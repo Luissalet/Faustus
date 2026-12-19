@@ -262,6 +262,52 @@ def search(owner: str, q: str, *, limit: int = 20) -> List[Dict[str, Any]]:
     tokens = [t for t in folded.split() if any(ch.isalnum() for ch in t)]
     if not tokens:
         return []
+    limit = max(1, min(200, int(limit or 20)))
+    from . import mopple_shadow as ms
+    try:
+        mode = ms.effective_backend()
+    except Exception:
+        mode = "local"
+    if mode == "mopple":
+        from src import mopple_read as mr
+        scope = {"sphere": "personal", "world": ms.legacy_world(owner)}
+        args = {"scope": scope, "kinds": ["note"], "source_app": mr.SOURCE_APP,
+                "limit": mr.recall_limit(limit)}
+        return mr.serve("brain", "search", q, args,
+                        lambda hits: _ranked_notes(owner, scope, hits, tokens, limit),
+                        lambda: _search_local(owner, tokens, limit))
+    return _search_local(owner, tokens, limit)
+
+
+def _ranked_notes(owner, scope, hits, tokens, limit):
+    """Use only the owner's paths and the current vault text, even after an edit or deletion."""
+    from . import mopple_shadow as ms
+    from src import mopple_read as mr
+
+    selected = [h for h in hits if h.get("kind") == "note" and mr._same_scope(h, scope)]
+    paths = ms._index.resolve(owner, [str(h.get("uri") or "") for h in selected], refresh_misses=True)
+    found = {}
+    prefixes = tuple(tokens)
+    for hit, path in zip(selected, paths):
+        if not path or path in found:
+            continue
+        text = vault._read(vault.abs_path(owner, path))
+        if text is None:
+            continue
+        meta, body = fm.split(text)
+        # A semantic hit need not contain the literal terms. In that case show its opening.
+        words = body.split()
+        match = next((i for i, word in enumerate(words) if db.fold(word).startswith(prefixes)), 0)
+        start = max(0, match - 5)
+        found[path] = {"path": path, "title": str(meta.get("title") or vault._title_from_path(path)),
+                       "kind": str(meta.get("kind") or "note"), "score": mr._hit_score(hit),
+                       "snippet": " ".join(words[start:start + 12])[:400]}
+        if len(found) >= limit:
+            break
+    return list(found.values())
+
+
+def _search_local(owner, tokens, limit):
     match_expr = " ".join('"' + t.replace('"', '""') + '"*' for t in tokens)
     with db.db() as conn:
         try:
@@ -272,7 +318,7 @@ def search(owner: str, q: str, *, limit: int = 20) -> List[Dict[str, Any]]:
                 "FROM notes_fts JOIN notes n ON n.owner = notes_fts.owner AND n.path = notes_fts.path "
                 "WHERE notes_fts.owner=? AND notes_fts MATCH ? "
                 "ORDER BY rank LIMIT ?",
-                (owner, match_expr, max(1, min(200, int(limit or 20)))),
+                (owner, match_expr, limit),
             ).fetchall()
         except sqlite3.OperationalError:
             return []

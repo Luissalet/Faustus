@@ -100,8 +100,8 @@ def test_mopple_reads_memories_for_real_and_is_shadow_for_documents(isolated):
     assert ks.observe_memory("search", OWNER, "q", [{"id": "m1"}]) is False  # no comparison under a real read
     assert ks.status("rag")["effective"] == "local"
     state["rag_backend"] = "mopple"
-    assert ks.effective_backend("rag") == "shadow"
-    assert "not implemented" in ks.status("rag")["note"]
+    assert ks.effective_backend("rag") == "mopple"
+    assert not ks.status("rag")["note"]
 
 
 def test_uris_match_the_importer_digests():

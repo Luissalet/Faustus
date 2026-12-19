@@ -169,7 +169,7 @@ def status() -> Dict[str, Any]:
     effective = effective_backend(configured)
     out: Dict[str, Any] = {
         "setting": SETTING_KEY, "backend": configured, "effective": effective,
-        "note": (core.shadow_note(LANE) if configured == "mopple" and effective == "shadow" else ""),
+        "note": "",
         "comparisons": 0, "mean_overlap": None, "errors": 0, "last_error": None,
         "mopple_reachable": None, "dropped": _counters["dropped"], "queue_max": core.QUEUE_MAX,
     }

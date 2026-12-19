@@ -76,13 +76,13 @@ def test_setting_validation():
         assert app_settings._validate_patch({"brain_backend": value}) == {"brain_backend": value}
 
 
-def test_mopple_is_shadow_until_the_cutover_exists(isolated):
+def test_mopple_serves_search_instead_of_comparing(isolated):
     state, _ = isolated
     state["backend"] = "mopple"
-    assert ms.effective_backend() == "shadow"
+    assert ms.effective_backend() == "mopple"
     st = ms.status()
-    assert st["backend"] == "mopple" and st["effective"] == "shadow"
-    assert "not implemented" in st["note"]
+    assert st["backend"] == st["effective"] == "mopple"
+    assert not st["note"] and not ms.observe("search", OWNER, "tea", [])
 
 
 def test_reverse_mapping_matches_the_importer_digest():

@@ -371,7 +371,7 @@ def test_concepts_local_and_shadow_are_unchanged(isolated, store):
 
 # -- status, log ---------------------------------------------------------------
 
-def test_status_counters_and_lanes_without_a_real_read(isolated, manager):
+def test_status_counters_and_available_lanes(isolated, manager):
     _, fake = isolated
     pool = _memories()
     fake.hits(ks.memory_uri(pool[0]["id"]))
@@ -384,13 +384,11 @@ def test_status_counters_and_lanes_without_a_real_read(isolated, manager):
     assert read["served_by_mopple"] == 1 and read["fallbacks"] == 1 and read["last_fallback_reason"] == "hub_down"
     assert read["timeout_ms"] == 800 and read["breaker"] == "closed" and read["breaker_streak"] == 1
     assert read["mopple_ms_p50"] is not None and read["fallback_reasons"] == {"hub_down": 1}
-    for lane, code in (("brain", "brain_live_vault"), ("rag", "rag_scores")):
-        st = mr.lane_status(lane)
-        assert st["read_available"] is False and st["read_unavailable_code"] == code and st["read_unavailable_reason"]
+    assert mr.lane_status("unknown")["read_available"] is False
     lanes = mr.decorate({**ks.all_status(), "context": cs.status()})
     assert set(lanes) == {"brain", "rag", "memory", "context"}
     assert lanes["memory"]["effective"] == "mopple" and lanes["memory"]["read"]["served_by_mopple"] == 1
-    assert lanes["rag"]["read_available"] is False and lanes["context"]["read_available"] is True
+    assert all(lane["read_available"] for lane in lanes.values())
 
 
 def test_the_log_keeps_no_query_owner_or_text(isolated, manager):
@@ -443,3 +441,104 @@ def test_local_never_imports_the_read_module(tmp_path):
     )
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and "clean" in out.stdout, out.stderr[-2000:]
+
+
+def test_brain_uses_mopple_order_and_live_vault_only(isolated):
+    from src.brain import notes
+    state, fake = isolated
+    state["brain_backend"] = "mopple"
+    core._index.clear()
+    a = notes.create_note(OWNER, "Apple", content="Crisp red fruit")
+    b = notes.create_note(OWNER, "Pear", content="Seasonal green fruit")
+    foreign = notes.create_note(OTHER, "Private", content="secret")
+    fake.hits(foreign["family_uri"], b["family_uri"], a["family_uri"], b["family_uri"])
+    for row in fake.envelope["data"]["hits"]:
+        row.update(kind="note", snippet="obsolete contents")
+    hits = notes.search(OWNER, "orchard")
+    assert [h["path"] for h in hits] == [b["path"], a["path"]]
+    assert hits[0]["snippet"] == "Seasonal green fruit"
+    assert fake.calls[0][1]["scope"]["world"] == core.legacy_world(OWNER)
+    assert _records("brain")[-1]["outcome"] == "mopple"
+    notes.delete_note(OWNER, b["path"])
+    assert [h["path"] for h in notes.search(OWNER, "orchard", limit=1)] == [a["path"]]
+    for row in fake.envelope["data"]["hits"]:
+        row["scope"] = {"sphere": "personal", "world": core.legacy_world(OTHER)}
+    assert notes.search(OWNER, "crisp")[0]["path"] == a["path"]
+    assert _records("brain")[-1]["reason"] == "unmapped"
+    fake.envelope = {"ok": False, "kind": "hub_down"}
+    assert notes.search(OWNER, "crisp")[0]["path"] == a["path"]
+    assert _records("brain")[-1]["reason"] == "hub_down"
+    core._index.clear()
+
+
+def test_ranked_documents_keep_current_owner_locator_and_thresholds(isolated, monkeypatch):
+    from types import SimpleNamespace
+    from src.rag_vector import VectorRAG
+    state, fake = isolated
+    state["rag_backend"] = "mopple"
+    rag = object.__new__(VectorRAG)
+    rag._healthy = True
+    fallback = [{"id": "local"}]
+    monkeypatch.setattr(rag, "_search_local", lambda *a, **k: fallback)
+
+    def get(ids, where, include):
+        assert where == {"owner": OWNER} and set(ids) == {"a", "b", "foreign", "renamed"}
+        return {"ids": ["a", "foreign", "renamed", "b"],
+                "documents": ["red apple", "private", "moved", "green pear"],
+                "metadatas": [{"owner": OWNER, "source": "a", "locator": "p1"},
+                              {"owner": OTHER, "source": "foreign"},
+                              {"owner": OWNER, "source": "elsewhere"},
+                              {"owner": OWNER, "source": "b", "locator": "p2"}],
+                "embeddings": [[1, 0], [1, 0], [1, 0], [3, 4]]}
+
+    rag._lanes = [SimpleNamespace(collection=SimpleNamespace(get=get), name="custom", encode=lambda q: [[2, 0]])]
+    hits = []
+    for key in ["foreign", "b", "renamed", "a", "bad-scope", "bad-uri"]:
+        locator = "p1" if key == "a" else "p2"
+        hits.append({"kind": "document", "uri": ks.document_uri("db", OWNER, key), "locator": locator,
+                     "scope": ks.owner_scope(OWNER), "snippet": "old text", "score": 99,
+                     "source": {"store": "chroma", "database": "db", "source": key,
+                                "chunks": {locator: {"id": key}}}})
+    hits[-2]["scope"] = ks.owner_scope(OTHER)
+    hits[-1]["uri"] = "hoard://faustus/document/rag-bogus"
+    fake.envelope = {"ok": True, "data": {"hits": hits}}
+    results = rag.search("green fruit", k=2, owner=OWNER)
+    assert [r["id"] for r in results] == ["b", "a"]
+    assert results[0] == {"id": "b", "document": "green pear",
+                           "metadata": {"owner": OWNER, "source": "b", "locator": "p2"},
+                           "distance": .4, "vector_similarity": .6, "keyword_score": .5,
+                           "similarity": .57, "embedding_lane": "custom"}
+    assert _records("rag")[-1]["outcome"] == "mopple"
+    assert fake.calls[0][1]["granularity"] == "passage" and fake.calls[0][1]["compact_source"]
+    assert rag.search("green fruit", owner=OWNER, strict=True) == fallback
+    assert rag.search("green fruit", owner=None) == fallback
+    assert len(fake.calls) == 1
+    hits[1]["locator"] = "stale"
+    hits[1]["source"]["chunks"]["stale"] = {"id": "b"}
+    assert [r["id"] for r in rag.search("green fruit", owner=OWNER)] == ["a"]
+    fake.envelope = {"ok": False, "kind": "app_down"}
+    assert rag.search("green fruit", owner=OWNER) == fallback
+    assert _records("rag")[-1]["reason"] == "app_down"
+
+
+def test_rag_mcp_search_uses_server_owner_and_keeps_citations(monkeypatch):
+    import asyncio
+    pytest.importorskip("mcp")
+    from mcp_servers import rag_server
+    from src import rag_singleton
+    from types import SimpleNamespace
+    rows = [{"id": "c1", "metadata": {"source": "paper.pdf", "locator": "p2"}}]
+    calls = []
+
+    def search(query, k, owner):
+        calls.append((query, k, owner))
+        return rows
+
+    monkeypatch.setattr(rag_singleton, "get_rag_manager", lambda: SimpleNamespace(search=search))
+    args = {"action": "search", "query": "tea", "owner": OTHER}
+    monkeypatch.delenv("ODYSSEUS_MCP_RAG_OWNER", raising=False)
+    assert "ODYSSEUS_MCP_RAG_OWNER" in asyncio.run(rag_server.call_tool("manage_rag", args))[0].text
+    monkeypatch.setenv("ODYSSEUS_MCP_RAG_OWNER", OWNER)
+    result = asyncio.run(rag_server.call_tool("manage_rag", args))[0]
+    assert json.loads(result.text)["results"] == rows
+    assert calls == [("tea", 5, OWNER)]

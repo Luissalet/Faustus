@@ -1,17 +1,12 @@
-"""`<lane>_backend = mopple`: memory recall and project concepts read from Mopple's Hoard, the local read as the fallback.
-
-Two lanes read for real (`core.READ_LANES`): ``memory`` (`MemoryManager.get_relevant_memories` and the retrieved
-memories of the turn context) and ``context`` (`project_concepts.Store.understand`). The brain and document lanes keep
-behaving as ``shadow`` under ``mopple`` (`core.READ_UNAVAILABLE` says why).
+"""`<lane>_backend = mopple`: central ranking with local fallback for memory, project concepts,
+note searches and owner-scoped document passages.
 
 Mopple ranks, the local store answers. The question goes to ``mopple_recall`` through the Hub (`core.mopple_call`) in a
 background thread, in the scope the importer used, with a strict deadline (`mopple_read_timeout_ms`, 800 ms by default).
 Each hit's URI is turned back into the local record it was imported from, by hashing the local ids the caller already
-holds: the memories the caller passed in (the owner's own, already filtered), or the concepts of the project's own
-database. A hit that maps to nothing local, or that carries another scope, is dropped, so an answer can never bring in
-another owner's or another project's data. The answer has exactly the local shape: the same memory dicts the local
-recall would return, or ``{query, concepts: [{score, **concept}], neighbors}`` with the neighbours computed locally,
-and never more than the local budget (``k``).
+holds, or by resolving passage citations against the owner's current vector index. Note snippets come from the
+vault. Hits without a local record or from another scope are dropped. Each lane keeps its local result shape,
+including passage distances and concept neighbours, and its own result limit.
 
 As soon as Mopple answers with at least one record that maps, that answer is served and the local read never runs. The
 local read runs, and is served, when Mopple fails, outlives the deadline, answers nothing that maps, the Hub is down,
@@ -41,7 +36,7 @@ from src.brain import mopple_shadow as core
 logger = logging.getLogger(__name__)
 
 READ_LANES = core.READ_LANES
-SETTING_KEYS = {"memory": "memory_backend", "context": "context_backend"}
+SETTING_KEYS = {lane: f"{lane}_backend" for lane in READ_LANES}
 SOURCE_APP = "faustus"
 DEFAULT_TIMEOUT_MS = 800
 MIN_TIMEOUT_MS, MAX_TIMEOUT_MS = 100, 5000
@@ -447,8 +442,8 @@ def summarize(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
 def lane_status(lane: str) -> Dict[str, Any]:
     """The real-read block of one lane: available or not (and why), and, when available, its counters."""
     if lane not in READ_LANES:
-        code, reason = core.READ_UNAVAILABLE.get(lane, ("unknown", "no real read for this lane"))
-        return {"read_available": False, "read_unavailable_code": code, "read_unavailable_reason": reason}
+        return {"read_available": False, "read_unavailable_code": "unknown",
+                "read_unavailable_reason": "no real read for this lane"}
     try:
         records = core.read_log(core.STATUS_WINDOW, log_path(lane))
     except Exception:  # noqa: BLE001

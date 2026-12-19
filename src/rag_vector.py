@@ -87,14 +87,25 @@ def _redaction_meta(redactions: Dict[str, int]) -> Dict[str, Any]:
     return {"redactions": kinds, "redaction_count": int(sum(int(v) for v in redactions.values()))}
 
 
+def _scored_chunk(query_words, doc_id, doc_text, meta, distance, lane_name):
+    vector_sim = 1.0 - distance
+    overlap = len(query_words.intersection(doc_text.lower().split()))
+    keyword_score = overlap / len(query_words) if query_words else 0.0
+    return {
+        "id": doc_id, "document": doc_text, "metadata": meta,
+        "distance": round(distance, 4),
+        "similarity": round(VECTOR_WEIGHT * vector_sim + KEYWORD_WEIGHT * keyword_score, 4),
+        "vector_similarity": round(vector_sim, 4),
+        "keyword_score": round(keyword_score, 4), "embedding_lane": lane_name,
+    }
+
+
 def _shadow_observe_rag(query: Any, k: int, owner: Optional[str], rows: List[Dict[str, Any]], started: float) -> None:
     """`rag_backend` shadow: hand the answered search to the Mopple comparison.
     Under `local` (the default) this reads one setting and returns: nothing is
     imported, no thread, no network. Never raises."""
     try:
         if not isinstance(query, str) or not query.strip():
-            return
-        if str(get_setting("rag_backend", "local") or "local").strip().lower() == "local":
             return
         from src import knowledge_shadow
         knowledge_shadow.observe_rag("search", owner, query, rows, k=k,
@@ -393,9 +404,72 @@ class VectorRAG:
 
     def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
         started = _time.perf_counter()
+        # A strict read checks all lanes. Unscoped searches span owners and cannot use one personal world.
+        try:
+            mode = str(get_setting("rag_backend", "local")).strip().lower()
+        except Exception:
+            mode = "local"
+        if mode == "mopple" and not strict and owner and isinstance(query, str) and query.strip() and k > 0:
+            from src import knowledge_shadow as ks, mopple_read as mr
+            scope = ks.owner_scope(owner)
+            args = {"scope": scope, "kinds": ["document"], "source_app": mr.SOURCE_APP,
+                    "granularity": "passage", "compact_source": True, "limit": mr.recall_limit(k)}
+            return mr.serve("rag", "search", query, args,
+                            lambda hits: self._ranked_passages(query, k, owner, scope, hits),
+                            lambda: self._search_local(query, k, owner))
         rows = self._search_local(query, k, owner, strict=strict)
-        _shadow_observe_rag(query, k, owner, rows, started)
+        if mode == "shadow":
+            _shadow_observe_rag(query, k, owner, rows, started)
         return rows
+
+    def _ranked_passages(self, query, k, owner, scope, hits):
+        """Hydrate cited ids from Chroma. Keep Mopple order and Faustus cosine/keyword thresholds."""
+        from src import knowledge_shadow as ks, mopple_read as mr
+        if not hits or not self.healthy:
+            return []
+        wanted = {}
+        for hit in hits:
+            if hit.get("kind") != "document" or not mr._same_scope(hit, scope):
+                continue
+            origin = hit.get("source") or {}
+            locator = hit.get("locator")
+            if not isinstance(origin, dict) or origin.get("store") != "chroma" or not locator:
+                continue
+            chunk = origin.get("chunks", {}).get(locator, {})
+            chunk_id = chunk.get("id")
+            source = origin.get("source")
+            if (isinstance(chunk_id, str) and chunk_id and origin.get("database")
+                    and hit.get("uri") == ks.document_uri(origin["database"], owner, source)):
+                wanted.setdefault(chunk_id, (source, locator))
+        if not wanted:
+            return []
+        query_words = set(query.lower().split())
+        rows = {}
+        for lane in self._lanes:
+            result = lane.collection.get(ids=list(wanted), where={"owner": owner},
+                                         include=["documents", "metadatas", "embeddings"])
+            if not result["ids"]:
+                continue
+            vector = np.asarray(lane.encode([query])[0], dtype=float)
+            for i, chunk_id in enumerate(result["ids"]):
+                meta = result["metadatas"][i]
+                source = meta.get("source") or ["source-less", chunk_id]
+                if meta.get("owner") != owner or chunk_id not in wanted or wanted[chunk_id][0] != source:
+                    continue
+                locator = str(meta.get("locator") or "")
+                if not locator.strip():
+                    locator = f"chunk:{meta.get('chunk_id', chunk_id)}"
+                if wanted[chunk_id][1] not in (locator, f"{locator}~{chunk_id}"):
+                    continue
+                stored = np.asarray(result["embeddings"][i], dtype=float)
+                norm = np.linalg.norm(vector) * np.linalg.norm(stored)
+                if not np.isfinite(norm) or norm <= 0:
+                    continue
+                distance = 1.0 - float(np.clip(np.dot(vector, stored) / norm, -1.0, 1.0))
+                row = _scored_chunk(query_words, chunk_id, result["documents"][i], meta, distance, lane.name)
+                if chunk_id not in rows or row["similarity"] > rows[chunk_id]["similarity"]:
+                    rows[chunk_id] = row
+        return [rows[key] for key in wanted if key in rows][:k]
 
     def _search_local(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
         if not self.healthy:
@@ -440,22 +514,7 @@ class VectorRAG:
                     doc_text = results["documents"][0][idx]
                     meta = results["metadatas"][0][idx]
 
-                    vector_sim = 1.0 - distance
-                    doc_words = set(doc_text.lower().split())
-                    overlap = len(query_words & doc_words)
-                    keyword_score = overlap / len(query_words) if query_words else 0.0
-                    hybrid_score = (VECTOR_WEIGHT * vector_sim) + (KEYWORD_WEIGHT * keyword_score)
-
-                    candidates.append({
-                        "id": doc_id,
-                        "document": doc_text,
-                        "metadata": meta,
-                        "distance": round(distance, 4),
-                        "similarity": round(hybrid_score, 4),
-                        "vector_similarity": round(vector_sim, 4),
-                        "keyword_score": round(keyword_score, 4),
-                        "embedding_lane": lane.name,
-                    })
+                    candidates.append(_scored_chunk(query_words, doc_id, doc_text, meta, distance, lane.name))
 
             candidates.sort(key=lambda c: c["similarity"], reverse=True)
             top = dedupe_results(candidates, limit=k)

@@ -7,9 +7,8 @@
   computed, the same question is handed to a background worker that asks
   Mopple and appends one JSON line per comparison to
   ``data/brain/mopple-shadow.jsonl``.
-* ``mopple`` - behaves as ``shadow`` for this lane, and the status says why
-  (`READ_UNAVAILABLE`). The memory and project-concept lanes read from Mopple
-  for real under ``mopple`` (`READ_LANES`, `src/mopple_read.py`).
+* ``mopple`` - Mopple ranks scoped note searches. The vault provides current snippets,
+  direct reads and edits. See `src/mopple_read.py`.
 
 Only the read paths of `brain_search` and `brain_read_note` call
 :func:`observe`. It never raises, never blocks and drops the sample when the
@@ -58,26 +57,7 @@ INDEX_TTL_S = 300.0
 INDEX_MISS_REFRESH_S = 30.0
 UNREACHABLE_KINDS = ("hub_down", "app_down", "app_missing", "timeout", "auth")
 
-#: lanes whose `mopple` value reads from Mopple for real (`src/mopple_read.py`); the others keep it as `shadow`
-READ_LANES = ("memory", "context")
-#: why a lane has no real read yet: (code, reason), shown in the status
-READ_UNAVAILABLE = {
-    "brain": ("brain_live_vault",
-              "the vault search is a millisecond lexical index of the owner's live notes and returns a search "
-              "snippet; the central memory holds a one-off import of the vault in a staging world that no refresh "
-              "keeps current, and cannot give that snippet"),
-    "rag": ("rag_scores",
-            "document results carry the vector store's distance and similarity, which the chat and the context "
-            "engine filter with fixed thresholds the central memory's score does not share; its passages would "
-            "have to be mapped back to chunk ids through the vector store's metadata, and a search without an "
-            "owner spans every owner's documents, which no single scope can express"),
-}
-
-
-def shadow_note(lane: str) -> str:
-    """The status note of a lane set to `mopple` that still behaves as `shadow`."""
-    code, _ = READ_UNAVAILABLE.get(lane, ("", ""))
-    return f"the real read is not implemented for this lane ({code}): `mopple` behaves as `shadow`"
+READ_LANES = ("memory", "context", "brain", "rag")
 
 
 # -- the setting ------------------------------------------------------------
@@ -102,9 +82,7 @@ def configured_backend() -> str:
 
 
 def effective_backend(configured: Optional[str] = None) -> str:
-    """What actually runs: ``mopple`` is shadow until the cutover exists."""
-    value = normalize_backend(configured if configured is not None else configured_backend())
-    return "local" if value == "local" else "shadow"
+    return normalize_backend(configured if configured is not None else configured_backend())
 
 
 # -- id mapping -------------------------------------------------------------
@@ -478,7 +456,7 @@ def status(path: Optional[str] = None) -> Dict[str, Any]:
         configured = DEFAULT_BACKEND
     out: Dict[str, Any] = {
         "backend": configured, "effective": effective_backend(configured),
-        "note": (shadow_note("brain") if configured == "mopple" else ""),
+        "note": "",
         "comparisons": 0, "mean_overlap": None, "errors": 0, "last_error": None,
         "mopple_reachable": None, "dropped": _counters["dropped"], "queue_max": QUEUE_MAX,
     }

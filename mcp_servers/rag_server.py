@@ -1,10 +1,11 @@
 """
 rag_server.py
 
-MCP server exposing RAG document management (list, add_directory, remove_directory).
+MCP server exposing RAG document management (list, search, add_directory, remove_directory).
 """
 
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -56,15 +57,17 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="manage_rag",
-            description="Manage RAG indexed documents. List indexed files, add directories, or remove directories.",
+            description="Search indexed passages with citations, list files, or add and remove indexed directories.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "enum": ["list", "add_directory", "remove_directory"],
+                        "enum": ["list", "search", "add_directory", "remove_directory"],
                         "description": "The action to perform",
                     },
+                    "query": {"type": "string", "description": "Passage search for the configured RAG owner"},
+                    "k": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
                     "directory": {"type": "string", "description": "Directory path (for add/remove)"},
                 },
                 "required": ["action"],
@@ -78,9 +81,22 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if name != "manage_rag":
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
 
-    _ensure_init()
     action = arguments.get("action", "")
+    if action == "search":
+        owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
+        if not owner:
+            return [TextContent(type="text", text="Set ODYSSEUS_MCP_RAG_OWNER for passage search.")]
+        query, k = arguments.get("query"), arguments.get("k", 5)
+        if not isinstance(query, str) or not query.strip() or type(k) is not int or not 1 <= k <= 50:
+            return [TextContent(type="text", text="Search requires a query and k between 1 and 50.")]
+        from src.rag_singleton import get_rag_manager
+        rag = await asyncio.to_thread(get_rag_manager)
+        if not rag:
+            return [TextContent(type="text", text="RAG manager not available.")]
+        rows = await asyncio.to_thread(rag.search, query, k=k, owner=owner)
+        return [TextContent(type="text", text=json.dumps({"results": rows}, ensure_ascii=False))]
 
+    _ensure_init()
     if action == "list":
         if not _personal_docs_manager:
             return [TextContent(type="text", text="Personal docs manager not available. RAG may not be configured.")]
