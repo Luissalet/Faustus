@@ -98,3 +98,39 @@ async def test_naive_utc_send_at_unchanged(schedule):
     )
     assert res["success"] is True
     assert stored(res["id"]) == naive
+
+
+@pytest.mark.asyncio
+async def test_scheduled_smtp_envelope_matches_header_addresses(schedule, monkeypatch):
+    from email import message_from_string
+    from unittest.mock import MagicMock
+
+    from routes import email_pollers, email_routes
+
+    endpoint, _ = schedule
+    send_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    to_header = '"Last, First" <to@example.com>'
+    result = await endpoint({
+        "to": to_header, "cc": '"Other, Name" <cc@example.com>',
+        "bcc": '"Hidden, Name" <bcc@example.com>', "body": "Hello",
+        "send_at": send_at.isoformat(),
+    }, owner="alice")
+    assert result["success"] is True
+
+    smtp = MagicMock()
+    monkeypatch.setattr(email_pollers, "SCHEDULED_DB", email_routes.SCHEDULED_DB)
+    monkeypatch.setattr(email_pollers, "utcnow_naive", lambda: send_at.replace(tzinfo=None))
+    monkeypatch.setattr(email_pollers, "_get_email_config", lambda *a, **k: {
+        "from_address": "sender@example.com",
+    })
+    monkeypatch.setattr(email_pollers, "_send_smtp_message", smtp)
+    monkeypatch.setattr(email_pollers, "_imap", MagicMock())
+    monkeypatch.setattr(email_pollers, "_detect_sent_folder", lambda _: "Sent")
+
+    assert email_pollers._scheduled_poll_once() == {"sent": [result["id"]], "failed": []}
+    smtp.assert_called_once()
+    _, _, recipients, wire_message = smtp.call_args.args
+    assert recipients == ["to@example.com", "cc@example.com", "bcc@example.com"]
+    message = message_from_string(wire_message)
+    assert message["To"] == to_header
+    assert "Bcc" not in message

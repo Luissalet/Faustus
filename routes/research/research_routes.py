@@ -1028,8 +1028,10 @@ def setup_research_routes(research_handler, session_manager=None) -> APIRouter:
             p = owned_disk_path
             if p is not None:
                 d = json.loads(p.read_text(encoding="utf-8"))
+                if not d.get("result"):
+                    raise HTTPException(404, "No research result available")
                 out = {
-                    "result": d.get("result", ""),
+                    "result": d["result"],
                     "sources": d.get("sources", []),
                     "raw_findings": d.get("raw_findings", []),
                     "category": d.get("category") or "",

@@ -686,7 +686,7 @@ def _q(name: str) -> str:
     return '"' + (name or "").replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _attach_compose_uploads(outer: MIMEMultipart, tokens, owner=None) -> None:
+def _attach_compose_uploads(outer: MIMEMultipart, tokens, owner=None, *, require_all: bool = False) -> None:
     """Attach each staged item to `outer`, resolving it by (id, owner).
 
     The scheduled-delivery caller passes its persisted row owner as well.
@@ -694,13 +694,15 @@ def _attach_compose_uploads(outer: MIMEMultipart, tokens, owner=None) -> None:
     request-facing caller passes the authenticated user, so a staging id that
     leaked out of one account - through an error log, a shared browser, a
     support session - attaches nothing when replayed from another. Unknown ids
-    are skipped, and the warning carries a prefix rather than the whole
-    capability."""
+    are skipped by default, and the warning carries a prefix rather than the
+    whole capability. Delivery callers can require every requested attachment."""
     if not tokens:
         return
     for token in tokens:
         row = resolve_compose_upload(token, owner) or _legacy_compose_row(token)
         if row is None:
+            if require_all:
+                raise ValueError("A staged attachment is no longer available")
             logger.warning("Staged attachment %s.. is not available", _compose_id_hint(token))
             continue
         # Guess from the display name: the stored file is named by its opaque
@@ -710,9 +712,14 @@ def _attach_compose_uploads(outer: MIMEMultipart, tokens, owner=None) -> None:
         if ctype is None or encoding is not None:
             ctype = "application/octet-stream"
         maintype, subtype = ctype.split("/", 1)
-        with open(row["path"], "rb") as f:
-            part = MIMEBase(maintype, subtype)
-            part.set_payload(f.read())
+        part = MIMEBase(maintype, subtype)
+        try:
+            with open(row["path"], "rb") as f:
+                part.set_payload(f.read())
+        except OSError as exc:
+            if require_all:
+                raise ValueError("A staged attachment could not be read") from exc
+            raise
         encoders.encode_base64(part)
         part.add_header("Content-Disposition", "attachment", filename=row["filename"])
         outer.attach(part)

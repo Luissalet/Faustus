@@ -94,7 +94,9 @@ class ResearchHandler:
         "Nothing was saved; retry starts it again."
     )
 
-    def _write_marker(self, session_id: str, entry: dict, *, error: str = "") -> None:
+    def _write_marker(
+        self, session_id: str, entry: dict, *, error: str = "", preserve_checkpoint: bool = True,
+    ) -> None:
         """Persist the bare state of a run that has no report (yet)."""
         try:
             path = _research_json_path(session_id)
@@ -109,6 +111,9 @@ class ResearchHandler:
                 # Never trample a saved report with a marker.
                 if current.get("result"):
                     return
+            max_rounds = entry.get("max_rounds") or 0
+            if entry.get("resumed_kept"):
+                max_rounds += entry["resumed_kept"]["rounds_done"]
             data = {
                 "marker": True,
                 "query": entry.get("query", ""),
@@ -118,7 +123,7 @@ class ResearchHandler:
                 "category": entry.get("category"),
                 "started_at": entry.get("started_at", 0),
                 "owner": entry.get("owner", ""),
-                "max_rounds": entry.get("max_rounds") or 0,
+                "max_rounds": max_rounds,
                 "effort": entry.get("effort") or "",
                 "connected_options": entry.get("connected_options"),
                 "connected_progress": entry.get("connected_progress"),
@@ -130,14 +135,14 @@ class ResearchHandler:
             # here is exactly what would happen on the timeout/error branches
             # of `start_research`, the two paths a run most needs it to
             # survive.
-            if current.get("checkpoint"):
+            if preserve_checkpoint and current.get("checkpoint"):
                 data["checkpoint"] = current["checkpoint"]
             from core.atomic_io import atomic_write_json
             atomic_write_json(str(path), data, private=True)
         except Exception:
             logger.debug("research marker write failed", exc_info=True)
 
-    def _write_checkpoint(self, session_id: str, checkpoint: dict) -> None:
+    def _write_checkpoint(self, session_id: str, checkpoint: dict) -> bool:
         """Merge a resumable snapshot into the run's marker JSON.
 
         Called from `DeepResearcher`'s checkpoint callback at round and
@@ -148,7 +153,7 @@ class ResearchHandler:
         try:
             path = _research_json_path(session_id)
             if path is None:
-                return
+                return False
             current = {}
             if path.exists():
                 try:
@@ -156,14 +161,16 @@ class ResearchHandler:
                 except Exception:
                     current = {}
             if current.get("result"):
-                return  # never trample a saved report
+                return False  # never trample a saved report
             if not current.get("marker"):
-                return  # nothing to attach a checkpoint to (run not started yet)
+                return False  # nothing to attach a checkpoint to (run not started yet)
             current["checkpoint"] = checkpoint
             from core.atomic_io import atomic_write_json
             atomic_write_json(str(path), current, private=True)
+            return True
         except Exception:
             logger.debug("research checkpoint write failed", exc_info=True)
+            return False
 
     def recover_interrupted(self) -> int:
         """Mark every run that was still running at the last shutdown."""
@@ -263,6 +270,16 @@ class ResearchHandler:
     class NoCheckpointError(ValueError):
         """The marker exists but has no usable checkpoint to resume from."""
 
+    def _is_resumable_marker(self, session_id: str, data: dict, owner: str) -> bool:
+        return bool(
+            data.get("marker")
+            and data.get("owner") == owner
+            and not data.get("result")
+            and not data.get("dismissed")
+            and data.get("status") in {"interrupted", "error", "cancelled"}
+            and self._active_tasks.get(session_id, {}).get("status") != "running"
+        )
+
     def resume_interrupted(
         self,
         session_id: str,
@@ -294,7 +311,7 @@ class ResearchHandler:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
             raise FileNotFoundError(session_id) from exc
-        if data.get("owner") != owner:
+        if not self._is_resumable_marker(session_id, data, owner):
             raise FileNotFoundError(session_id)
         checkpoint = data.get("checkpoint")
         if not isinstance(checkpoint, dict) or not checkpoint.get("rounds_done"):
@@ -353,14 +370,14 @@ class ResearchHandler:
             connected_options=({**data["connected_options"], "prior_progress": data.get("connected_progress")}
                                if isinstance(data.get("connected_options"), dict) else None),
         )
-        # The interrupted card's job is done — its checkpoint has been handed
-        # to the new run. Best-effort: a failed dismiss just leaves the old
-        # marker to be swept up on the next restart like any other.
-        try:
-            self.dismiss_interrupted(session_id, owner)
-        except Exception:
-            logger.debug("dismiss_interrupted after resume failed for %s", session_id,
-                        exc_info=True)
+        # Keep the original checkpoint until its replacement is durable.
+        # Another restart can happen before the new run confirms a round.
+        if self._write_checkpoint(target_session_id, checkpoint):
+            try:
+                self.dismiss_interrupted(session_id, owner)
+            except Exception:
+                logger.debug("dismiss_interrupted after resume failed for %s", session_id,
+                            exc_info=True)
         return {
             "session_id": target_session_id,
             "status": "running",
@@ -378,7 +395,7 @@ class ResearchHandler:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             return False
-        if not data.get("marker") or data.get("owner", "") != owner or data.get("result"):
+        if not self._is_resumable_marker(session_id, data, owner):
             return False
         try:
             path.unlink()
@@ -588,9 +605,9 @@ class ResearchHandler:
         max_rounds is the safety cap; the AI's _should_stop decision (after
         min_rounds) terminates the loop earlier in normal operation.
 
-        `resumed_from`/`resumed_kept` are informational only (a checkpoint
-        resume passing the originating session_id and what it kept) —
-        stamped onto the saved result so the run's origin is not lost.
+        `resumed_from` records the original session. `resumed_kept` counts
+        confirmed work so the next checkpoint preserves the total already
+        used. Both are stored with the result.
         """
         if _research_json_path(session_id) is None:
             raise ValueError("Invalid research session_id")
@@ -678,8 +695,7 @@ class ResearchHandler:
             "category": category,
             # SECURITY: track ownership so all reads / saves can filter by user.
             "owner": owner or "",
-            # The cap this run was asked to honor — a resume of this run
-            # (if it too gets interrupted) needs it to subtract rounds_done.
+            # Remaining budget for this run. The marker also counts inherited rounds.
             "max_rounds": max_rounds,
             "effort": effort_level,
             "resumed_from": resumed_from,
@@ -692,7 +708,7 @@ class ResearchHandler:
             "incremental_keep_report": None,
         }
         self._active_tasks[session_id] = entry
-        self._write_marker(session_id, entry)
+        self._write_marker(session_id, entry, preserve_checkpoint=False)
 
         def on_progress(event):
             entry["progress"] = {**event, "model": llm_model}
@@ -700,6 +716,11 @@ class ResearchHandler:
                 entry["connected_progress"] = {k: event[k] for k in ("plan", "timeline", "data_scope") if k in event}
 
         def on_checkpoint(checkpoint: dict):
+            if resumed_kept:
+                checkpoint = {
+                    **checkpoint,
+                    "rounds_done": checkpoint["rounds_done"] + resumed_kept["rounds_done"],
+                }
             self._write_checkpoint(session_id, checkpoint)
             if connected_options is not None:
                 self._write_marker(session_id, entry)
@@ -742,11 +763,12 @@ class ResearchHandler:
                     ),
                     timeout=hard_timeout,
                 )
-                entry["result"] = result
-                entry["status"] = "done"
                 await self._maybe_blind_review(
                     entry, query=query, llm_endpoint=llm_endpoint, llm_model=llm_model,
+                    report_text=result,
                 )
+                entry["result"] = result
+                entry["status"] = "done"
                 self._save_result(session_id, entry)
                 # Persist to DB via callback (ensures result survives even if SSE disconnected)
                 try:
@@ -1168,7 +1190,8 @@ class ResearchHandler:
                 pass
 
     async def _maybe_blind_review(self, entry: dict, *, query: str,
-                                   llm_endpoint: str, llm_model: str) -> None:
+                                   llm_endpoint: str, llm_model: str,
+                                   report_text: Optional[str] = None) -> None:
         """Run src.research_review.blind_review over the just-finished report
         and attach it to `entry["blind_review"]`, right next to
         `citation_registry` in the JSON `_save_result` writes below.
@@ -1188,7 +1211,8 @@ class ResearchHandler:
             from src.research_review import blind_review, normalize_writer_self_score
 
             researcher = entry.get("researcher")
-            report_text = entry.get("result") or ""
+            if report_text is None:
+                report_text = entry.get("result") or ""
             sources = (self._extract_sources(researcher.findings)
                        if researcher and researcher.findings else [])
             coverage = None

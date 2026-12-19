@@ -289,11 +289,13 @@ ventana, `evidence`, `method`, `ratified`; el ratificado primero) y
 sigue `active`, o una nota con `caduca`, `expires` o `valid_until` en su
 frontmatter; `state` es `expired` o `soon` (caduca dentro de `soon_days`).
 
-Acciones de `resolve`: `keep` (ratifica ese hecho y archiva los otros valores de
-la misma entidad y relación), `archive` (un hecho pasa a `retracted`, una nota a
-la papelera; nada se borra), `update` (`value` sustituye al valor, el anterior
+Acciones de `resolve`: `keep` (ratifica ese hecho y archiva los otros valores
+vigentes de la misma entidad y relación), `archive` (un hecho pasa a
+`retracted` y una nota va a la papelera), `update` (`value` sustituye al valor,
+el anterior
 queda cerrado como `superseded` y el nuevo ratificado) y `renew` (`until` es la
-nueva fecha de caducidad; cadena vacía la quita). Un dato mal formado es 400.
+nueva fecha de caducidad y una cadena vacía la quita). Renovar la caducidad
+de una nota conserva su contenido. Un dato mal formado es 400.
 
 ### Galaxia
 

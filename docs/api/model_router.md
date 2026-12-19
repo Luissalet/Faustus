@@ -332,3 +332,8 @@ con una indicación para reformular la petición. El flujo usa
 `provider_repetition_exhausted` y HTTP 422 para la respuesta sin streaming.
 El plazo exterior del llamante, la cancelación y las reglas de reintento para
 otros errores siguen aplicándose.
+
+En el flujo nativo de `/api/chat`, el aborto por alcanzar el límite de
+repetición se clasifica como `degenerate_output` tanto si llega en un evento del
+stream como si llega en una respuesta HTTP 400. El bucle del agente aplica su
+recuperación de salida repetitiva.

@@ -143,3 +143,85 @@ def test_external_ref_too_long_is_rejected_by_the_model(_calendar_routes):
             dtstart="2026-09-20T10:30:00+02:00",
             external_ref="x" * 201,
         )
+
+
+@pytest.mark.asyncio
+async def test_calendar_tool_deletes_only_the_listed_occurrence(_calendar_routes, monkeypatch):
+    import json
+    from src.tools.calendar import do_manage_calendar
+
+    monkeypatch.setattr(cdb, "SessionLocal", _TS)
+    router = _calendar_routes.setup_calendar_routes()
+    create = _route_endpoint(router, "/events", "POST")
+    delete = _route_endpoint(router, "/events/{uid}", "DELETE")
+    owner = "recurrences-" + str(id(router))
+    request = _request(owner)
+    payload = _calendar_routes.EventCreate(
+        summary="Weekly appointment",
+        dtstart="2026-09-01",
+        dtend="2026-09-02",
+        all_day=True,
+        rrule="FREQ=WEEKLY;COUNT=3",
+    )
+    http_uid = (await create(request, payload))["uid"]
+    tool_uid = (await create(request, payload))["uid"]
+    day = "2026-09-08"
+
+    http_result = await delete(request, f"{http_uid}::{day}", scope="occurrence")
+    tool_result = await do_manage_calendar(json.dumps({
+        "action": "delete_event",
+        "uid": f"{tool_uid}::{day}",
+    }), owner=owner)
+    assert tool_result["exit_code"] == 0
+    with _TS() as db:
+        http_event = db.get(CalendarEvent, http_uid)
+        tool_event = db.get(CalendarEvent, tool_uid)
+        assert tool_event is not None
+        assert tool_event.rrule == http_event.rrule
+        assert json.loads(tool_event.recurrence_exdates) == [http_result["exdate"]]
+
+    series_result = await do_manage_calendar(json.dumps({
+        "action": "delete_event",
+        "uid": tool_uid,
+    }), owner=owner)
+    assert series_result["exit_code"] == 0
+    with _TS() as db:
+        assert db.get(CalendarEvent, tool_uid) is None
+
+
+
+@pytest.mark.asyncio
+async def test_calendar_tool_lists_then_deletes_only_the_listed_occurrence(
+    _calendar_routes, monkeypatch,
+):
+    import json
+    from src.tools.calendar import do_manage_calendar
+
+    monkeypatch.setattr(cdb, "SessionLocal", _TS)
+    router = _calendar_routes.setup_calendar_routes()
+    create = _route_endpoint(router, "/events", "POST")
+    owner = "list-recurrences-" + str(id(router))
+    request = _request(owner)
+    result = await create(request, _calendar_routes.EventCreate(
+        summary="Weekly meeting",
+        dtstart="2026-09-01",
+        dtend="2026-09-02",
+        all_day=True,
+        rrule="FREQ=WEEKLY;COUNT=3",
+    ))
+    base_uid = result["uid"]
+    listing = {"action": "list_events", "start": "2026-09-08", "end": "2026-09-16"}
+
+    before = await do_manage_calendar(json.dumps(listing), owner=owner)
+    assert before["exit_code"] == 0
+    assert [row["uid"] for row in before["events"]] == [
+        f"{base_uid}::2026-09-08", f"{base_uid}::2026-09-15",
+    ]
+
+    deleted = await do_manage_calendar(json.dumps({
+        "action": "delete_event",
+        "uid": before["events"][0]["uid"],
+    }), owner=owner)
+    assert deleted["exit_code"] == 0
+    after = await do_manage_calendar(json.dumps(listing), owner=owner)
+    assert [row["uid"] for row in after["events"]] == [f"{base_uid}::2026-09-15"]

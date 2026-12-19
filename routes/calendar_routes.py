@@ -749,6 +749,24 @@ def _occurrence_exdate_key(uid: str, ev: CalendarEvent) -> str:
     return suffix[:16]
 
 
+def _exclude_recurring_occurrence(uid: str, ev: CalendarEvent) -> str:
+    key = _occurrence_exdate_key(uid, ev)
+    if not key:
+        raise ValueError("Invalid recurring occurrence uid")
+    exdates = _recurrence_exdates(ev)
+    if key not in exdates:
+        exdates.append(key)
+        ev.recurrence_exdates = json.dumps(sorted(exdates))
+    return key
+
+
+def _event_in_window(start: datetime, end: datetime):
+    return and_(
+        CalendarEvent.dtstart < end,
+        or_(CalendarEvent.dtend > start, CalendarEvent.rrule != ""),
+    )
+
+
 def _expand_rrule(
     ev: CalendarEvent, start: datetime, end: datetime
 ) -> List[dict]:
@@ -1537,21 +1555,7 @@ def setup_calendar_routes(upload_handler=None) -> APIRouter:
             q = db.query(CalendarEvent).join(CalendarCal).filter(
                 CalendarEvent.status != "cancelled",
                 CalendarCal.owner == owner,
-                or_(
-                    # Non-recurring: event times must overlap the query window
-                    and_(
-                        or_(CalendarEvent.rrule == "", CalendarEvent.rrule.is_(None)),
-                        CalendarEvent.dtstart < end_dt,
-                        CalendarEvent.dtend > start_dt,
-                    ),
-                    # Recurring: dtstart before window end — RRULE expansion
-                    # generates the actual occurrences within the window
-                    and_(
-                        CalendarEvent.rrule.isnot(None),
-                        CalendarEvent.rrule != "",
-                        CalendarEvent.dtstart < end_dt,
-                    ),
-                ),
+                _event_in_window(start_dt, end_dt),
             )
             if calendar:
                 q = q.filter(
@@ -1742,13 +1746,10 @@ def setup_calendar_routes(upload_handler=None) -> APIRouter:
             is_occurrence_delete = scope in {"occurrence", "instance"} and "::" in uid and bool(ev.rrule)
             is_caldav = ev.calendar and _is_remote_source(ev.calendar.source)
             if is_occurrence_delete:
-                key = _occurrence_exdate_key(uid, ev)
-                if not key:
-                    raise HTTPException(400, "Invalid recurring occurrence uid")
-                exdates = _recurrence_exdates(ev)
-                if key not in exdates:
-                    exdates.append(key)
-                ev.recurrence_exdates = json.dumps(sorted(exdates))
+                try:
+                    key = _exclude_recurring_occurrence(uid, ev)
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc)) from exc
                 if is_caldav:
                     ev.caldav_sync_pending = "update"
                 db.commit()

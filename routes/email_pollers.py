@@ -1388,10 +1388,13 @@ async def _auto_summarize_poller():
 def _scheduled_poll_once() -> dict:
     """One pass of the scheduled-email queue: pick up any rows whose
     `send_at` is past, deliver via SMTP, append to Sent, update status.
+    The SMTP envelope uses the same To/Cc/Bcc parser as immediate sends.
     Returns a small summary dict — useful for the CLI wrapper. Safe to
     invoke from a cron job (single-shot) or the long-running poller.
     """
     import sqlite3
+    from routes.email_routes import _envelope_recipients
+
     sent = []
     failed = []
     try:
@@ -1462,12 +1465,8 @@ def _scheduled_poll_once() -> dict:
                 body_container.attach(MIMEText(f"<html><body>{html_body}</body></html>", "html", "utf-8"))
                 if has_atts:
                     outer.attach(body_container)
-                    _attach_compose_uploads(outer, attachments, owner=row_owner)
-                recipients = [a.strip() for a in (r[1] or "").split(",") if a.strip()]
-                if r[2]:
-                    recipients.extend([a.strip() for a in r[2].split(",") if a.strip()])
-                if r[3]:
-                    recipients.extend([a.strip() for a in r[3].split(",") if a.strip()])
+                    _attach_compose_uploads(outer, attachments, owner=row_owner, require_all=True)
+                recipients = _envelope_recipients(r[1], r[2], r[3])
 
                 _send_smtp_message(cfg, cfg["from_address"], recipients, outer.as_string(),
                                    dedup_key=f"scheduled_email:{sid}")

@@ -160,12 +160,19 @@ def searxng_search_results(query: str, count: int = 10, time_filter: str = None)
     """Perform a web search using configured provider with caching and retry."""
     settings = _get_search_settings()
     search_provider = settings.get("search_provider", "searxng")
+    if search_provider == "disabled":
+        logger.info("Search is disabled via admin settings")
+        return []
+
+    provider_chain = _build_provider_chain(search_provider)
     result_count = _get_result_count()
     # Use configured count if caller used default
     if count == 10:
         count = result_count
 
-    cache_key = generate_cache_key(f"{query}|{count}|{time_filter}")
+    query_key = generate_cache_key(query)
+    variant = json.dumps([provider_chain, count, time_filter], separators=(",", ":"))
+    cache_key = f"{query_key}-{generate_cache_key(variant)}"
     cache_file = SEARCH_CACHE_DIR / f"{cache_key}.cache"
 
     # Check cache
@@ -189,12 +196,6 @@ def searxng_search_results(query: str, count: int = 10, time_filter: str = None)
             search_cache_index.pop(cache_key, None)
 
     logger.debug(f"Search cache miss for query: {query}")
-
-    if search_provider == "disabled":
-        logger.info("Search is disabled via admin settings")
-        return []
-
-    provider_chain = _build_provider_chain(search_provider)
 
     results: List[dict] = []
     for provider_name in provider_chain:
@@ -251,20 +252,16 @@ def invalidate_search_cache(query: Optional[str] = None) -> None:
         search_cache_index.clear()
         logger.info("All search cache entries have been cleared.")
     else:
-        # Match the key the write path stores: searxng_search_results replaces
-        # the caller's default count with the configured _get_result_count()
-        # (default 5), so a hardcoded "|10|None" never matched a real entry.
-        cache_key = generate_cache_key(f"{query}|{_get_result_count()}|None")
-        cache_file = SEARCH_CACHE_DIR / f"{cache_key}.cache"
-        if cache_file.exists():
+        query_key = generate_cache_key(query)
+        legacy_key = generate_cache_key(f"{query}|{_get_result_count()}|None")
+        variants = SEARCH_CACHE_DIR.glob(f"{query_key}-*.cache")
+        for cache_file in [SEARCH_CACHE_DIR / f"{legacy_key}.cache", *variants]:
             try:
                 cache_file.unlink(missing_ok=True)
-                search_cache_index.pop(cache_key, None)
-                logger.info(f"Cache entry for query '{query}' has been invalidated.")
-            except Exception as e:
-                error_logger.warning(f"Failed to delete cache file for query '{query}': {e}")
-        else:
-            logger.info(f"No cache entry found for query '{query}'.")
+                search_cache_index.pop(cache_file.stem, None)
+            except OSError as exc:
+                error_logger.warning("Failed to delete search cache file %s: %s", cache_file, exc)
+        logger.info("Cache entries for query '%s' have been invalidated.", query)
 
 
 # ----------------------------------------------------------------------

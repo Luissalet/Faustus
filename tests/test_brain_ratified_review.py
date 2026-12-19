@@ -74,6 +74,23 @@ def test_equal_dates_leave_a_contradiction_that_ratify_settles(store):
     assert {r["status"] for r in kept} == {"active", "retracted"}
 
 
+def test_resolving_contradiction_keeps_future_fact(store):
+    ada, chosen, alternative = _two_employers()
+    future = entities.add_relation(
+        OWNER, ada["id"], "works_at", dst_value="Future Lab",
+        valid_from=_iso(180), method="llm",
+    )
+    options = review.contradictions(OWNER)[0]["options"]
+    assert {option["relation_id"] for option in options} == {chosen["id"], alternative["id"]}
+
+    result = review.resolve(OWNER, "keep", f"rel:{chosen['id']}")
+
+    assert result["changed"] == [f"rel:{chosen['id']}", f"rel:{alternative['id']}"]
+    rows = entities.list_relations(OWNER, entity_id=ada["id"], include_retracted=True)
+    saved_future = next(row for row in rows if row["id"] == future["id"])
+    assert saved_future == future
+
+
 def test_ratified_fact_is_not_closed_by_a_newer_unratified_one(store):
     ada = entities.upsert_entity(OWNER, "Ada", type="person")
     old = entities.add_relation(OWNER, ada["id"], "works_at", dst_value="Cordera Labs",
@@ -138,6 +155,21 @@ def test_expired_note_from_frontmatter(store):
     assert review.expired(OWNER) == []
     review.resolve(OWNER, "archive", "note:Notes/Promo.md")
     assert not ratified.is_ratified(OWNER, "note:Notes/Promo.md")
+
+
+@pytest.mark.parametrize("until", ["2037-01-02", ""])
+def test_renewing_note_preserves_its_markdown_body(store, until):
+    from src.brain import frontmatter, notes
+
+    path = "Notes/Promo.md"
+    body = "\n# Promotion\n\nSee [[Details]].\n\n"
+    notes.write_note(OWNER, path, f"---\ntitle: Promo\ncaduca: 2020-01-01\n---\n{body}")
+
+    review.resolve(OWNER, "renew", f"note:{path}", until=until)
+
+    updated = notes.read_note(OWNER, path)
+    assert updated["frontmatter"].get("caduca") == (until or None)
+    assert frontmatter.split_raw(updated["content"])[1] == body
 
 
 def test_facts_and_profile_carry_the_ratified_flag(store):

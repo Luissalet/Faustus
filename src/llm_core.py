@@ -7661,6 +7661,20 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                 if r.status_code != 200:
                     raw = (await r.aread()).decode(errors="replace")
                     friendly = _format_upstream_error(r.status_code, raw, target_url)
+                    error_class = _retry_error_class(status=r.status_code)
+                    if r.status_code == 400:
+                        try:
+                            detail = json.loads(raw)
+                        except ValueError:
+                            detail = raw
+                        if isinstance(detail, dict):
+                            detail = detail.get("error")
+                        if isinstance(detail, dict):
+                            detail = detail.get("message")
+                        if isinstance(detail, str) and detail.strip().casefold().startswith(
+                            "prediction aborted, token repeat limit reached"
+                        ):
+                            error_class = DEGENERATE_OUTPUT_ERROR_CLASS
                     _should_retry, _wait, _classification, _retryable = _stream_retry_decision(
                         status=r.status_code, headers=r.headers, attempt=_attempt,
                         max_retries=max_retries, budget=_budget, delta_emitted=False,
@@ -7674,7 +7688,7 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                         should_retry=_should_retry, wait=_wait,
                         error_chunk=_stream_status_error_chunk(
                             r.status_code, friendly, raw,
-                            error_class=_retry_error_class(status=r.status_code),
+                            error_class=error_class,
                             attempts=_attempt,
                             retryable=_retryable,
                         ),

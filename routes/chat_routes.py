@@ -5243,6 +5243,11 @@ def setup_chat_routes(
         if not api_version.is_supported(_client_api_version):
             raise HTTPException(426, api_version.upgrade_required_detail(_client_api_version))
         _active_run = agent_runs.get_active_run(session_id)
+        if _active_run is None and run_id is not None:
+            # The run ended while the client was cut off: its retained events
+            # (last text, the terminal error or [DONE]) are still owed to the
+            # caller that names that exact run.
+            _active_run = agent_runs.get_retained_run(session_id, run_id)
         if _active_run is None or (run_id is not None and _active_run.run_id != run_id):
             raise HTTPException(404, "No active run for this session")
         return StreamingResponse(

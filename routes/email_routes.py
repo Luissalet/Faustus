@@ -4751,7 +4751,10 @@ def setup_email_routes():
 
         if has_attachments:
             outer.attach(body_container)
-            _attach_compose_uploads(outer, req.attachments, owner=owner)
+            try:
+                _attach_compose_uploads(outer, req.attachments, owner=owner, require_all=True)
+            except ValueError as exc:
+                return {"success": False, "error": str(exc)}
 
         # Build recipient list (parse the address grammar so display names with
         # commas don't get split into broken envelope addresses)

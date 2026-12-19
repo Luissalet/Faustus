@@ -664,3 +664,49 @@ async def test_sync_endpoint_aggregates_caldav_and_google(db, prefs, monkeypatch
     assert result["errors"] == ["caldav oops"]
     assert result["caldav"]["events"] == 2
     assert result["google"]["events"] == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second_page_status", [410, 502])
+async def test_pull_discards_events_from_an_incomplete_calendar(
+    db, prefs, monkeypatch, second_page_status,
+):
+    _make_account(prefs, sync_tokens={"primary": "old-token"})
+
+    def event(event_id):
+        return {
+            "id": event_id,
+            "summary": event_id,
+            "start": {"date": "2026-03-01"},
+            "end": {"date": "2026-03-02"},
+        }
+
+    def handler(request):
+        path = request.url.path
+        params = request.url.params
+        if path.endswith("/calendarList"):
+            return httpx.Response(200, json={"items": [
+                {"id": "primary", "primary": True},
+                {"id": "secondary"},
+            ]})
+        if path.endswith("/secondary/events"):
+            return _events_list_response([event("complete")], next_sync_token="secondary-new")
+        assert path.endswith("/primary/events")
+        if params.get("pageToken"):
+            return httpx.Response(second_page_status)
+        if params.get("syncToken"):
+            return _events_list_response([event("incomplete")], next_page_token="page-2")
+        return _events_list_response([event("recovered")], next_sync_token="primary-new")
+
+    _use_mock_transport(monkeypatch, handler)
+    result = await gsync.pull("tester")
+    expected = {"complete", "recovered"} if second_page_status == 410 else {"complete"}
+    with db() as session:
+        assert {row.summary for row in session.query(CalendarEvent).all()} == expected
+    assert result["events"] == len(expected)
+    assert bool(result["errors"]) == (second_page_status == 502)
+    account = gaccounts.list_accounts("tester", public=False)[0]
+    assert account["sync_tokens"] == {
+        "primary": "primary-new" if second_page_status == 410 else "old-token",
+        "secondary": "secondary-new",
+    }

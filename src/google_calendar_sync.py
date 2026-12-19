@@ -18,13 +18,16 @@ Design notes, mirroring caldav_sync's:
   The Google calendar id itself is stored in ``caldav_base_url`` (a generic
   "remote calendar identifier" string column caldav_sync already uses the
   same way for its remote URL — reused here rather than adding a column).
-- Events upsert by a uid of the form ``google:{account_id}:{event_id}``.
-  ``remote_href`` holds the Google event id, ``remote_etag`` the Google
+- Events match the Google event id in ``remote_href`` within their calendar.
+  An event created locally keeps its existing uid through push and pull.
+  A newly imported event uses ``google:{account_id}:{event_id}``.
+  ``remote_etag`` holds the Google
   ``etag`` (used for optimistic-concurrency ``If-Match`` on push, exactly
   like caldav_writeback's CONN-04 conflict handling).
 - An incremental sync uses Google's ``syncToken`` (stored per-calendar on the
   account, ``sync_tokens``); a 410 (token expired server-side) drops it and
-  redoes that one calendar as a full window sync.
+  redoes that one calendar as a full window sync. A calendar's event
+  changes are committed only after all pages have been fetched and applied.
 - A cancelled *exceptional instance* of a recurring event (``recurringEventId``
   set, ``status="cancelled"``) becomes an EXDATE on the local master series,
   matching how CalDAV EXDATEs are represented locally. A cancelled *master*
@@ -255,6 +258,8 @@ def _pull_account(owner: str, acc: dict, token: str, client, result: dict) -> No
                 result["events"] += ev_count
                 result["deleted"] += del_count
             except _GoogleGoneError:
+                # A failed page can leave edits from earlier pages in the session.
+                db.rollback()
                 sync_tokens.pop(gcal_id, None)
                 try:
                     new_token, ev_count, del_count = _sync_calendar_events(
@@ -264,8 +269,10 @@ def _pull_account(owner: str, acc: dict, token: str, client, result: dict) -> No
                     result["events"] += ev_count
                     result["deleted"] += del_count
                 except Exception as e2:
+                    db.rollback()
                     result["errors"].append(f"{display_name}: resync after 410 failed ({str(e2)[:160]})")
             except Exception as e:
+                db.rollback()
                 result["errors"].append(f"{display_name}: {str(e)[:200]}")
     finally:
         db.close()
@@ -316,6 +323,15 @@ def _sync_calendar_events(db, owner, local_cal_id, client, token, account_id, gc
     return next_sync_token, events_seen, deleted
 
 
+def _find_pulled_event(db, calendar_id, uid, remote_id, pending):
+    from core.database import CalendarEvent
+
+    return pending.get(uid) or db.query(CalendarEvent).filter(
+        CalendarEvent.calendar_id == calendar_id,
+        (CalendarEvent.uid == uid) | (CalendarEvent.remote_href == remote_id),
+    ).order_by(CalendarEvent.uid != uid).first()
+
+
 def _apply_event(db, owner, local_cal_id, account_id, item: dict, pending: dict):
     from core.database import CalendarEvent
 
@@ -326,16 +342,12 @@ def _apply_event(db, owner, local_cal_id, account_id, item: dict, pending: dict)
     status = item.get("status") or "confirmed"
     recurring_event_id = item.get("recurringEventId")
 
-    existing = pending.get(uid) or db.query(CalendarEvent).filter(
-        CalendarEvent.uid == uid, CalendarEvent.calendar_id == local_cal_id,
-    ).first()
+    existing = _find_pulled_event(db, local_cal_id, uid, item_id, pending)
 
     if recurring_event_id and status == "cancelled":
         # A single occurrence was cancelled: exdate the local master series.
         master_uid = f"google:{account_id}:{recurring_event_id}"
-        master = pending.get(master_uid) or db.query(CalendarEvent).filter(
-            CalendarEvent.uid == master_uid, CalendarEvent.calendar_id == local_cal_id,
-        ).first()
+        master = _find_pulled_event(db, local_cal_id, master_uid, recurring_event_id, pending)
         orig = item.get("originalStartTime") or {}
         if master and orig:
             start_dt, all_day, _ = _parse_gtime(orig)

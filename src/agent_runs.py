@@ -1391,6 +1391,13 @@ def get_active_run(session_id: str) -> Optional[_Run]:
     return r if r and r.status == "running" else None
 
 
+def get_retained_run(session_id: str, run_id: Optional[str]) -> Optional[_Run]:
+    """The run with exactly this id, live or already finished, while its
+    buffer is still retained in memory; never another run of the session."""
+    r = _RUNS.get(session_id)
+    return r if r is not None and run_id and r.run_id == run_id else None
+
+
 def run_status_snapshot(session_id: str, run_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Observe a run, including its terminal error, without starting or replaying it.
 

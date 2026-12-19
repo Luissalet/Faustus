@@ -299,3 +299,82 @@ def test_pre_registry_flat_tokens_still_resolve(staging):
     # New staging never creates one: every id is 32 hex with no name in it.
     row = email_helpers.register_compose_upload("alice", "x.txt", content=b"x")
     assert "_" not in row["id"]
+
+
+@pytest.mark.asyncio
+async def test_scheduled_delivery_fails_if_an_attachment_is_unavailable(
+    staging, tmp_path, monkeypatch,
+):
+    import sqlite3
+    from contextlib import closing
+    from unittest.mock import MagicMock
+
+    from routes import email_pollers
+
+    db_path = tmp_path / "scheduled_emails.db"
+    monkeypatch.setattr(email_helpers, "SCHEDULED_DB", db_path)
+    monkeypatch.setattr(email_routes, "SCHEDULED_DB", db_path)
+    monkeypatch.setattr(email_pollers, "SCHEDULED_DB", db_path)
+    email_helpers._init_scheduled_db()
+    send_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    row = email_helpers.register_compose_upload(
+        "alice", "invoice.txt", content=b"Synthetic invoice",
+    )
+    endpoint = _route_endpoint(email_routes.setup_email_routes(), "/api/email/schedule", "POST")
+    scheduled = await endpoint({
+        "to": "to@example.com", "body": "See attachment",
+        "send_at": send_at.isoformat(), "attachments": [row["id"]],
+    }, owner="alice")
+    assert scheduled["success"] is True
+
+    # Simulate the staged file becoming unavailable after the message was queued.
+    monkeypatch.setattr(email_helpers, "resolve_compose_upload", lambda *a, **k: None)
+    monkeypatch.setattr(email_pollers, "utcnow_naive", lambda: send_at.replace(tzinfo=None))
+    monkeypatch.setattr(email_pollers, "_get_email_config", lambda *a, **k: {
+        "from_address": "sender@example.com",
+    })
+    smtp = MagicMock()
+    monkeypatch.setattr(email_pollers, "_send_smtp_message", smtp)
+    monkeypatch.setattr(email_pollers, "_imap", MagicMock())
+    monkeypatch.setattr(email_pollers, "_detect_sent_folder", lambda _: "Sent")
+    monkeypatch.setattr(email_pollers, "_cleanup_compose_uploads", MagicMock())
+
+    result = email_pollers._scheduled_poll_once()
+    smtp.assert_not_called()
+    assert result["sent"] == []
+    assert [failure["id"] for failure in result["failed"]] == [scheduled["id"]]
+    with closing(sqlite3.connect(db_path)) as db:
+        state, error = db.execute(
+            "SELECT status, error FROM scheduled_emails WHERE id = ?", (scheduled["id"],),
+        ).fetchone()
+    assert state == "failed"
+    assert "attachment" in error.lower()
+    assert row["id"] not in error
+
+
+
+@pytest.mark.asyncio
+async def test_immediate_delivery_is_not_queued_with_a_missing_attachment(staging, monkeypatch):
+    from fastapi import BackgroundTasks
+
+    monkeypatch.setattr(email_routes, "_resolve_send_config", lambda *a, **k: {
+        "from_address": "sender@example.com",
+        "smtp_host": "127.0.0.1",
+        "smtp_port": 1,
+        "smtp_user": "sender@example.com",
+        "smtp_password": "synthetic",
+    })
+    endpoint = _route_endpoint(email_routes.setup_email_routes(), "/api/email/send", "POST")
+    tasks = BackgroundTasks()
+    token = "missing-synthetic-attachment"
+    request = email_routes.SendEmailRequest(
+        to="recipient@example.com",
+        subject="With an attachment",
+        body="Please see attached",
+        attachments=[token],
+    )
+    result = await endpoint(request, tasks, owner="alice")
+    assert result["success"] is False
+    assert "attachment" in result["error"].lower()
+    assert token not in result["error"]
+    assert tasks.tasks == []

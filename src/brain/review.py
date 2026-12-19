@@ -200,7 +200,7 @@ def resolve(owner: Any, action: str, ref: str, *, value: str = "", until: Option
     """One quick action on a contradiction option, an expired fact or a note.
 
     * ``keep``    — ratify `ref` (a ``rel:``) and archive the other open values
-      of the same entity and relation;
+      of the same entity and relation that are valid now;
     * ``archive`` — a fact becomes ``retracted``; a note goes to the vault trash;
     * ``update``  — `value` replaces the fact's value (the old one is closed as
       superseded, the new one is ratified);
@@ -226,12 +226,13 @@ def resolve(owner: Any, action: str, ref: str, *, value: str = "", until: Option
 
     rel = _relation(owner, ident)
     if action == "keep":
+        instant = _now()
         changed = [f"rel:{ident}"]
         ratified.ratify(owner, f"rel:{ident}", note)
         for other in entities.list_relations(owner, entity_id=rel["src"], include_closed=False):
             if other["id"] == ident or other["src"] != rel["src"] or other["rel"] != rel["rel"]:
                 continue
-            if _value(other) == _value(rel):
+            if _value(other) == _value(rel) or not entities._relation_window_covers(other, instant):
                 continue
             _retract(other["id"], stamp)
             changed.append(f"rel:{other['id']}")
@@ -293,8 +294,9 @@ def _resolve_note(owner: str, action: str, path: str, until: Optional[str], stam
         current = notes.read_note(owner, path)
         front = current.get("frontmatter") or {}
         key = next((k for k in EXPIRY_KEYS if k in front), "caduca")
-        patched = fm.patch_header(current["content"], {key: stop[:10] if stop else None})
-        notes.write_note(owner, path, patched)
+        _, body = fm.split_raw(current["content"])
+        header = fm.patch_header(current["content"], {key: stop[:10] if stop else None})
+        notes.write_note(owner, path, header + body)
         return {"action": action, "ref": ref, "changed": [ref], "expires_at": stop, "entities": []}
     raise ReviewError(f"a note supports archive and renew, not {action}")
 

@@ -423,3 +423,129 @@ def test_the_screen_offers_three_actions_on_a_checkpointed_interrupted_card():
     assert "checkpoint?: ResearchCheckpoint" in adapter
     route = (ROOT / "routes/research/research_routes.py").read_text(encoding="utf-8")
     assert '@router.post("/api/research/{session_id}/resume")' in route
+
+
+def test_running_checkpoint_cannot_be_resumed_or_dismissed(data_dir, monkeypatch):
+    h = _handler()
+    session_id = "rp-running"
+    owner = "example-user"
+    entry = {"query": "q", "status": "running", "owner": owner, "max_rounds": 6}
+    h._active_tasks[session_id] = entry
+    h._write_marker(session_id, entry)
+    h._write_checkpoint(session_id, {"rounds_done": 2, "findings": [_finding("a")]})
+    path = data_dir / f"{session_id}.json"
+    original = path.read_bytes()
+    starts = []
+    resolutions = []
+    monkeypatch.setattr(h, "start_research", lambda **kwargs: starts.append(kwargs))
+
+    def resolve_endpoint(model):
+        resolutions.append(model)
+        return "http://unused.invalid", "m", None
+
+    with pytest.raises(FileNotFoundError):
+        h.resume_interrupted(session_id, owner, resolve_endpoint=resolve_endpoint)
+    assert h.dismiss_interrupted(session_id, owner) is False
+    assert path.read_bytes() == original
+    assert not starts
+    assert not resolutions
+
+
+def test_research_remains_running_until_review_and_save_finish(data_dir, monkeypatch):
+    h = _handler()
+    session_id = "rp-review"
+    monkeypatch.setattr(h, "call_research_service", AsyncMock(return_value="# Report"))
+
+    async def run():
+        reviewing = asyncio.Event()
+        finish_review = asyncio.Event()
+
+        async def hold_review(entry, **kwargs):
+            reviewing.set()
+            await finish_review.wait()
+            entry["blind_review"] = {"summary": "Review finished"}
+
+        monkeypatch.setattr(h, "_maybe_blind_review", hold_review)
+        h.start_research(session_id, "q", "http://unused.invalid", "m", owner="example-user")
+        task = h._active_tasks[session_id]["task"]
+        await asyncio.wait_for(reviewing.wait(), timeout=5)
+        status_during_review = h.get_status(session_id)["status"]
+        result_during_review = h.get_result(session_id)
+        finish_review.set()
+        await task
+        return status_during_review, result_during_review
+
+    assert asyncio.run(run()) == ("running", None)
+    assert h.get_status(session_id)["status"] == "done"
+    assert h.get_result(session_id) == "# Report"
+    saved = json.loads((data_dir / f"{session_id}.json").read_text(encoding="utf-8"))
+    assert saved["blind_review"] == {"summary": "Review finished"}
+
+
+def test_new_research_does_not_inherit_the_replaced_runs_checkpoint(data_dir, monkeypatch):
+    h = _handler()
+    session_id = "rp-restart"
+    owner = "example-user"
+    monkeypatch.setattr(h, "call_research_service", AsyncMock(return_value="# New report"))
+
+    async def run():
+        h._write_marker(session_id, {"query": "previous question", "status": "error", "owner": owner})
+        h._write_checkpoint(session_id, {"rounds_done": 2, "findings": [_finding("old")]})
+        h.start_research(session_id, "new question", "http://unused.invalid", "m", owner=owner)
+        return json.loads((data_dir / f"{session_id}.json").read_text(encoding="utf-8"))
+
+    marker = asyncio.run(run())
+    assert marker["query"] == "new question"
+    assert marker["status"] == "running"
+    assert "checkpoint" not in marker
+
+
+def test_result_peek_rejects_an_owned_marker_without_a_report(data_dir):
+    from types import SimpleNamespace
+
+    h = _handler()
+    session_id = "rp-marker"
+    owner = "example-user"
+    request = SimpleNamespace(state=SimpleNamespace(current_user=owner))
+    h._write_marker(session_id, {"query": "q", "status": "running", "owner": owner})
+    route = next(
+        r.endpoint for r in setup_research_routes(h).routes
+        if r.path == "/api/research/result-peek/{session_id}"
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(route(session_id, request))
+    assert exc.value.status_code == 404
+
+
+def test_checkpoint_survives_a_restart_before_the_resumed_runs_first_round(data_dir, monkeypatch):
+    owner = "example-user"
+    original = _handler()
+    original._write_marker("rp-before", {
+        "query": "q", "status": "interrupted", "owner": owner, "max_rounds": 6,
+    })
+    original._write_checkpoint("rp-before", {
+        "rounds_done": 2, "findings": [_finding("confirmed")], "evolving_report": "# Draft",
+    })
+
+    async def hold_round(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    async def start_resume(handler, previous, target):
+        monkeypatch.setattr(handler, "call_research_service", hold_round)
+        return handler.resume_interrupted(
+            previous, owner, new_session_id=target,
+            resolve_endpoint=lambda model: ("http://unused.invalid", "m", None),
+        )
+
+    asyncio.run(start_resume(original, "rp-before", "rp-resumed"))
+    assert not (data_dir / "rp-before.json").exists()
+
+    restarted = _handler()
+    assert restarted.recover_interrupted() == 1
+    assert restarted.list_interrupted(owner)[0]["checkpoint"] == {
+        "rounds_done": 2, "sources": 1, "report_parts": 0,
+    }
+    second = asyncio.run(start_resume(restarted, "rp-resumed", "rp-resumed-again"))
+    assert second["resumed_kept"]["rounds_done"] == 2
+    assert restarted._active_tasks["rp-resumed-again"]["max_rounds"] == 4

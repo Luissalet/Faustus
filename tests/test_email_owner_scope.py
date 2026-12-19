@@ -647,7 +647,10 @@ def test_scheduled_poller_resolves_config_with_row_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(email_pollers, "_send_smtp_message", lambda *args, **kwargs: calls.append(("send", args[1], args[2])))
     monkeypatch.setattr(email_pollers, "_imap", FakeImap)
     monkeypatch.setattr(email_pollers, "_detect_sent_folder", lambda imap: "Sent")
-    monkeypatch.setattr(email_pollers, "_attach_compose_uploads", lambda outer, attachments, owner=None: calls.append(("attach", attachments, owner)))
+    def fake_attach(outer, attachments, owner=None, *, require_all=False):
+        calls.append(("attach", attachments, owner, require_all))
+
+    monkeypatch.setattr(email_pollers, "_attach_compose_uploads", fake_attach)
     monkeypatch.setattr(email_pollers, "_cleanup_compose_uploads", lambda attachments, owner=None: calls.append(("cleanup", attachments, owner)))
 
     result = email_pollers._scheduled_poll_once()
@@ -655,5 +658,5 @@ def test_scheduled_poller_resolves_config_with_row_owner(tmp_path, monkeypatch):
     assert result == {"sent": ["sched-1"], "failed": []}
     assert ("config", "acct-alice", "alice") in calls
     assert ("imap", "acct-alice", "alice") in calls
-    assert ("attach", ["staged-alice"], "alice") in calls
+    assert ("attach", ["staged-alice"], "alice", True) in calls
     assert ("cleanup", ["staged-alice"], "alice") in calls

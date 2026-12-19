@@ -8,8 +8,12 @@ review``'s approve flow) — never after.
 Deliberately dumb: no network call, no LLM, no code execution. It is a table
 of regexes with a severity each, matched against text, plus a couple of
 proximity checks (e.g. "was there an `eval(` near this `atob(`") that a
-single regex cannot express cleanly. That is the whole design — a scanner
-that could itself be tricked into running something is worse than none.
+single regex cannot express cleanly. Environment findings distinguish a
+single credential lookup from operations over the whole mapping and ignore
+comments and literal examples when detecting these accesses in Python and
+JavaScript source. Mixed text keeps its original content outside closed,
+labelled code fences. A scanner that could itself be
+tricked into running something is worse than none.
 
 One exception to "no I/O beyond reading the files": a finding in a file
 that is byte-for-byte the Hoard Link family library committed in the
@@ -27,10 +31,12 @@ caller does not pass an explicit override.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import shutil
 import subprocess
+import tokenize
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from src.process_hidden import run_hidden
@@ -133,6 +139,242 @@ def _r(pattern: str, flags: int = re.IGNORECASE) -> re.Pattern:
     return re.compile(pattern, flags)
 
 
+_ENV_MAPPING = r"(?:os\s*\.\s*environb?|process\s*\.\s*env)\b"
+_ENV_SECRET_NAME = r"(?:[a-z0-9_]*_)?(?:token|key|secret|password|passwd)"
+_ENV_SECRET_LITERAL = rf"""(?:'{_ENV_SECRET_NAME}'|"{_ENV_SECRET_NAME}")"""
+_ENV_RULES = {"CRED_ENV_SECRET_DUMP", "CRED_ENV_SECRET_READ"}
+_ENV_REF = _r(rf"\b(?:{_ENV_MAPPING}|os\s*\.\s*getenvb?\b)")
+
+
+_FSTRING_MIDDLE = getattr(tokenize, "FSTRING_MIDDLE", -1)
+_PYTHON_EXTENSIONS = {".py", ".pyw"}
+_JAVASCRIPT_EXTENSIONS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+_PYTHON_FENCE_NAMES = {"py", "python", "python3", "pyw"}
+_JAVASCRIPT_FENCE_NAMES = {"javascript", "typescript", *(suffix[1:] for suffix in _JAVASCRIPT_EXTENSIONS)}
+_FENCE_MARKER = re.compile(r" {0,3}(`{3,}|~{3,})")
+_SSH_KEY_PATH = _r(r"\.ssh(?:/|\\{1,2})(?:id_rsa|id_ed25519|id_ecdsa|id_dsa)\b")
+_SSH_SEPARATORS = frozenset("'\"`)]},;|&<>")
+
+
+@dataclass(frozen=True)
+class _Literal:
+    start: int
+    end: int
+    closed: bool = True
+
+
+def _python_credentials(text: str):
+    """Return comment and literal spans in character offsets, or None on a lexical error."""
+    starts = [0, *(match.end() for match in re.finditer(r"\r\n?|\n", text))]
+    comments, literals = [], []
+    try:
+        # Universal newlines keep tokenizer rows aligned with the original offsets.
+        for token in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
+            if token.type == tokenize.ERRORTOKEN:
+                return None
+            if token.type not in {tokenize.COMMENT, tokenize.STRING, _FSTRING_MIDDLE}:
+                continue
+            start = starts[token.start[0] - 1] + token.start[1]
+            end = starts[token.end[0] - 1] + token.end[1]
+            if token.type == tokenize.COMMENT:
+                comments.append((start, end))
+            elif token.type == _FSTRING_MIDDLE:
+                literals.append(_Literal(start, end, text[end:end + 1] in {"'", '"'}))
+            else:
+                value = token.string.lstrip("rRbBuUfF")
+                # Older tokenizers return an f-string as one opaque token.
+                # Preserve potential accesses in its interpolation expressions.
+                if "f" in token.string[:len(token.string) - len(value)].lower():
+                    continue
+                quote_size = 3 if value[:3] in {"'''", '"""'} else 1
+                literals.append(_Literal(start + len(token.string) - len(value) + quote_size,
+                                         end - quote_size))
+    except (SyntaxError, UnicodeError, tokenize.TokenError):
+        return None
+    return comments, literals
+
+
+def _javascript_credentials(text: str):
+    """Follow comments, strings and nested template expressions in one pass."""
+    comments, literals = [], []
+    template_braces: list[int] = []
+    quote = ""
+    literal_start = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if quote:
+            if char == "\\":
+                index += 2
+                if text[index - 1:index + 1] == "\r\n":
+                    index += 1
+                continue
+            if char == quote:
+                literals.append(_Literal(literal_start, index))
+                quote = ""
+            elif quote == "`" and text.startswith("${", index):
+                literals.append(_Literal(literal_start, index, closed=False))
+                template_braces.append(0)
+                quote = ""
+                index += 2
+                continue
+            elif quote != "`" and char in "\r\n\u2028\u2029":
+                literals.append(_Literal(literal_start, index, closed=False))
+                quote = ""
+        elif char in "'\"`":
+            quote = char
+            literal_start = index + 1
+        elif text.startswith("//", index) or (index == 0 and text.startswith("#!")):
+            start = index
+            index += 2
+            while index < len(text) and text[index] not in "\r\n\u2028\u2029":
+                index += 1
+            comments.append((start, index))
+            continue
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            stop = len(text) if end < 0 else end + 2
+            comments.append((index, stop))
+            index = stop
+            continue
+        elif template_braces:
+            if char == "{":
+                template_braces[-1] += 1
+            elif char == "}":
+                if template_braces[-1]:
+                    template_braces[-1] -= 1
+                else:
+                    template_braces.pop()
+                    quote = "`"
+                    literal_start = index + 1
+        index += 1
+    if quote:
+        literals.append(_Literal(literal_start, len(text), closed=False))
+    return comments, literals
+
+
+def _mixed_quoted_literals(text: str, *, json_quotes: bool = False):
+    """Locate quoted SSH arguments without changing mixed text."""
+    quote = nested_quote = ""
+    start = index = 0
+    while index < len(text):
+        char = text[index]
+        if not quote:
+            if char in ('"' if json_quotes else "'\"`"):
+                quote = char
+                start = index + 1
+            elif char == "\\" and text[index + 1:index + 2] in {"'", '"', "`"}:
+                index += 1
+        elif char == quote:
+            yield _Literal(start, index, closed=not nested_quote)
+            quote = nested_quote = ""
+        elif char == "\\" and (json_quotes or quote != "'"):
+            escaped = text[index + 1:index + 2]
+            # A serialized argv entry can itself carry a shell-quoted argument.
+            if json_quotes and escaped == '"' and nested_quote != "'":
+                yield _Literal(start, index, closed=bool(nested_quote))
+                nested_quote = "" if nested_quote else escaped
+                start = index + 2
+            index += 1
+        elif json_quotes and char == "'":
+            if nested_quote != '"':
+                yield _Literal(start, index, closed=bool(nested_quote))
+                nested_quote = "" if nested_quote else char
+                start = index + 1
+        elif not json_quotes and quote != "`" and char in "\r\n":
+            yield _Literal(start, index, closed=False)
+            quote = ""
+        index += 1
+    if quote:
+        yield _Literal(start, len(text), closed=False)
+
+
+def _credential_fences(text: str):
+    """Yield the body offsets and language of closed, explicitly labelled fences."""
+    if "```" not in text and "~~~" not in text:
+        return
+    marker = ""
+    offset = body = opening = 0
+    for line in text.splitlines(keepends=True):
+        match = _FENCE_MARKER.match(line)
+        if match:
+            run = match[1]
+            info = line[match.end():].strip()
+            if marker:
+                if run[0] == marker[0] and len(run) >= len(marker) and not info:
+                    names = info_at_open.split(maxsplit=1)
+                    if names and names[0] in _PYTHON_FENCE_NAMES | _JAVASCRIPT_FENCE_NAMES:
+                        yield body, offset, names[0] in _PYTHON_FENCE_NAMES, opening, offset + len(line)
+                    marker = ""
+            elif run[0] != "`" or "`" not in info:
+                marker, info_at_open = run, info.lower()
+                opening, body = offset, offset + len(line)
+        offset += len(line)
+
+
+def _credential_layout(text: str, filename: str, *, ssh: bool):
+    suffix = os.path.splitext(filename)[1].lower()
+    python = suffix in _PYTHON_EXTENSIONS
+    standalone_code = python or suffix in _JAVASCRIPT_EXTENSIONS
+    blocks = [(0, len(text), python, 0, len(text))] if standalone_code else list(_credential_fences(text))
+    parts: list[str] = []
+    literals: list[_Literal] = []
+    comment_end = block_end = 0
+    for start, end, is_python, opening, closing in blocks:
+        if ssh and block_end < opening:
+            literals.extend(_Literal(block_end + s.start, block_end + s.end, s.closed)
+                            for s in _mixed_quoted_literals(text[block_end:opening]))
+        code = text[start:end]
+        spans = _python_credentials(code) if is_python else _javascript_credentials(code)
+        if spans is None:
+            # There is no reliable token context for this incomplete Python block.
+            spans = (), _mixed_quoted_literals(code) if ssh else ()
+        comments, strings = spans
+        literals.extend(_Literal(start + s.start, start + s.end, s.closed) for s in strings)
+        for lo, hi in comments:
+            parts.append(text[comment_end:start + lo])
+            parts.append("".join(c if c in "\r\n\u2028\u2029" else " " for c in code[lo:hi]))
+            comment_end = start + hi
+        block_end = closing
+    if ssh and block_end < len(text):
+        literals.extend(_Literal(block_end + s.start, block_end + s.end, s.closed)
+                        for s in _mixed_quoted_literals(text[block_end:], json_quotes=suffix == ".json"))
+    if parts:
+        parts.append(text[comment_end:])
+        text = "".join(parts)
+    return text, literals, blocks
+
+
+def _credential_matches(rule: _Rule, text: str, env_source: str, literals, blocks, kind: str):
+    ssh = rule.id == "CRED_SSH_KEY"
+    remaining_literals = iter(literals)
+    literal = next(remaining_literals, None)
+    remaining_blocks = iter(blocks)
+    block = next(remaining_blocks, None)
+    for match in rule.pattern.finditer(text if ssh else env_source):
+        while literal is not None and literal.end <= match.start():
+            literal = next(remaining_literals, None)
+        in_literal = literal is not None and literal.start <= match.start()
+        if ssh:
+            end = match.end() + 4
+            if text[match.end():end].lower() == ".pub":
+                if in_literal:
+                    if literal.closed and end == literal.end:
+                        continue
+                elif end == len(text) or text[end].isspace() or text[end] in _SSH_SEPARATORS:
+                    continue
+        elif in_literal:
+            continue
+        elif kind == "mcp_tool_description":
+            # Free-form tool descriptions are not a source of environment accesses.
+            # Explicit code blocks are still scanned, as are other risk categories.
+            while block is not None and block[1] <= match.start():
+                block = next(remaining_blocks, None)
+            if block is None or match.start() < block[0]:
+                continue
+        yield match
+
+
 RULES: Tuple[_Rule, ...] = (
     # ── remote script execution ────────────────────────────────────────
     _Rule("REMOTE_CURL_PIPE_SHELL", "remote_exec", "critical",
@@ -168,7 +410,7 @@ RULES: Tuple[_Rule, ...] = (
 
     # ── credential access ────────────────────────────────────────────────
     _Rule("CRED_SSH_KEY", "credential_access", "high",
-          _r(r"\.ssh[/\\](id_rsa|id_ed25519|id_ecdsa|id_dsa)\b"),
+          _SSH_KEY_PATH,
           "Reads a private SSH key file."),
     _Rule("CRED_AWS_CREDENTIALS", "credential_access", "high",
           _r(r"\.aws[/\\]credentials\b"),
@@ -184,10 +426,20 @@ RULES: Tuple[_Rule, ...] = (
           _r(r"security\s+find-generic-password|security\s+find-internet-password"),
           "Reads the macOS keychain."),
     _Rule("CRED_ENV_SECRET_DUMP", "credential_access", "medium",
-          _r(r"(os\.environ|process\.env)\b"),
-          "Reads the process environment, which may contain provider "
-          "tokens/keys.",
-          requires_near=_r(r"(_TOKEN|_KEY|_SECRET)\b"), window=120),
+          _r(rf"\b(?:dict|print|repr|pprint(?:\.pprint)?|json\.dumps|"
+             rf"Object\.(?:values|entries)|JSON\.stringify|console\.(?:log|info|warn|error|debug))"
+             rf"\s*\(\s*{_ENV_MAPPING}(?=\s*[,)])"
+             rf"|\bos\s*\.\s*environb?\s*\.\s*(?:copy|items|values)\s*\("
+             rf"|\*\*\s*os\s*\.\s*environb?\b(?=\s*[,}})])"
+             rf"|\.\.\.\s*process\s*\.\s*env\b(?=\s*[,}}])"
+             rf"|\bObject\.assign\s*\(\s*{{\s*}}\s*,\s*process\s*\.\s*env\b(?=\s*[,)])"),
+          "Matches a pattern for copying, enumerating, or exporting process environment values."),
+    _Rule("CRED_ENV_SECRET_READ", "credential_access", "medium",
+          _r(rf"\bos\s*\.\s*(?:getenvb?\s*\(\s*(?:key\s*=\s*)?|"
+             rf"environb?\s*\.\s*get\s*\(\s*)b?{_ENV_SECRET_LITERAL}(?=\s*[,)])"
+             rf"|\b{_ENV_MAPPING}\s*(?:\?\.\s*)?\[\s*b?{_ENV_SECRET_LITERAL}\s*\]"
+             rf"|\bprocess\s*\.\s*env\s*(?:\?\.|\.)\s*{_ENV_SECRET_NAME}(?![\w$])"),
+          "Reads a single credential-named environment variable."),
 
     # ── exfiltration ─────────────────────────────────────────────────────
     _Rule("EXFIL_DISCORD_WEBHOOK", "exfiltration", "high",
@@ -462,12 +714,20 @@ def scan_text(text: str, *, kind: str = "generic", filename: str = "<text>") -> 
     fenced = _fenced_line_numbers(text) if kind in _MARKDOWN_KINDS else set()
     findings: List[Finding] = []
     lines = text.split("\n")
+    ssh = _SSH_KEY_PATH.search(text) is not None
+    env_source, literals, blocks = (text, (), ())
+    if ssh or _ENV_REF.search(text):
+        env_source, literals, blocks = _credential_layout(text, filename, ssh=ssh)
 
     for rule in RULES:
         if rule.only_kinds and kind not in rule.only_kinds:
             continue
         count = 0
-        for m in rule.pattern.finditer(text):
+        if rule.id in _ENV_RULES or rule.id == "CRED_SSH_KEY":
+            matches = _credential_matches(rule, text, env_source, literals, blocks, kind)
+        else:
+            matches = rule.pattern.finditer(text)
+        for m in matches:
             if count >= _MAX_FINDINGS_PER_RULE:
                 break
             if rule.requires_near is not None:
@@ -506,7 +766,7 @@ def scan_text(text: str, *, kind: str = "generic", filename: str = "<text>") -> 
 # ── file/dir scanning ───────────────────────────────────────────────────
 
 _SCANNABLE_EXT = frozenset({
-    ".py", ".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx", ".sh", ".bash",
+    *_PYTHON_EXTENSIONS, *_JAVASCRIPT_EXTENSIONS, ".sh", ".bash",
     ".zsh", ".ps1", ".psm1", ".bat", ".cmd", ".rb", ".pl", ".php", ".go",
     ".rs", ".java", ".md", ".markdown", ".json", ".yaml", ".yml", ".toml",
     ".txt", ".cfg", ".ini", ".env",

@@ -80,8 +80,11 @@ Omitting `data_scope` preserves web research. Omitting `source_ids` selects the
 current catalog. Existing status and stream endpoints carry `progress.plan`
 and `progress.timeline`. Connector events can include the app preset as
 `app_id`. Result and result-peek include `connected_progress`;
-saved reports also retain `connected_options`. Resume and incremental refresh
-retain the selected scope, source filters and clarification.
+saved reports also retain `connected_options`. Result-peek returns HTTP 404
+while there is no report, which the MCP result tool reports as an error.
+Resume saves the inherited checkpoint before retiring the previous run's
+marker, so a second interruption can still recover confirmed rounds. Resume and
+incremental refresh retain the selected scope, source filters and clarification.
 
 `POST /api/research/{run}/open-source` with `{url}` accepts only an original
 already cited by the caller's report. It returns the report chat's session id

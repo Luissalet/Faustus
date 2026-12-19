@@ -17,7 +17,11 @@ logger = logging.getLogger(__name__)
 
 
 async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
-    """Handle manage_calendar tool calls: list/create/update/delete calendar events (local SQLite)."""
+    """Manage calendar events using the local store and remote write-through.
+
+    For a recurring occurrence, delete_event accepts the compound UID returned
+    by list_events. Pass the base UID to delete the entire series.
+    """
     from datetime import datetime, timedelta
     from core.database import SessionLocal, CalendarCal, CalendarEvent, Note
     from routes.calendar_routes import (
@@ -26,6 +30,9 @@ async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
         _parse_dt_pair,
         parse_due_for_user,
         _resolve_base_uid,
+        _exclude_recurring_occurrence,
+        _event_in_window,
+        _expand_rrule,
         _push_caldav_event_after_commit,
         _record_caldav_delete_tombstone,
         _is_remote_source,
@@ -243,8 +250,7 @@ async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
                 end_dt = start_dt + timedelta(days=1)
 
             q = _event_query().filter(
-                CalendarEvent.dtstart < end_dt,
-                CalendarEvent.dtend > start_dt,
+                _event_in_window(start_dt, end_dt),
                 CalendarEvent.status != "cancelled",
             )
             calendar_filter = args.get("calendar")
@@ -254,23 +260,21 @@ async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
                     (CalendarCal.name == calendar_filter)
                 )
             rows = q.order_by(CalendarEvent.dtstart).all()
+            fields = (
+                "uid", "summary", "dtstart", "dtend", "all_day", "description",
+                "location", "calendar", "calendar_href", "event_type", "importance", "rrule",
+            )
             events = []
+            truncated = False
             for ev in rows:
-                if ev.all_day:
-                    s, e = ev.dtstart.strftime("%Y-%m-%d"), ev.dtend.strftime("%Y-%m-%d")
-                else:
-                    suffix = "Z" if getattr(ev, "is_utc", False) else ""
-                    s, e = ev.dtstart.isoformat() + suffix, ev.dtend.isoformat() + suffix
-                events.append({
-                    "uid": ev.uid, "summary": ev.summary or "", "dtstart": s, "dtend": e,
-                    "all_day": ev.all_day, "description": ev.description or "",
-                    "location": ev.location or "",
-                    "calendar": ev.calendar.name if ev.calendar else "",
-                    "calendar_href": ev.calendar_id,
-                    "event_type": ev.event_type or "",
-                    "importance": ev.importance or "normal",
-                    "rrule": ev.rrule or "",
-                })
+                for occurrence in _expand_rrule(ev, start_dt, end_dt):
+                    event = {key: occurrence[key] for key in fields}
+                    event["event_type"] = event["event_type"] or ""
+                    if occurrence.get("is_recurrence"):
+                        event["series_uid"] = occurrence["series_uid"]
+                    truncated = truncated or bool(occurrence.get("truncated"))
+                    events.append(event)
+            events.sort(key=lambda event: event["dtstart"])
             if not events:
                 response_text = f"No events between {start_dt.date().isoformat()} and {end_dt.date().isoformat()}."
             else:
@@ -297,7 +301,11 @@ async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
                         line += f"\n    {desc}"
                     lines.append(line)
                 response_text = "\n".join(lines)
-            return {"response": response_text, "events": events, "exit_code": 0}
+            result = {"response": response_text, "events": events, "exit_code": 0}
+            if truncated:
+                result["truncated"] = True
+                result["response"] += "\nSome occurrences were omitted. Use a narrower date range."
+            return result
 
         elif action == "create_event":
             summary = args.get("summary")
@@ -551,12 +559,24 @@ async def do_manage_calendar(content: str, owner: Optional[str] = None) -> Dict:
             ev = _event_query().filter(CalendarEvent.uid == base_uid).first()
             if not ev:
                 return {"error": f"Event {uid} not found", "exit_code": 1}
-            is_caldav = ev.calendar and _is_remote_source(ev.calendar.source) and ev.remote_href
-            if is_caldav:
+            is_remote = ev.calendar and _is_remote_source(ev.calendar.source)
+            if ev.rrule and "::" in uid and args.get("scope") != "series":
+                key = _exclude_recurring_occurrence(uid, ev)
+                if is_remote:
+                    ev.caldav_sync_pending = "update"
+                db.commit()
+                if is_remote:
+                    await _push_caldav_event_after_commit(owner, base_uid, "update")
+                return {
+                    "response": f"Deleted recurring occurrence {uid}",
+                    "scope": "occurrence", "exdate": key, "exit_code": 0,
+                }
+            push_delete = is_remote and ev.remote_href
+            if push_delete:
                 _record_caldav_delete_tombstone(db, ev, owner)
             db.delete(ev)
             db.commit()
-            if is_caldav:
+            if push_delete:
                 await _push_caldav_event_after_commit(owner, base_uid, "delete")
             return {"response": f"Deleted event {uid}", "exit_code": 0}
 

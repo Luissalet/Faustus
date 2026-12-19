@@ -2862,6 +2862,99 @@ def _asks_for_a_text(text: str) -> bool:
     return bool(_TEXT_FOR_THE_USER_RE.search(str(text or "")))
 
 
+_DIRECT_RUNNER = r"(?:pytest|unittest|jest|vitest|mocha|tox|mypy|ruff|eslint|tsc|ctest|phpunit|rspec)"
+_TASK_RUNNER = r"(?:npm|pnpm|mvn|gradle)"
+_RUNNER_NAME = rf"(?:{_DIRECT_RUNNER}|{_TASK_RUNNER})"
+_RUNNER_PATH = r"(?:[a-z]:)?(?:[\w.-]*[/\\])*"
+_RUNNER_SUFFIX = r"(?:\.(?:exe|cmd|bat))?"
+_RUNNER_MODULE = r"python(?:3(?:\.\d+)?)?(?:\.exe)?[ \t]+-m[ \t]+(?:pytest|unittest)"
+_RUNNER_INVOCATION = rf"{_RUNNER_PATH}(?:{_RUNNER_NAME}{_RUNNER_SUFFIX}|{_RUNNER_MODULE})"
+_RUNNER_MENTION_RE = re.compile(rf"\b{_RUNNER_NAME}\b", re.IGNORECASE)
+_RUNNER_CLAUSE_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:[-*+] |\d+[.)][ \t]+)\s*)?"
+    r"(?:(?:then|and|please|now|also|y|luego|despu[eé]s|ahora|"
+    r"adem[aá]s|por[ \t]+favor)[, \t]+)*¿?\s*",
+    re.IGNORECASE,
+)
+_RUNNER_EXECUTION_RE = re.compile(
+    r"(?:(?:(?:can|could)[ \t]+you[ \t]+)?(?:run|re-?run|execute|launch)|"
+    r"(?:ejec[uú]ta|corre|l[aá]nza|p[aá]sa)(?:me)?|"
+    r"(?:puedes|podr[ií]as)[ \t]+(?:ejecutar|correr|lanzar|pasar))[ \t]+"
+    # An explicit checks target can name its runner as an instrument.
+    r"(?:(?:the[ \t]+)?(?:test[ \t]+suite|(?:quick[ \t]+)?checks)[ \t]+(?:with|using)[ \t]+)?"
+    rf"`?{_RUNNER_INVOCATION}(?=$|[ \t`,])",
+    re.IGNORECASE,
+)
+_RUNNER_LITERAL_RE = re.compile(
+    rf"(?:{_RUNNER_PATH}{_TASK_RUNNER}{_RUNNER_SUFFIX}[ \t]+"
+    r"(?:test|run|exec|lint|check|build|verify|compile)\b|"
+    rf"{_RUNNER_PATH}(?:{_DIRECT_RUNNER}{_RUNNER_SUFFIX}|{_RUNNER_MODULE})"
+    r"(?=$|[ \t]+(?:-|\S*[/\\]|\S+\.\w+\b|tests$|check\b|format\b)))",
+    re.IGNORECASE,
+)
+_RUNNER_QUESTION_WORD = r"(?:how|what|when|where|why|c[oó]mo|qu[eé]|cu[aá]ndo)"
+_RUNNER_TOPIC_QUESTION_RE = re.compile(
+    rf"(?:{_RUNNER_NAME}[ \t]*:[ \t]*{_RUNNER_QUESTION_WORD}\b|"
+    rf"{_RUNNER_QUESTION_WORD}[ \t]+(?:do|does|did|can|will|should|is)[ \t]+{_RUNNER_NAME}\b)",
+    re.IGNORECASE,
+)
+# Inline code stays together so it can be the operand of an execution verb.
+_RUNNER_INLINE_CODE_RE = re.compile(r"`([^`\r\n]*)`")
+_RUNNER_CLAUSE_RE = re.compile(
+    rf"(?:{_RUNNER_INLINE_CODE_RE.pattern}|[.!?;](?!\s|$)|[^`.!?;\r\n]|`)+"
+)
+_RUNNER_QUOTE_RE = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\r\n]*(?:\r?\n|\Z)[\s\S]*?"
+    r"(?:^[ \t]*(?P=fence)[`~]*[ \t]*(?=\r?$)|\Z)"
+    r"|^[ \t]*>[^\r\n]*"
+    r"|“[^”]*”|«[^»]*»|‘[^’]*’|\"[^\"]*\"|(?<!\w)'[^'\r\n]*'(?!\w)"
+    # A colon can introduce an unmarked example on either line.
+    r"|\b(?:example|ejemplo|as[ \t]+shown|como[ \t]+aparece)\b[^.!?;\r\n]*:"
+    r"[ \t]*(?:\r?\n[ \t]*)?"
+    r"(?P<example_body>(?:[^.!?;\r\n]|[.!?](?!\s|$))+)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _is_runner_example(opening: str) -> bool:
+    # A quoted pathname is still an operand of an ordinary file action.
+    return bool(re.search(r"[ \t]", opening)
+                and (_RUNNER_EXECUTION_RE.match(opening) or _RUNNER_LITERAL_RE.match(opening)))
+
+
+def _runner_request_signals(text: str) -> tuple[bool, str]:
+    """Find an invocation in directive clauses and isolate runner examples."""
+    if not _RUNNER_MENTION_RE.search(text):
+        return False, text
+
+    ordinary_text = list(text)
+    directive_text = list(text)
+    for quote in _RUNNER_QUOTE_RE.finditer(text):
+        group = "example_body" if quote.group("example_body") else 0
+        start, end = quote.span(group)
+        quoted = quote.group(group)
+        masked = re.sub(r"\S", " ", quoted)
+        directive_text[start:end] = masked
+        openings = (
+            _RUNNER_CLAUSE_PREFIX_RE.sub("", clause.group().strip(">\t \"'«»“”‘’"))
+            for clause in _RUNNER_CLAUSE_RE.finditer(quoted)
+        )
+        if any(map(_is_runner_example, openings)):
+            ordinary_text[start:end] = masked
+    for clause in _RUNNER_CLAUSE_RE.finditer("".join(directive_text)):
+        opening = _RUNNER_CLAUSE_PREFIX_RE.sub("", clause.group(), count=1).rstrip()
+        if _RUNNER_EXECUTION_RE.match(opening) or _RUNNER_LITERAL_RE.match(opening):
+            return True, text
+        if _RUNNER_TOPIC_QUESTION_RE.match(opening):
+            ordinary_text[clause.start():clause.end()] = " " * len(clause.group())
+        else:
+            for quoted in _RUNNER_INLINE_CODE_RE.finditer(clause.group()):
+                if _is_runner_example(quoted.group(1).strip()):
+                    start = clause.start() + quoted.start()
+                    ordinary_text[start:start + len(quoted.group())] = " " * len(quoted.group())
+    return False, "".join(ordinary_text)
+
+
 _RELATIVE_FILE_ACTION_RE = re.compile(
     # Reuse the coding verbs; delete retains its existing direct-path support.
     r"(?:" + _WORKSPACE_CODE_ACTION_RE.pattern + r"|\bdelete\b)"
@@ -2917,6 +3010,10 @@ def _looks_like_workspace_coding_request(text: str) -> bool:
     text = str(text or "")
     if not text.strip():
         return False
+    # A separate runner order can follow a browser-only instruction.
+    runner_order, text = _runner_request_signals(text)
+    if runner_order:
+        return True
     if _browser_only_observation_request(text):
         return False
     if re.search(r"\b(?:pull request|pr|diff|patch)\b", text, re.IGNORECASE):

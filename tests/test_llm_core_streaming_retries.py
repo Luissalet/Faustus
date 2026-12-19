@@ -179,6 +179,24 @@ def test_status_400_never_retries(monkeypatch):
     assert events[0]["retryable"] is False
 
 
+@pytest.mark.parametrize("message, expected_class", [
+    ("prediction aborted, token repeat limit reached", "degenerate_output"),
+    ("invalid token repeat limit setting", "schema.contract_violation"),
+])
+def test_native_http_400_classifies_generation_aborts(monkeypatch, message, expected_class):
+    response = httpx.Response(400, json={"error": message})
+    client, chunks = _drive(
+        monkeypatch, [_StreamCtx(resp=response)],
+        url="http://native.example.test:11434/api/chat",
+    )
+
+    assert client.calls == 1
+    error, = _events(chunks)
+    assert error["status"] == 400
+    assert error["error_class"] == expected_class
+    assert "data: [DONE]\n\n" not in chunks
+
+
 def test_status_429_exhausts_max_retries_then_fails(monkeypatch):
     sleeps = _fast_sleep(monkeypatch)
     client, chunks = _drive(monkeypatch, [

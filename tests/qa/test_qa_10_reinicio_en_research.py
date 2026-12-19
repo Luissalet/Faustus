@@ -104,6 +104,7 @@ def test_kill_and_restart_after_three_rounds_then_resume_without_repeating(data_
 
     def fake_start_research(self, **kwargs):
         captured.update(kwargs)
+        self._write_marker(kwargs["session_id"], {**kwargs, "status": "running"})
         return {"session_id": kwargs["session_id"], "status": "running"}
     with mock.patch.object(ResearchHandler, "start_research", fake_start_research):
         result = fresh.resume_interrupted(
