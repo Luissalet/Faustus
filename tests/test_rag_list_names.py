@@ -9,7 +9,8 @@ def test_list_keeps_paths_and_markdown_punctuation_on_one_line(monkeypatch):
     pytest.importorskip("mcp")
     from mcp_servers import rag_server
 
-    def inventory(owner):
+    def inventory(owner, query):
+        assert query == ""
         assert owner == "ada"
         return [{"name": r"Manuales\[guía](v2) y _faro_.txt"},
                 {"name": "a``b.txt"}, {"name": "`name.txt"}, {"name": "one\n- two.txt"}], [r"C:\Books"]

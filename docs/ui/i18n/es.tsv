@@ -12600,3 +12600,6 @@ Read nearby passages	Leer pasajes cercanos
 View context	Ver contexto
 Hide context	Ocultar contexto
 Copy context	Copiar contexto
+Lists documents and folders. Filter by name or path.	Lista documentos y carpetas. Filtra por nombre o ruta.
+Update the server to filter the document list.	Actualiza el servidor para filtrar la lista de documentos.
+No matching files or folders.	No hay archivos ni carpetas que coincidan.

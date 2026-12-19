@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from core.kernel_file_lock import KernelFileLock
 from src.hoard_link.atomic import write_bytes_atomic, write_json_atomic
-from src.index_walk import is_indexable_file, personal_registry_paths, prune_index_dirs, prune_personal_dirs
+from src.index_walk import folded_path, is_indexable_file, personal_registry_paths, prune_index_dirs, prune_personal_dirs
 
 from src.markitdown_runtime import MARKITDOWN_EXTS
 
@@ -565,12 +565,22 @@ class PersonalDocsManager:
                 return
         raise RuntimeError("The document inventory changed during refresh. Please retry.")
 
-    def list_inventory(self, owner):
+    def list_inventory(self, owner, query=""):
         """Read current names and sizes even when another process did the upload."""
+        if not isinstance(query, str) or len(query) > 512:
+            raise ValueError("Invalid inventory filter")
+        words = folded_path(query).split()
         with self._registry_lock():
             folders, excluded = self._read_tracking()
             excluded.update(self._owner_exclusions(owner))
         files = self._scan_index(None, None, listing=(folders, excluded))
+        if words:
+            def matches(value):
+                path = folded_path(value)
+                return all(word in path for word in words)
+
+            files = [row for row in files if matches(row["path"]) or matches(row["name"])]
+            folders = [folder for folder in folders if matches(folder)]
         return files, folders
 
     def _scan_index(self, scope, prefix, *, listing=None):

@@ -7,6 +7,7 @@ drift — the drift is what left the keyword path sweeping in `.obsidian/`,
 `.git/`, and `node_modules/` after the vector path was fixed.
 """
 import os
+import unicodedata
 from typing import List, Set
 
 # Well-known non-hidden junk directories to skip. Matched case-insensitively so
@@ -15,6 +16,12 @@ from typing import List, Set
 # deliberately small: over-pruning would silently drop a user's real content
 # (e.g. a notes directory legitimately named "build").
 EXCLUDED_DIR_NAMES: Set[str] = {'node_modules', '__pycache__', 'venv'}
+
+
+def folded_path(value: str) -> str:
+    """Compare document filters independently of case, accents and slash direction."""
+    return "".join(c for c in unicodedata.normalize("NFD", value.casefold().replace("\\", "/"))
+                   if not unicodedata.combining(c))
 
 
 def prune_index_dirs(dirs: List[str]) -> None:

@@ -60,6 +60,8 @@ const assert = (cond, msg) => {
 // ── Resolution ──
 {
   const r = (name, rest = '') => c.resolveCommand(name, rest);
+  assert(r('rag', 'ls Guías de costa')?.path === 'rag.list'
+    && r('rag', 'list Guías de costa').args === 'Guías de costa', 'rag list preserves a multi-word filter');
   assert(r('rag', 'refresh library/books 1')?.path === 'rag.refresh'
     && r('rag', 'refresh library/books 1').args === 'library/books 1', 'refresh keeps the full folder path');
   assert(r('help')?.path === 'help', 'a bare command');
@@ -99,6 +101,14 @@ const assert = (cond, msg) => {
         && inlineText(part.children) === paths[i].replaceAll('\n', '\\n')
         && part.children.every(node => ['text', 'code'].includes(node.kind));
     }), 'rag list displays paths literally without links, tasks or extra rows');
+    const query = 'Guías & libros #1';
+    globalThis.fetch = async url => {
+      assert(url === '/api/personal?query=' + encodeURIComponent(query), 'rag list encodes the filter');
+      return Response.json({query, files: [{name: 'guide.txt'}]});
+    };
+    assert((await ragList('  ' + query + ' ')).includes('guide.txt'), 'rag list shows the matching file');
+    globalThis.fetch = async () => Response.json({files: [{name: 'unfiltered.md'}]});
+    assert(await ragList(query).then(() => false, () => true), 'old servers cannot silently broaden a filtered list');
     globalThis.fetch = async (url, init) => {
       assert(url.endsWith('?directory=a%20%26%20b') && init.method === 'DELETE', 'remove encodes folder names');
       return Response.json({success: true, removed_count: 7});

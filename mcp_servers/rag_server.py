@@ -76,7 +76,7 @@ async def list_tools() -> list[Tool]:
                         "enum": ["list", "sources", "search", "neighbors", "add_directory", "refresh_directory", "remove_directory"],
                         "description": "The action to perform",
                     },
-                    "query": {"type": "string", "description": "Passage search or optional filename and folder filter for sources"},
+                    "query": {"type": "string", "description": "Passage search or optional filename and folder filter for sources and list"},
                     "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "First source index"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20,
                               "description": "Page size for sources"},
@@ -179,7 +179,10 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text="Personal docs manager not available. RAG may not be configured.")]
         try:
             owner = os.getenv("ODYSSEUS_MCP_RAG_OWNER", "").strip()
-            files, dirs = await asyncio.to_thread(_personal_docs_manager.list_inventory, owner)
+            query = arguments.get("query", "")
+            if not isinstance(query, str) or len(query) > 512:
+                return [TextContent(type="text", text="Invalid inventory filter.")]
+            files, dirs = await asyncio.to_thread(_personal_docs_manager.list_inventory, owner, query=query)
 
             lines = []
             if dirs:
@@ -194,7 +197,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
                 if len(files) > 50:
                     lines.append(f"  ... and {len(files) - 50} more")
             if not lines:
-                return [TextContent(type="text", text="No files or directories indexed in RAG.")]
+                message = "No matching files or folders." if query.strip() else "No files or directories indexed in RAG."
+                return [TextContent(type="text", text=message)]
             return [TextContent(type="text", text="\n".join(lines))]
         except Exception as e:
             return [TextContent(type="text", text=f"Error: {e}")]

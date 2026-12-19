@@ -3327,7 +3327,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           await reportFrom(() => cmd.reloadSkills());
           return true;
         case 'rag.list':
-          await reportFrom(() => cmd.ragList());
+          await reportFrom(() => cmd.ragList(args));
           return true;
         case 'rag.add': {
           if (!args) {

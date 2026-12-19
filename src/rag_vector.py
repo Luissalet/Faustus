@@ -12,12 +12,11 @@ import uuid
 import time as _time
 import re
 import logging
-import unicodedata
 import numpy as np
 from typing import List, Dict, Any, Optional, Set
 
 from src.constants import CHROMA_DIR
-from src.index_walk import is_indexable_file, personal_registry_paths, prune_personal_dirs
+from src.index_walk import folded_path, is_indexable_file, personal_registry_paths, prune_personal_dirs
 from src.pii_redaction import redact_pii
 from src.settings import get_setting
 from pathlib import Path
@@ -503,11 +502,7 @@ class VectorRAG:
         if not self.healthy:
             raise RuntimeError("Document index unavailable")
 
-        def folded(value):
-            return "".join(c for c in unicodedata.normalize("NFD", value.casefold().replace("\\", "/"))
-                           if not unicodedata.combining(c))
-
-        words = folded(query).split()
+        words = folded_path(query).split()
         sources = {}
         for _, collection in self._active_collections():
             start = 0
@@ -524,11 +519,11 @@ class VectorRAG:
 
         rows = []
         for source, keys in sources.items():
-            path = folded(source)
+            path = folded_path(source)
             if all(word in path for word in words):
                 filename = source.replace("\\", "/").rsplit("/", 1)[-1] or source
                 rows.append({"source": source, "filename": filename, "passages": len(keys)})
-        rows.sort(key=lambda row: (folded(row["filename"]), folded(row["source"]), row["source"]))
+        rows.sort(key=lambda row: (folded_path(row["filename"]), folded_path(row["source"]), row["source"]))
         return {"sources": rows[offset:offset + limit], "total": len(rows), "offset": offset, "limit": limit}
 
     def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False,

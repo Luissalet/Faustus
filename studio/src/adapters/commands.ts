@@ -201,10 +201,14 @@ function ragPath(path: string): string {
     .split('`').map(part => part && '`' + part + '`').join('\\`');
 }
 
-export async function ragList(): Promise<string> {
-  const d = await getJson<Record<string, unknown>>('/api/personal');
+export async function ragList(query = ''): Promise<string> {
+  const filter = query.trim();
+  const url = filter ? '/api/personal?query=' + encodeURIComponent(filter) : '/api/personal';
+  const d = await getJson<Record<string, unknown>>(url);
+  if (filter && d.query !== filter) throw new Error(t('Update the server to filter the document list.'));
   const dirs = asArray<unknown>(d.directories).map((x) => (typeof x === 'string' ? x : str((x as Record<string, unknown>).path)));
   const files = asArray<Record<string, unknown>>(d.files);
+  if (filter && !dirs.length && !files.length) return t('No matching files or folders.');
   if (!dirs.length && !files.length) return t('Nothing indexed yet. `/rag add /path` indexes a folder.');
   const lines: string[] = [];
   if (dirs.length) {

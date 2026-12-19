@@ -185,14 +185,18 @@ def setup_personal_routes(personal_docs_manager, rag_manager, rag_available):
         return resolved
     
     @router.get("")
-    def api_personal_list(owner: str = Depends(require_user), _admin: None = Depends(require_admin)):
+    def api_personal_list(owner: str = Depends(require_user), _admin: None = Depends(require_admin),
+                          query: str = Query("", max_length=512)):
         """List the current inventory, including changes made through MCP."""
         try:
-            rows, directories = personal_docs_manager.list_inventory(owner)
+            rows, directories = personal_docs_manager.list_inventory(owner, query=query)
         except (OSError, ValueError) as exc:
             raise HTTPException(503, "Document inventory unavailable") from exc
         files = [{"name": f["name"], "size": f["size"], "path": f["path"]} for f in rows]
-        return {"files": files, "directories": directories}
+        inventory = {"files": files, "directories": directories}
+        if query:
+            inventory["query"] = query
+        return inventory
     
     @router.post("/reload")
     async def api_personal_reload(owner: str = Depends(require_user), _admin: None = Depends(require_admin)):

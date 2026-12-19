@@ -186,11 +186,11 @@ export const COMMANDS: SlashCommand[] = [
   {
     name: 'rag',
     category: 'Memory',
-    usage: '/rag list | add path | refresh path | remove path',
+    usage: '/rag list [query] | add path | refresh path | remove path',
     help: 'The folders indexed for your documents.',
     defaultSub: 'list',
     subs: [
-      { name: 'list', aliases: ['ls'], usage: '/rag list', help: 'Lists the indexed folders.' },
+      { name: 'list', aliases: ['ls'], usage: '/rag list [query]', help: 'Lists documents and folders. Filter by name or path.' },
       { name: 'add', usage: '/rag add path', help: 'Indexes a folder.' },
       { name: 'refresh', usage: '/rag refresh path', help: 'Updates changed passages and removes missing files from the index.' },
       { name: 'remove', aliases: ['rm'], usage: '/rag remove path', help: 'Stops indexing a folder.' },
