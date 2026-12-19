@@ -95,7 +95,7 @@ globalThis.fetch = async (url, init) => {
   assert.equal(url, '/api/rag/search');
   const args = JSON.parse(init.body);
   lookup.push(args);
-  const passage = {id: 'hit', rank: 1, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
+  const passage = {id: 'hit', rank: 1, chunk_id: 0, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
     text: 'Example', context_status: 'partial', context_chars: 3, used: true};
   return Response.json({document_source: args.document_source, results: args.source === 'brain' ? [] : [passage]});
 };
@@ -114,7 +114,7 @@ assert.equal(neighborhoods.length, 0);
 const openNeighbors = () => [...spanish.host.querySelectorAll('.fs-passage button')]
   .find(el => /pasajes cercanos/i.test(el.textContent)).click();
 await m.act(async () => openNeighbors());
-assert.deepEqual(neighborhoods, [{document_source: 'docs/guide.pdf', passage_id: 'hit'}]);
+assert.deepEqual(neighborhoods, [{document_source: 'docs/guide.pdf', passage_id: 'hit', expected_chunk_id: 0, expected_locator: 'p7'}]);
 assert.match(spanish.host.querySelector('.fs-passage__neighbors').textContent, /Pasaje anterior · p6Previous page/);
 assert.equal(lookup.length, 2, 'reading neighbors does not run another search');
 await m.act(async () => openNeighbors());

@@ -16,7 +16,7 @@ def document_passages(rows, threshold):
         passages.append({
             "id": row.get("id"), "rank": rank, "text": row.get("document") or "",
             "filename": meta.get("filename") or os.path.basename(source) or source or "unknown",
-            "source": source, "locator": meta.get("locator"),
+            "source": source, "locator": meta.get("locator"), "chunk_id": meta.get("chunk_id"),
             "similarity": round(similarity, 4),
             "vector_similarity": row.get("vector_similarity"),
             "keyword_score": row.get("keyword_score"),

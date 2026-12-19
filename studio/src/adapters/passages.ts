@@ -4,6 +4,7 @@ export type PassageSource = 'documents' | 'brain';
 export interface Passage {
   id?: string | null;
   rank: number;
+  chunk_id?: number | null;
   filename: string;
   source: string;
   locator: string | null;
@@ -59,12 +60,14 @@ export interface PassageNeighbors {
   after: Neighbor | null;
 }
 
-export async function passageNeighbors(source: string, id: string, signal: AbortSignal) {
+export async function passageNeighbors(row: Passage, signal: AbortSignal) {
+  const { source, id } = row;
   const path = '/api/rag/neighbors';
   const response = await fetch(path, {
     method: 'POST', credentials: 'same-origin', signal,
     headers: { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
-    body: JSON.stringify({ document_source: source, passage_id: id }),
+    body: JSON.stringify({ document_source: source, passage_id: id,
+      expected_chunk_id: row.chunk_id ?? undefined, expected_locator: row.locator ?? '' }),
   });
   if (!response.ok) throw new ApiError(await responseReason(response, path), response.status);
   const data = await response.json() as PassageNeighbors;

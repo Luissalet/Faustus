@@ -75,6 +75,10 @@ async def list_tools() -> list[Tool]:
                                         "description": "Exact source from sources or metadata.source from search. Applies before ranking."},
                     "passage_id": {"type": "string", "minLength": 1,
                                    "description": "For neighbors, use the result id with its exact document_source."},
+                    "expected_chunk_id": {"type": "integer", "minimum": 0,
+                                          "description": "For neighbors, pass the original metadata.chunk_id to detect moved passages."},
+                    "expected_locator": {"type": "string",
+                                         "description": "For neighbors, pass the original metadata.locator or an empty string if absent."},
                     "include_context": {"type": "boolean", "default": False,
                                         "description": "Also return passage inclusion, reason and character count for chat."},
                     "directory": {"type": "string", "description": "Directory path for add, refresh or remove. Refresh reconciles edits and missing files for the configured owner."},
@@ -102,7 +106,9 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         try:
             rag = await asyncio.to_thread(get_rag_manager)
             result = await asyncio.to_thread(rag.passage_neighbors, owner=owner,
-                                             document_source=source, passage_id=key)
+                                             document_source=source, passage_id=key,
+                                             expected_chunk_id=arguments.get("expected_chunk_id"),
+                                             expected_locator=arguments.get("expected_locator"))
         except Exception:
             return [TextContent(type="text", text="Document index unavailable.")]
         return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]

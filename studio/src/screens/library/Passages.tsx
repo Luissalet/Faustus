@@ -22,19 +22,19 @@ function inclusion(row: Passage) {
   }
 }
 
-function Surroundings({ source, id }: { source: string; id: string }) {
+function Surroundings({ row }: { row: Passage }) {
   const [data, setData] = useState<PassageNeighbors | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    passageNeighbors(source, id, controller.signal).then(result => {
+    passageNeighbors(row, controller.signal).then(result => {
       if (!controller.signal.aborted) setData(result);
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [source, id, attempt]);
+  }, [row, attempt]);
 
   if (failed) return <div className="fs-passage__line" role="alert">
     {t('Could not load neighboring passages.')}
@@ -101,7 +101,7 @@ function Citation({ row, notes, narrow }: { row: Passage; notes: boolean; narrow
           label={row.context_status === 'partial' ? t('Copy included excerpt') : t('Copy citation')} />}
         {copied !== null && <span role="status">{copied ? t('Copied') : t('Could not copy the citation.')}</span>}
       </div>
-      {reading && !notes && row.id && row.source && <Surroundings source={row.source} id={row.id} />}
+      {reading && !notes && row.id && row.source && <Surroundings row={row} />}
     </li>
   );
 }

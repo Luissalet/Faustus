@@ -41,6 +41,8 @@ ANSWER_SYSTEM = (
 class PassageNeighborsBody(BaseModel):
     document_source: str = Field(..., min_length=1)
     passage_id: str = Field(..., min_length=1)
+    expected_chunk_id: Optional[int] = Field(None, ge=0, strict=True)
+    expected_locator: Optional[str] = None
 
 
 class RagTraceBody(BaseModel):
@@ -141,7 +143,8 @@ def setup_rag_trace_routes() -> APIRouter:
             rag = get_rag_manager()
             if rag:
                 return rag.passage_neighbors(owner=owner, document_source=body.document_source,
-                                             passage_id=body.passage_id)
+                                             passage_id=body.passage_id, expected_chunk_id=body.expected_chunk_id,
+                                             expected_locator=body.expected_locator)
         except Exception:
             logger.exception("Could not load neighboring passages")
         raise HTTPException(503, "Document index unavailable")

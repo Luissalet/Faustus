@@ -71,6 +71,29 @@ def test_neighbors_use_position_not_search_rank_or_collection_order(store):
     assert not manager.passage_neighbors(owner="ada", document_source=SOURCE, passage_id="next")["after"]
 
 
+@pytest.mark.parametrize("changes", [{"expected_locator": "p7"}, {"expected_locator": ""},
+                                    {"expected_chunk_id": 0}])
+def test_refresh_can_move_a_citation_without_changing_its_id(store, changes):
+    manager, _ = store
+    result = manager.passage_neighbors(owner="ada", **ARGS, **changes)
+    assert result["status"] == "conflict" and result["before"] is result["after"] is None
+
+
+def test_anchor_must_still_match_when_the_window_is_read(store, monkeypatch):
+    manager, collections = store
+    coll = collections[0]
+    get = coll.get
+
+    def moving(**args):
+        data = get(**args)
+        if "ids" not in args:
+            data["metadatas"][1] = {**data["metadatas"][1], "locator": "p7"}
+        return data
+
+    monkeypatch.setattr(coll, "get", moving)
+    assert manager.passage_neighbors(owner="ada", **ARGS, expected_locator="p1")["status"] == "conflict"
+
+
 def test_missing_gap_does_not_skip_to_later_chunk(store):
     manager, collections = store
     for coll in collections:
@@ -115,6 +138,9 @@ def test_api_is_scoped_private_and_distinguishes_unavailable_index(store):
         response = client.post(url, json={**ARGS, "owner": "bea"})
         assert response.json()["before"]["id"] == "prior"
         assert "no-store" in response.headers["cache-control"]
+        assert client.post(url, json={**ARGS, "expected_chunk_id": 0}).json()["status"] == "conflict"
+        assert client.post(url, json={**ARGS, "expected_locator": "p1"}).json()["status"] == "ok"
+        assert client.post(url, json={**ARGS, "expected_chunk_id": False}).status_code == 422
         assert client.post(url, json={**ARGS, "passage_id": " "}).status_code == 400
         manager.vector_rag._healthy = False
         assert client.post(url, json=ARGS).status_code == 503
@@ -132,3 +158,5 @@ def test_mcp_requires_configured_owner_and_both_identifiers(store, monkeypatch):
     monkeypatch.setenv("ODYSSEUS_MCP_RAG_OWNER", "ada")
     assert "passage_id" in call(document_source=SOURCE)
     assert json.loads(call(**ARGS))["after"]["id"] == "next"
+    assert json.loads(call(**ARGS, expected_locator="p2"))["status"] == "conflict"
+    assert json.loads(call(**ARGS, expected_chunk_id=0))["status"] == "conflict"

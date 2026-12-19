@@ -435,7 +435,8 @@ class VectorRAG:
     # Search — hybrid: vector similarity + keyword overlap
     # ------------------------------------------------------------------
 
-    def passage_neighbors(self, *, owner: str, document_source: str, passage_id: str):
+    def passage_neighbors(self, *, owner: str, document_source: str, passage_id: str,
+                          expected_chunk_id: Optional[int] = None, expected_locator: Optional[str] = None):
         """Read only the adjacent indexed positions, without reranking or opening a file."""
         if not all(isinstance(s, str) and s.strip() for s in (owner, document_source, passage_id)):
             raise ValueError("An owner, exact source and passage ID are required")
@@ -445,7 +446,7 @@ class VectorRAG:
         result = {"document_source": document_source, "passage_id": passage_id,
                   "before": None, "after": None}
         scope = _document_filter(owner, document_source)
-        position = None
+        position = expected_chunk_id
         window = {}
         for _, collection in self._active_collections():
             anchor = collection.get(ids=[passage_id], where=scope, include=["metadatas"])
@@ -457,6 +458,9 @@ class VectorRAG:
             index = meta.get("chunk_id")
             if type(index) is not int or index < 0:
                 return {**result, "status": "unordered"}
+            # Text-based IDs can survive a refresh that moves a page.
+            if expected_locator is not None and (meta.get("locator") or "") != expected_locator:
+                return {**result, "status": "conflict"}
             if position is not None and position != index:
                 return {**result, "status": "conflict"}
             position = index
@@ -474,6 +478,8 @@ class VectorRAG:
                     continue
                 if not isinstance(text, str) or (key == passage_id) != (slot == index):
                     return {**result, "status": "conflict"}
+                if key == passage_id and fields.get("locator") != meta.get("locator"):
+                    return {**result, "status": "conflict"}
                 row = {"id": key, "text": text, "locator": fields.get("locator"), "chunk_id": slot}
                 if slot in window and window[slot] != row:
                     return {**result, "status": "conflict"}
@@ -482,7 +488,7 @@ class VectorRAG:
             if not confirmed:
                 return {**result, "status": "conflict"}
 
-        if position is None:
+        if not window:
             return {**result, "status": "missing"}
         return {**result, "status": "ok", "chunk_id": position,
                 "before": window.get(position - 1), "after": window.get(position + 1)}
