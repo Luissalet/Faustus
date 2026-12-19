@@ -68,6 +68,43 @@ await m.act(async()=>m.setLang('es',{persist:false}));
 const spanish=await mount('/memory?t=changes');
 assert.equal(spanish.host.querySelector('[data-testid="library-type-knowledge"]').textContent,'Conocimiento');
 assert.ok(requests.every(request=>request.method==='GET'),'navigation performs no writes or migrations');
+await click(spanish.host, 'knowledge-passages');
+assert.equal(at(spanish.host), '/memory?view=passages');
+assert.equal(spanish.host.querySelector('.fs-knowledge__sections [aria-current=page]').textContent, 'Pasajes');
+assert.equal(spanish.host.querySelectorAll('.fs-knowledge__sections [aria-current=page]').length, 1);
+const form = spanish.host.querySelector('.fs-passages form');
+assert.ok(form.querySelector('button[type=submit]').disabled);
+assert.ok(!requests.some(r => r.url === '/api/rag/search'), 'opening the preview does not run a query');
+const input = form.querySelector('input[type=search]');
+const lookup = [];
+globalThis.fetch = async (url, init) => {
+  assert.equal(url, '/api/rag/search');
+  const args = JSON.parse(init.body);
+  lookup.push(args);
+  const passage = {rank: 1, source: 'docs/guide.pdf', filename: 'guide.pdf', locator: 'p7',
+    text: 'Example', context_status: 'partial', context_chars: 3, used: true};
+  return Response.json({document_source: args.document_source, results: args.source === 'brain' ? [] : [passage]});
+};
+await m.act(async () => {
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'lamp');
+  input.dispatchEvent(new window.Event('input', {bubbles: true}));
+});
+const submit = () => m.act(async () => { form.dispatchEvent(new window.Event('submit', {bubbles: true, cancelable: true})); });
+await submit();
+assert.equal(lookup[0].query, 'lamp');
+assert.equal(lookup[0].source, 'documents');
+assert.ok(spanish.host.querySelector('[data-status=partial]'));
+await m.act(async () => spanish.host.querySelector('.fs-passage button').click());
+assert.equal(lookup[1].document_source, 'docs/guide.pdf');
+await m.act(async () => {
+  form.querySelector('select').value = 'brain';
+  form.querySelector('select').dispatchEvent(new window.Event('change', {bubbles: true}));
+});
+assert.ok(!spanish.host.querySelector('.fs-passage'));
+await submit();
+assert.equal(lookup[2].source, 'brain');
+assert.ok(!('document_source' in lookup[2]));
+assert.match(spanish.host.textContent, /No hay fragmentos/);
 await m.act(async()=>spanish.root.unmount());
 console.log('PASS Library → Knowledge, native Memory/Brain, return, legacy queries, Spanish and read-only navigation');
 await window.happyDOM.abort();

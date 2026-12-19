@@ -93,3 +93,62 @@ def test_brain_source_returns_whole_notes(client, monkeypatch):
     out = client.post("/api/rag/search", json={"query": "q", "k": 2, "source": "brain"}).json()
     assert [r["id"] for r in out["results"]] == ["Notes/a.md", "Notes/b.md"]
     assert out["results"][0]["text"] == "content of Notes/a.md" and all(r["used"] for r in out["results"])
+
+
+def test_source_is_exact_and_cannot_be_applied_to_notes(client, monkeypatch):
+    seen = {}
+    def search(query, **options):
+        seen.update(options)
+        return []
+
+    monkeypatch.setattr(R, "effective_user", lambda request: "ada")
+    monkeypatch.setattr(client.rag, "search", search)
+    args = {"query": "lamp", "document_source": "A/manual.md", "owner": "bea"}
+    out = client.post("/api/rag/search", json=args).json()
+    assert out["document_source"] == "A/manual.md"
+    assert seen == {"k": 5, "owner": "ada", "document_source": "A/manual.md"}
+    for invalid in ({"source": "brain"}, {"query": " "}, {"document_source": " "}):
+        assert client.post("/api/rag/search", json={**args, **invalid}).status_code == 400
+
+
+def test_partial_context_matches_real_chat_snippets_and_answer(client, monkeypatch):
+    from types import SimpleNamespace
+    from src import endpoint_resolver, llm_core, rag_context
+    from src.chat_processor import ChatProcessor
+
+    client.rag.rows = [row(1, .9, "first"), row(2, .8, "🧭áOUTSIDE"), row(3, .9, "HIDDEN")]
+    client.rag.rows[1]["metadata"]["locator"] = "p. 7"
+    expected = "Relevant documents:\n\n[manual.md]\nfirst\n\n---\n\n[manual.md p. 7]\n🧭á"
+    monkeypatch.setattr(rag_context, "CONTEXT_CHARS", len(expected))
+    seen = {}
+    monkeypatch.setattr(endpoint_resolver, "resolve_endpoint", lambda _: ("http://example.invalid", "test", {}))
+    monkeypatch.setattr(llm_core, "llm_call", lambda u, m, messages, **kw: seen.update(messages=messages) or "ok")
+    trace = client.post("/api/rag/answer", json={"query": "lamp"}).json()
+    assert trace["context_passages"] == 2
+    assert [(r["context_status"], r["context_chars"], r["used"]) for r in trace["results"]] == [
+        ("full", 5, True), ("partial", 2, True), ("context_limit", 0, False)]
+    processor = ChatProcessor(memory_manager=None, personal_docs_manager=SimpleNamespace(rag_manager=client.rag))
+    preface, sources, _ = processor.build_context_preface("lamp", SimpleNamespace(), use_memory=False, use_skills=False)
+    assert [src["snippet"] for src in sources] == ["first", "🧭á"]
+    for messages in (preface, seen["messages"]):
+        content = "".join(msg["content"] for msg in messages)
+        assert expected + "\n[Truncated]" in content
+        assert "HIDDEN" not in content and "OUTSIDE" not in content
+
+
+def test_note_preview_budget_and_rank_are_distinct(client, monkeypatch):
+    from src.brain import notes
+    monkeypatch.setattr(notes, "search", lambda *a, **kw: [{"path": str(i)} for i in range(6)])
+    monkeypatch.setattr(notes, "read_note", lambda *a: {"content": "a" * 4500})
+    rows = client.post("/api/rag/search", json={"query": "q", "source": "brain", "k": 6}).json()["results"]
+    assert all(r["note_truncated"] for r in rows)
+    assert [r["context_status"] for r in rows] == ["full", "full", "partial", "context_limit", "context_limit", "rank_limit"]
+
+
+def test_a_heading_alone_never_counts_as_evidence(monkeypatch):
+    from src import rag_context
+    rows = rag_context.document_passages([row(1, .9, "first"), row(2, .9, "next", "other")], .35)
+    first = "Relevant documents:\n\n[manual.md]\nfirst"
+    monkeypatch.setattr(rag_context, "CONTEXT_CHARS", len(first + "\n\n---\n\n[other]\n"))
+    assert rag_context.pack_context(rows) == first + "\n[Truncated]"
+    assert not rows[1]["used"] and rows[1]["context_chars"] == 0

@@ -87,6 +87,14 @@ def _redaction_meta(redactions: Dict[str, int]) -> Dict[str, Any]:
     return {"redactions": kinds, "redaction_count": int(sum(int(v) for v in redactions.values()))}
 
 
+def _document_filter(owner, source):
+    if source is None:
+        return {"owner": owner} if owner else None
+    if not owner:
+        return {"source": source}
+    return {"$and": [{"owner": owner}, {"source": source}]}
+
+
 def _scored_chunk(query_words, doc_id, doc_text, meta, distance, lane_name):
     vector_sim = 1.0 - distance
     overlap = len(query_words.intersection(doc_text.lower().split()))
@@ -402,7 +410,14 @@ class VectorRAG:
     # Search — hybrid: vector similarity + keyword overlap
     # ------------------------------------------------------------------
 
-    def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
+    def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False,
+               document_source: Optional[str] = None) -> List[Dict[str, Any]]:
+        # A global top-k (including a shadow comparison) cannot represent one
+        # exact file. Filter in the local index before ranking in every lane.
+        if document_source is not None:
+            if not isinstance(document_source, str) or not document_source.strip():
+                raise ValueError("document_source must be a non-empty source")
+            return self._search_local(query, k, owner, strict=strict, document_source=document_source)
         started = _time.perf_counter()
         # A strict read checks all lanes. Unscoped searches span owners and cannot use one personal world.
         try:
@@ -471,7 +486,8 @@ class VectorRAG:
                     rows[chunk_id] = row
         return [rows[key] for key in wanted if key in rows][:k]
 
-    def _search_local(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
+    def _search_local(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False,
+                      document_source: Optional[str] = None) -> List[Dict[str, Any]]:
         if not self.healthy:
             if strict:
                 raise RuntimeError("strict document search is unavailable")
@@ -484,7 +500,7 @@ class VectorRAG:
             return []
 
         try:
-            where_filter = {"owner": owner} if owner else None
+            where_filter = _document_filter(owner, document_source)
             query_words = set(query.lower().split())
             candidates = []
 
@@ -514,6 +530,9 @@ class VectorRAG:
                     doc_text = results["documents"][0][idx]
                     meta = results["metadatas"][0][idx]
 
+                    if document_source is not None and (meta.get("source") != document_source
+                                                        or (owner and meta.get("owner") != owner)):
+                        continue
                     candidates.append(_scored_chunk(query_words, doc_id, doc_text, meta, distance, lane.name))
 
             candidates.sort(key=lambda c: c["similarity"], reverse=True)
@@ -525,9 +544,10 @@ class VectorRAG:
             if strict:
                 raise
             logger.error(f"search failed: {e}")
-            return self._keyword_search_fallback(query, k, owner=owner)
+            return self._keyword_search_fallback(query, k, owner=owner, document_source=document_source)
 
-    def _keyword_search_fallback(self, query: str, k: int = 5, owner: Optional[str] = None) -> List[Dict[str, Any]]:
+    def _keyword_search_fallback(self, query: str, k: int = 5, owner: Optional[str] = None,
+                                 *, document_source: Optional[str] = None) -> List[Dict[str, Any]]:
         try:
             if not self._active_collections():
                 return []
@@ -537,12 +557,15 @@ class VectorRAG:
             for lane_name, collection in self._active_collections():
                 if collection.count() == 0:
                     continue
-                all_docs = collection.get(include=["documents", "metadatas"])
+                filters = {"where": _document_filter(owner, document_source)} if document_source is not None else {}
+                all_docs = collection.get(include=["documents", "metadatas"], **filters)
                 if not all_docs["ids"]:
                     continue
                 for i, doc in enumerate(all_docs["documents"]):
                     meta = all_docs["metadatas"][i]
                     if owner and meta.get("owner") != owner:
+                        continue
+                    if document_source is not None and meta.get("source") != document_source:
                         continue
                     doc_lower = doc.lower()
                     score = sum(1 for w in query_words if w in doc_lower)

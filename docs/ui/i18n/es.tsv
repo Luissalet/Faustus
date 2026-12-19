@@ -12548,3 +12548,28 @@ Could not measure this conversation.	No se ha podido medir esta conversación.
 Dictate (hold it, or tap to start and stop)	Dictar (mantén pulsado, o toca para empezar y acabar)
 Listening… Esc discards it	Escuchando… Esc lo descarta
 Dictate (hold to talk)	Dictar (mantén pulsado para hablar)
+All documents	Todos los documentos
+Below the relevance threshold	Por debajo del umbral de relevancia
+Context full	Sin espacio en el contexto
+Copy citation	Copiar cita
+Copy included excerpt	Copiar parte incluida
+Could not copy the citation.	No se ha podido copiar la cita.
+Empty passage	Fragmento vacío
+First {n} characters in context	En contexto los primeros {n} caracteres
+In context	En contexto
+Indexed documents	Documentos indexados
+No matching passages.	No hay fragmentos que coincidan.
+Open note	Abrir nota
+Outside the first five	Fuera de los cinco primeros
+Passages	Pasajes
+Preview limited to the first 4,000 characters of the note.	La vista previa muestra los primeros 4000 caracteres de la nota.
+Preview the passages that would go into the context without asking the model.	Consulta qué fragmentos entrarían en el contexto sin enviar la pregunta al modelo.
+Search failed	Ha fallado la búsqueda
+Search passages	Buscar pasajes
+Search this document	Buscar en este documento
+The document index is unavailable. Try again later.	El índice de documentos no está disponible. Inténtalo más tarde.
+Update the server to preview the exact context.	Actualiza el servidor para ver el contexto exacto.
+{used} of {total} passages in context	En contexto · {used} de {total} fragmentos
+Exact document source	Ruta exacta del documento indexado
+Limit to one document	Limitar a un documento
+Outside the context	Fuera del contexto

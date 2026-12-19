@@ -68,6 +68,10 @@ async def list_tools() -> list[Tool]:
                     },
                     "query": {"type": "string", "description": "Passage search for the configured RAG owner"},
                     "k": {"type": "integer", "minimum": 1, "maximum": 50, "default": 5},
+                    "document_source": {"type": "string", "minLength": 1,
+                                        "description": "Exact metadata.source from a search result. Applies before ranking."},
+                    "include_context": {"type": "boolean", "default": False,
+                                        "description": "Also return passage inclusion, reason and character count for chat."},
                     "directory": {"type": "string", "description": "Directory path (for add/remove)"},
                 },
                 "required": ["action"],
@@ -89,12 +93,30 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         query, k = arguments.get("query"), arguments.get("k", 5)
         if not isinstance(query, str) or not query.strip() or type(k) is not int or not 1 <= k <= 50:
             return [TextContent(type="text", text="Search requires a query and k between 1 and 50.")]
+        scope = {}
+        if "document_source" in arguments:
+            source = arguments["document_source"]
+            if not isinstance(source, str) or not source.strip():
+                return [TextContent(type="text", text="document_source must be a non-empty source.")]
+            scope["document_source"] = source
         from src.rag_singleton import get_rag_manager
         rag = await asyncio.to_thread(get_rag_manager)
         if not rag:
             return [TextContent(type="text", text="RAG manager not available.")]
-        rows = await asyncio.to_thread(rag.search, query, k=k, owner=owner)
-        return [TextContent(type="text", text=json.dumps({"results": rows}, ensure_ascii=False))]
+        rows = await asyncio.to_thread(rag.search, query, k=k, owner=owner, **scope)
+        result = {"results": rows}
+        if arguments.get("include_context") is True:
+            from src.chat_processor import ChatProcessor
+            from src.rag_context import document_passages, pack_context
+
+            passages = document_passages(rows, ChatProcessor.RAG_SIMILARITY_THRESHOLD)
+            pack_context(passages)
+            result["results"] = [
+                {**row, "used": passage["used"], "context_chars": passage["context_chars"],
+                 "context_status": passage["context_status"]}
+                for row, passage in zip(rows, passages)
+            ]
+        return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
 
     _ensure_init()
     if action == "list":

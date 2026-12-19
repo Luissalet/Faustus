@@ -32,11 +32,15 @@ class RAGManager:
         logger.info("RAGManager initialized as wrapper for VectorRAG")
     
     # Delegate all methods to VectorRAG
-    def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False) -> List[Dict[str, Any]]:
+    def search(self, query: str, k: int = 5, owner: Optional[str] = None, *, strict: bool = False,
+               document_source: Optional[str] = None) -> List[Dict[str, Any]]:
         """Search for documents - delegates to VectorRAG."""
+        options = {}
         if strict:
-            return self.vector_rag.search(query, k, owner=owner, strict=True)
-        return self.vector_rag.search(query, k, owner=owner)
+            options["strict"] = True
+        if document_source is not None:
+            options["document_source"] = document_source
+        return self.vector_rag.search(query, k, owner=owner, **options)
     
     def index_personal_documents(
         self,

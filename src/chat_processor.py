@@ -465,26 +465,21 @@ class ChatProcessor:
             try:
                 rag_manager = getattr(self.personal_docs_manager, 'rag_manager', None)
                 if rag_manager:
-                    results = rag_manager.search(message, k=5, owner=owner)
-                    # Filter by similarity threshold
-                    relevant = [r for r in results if r.get("similarity", 0) >= self.RAG_SIMILARITY_THRESHOLD]
-                    if relevant:
-                        logger.info(f"RAG: {len(relevant)}/{len(results)} results above threshold {self.RAG_SIMILARITY_THRESHOLD}")
+                    from src.rag_context import CHAT_K, document_passages, pack_context
+
+                    results = rag_manager.search(message, k=CHAT_K, owner=owner)
+                    passages = document_passages(results, self.RAG_SIMILARITY_THRESHOLD)
+                    rag_content = pack_context(passages)
+                    if rag_content:
                         rag_sources = [
                             {
-                                "filename": r["metadata"].get("filename", r["metadata"].get("source", "unknown")),
-                                "locator": r["metadata"].get("locator"),
-                                "snippet": r["document"][:200],
-                                "similarity": round(r.get("similarity", 0), 3)
+                                "filename": row["filename"],
+                                "locator": row["locator"],
+                                "snippet": row["text"][:min(200, row["context_chars"])],
+                                "similarity": round(row["similarity"], 3),
                             }
-                            for r in relevant
+                            for row in passages if row["used"]
                         ]
-                        rag_content = "Relevant documents:\n\n" + "\n\n---\n\n".join(
-                            f"[{s['filename']}" + (f" {s['locator']}" if s['locator'] else "") + f"]\n{r['document']}"
-                            for s, r in zip(rag_sources, relevant)
-                        )
-                        if len(rag_content) > 10000:
-                            rag_content = rag_content[:10000] + "\n[Truncated]"
                         preface.append(untrusted_context_message(
                             "retrieved documents",
                             rag_content,
