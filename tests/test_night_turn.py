@@ -406,11 +406,34 @@ async def test_a_thing_of_an_app_is_changed_only_in_a_proposal(monkeypatch):
     assert piece["kind"] == "app" and piece["proposal"]["id"] == "P1" and piece["changes"][0]["where"] == "La casa"
     calls = {c["tool"]: c for c in sent}
     assert calls["chapter_update"]["mode"] == "propose" and calls["chapter_update"]["proposal"] == "P1"
+    assert calls["chapter_update"]["arguments"] == {"id": 7, "text": "x", "_mode": "propose", "_proposal": "P1"}
     assert "proposal_decide" not in calls and calls["proposal_ready"]["arguments"]["proposal"] == "P1"
     targets.decide(OWNER, piece["id"], "keep")
     assert kept == [("decide", {"keep": "all"})]
     targets.decide(OWNER, piece["id"], "undo")
     assert kept[-1][0] == "undo"
+
+
+async def test_an_app_that_writes_for_real_is_left_at_once(monkeypatch):
+    uri, sent = "hoard://writer/chapter/7", []
+
+    def hub(method, path, body=None, timeout=0):
+        if path.startswith("/api/things?"):
+            return 200, {"things": [{"uri": uri, "app": "writer", "app_name": "Writer", "kind": "chapter", "type": "text", "title": "La casa",
+                                     "updated": datetime.now(timezone.utc).isoformat()}]}
+        if path.startswith("/api/things/material"):
+            return 200, {"ok": True, "text": "# La casa\n\nTODO: la escena del desván\n\nSe fueron al alba.", "revision": "r1"}
+        if path == "/api/apps/writer/tools":
+            return 200, {"tools": [{"name": n} for n in ("proposal_open", "chapter_get", "chapter_update")]}
+        if path == "/api/apps/writer/call":
+            sent.append(body["tool"])
+            return 200, {"ok": True, "result": {"id": "P1"} if body["tool"] == "proposal_open" else {"chapter": {"id": 7, "text": "x"}}}
+        return 404, {}
+    monkeypatch.setattr(family, "hub", hub)
+    steps = [{"tool": "chapter_get", "arguments": {"id": 7}}, *[{"tool": "chapter_update", "arguments": {"id": 7, "text": "x"}}] * 3]
+    await night(monkeypatch, app=steps, brief={**BRIEF, "title": "La casa", "requirements": ["Está la escena del desván"]})
+    assert sent.count("chapter_update") == 1 and not shift.deliveries(OWNER)["pieces"]
+    assert "no guardó el cambio como propuesta" in store.pieces(OWNER)[0]["reason"] and not family.takes_proposals("writer")
 
 
 def test_a_deck_goes_to_the_presentations_app_one_heading_a_slide():

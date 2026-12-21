@@ -157,11 +157,14 @@ def takes_proposals(app: str) -> bool:
     return "proposal_open" in names
 
 
-def call(app: str, tool: str, arguments: Dict[str, Any], *, proposal: str = "", timeout_s: int = 90) -> Dict[str, Any]:
-    """A tool of an app through the Hub. With `proposal`, whatever it would change goes to that proposal instead."""
+def call(app: str, tool: str, arguments: Dict[str, Any], *, proposal: str = "", reads: bool = False, timeout_s: int = 90) -> Dict[str, Any]:
+    """A tool of an app through the Hub. With `proposal`, whatever it would change goes to that proposal instead.
+
+    The mode also travels inside the arguments, the only part of the body every Hub passes on as it came. A change the
+    app answers without naming a proposal was made for real: `direct` says so, and nobody may go on after that."""
     body: Dict[str, Any] = {"tool": tool, "arguments": arguments, "timeout_s": timeout_s}
     if proposal:
-        body.update({"mode": "propose", "proposal": proposal})
+        body.update({"mode": "propose", "proposal": proposal, "arguments": {**arguments, "_mode": "propose", "_proposal": proposal}})
     status, answer = hub("POST", f"/api/apps/{urllib.parse.quote(app)}/call", body, timeout_s + 10)
     if status is None or not isinstance(answer, dict):
         return {"ok": False, "error": "the Hub does not answer"}
@@ -170,7 +173,17 @@ def call(app: str, tool: str, arguments: Dict[str, Any], *, proposal: str = "", 
     result = answer.get("result", answer)
     if isinstance(result, dict) and result.get("ok") is False:
         return {"ok": False, "error": str(result.get("error") or result.get("code") or "refused")[:600], "result": result}
+    if proposal and not reads and not (isinstance(result, dict) and (result.get("proposal") or result.get("proposed"))):
+        _proposers[app] = (time.time(), False)
+        logger.error("night: %s ran %s for real although it was asked as a proposal", app, tool)
+        return {"ok": False, "direct": True, "error": f"{tool} changed the thing for real", "result": result}
     return {"ok": True, "result": result}
+
+
+def only_reads(tool: Dict[str, Any]) -> bool:
+    """What the app's catalogue says of a tool, or what its name does when it says nothing."""
+    from src.hoard_link import family as kit
+    return bool((tool.get("annotations") or {}).get("readOnlyHint")) or kit._looks_read_only(str(tool.get("name") or ""))
 
 
 def proposals(*, status: str = "ready", limit: int = 40) -> List[Dict[str, Any]]:

@@ -316,7 +316,7 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
     piece.update({"proposal": {"app": app, "id": ident, "uri": uri}})
     store.save_piece(piece)
     tools = _catalogue(app, cand)
-    names = {t["name"] for t in tools}
+    names = {t["name"]: family.only_reads(t) for t in tools}
     listed = "\n".join(f"- {t['name']}: {re.sub(r'\s+', ' ', str(t.get('description') or ''))[:240]} "
                        f"{json.dumps((t.get('inputSchema') or {}).get('properties') or {}, ensure_ascii=False)[:500]}" for t in tools)
     talk: List[Dict[str, Any]] = [{"role": "user", "content": f"BRIEF\n{_brief_text(b)}{_due(cand)}\nWhat was left to do: {cand.missing}\n\n"
@@ -332,7 +332,10 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
                 continue
             if name == "proposal_add":
                 args = {**args, "proposal": ident}
-            answer = family.call(app, name, args, proposal="" if name.startswith("proposal_") else ident)
+            answer = family.call(app, name, args, proposal="" if name.startswith("proposal_") else ident, reads=names[name])
+            if answer.get("direct"):
+                family.decide_proposal(app, ident, {"discard": "all"})
+                return _end(piece, "dropped", f"{cand.ref.get('app_name') or app} no guardó el cambio como propuesta: revisa «{piece['source_title']}» en su historial")
             say = f"RESULT of {name}\n" + sources.clip(json.dumps(answer.get("result") if answer["ok"] else {"error": answer["error"]}, ensure_ascii=False, default=str), 12_000)
             continue
         if not data.get("done"):
@@ -345,8 +348,8 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
         new = "\n\n".join(texts)
         found = [g for g in gaps.find(cand.base) if g.kind == "placeholder"]
         left = [g.text for g in found if not any(g.text[:60] in str(c.get("before") or "") or g.text[:60] in str((c.get("anchor") or {}).get("quote") or "") for c in changes)]
-        rows = [checks.row("changes", bool(changes), f"{len(changes)} cambios en propuesta" if changes else "no cambió nada",
-                           f"{len(changes)} proposed changes" if changes else "it changed nothing"),
+        rows = [checks.row("changes", bool(changes), ("1 cambio en propuesta" if len(changes) == 1 else f"{len(changes)} cambios en propuesta") if changes else "no cambió nada",
+                           ("1 proposed change" if len(changes) == 1 else f"{len(changes)} proposed changes") if changes else "it changed nothing"),
                 checks.row("finished", not left, "no queda nada por escribir" if not left else "quedan huecos", "nothing is left to write" if not left else "there are gaps left", left[:5]),
                 *[r for r in checks.clean(new, "markdown") if r["name"] in ("repeats", "voice")]]
         findings = _failed(rows)
