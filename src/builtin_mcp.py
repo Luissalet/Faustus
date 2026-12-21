@@ -183,6 +183,8 @@ _BUILTIN_SERVERS = {
     # What was solved three times the same way and now runs without a model (src/procedures): the chat's `procedures_*`
     # tools and `page_fields`, over the running Faustus.
     "procedures": ("mcp_servers/procedures_server.py", "Built-in: Procedures"),
+    # A task the person shows once to Baird, rehearsed with another case and kept as a procedure (src/teach_mode/lessons.py).
+    "teach": ("mcp_servers/teach_server.py", "Built-in: Teach a task"),
     # Reproducible delivery packages (src/delivery_package.py), the scope comparator (src/scope_compare.py) and the
     # commission office (src/commission_office.py): the same `delivery_package`, `scope_compare` and
     # `commission_office` tools as the chat. Owner-scoped through ODYSSEUS_MCP_DELIVERY_OWNER; reads the named files
@@ -218,7 +220,7 @@ _BUILTIN_SERVERS = {
 # their tools: indexing both put two copies of each answer in the top-k and
 # pushed other relevant tools out of the turn (seen live: `code_graph_*` next
 # to `mcp__code_graph__code_graph_*` for one question).
-NATIVE_TWIN_SERVERS = frozenset({"app_dock", "web_guidance","pizarra", "sheet", "panels", "loop_cards", "goldfish", "delivery", "derivations", "procedures", "code_graph", "prior_art", "research_prune", "execution", "blender_scene", "unity", "godot", "github"})
+NATIVE_TWIN_SERVERS = frozenset({"app_dock", "web_guidance","pizarra", "sheet", "panels", "loop_cards", "goldfish", "delivery", "derivations", "procedures", "teach", "code_graph", "prior_art", "research_prune", "execution", "blender_scene", "unity", "godot", "github"})
 
 # Single tools of other built-in servers that copy a native tool of the same name and accept nothing the native one
 # does not (checked against the live schemas by tests/test_native_twin_tools.py). Same treatment as the servers above:

@@ -820,6 +820,12 @@ from .procedure_tools import handlers as _procedure_handlers  # noqa: E402
 TOOL_HANDLERS.update(_procedure_handlers())
 TOOL_TAGS |= set(_procedure_handlers())
 
+# A task the person shows once, turned into a procedure -- src/teach_mode/lessons.py.
+from .teach_tools import TeachTaskTool  # noqa: E402
+
+TOOL_TAGS |= {"teach_task"}
+TOOL_HANDLERS["teach_task"] = TeachTaskTool().execute
+
 # ---------------------------------------------------------------------------
 # Re-exports from sub-modules
 # ---------------------------------------------------------------------------

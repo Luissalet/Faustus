@@ -197,6 +197,7 @@ NON_ADMIN_BLOCKED_TOOLS = BUILTIN_EMAIL_TOOLS | {
     "assignment",
     # Saved procedures run the machine owner's tools and apps (src/procedures).
     "procedures_list", "procedures_get", "procedures_compile", "procedures_run", "procedures_edit", "procedures_disable", "procedures_versions",
+    "teach_task",
     "vault_unlock",
     "download_model",
     "serve_model",

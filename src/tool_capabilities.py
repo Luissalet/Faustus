@@ -837,6 +837,8 @@ _register({"assignment"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultInteg
 _register({"procedures_list", "procedures_get", "procedures_versions"}, ToolEffect.READ_PRIVATE)
 _register({"procedures_compile", "procedures_edit", "procedures_disable"}, ToolEffect.WRITE_PRIVATE)
 _register({"procedures_run"}, ToolEffect.READ_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# A task shown once (src/teach_mode/ops.py): writes the owner's own draft procedure; its rehearsal holds back everything that would change data.
+_register({"teach_task"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 # A page's named fields read with rules (src/procedures/pages.py): the same guarded read as web_fetch.
 _register({"page_fields"}, ToolEffect.BROKERED_NETWORK_READ, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 # Isolated, comparable alternatives (CMP-13, W2-G, src/agent_tools/

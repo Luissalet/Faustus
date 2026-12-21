@@ -1709,6 +1709,9 @@ from routes.assignments_routes import setup_assignments_routes
 app.include_router(setup_assignments_routes())
 from routes.procedures_routes import setup_procedures_routes
 app.include_router(setup_procedures_routes())
+# Tasks shown once to Baird on their way to a procedure (src/teach_mode/lessons.py).
+from routes.teach_lessons_routes import setup_teach_lessons_routes
+app.include_router(setup_teach_lessons_routes())
 from routes.hoard_hub_routes import setup_hoard_hub_routes
 app.include_router(setup_hoard_hub_routes())
 # The Agora as servers and channels: the hub's spaces proxied for Studio, written as the person signed in.
@@ -2082,6 +2085,11 @@ async def serve_workflows(request: Request):
 @app.get("/procedures")
 async def serve_procedures(request: Request):
     """Studio Procedures: what was solved three times the same way and now runs without a model."""
+    return await serve_index(request)
+
+@app.get("/teach")
+async def serve_teach(request: Request):
+    """Studio Teach: a task shown once to Baird, what the person did beside what the procedure would do."""
     return await serve_index(request)
 
 @app.get("/recipes")

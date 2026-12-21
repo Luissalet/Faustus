@@ -48,6 +48,7 @@ const AgoraScreen = lazyChunk(() => import('../screens/Agora').then((m) => ({def
 const StateMirrorScreen = lazyChunk(() => import('../screens/StateMirror').then((m) => ({ default: m.StateMirrorScreen })));
 const ProceduresScreen = lazyChunk(() => import('../screens/procedures/Procedures').then((m) => ({ default: m.ProceduresScreen })));
 const RecipesScreen = lazyChunk(() => import('../screens/Recipes').then((m) => ({ default: m.RecipesScreen })));
+const TeachScreen = lazyChunk(() => import('../screens/Teach').then((m) => ({ default: m.TeachScreen })));
 const DeliveryScreen = lazyChunk(() => import('../screens/Delivery').then((m) => ({ default: m.DeliveryScreen })));
 const LoopCardsScreen = lazyChunk(() => import('../screens/LoopCards').then((m) => ({ default: m.LoopCardsScreen })));
 const GoldfishScreen = lazyChunk(() => import('../screens/Goldfish').then((m) => ({ default: m.GoldfishScreen })));
@@ -334,6 +335,7 @@ function RouteBody() {
         <Route path="/deltas" element={<DeltasScreen />} />
         <Route path="/procedures" element={<ProceduresScreen />} />
         <Route path="/recipes" element={<RecipesScreen />} />
+        <Route path="/teach" element={<TeachScreen />} />
         <Route path="/delivery" element={<DeliveryScreen />} />
         <Route path="/loops" element={<LoopCardsScreen />} />
         <Route path="/goldfish" element={<GoldfishScreen />} />

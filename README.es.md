@@ -133,6 +133,10 @@ ComfyUI es un servicio aparte; los pesos de los modelos, los nodos personalizado
 
 Compón disparadores, condiciones, esperas, aprobaciones humanas, pasos de medios, pasos de script e informes guardados en un lienzo. El servidor hace avanzar los flujos iniciados y despierta los pasos con temporizador; los intentos llevan un arriendo para que un resultado tardío no pise una cancelación ni un intento más nuevo. Los pasos de script se ejecutan en Docker con permisos ligados al código y al comando exactos. Consulta la [configuración de skills con script](docs/design/workflow-script-skills.md).
 
+### Enseñar una tarea
+
+Haz una tarea una vez y Faustus aprende a repetirla. En **Enseñar una tarea**, o diciendo «mira esto» en el chat, Baird abre la página y mira cómo la haces; puedes ir diciendo qué cambia y qué es siempre igual. Al terminar, Faustus separa los datos del caso de lo fijo, cambia los clics por la herramienta de la app cuando la hay, y la ensaya con otro caso sin guardar nada. Enseña lo que hiciste junto a lo que haría. Si vale, le pones nombre y la pides en el chat o la programas. Las contraseñas no se guardan. Detalles en [docs/api/teach.md](docs/api/teach.md).
+
 ### Procedimientos
 
 Lo que se resuelve tres veces de la misma manera se convierte en un programa con una comprobación en cada paso. Desde entonces, una petición que encaja se contesta sin modelo. Si un paso no se cumple, por ejemplo porque ha cambiado una página o una app, el modelo sigue desde ese paso y lo que hace pasa a ser la versión siguiente, probada con los casos anteriores. Las páginas se leen con reglas aprendidas de los casos buenos (datos estructurados, selectores, texto junto a una etiqueta). La pantalla Procedimientos enseña los pasos en palabras, cuántas veces ha corrido cada uno, los tokens que ha ahorrado y sus versiones; se puede editar, ensayar, apagar o volver atrás. Consulta los [procedimientos](docs/api/procedures.md).

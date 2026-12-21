@@ -1,6 +1,6 @@
 import {
   Activity,
-  BookOpenCheck,
+  BookOpenCheck, Eye,
   PackageCheck,
   PanelsTopLeft,
   Repeat,
@@ -132,6 +132,8 @@ export const TOOLS: Tool[] = [
   { path: '/procedures', label: 'Procedures', icon: ListTree },
   // Learned recipes: what Faustus can repeat, and what each real run verified.
   { path: '/recipes', label: 'Recipes', icon: BookOpenCheck },
+  // Tasks shown once to Baird on their way to a procedure with a name.
+  { path: '/teach', label: 'Teach a task', icon: Eye },
   // Delivery packages: editables and exports reopened from the sources and from the zip.
   { path: '/delivery', label: 'Delivery', icon: PackageCheck },
   // Loop cards: the metric of a goal, its noise and what counts as an improvement.
@@ -186,6 +188,7 @@ export const SERVER_ROUTES = [
   '/workflows',
   '/procedures',
   '/recipes',
+  '/teach',
   '/delivery',
   '/loops',
   '/goldfish',

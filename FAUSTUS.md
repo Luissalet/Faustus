@@ -19189,6 +19189,18 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 - **Una pasada a la vez** (`src/tool_index.py`). Los turnos que llegan durante la primera pasada usan lo que ya hay en vez de empezar la suya.
 - **Pruebas.** `tests/test_stalled_requests.py`, `tests/test_stalled_schedule.py`, `tests/test_session_origin.py`, `tests/test_tool_index_cache_carry.py`.
 
+## Enseñar una tarea una vez
+
+`src/teach_mode/lessons.py` (el recorrido), `understand.py` (la lectura por reglas), `naming.py` (lo que añade un modelo) y `ops.py` (la herramienta `teach_task`). Contrato en `docs/api/teach.md`; el formato de la demostración, en `docs/DEMOS.md` de Baird.
+
+- **Mirar.** Baird graba en su propio navegador; `demo_get` trae los pasos con el control por su nombre, el valor, lo que salió, las peticiones de la página y lo que dijo la persona.
+- **Entender.** Reglas primero: lo elegido, lo dicho, una segunda demostración, lo copiado de otra página (se lee allí cada vez con `after`), la fecha del día, y lo que queda como estaba. Si la página es de una app conectada y el paso que guarda hizo una sola petición, la herramienta equivalente sustituye a los clics: las páginas de la familia la nombran en `/api/ui/call`; en las demás se busca por parámetros, nombre y verbo. El identificador de un registro no se repite nunca: se busca la fila por su nombre en la lista de la app. Se pregunta solo si una herramienta perdería un dato, si hay dos iguales o si nada parece cambiar.
+- **Ensayar.** `procedures.run(mode="rehearse")` con los pasos de pantalla en `demo_try` de Baird, que solo sabe ensayar y así lo declara. Los pasos de herramienta dicen qué harían.
+- **Guardar.** Es un procedimiento con `origin="demonstration"`: se pide por su nombre o frase, con `procedures_run`, o se programa con `run_procedure`.
+- **Superficies.** `teach_task` en el chat y en el MCP `teach`; `/api/teach/lessons`; pantalla `/teach`.
+- **Límites.** En una ejecución de verdad, tras leer una página, el primer paso que escribe puede pedir aprobación, también si está programada.
+- **Pruebas.** `tests/test_teach_lessons.py`.
+
 ## Procedimientos: lo resuelto tres veces corre sin modelo
 
 Paquete `src/procedures/`; contrato completo en `docs/api/procedures.md`. Se construye sobre lo que ya había: las comprobaciones y los punteros son los de `src/assignments.py` (con cuatro operaciones más: `type`, `between`, `min_items`, `matches`), la clasificación de resultados es la de `src/recipe_execution.py`, y los pasos pasan por el despachador normal.

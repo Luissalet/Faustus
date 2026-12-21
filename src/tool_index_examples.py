@@ -1522,6 +1522,14 @@ EXAMPLES: Dict[str, List[str]] = {
         "turn what you just did three times into a procedure",
         "find repeated work in my chats and compile it",
     ],
+    "teach_task": [
+        "mira cómo apunto una factura y luego lo haces tú",
+        "mira esto y apréndetelo",
+        "ya está, así se hace",
+        "te enseño a pedir el pienso en la web y lo repites cada mes",
+        "watch me do this once and then do it with the other ones",
+        "repite lo que te enseñé con otro caso",
+    ],
     "procedures_run": [
         "ejecuta el procedimiento de precios con otro producto",
         "ensaya el procedimiento sin escribir nada",

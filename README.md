@@ -134,6 +134,10 @@ ComfyUI is a separate service; model weights, custom nodes and their licences ar
 
 Compose triggers, conditions, waits, human approvals, media steps, script steps and stored reports on a canvas. The server advances started workflows and wakes timed steps; attempts hold leases so a late result cannot overwrite a cancellation or a newer attempt. Script steps run in Docker with permissions bound to the exact code and command. See [script skill setup](docs/design/workflow-script-skills.md).
 
+### Teaching a task
+
+Do a task once and Faustus learns to repeat it. In **Teach a task**, or by saying «watch this» in the chat, Baird opens the page and watches you do it; you can say what changes and what is always the same. When you finish, Faustus separates the data of that case from what is fixed, replaces the clicks with the app's own tool when there is one, and rehearses it with another case without saving anything. It shows what you did beside what it would do. If it is right, you give it a name and ask for it in the chat or schedule it. Passwords are not kept. Details in [docs/api/teach.md](docs/api/teach.md).
+
 ### Procedures
 
 What is solved three times the same way becomes a program with a check in every step. From then on a request that fits it is answered without a model. If a step does not hold, for example because a page or an app changed, the model goes on from that step and what it does becomes the next version, tested against the earlier cases. Pages are read with rules learned from the good cases (structured data, selectors, text next to a label). The Procedures screen shows each one's steps in words, how often it ran, the tokens it saved and its versions; you can edit it, rehearse it, turn it off or go back. See [procedures](docs/api/procedures.md).
