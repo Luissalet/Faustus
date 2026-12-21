@@ -1803,6 +1803,11 @@ def run_post_response_tasks(
     # A turn a procedure answered by itself (src/procedures/turn.py) spends no model afterwards either.
     _without_model = bool((last_metrics or {}).get("procedure")) and not (last_metrics or {}).get("total_tokens")
     allow_background_extraction = allow_background_extraction and not _without_model
+    if allow_background_extraction:
+        # What an app or a job asks for is not the person's life nor their way
+        # of working: nothing to remember from it, and no model call to look.
+        from src.session_origin import is_machine
+        allow_background_extraction = not is_machine(session_id)
 
     # Memory extraction — only every 4th message pair to avoid excess LLM calls
     _msg_count = len(sess.history) if hasattr(sess, 'history') else 0

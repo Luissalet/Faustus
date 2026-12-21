@@ -1852,6 +1852,19 @@ def setup_chat_routes(
             sess = session_manager.get_session(session)
         except KeyError:
             raise HTTPException(404, f"Session '{session}' not found")
+        # The same rule as /api/chat_stream: a machine's request that keeps
+        # failing the same way is answered at once (src/stalled_requests.py).
+        from src import session_origin, stalled_requests
+        _machine = session_origin.turn_caller(
+            request, session, origin=(_raw_body or {}).get("origin"), panel=bool((_raw_body or {}).get("hoard_context")),
+            unattended=str((_raw_body or {}).get("unattended") or "").lower() == "true")
+        if _machine is None:
+            session_origin.person_wrote(session)
+        else:
+            _paused_answer = await stalled_requests.admit(_machine, str(message or ""))
+            if _paused_answer is not None:
+                return {"response": _paused_answer["text"], "paused": _paused_answer}
+            session_origin.mark(session, _machine)
         # BUG (integration lot 36): effective_user() returns the raw
         # request.state.current_user, which auth middleware never sets when
         # AUTH_ENABLED=false — unlike require_user(), which explicitly falls
@@ -2137,6 +2150,17 @@ def setup_chat_routes(
                 "endpoint_label": actual_route.get("endpoint_label"),
             }
         finally:
+            if _machine is not None:
+                import sys as _sys
+                _why = _sys.exc_info()[1]
+                if _why is None or isinstance(_why, Exception):
+                    _useless = [] if result is not None else [
+                        {**stalled_requests.classify("model", getattr(_why, "detail", None) or _why,
+                                                     down=getattr(_why, "status_code", 0) in (502, 503, 504)),
+                         "endpoint": str(getattr(sess, "endpoint_url", "") or "")}]
+                    stalled_requests.record(_machine, str(message or ""), _useless, session_id=session)
+                    session_origin.note_turn(session, bool(result) and not stalled_requests.empty_answer(
+                        str(result.get("response") or "")))
             # Result after intent, the other half of TASK-03 — written even on
             # an exception (as "failed"), so a stuck "accepted" row can never
             # block every retry of this id until the cleanup TTL catches up.
