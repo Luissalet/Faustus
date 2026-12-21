@@ -43,7 +43,7 @@ EXTRA_KEYS: tuple[str, ...] = ("llm_projection_mode", "llm_fence_history_without
                                "harness_refinement_auto_apply", "harness_refinement_probe_k",
                                "budget_period_window", "budget_period_targets", "budget_period_band_pct",
                                "budget_period_min_workers", "budget_gpu_daily_seconds", "budget_backoff_when_interactive",
-                               "unattended_failure_breaker", "unattended_breaker_cooldown_min",
+                               "unattended_failure_breaker", "unattended_breaker_cooldown_min", "stalled_request_after",
                                "skills_sleep_pass_enabled", "skills_sleep_pass_hour",
                                "provider_cooldown_default_min", "dispatch_spec_lint",
                                "sandbox_missing_policy", "compaction_summary_mode", "llamacpp_pin_session_slot", "llamacpp_slot_cache", "llamacpp_slot_cache_max_tokens", "llamacpp_slot_cache_dir", "llamacpp_slot_cache_max_mb", "llamacpp_slot_cache_max_age_days", "tool_gate_own_context_trusted", "code_graph_community_summaries",
@@ -1803,6 +1803,9 @@ GROUPS: list[dict[str, Any]] = [
                  "0 = off.", 0, 100),
             _int("unattended_breaker_cooldown_min", "Breaker: minutes before it closes",
                  "Minutes after which an open breaker closes by itself.", 1, 1440),
+            _int("stalled_request_after", "Same request, same failure: times before it stops",
+                 "A request of an app, a scheduled task or a job that fails the same way this many times in a row "
+                 "stops, waits longer each time and runs again when the cause is fixed. 0 = off.", 0, 50),
             _int("provider_cooldown_default_min", "Provider cooldown after a 429 (min)",
                  "Minutes a provider endpoint is skipped after a 429 that carries no Retry-After. 0 = only an "
                  "explicit Retry-After cools it.", 0, 1440),

@@ -282,19 +282,24 @@ async def _run(shift_id: str, owner: Optional[str]) -> None:
                 })
             except Exception as exc:  # noqa: BLE001 - one task failing must not sink the shift
                 from src import period_budget
-                if isinstance(exc, period_budget.BudgetPaused):
+                if isinstance(exc, period_budget.BudgetPaused) and exc.info.get("kind") == "stalled":
+                    # Only this task keeps failing the same way: the shift goes on with the rest.
+                    row.update({"status": "skipped", "error": str(exc.info.get("text") or "")[:400],
+                                "needs_attention": True})
+                elif isinstance(exc, period_budget.BudgetPaused):
                     # the gate said go a moment ago and a limit was hit since: the same clean stop
                     final_state = "breaker_open" if exc.info.get("kind") == "breaker" else "budget_paused"
                     paused_info = exc.info
                     skipped = shift["tasks"][tasks_done:]
                     break
-                logger.warning("night_shift %s: task %r failed to dispatch: %s", shift_id, task_text[:80], exc)
-                row.update({"status": "error", "error": str(exc)[:400], "needs_attention": True})
-                try:
-                    from src import unattended_breaker
-                    unattended_breaker.record("night_shift", False, str(exc)[:200])
-                except Exception:  # noqa: BLE001
-                    pass
+                else:
+                    logger.warning("night_shift %s: task %r failed to dispatch: %s", shift_id, task_text[:80], exc)
+                    row.update({"status": "error", "error": str(exc)[:400], "needs_attention": True})
+                    try:
+                        from src import unattended_breaker
+                        unattended_breaker.record("night_shift", False, str(exc)[:200])
+                    except Exception:  # noqa: BLE001
+                        pass
             shift = get(owner, shift_id) or shift
             shift.setdefault("results", []).append(row)
             tasks_done += 1

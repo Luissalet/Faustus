@@ -12641,3 +12641,17 @@ Working on “{title}”.	Trabaja en «{title}».
 Choosing what to finish.	Elige qué terminar.
 It could not start: {why}.	No ha podido empezar: {why}.
 Next: {when}.	Próximo: {when}.
+Work that stopped	Parado
+It works again.	Ya funciona.
+Running it now.	En marcha.
+It will be tried on the next request.	Se probará en la próxima petición.
+It still fails.	Sigue fallando.
+Checked every minute	Se comprueba cada minuto
+Next try {when}	Próximo intento {when}
+{n} failure in a row	{n} fallo seguido
+{n} failures in a row	{n} fallos seguidos
+{n} run avoided	{n} vez evitada
+{n} runs avoided	{n} veces evitadas
+Try now	Probar ahora
+Start counting again from zero	Empieza a contar otra vez desde cero
+Take off the list	Quitar

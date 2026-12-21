@@ -34,6 +34,7 @@ from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional
 from src import delegation_receipts
 from src import effort_profile
 from src.shared_resources import SharedReservationsUnavailable
+from src import session_origin
 
 logger = logging.getLogger(__name__)
 
@@ -1615,6 +1616,7 @@ async def _run_subagent(
                 folder=SUBAGENT_FOLDER, mode="agent",
                 project_id=child_project_id or None,
             )
+            session_origin.mark(child_sid, session_origin.Caller("job", "workers"))
             child = sm.get_session(child_sid)
             if child is not None and headers:
                 child.headers = headers

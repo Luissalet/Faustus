@@ -29,19 +29,28 @@ def setup_hoard_copilot_routes(session_manager):
                 raise HTTPException(404, "Conversation not found")
         return session_manager.get_session(sid)
 
-    def create(context, who, name=""):
+    def create(context, who, name="", origin=None):
+        from src import session_origin
         resolved = copilot.get_store().resolve_project(context, who)
         model = copilot.global_model(who)
         project = context.get("project") or {}
-        session = session_manager.create_session(
-            session_id=str(uuid.uuid4()), name=name or project.get("title") or context["origin"]["app_id"],
-            endpoint_url=model["endpoint_url"], model=model["model"], owner=who,
-            project_id=resolved["project_id"], mode="agent",
-        )
-        copilot.get_store().attach(session.id, context, who, resolved["project_link_id"])
+        name = name or project.get("title") or context["origin"]["app_id"]
+        caller = session_origin.parse(origin)
+        caller = None if caller == session_origin.PERSON else caller
+        # An app that keeps asking for the same thing and finds nothing gets its earlier chat back, empty.
+        session = session_origin.reuse(session_manager, caller, who, name)
+        reused = session is not None
+        if session is None:
+            session = session_manager.create_session(
+                session_id=str(uuid.uuid4()), name=name,
+                endpoint_url=model["endpoint_url"], model=model["model"], owner=who,
+                project_id=resolved["project_id"], mode="agent",
+            )
+            session_origin.mark(session.id, caller)
+            copilot.get_store().attach(session.id, context, who, resolved["project_link_id"])
         return {"session_id": session.id, "project_id": resolved["project_id"],
                 "project_link_id": resolved["project_link_id"], "context": context,
-                "model": session.model, "name": session.name}
+                "model": session.model, "name": session.name, **({"reused": True} if reused else {})}
 
     def failure(exc):
         return HTTPException(exc.status, {"code": exc.code, "message": str(exc)})
@@ -126,7 +135,7 @@ def setup_hoard_copilot_routes(session_manager):
         who = owner(request)
         body = await payload(request)
         try:
-            return create(copilot.normalize_context(body.get("context")), who, body.get("name") or "")
+            return create(copilot.normalize_context(body.get("context")), who, body.get("name") or "", body.get("origin"))
         except copilot.CopilotError as exc:
             raise failure(exc)
 

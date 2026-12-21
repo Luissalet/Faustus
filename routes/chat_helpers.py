@@ -1435,15 +1435,19 @@ def save_assistant_response(
     # regardless of which branch produced the reply. Never for incognito
     # (already returned above) — a private chat has no business waking a
     # phone notification. Best-effort: emit() never raises.
+    # Nor for a turn an app, a task or a job asked for: nobody is waiting for
+    # it, and an app that asks every minute would ring the phone every minute.
     try:
         from src import notifications as _notifications
-        _notifications.emit(
-            "turn_finished",
-            owner=getattr(sess, "owner", None),
-            title=getattr(sess, "name", "") or "Chat",
-            body=_content,
-            session_id=session_id,
-        )
+        from src.session_origin import is_machine
+        if not is_machine(session_id):
+            _notifications.emit(
+                "turn_finished",
+                owner=getattr(sess, "owner", None),
+                title=getattr(sess, "name", "") or "Chat",
+                body=_content,
+                session_id=session_id,
+            )
     except Exception:
         logger.debug("notifications.emit(turn_finished) failed", exc_info=True)
 

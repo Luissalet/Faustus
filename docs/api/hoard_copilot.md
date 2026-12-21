@@ -245,3 +245,20 @@ A terminal SSE error remains a failed run even if the stream subsequently sends
 error and restores the submitted text when the same conversation's composer is
 empty, retaining the request identity for an explicit retry. It does not replace
 a later draft or automatically resubmit a mutation.
+
+## Turns an app asks for by itself
+
+An app that asks without a person typing names itself with `origin`, when it opens the conversation or in the turn:
+
+```json
+{"origin": {"kind": "app", "name": "hermes", "key": "list:12", "label": "Look at a list"}}
+```
+
+`key` is the thing that repeats and stays the same on every call. A conversation opened this way is not in the person's
+list (`GET /api/sessions?origin=mine`). When the earlier one for the same key found nothing, the same id comes back,
+empty, with `"reused": true`. A panel turn (it carries `hoard_context`) is always the person's.
+
+The same request failing the same way three times in a row is not run again until its cause is fixed or its wait is
+over. The answer is an ordinary stream: a `request_paused` event (`reason`, `fix`, `cause`, `retry_at`,
+`retry_after_s`, `checks_itself`), its text as a `delta`, and `[DONE]`, with `Retry-After` and `X-Faustus-Paused`
+headers. The app needs no back-off of its own.

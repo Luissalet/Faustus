@@ -21,7 +21,7 @@ from src.auth_helpers import effective_user, _auth_disabled, owner_filter
 from src.session_image_cleanup import _generated_image_path_for_cleanup, session_image_refs
 from src.session_actions import is_session_recently_active
 from src.upload_handler import reserve_message_upload_references
-from src import output_oracle
+from src import output_oracle, session_origin
 
 
 # QA-28/MOD-06: a mid-task model switch must say what it lost, not silently
@@ -480,8 +480,18 @@ def setup_session_routes(
         except (ValueError, KeyError, TypeError) as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    @router.get("/sessions/origins")
+    def session_origins(request: Request):
+        """How many chats are the person's and how many each app, task or job opened."""
+        return session_origin.count(_session_rows(request))
+
     @router.get("/sessions")
-    def list_sessions(request: Request):
+    def list_sessions(request: Request, origin: str = "", app: str = ""):
+        """The chat list. ``origin=mine`` leaves out the chats machines opened, ``origin=apps`` lists only
+        those, and ``app`` those of one app; each row says who opened it in ``origin`` (null = the person)."""
+        return session_origin.keep(_session_rows(request), origin, app)
+
+    def _session_rows(request: Request):
         user = effective_user(request)
         active_incognito_id = str(request.query_params.get("active_incognito_id") or "").strip()
         # Lazy purge: incognito sessions are ephemeral by design — wipe leftovers
@@ -534,7 +544,8 @@ def setup_session_routes(
             msg_count_map = {}
             effort_map = {}
             forked_map = {}
-            q = db.query(DbSession.id, DbSession.folder, DbSession.total_input_tokens, DbSession.total_output_tokens, DbSession.is_important, DbSession.created_at, DbSession.updated_at, DbSession.last_message_at, DbSession.mode, DbSession.message_count, DbSession.chat_profile, DbSession.forked_from).filter(DbSession.archived == False)
+            origin_map = {}
+            q = db.query(DbSession.id, DbSession.origin_kind, DbSession.origin_name, DbSession.origin_label, DbSession.folder, DbSession.total_input_tokens, DbSession.total_output_tokens, DbSession.is_important, DbSession.created_at, DbSession.updated_at, DbSession.last_message_at, DbSession.mode, DbSession.message_count, DbSession.chat_profile, DbSession.forked_from).filter(DbSession.archived == False)
             q = owner_filter(q, DbSession, user)
             rows = q.all()
             for row in rows:
@@ -553,6 +564,8 @@ def setup_session_routes(
                 mode_map[row.id] = row.mode
                 msg_count_map[row.id] = row.message_count or 0
                 forked_map[row.id] = getattr(row, 'forked_from', None) or None
+                origin_map[row.id] = session_origin.public(getattr(row, 'origin_kind', None), getattr(row, 'origin_name', None),
+                                                           getattr(row, 'origin_label', None))
                 try:
                     profile = json.loads(row.chat_profile) if row.chat_profile else {}
                     effort_map[row.id] = profile.get("reasoning_effort") if isinstance(profile, dict) else None
@@ -595,6 +608,7 @@ def setup_session_routes(
                      "reasoning_effort": effort_map.get(s.id),
                      "message_count": msg_count_map.get(s.id, 0),
                      "forked_from": forked_map.get(s.id),
+                     "origin": origin_map.get(s.id),
                      "hoard_origin": hoard_origins.get(s.id)}
                     for s in user_sessions.values()
                     if not s.archived
@@ -614,9 +628,16 @@ def setup_session_routes(
         api_key: str = Form(""),
         endpoint_id: str = Form(""),
         project_id: str = Form(""),
+        origin: str = Form(""),
     ):
         skip_val = str(skip_validation).lower() == "true"
         user = effective_user(request)
+        caller = session_origin.parse(origin if isinstance(origin, str) else "")
+        caller = None if caller == session_origin.PERSON else caller
+        earlier = session_origin.reuse(session_manager, caller, user, name)
+        if earlier is not None:
+            return SessionResponse(id=earlier.id, name=earlier.name, model=earlier.model, rag=bool(earlier.rag),
+                                   archived=False)
         selected_project = None
         if project_id:
             from services.projects import get_store as project_store
@@ -720,6 +741,7 @@ def setup_session_routes(
             project_id=selected_project["id"] if selected_project else None,
             folder=selected_project.get("folder") if selected_project else None,
         )
+        session_origin.mark(sid, caller)
         # Set auth headers for custom API-key endpoints
         resolved_key = request_api_key
         resolved_base = endpoint_url

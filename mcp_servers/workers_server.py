@@ -27,7 +27,7 @@ workers_wait (block until done, then the compact result), workers_wait_for
 (block until ONE condition holds — a phase, a worker state, an event, a file
 change — and return the moment it does), workers_status,
 workers_events, workers_cancel, workers_list, workers_caches / workers_cache_clear (each
-isolated worker's own pip/npm/uv/... caches, listed and emptied), slot_cache (the saved llama-server slots of pinned documents), workers_lint (what a task spec is missing, checked before it is sent), budget_period (spend against the period targets, GPU seconds, the failure breaker, provider cooldowns), models_fit (which local models
+isolated worker's own pip/npm/uv/... caches, listed and emptied), slot_cache (the saved llama-server slots of pinned documents), workers_lint (what a task spec is missing, checked before it is sent), budget_period (spend against the period targets, GPU seconds, the failure breaker, provider cooldowns), stalled_requests (work stopped for failing the same way, checked or let through), models_fit (which local models
 exist, how big each one is and whether it fits the card — read before naming a
 `model`), objectives_list/objectives_apply,
 guard_explain, memory_pack (what this machine has already learned), and
@@ -1032,6 +1032,19 @@ def render_worker_caches(data: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_stalled(data: Dict[str, Any]) -> str:
+    """GET /api/stalled as a few lines."""
+    items = data.get("items") or []
+    if not items:
+        return "nothing is stopped"
+    lines = [f"{len(items)} stopped after {data.get('after')} equal failures in a row"]
+    for i in items:
+        when = "checked every minute" if i.get("checks_itself") else f"next try {_iso(i.get('retry_at'))}"
+        lines.append(f"- [{i.get('id')}] {i.get('who')}: {i.get('reason')} ({i.get('failures')} failures, "
+                     f"{i.get('avoided')} runs avoided, {when}). {i.get('fix')}")
+    return "\n".join(lines)
+
+
 def render_period_budget(data: Dict[str, Any]) -> str:
     """GET /api/budget/period as a few lines: spend against each target, the pace
     line, when a paused window resumes, the failure breaker and any cooldowns."""
@@ -1204,6 +1217,19 @@ TOOLS: List[Tool] = [
             "itself, or the owner resets it in Faustus."
         ),
         inputSchema={"type": "object", "properties": {}},
+    ),
+    Tool(
+        name="stalled_requests",
+        description=(
+            "Requests of apps, scheduled tasks and unattended jobs that Faustus stopped because they kept failing "
+            "the same way: who asks, why it fails, what to do about it, how many runs were avoided and when it is "
+            "tried again. action=list (default), try (check the cause now and let it run when it works; needs id), "
+            "forget (start counting from zero; needs id). A job answered request_paused is one of these. "
+            "Keywords: peticiones paradas, fallo repetido, no sirve, reintentar ahora, stuck, circuit breaker."
+        ),
+        inputSchema={"type": "object", "properties": {
+            "action": {"type": "string", "enum": ["list", "try", "forget"]},
+            "id": {"type": "string", "description": "id from the list"}}},
     ),
     Tool(
         name="workers_guide",
@@ -2334,6 +2360,8 @@ async def call_tool(name: str, arguments: Dict[str, Any]) -> List[TextContent]:
             try:
                 job = await asyncio.to_thread(_request, "POST", "/api/dispatch", body)
             except FaustusHTTPError as err:
+                if err.code == 429 and err.body.get("status") == "request_paused":
+                    return _text("request_paused - " + str(err.body.get("text") or err.body.get("reason") or ""))
                 if err.code == 429 and (err.body.get("budget_paused") or err.body.get("breaker_open")):
                     return _text(render_paused(err.body))
                 if err.code == 422 and err.body.get("status") == "needs_detail":
@@ -2344,6 +2372,18 @@ async def call_tool(name: str, arguments: Dict[str, Any]) -> List[TextContent]:
             body = {k: v for k, v in args.items() if v is not None}
             data = await asyncio.to_thread(_request, "POST", "/api/dispatch/lint", body)
             return _text(render_lint(data))
+        if name == "stalled_requests":
+            action, entry = str(args.get("action") or "list"), urllib.parse.quote(str(args.get("id") or "").strip(), safe="")
+            if action in ("try", "forget") and not entry:
+                return _text("id is required (see action=list)")
+            if action == "try":
+                done = await asyncio.to_thread(_request, "POST", f"/api/stalled/{entry}/try?lang=en", {})
+                return _text(f"{done.get('who')}: {done.get('outcome')} - {done.get('reason')}")
+            if action == "forget":
+                await asyncio.to_thread(_request, "DELETE", f"/api/stalled/{entry}")
+                return _text("forgotten: it runs again and the count starts from zero")
+            data = await asyncio.to_thread(_request, "GET", "/api/stalled?lang=en")
+            return _text(render_stalled(data))
         if name == "budget_period":
             data = await asyncio.to_thread(_request, "GET", "/api/budget/period")
             return _text(render_period_budget(data))

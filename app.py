@@ -1053,6 +1053,8 @@ from routes.budget_routes import setup_budget_routes
 app.include_router(setup_budget_routes())
 from routes.period_budget_routes import setup_period_budget_routes
 app.include_router(setup_period_budget_routes())
+from routes.stalled_routes import setup_stalled_routes
+app.include_router(setup_stalled_routes(lambda: task_scheduler))
 # Creator plan (docs/spec/creator/): documents/profile (WP02) and model
 # identity (WP06). Both answer 404 unless `creator_enabled`.
 from routes.creator_routes import setup_creator_routes

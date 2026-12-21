@@ -258,6 +258,12 @@ class HoardCopilotStore:
             row = db.execute("SELECT session_id FROM imports WHERE owner=? AND app_id=? AND data_space_id=? AND source_thread_id=?", (owner or "", origin["app_id"], origin["data_space_id"], source_thread_id)).fetchone()
         return row["session_id"] if row else None
 
+    def app_of(self, session_id: str) -> str:
+        """The app that opened this conversation ("" when none did)."""
+        with self.connect() as db:
+            row = db.execute("SELECT origin FROM conversations WHERE session_id=?", (session_id,)).fetchone()
+        return str(json.loads(row["origin"]).get("app_id") or "") if row else ""
+
     def session_origins(self, sessions):
         allowed = {session.id: (session.owner or "") for session in sessions}
         with self.connect() as db:

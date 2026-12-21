@@ -19167,3 +19167,24 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 - **La mañana** (`targets.py`): evento `night.ready` una vez. Conservar aplica (versión nueva del documento, documento o mensaje en su conversación, presentación en su app, cambios de la propuesta), entero o solo algunos cambios, también si el documento se ha movido; descartar deja una lección breve que leen las noches siguientes; seguir lo abre en un chat; todo se deshace.
 - **Sugerencia del día** (`offers.py`): una como mucho, junta dos cosas que piden una conversión y ofrece encargarla. Un tipo descartado dos veces no vuelve.
 - **Pruebas.** `tests/test_night_turn.py`.
+
+## Peticiones que no sirven: se paran, esperan y lo dicen una vez
+
+- **La regla** (`src/stalled_requests.py`). La misma petición de una app, una tarea programada, un trabajo desatendido, un flujo o una continuación en segundo plano que falla igual `stalled_request_after` veces seguidas (3; 0 = apagado) deja de ejecutarse. Quien llama recibe en el acto un turno normal con el evento `request_paused` (motivo, qué hacer, cuándo se reintenta), sin preparación ni modelo. Lo que escribe una persona nunca se cuenta ni se para.
+- **La misma petición.** Por la clave que da quien llama (el id de la tarea, la de la app) o por el texto sin lo que cambia siempre: fechas, horas, ids, precios y números. Un fallo del entorno (la extensión no está conectada) vale para toda petición de la misma plantilla; un fallo de la propia petición, solo para la misma página o encargo.
+- **El mismo fallo.** También cuenta el turno que «termina» sin servir: la herramienta que necesitaba no funcionó en todo el turno y nada más dio resultado, su respuesta estructurada llega vacía, o espera un permiso que nadie contesta. Con una parte útil no cuenta.
+- **Cómo vuelve.** Si la causa se puede mirar sin modelo (estado del conector, una lectura inocua de la misma herramienta, el servidor del modelo), se mira cada minuto y se levanta sola. Si no, pasa un intento real tras 5, 15, 30 y 60 minutos y 2, 4 y 6 horas. Una comprobación que se equivoca dos veces deja de valer.
+- **Dónde se ve.** Un aviso por causa. En el detalle de uso de Studio, «Parado» con «Probar ahora» y «Quitar». `GET /api/stalled`, `POST /api/stalled/{id}/try`, `DELETE /api/stalled/{id}` y la herramienta MCP `stalled_requests` de los trabajadores.
+- **Puntos de paso.** `chat_stream` antes de preparar nada, el programador (una sola fila «skipped» mientras dura), `dispatch` desatendido (429; el turno de noche salta esa tarea y sigue), flujos, continuaciones y, para cualquier otra ejecución en segundo plano, el envoltorio de `stream_agent_loop`.
+
+## De quién es cada conversación
+
+- **Marca de origen** (`src/session_origin.py`). Una conversación que abre una app, una tarea o un trabajo nace marcada (`origin_kind`, `origin_name`, `origin_key`, `origin_label`). Quien llama se nombra con `origin`; si no lo hace, se reconoce por el turno desatendido o por llegar sin navegador ni panel a una conversación abierta por una app. Si la persona escribe en ella, pasa a ser suya. La migración marca las que ya existían.
+- **API.** `GET /api/sessions?origin=mine|apps&app=…` filtra, cada fila lleva `origin`, y `GET /api/sessions/origins` cuenta las de la persona y las de cada app.
+- **Sondeos sin resultado.** Si la conversación anterior de la misma app y clave no encontró nada, se devuelve esa misma, vacía. Los turnos de máquina no mandan el aviso de «turno terminado».
+
+## Índice de herramientas en el arranque
+
+- **Vectores en disco** (`src/tool_index_memory.py`). Se guardan por huella de cada definición, en binario, y solo se escribe si algo cambió. Un conector que tarda en conectarse conserva los suyos 30 días. Solo se calculan las definiciones nuevas o cambiadas, en lotes que se guardan según terminan.
+- **Una pasada a la vez** (`src/tool_index.py`). Los turnos que llegan durante la primera pasada usan lo que ya hay en vez de empezar la suya.
+- **Pruebas.** `tests/test_stalled_requests.py`, `tests/test_stalled_schedule.py`, `tests/test_session_origin.py`, `tests/test_tool_index_cache_carry.py`.

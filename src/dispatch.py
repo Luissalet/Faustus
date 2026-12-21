@@ -2144,6 +2144,17 @@ async def _run(job: DispatchJob) -> None:
         await asyncio.to_thread(record_dispatch, job)
 
 
+def _stalled_caller(title: str) -> Any:
+    from src.stalled_requests import Caller
+    return Caller("job", "dispatch", label=str(title or ""))
+
+
+def _asked_text(args: Dict[str, Any]) -> str:
+    """What an unattended job asks for, to recognise the same job when it comes again."""
+    tasks = [t if isinstance(t, dict) else {"instruction": t} for t in (args or {}).get("tasks") or []]
+    return "\n".join(str(t.get("instruction") or t.get("task") or t.get("prompt") or "") for t in tasks)
+
+
 def _note_breaker(job: DispatchJob) -> None:
     """An unattended job that failed outright (an error, or not one worker
     finished) counts toward the failure breaker; one that finished clears it.
@@ -2158,6 +2169,12 @@ def _note_breaker(job: DispatchJob) -> None:
             unattended_breaker.record("dispatch", False, job.error or job.verdict or "")
         elif job.status == "done":
             unattended_breaker.record("dispatch", True)
+        if failed or job.status == "done":
+            from src import stalled_requests
+            stalled_requests.record(
+                _stalled_caller(job.title), _asked_text(job.args),
+                [stalled_requests.classify("worker", job.error or job.verdict or "no worker finished")] if failed else None,
+                session_id=str(job.session_id or ""))
     except Exception as e:  # noqa: BLE001
         logger.debug("dispatch %s: breaker bookkeeping failed: %s", job.id, e)
 
@@ -2252,6 +2269,8 @@ def _make_session(job: DispatchJob) -> str:
     sid = str(uuid.uuid4())
     session = sm.create_session(session_id=sid, name=job.title, endpoint_url=job.endpoint_url,
                                 model=job.model, rag=False, owner=job.owner)
+    from src import session_origin
+    session_origin.mark(sid, session_origin.Caller("job", "workers"))
     if job.headers:
         try:
             session.headers = dict(job.headers)
@@ -2331,6 +2350,9 @@ async def start(owner: Optional[str], body: Dict[str, Any], *, runner: Optional[
     url, model, headers = resolve_route(owner, body.get("model"))
     unattended = bool(body.get("unattended"))
     paused = _budget_gate(url, unattended)
+    if not paused and unattended:
+        from src import stalled_requests
+        paused = await stalled_requests.admit(_stalled_caller(_title(args)), _asked_text(args))
     if paused:
         from src import period_budget
         raise period_budget.BudgetPaused(paused)

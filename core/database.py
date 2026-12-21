@@ -299,6 +299,17 @@ class Session(TimestampMixin, Base):
     # since the column existed. TEXT for the same reason as `connector_ids`.
     chat_profile = Column(Text, nullable=True)
 
+    # Whose chat it is (src/session_origin.py). NULL or 'person' = the person's;
+    # 'app', 'schedule', 'job', 'background', 'workflow' = a machine opened it.
+    # `origin_key`/`origin_label` name what repeats; the two counters say how
+    # many machine turns it had and how many found something.
+    origin_kind = Column(String, nullable=True, index=True)
+    origin_name = Column(String, nullable=True)
+    origin_key = Column(String, nullable=True)
+    origin_label = Column(String, nullable=True)
+    origin_turns = Column(Integer, default=0)
+    origin_useful = Column(Integer, default=0)
+
     # Relationship to chat messages
     messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
     
@@ -1946,6 +1957,29 @@ def _migrate_add_session_chat_profile():
     except Exception as e:
         logging.getLogger(__name__).warning(f"sessions.chat_profile migration failed: {e}")
 
+
+
+def _migrate_add_session_origin():
+    """Add the `origin_*` columns to sessions and mark the chats machines had already opened."""
+    try:
+        with engine.connect() as conn:
+            cols = [r[1] for r in conn.execute(text("PRAGMA table_info(sessions)"))]
+            if not cols:
+                return
+            for name, kind in (("origin_kind", "TEXT"), ("origin_name", "TEXT"), ("origin_key", "TEXT"),
+                               ("origin_label", "TEXT"), ("origin_turns", "INTEGER DEFAULT 0"),
+                               ("origin_useful", "INTEGER DEFAULT 0")):
+                if name not in cols:
+                    conn.execute(text(f"ALTER TABLE sessions ADD COLUMN {name} {kind}"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_sessions_origin_kind ON sessions (origin_kind)"))
+            from src.constants import DATA_DIR
+            from src.session_origin import backfill
+            marked = backfill(conn, os.path.join(DATA_DIR, "hoard_copilot.db"))
+            conn.commit()
+            if marked:
+                logging.getLogger(__name__).info("Marked %s chats that machines had opened", marked)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"sessions.origin migration failed: {e}")
 
 
 def _migrate_add_session_forked_from():
@@ -3623,6 +3657,7 @@ def _formal_migration_steps() -> "list[tuple[str, object]]":
         ("add_session_connector_ids", _migrate_add_session_connector_ids),
         ("add_session_chat_profile", _migrate_add_session_chat_profile),
         ("add_session_forked_from", _migrate_add_session_forked_from),
+        ("add_session_origin", _migrate_add_session_origin),
         ("add_calendar_external_ref", _migrate_add_calendar_external_ref),
         ("add_lease_generation_columns", _migrate_add_lease_generation_columns),
         ("add_task_resumed_at", _migrate_add_task_resumed_at),

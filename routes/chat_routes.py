@@ -2262,6 +2262,25 @@ def setup_chat_routes(
         retired_tool_approval_taint = False
         external_untrusted_context_seen = False
         tool_approval_continuation = False
+        # A machine's request that keeps failing the same way gets its answer
+        # here, before any preparation or model call (src/stalled_requests.py).
+        # What a person writes is never counted and never stopped.
+        from src import session_origin, stalled_requests
+        _machine = None
+        if session and not compare_mode and not incognito and not tool_approval_id:
+            _machine = session_origin.turn_caller(
+                request, session, origin=form_data.get("origin") or (body or {}).get("origin"),
+                panel=bool(form_data.get("hoard_context") or (body or {}).get("hoard_context")),
+                unattended=unattended)
+            if _machine is not None:
+                _verify_session_owner(request, session)
+                _paused_answer = await stalled_requests.admit(_machine, str(message or ""))
+                if _paused_answer is not None:
+                    return StreamingResponse(
+                        stalled_requests.paused_stream(_paused_answer), media_type="text/event-stream",
+                        headers={**stalled_requests.paused_headers(_paused_answer),
+                                 api_version.API_VERSION_HEADER: api_version.API_VERSION})
+                session_origin.mark(session, _machine)
         # Workspace: confine the agent's file/shell tools to this folder.
         workspace, workspace_rejected = _resolve_request_workspace(
             request, form_data.get("workspace") or (body or {}).get("workspace")
@@ -2496,6 +2515,8 @@ def setup_chat_routes(
             # but BEFORE loading. Prevents cross-user session hijack.
             _verify_session_owner(request, session)
             sess = session_manager.get_session(session)
+            if _machine is None and not incognito and not compare_mode:
+                session_origin.person_wrote(session)
             # BUG (integration lot 36): normalize None -> "" the same way
             # require_user() does (AUTH_ENABLED=false never populates
             # request.state.current_user). Without this, a Studio send that
@@ -5193,7 +5214,11 @@ def setup_chat_routes(
             except Exception:
                 _lane = None
             _run_label = (getattr(sess, "name", "") or "").strip() or " ".join(str(message or "").split())[:60]
-            _detached_run = agent_runs.start(session, _safe_stream(), lane=_lane, label=_run_label[:80],
+            _turn_stream = _safe_stream() if _machine is None else stalled_requests.observe(
+                _safe_stream(), _machine, str(message or ""), session_id=session,
+                endpoint=str(getattr(sess, "endpoint_url", "") or ""),
+                done=lambda _seen: session_origin.note_turn(session, _seen.found_something))
+            _detached_run = agent_runs.start(session, _turn_stream, lane=_lane, label=_run_label[:80],
                                              prompt=str(message or "")[:4000],
                                              model=str(getattr(sess, "model", "") or ""),
                                              endpoint_url=str(getattr(sess, "endpoint_url", "") or ""),

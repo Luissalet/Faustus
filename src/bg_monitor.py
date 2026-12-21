@@ -234,12 +234,13 @@ async def _drain_agent(sess, messages):
     """Run the agent loop headless against a session. Returns
     (final_prose, tool_events) — tool_events in the same shape the live chat
     saves, so the frontend rebuilds them as standard agent-thread tool cards."""
+    from src import stalled_requests
     from src.agent_loop import stream_agent_loop
     full = ""
     tool_events = []
     round_num = 1
     project_kwargs = _session_project_loop_kwargs(sess)
-    async for chunk in stream_agent_loop(
+    async for chunk in stalled_requests.observe(stream_agent_loop(
         sess.endpoint_url, sess.model, messages,
         headers=getattr(sess, "headers", None),
         context_length=getattr(sess, "context_length", 0) or 0,
@@ -248,7 +249,8 @@ async def _drain_agent(sess, messages):
         owner=getattr(sess, "owner", None),
         workload="background",
         **project_kwargs,
-    ):
+    ), stalled_requests.Caller("background", "follow-up", str(sess.id)), str((messages[-1] if messages else {}).get("content") or ""), session_id=str(sess.id),
+            endpoint=str(sess.endpoint_url or "")):
         if not chunk.startswith("data: "):
             continue
         body = chunk[6:].strip()
@@ -341,6 +343,10 @@ async def _run_followup(rec: dict) -> bool:
             context.insert(0, {"role": "system", "content": project_context})
         context.append(_background_result_message(rec))
 
+        from src import stalled_requests
+        if await stalled_requests.admit(
+                stalled_requests.Caller("background", "follow-up", str(sess.id)), str(context[-1].get("content") or "")):
+            return False            # stopped for failing the same way: the job waits and is retried on a later tick
         full, tool_events = await _drain_agent(sess, context)
 
         # Persist ONLY the assistant continuation so it renders as a normal agent

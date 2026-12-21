@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, Tuple
 
 from core.auth import RESERVED_USERNAMES
+from src import stalled_requests
 from src.owner_identity import REQUEST_SENTINEL_OWNERS
 from src.task_action_policy import (
     is_admin_only_task_action,
@@ -702,6 +703,18 @@ IDEMPOTENT_SINKS: frozenset = frozenset()
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
 
+class TaskStalled(Exception):
+    """This task keeps failing the same way and is waiting (src/stalled_requests.py): it did not run."""
+
+
+def _stalled_caller(task) -> stalled_requests.Caller:
+    return stalled_requests.Caller("schedule", str(task.name or "task"), str(task.id or ""))
+
+
+def _asked_text(task) -> str:
+    return "\n".join(str(part) for part in (task.task_type, task.action, task.prompt) if part)
+
+
 class TaskFenced(Exception):
     """A06: raised when `TaskScheduler._still_owner_or_fenced` finds this
     attempt's lease generation no longer current — a takeover happened (the
@@ -1153,6 +1166,9 @@ def _normalize_chat_endpoint(url: str) -> str:
 
 
 class TaskScheduler:
+    #: Task id -> how its last model turn went (one scheduler per process).
+    _useless_turns: Dict[str, Any] = {}
+
     def __init__(self, session_manager):
         self._session_manager = session_manager
         self._running = False
@@ -2146,6 +2162,7 @@ class TaskScheduler:
         await asyncio.sleep(10)
         while self._running:
             try:
+                await stalled_requests.sweep()
                 await self._check_due_tasks()
                 from src.external_events import deliver_pending
                 await deliver_pending()
@@ -2318,6 +2335,22 @@ class TaskScheduler:
                 async with self._executing_lock:
                     self._executing.discard(task_id)
 
+    def _note_stalled(self, task, error) -> None:
+        """Book how a run ended for the same-request-same-failure rule (src/stalled_requests.py). A model turn
+        that finished without getting anything done says so in ``_useless_turns``, whatever the run's status."""
+        watch = self._useless_turns.pop(task.id, None)
+        caller, asked = _stalled_caller(task), _asked_text(task)
+        failures = watch.failures() if watch is not None and not watch.neutral else []
+        if not failures and error:
+            failures = [stalled_requests.classify(task.action or "task", error)]
+        if not failures and watch is not None and watch.neutral:
+            stalled_requests.release(caller, asked)
+            return
+        if failures and _MANUAL_RUN.get() and not stalled_requests.known(caller, asked):
+            return
+        stalled_requests.record(caller, asked, failures, tokens=getattr(watch, "tokens", 0),
+                                session_id=str(task.session_id or ""))
+
     def _defer_immediately_due_task(self, task_id: str, *, delay: timedelta):
         """A queued task can be cancelled before _execute_task_locked gets a DB
         handle. If its next_run stays in the past, the scheduler dispatches it
@@ -2467,6 +2500,11 @@ class TaskScheduler:
                         f"lease generation for task {task_id} changed before dispatch; "
                         "another worker took over this occurrence"
                     )
+                # The same task failing the same way stops until its cause is fixed or its wait is over.
+                # A run the person asked for always goes through.
+                stalled = None if _MANUAL_RUN.get() else await stalled_requests.admit(_stalled_caller(task), _asked_text(task))
+                if stalled is not None:
+                    raise TaskStalled(stalled["text"])
                 # A24: the deduplication gate. `task.lease_key` IS this
                 # occurrence's `fire_key` (`_claim_due_task` sets it via
                 # COALESCE, so a retry after lease recovery inherits the
@@ -2518,6 +2556,20 @@ class TaskScheduler:
                     run.model = self._last_run_model
                 if run.status == "success":
                     await self._deliver_task_result(task, result, db, model=getattr(self, "_last_run_model", None))
+            except TaskStalled as stopped:
+                # Told once when it stopped; the runs it skips meanwhile leave one row, not one each.
+                task.last_run = _utcnow()
+                told = db.query(TaskRun).filter(TaskRun.task_id == task_id, TaskRun.id != run_id).order_by(
+                    TaskRun.started_at.desc()).first()
+                if told is not None and told.status == "skipped" and (told.error or "") == "stalled":
+                    told.result, told.finished_at = str(stopped), _utcnow()
+                    db.delete(run)
+                else:
+                    run.status, run.result, run.error, run.finished_at = "skipped", str(stopped), "stalled", _utcnow()
+                task.next_run = (self._next_moment_after(db, task, after=_utcnow())
+                                 if (task.trigger_type or "schedule") == "schedule" else None)
+                db.commit()
+                return
             except TaskFenced as fenced:
                 # Not a failure: the legitimate (new) owner is the one whose
                 # result should stand. Record `fenced` and stop — do NOT
@@ -2655,6 +2707,7 @@ class TaskScheduler:
                     status=run.status, result=run.result, error=run.error,
                     action=getattr(task, "action", "") or "",
                 )
+            self._note_stalled(task, run.error or run.result if run.status == "error" else None)
             try:
                 from src import unattended_breaker
                 if run.status == "error":
@@ -2714,6 +2767,12 @@ class TaskScheduler:
 
         except Exception as exec_exc:
             logger.exception(f"Task {task_id} execution error")
+            try:
+                failed_task = db.query(ScheduledTask).filter(ScheduledTask.id == task_id).first()
+                if failed_task is not None:
+                    self._note_stalled(failed_task, f"{type(exec_exc).__name__}: {exec_exc}")
+            except Exception:
+                logger.debug("stalled-request bookkeeping skipped", exc_info=True)
             try:
                 from src import unattended_breaker
                 unattended_breaker.record("scheduled_task", False, f"{type(exec_exc).__name__}: {exec_exc}")
@@ -3230,6 +3289,7 @@ class TaskScheduler:
                 model=model,
                 owner=task.owner,
                 folder="Tasks",
+                origin_kind="schedule", origin_name=str(task.name or "")[:80], origin_key=str(task.id or ""),
                 created_at=_utcnow(),
                 updated_at=_utcnow(),
             )
@@ -3459,6 +3519,7 @@ class TaskScheduler:
                 model=model_name or "",
                 owner=task.owner,
                 folder="Tasks",
+                origin_kind="schedule", origin_name=str(task.name or "")[:80], origin_key=str(task.id or ""),
                 created_at=_utcnow(),
                 updated_at=_utcnow(),
             )
@@ -3688,7 +3749,7 @@ class TaskScheduler:
             if project:
                 _assistant_options = {"workspace": project.get("workspace") or None,
                                       "harness_options": {"project_id": project["id"]}}
-        agen = stream_agent_loop(
+        agen = stalled_requests.observe(stream_agent_loop(
             endpoint_url=endpoint_url,
             model=model,
             messages=messages,
@@ -3701,7 +3762,8 @@ class TaskScheduler:
             fallbacks=_task_fallbacks,
             workload="background",
             **_assistant_options,
-        )
+        ), stalled_requests.Caller("schedule", str(task.name or "task")), "", endpoint=str(endpoint_url or ""), book=False,
+            done=lambda seen: self._useless_turns.__setitem__(_task_id_for_policy, seen))
         try:
             async for event_str in agen:
                 if event_str.startswith("data: ") and not event_str.startswith("data: [DONE]"):
@@ -3916,6 +3978,7 @@ class TaskScheduler:
                 model=model,
                 owner=task.owner,
                 folder="Tasks",
+                origin_kind="schedule", origin_name=str(task.name or "")[:80], origin_key=str(task.id or ""),
                 created_at=_utcnow(),
                 updated_at=_utcnow(),
             )

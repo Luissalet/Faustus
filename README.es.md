@@ -52,6 +52,8 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 ### Chat y un banco de trabajo persistente
 
 - Abre aplicaciones conectadas y sus lienzos de proyecto en la pestaña App junto a una conversación. Trabaja en el mismo lienzo con el agente y deshaz sus cambios de código desde la pestaña cuando la opción esté disponible. El servidor MCP `app_dock` ofrece `app_open`, `app_view` y `app_act`.
+- El trabajo que nadie ha escrito se para cuando no sirve: la misma petición de una app, una tarea programada o un trabajo desatendido con el mismo fallo tres veces seguidas recibe una respuesta inmediata en lugar de gastar modelo, espera cada vez más y vuelve sola cuando su causa se arregla. Studio enseña qué se ha parado, por qué y qué hacer, con un botón para probar ahora; `GET /api/stalled` y la herramienta MCP `stalled_requests` dan lo mismo.
+- Las conversaciones que abren las apps, las tareas y los trabajos quedan marcadas como suyas: `GET /api/sessions?origin=mine` las deja fuera y `GET /api/sessions/origins` las cuenta por app.
 - Cambia entre modelos locales y de API en cada conversación; conecta proveedores en la nube con una configuración guiada que prueba la conexión. **Solo modelos gratis** en el selector deja lo que no cuesta nada por token: todo lo que se sirve en esta máquina o en la red local y las variantes `:free` de las pasarelas en la nube. Los agentes obtienen la misma lista con `GET /api/models?free_only=true`.
 - Pega capturas, sube adjuntos y menciona archivos del espacio de trabajo con `@`.
 - Lee los documentos generados junto al chat, edítalos y guárdalos con detección de conflictos.

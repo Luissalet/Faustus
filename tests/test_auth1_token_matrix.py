@@ -71,6 +71,10 @@ def test_the_reachable_surface_is_exactly_this():
         "GET|HEAD|OPTIONS /api/usage/recap": ("sessions",),
         # Period budget: read-only spend/pace/breaker view for a coordinator (src/period_budget.py).
         "GET|HEAD|OPTIONS /api/budget/period": ("sessions", "agents:dispatch"),
+        # Whose chats are whose, and what stopped after failing the same way (src/stalled_requests.py).
+        "GET|HEAD|OPTIONS /api/sessions/origins": ("sessions",),
+        "GET|HEAD|OPTIONS /api/stalled": ("sessions", "agents:dispatch"),
+        "POST /api/stalled/{entry_id}/try": ("sessions", "agents:dispatch"),
         "GET|HEAD|OPTIONS /api/session/{sid}/export": ("sessions",),
         "GET|HEAD|OPTIONS /api/history/{session_id}": ("sessions",),
         "POST /api/chat_stream": ("sessions",),

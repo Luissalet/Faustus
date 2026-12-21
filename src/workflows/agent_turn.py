@@ -245,16 +245,22 @@ def run(spec: Mapping[str, Any]) -> Dict[str, Any]:
     from src.interactive_gate import workload_for
     workload = workload_for("background")      # read before run_coroutine changes loop
 
+    from src import stalled_requests
+    caller = stalled_requests.Caller("workflow", str(spec.get("workflow") or spec.get("node_id") or "agent"))
+
     async def turn() -> Dict[str, Any]:
         from src.agent_loop import stream_agent_loop
-        stream = stream_agent_loop(
+        paused = await stalled_requests.admit(caller, prompt)
+        if paused is not None:
+            raise AgentTurnUnavailable(paused["text"])
+        stream = stalled_requests.observe(stream_agent_loop(
             url, model, messages, headers=headers, temperature=0.3, max_tokens=0,
             max_rounds=max_rounds, session_id=session_id, owner=owner or None,
             workspace=workspace, workspace_roots=[workspace] if workspace else None,
             disabled_tools=disabled, security_gate_bypass=False,
             workload=workload,
             pending_cancel=lambda: ("the workflow lost its claim" if cancelled() else None),
-        )
+        ), caller, prompt, session_id=session_id, endpoint=str(url or ""))
         return await _consume(stream, deadline=time.monotonic() + timeout_s, cancelled=cancelled)
 
     outcome = run_coroutine(turn())

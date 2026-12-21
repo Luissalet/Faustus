@@ -22462,6 +22462,24 @@ async def stream_agent_loop(*args, **kwargs) -> AsyncGenerator[str, None]:
     bound.apply_defaults()
     owner = bound.arguments.get("owner")
     session_id = bound.arguments.get("session_id")
+    if bound.arguments.get("workload") == "background":
+        # Background work that did not go through `stalled_requests` itself does here: every run passes
+        # this point, so a request that keeps failing the same way cannot slip past.
+        from src import stalled_requests as _stalled
+        if not _stalled.watched():
+            _asked = next((str(m.get("content") or "") for m in reversed(bound.arguments.get("messages") or [])
+                           if isinstance(m, dict) and m.get("role") == "user"), "")
+            _caller = _stalled.Caller("background", "agent")
+            _answer = await _stalled.admit(_caller, _asked)
+            _inner = (_stalled.paused_stream(_answer) if _answer is not None else _stalled.observe(
+                stream_agent_loop(*args, **kwargs), _caller, _asked, session_id=str(session_id or ""),
+                endpoint=str(bound.arguments.get("endpoint_url") or "")))
+            try:
+                async for chunk in _inner:
+                    yield chunk
+            finally:
+                await _inner.aclose()
+            return
     _hopts = bound.arguments.get("harness_options") or {}
     # Native harness callers can start a normal session turn without going
     # through the HTTP middleware. Preserve the same project -> session

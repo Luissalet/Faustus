@@ -1690,6 +1690,10 @@ DEFAULT_SETTINGS = {
     # notification goes out; the breaker closes by itself after the cooldown.
     "unattended_failure_breaker": 5,
     "unattended_breaker_cooldown_min": 30,
+    # The same request of an app, a task or a job failing the same way this many
+    # times in a row stops: it waits longer each time and says so once
+    # (src/stalled_requests.py). 0 = off.
+    "stalled_request_after": 3,
     # Cooldown for a provider endpoint after a 429 without Retry-After.
     "provider_cooldown_default_min": 15,
     # Dispatched jobs are linted for named files, an exact verify command and a
