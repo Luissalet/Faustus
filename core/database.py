@@ -3706,7 +3706,14 @@ def _migrate_backfill_task_folders():
 
 
 def _migrate_chat_messages_fts():
-    """Create and backfill the session transcript FTS index for SQLite."""
+    """Create and backfill the session transcript FTS index for SQLite.
+
+    `chat_messages_fts_ids` says which index row holds each message. An FTS5
+    table cannot be searched by an UNINDEXED column without reading all of it,
+    so finding a row by `message_id` read the whole index: once per message in
+    this backfill (hours with a 1.6 GB database) and once per message edited or
+    deleted in the triggers.
+    """
     if not DATABASE_URL.startswith("sqlite"):
         return
 
@@ -3723,13 +3730,7 @@ def _migrate_chat_messages_fts():
             "THEN '[inline media omitted from search index]' "
             "ELSE COALESCE(new.content, '') END"
         )
-        fts_content_expr_cm = (
-            "CASE WHEN instr(COALESCE(cm.content, ''), ';base64,') > 0 "
-            "OR instr(COALESCE(cm.content, ''), 'data:image/') > 0 "
-            "OR instr(COALESCE(cm.content, ''), 'data:audio/') > 0 "
-            "THEN '[inline media omitted from search index]' "
-            "ELSE COALESCE(cm.content, '') END"
-        )
+        fts_content_expr_cm = fts_content_expr_new.replace("new.content", "cm.content")
         try:
             conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS temp._odysseus_fts5_probe USING fts5(content)")
             conn.execute("DROP TABLE IF EXISTS temp._odysseus_fts5_probe")
@@ -3737,6 +3738,12 @@ def _migrate_chat_messages_fts():
             logging.getLogger(__name__).warning(f"chat_messages FTS migration skipped; FTS5 unavailable: {e}")
             return
 
+        own_row = "(SELECT rid FROM chat_messages_fts_ids WHERE message_id = {}.id)"
+        write_new = f"""
+                INSERT OR IGNORE INTO chat_messages_fts_ids(message_id) VALUES (new.id);
+                INSERT INTO chat_messages_fts(rowid, content, message_id, session_id, role)
+                VALUES ({own_row.format("new")}, {fts_content_expr_new}, new.id, new.session_id, new.role);
+        """
         conn.executescript(
             f"""
             CREATE VIRTUAL TABLE IF NOT EXISTS chat_messages_fts USING fts5(
@@ -3745,43 +3752,41 @@ def _migrate_chat_messages_fts():
                 session_id UNINDEXED,
                 role UNINDEXED
             );
+            CREATE TABLE IF NOT EXISTS chat_messages_fts_ids (
+                rid INTEGER PRIMARY KEY,
+                message_id TEXT NOT NULL UNIQUE
+            );
 
             DROP TRIGGER IF EXISTS chat_messages_fts_ai;
             DROP TRIGGER IF EXISTS chat_messages_fts_ad;
             DROP TRIGGER IF EXISTS chat_messages_fts_au;
-
+            """
+        )
+        _index_chat_messages(conn, fts_content_expr_cm)
+        _scrub_legacy_chat_message_fts_media(conn)
+        conn.commit()
+        conn.executescript(
+            f"""
             CREATE TRIGGER IF NOT EXISTS chat_messages_fts_ai
             AFTER INSERT ON chat_messages BEGIN
-                INSERT INTO chat_messages_fts(content, message_id, session_id, role)
-                VALUES ({fts_content_expr_new}, new.id, new.session_id, new.role);
+                DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("new")};
+                {write_new}
             END;
 
             CREATE TRIGGER IF NOT EXISTS chat_messages_fts_ad
             AFTER DELETE ON chat_messages BEGIN
-                DELETE FROM chat_messages_fts WHERE message_id = old.id;
+                DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("old")};
+                DELETE FROM chat_messages_fts_ids WHERE message_id = old.id;
             END;
 
             CREATE TRIGGER IF NOT EXISTS chat_messages_fts_au
-            AFTER UPDATE ON chat_messages BEGIN
-                DELETE FROM chat_messages_fts WHERE message_id = old.id;
-                INSERT INTO chat_messages_fts(content, message_id, session_id, role)
-                VALUES ({fts_content_expr_new}, new.id, new.session_id, new.role);
+            AFTER UPDATE OF id, content, session_id, role ON chat_messages BEGIN
+                DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("old")};
+                DELETE FROM chat_messages_fts_ids WHERE message_id = old.id;
+                {write_new}
             END;
             """
         )
-        conn.execute(
-            f"""
-            INSERT INTO chat_messages_fts(content, message_id, session_id, role)
-            SELECT {fts_content_expr_cm}, cm.id, cm.session_id, cm.role
-            FROM chat_messages cm
-            WHERE NOT EXISTS (
-                SELECT 1 FROM chat_messages_fts fts
-                WHERE fts.message_id = cm.id
-            )
-            """
-        )
-        _scrub_legacy_chat_message_fts_media(conn)
-        conn.commit()
     except Exception as e:
         logging.getLogger(__name__).warning(f"chat_messages FTS migration failed: {e}")
     finally:
@@ -3789,6 +3794,31 @@ def _migrate_chat_messages_fts():
             conn.close()
         except Exception:
             pass
+
+
+def _index_chat_messages(conn, content_expr: str) -> None:
+    """Bring the index and its row map in step with `chat_messages`, reading the index once."""
+    live = {row[0] for row in conn.execute("SELECT id FROM chat_messages")}
+    kept, extra = {}, []
+    for rowid, message_id in conn.execute("SELECT rowid, message_id FROM chat_messages_fts"):
+        if message_id in live and message_id not in kept:
+            kept[message_id] = rowid
+        else:
+            extra.append((rowid,))          # a repeated row, or one of a message that is gone
+    conn.executemany("DELETE FROM chat_messages_fts WHERE rowid = ?", extra)
+    conn.execute("DELETE FROM chat_messages_fts_ids")
+    conn.executemany("INSERT INTO chat_messages_fts_ids(rid, message_id) VALUES (?, ?)",
+                     ((rowid, message_id) for message_id, rowid in kept.items()))
+    last = max(kept.values(), default=0)
+    conn.executemany("INSERT INTO chat_messages_fts_ids(message_id) VALUES (?)",
+                     ((message_id,) for message_id in live if message_id not in kept))
+    conn.execute(
+        f"""
+        INSERT INTO chat_messages_fts(rowid, content, message_id, session_id, role)
+        SELECT ids.rid, {content_expr}, cm.id, cm.session_id, cm.role
+        FROM chat_messages_fts_ids ids JOIN chat_messages cm ON cm.id = ids.message_id
+        WHERE ids.rid > ?
+        """, (last,))
 
 
 def _scrub_legacy_chat_message_fts_media(conn) -> None:
@@ -3808,15 +3838,22 @@ def _scrub_legacy_chat_message_fts_media(conn) -> None:
                OR instr(COALESCE(content, ''), 'data:image/') > 0
                OR instr(COALESCE(content, ''), 'data:audio/') > 0
             """
-        ).fetchall()
-        for message_id, session_id, role, content in rows:
-            conn.execute("DELETE FROM chat_messages_fts WHERE message_id = ?", (message_id,))
+        )
+        for message_id, session_id, role, content in rows.fetchall():
+            row = conn.execute("SELECT rid FROM chat_messages_fts_ids WHERE message_id = ?", (message_id,)).fetchone()
+            if row is None:
+                continue
+            clean = search_index_text(content)
+            now = conn.execute("SELECT content FROM chat_messages_fts WHERE rowid = ?", row).fetchone()
+            if now is not None and now[0] == clean:
+                continue
+            conn.execute("DELETE FROM chat_messages_fts WHERE rowid = ?", row)
             conn.execute(
                 """
-                INSERT INTO chat_messages_fts(content, message_id, session_id, role)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO chat_messages_fts(rowid, content, message_id, session_id, role)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (search_index_text(content), message_id, session_id, role),
+                (row[0], clean, message_id, session_id, role),
             )
     except Exception as e:
         logging.getLogger(__name__).warning(f"chat_messages FTS media scrub failed: {e}")

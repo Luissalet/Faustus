@@ -581,7 +581,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.endpoint_url = args.endpoint_url or route.get("endpoint_url") or None
         if not session:
             made = client.post_form("/api/session", {
-                "name": "faustus run", "endpoint_url": args.endpoint_url, "model": args.model,
+                "name": "faustus run", "origin": "job:faustus-run", "endpoint_url": args.endpoint_url, "model": args.model,
                 "skip_validation": "true",
                 "project_id": project["id"] if project else None,
             })

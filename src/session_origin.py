@@ -241,6 +241,7 @@ def backfill(connection: Any, copilot_db: str = "") -> int:
     for kind, name, where in (
         ("schedule", "", "name LIKE '[Task] %'"),
         ("job", "workers", "folder = 'Agents'"),
+        ("job", "faustus-run", "name = 'faustus run'"),
         ("app", "agora", "name LIKE 'Agora worker %'"),
         ("app", "api", "name = 'API Chat'"),
     ):

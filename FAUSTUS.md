@@ -19183,6 +19183,12 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 - **API.** `GET /api/sessions?origin=mine|apps&app=…` filtra, cada fila lleva `origin`, y `GET /api/sessions/origins` cuenta las de la persona y las de cada app.
 - **Sondeos sin resultado.** Si la conversación anterior de la misma app y clave no encontró nada, se devuelve esa misma, vacía. Los turnos de máquina no mandan el aviso de «turno terminado» ni se leen después para sacar recuerdos o procedimientos.
 
+## Índice de búsqueda de mensajes
+
+- **Filas localizables** (`core/database.py`). `chat_messages_fts_ids` dice qué fila del índice tiene cada mensaje. Antes, buscarla obligaba a leer el índice entero: una vez por mensaje al migrar (más de tres minutos sin acabar con 98.000 mensajes y 1,6 GB; ahora la migración completa tarda 3 s) y otra por cada mensaje editado o borrado.
+- **Se rehace sola.** Cada migración compara índice y mensajes en una pasada, añade lo que falta y quita lo repetido o huérfano. Cambiar solo los metadatos de un mensaje ya no toca el índice.
+- **Pruebas.** `tests/test_chat_fts_migration.py`.
+
 ## Índice de herramientas en el arranque
 
 - **Vectores en disco** (`src/tool_index_memory.py`). Se guardan por huella de cada definición, en binario, y solo se escribe si algo cambió. Un conector que tarda en conectarse conserva los suyos 30 días. Solo se calculan las definiciones nuevas o cambiadas, en lotes que se guardan según terminan.
