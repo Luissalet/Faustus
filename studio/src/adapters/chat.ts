@@ -67,6 +67,8 @@ export function modelStateLabel(raw: unknown): string {
  */
 
 export interface ChatSession {
+  /** Who opened it when nobody typed: an app of the family, a scheduled task, a job. `null` = the person. */
+  origin?: { kind: string; name: string; label: string } | null;
   hoardOrigin?: { app_id: string; app_name?: string; data_space_id: string } | null;
   id: string;
   name: string;
@@ -1214,8 +1216,10 @@ export function mergeForkParents(
   return out;
 }
 
-export async function listSessions(signal?: AbortSignal): Promise<ChatSession[]> {
-  const raw = asArray<RawSession>(await getJson<unknown>('/api/sessions', signal));
+/** `mine` leaves out what machines opened, `apps` is only that, and `app` that of one of them; without it, everything. */
+export async function listSessions(signal?: AbortSignal, scope: { origin?: 'mine' | 'apps'; app?: string } = {}): Promise<ChatSession[]> {
+  const query = new URLSearchParams(Object.entries(scope).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  const raw = asArray<RawSession>(await getJson<unknown>(`/api/sessions${query.size ? `?${query}` : ''}`, signal));
   return raw
     .map((s) => ({
       id: s.id,
@@ -1233,9 +1237,19 @@ export async function listSessions(signal?: AbortSignal): Promise<ChatSession[]>
       totalTokens: typeof s.total_tokens === 'number' ? s.total_tokens : 0,
       forkedFrom: typeof s.forked_from === 'string' && s.forked_from ? s.forked_from : null,
       hoardOrigin: (s as RawSession & { hoard_origin?: ChatSession['hoardOrigin'] }).hoard_origin || null,
+      origin: (s as RawSession & { origin?: ChatSession['origin'] }).origin || null,
     }))
     .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
 }
+
+export interface SessionOrigins {
+  mine: number;
+  apps: number;
+  by_app: { kind: string; name: string; count: number; last_message_at: string | null }[];
+}
+
+/** How many conversations are the person's and how many each app, task or job opened. */
+export const sessionOrigins = (signal?: AbortSignal) => getJson<SessionOrigins>('/api/sessions/origins', signal);
 
 /**
  * F3 (CONTRATO_CABLES2): a `system` row is kept ONLY when it is a condensed

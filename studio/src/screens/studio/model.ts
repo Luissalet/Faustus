@@ -30,7 +30,7 @@ import type { Attachment } from '../../adapters/composer';
 import type { VramBlocked } from '../../adapters/vramAdmission';
 import type { AgentMessageInfo } from '../../adapters/agentMailbox';
 import type { ModeCheckResult } from '../../adapters/behaviorModes';
-import { t } from '../../i18n';
+import { locale, t } from '../../i18n';
 import { generatedImageUrl } from '../../lib/generated-image-url';
 
 /**
@@ -804,8 +804,9 @@ export function stepLabel(tool: string, command: string): string {
 
 export function formatMetrics(m: TurnMetrics): string {
   const parts: string[] = [];
-  if (m.model) parts.push(m.model);
-  if (m.outputTokens !== undefined) parts.push(`${m.outputTokens} tok`);
+  const figure = (value: number, digits = 0) => value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  if (m.responseTime !== undefined) parts.push(`${figure(m.responseTime, m.responseTime < 60 ? 1 : 0)} s`);
+  if (m.outputTokens !== undefined) parts.push(`${figure(m.outputTokens)} tok`);
   // A backend that reports its decode timings gives the speed the model was
   // actually writing at. Without them the server divides the tokens by the
   // whole turn — prefill, tools and all — and calling that "tok/s" next to a
@@ -813,12 +814,12 @@ export function formatMetrics(m: TurnMetrics): string {
   if (m.tokensPerSecond !== undefined) {
     parts.push(
       m.tpsSource === 'computed'
-        ? t('{n} tok/s over the whole turn', { n: m.tokensPerSecond.toFixed(1) })
-        : `${m.tokensPerSecond.toFixed(1)} tok/s`,
+        ? t('{n} tok/s over the whole turn', { n: figure(m.tokensPerSecond, 1) })
+        : `${figure(m.tokensPerSecond, 1)} tok/s`,
     );
   }
-  if (m.responseTime !== undefined) parts.push(`${m.responseTime.toFixed(1)} s`);
-  if (m.contextPercent !== undefined) parts.push(`${t('context')} ${Math.round(m.contextPercent)}%`);
+  if (m.contextPercent !== undefined) parts.push(`${t('context')} ${Math.round(m.contextPercent)} %`);
+  if (m.model) parts.push(m.model);
   return parts.join(' · ');
 }
 

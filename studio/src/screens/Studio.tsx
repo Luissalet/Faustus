@@ -1,5 +1,5 @@
 import { chooseStudioRoute, configuredDefaultRoute } from '../adapters/model-selection';
-import { Info, CheckSquare, FileText, FolderKanban, GitBranch, MessageSquare, PanelRight, Sparkles, Waypoints, X, Table2 } from 'lucide-react';
+import { Info, CheckSquare, FileText, FolderKanban, GitBranch, MessageSquare, PanelLeft, PanelRight, Sparkles, Waypoints, X, Table2 } from 'lucide-react';
 import {withImageReferences} from '../lib/image-references';
 import {MessageNavigator} from './studio/MessageNavigator';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
@@ -131,7 +131,7 @@ import { isWideTab } from './studio/panel';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
 import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
-import { AppWindow, PenTool, Bot } from 'lucide-react';
+import { AppWindow, Cpu, PenTool, Bot } from 'lucide-react';
 import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
 import { SessionsPane } from './studio/SessionsPane';
@@ -149,6 +149,7 @@ import './home.css';
 import './studio.css';
 import { locale, t, tn, useLang } from '../i18n';
 import { useDisplay } from '../shell/display';
+import { usePlatform } from '../shell/platform';
 import { getSessionMode, listModes, modeLabel, resolveModeCommand, setSessionMode, type BehaviorMode } from '../adapters/behaviorModes';
 import { getChatMode, parseChatModeWord, setChatMode, type ChatMode } from '../adapters/chatMode';
 import ChatModeChip from './studio/ChatModeChip';
@@ -898,6 +899,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     if (hit) setRouteId(hit.id);
   }, [routes, sessionId]);
   const current = useMemo(() => sessions?.find((s) => s.id === sessionId) ?? null, [sessions, sessionId]);
+  const isMobile = usePlatform() === 'mobile';
+  /** The head's own place for the keys that belong to the transcript below (search, objective). */
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
+  const [headSheet, setHeadSheet] = useState<'wires' | 'agent' | 'machines' | null>(null);
   const visibleSession = useRef(sessionId);
   visibleSession.current = sessionId;
   const [voiceSession, setVoiceSession] = useState<string | null>(null);
@@ -1234,14 +1239,23 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     }
   }, [picking, workspace, setWorkspace, say]);
 
-  const refreshSessions = useCallback(() => {
-    listSessions().then(setSessions).catch(() => undefined);
+  /* The person's own conversations; what apps opened by themselves is asked for apart, folded in the list
+     (SessionsPane). One of those open on screen comes along, or it would have no name, model or folder here. */
+  const loadSessions = useCallback(async (signal?: AbortSignal) => {
+    const mine = await listSessions(signal, { origin: 'mine' });
+    const open = visibleSession.current;
+    if (!open || mine.some((s) => s.id === open)) return mine;
+    const machine = await listSessions(signal, { origin: 'apps' }).catch(() => []);
+    return [...mine, ...machine.filter((s) => s.id === open && s.origin)];
   }, []);
+  const refreshSessions = useCallback(() => {
+    loadSessions().then(setSessions).catch(() => undefined);
+  }, [loadSessions]);
 
   /* Sessions and models: once. */
   useEffect(() => {
     const controller = new AbortController();
-    listSessions(controller.signal).then(setSessions).catch((e: unknown) => {
+    loadSessions(controller.signal).then(setSessions).catch((e: unknown) => {
       // NOT `setSessions([])`. An empty list is a claim -- "you have no
       // conversations" -- and turning every failure into it told a signed-out
       // user their work was gone. A session that expires while the tab is
@@ -1259,7 +1273,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     });
     listModels(controller.signal).then(setRoutes).catch(() => setRoutes([]));
     return () => controller.abort();
-  }, []);
+  }, [loadSessions]);
+  useEffect(() => {
+    if (sessionId && sessions && !sessions.some((s) => s.id === sessionId)) refreshSessions();
+    // Only when another conversation is opened: a brand-new one is not in the list yet and does not need to be.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
 
   /* Per-session generation knobs. A brand-new chat gets its id on the first
    * send: whatever was set before that (`/think on` typed into the empty
@@ -4270,10 +4289,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             else navigate(sid ? '/studio?s=' + encodeURIComponent(sid) : '/studio');
           } catch (error) { say((error as Error).message, 'danger'); }
         }} /> : <header className="fs-studio__head">
-          <button type="button" className="fs-studio__chip fs-studio__drawer-btn" aria-expanded={drawerOpen || (!paneHidden && !chatTool)} title={t('Show or hide the conversations (Ctrl+B)')} onClick={() => { if (chatTool) { openChatWorkspace(null); if (paneHidden) toggleSidebar(); } else toggleSidebar(); }} data-testid="studio-drawer">
-            <MessageSquare size={13} aria-hidden="true" />
-            <span>{t('Conversations')}</span>
-          </button>
+          {!isMobile && <span className="fs-studio__drawer-btn"><IconButton icon={PanelLeft} size="sm" aria-expanded={drawerOpen || (!paneHidden && !chatTool)} label={t('Show or hide the conversations (Ctrl+B)')}
+            onClick={() => { if (chatTool) { openChatWorkspace(null); if (paneHidden) toggleSidebar(); } else toggleSidebar(); }} testId="studio-drawer" /></span>}
           <h1 className="fs-studio__title" title={title || undefined}>
             {groupMode ? groupConversation.group?.name || t('New room') : sessionId ? stripGroupPrefix(current?.name || title || t('Conversation')) : t('New conversation')}
           </h1>
@@ -4287,7 +4304,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             to={project ? `/projects/${encodeURIComponent(project.id)}?tab=objetivos` : `/agora?space_id=${encodeURIComponent(homeSpace)}&mode=development`}>
             <CheckSquare size={13} aria-hidden="true" /><span>{t('Tasks')}</span>
           </Link>}
-          <Popover align="end" className="fs-chat-information" testId="chat-information" trigger={<IconButton icon={Info} label={t('Conversation information')} size="sm" testId="chat-information-trigger" />}>
+          {!isMobile && <Popover align="end" className="fs-chat-information" testId="chat-information" trigger={<IconButton icon={Info} label={t('Conversation information')} size="sm" testId="chat-information-trigger" />}>
             <section className="fs-chat-information__content" aria-label={t('Conversation information')}>
           {/* CMP-01-layout (W2-A2): three arrangements of the same
               conversation+panel — pure presentation, see `layout` above. */}
@@ -4307,15 +4324,22 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             </button>
           </div>
             </section>
-          </Popover>
-          {/* The PC's GPUs and the Sparks stay in sight: which machine answers and how loaded it is
-              is read at a glance, not behind the information button. */}
-          <Vitals busy={busy} />
-          <SparkVitals />
+          </Popover>}
           {/* #235: messages other agents left for this chat (the transcript shows the delivered ones). */}
           <AgentInbox sessionId={sessionId} busy={busy} onNew={reloadAfterAgentMail} />
           <div className="fs-studio__head-actions">
-            <ChatToolsMenu projectId={project?.id} sessionId={sessionId} onResearch={() => { setKnobsState(current => ({ ...current, research: true })); textareaRef.current?.focus(); }} onWorkspace={tool => openChatWorkspace(tool, project?.id)} />
+            <span className="fs-studio__head-slot" ref={setHeadSlot} />
+            <ChatToolsMenu projectId={project?.id} sessionId={sessionId} onResearch={() => { setKnobsState(current => ({ ...current, research: true })); textareaRef.current?.focus(); }} onWorkspace={tool => openChatWorkspace(tool, project?.id)} more={isMobile ? [
+              ...(sessionId ? [{ label: t('Context wires'), icon: Waypoints, onSelect: () => setHeadSheet('wires') }] : []),
+              ...(sessionId && !groupMode ? [{ label: t('Agent working this thread'), icon: Bot, onSelect: () => setHeadSheet('agent') }] : []),
+              { label: t('Open an app beside the chat'), icon: AppWindow, onSelect: () => panelDispatch({ type: 'open', tab: 'app' }) },
+              { label: t('Open a whiteboard beside the chat'), icon: PenTool, onSelect: () => void runCommand('pizarra', '') },
+              { label: t('Open a spreadsheet beside the chat'), icon: Table2, onSelect: () => void runCommand('hoja', '') },
+              ...(workspace || project ? [{ label: t('Source control'), icon: GitBranch, onSelect: () => panelDispatch({ type: 'open', tab: 'git' }) }] : []),
+              { label: t('Machines'), icon: Cpu, onSelect: () => setHeadSheet('machines') },
+              null,
+            ] : []} />
+            {!isMobile && <>
             {/* Lote 86 (CONTRATO_GIT_4.md, OBJ-4): "gestionarlo en vivo con
                 el modelo" — a repo only exists to manage once there is a
                 workspace or a project's linked folders to find one in. */}
@@ -4389,14 +4413,27 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               size="sm"
               onClick={() => panelDispatch(panel.open ? { type: 'close' } : { type: 'open' })}
             />
+            </>}
           </div>
+          {isMobile && <div className="fs-studio__views" role="tablist" aria-label={t('View')}>
+            <button type="button" role="tab" aria-selected={drawerOpen} onClick={() => { panelDispatch({ type: 'close' }); if (chatTool) openChatWorkspace(null); setDrawerOpen(true); }} data-testid="studio-drawer">{t('Chats')}</button>
+            <button type="button" role="tab" aria-selected={!drawerOpen && !panel.open && !chatTool} onClick={() => { setDrawerOpen(false); panelDispatch({ type: 'close' }); if (chatTool) openChatWorkspace(null); }} data-testid="studio-view-chat">{t('Conversation')}</button>
+            <button type="button" role="tab" aria-selected={!drawerOpen && (panel.open || Boolean(chatTool))} onClick={() => { setDrawerOpen(false); if (!panel.open) panelDispatch({ type: 'open' }); }} data-testid="studio-view-side">{panel.tab === 'doc' ? t('Document') : t('Beside')}</button>
+          </div>}
         </header>}
+
+        {headSheet && <Dialog open onOpenChange={open => { if (!open) setHeadSheet(null); }} testId="studio-head-sheet"
+          title={headSheet === 'wires' ? t('Context wires') : headSheet === 'agent' ? t('Agent working this thread') : t('Machines')}>
+          {headSheet === 'wires' && sessionId && <SideThreadsPanel sessionId={sessionId} onNotice={say} onRegenerateTurn={onRegenerateTurn} />}
+          {headSheet === 'agent' && sessionId && <ThreadAgentPanel sessionId={sessionId} state={threadAgent.state} workspace={workspace} refresh={threadAgent.refresh} onChanged={reloadAfterAgentMail} onNotice={say} />}
+          {headSheet === 'machines' && <div className="fs-studio__machines"><Vitals busy={busy} /><SparkVitals /></div>}
+        </Dialog>}
 
         {!quickQuestion && sessionId && !groupMode && !knobs.incognito && <ConversationObjective key={sessionId} sessionId={sessionId} projectId={project?.id} workspace={workspace} route={route} turns={turns || []}
           onContinue={(runId) => { if (!controllerRef.current) void rejoin(sessionId, {runId: runId || undefined}); refreshActivity(); }}
           onFile={(folder, path) => panelDispatch({type: 'file', workspace: folder, path})}
           onAgents={() => panelDispatch({type: 'open', tab: 'agents'})}
-          onTasks={() => panelDispatch({type: 'open', tab: 'board'})} />}
+          onTasks={() => panelDispatch({type: 'open', tab: 'board'})} slot={headSlot} />}
         <div className="fs-studio__transcript-stage" data-message-nav={turns&&turns.length>1||undefined}>
         <div className="fs-studio__scroll" ref={scrollRef} onScroll={onScroll} data-testid="studio-transcript">
           {turns === null && !loadError && (
@@ -4472,7 +4509,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           )}
         </div>
 
-        {turns&&<MessageNavigator key={sessionId||'new'} turns={turns} scrollRef={scrollRef} onJump={()=>{pinnedRef.current=false;}}/>}
+        {turns&&<MessageNavigator key={sessionId||'new'} turns={turns} scrollRef={scrollRef} slot={headSlot} onJump={()=>{pinnedRef.current=false;}}/>}
         {/* OBJ-1 in the chat: the model of this turn does not fit next to what is loaded. */}
         <VramAdmissionDialog
           blocked={turns?.map((tn) => tn.vram).find((v) => v && v.ticket !== vramAnswered) ?? null}

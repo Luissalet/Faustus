@@ -1,35 +1,38 @@
-/* Shared work summaries and Studio's start surface. */
+/* Studio's start surface (what waits for you, on the talk's own column) and
+   the work summaries other screens share. */
 
 .fs-studio-start {
   display: grid;
-  gap: var(--fs-space-6);
-  max-inline-size: 860px;
+  gap: 22px;
+  max-inline-size: 720px;
   margin-inline: auto;
-  padding-block: var(--fs-space-3) var(--fs-space-5);
+  padding-block: 10px 20px;
   min-inline-size: 0;
 }
-.fs-studio-start__intro { display: grid; gap: var(--fs-space-2); color: var(--fs-text-2); }
-.fs-studio-start__shortcuts { display: flex; flex-wrap: wrap; gap: var(--fs-space-2); min-inline-size: 0; }
-.fs-studio-start__shortcuts .fs-btn { min-block-size: 44px; }
-.fs-studio-start__section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--fs-space-3); }
-.fs-studio-start h2 { font-size: var(--fs-body-size); }
-.fs-studio-start__projects, .fs-studio-start__recent { display: grid; gap: var(--fs-space-3); }
-.fs-studio-start__project { display: inline-flex; align-items: center; min-block-size: 44px; padding: var(--fs-space-2) var(--fs-space-3); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); color: var(--fs-text-1); text-decoration: none; overflow-wrap: anywhere; }
-.fs-studio-start__project:hover { background: var(--fs-surface-1); }
+.fs-studio-start__shortcuts { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; }
+.fs-studio-start__section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fs-studio-start__section-head a { color: var(--fs-text-3); font-size: var(--fs-label-size); text-decoration: none; }
+.fs-studio-start__section-head a:hover { color: var(--fs-text-1); }
+.fs-studio-start :is(h2, .fs-block__title) { color: var(--fs-text-2); font-size: var(--fs-label-size); font-weight: 500; line-height: 1.4; }
+.fs-studio-start__projects, .fs-studio-start__recent, .fs-studio-start .fs-block { display: grid; gap: 4px; }
+.fs-studio-start__project { display: inline-flex; align-items: center; min-block-size: 28px; padding: 0 10px; border-radius: var(--fs-radius-control); background: var(--fs-highlight); color: var(--fs-text-1); text-decoration: none; overflow-wrap: anywhere; }
+.fs-studio-start__project:hover { background: var(--fs-selected); }
 .fs-studio-start__rows { display: grid; min-inline-size: 0; }
-.fs-studio-start__row { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); min-block-size: 44px; padding-block: var(--fs-space-2); color: var(--fs-text-1); text-decoration: none; border-block-end: 1px solid var(--fs-border); }
+.fs-studio-start__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 30px; padding-inline: 8px; margin-inline: -8px; border-radius: var(--fs-radius-control); color: var(--fs-text-1); text-decoration: none; }
+.fs-studio-start__row:hover { background: var(--fs-highlight); }
 .fs-studio-start__row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
-.fs-studio-start__row small { flex-shrink: 0; color: var(--fs-text-2); }
+.fs-studio-start__row small { flex-shrink: 0; color: var(--fs-text-3); font-size: var(--fs-label-size); }
 .fs-studio-start__recent { display: none; }
-.fs-studio-start__overview > summary { cursor: pointer; min-block-size: 44px; display: list-item; align-content: center; color: var(--fs-text-2); }
-.fs-studio-start__overview-content { display: grid; gap: var(--fs-space-6); padding-block-start: var(--fs-space-4); }
-.fs-studio-start .fs-assistants { margin-block: 0; padding-block: 0; border-block: 0; }
-.fs-studio-start .fs-block__title { letter-spacing: normal; text-transform: none; color: var(--fs-text-1); }
-.fs-studio-start .fs-block__title::before { content: none; }
+.fs-studio-start__overview > summary { display: flex; align-items: center; gap: 6px; min-block-size: 28px; color: var(--fs-text-2); font-size: var(--fs-label-size); cursor: pointer; }
+.fs-studio-start__overview > summary:hover { color: var(--fs-text-1); }
+.fs-studio-start__overview > summary > svg { transition: transform var(--fs-duration-normal) var(--fs-ease); }
+.fs-studio-start__overview[open] > summary > svg { transform: rotate(90deg); }
+.fs-studio-start__overview-content { display: grid; gap: 20px; padding-block-start: 12px; }
 @media (max-width: 767px) {
-  .fs-studio-start { gap: var(--fs-space-5); }
+  .fs-studio-start { gap: 18px; padding-block-start: 0; }
   .fs-studio-start__recent { display: grid; }
-  .fs-studio-start .fs-assistants__heading { flex-wrap: wrap; }
+  .fs-studio-start__row, .fs-studio-start__overview > summary { min-block-size: 44px; }
+  .fs-studio-start__shortcuts > * { min-block-size: 40px; }
 }
 
 .fs-home {
@@ -47,24 +50,21 @@
 /* Display type at full strength. This is the one line on the screen that
    is allowed to be enormous, so it is. */
 .fs-home__title {
-  font-size: clamp(2.6rem, 1.6rem + 3.6vw, 4.4rem);
+  font-size: var(--fs-f4);
   font-weight: var(--fs-display-weight);
-  letter-spacing: -0.035em;
-  line-height: 1.02;
-  max-inline-size: 14ch;
+  line-height: 1.3;
   text-wrap: balance;
 }
 
 .fs-home__title em {
   font-style: normal;
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   /* An ember behind the key word, not a highlighter pen. */
-  text-shadow: 0 0 28px var(--fs-ember-strong);
 }
 
 .fs-home__sub {
   color: var(--fs-text-2);
-  font-size: 1.05rem;
+  font-size: var(--fs-f3);
   max-inline-size: 52ch;
 }
 
@@ -88,8 +88,6 @@
   gap: var(--fs-space-2);
   font-size: var(--fs-label-size);
   font-weight: var(--fs-label-weight);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -171,7 +169,6 @@
 .fs-list--rail > *:focus-visible::before {
   background: var(--fs-brand);
   border-color: var(--fs-brand);
-  box-shadow: var(--fs-glow);
 }
 
 /* On Activity the node carries the state, so a glance down the rail reads
@@ -189,13 +186,11 @@
 .fs-list--rail > [data-state='waiting']::before {
   background: var(--fs-warning);
   border-color: var(--fs-warning);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--fs-warning) 45%, transparent);
 }
 
 .fs-list--rail > [data-state='running']::before {
   background: var(--fs-brand);
   border-color: var(--fs-brand);
-  box-shadow: var(--fs-glow);
 }
 
 .fs-list--rail > [data-state='cancelled']::before,
@@ -240,12 +235,12 @@
 }
 
 .fs-row:hover .fs-row__go {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   translate: 4px 0;
 }
 
 .fs-row:hover .fs-row__leaves {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   translate: 2px -2px;
 }
 
@@ -269,13 +264,6 @@
   font-weight: var(--fs-label-weight);
   text-align: start;
   cursor: pointer;
-  clip-path: polygon(
-    0 0,
-    calc(100% - var(--fs-chamfer)) 0,
-    100% var(--fs-chamfer),
-    100% 100%,
-    0 100%
-  );
   transition:
     background-color var(--fs-duration-fast) var(--fs-ease),
     border-color var(--fs-duration-fast) var(--fs-ease),
@@ -289,14 +277,13 @@
   block-size: 36px;
   border-radius: var(--fs-radius-control);
   background: var(--fs-surface-3);
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   transition: transform var(--fs-duration-normal) var(--fs-ease-spring);
 }
 
 .fs-tile:hover {
   background: var(--fs-surface-2);
   border-color: var(--fs-brand);
-  translate: 0 -3px;
 }
 
 .fs-tile:hover .fs-tile__icon {
@@ -304,7 +291,6 @@
 }
 
 .fs-tile:active {
-  translate: 0 -1px;
 }
 
 /* ── Your cards: pinned automations, with their latest result ──
@@ -354,7 +340,7 @@
   flex: none;
   border-radius: var(--fs-radius-control);
   background: var(--fs-surface-3);
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-card-home__meta {
@@ -390,7 +376,7 @@
 }
 
 .fs-card-home__pill[data-tone='running'] {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   background: color-mix(in srgb, var(--fs-brand) 16%, transparent);
 }
 
@@ -406,7 +392,7 @@
 .fs-card-home__body {
   overflow: hidden auto;
   max-block-size: 220px;
-  font-size: 0.92rem;
+  font-size: var(--fs-f3);
   color: var(--fs-text-2);
 }
 
@@ -476,7 +462,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--fs-space-1);
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-text-2);
   text-decoration: none;
   white-space: nowrap;
@@ -505,7 +491,7 @@
 }
 .fs-recap__value {
   color: var(--fs-text-1);
-  font-size: 1.25rem;
+  font-size: var(--fs-f4);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

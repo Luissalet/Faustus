@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(
   new URL('../src/screens/Studio.tsx', import.meta.url), 'utf8');
 
-const call = source.slice(source.indexOf('listSessions(controller.signal)'));
+const call = source.slice(source.indexOf('loadSessions(controller.signal)'));
 const handler = call.slice(0, call.indexOf('listModels('));
 
 if (/catch\s*\(\s*\)\s*=>\s*setSessions\(\s*\[\s*\]\s*\)/.test(handler)) {

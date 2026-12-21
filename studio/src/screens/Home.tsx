@@ -1,4 +1,4 @@
-import { Bot, CloudSun, Code2, Eye, FileText, GitBranch, Image, Mail, Newspaper, RefreshCw, Search } from 'lucide-react';
+import { Bot, ChevronRight, CloudSun, Code2, Eye, FileText, GitBranch, Image, Mail, Newspaper, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button, Skeleton, StatusBadge } from '../components';
@@ -19,6 +19,7 @@ import { FleetCard } from './FleetCard';
 import { PersonalAssistants } from './home/PersonalAssistants';
 import { NightPieces } from './night/NightPieces';
 import { ContextualTools } from '../shell/contextualTools';
+import { usePlatform } from '../shell/platform';
 import { t, tn } from '../i18n';
 
 /**
@@ -289,6 +290,7 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
   const [cardsError, setCardsError] = useState('');
   const [cardsRevision, setCardsRevision] = useState(0);
   const [overview, setOverview] = useState(false);
+  const platform = usePlatform();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -315,20 +317,14 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
     return () => { live = false; window.clearTimeout(timer); };
   }, [cardsRevision]);
   const reloadCards = () => setCardsRevision(value => value + 1);
-  const sessions = byRecency(data?.sessions ?? []).slice(0, 3);
+  // What an app opened by itself is not something to go on with.
+  const sessions = byRecency((data?.sessions ?? []).filter(session => !session.origin)).slice(0, 5);
   const projects = byRecency(data?.projects ?? []).slice(0, 4);
 
   return <div className="fs-studio-start" data-testid="studio-start">
-    <ContextualTools context="personal" />
-    {welcome && <div className="fs-studio-start__intro">
-      <p>{t('Start a conversation below or continue with an assistant.')}</p>
-      <div className="fs-studio-start__shortcuts" aria-label={t('Start something')}>
-        {QUICK_STARTS.map(quick => <Button key={quick.label} size="sm" variant="ghost" icon={quick.icon} label={t(quick.label)} onClick={() => onDraft(t(quick.draft))} testId={`quickstart-${quick.label.toLowerCase().replace(/\s+/g, '-')}`} />)}
-      </div>
-    </div>}
-
+    {/* On a wide window the personal tools are on the bar above; a phone has them here. */}
+    {platform === 'mobile' && <ContextualTools context="personal" />}
     <NightPieces />
-    <PersonalAssistants />
 
     {!!data?.approvals.length && <Block title={t('Needs your decision')} index={0}>
       <div className="fs-studio-start__rows">{data.approvals.map((approval, index) => <Link className="fs-studio-start__row" key={approval.approval_id ?? approval.id ?? index}
@@ -346,6 +342,8 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
       </Link>)}</div>
     </section>}
 
+    <PersonalAssistants />
+
     {projects.length > 0 && <section className="fs-studio-start__projects" aria-label={t('Projects')}>
       <div className="fs-studio-start__section-head"><h2>{t('Projects')}</h2><Link to="/projects">{t('View all')}</Link></div>
       <div className="fs-studio-start__shortcuts">{projects.map(project => <Link key={project.id} to={`/projects/${encodeURIComponent(project.id)}`} className="fs-studio-start__project" data-testid="home-project">{project.name}</Link>)}</div>
@@ -355,8 +353,12 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
     {failed && <p className="fs-notice" data-tone="warning" role="alert">{t('Could not load recent work. You can still use the conversation.')} <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setRevision(value => value + 1)} /></p>}
     {!!data?.degraded.length && <p className="fs-notice" data-tone="warning" data-testid="home-degraded">{t('Some start information could not be loaded: {sources}.', {sources: data.degraded.join(', ')})} <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setRevision(value => value + 1)} /></p>}
 
+    {welcome && <div className="fs-studio-start__shortcuts" role="group" aria-label={t('Start something')}>
+      {QUICK_STARTS.map(quick => <Button key={quick.label} size="sm" variant="ghost" icon={quick.icon} label={t(quick.label)} onClick={() => onDraft(t(quick.draft))} testId={`quickstart-${quick.label.toLowerCase().replace(/\s+/g, '-')}`} />)}
+    </div>}
+
     <details className="fs-studio-start__overview" onToggle={event => setOverview(event.currentTarget.open)}>
-      <summary>{t('Workspace overview')}</summary>
+      <summary><ChevronRight size={13} aria-hidden="true" />{t('Workspace overview')}</summary>
       {overview && <div className="fs-studio-start__overview-content"><GitRadarBlock /><FleetCard /><UsageRecapBlock /></div>}
     </details>
   </div>;

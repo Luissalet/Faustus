@@ -5,6 +5,10 @@
  */
 export const en: Record<string, string> = {
   '{n} active#': '{n} active',
+  '{n} failed#step': '{n} failed',
+  '{n} failed#steps': '{n} failed',
+  'Think#step': 'Think',
+  'Filter#verb': 'Filter',
   'Keep#night': 'Keep',
   'to#hours': 'to',
   'Not tonight#action': 'Not tonight',

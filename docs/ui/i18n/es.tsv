@@ -670,6 +670,7 @@ Background jobs	Trabajos en segundo plano
 Background removed	Fondo quitado
 Background removed. The original layers are hidden, not gone.	Fondo quitado. Las capas originales están ocultas, no borradas.
 Background tasks	Tareas de fondo
+Background work	Trabajo de fondo
 Backup	Copia de seguridad
 Bake adjustment	Fundir ajuste
 Bake into the layer	Fundir en la capa
@@ -858,6 +859,7 @@ Changed these without saying so: {files}	Cambió esto sin decirlo: {files}
 Changed without being asked	Cambió sin pedirlo
 Changed without being asked. Not necessarily wrong, and never invisible.	Cambió sin que se pidiera. No es necesariamente un error, y nunca es invisible.
 Changed: {from} became {to}. {index}.	Ha cambiado: {from} pasó a {to}. {index}.
+changes	cambios
 Changes	Cambios
 Changes accounted for	Cambios que el ledger justifica
 Changes against what was claimed	Cambios frente a lo afirmado
@@ -1183,6 +1185,7 @@ Conversation deleted.	Conversación borrada.
 Conversation group	Grupo de conversaciones
 Conversation history	Historial de la conversación
 Conversation language	Idioma de conversación
+Conversation list width	Ancho de la lista de conversaciones
 Conversation name	Nombre de la conversación
 Conversation recovered.	Conversación recuperada.
 Conversations	Conversaciones
@@ -1567,6 +1570,7 @@ D:\\projects\\my-app	D:\\proyectos\\mi-app
 Daily message limit	Límite diario de mensajes
 Danger zone	Zona de peligro
 Dark	Oscuro
+Dark theme	Tema oscuro
 Data collection	Recopilación de datos
 Database	Base de datos
 Dataset	Conjunto de datos
@@ -1862,6 +1866,7 @@ Drag the corners to scale and the top handle to rotate. Shift snaps the angle to
 Drag to pan, scroll to zoom. A search pins its hits; a kind chip hides the rest.	Arrastra para mover, rueda para ampliar. Una búsqueda fija sus resultados; un filtro de tipo oculta el resto.
 Drag to resize	Arrastra para cambiar el tamaño
 Drag to resize; squeeze to collapse; double-click to reset	Arrastra para cambiar el ancho; aprieta para plegarla; doble clic para restablecer
+Draw	Dibujar
 Draw a new one	Dibujar una nueva
 Draw around what you want. Escape cancels.	Dibuja alrededor de lo que quieras. Escape cancela.
 Draw over a photo	Dibujar sobre una foto
@@ -2738,6 +2743,7 @@ Issue a new URL	Emitir una URL nueva
 Issues	Problemas
 Issues table	Tabla de incidencias
 It cited no moment of a run that exists.	No citó ningún momento de una ejecución que exista.
+It could not be done: {why}	No se ha podido: {why}
 It could not have claimed more: {tier} is capped here.	No podía afirmar más: {tier} tiene aquí su tope.
 It does not fit whole on {gpu}. This is the best split:	No cabe entero en {gpu}. Este es el mejor reparto:
 It does not go anywhere you can get it back from: the conversation loses it for good.	No va a ningún sitio del que puedas recuperarlo: la conversación lo pierde para siempre.
@@ -2921,7 +2927,9 @@ Lifecycle	Ciclo de vida
 Light	Claro
 Light or dark	Claro u oscuro
 Light or dark for Studio. The previous interface keeps its own theme editor.	Claro u oscuro para Studio. La interfaz anterior conserva su propio editor de temas.
+Light theme	Tema claro
 Limits	Límites
+line	línea
 Line	Línea
 Link	Enlace
 Link a project folder that contains a git repository (a .git directory or worktree file) to see it here.	Enlaza una carpeta de proyecto que contenga un repositorio git (un directorio .git o un fichero de worktree) para verlo aquí.
@@ -3117,6 +3125,7 @@ Logged out	Sesión cerrada
 Logs	Registro
 Long	Larga
 Look again	Mirar otra vez
+Look at	Mirar
 Look up	Buscar
 Looking for the design workshop…	Buscando el taller de diseño…
 Looking up…	Buscando…
@@ -4496,6 +4505,7 @@ Pulling {name}…	Descargando {name}…
 Push	Enviar
 Push after creating	Enviar después de crear
 Push those commits	Hacer push de esos commits
+Push#step	Subir
 Pushed	Enviado
 Pushed {branch}	Push hecho de {branch}
 Put "runner": "{key}" on a dispatched task.	Pon "runner": "{key}" en una tarea despachada.
@@ -5138,6 +5148,7 @@ Schedule	Programar
 Schedule automated tasks	Programa tareas automáticas
 Scheduled	Programados
 Scheduled for {when}.	Programado para {when}.
+Scheduled tasks	Tareas programadas
 Scheduled: Serve {name} — see Automations	Programado: Servir {name} (ver Automatizaciones)
 Schedule…	Programar…
 Scope	Ámbito
@@ -5225,6 +5236,7 @@ Secrets it would use	Secretos que usaría
 Section	Sección
 Sections	Secciones
 Security	Seguridad
+See all in the library	Verlas todas en la biblioteca
 See all projects	Ver todos los proyectos
 See the agent's chat	Ver el chat del agente
 See the archived ones	Ver las archivadas
@@ -5716,6 +5728,7 @@ Swap space (GB)	Espacio de swap (GB)
 Swap the model	Cambiar el modelo
 Switch	Interruptor
 Switch it on in Settings → Agent & automation; nothing is read from disk while it is off.	Actívalo en Ajustes → Agente y automatización; mientras está apagado no se lee nada del disco.
+Switch to	Cambiar a
 Switch to it	Cambiar a ella
 Switched from {from} to {to}: lost {lost}.	Cambiado de {from} a {to}: se perdió {lost}.
 Switched to {branch}	Cambiado a {branch}
@@ -5782,6 +5795,7 @@ Team changes are available after the current turn.	Podrás cambiar el equipo cua
 Tell it something while it keeps working…	Dile algo mientras sigue trabajando…
 Tell me what you want done…	Dime qué quieres que haga…
 Tell me what you want done…  @file · #rule · /command	Dime qué quieres que haga…  @fichero · #regla · /comando
+Tell me what you want done…  @file, #rule, /command	Dime qué quieres que haga…  @fichero, #regla, /comando
 Temp	Temp.
 Temperature	Temperatura
 Temperature of this chat (0-2). No value removes it.	Temperatura de este chat (0-2). Sin valor, se quita.
@@ -6184,6 +6198,7 @@ These two runs are not comparable	Estas dos ejecuciones no son comparables
 They do not go to the archive: they are gone.	No van al archivo: desaparecen.
 They pick up their schedules again.	Retoman sus horarios.
 Thin — one source so far	Insuficiente — solo una fuente por ahora
+Think#step	Pensar
 Thinking	Pensando
 Thinking blocks	Bloques de razonamiento
 Thinking…	Pensando…
@@ -7091,6 +7106,7 @@ base: {ref}	base: {ref}
 behaviour	comportamiento
 below {n}%	por debajo del {n}%
 benchmark runs	ejecuciones de benchmark
+Beside	Al lado
 blocked	bloqueado
 blocked by (OBJ-1, OBJ-2)	bloqueado por (OBJ-1, OBJ-2)
 blocked by {ids}	bloqueado por {ids}
@@ -7206,6 +7222,7 @@ does the rest.	hace el resto.
 doing	hacemos
 domain is one of	el dominio es uno de
 done	hecho
+done in part	hecho a medias
 down	caído
 downloading	descargando
 draft	borrador
@@ -7363,6 +7380,7 @@ last	última
 last answered {at}	respondió por última vez {at}
 last unlock {when}	último desbloqueo {when}
 last used {when}	usado por última vez {when}
+Last week	La semana pasada
 last {n}	últimas {n}
 last {when}	última {when}
 layers opened: {what}	capas abiertas: {what}
@@ -7613,6 +7631,7 @@ regressed	regresó
 rejected	rechazadas
 reload	recarga
 rembg is not installed on this server.	rembg no está instalado en este servidor.
+Remember	Recordar
 remote	remoto
 remote Windows	Windows remoto
 removed	quitados
@@ -7984,13 +8003,17 @@ yours	tuyo
 {n} conversation	{n} conversación
 {n} conversation archived.	{n} conversación archivada.
 {n} conversation deleted	{n} conversación borrada
+{n} conversation deleted.	{n} conversación borrada.
 {n} conversation in {folder}	{n} conversación en {folder}
+{n} conversation working	{n} conversación trabajando
 {n} conversations	{n} conversaciones
 {n} conversations archived.	{n} conversaciones archivadas.
 {n} conversations deleted	{n} conversaciones borradas
+{n} conversations deleted.	{n} conversaciones borradas.
 {n} conversations filed into {f} folders.	{n} conversaciones ordenadas en {f} carpetas.
 {n} conversations imported ({c} new, {u} updated)	{n} conversaciones importadas ({c} nuevas, {u} actualizadas)
 {n} conversations in {folder}	{n} conversaciones en {folder}
+{n} conversations working	{n} conversaciones trabajando
 {n} core	{n} núcleo
 {n} cores	{n} núcleos
 {n} correction	{n} corrección
@@ -8015,8 +8038,11 @@ yours	tuyo
 {n} documents imported	{n} documentos importados
 {n} download	{n} descarga
 {n} downloads	{n} descargas
+{n} earlier step	{n} paso anterior
+{n} earlier steps	{n} pasos anteriores
 {n} empty deleted	{n} vacías borradas
 {n} entities · {o} observations · {c} open conflicts	{n} entidades · {o} observaciones · {c} conflictos abiertos
+{n} entries	{n} entradas
 {n} error	{n} error
 {n} errors	{n} errores
 {n} event	{n} evento
@@ -8028,6 +8054,8 @@ yours	tuyo
 {n} failed report removed	{n} informe fallido eliminado
 {n} failed reports removed	{n} informes fallidos eliminados
 {n} failed sends	{n} envíos fallidos
+{n} failed#step	{n} falló
+{n} failed#steps	{n} fallaron
 {n} field filled	{n} campo relleno
 {n} field(s) sampled	{n} campo(s) muestreados
 {n} field(s), a complete snapshot	{n} campo(s), una instantánea completa
@@ -8071,6 +8099,7 @@ yours	tuyo
 {n} inherited	{n} heredado
 {n} inherited#	{n} heredados
 {n} invariant(s) broken	{n} invariante(s) rotos
+{n} item	{n} elemento
 {n} large models are loaded at once ({names}). Two 27B models stacked like this exhausted the machine's memory on 08-09-2026 — unload the one you are not using.	Hay {n} modelos grandes cargados a la vez ({names}). Dos 27B apilados así agotaron la memoria de la máquina el 08-09-2026: descarga el que no estés usando.
 {n} line	{n} línea
 {n} line changed on both sides.	{n} línea cambió en ambos lados.
@@ -8193,6 +8222,7 @@ yours	tuyo
 {n} requirement included	{n} requisito incluido
 {n} requirements	{n} requisitos
 {n} requirements included	{n} requisitos incluidos
+{n} result	{n} resultado
 {n} results	{n} resultados
 {n} rewritten	{n} reescrito
 {n} rewritten#	{n} reescritos
@@ -8224,6 +8254,7 @@ yours	tuyo
 {n} sources switched off	{n} fuentes apagadas
 {n} spilled to RAM	{n} desbordados a RAM
 {n} stalled	{n} sin progreso
+{n} step	{n} paso
 {n} step completed	{n} paso completado
 {n} steps completed	{n} pasos completados
 {n} steps · {status}	{n} pasos · {status}
@@ -8236,9 +8267,15 @@ yours	tuyo
 {n} system(s) not consulted	{n} sistema(s) no consultados
 {n} task	{n} tarea
 {n} task waited on a resource another one already held.	{n} tarea esperó un recurso que ya tenía otra.
+{n} task#	{n} encargo
 {n} task(s) were not run (max 4 per job) — run them again.	{n} tarea(s) no corrieron (máximo 4 por trabajo) — lánzalas de nuevo.
 {n} tasks	{n} tareas
 {n} tasks waited on a resource another one already held.	{n} tareas esperaron un recurso que ya tenía otra.
+{n} tasks#	{n} encargos
+{n} test fails	{n} prueba falla
+{n} test passes	{n} prueba pasa
+{n} tests fail	{n} pruebas fallan
+{n} tests pass	{n} pruebas pasan
 {n} thing is waiting for your decision.	{n} cosa espera una decisión tuya.
 {n} thing left uncertain	{n} cosa queda sin resolver
 {n} things are waiting for your decision.	{n} cosas esperan una decisión tuya.
@@ -8269,8 +8306,11 @@ yours	tuyo
 {n} voices	{n} voces
 {n} vote in this browser.	{n} voto en este navegador.
 {n} votes in this browser.	{n} votos en este navegador.
+{n} wait for your answer	{n} esperan tu respuesta
+{n} waits for your answer	{n} espera tu respuesta
 {n} warning	{n} aviso
 {n} warnings	{n} avisos
+{n} word	{n} palabra
 {n} work root	{n} raíz de trabajo
 {n} work roots	{n} raíces de trabajo
 {n} worker	{n} worker
@@ -8313,6 +8353,7 @@ yours	tuyo
 {v} broken · {u} not checked · {p} held · {n} do not apply	{v} rotos · {u} sin comprobar · {p} se mantuvieron · {n} no aplican
 {what} copied.	{what} copiado.
 {what} failed: {error}	{what} falló: {error}
+{what} in {where}	{what} en {where}
 {what}: off	{what}: apagado
 {what}: on	{what}: encendido
 {who} is not a valid address.	{who} no es una dirección válida.
@@ -8407,6 +8448,7 @@ Promoted {n} instincts to global	Se promovieron {n} instintos a global
 Query	Consulta
 Removed {id}	Eliminado {id}
 Retire	Retirar
+Retouch	Retocar
 Rule library	Biblioteca de reglas
 Rules could not be loaded	No se pudieron cargar las reglas
 Save hook	Guardar hook
@@ -8625,6 +8667,7 @@ Verify each task's work before moving on	Verifica el trabajo de cada tarea antes
 Queuing…	Encolando…
 Queue night shift	Encolar turno nocturno
 No night shift yet.	Todavía no hay ningún turno nocturno.
+No night turn tonight	Esta noche no hay turno
 Loading night shifts	Cargando turnos nocturnos
 tasks	tareas
 budget exhausted	presupuesto agotado
@@ -9179,6 +9222,7 @@ Off.	Desactivado.
 Running as @{name}.	En marcha como @{name}.
 Running, but the last request failed: {error}	En marcha, pero la última petición ha fallado: {error}
 Telegram bridge	Puente de Telegram
+Tell	Avisar
 Test the token	Probar el token
 Testing…	Probando…
 The bot API did not accept the token.	La API del bot no ha aceptado el token.
@@ -9264,6 +9308,7 @@ Latest messages	Mensajes más recientes
 Inspect deliverable	Inspeccionar entregable
 Inspect media	Inspeccionar multimedia
 Look up tools	Buscar herramientas
+Look up#step	Consultar
 partially verified	verificada en parte
 could not be checked	no se pudo comprobar
 Verified: {n}	Verificadas: {n}
@@ -10781,6 +10826,7 @@ No reviews yet	Aún no hay revisiones
 Open at anchor	Abrir en el ancla
 Open here	Abrir aquí
 Opened at the anchor	Abierto en el ancla
+Opened by apps	Abiertas por apps
 Opening…	Abriendo…
 Page	Página
 Partial payment	Pago parcial
@@ -10892,6 +10938,7 @@ run time (s)	tiempo de ejecución (s)
 {n} problems found	{n} problemas encontrados
 Only in	Solo en
 Search only in	Buscar solo en
+Search or do	Buscar o hacer
 only on demand	solo a mano
 every minute	cada minuto
 every {n} minutes	cada {n} minutos
@@ -11003,7 +11050,9 @@ Keep bar (metric units)	Listón (unidades de la métrica)
 Kickoffs with a done-when	Encargos con criterio de terminado
 Ledger ({n})	Registro ({n})
 Look for defects	Buscar defectos
+Look for tools	Buscar herramientas
 Machine messages per typed	Mensajes automáticos por mensaje escrito
+Machines	Máquinas
 Major	Grave
 Max	Máximo
 Maximum rounds	Rondas como máximo
@@ -11090,6 +11139,7 @@ lines	líneas
 measuring	midiendo
 proof	refutación
 proposals	propuestas
+Propose	Proponer
 reconciling	contrastando
 reopened	reabierto
 resolving	clasificando
@@ -11323,6 +11373,7 @@ seen {when}	visto {when}
 until {time}	hasta {time}
 waiting for you	te espera
 waits for	espera a
+waits for your permission	espera tu permiso
 welcome	bienvenida
 {n} agent around	{n} agente por aquí
 {n} agents around	{n} agentes por aquí
@@ -11336,6 +11387,7 @@ welcome	bienvenida
 {n} more	{n} más
 {n} task in progress	{n} tarea en curso
 {n} tasks in progress	{n} tareas en curso
+{n} tasks running	{n} tareas en marcha
 {n} thread waits for you	{n} hilo te espera
 {n} threads wait for you	{n} hilos te esperan
 {path}: {reason}	{path}: {reason}
@@ -11435,6 +11487,7 @@ is reviewing	está revisando
 {n} agents would go	Se irían {n} agentes
 {n} task goes to {name}	{n} tarea pasa a {name}
 {n} task is free again	{n} tarea vuelve a estar libre
+{n} task running	{n} tarea en marcha
 {n} tasks are free again	{n} tareas vuelven a estar libres
 {n} tasks go to {name}	{n} tareas pasan a {name}
 Agora notifications	Avisos del Ágora
@@ -11596,6 +11649,7 @@ Fewer decimals	Menos decimales
 File imported.	Archivo importado.
 Fill colour	Color de relleno
 Filter this column	Filtrar esta columna
+Filter#verb	Filtrar
 Fit column to its content	Ajustar la columna al contenido
 Formula bar	Barra de fórmulas
 Freeze the top row	Inmovilizar la fila superior
@@ -11685,6 +11739,7 @@ Remembered answer for {tool}	Respuesta recordada para {tool}
 Always	Siempre
 Trivial	Trivial
 Run {tool}: {action}	Ejecutar {tool}: {action}
+Run#step	Ejecutar
 Use {tool}: {action}	Usar {tool}: {action}
 Full action details	Ver la acción completa
 New requests will appear here. You can keep working in your conversations.	Las nuevas peticiones aparecerán aquí. Puedes seguir trabajando en tus conversaciones.
@@ -11876,6 +11931,7 @@ Create worktree	Crear worktree
 Faustus answers with the thread model. Another agent receives what you send from the composer, with the thread context, and answers here.	Faustus responde con el modelo del hilo. Otro agente recibe lo que envías desde el compositor, con el contexto del hilo, y responde aquí.
 Hand off	Pasar
 Hand off to…	Pasar a…
+Hand out	Repartir
 Faustus works it as a subagent with the thread model, or with the model you type.	Faustus lo trabaja como subagente con el modelo del hilo, o con el modelo que escribas.
 on the PC	en el PC
 No uncommitted changes	Sin cambios por confirmar
@@ -11955,6 +12011,7 @@ Imported {n}, failed {f}.	Importados {n}, fallidos {f}.
 Missing: {what}	Falta: {what}
 None: the coordinator's model	Ninguna: el modelo del coordinador
 Not configured.	Sin configurar.
+not confirmed	sin confirmar
 Not installed here.	No está instalado aquí.
 Nothing to import was found.	No se encontró nada que importar.
 One line: when to use it	Una línea: cuándo usarla
@@ -11971,6 +12028,7 @@ What the model reads: {text}	Lo que lee el modelo: {text}
 X self-chat	Chat de X contigo mismo
 already exists	ya existe
 {n} entries, edited in their own panel.	{n} entradas; se editan en su propio panel.
+{n} entry	{n} entrada
 Runs in this thread	Ejecuciones de este hilo
 Person	Persona
 session	sesión
@@ -12054,6 +12112,7 @@ Tests run	Tests ejecutados
 App checked in a browser	App probada en navegador
 Docs updated (FAUSTUS.md / README)	Documentación al día (FAUSTUS.md / README)
 Commit with the right identity	Commit con la identidad correcta
+Commit#step	Confirmar
 No evidence files committed	Sin ficheros de evidencias en el commit
 Delivered in the Agora (submit / done)	Entregado en el Ágora (submit / done)
 {ok} met · {fail} failing · {open} missing	{ok} cumplidas · {fail} incumplidas · {open} faltan
@@ -12634,6 +12693,8 @@ Marked for tonight	Apuntado para esta noche
 Finish it	Terminarlo
 In a chat	En un chat
 Night turn	Turno de noche
+Night turn at {time}	Turno de noche a las {time}
+Night turn working	Turno de noche en marcha
 Hours	Horario
 to#hours	a
 Pieces, at most	Piezas, como mucho

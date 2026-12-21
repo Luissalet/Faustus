@@ -1,7 +1,7 @@
-import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pencil, Quote, RefreshCw, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pencil, Quote, RefreshCw, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
-import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fragment, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { createPortal } from 'react-dom';
 import { Button, describeError, ExecutionTimeline, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
@@ -34,6 +34,7 @@ import { commandGuardCardText } from '../../lib/command-guard-i18n';
 import { getDisplay } from '../../shell/display';
 import { nextStreamAnnouncement } from '../../adapters/streamAnnounce';
 import { listModes, modeLabel, violationsLabel, type BehaviorMode } from '../../adapters/behaviorModes';
+import { appTone, describeStep, foldedLine, stepTime } from './steps';
 
 /**
  * A11Y-02 — a `polite` live region fed grouped chunks
@@ -708,207 +709,142 @@ function FaviconStrip({ sources, max = 6 }: { sources: WebSource[]; max?: number
   );
 }
 
-function ToolRail({
-  steps,
-  thoughts,
-  live,
-  sessionId,
-  sources,
-  onOpenFile,
-  onOpenDoc,
-  onOpenEvidence,
-}: {
-  steps: Step[];
-  thoughts?: Thought[];
-  live: boolean;
+/** Up to this many rows stay in sight once the turn ends; a longer run folds into one line. */
+const TRAIL_ROWS = 3;
+/** While it works, the last ones; the earlier ones wait behind the fold. */
+const LIVE_ROWS = 5;
+/** Trails the person opened or folded, so a row that leaves the screen and comes back keeps its state. */
+const openTrails = new Map<string, boolean>();
+
+type TrailRow = { step: Step; thought?: undefined } | { thought: Thought; step?: undefined };
+
+/** Every row of the turn in the order it happened: what it thought, then what it did with it. */
+export function trailRows(steps: Step[], thoughts: Thought[]): TrailRow[] {
+  return buildActivity(steps.length, thoughts).flatMap((item): TrailRow[] => [
+    ...item.thoughts.filter((index) => thoughts[index]).map((index) => ({ thought: thoughts[index] })),
+    ...steps.slice(item.from, item.to).map((step) => ({ step })),
+  ]);
+}
+
+/** A call that wants the person's eyes: it never hides inside the fold. */
+const needsEyes = (row: TrailRow): boolean => Boolean(row.step && (
+  row.step.state === 'waiting' || row.step.state === 'partial' || row.step.state === 'outcome_unknown'
+  || (row.step.state === 'failed' && row.step.effectCertainty === 'unknown')));
+
+/** Opening a row by keyboard can reveal a tall diff the browser only partly brings into view. */
+const showWhole = (event: SyntheticEvent<HTMLDetailsElement>) => {
+  if (!event.currentTarget.open) return;
+  event.currentTarget.scrollIntoView({ block: 'nearest' });
+  event.currentTarget.querySelector('.fs-diff')?.scrollIntoView({ block: 'nearest' });
+};
+
+interface RailHandlers {
   sessionId?: string | null;
-  sources?: WebSource[];
   onOpenFile?: (path: string) => void;
   onOpenDoc?: (docId: string, title?: string) => void;
   onOpenEvidence?: (ref: EvidenceRef) => void;
-}) {
-  const nestedThoughts = thoughts?.length ? thoughts : [];
-  const liveThought = nestedThoughts.some((thought) => thought.live);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!liveThought) return;
-    const timer = window.setInterval(() => tick((n) => n + 1), 500);
-    return () => window.clearInterval(timer);
-  }, [liveThought]);
-  const title = steps.length ? railTitle(steps, live) : '';
-  const thoughtLabel = nestedThoughts.map((thought) => {
-    const seconds = thought.live && thought.startedAt
-      ? Math.max(0, Math.round((Date.now() - thought.startedAt) / 1000))
-      : thought.seconds;
-    const summary = thoughtSummary(seconds, Boolean(thought.live));
-    return tn(summary.n, summary.one, summary.other);
-  }).join(' · ');
-  const thoughtOnly = !steps.length && nestedThoughts.length > 0;
-  if (thoughtOnly) {
-    return (
-      <>
-        {nestedThoughts.map((thought) => <ThoughtRail key={thought.id} thought={thought} />)}
-      </>
-    );
-  }
+}
 
-  return (
-    <details className="fs-studio__trace fs-studio__tools" data-testid="studio-trace" data-live={live || undefined}>
-      <summary className="fs-studio__tools-summary" data-testid="tools-summary">
-        {live ? <span className="fs-studio__pulse" aria-hidden="true" /> : <span className="fs-trace__node" aria-hidden="true" />}
-        <span className="fs-studio__tools-title" role={live ? 'status' : undefined}>
-          {title}{thoughtLabel ? ` · ${thoughtLabel}` : ''}
-        </span>
+/** One call: what it did, to what, how much and how long. It opens to the whole of it. */
+const StepRow = memo(function StepRow({ step, sources, sessionId, onOpenFile, onOpenDoc, onOpenEvidence }: RailHandlers & { step: Step; sources?: WebSource[] }) {
+  const line = describeStep(step);
+  const running = step.state === 'running';
+  const much = step.state === 'waiting' ? t('waits for your permission')
+    : step.state === 'partial' ? t('done in part')
+      : step.state === 'outcome_unknown' ? t('not confirmed')
+        : line.amount || (step.state === 'succeeded' ? '' : step.meta ?? '');
+  const file = onOpenFile && FILE_TOOLS.test(step.tool) && step.command ? (step.diff?.file || step.command || '').split('\n')[0].trim() : '';
+  const where = [
+    step.executionTarget && <span key="target" data-testid="tool-execution-target" title={[step.executionTarget.cwd, step.executionTarget.shell].filter(Boolean).join(' · ')}>
+      {t('runs on {target}', { target: executionTargetLabel(step.executionTarget.kind) })}
+    </span>,
+    step.network && <span key="network" data-testid="tool-network" data-enforcement={step.network.enforcement} title={networkTitle(step.network)}>
+      {networkLabel(step.network)}
+    </span>,
+  ].filter(Boolean);
+  const more = Boolean(step.output || step.command || step.diff || step.screenshot || step.state === 'partial' || step.state === 'outcome_unknown');
+  const cells = (
+    <>
+      <i className="fs-canal" aria-hidden="true" />
+      <span className="fs-step__verb">{line.verb}</span>
+      <span className="fs-step__what">{line.object}{step.diff?.newFile && <em> {t('new')}</em>}</span>
+      <span className="fs-step__much" role={running ? 'status' : undefined}>
         {sources && sources.length > 0 && <FaviconStrip sources={sources} />}
-        <ChevronDown size={13} className="fs-studio__tools-chevron" aria-hidden="true" />
-      </summary>
-      <div className="fs-trace fs-studio__tools-body">
+        {step.diff ? (
+          <span className="fs-diff-stat">
+            {step.diff.added > 0 && <ins>+{step.diff.added}</ins>}
+            {step.diff.removed > 0 && <del>−{step.diff.removed}</del>}
+          </span>
+        ) : much}
+      </span>
+      {running ? <span className="fs-step__meter" aria-label={t('In progress')} /> : <span className="fs-step__time">{stepTime(step.durationMs)}</span>}
+    </>
+  );
+  const tone = appTone(line.app);
+  const style = tone ? { ['--fs-tone' as string]: tone } : undefined;
+  const title = [step.label, step.meta].filter(Boolean).join('\n');
+  if (!more) {
+    return <div className="fs-step" data-state={step.state} style={style} title={title}><div className="fs-step__line">{cells}</div></div>;
+  }
+  return (
+    <details className="fs-step" data-state={step.state} data-testid="trail-step" style={style} onToggle={showWhole}>
+      <summary className="fs-step__line" title={title}>{cells}</summary>
+      <div className="fs-step__detail">
+        {(file || (onOpenDoc && step.docId) || where.length > 0) && (
+          <p className="fs-step__links">
+            {file && <button type="button" className="fs-link" onClick={() => onOpenFile?.(file)}>{t('View the file')}</button>}
+            {onOpenDoc && step.docId && <button type="button" className="fs-link" onClick={() => onOpenDoc(step.docId as string)}>{t('Open the document')}</button>}
+            {where}
+          </p>
+        )}
+        {step.diff ? <DiffLines text={step.diff.text} /> : step.command && step.command !== step.label && (
+          <pre className="fs-studio__cmd" data-testid="step-command">{maskSecrets(step.command)}</pre>
+        )}
+        {(step.repairs?.length || step.argumentErrors?.length) ? <ArgumentRepairs step={step} /> : null}
+        {(step.state === 'partial' || step.state === 'outcome_unknown') && (
+          <p className="fs-studio__uncertain" data-testid="tool-outcome-warning">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{step.state === 'partial'
+              ? t('Some changes may have been applied. Check the result before trying again.')
+              : t('The result could not be confirmed. Check the current state before trying again.')}
+              {step.uncertainty?.reason && <span className="fs-studio__uncertain-reason">{step.uncertainty.reason}</span>}
+            </span>
+          </p>
+        )}
+        {step.state === 'failed' && step.effectCertainty === 'unknown' && (
+          <p className="fs-studio__uncertain" data-testid="tool-effect-warning">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{t('This failed, but it may already have taken effect. Check the destination before trying again.')}</span>
+          </p>
+        )}
+        {step.output && <ToolOutput text={step.output} />}
+        {step.screenshot && <img className="fs-studio__shot" src={step.screenshot} alt={t('Tool screenshot')} loading="lazy" />}
         {sources && sources.length > 0 && (
           <div className="fs-studio__reading-row" data-testid="reading-row">
             <ResponseSources sources={sources} sessionId={sessionId} expanded />
           </div>
         )}
-        {nestedThoughts.map((thought) => (
-          thought.text ? (
-            <div key={thought.id} className="fs-studio__thought-inline" data-testid="thought-rail">
-              <p className="fs-prose">{thought.text}</p>
-            </div>
-          ) : null
-        ))}
-        {steps.map((step) =>
-          step.output || step.command || step.diff || step.screenshot || step.state === 'partial' || step.state === 'outcome_unknown' ? (
-            <details
-              key={step.id}
-              className="fs-trace__step fs-studio__step"
-              data-state={step.state}
-              // A11Y-01/QA-44: opening this by keyboard (Enter on the
-              // <summary>) can reveal a tall diff/output the browser's own
-              // focus-scroll only partly brought into view — found live at
-              // 200% zoom, the box's own bottom edge a few px below the
-              // fold. Nudging on open (never on close) covers it without
-              // fighting the reader's scroll position the rest of the time.
-              onToggle={(e) => {
-                if (!e.currentTarget.open) return;
-                e.currentTarget.scrollIntoView({ block: 'nearest' });
-                // QA-44 hueco 2: at 200% zoom the whole card (command + output
-                // + diff) can be taller than the effective viewport, so
-                // bringing ITS edge into view still leaves a long diff below
-                // the fold — the diff's own box (studio.css's `.fs-diff`,
-                // capped by `max-block-size`) always fits on its own, so bring
-                // that in too once the card's content is actually visible.
-                e.currentTarget.querySelector('.fs-diff')?.scrollIntoView({ block: 'nearest' });
-              }}
-            >
-              <summary>
-                <span className="fs-trace__node" aria-hidden="true" />
-                <span className="fs-trace__label">{step.label}</span>
-                {step.executionTarget && (
-                  <span className="fs-trace__meta" data-testid="tool-execution-target" title={[step.executionTarget.cwd, step.executionTarget.shell].filter(Boolean).join(' · ')}>
-                    {t('runs on {target}', { target: executionTargetLabel(step.executionTarget.kind) })}
-                  </span>
-                )}
-                {step.network && (
-                  <span className="fs-trace__meta" data-testid="tool-network" data-enforcement={step.network.enforcement}
-                    title={networkTitle(step.network)}>
-                    {networkLabel(step.network)}
-                  </span>
-                )}
-                {step.diff && (
-                  <span className="fs-trace__meta fs-diff-stat">
-                    {step.diff.newFile && <em>{t('new')}</em>}
-                    {step.diff.added > 0 && <ins>+{step.diff.added}</ins>}
-                    {step.diff.removed > 0 && <del>−{step.diff.removed}</del>}
-                  </span>
-                )}
-                {step.meta && <span className="fs-trace__meta">{step.meta}</span>}
-              </summary>
-              {(onOpenFile && FILE_TOOLS.test(step.tool) && step.command) || (onOpenDoc && step.docId) ? (
-                <p className="fs-studio__step-links">
-                  {onOpenFile && FILE_TOOLS.test(step.tool) && step.command && (
-                    <button type="button" className="fs-link" onClick={() => onOpenFile((step.diff?.file || step.command || '').split('\n')[0].trim())}>
-                      {t('View the file')}
-                    </button>
-                  )}
-                  {onOpenDoc && step.docId && (
-                    <button type="button" className="fs-link" onClick={() => onOpenDoc(step.docId as string)}>
-                      {t('Open the document')}
-                    </button>
-                  )}
-                </p>
-              ) : null}
-              {step.diff ? (
-                <DiffLines text={step.diff.text} />
-              ) : (
-                step.command &&
-                step.command !== step.label && (
-                  <pre className="fs-studio__cmd" data-testid="step-command">
-                    {maskSecrets(step.command)}
-                  </pre>
-                )
-              )}
-              {(step.repairs?.length || step.argumentErrors?.length) ? <ArgumentRepairs step={step} /> : null}
-              {onOpenEvidence && step.evidenceRefs?.length ? (
-                <p className="fs-studio__step-links" data-testid="tool-evidence-links">
-                  {step.evidenceRefs.map((ref) => (
-                    <button
-                      key={ref.evidence_id}
-                      type="button"
-                      className="fs-link"
-                      onClick={() => onOpenEvidence(ref)}
-                    >
-                      {t('View evidence')}
-                    </button>
-                  ))}
-                </p>
-              ) : null}
-              {step.callId && (
-                <p className="fs-studio__step-links" data-testid="tool-trace-link">
-                  <Link
-                    className="fs-link"
-                    to={`/activity?trace=${encodeURIComponent(step.callId)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`}
-                  >
-                    {t('View trace')}
-                  </Link>
-                </p>
-              )}
-              {(step.state === 'partial' || step.state === 'outcome_unknown') && (
-                <p className="fs-studio__uncertain" data-testid="tool-outcome-warning">
-                  <AlertTriangle size={14} aria-hidden="true" />
-                  <span>{step.state === 'partial'
-                    ? t('Some changes may have been applied. Check the result before trying again.')
-                    : t('The result could not be confirmed. Check the current state before trying again.')}
-                    {step.uncertainty?.reason && <span className="fs-studio__uncertain-reason">{step.uncertainty.reason}</span>}
-                  </span>
-                </p>
-              )}
-              {step.state === 'failed' && step.effectCertainty === 'unknown' && (
-                <p className="fs-studio__uncertain" data-testid="tool-effect-warning">
-                  <AlertTriangle size={14} aria-hidden="true" />
-                  <span>{t('This failed, but it may already have taken effect. Check the destination before trying again.')}</span>
-                </p>
-              )}
-              {step.attemptId && (
-                <p className="fs-studio__step-links" data-testid="tool-attempt-id">
-                  <span>{t('Attempt')} {step.attemptId}{step.effectId ? ` · ${t('Effect')} ${step.effectId}` : ''}</span>
-                </p>
-              )}
-              {step.output && <ToolOutput text={step.output} />}
-              {step.screenshot && <img className="fs-studio__shot" src={step.screenshot} alt={t('Tool screenshot')} loading="lazy" />}
-            </details>
-          ) : (
-            <div key={step.id} className="fs-trace__step" data-state={step.state}>
-              <span className="fs-trace__node" aria-hidden="true" />
-              <span className="fs-trace__label">{step.label}</span>
-              {step.meta && <span className="fs-trace__meta">{step.meta}</span>}
-            </div>
-          ),
+        {(step.callId || step.attemptId || (onOpenEvidence && step.evidenceRefs?.length)) && (
+          <p className="fs-step__links">
+            {onOpenEvidence && step.evidenceRefs?.map((ref) => (
+              <button key={ref.evidence_id} type="button" className="fs-link" data-testid="tool-evidence-links" onClick={() => onOpenEvidence(ref)}>{t('View evidence')}</button>
+            ))}
+            {step.callId && (
+              <Link className="fs-link" data-testid="tool-trace-link"
+                to={`/activity?trace=${encodeURIComponent(step.callId)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`}>
+                {t('View trace')}
+              </Link>
+            )}
+            {step.attemptId && <span data-testid="tool-attempt-id">{t('Attempt')} {step.attemptId}{step.effectId ? ` · ${t('Effect')} ${step.effectId}` : ''}</span>}
+          </p>
         )}
       </div>
     </details>
   );
-}
+});
 
-function ThoughtRail({ thought }: { thought: Thought }) {
+/** What it thought before acting: its last line while it thinks, the whole of it when opened. */
+const ThoughtRow = memo(function ThoughtRow({ thought }: { thought: Thought }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!thought.live) return;
@@ -919,63 +855,68 @@ function ThoughtRail({ thought }: { thought: Thought }) {
     ? Math.max(0, Math.round((Date.now() - thought.startedAt) / 1000))
     : thought.seconds;
   const summary = thoughtSummary(seconds, Boolean(thought.live));
+  const lines = thought.text.split('\n').map((line) => line.replace(/^[#>*\-\s]+|\*\*/g, '').trim()).filter(Boolean);
+  const cells = (
+    <>
+      <i className="fs-canal" aria-hidden="true" />
+      <span className="fs-step__verb">{t('Think#step')}</span>
+      <span className="fs-step__what">{(thought.live ? lines[lines.length - 1] : lines[0]) ?? ''}</span>
+      <span className="fs-step__much" />
+      {thought.live ? <span className="fs-step__meter" aria-label={tn(summary.n, summary.one, summary.other)} /> : <span className="fs-step__time">{seconds > 0 ? stepTime(seconds * 1000) : ''}</span>}
+    </>
+  );
+  if (!thought.text) return <div className="fs-step" data-kind="thought" data-testid="thought-rail"><div className="fs-step__line">{cells}</div></div>;
   return (
-    <details className="fs-studio__thinking fs-studio__thought-rail" data-testid="thought-rail" data-live={thought.live || undefined}>
-      <summary>
-        {thought.live ? <span className="fs-studio__pulse" aria-hidden="true" /> : null}
-        <span>{tn(summary.n, summary.one, summary.other)}</span>
-      </summary>
-      {thought.text ? <p className="fs-prose">{thought.text}</p> : null}
+    <details className="fs-step" data-kind="thought" data-testid="thought-rail" data-live={thought.live || undefined}>
+      <summary className="fs-step__line" title={tn(summary.n, summary.one, summary.other)}>{cells}</summary>
+      <div className="fs-step__detail"><p className="fs-step__thought">{thought.text}</p></div>
     </details>
   );
-}
+});
 
-function ActivityTrail({
-  steps,
-  thoughts,
-  live,
-  sessionId,
-  sources,
-  onOpenFile,
-  onOpenDoc,
-  onOpenEvidence,
-}: {
-  steps: Step[];
-  thoughts: Thought[];
-  live: boolean;
-  sessionId?: string | null;
-  sources?: WebSource[];
-  onOpenFile?: (path: string) => void;
-  onOpenDoc?: (docId: string, title?: string) => void;
-  onOpenEvidence?: (ref: EvidenceRef) => void;
+/**
+ * What the turn did before answering, one row per call and per thought. When
+ * it ends, a long run folds into a single line that says what there is inside;
+ * whatever wants the person's eyes stays out.
+ */
+function ActivityTrail({ steps, thoughts, live, turnId, sources, ...handlers }: RailHandlers & {
+  steps: Step[]; thoughts: Thought[]; live: boolean; turnId: string; sources?: WebSource[];
 }) {
   const showThoughts = getDisplay().thinking;
-  const items = buildActivity(steps.length, thoughts);
+  const rows = useMemo(() => trailRows(steps, showThoughts ? thoughts : []), [steps, thoughts, showThoughts]);
+  const [chosen, setChosen] = useState(() => openTrails.get(turnId));
+  if (!rows.length) return null;
+  const keep = live ? LIVE_ROWS : TRAIL_ROWS;
+  const folds = rows.length > keep;
+  const open = !folds || chosen === true;
+  const cut = live ? rows.length - LIVE_ROWS : rows.length;
+  const hidden = open ? [] : rows.slice(0, cut).filter((row) => !needsEyes(row));
+  const shown = open ? rows : rows.filter((row) => !hidden.includes(row));
+  const inside = folds ? (live ? rows.slice(0, cut) : rows) : [];
+  const calls = inside.flatMap((row) => row.step ?? []);
+  const failed = calls.filter((step) => step.state === 'failed').length;
+  const spent = calls.reduce((sum, step) => sum + (step.durationMs ?? 0), 0) + inside.reduce((sum, row) => sum + (row.thought?.seconds ?? 0) * 1000, 0);
+  const lastWeb = sources?.length ? steps.filter((step) => step.tool === 'web_search' || step.tool === 'web_fetch').pop() : undefined;
+  const toggle = () => { openTrails.set(turnId, !open); setChosen(!open); };
   return (
     <div className="fs-studio__activity" data-testid="studio-activity">
-      {items.map((item) => {
-        const slice = steps.slice(item.from, item.to);
-        const nested = showThoughts ? item.thoughts.map((index) => thoughts[index]).filter(Boolean) : [];
-        if (!slice.length && !nested.length) return null;
-        const groupLive = live && (
-          nested.some((thought) => thought.live)
-          || slice.some((step) => step.state === 'running' || step.state === 'waiting')
-        );
-        const hasWebStep = slice.some((step) => step.tool === 'web_search' || step.tool === 'web_fetch');
-        return (
-          <ToolRail
-            key={`group-${item.from}-${item.to}-${item.thoughts.join('.')}`}
-            steps={slice}
-            thoughts={nested}
-            live={groupLive}
-            sessionId={sessionId}
-            sources={hasWebStep ? sources : undefined}
-            onOpenFile={onOpenFile}
-            onOpenDoc={onOpenDoc}
-            onOpenEvidence={onOpenEvidence}
-          />
-        );
-      })}
+      <div className="fs-steps" data-testid="studio-trace" data-live={live || undefined}>
+        {folds && (
+          <button type="button" className="fs-steps__fold" aria-expanded={open} onClick={toggle} title={calls.length ? railTitle(calls, false) : undefined} data-testid="tools-summary">
+            <ChevronRight size={12} aria-hidden="true" />
+            <span>
+              {live ? tn(inside.length, '{n} earlier step', '{n} earlier steps') : tn(inside.length, '{n} step', '{n} steps')}
+              {calls.length > 0 && <small>{foldedLine(calls)}</small>}
+              {failed > 0 && <small data-tone="danger">{tn(failed, '{n} failed#step', '{n} failed#steps')}</small>}
+            </span>
+            {!open && lastWeb && sources && <FaviconStrip sources={sources} />}
+            <span className="fs-step__time">{stepTime(spent || undefined)}</span>
+          </button>
+        )}
+        {shown.map((row) => row.step
+          ? <StepRow key={row.step.id} step={row.step} sources={row.step === lastWeb ? sources : undefined} {...handlers} />
+          : <ThoughtRow key={row.thought.id} thought={row.thought} />)}
+      </div>
     </div>
   );
 }
@@ -2119,6 +2060,10 @@ function CondensedTurn({
   );
 }
 
+/** Checks that stay in sight under the reply; the rest are in the turn's details. */
+const LOUD_CHECKS = new Set(['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool',
+  'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial', 'contract_criteria', 'plan_continue_stop']);
+
 function AssistantTurn({
   turn: liveTurn,
   last = false,
@@ -2216,6 +2161,7 @@ function AssistantTurn({
   // ‹ 2/3 ›: flip between this answer and the ones a regenerate or an edit
   // replaced. `null` is the current answer (always the last position).
   const [altView, setAltView] = useState<number | null>(null);
+  const [details, setDetails] = useState(false);
   const alts = turn.streaming ? [] : (alternatives ?? []);
   const altIndex = altView !== null && altView < alts.length ? altView : null;
   const altTotal = alts.length + 1;
@@ -2259,8 +2205,29 @@ function AssistantTurn({
       </article>
     );
   }
+  /* What a turn leaves behind besides its answer. What asks something of the
+     reader (changed files, a check that failed, a context warning) stays under
+     the reply; the numbers and the inner workings open from the foot. */
+  const warns = Boolean(turn.ledger && turn.ledger.advice.some((item) => item.level === 'warn'));
+  const loud = !turn.streaming && Boolean(turn.summary?.mutations.length || turn.summary?.uiVerify === 'missing' || turn.summary?.verification?.outcome === 'unverified'
+    || turn.summary?.stopReason === 'complete_unverified' || (turn.summary?.canvasCheck && turn.summary.canvasCheck.overall !== 'met')
+    || turn.checks.some((c) => LOUD_CHECKS.has(c.status)));
+  const harness = (turn.summary || turn.checks.length > 0) ? (
+    <Suspense fallback={null}>
+      <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
+    </Suspense>
+  ) : null;
+  const detailsKey = (
+    <button type="button" className="fs-turn__more" aria-expanded={details} data-testid="turn-details-toggle" title={t('Turn details')}
+      onClick={() => setDetails(!details)}>
+      <ChevronRight size={11} aria-hidden="true" />
+      <span className="fs-turn__metrics">
+        {(!turn.streaming && turn.metrics && [formatMetrics(turn.metrics), turn.rounds > 1 ? tn(turn.rounds, '{n} round', '{n} rounds') : ''].filter(Boolean).join(' · ')) || t('Turn details')}
+      </span>
+    </button>
+  );
   return (
-    <article className="fs-turn fs-turn--assistant" data-enter={enter || undefined} data-nav-id={turn.id} data-db-id={turn.dbId} data-streaming={turn.streaming || undefined} data-testid="turn-assistant">
+    <article className="fs-turn fs-turn--assistant" data-enter={enter || undefined} data-last={last || undefined} data-nav-id={turn.id} data-db-id={turn.dbId} data-streaming={turn.streaming || undefined} data-testid="turn-assistant">
       <span className="fs-turn__node" aria-hidden="true" />
       <div className="fs-turn__body">
         {turn.speaker && (
@@ -2281,6 +2248,7 @@ function AssistantTurn({
                   : []
             }
             live={turn.streaming}
+            turnId={turn.id}
             sessionId={sessionId}
             sources={turn.sources}
             onOpenFile={onOpenFile}
@@ -2307,8 +2275,6 @@ function AssistantTurn({
             <SubagentBoard workers={turn.workers} live={turn.streaming} onRerun={onRerun ?? (() => undefined)} onNotice={onNotice} />
           </Suspense>
         )}
-        <TurnLoop turn={turn} prompt={prompt} />
-        <TurnActivity turn={turn} />
         {turn.research && !turn.research.done && turn.streaming && <ResearchLine research={turn.research} />}
         {body && <Foldable text={body} active={!turn.streaming}><Rich text={body} onOpenFile={onOpenFile} onOpenDoc={onOpenDoc} sources={turn.sources} /></Foldable>}
         {turn.streaming && body && <span className="fs-studio__cursor" aria-hidden="true" />}
@@ -2317,17 +2283,10 @@ function AssistantTurn({
           <img key={url} className="fs-studio__image" src={url} alt={t('Generated image')} loading="lazy" />
         ))}
         <ResponseSources sources={turn.sources} sessionId={sessionId} />
-        {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
-        {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
-        {!turn.streaming && <ContextReceiptCard turn={turn} />}
         {!turn.streaming && <MemoryChangesLine turn={turn} sessionId={sessionId} />}
         {turn.ask && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}
         {!turn.ask && turn.approval && <AnsweredCard decision={turn.approval.decision} />}
-        {!turn.streaming && (turn.summary || turn.checks.length > 0) && (
-          <Suspense fallback={null}>
-            <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
-          </Suspense>
-        )}
+        {loud && harness}
         {turn.note && (
           <p className="fs-notice" data-tone="warning">
             {turn.note}
@@ -2416,23 +2375,17 @@ function AssistantTurn({
             </p>
           );
         })()}
-        {turn.ledger && (turn.streaming || turn.ledger.advice.some(item => item.level === 'warn')) && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
-        {/* Finished-turn diagnostics share the disclosure below the actions. */}
+        {warns && <Ledger ledger={turn.ledger as ContextLedger} sessionId={sessionId} role="assistant" content={turn.text} />}
         {/* The heartbeat, last of all: it sits exactly where the turn's own
             numbers will appear when it finishes. */}
         {turn.streaming && turn.live && !(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0) && (
-          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} />
+          <LiveLine live={turn.live} contextTokens={turn.ledger?.total}>{detailsKey}</LiveLine>
         )}
         {!turn.streaming && (
           <div className="fs-turn__foot">
             <span className="fs-turn__foot-left">
               {pager}
-              {turn.metrics && (
-                <span className="fs-turn__metrics">
-                  {formatMetrics(turn.metrics)}
-                  {turn.rounds > 1 ? ` · ${tn(turn.rounds, '{n} round', '{n} rounds')}` : ''}
-                </span>
-              )}
+              {detailsKey}
               {/* CONTRATO_MODOS Lote B: only for a turn that used anything
                   other than "default" (`metadata.behavior_mode`) — the vast
                   majority of turns show neither this chip nor the badge
@@ -2477,16 +2430,23 @@ function AssistantTurn({
             </span>
           </div>
         )}
-        {!turn.streaming && ((turn.ledger && !turn.ledger.advice.some(item => item.level === 'warn')) || turn.metrics?.execution || turn.metrics?.toolsOffered || (sessionId && ((!turn.ledger && last) || turn.metrics?.runId))) && <details className="fs-turn__details" data-testid="turn-details">
-          <summary>{t('Turn details')}</summary>
-          {turn.ledger && !turn.ledger.advice.some(item => item.level === 'warn') && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
-          {!turn.ledger && sessionId && last && <ModelCallsInspector sessionId={sessionId} />}
-          {turn.metrics?.execution && <ExecutionTimeline execution={turn.metrics.execution} promptCache={turn.metrics.prompt_cache} prefixCache={turn.metrics.prefix_cache} />}
-          {turn.metrics?.toolsOffered && <ToolsOfferedLine offered={turn.metrics.toolsOffered} />}
-          {sessionId && turn.metrics?.runId && <TurnCostBreakdown sessionId={sessionId} runId={turn.metrics.runId} />}
-          {/* WALKTHROUGH.md: after a delivery, record a captioned journey through the finished app with Prospero. */}
-          {last && turn.text && <WalkthroughButton answer={turn.text} />}
-        </details>}
+        {details && (
+          <div className="fs-turn__details" data-testid="turn-details">
+            <TurnLoop turn={turn} prompt={prompt} />
+            <TurnActivity turn={turn} />
+            {!loud && !turn.streaming && harness}
+            {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
+            {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
+            {!turn.streaming && <ContextReceiptCard turn={turn} />}
+            {turn.ledger && !warns && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
+            {!turn.streaming && !turn.ledger && sessionId && last && <ModelCallsInspector sessionId={sessionId} />}
+            {turn.metrics?.execution && <ExecutionTimeline execution={turn.metrics.execution} promptCache={turn.metrics.prompt_cache} prefixCache={turn.metrics.prefix_cache} />}
+            {turn.metrics?.toolsOffered && <ToolsOfferedLine offered={turn.metrics.toolsOffered} />}
+            {!turn.streaming && sessionId && turn.metrics?.runId && <TurnCostBreakdown sessionId={sessionId} runId={turn.metrics.runId} />}
+            {/* WALKTHROUGH.md: after a delivery, record a captioned journey through the finished app with Prospero. */}
+            {!turn.streaming && last && turn.text && <WalkthroughButton answer={turn.text} />}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -2504,7 +2464,7 @@ function AssistantTurn({
  * so it carries a `~`. The server's own figure lands in the footer when the
  * turn ends, and that one is the number of record.
  */
-function LiveLine({ live, contextTokens }: { live: LiveRate; contextTokens?: number }) {
+function LiveLine({ live, contextTokens, children }: { live: LiveRate; contextTokens?: number; children?: ReactNode }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 500);
@@ -2561,6 +2521,7 @@ function LiveLine({ live, contextTokens }: { live: LiveRate; contextTokens?: num
           {' '}· {t('No server signal for {n}s', { n: silentFor })}
         </span>
       )}
+      {children}
     </p>
   );
 }

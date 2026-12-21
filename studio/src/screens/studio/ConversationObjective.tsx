@@ -1,6 +1,8 @@
+import { Target } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { Button, Dialog } from '../../components';
+import { Button, Dialog, IconButton } from '../../components';
 import { ApiError } from '../../adapters/api';
 import { getObjective, getObjectiveTemplates, writeObjective, type ConversationObjective as Objective, type ObjectiveRef, type ObjectiveTemplate } from '../../adapters/conversation-objective';
 import { getRepo, getWorkingDiff, type GitDiff } from '../../adapters/git';
@@ -15,10 +17,12 @@ type Props = {
   sessionId: string; projectId?: string; workspace: string; turns: Turn[]; route?: ModelRoute | null;
   onContinue: (runId?: string | null) => void; onFile: (workspace: string, path: string) => void;
   onAgents: () => void; onTasks: () => void;
+  /** The conversation's head: with no objective, only its key is shown, there. */
+  slot?: HTMLElement | null;
 };
 const blank = {statement: '', context: '', deliverable: '', refs: [] as ObjectiveRef[]};
 
-export function ConversationObjective({sessionId, projectId, workspace, turns, route, onContinue, onFile, onAgents, onTasks}: Props) {
+export function ConversationObjective({sessionId, projectId, workspace, turns, route, onContinue, onFile, onAgents, onTasks, slot}: Props) {
   const [objective, setObjective] = useState<Objective | null>(null);
   const [editing, setEditing] = useState(false);
   const [brief, setBrief] = useState(blank);
@@ -106,10 +110,11 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
   const binding = objective?.runs.find(run => run.run_id === selectedRun);
   const template = templates.find(item => item.id === templateId);
 
-  return <section className="fs-conversation-objective" aria-label={t('Conversation objective')} data-testid="conversation-objective">
+  return <section className="fs-conversation-objective" aria-label={t('Conversation objective')} data-testid="conversation-objective" data-empty={!objective && !error || undefined}>
+    {!objective && slot && createPortal(<IconButton icon={Target} size="sm" label={t('Set conversation objective')} onClick={edit} disabled={!loaded} testId="objective-edit" />, slot)}
     <div className="fs-conversation-objective__bar">
-      <button type="button" className="fs-studio__chip" title={objective?.statement} onClick={edit} disabled={!loaded} data-testid="objective-edit">{objective ? objective.statement : t('Set conversation objective')}</button>
-      {objective && <><span>{t(objective.status === 'active' ? 'Active' : objective.status === 'paused' ? 'Paused' : 'Completed')}</span>
+      {objective && <><Target size={13} aria-hidden="true" /><button type="button" className="fs-conversation-objective__what" title={objective.statement} onClick={edit} disabled={!loaded} data-testid="objective-edit">{objective.statement}</button>
+        <span className="fs-conversation-objective__state" data-status={objective.status}>{t(objective.status === 'active' ? 'Active' : objective.status === 'paused' ? 'Paused' : 'Completed')}</span>
         {objective.status === 'active' && <Button size="sm" label={t('Pause objective')} disabled={busy} onClick={() => void mutate('state', {expected_revision: objective.revision, status: 'paused'})} />}
         <Button size="sm" label={t('Continue objective')} disabled={busy || (objective.status === 'paused' && generation?.active === true)} onClick={() => void mutate('continue', {expected_revision: objective.revision,
           workspace, ...(route ? {selected_model: route.model, selected_endpoint_id: route.endpointId, selected_endpoint_url: route.endpointUrl} : {})})} />
