@@ -317,3 +317,18 @@ def test_the_offered_schema_drops_only_what_says_nothing():
         "ref": {"anyOf": [{"$ref": "#/$defs/title"}, {"type": "null"}], "default": None}},
         "$defs": {"title": {"type": "object", "properties": {}}}}
     assert json.dumps(schema) == before
+
+
+def test_a_closed_family_app_is_not_counted_as_a_failing_server(manager, monkeypatch):
+    from src import connector_relay, safe_mode
+
+    async def relay(*_):
+        raise RuntimeError("MCP bridge exited before responding")
+    counted = []
+    monkeypatch.setattr(connector_relay, "for_server", relay)
+    monkeypatch.setattr(safe_mode, "record_mcp_connection", lambda sid, status: counted.append(sid))
+    monkeypatch.setattr(manager, "_family_preset", lambda sid: "seurat" if sid == "s1" else "")
+    manager.note_saved_tools("s1", "Seurat's Hoard")
+    for sid in ("s1", "other"):
+        assert not asyncio.run(manager.connect_server(sid, sid, "stdio", command="python"))
+    assert counted == ["other"]

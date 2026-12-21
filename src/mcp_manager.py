@@ -1670,7 +1670,10 @@ class McpManager:
             self._generation += 1
             # OPS-05: tell safe_mode about this outcome so a server that keeps
             # failing gets quarantined automatically — see src/safe_mode.py.
-            safe_mode.record_mcp_connection(server_id, "error")
+            # A family app that is closed is not a server that fails: its tools
+            # stay listed and its next call opens it.
+            if not (server_id in self._saved_tools and self._is_family(server_id)):
+                safe_mode.record_mcp_connection(server_id, "error")
             return False
 
     async def _connect_relay(self, server_id: str, name: str, relay: dict) -> bool:
