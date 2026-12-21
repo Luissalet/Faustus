@@ -38,6 +38,8 @@ from src.tool_capabilities import (
     DEVTOOLS_MCP_SERVER_ID,
 )
 
+from src.mcp_family import FAMILY_LABEL
+
 logger = logging.getLogger(__name__)
 
 try:  # pragma: no cover - constants always import in the app
@@ -574,12 +576,52 @@ def llm_safe_tool_schema(schema: Any) -> Any:
     return out
 
 
+_NULL_TYPE = {"type": "null"}
+
+
+def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
+    """The schema as the model reads it, without what says nothing to it.
+
+    Servers that generate their schemas repeat every parameter name as a
+    `title`, and write an optional one as "this type or null, null by default".
+    Leaving it out means the same as sending null there, so the plain type says
+    all a caller needs. On a real catalogue of 6,000 tools that was one token
+    in seven, and over a third of the heaviest definitions. The definition kept
+    for the server is not touched. `_names`: the keys of `schema` are names of
+    parameters or definitions (a parameter may be called "title")."""
+    if isinstance(schema, list):
+        return [offered_tool_schema(child) for child in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: Dict[str, Any] = {}
+    for key, value in schema.items():
+        if not _names and key == "title" and isinstance(value, str):
+            continue
+        if not _names and key in _SCHEMA_VALUE_KEYS:
+            out[key] = value
+        else:
+            out[key] = offered_tool_schema(
+                value, _names=not _names and key in ("properties", "$defs", "definitions", "patternProperties"))
+    if _names:
+        return out
+    options = out.get("anyOf")
+    if "default" in out and out["default"] is None and isinstance(options, list) and _NULL_TYPE in options:
+        left = [option for option in options if option != _NULL_TYPE]
+        rest = {k: v for k, v in out.items() if k not in ("anyOf", "default")}
+        if len(left) == 1 and isinstance(left[0], dict) and "$ref" not in left[0] and not set(left[0]) & set(rest):
+            return {**left[0], **rest}
+        if len(left) > 1:
+            return {**rest, "anyOf": left}
+    return out
+
+
 _SAFE_SCHEMA_CACHE: Dict[int, Tuple[Any, Any]] = {}
 _SAFE_SCHEMA_CACHE_MAX = 20000
 
 
 def _safe_schema_cached(schema: Any) -> Any:
-    """`llm_safe_tool_schema` memoised per schema object.
+    """The schema a turn is sent (`llm_safe_tool_schema`, then
+    `offered_tool_schema`), memoised per schema object.
 
     A turn asks for the schemas of every connected tool, thousands of them
     once the family apps are connected, and the walk used to run again on each
@@ -588,11 +630,11 @@ def _safe_schema_cached(schema: Any) -> Any:
     entry keeps the object alive so the identity cannot be reused.
     """
     if not isinstance(schema, dict):
-        return llm_safe_tool_schema(schema)
+        return offered_tool_schema(llm_safe_tool_schema(schema))
     hit = _SAFE_SCHEMA_CACHE.get(id(schema))
     if hit is not None and hit[0] is schema:
         return hit[1]
-    safe = llm_safe_tool_schema(schema)
+    safe = offered_tool_schema(llm_safe_tool_schema(schema))
     if len(_SAFE_SCHEMA_CACHE) >= _SAFE_SCHEMA_CACHE_MAX:
         _SAFE_SCHEMA_CACHE.clear()
     _SAFE_SCHEMA_CACHE[id(schema)] = (schema, safe)
@@ -657,6 +699,25 @@ def _app_closed_result(result: Any) -> bool:
         return False
     text = " ".join(str(result.get(key) or "") for key in ("output", "error", "stderr", "stdout", "content"))
     return bool(_APP_CLOSED_RE.search(text))
+
+
+#: How a bridge written before the shared one says its app is closed:
+#: "hermes_unavailable: start Hermes's Hoard ...", "code": "coase_unavailable".
+_UNAVAILABLE_RE = re.compile(r"(?:^|[\s\"'])([a-z][a-z0-9-]*)_unavailable\b")
+_NOT_RUNNING_RE = re.compile(r"\b[\w'\u2019]+ Hoard is not running\b")
+
+
+def _says_own_app_closed(result: Any, *names: str) -> bool:
+    """An error that names this very app as unavailable. A tool may fail with
+    `voice_unavailable` for reasons of its own; that is not the app."""
+    from src.mcp_family import _app_key
+
+    if not isinstance(result, dict) or not result.get("exit_code"):
+        return False
+    text = " ".join(str(result.get(key) or "") for key in ("error", "stderr", "stdout"))[:4000]
+    own = {key for key in (_app_key(name) for name in names) if len(key) > 2}
+    said = {_app_key(slug) for slug in _UNAVAILABLE_RE.findall(text)}
+    return bool(_NOT_RUNNING_RE.search(text)) or any(slug.startswith(key) for slug in said for key in own)
 
 
 _UNKNOWN_TOOL_RE = re.compile(r"unknown tool|tool not found|no such tool|tool '?[\w.-]+'? (?:is )?not found", re.I)
@@ -1264,6 +1325,12 @@ async def _security_hold_still_needed(server_id: str, *, name: str, transport: s
 class McpManager:
     """Manages MCP server connections and tool routing."""
 
+    # Nothing kept and no alias until an instance says otherwise.
+    _generation = 0
+    _saved_tools: Dict[str, List[Dict]] = {}
+    _saved_names: Dict[str, str] = {}
+    _alias_cache: Optional[Tuple[Any, Any]] = None
+
     def __init__(self):
         # server_id -> connection state
         self._connections: Dict[str, Dict[str, Any]] = {}
@@ -1315,6 +1382,228 @@ class McpManager:
         # re-discovery on the live session keys the cache the same way the
         # connect did instead of falling back to "unknown".
         self._server_versions: Dict[str, Optional[str]] = {}
+        # server_id -> definitions kept from its last connection, for the
+        # connectors the user configured (src/mcp_saved_tools.py). They stand
+        # in for a server without a session: its tools stay in the catalogue
+        # and the first call connects it.
+        self._saved_tools: Dict[str, List[Dict]] = {}
+        self._saved_names: Dict[str, str] = {}
+        self._alias_cache: Optional[Tuple[Any, Any]] = None
+
+    # -- the catalogue: live definitions, kept ones and aliases ---------------
+
+    def note_saved_tools(self, server_id: str, name: str) -> bool:
+        """Offer the definitions kept for a configured server that has no
+        session yet. False when nothing is kept."""
+        from src import mcp_saved_tools
+
+        kept = mcp_saved_tools.load(server_id)
+        tools = kept["tools"] if kept is not None else mcp_saved_tools.shipped(self._family_preset(server_id))
+        if not tools:
+            return False
+        if self._saved_tools.get(server_id) != tools:
+            self._saved_tools[server_id] = tools
+            self._generation += 1
+        self._saved_names[server_id] = name
+        return True
+
+    def _is_configured(self, server_id: str) -> bool:
+        """Whether this is a connector the user has, switched on: a row of its
+        own rather than a built-in server or a session's private browser."""
+        if self.is_builtin(server_id) or _is_browser_connection(server_id):
+            return False
+        try:
+            db = SessionLocal()
+            try:
+                row = db.query(McpServer.is_enabled).filter(McpServer.id == server_id).first()
+                return bool(row is not None and row[0])
+            finally:
+                db.close()
+        except Exception:  # noqa: BLE001 - no database, nothing to keep
+            return False
+
+    def drop_saved_tools(self, server_id: str) -> None:
+        """The server was switched off or removed: stop offering its tools."""
+        self._saved_names.pop(server_id, None)
+        if self._saved_tools.pop(server_id, None) is not None:
+            self._generation += 1
+
+    def _offered(self) -> Dict[str, List[Dict]]:
+        """server_id -> definitions: what the server says now, or what it said
+        last while it is not connected (or answers with an empty list because
+        its app is off)."""
+        out = {sid: tools for sid, tools in self._tools.items()}
+        for sid, tools in self._saved_tools.items():
+            if not out.get(sid):
+                out[sid] = tools
+        return out
+
+    def _listing(self) -> Dict[str, List[Dict]]:
+        """Every name a call may use: `_offered` and the family's entries."""
+        out = self._offered()
+        for server_id, tool in self._catalog_tools():
+            out.setdefault(server_id, []).append(tool)
+        return out
+
+    def _display_name(self, server_id: str) -> str:
+        return str((self._connections.get(server_id) or {}).get("name")
+                   or self._saved_names.get(server_id) or server_id)
+
+    def alias_book(self) -> Any:
+        """Which tools of a connector whose app was folded into another one
+        the host's connector already offers (src/mcp_family.py)."""
+        from src import mcp_family
+
+        offered = self._offered()
+        key = (self._generation, tuple((sid, id(tools), len(tools)) for sid, tools in offered.items()),
+               tuple(self._display_name(sid) for sid in offered))
+        cached = self._alias_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        book = mcp_family.EMPTY
+        try:
+            from src import connector_sidecar, plugins
+
+            loaded = plugins.load_plugins()
+            absorbed = mcp_family.absorbed_from(loaded)
+            configured = {sid: tools for sid, tools in offered.items() if not self.is_builtin(sid)}
+            if len(configured) > 1:
+                names = {sid: self._display_name(sid) for sid in configured}
+                linked = {row.get("server_id"): row.get("preset_id")
+                          for row in connector_sidecar.list_connectors(redact=True)}
+                presets = mcp_family.presets_for(names, linked, loaded)
+                book = mcp_family.build(configured, names, presets, absorbed,
+                                        preferred=[sid for sid in linked if sid])
+                book = mcp_family.add_common(book, configured, names, presets)
+        except Exception:  # noqa: BLE001 - without aliases the catalogue is only longer
+            logger.warning("could not work out the aliases of folded connectors", exc_info=True)
+        self._alias_cache = (key, book)
+        return book
+
+    def app_servers(self) -> Dict[str, str]:
+        """Family app (preset id) -> connector that offers its tools: its own,
+        or its host's once it was folded into another app."""
+        from src import connector_sidecar, mcp_family, plugins
+
+        loaded = plugins.load_plugins()
+        offered = self._offered()
+        names = {sid: self._display_name(sid) for sid in offered if not self.is_builtin(sid)}
+        linked = {row.get("server_id"): row.get("preset_id")
+                  for row in connector_sidecar.list_connectors(redact=True)}
+        book = self.alias_book()
+        out: Dict[str, str] = {}
+        for sid, pid in mcp_family.presets_for(names, linked, loaded).items():
+            if offered.get(sid):
+                out[pid] = book.host_of.get(sid, sid)
+        for pid, (host, _module) in mcp_family.absorbed_from(loaded).items():
+            if pid not in out and host in out:
+                out[pid] = out[host]
+        return out
+
+    def resolve_tool_name(self, qualified_name: str) -> str:
+        """The name a tool is offered under today, for a name that belongs to
+        a connector whose app now lives in another one."""
+        return self.alias_book().resolve(qualified_name)
+
+    def _catalog_tools(self, disabled_map: Optional[Dict[str, set]] = None) -> List[Tuple[str, Dict]]:
+        """(server_id, definition) of the entries that stand for a tool every
+        app carries, without the apps where the user switched it off."""
+        from src.mcp_family import FAMILY_SERVER
+
+        off = disabled_map or {}
+        out = []
+        for name, entry in self.alias_book().common.items():
+            if name in off.get(FAMILY_SERVER, ()):
+                continue
+            tool = entry.definition(without=[sid for sid in entry.servers.values() if name in off.get(sid, ())])
+            if tool is not None:
+                out.append((FAMILY_SERVER, tool))
+        return out
+
+    async def settle_folded_connectors(self) -> List[str]:
+        """Close the bridges of connectors whose host offers every tool they
+        have worth a process: their names keep working through the host, and
+        what only they offer connects on its first call. Returns their ids."""
+        from src import mcp_saved_tools
+
+        book = self.alias_book()
+        closed = []
+        for server_id, host_id in book.host_of.items():
+            conn = self._connections.get(server_id) or {}
+            host = self._connections.get(host_id) or {}
+            if conn.get("status") != "connected" or host.get("status") != "connected":
+                continue
+            if not book.hidden.get(server_id) or mcp_saved_tools.load(server_id) is None:
+                continue
+            name, count = self._display_name(server_id), len(self._tools.get(server_id) or ())
+            self.note_saved_tools(server_id, name)
+            await self.disconnect_server(server_id)
+            self._mark_on_demand(server_id, name, count)
+            closed.append(server_id)
+        if closed:
+            logger.info("[mcp] %d folded connectors answer through their host: %s", len(closed),
+                        ", ".join(sorted(self._display_name(s) for s in closed)))
+        return closed
+
+    def _mark_on_demand(self, server_id: str, name: str, count: int, *, error: Any = None) -> None:
+        self._connections[server_id] = {"status": "on_demand", "name": name, "tool_count": count,
+                                        **({"error": str(error)} if error else {})}
+        self._generation += 1
+
+    @staticmethod
+    def _family_preset(server_id: str) -> str:
+        """The family app behind a connector ("" for any other server)."""
+        try:
+            from src import connector_sidecar, plugins
+            pid = str((connector_sidecar.get_connector_for_server(server_id) or {}).get("preset_id") or "")
+            return pid if pid and plugins.get(pid) is not None else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _is_family(self, server_id: str) -> bool:
+        return bool(self._family_preset(server_id))
+
+    async def _can_wait_for_a_call(self, srv: Any) -> bool:
+        """At start-up: whether this connector's kept definitions are still
+        the app's and the app is closed. Connecting it then would only start a
+        bridge (and with some bridges the app itself) that nobody asked for."""
+        from src import connector_relay, mcp_saved_tools
+
+        if srv.id not in self._saved_tools or srv.transport != "stdio":
+            return False
+        pid = self._family_preset(srv.id)
+        if not pid or pid == "hoardhub":
+            return False
+        try:
+            app = await connector_relay.describe(pid, check=True)
+        except Exception:  # noqa: BLE001 - the Hub is not there yet; the connect path waits for it
+            return False
+        if app is None or (app.get("health") or {}).get("reachable"):
+            return False
+        kept = mcp_saved_tools.load(srv.id) or {}
+        return bool(app.get("version")) and kept.get("app_version") == app.get("version")
+
+    @staticmethod
+    async def _family_app_closed(preset_id: str) -> bool:
+        """Whether the Hub finds nothing listening where the app should be."""
+        from src import connector_relay
+        try:
+            app = await connector_relay.describe(preset_id, check=True)
+        except Exception:  # noqa: BLE001 - unknown is not closed
+            return False
+        return app is not None and (app.get("health") or {}).get("reachable") is False
+
+    async def _start_closed_app(self, server_id: str, name: str) -> bool:
+        """Start the family app behind a connector through the Hub."""
+        from src import connector_relay, hoard_hub, plugins
+
+        pid = str((self._connections.get(server_id) or {}).get("hub_app") or "") or self._family_preset(server_id)
+        plugin = plugins.get(pid) if pid else None
+        if plugin is not None and plugin.family.get("auto_start") is False:
+            return False                    # it opens a device: only the person starts it
+        if pid and await connector_relay.start({"preset_id": pid}):
+            return True
+        return bool(await asyncio.to_thread(hoard_hub.start_app_named, name))
 
     async def connect_server(
         self,
@@ -1368,6 +1657,8 @@ class McpManager:
                 logger.error(f"Unknown MCP transport: {transport}")
                 res = False
             if res:
+                if server_id in self._saved_tools:
+                    self._saved_names[server_id] = name
                 self._generation += 1
             return res
         except Exception as e:
@@ -1390,6 +1681,8 @@ class McpManager:
             sse_read_timeout=None))  # The call applies its own deadline.
         if connected:
             self._connections[server_id]["hub_app"] = relay["id"]
+            from src import mcp_saved_tools
+            await asyncio.to_thread(mcp_saved_tools.stamp, server_id, relay.get("version"))
         return connected
 
     async def _connect_stdio(self, server_id: str, name: str, command: str, args: List[str],
@@ -1436,6 +1729,9 @@ class McpManager:
         except Exception as _heal_exc:  # noqa: BLE001 - never block a connect on this
             logger.debug(f"mcp path heal skipped for {name}: {_heal_exc}")
 
+        if os.path.basename(str(command)).lower().split(".")[0] in ("node", "npx", "npm"):
+            from src import node_runtime
+            node_runtime.ensure_on_path()
         server_params = StdioServerParameters(
             command=command,
             args=args,
@@ -1808,10 +2104,21 @@ class McpManager:
         db = SessionLocal()
         try:
             servers = db.query(McpServer).filter(McpServer.is_enabled == True).all()
+            for srv in servers:
+                self.note_saved_tools(srv.id, srv.name)
+            # A connector whose app was folded into another one that is also
+            # connected needs no bridge of its own: its definitions are kept
+            # and its names answer through the host.
+            book = self.alias_book()
+            on_demand = {sid for sid, host in book.host_of.items()
+                         if book.hidden.get(sid) and any(s.id == host for s in servers)}
+            for srv in servers:
+                if srv.id in on_demand and srv.id not in self._connections:
+                    self._mark_on_demand(srv.id, srv.name, len(self._saved_tools.get(srv.id) or ()))
 
             tasks = [
                 asyncio.create_task(self._connect_at_startup(srv))
-                for srv in servers
+                for srv in servers if srv.id not in on_demand
             ]
 
             await asyncio.gather(*tasks)
@@ -1829,7 +2136,16 @@ class McpManager:
         warmed the file cache, so the second usually connects. Remote
         servers keep the single short attempt.
         """
+        if await self._can_wait_for_a_call(srv):
+            self._mark_on_demand(srv.id, srv.name, len(self._saved_tools.get(srv.id) or ()))
+            return
         await self._connect_with_timeout(srv)
+        if srv.id in self._saved_tools and self._sessions.get(srv.id) is None and self._is_family(srv.id):
+            # Its app is closed, or the link to the Hub is not up: the tools
+            # stay listed and the first call connects it.
+            error = (self._connections.get(srv.id) or {}).get("error")
+            self._mark_on_demand(srv.id, srv.name, len(self._saved_tools[srv.id]), error=error)
+            return
         conn = self._connections.get(srv.id)
         if srv.transport == "stdio" and isinstance(conn, dict) and conn.get("status") == "timeout":
             logger.info("Retrying %s after a slow start (%ss)", srv.name, _STARTUP_RETRY_TIMEOUT_S)
@@ -1955,6 +2271,9 @@ class McpManager:
                 # fall back to a name heuristic in mcp_tool_is_readonly().
                 "annotations": getattr(tool, "annotations", None),
                 "x-timeout-s": getattr(tool, "x-timeout-s", None),
+                # Set by the shared code that adds the same tool to every app
+                # (docs/api/tool_selection.md): listed once, app as argument.
+                **({"x-common": str(common)} if (common := getattr(tool, "x-common", None)) else {}),
             }
             for tool in tools_raw
         ]
@@ -1968,6 +2287,12 @@ class McpManager:
 
         version_key = compute_version_key(server_version, tools)
         _cache_put(server_id, version_key, tools)
+        if tools and not truncated and self._is_configured(server_id):
+            # Kept on disk so these tools stay in the catalogue, and callable,
+            # while the server is not connected.
+            from src import mcp_saved_tools
+            await asyncio.to_thread(mcp_saved_tools.save, server_id, tools, version_key)
+            self._saved_tools[server_id] = tools
         # The skills the server carries are collected after every discovery
         # (connect, manual refresh, tools/list_changed), never per turn.
         try:
@@ -2174,8 +2499,26 @@ class McpManager:
         Before 14-10-2026 the agent relayed «open Ledger's Hoard (npm start)»
         to the user and stopped; the Hub can open any family app itself.
         """
+        # A name from before the app moved into another one still works, and a
+        # tool every app carries goes to the app the call names.
+        qualified_name, arguments, problem = self.alias_book().route(qualified_name, arguments)
+        if problem:
+            return {"error": problem, "error_code": "MCP_FAMILY_APP_REQUIRED", "status": "failed",
+                    "effect_not_dispatched": True, "exit_code": 1}
         result = await self._call_tool_once(qualified_name, arguments)
-        if not _app_closed_result(result):
+        parts = qualified_name.split("__", 2)
+        server_id = parts[1] if len(parts) == 3 else ""
+        # Some bridges do not even connect while their app is closed.
+        unreachable = (isinstance(result, dict) and result.get("error_code") == "MCP_NOT_CONNECTED"
+                       and server_id in self._saved_tools and self._is_family(server_id))
+        said_closed = False
+        if not unreachable and not _app_closed_result(result) and self._is_family(server_id):
+            # That wording also covers an app that is open and did not answer
+            # in time: only a closed one is opened and asked again.
+            pid = self._family_preset(server_id)
+            said_closed = (_says_own_app_closed(result, pid, self._display_name(server_id))
+                           and await self._family_app_closed(pid))
+        if not unreachable and not said_closed and not _app_closed_result(result):
             if isinstance(result, dict) and not result.get("exit_code"):
                 try:
                     from src import connector_skills
@@ -2183,23 +2526,18 @@ class McpManager:
                 except Exception:  # noqa: BLE001
                     pass
             return result
-        parts = qualified_name.split("__", 2)
-        server_id = parts[1] if len(parts) == 3 else ""
-        name = str((self._connections.get(server_id) or {}).get("name") or "")
-        if not name:
+        name = self._display_name(server_id)
+        if not server_id or name == server_id:
             return result
         try:
-            hub_app = (self._connections.get(server_id) or {}).get("hub_app")
-            if hub_app:
-                from src import connector_relay
-                started = await connector_relay.start({"preset_id": hub_app})
-            else:
-                from src import hoard_hub
-                started = await asyncio.to_thread(hoard_hub.start_app_named, name)
+            started = await self._start_closed_app(server_id, name)
         except Exception:  # noqa: BLE001 - keep the original answer
             logger.debug("auto-start of %s failed", name, exc_info=True)
             return result
         if not started:
+            if unreachable:
+                return {"error": f"{name} is closed. Open it from the Hoard Hub and try again.",
+                        "error_code": "APP_CLOSED", "effect_not_dispatched": True, "exit_code": 1}
             return result
         logger.info("[mcp] %s was closed; started it through the Hub and retried %s", name, qualified_name)
         retried = await self._call_tool_once(qualified_name, arguments)
@@ -2264,13 +2602,16 @@ class McpManager:
         session = self._sessions.get(server_id)
         if not session:
             conn = self._connections.get(server_id, {})
-            if (conn.get("transport") in ("http", "sse") and conn.get("status") in ("error", "timeout")
-                    and await self._reconnect_configured(server_id, None)):
+            # A tool offered from its kept definition connects its server on
+            # the first call, whatever the transport.
+            if ((conn.get("transport") in ("http", "sse") and conn.get("status") in ("error", "timeout"))
+                    or server_id in self._saved_tools) and await self._reconnect_configured(server_id, None):
                 session = self._sessions.get(server_id)
         if not session:
             detail = self._connections.get(server_id, {}).get("error")
             suffix = f" ({detail})" if detail else ""
-            return {"error": f"MCP server not connected: {server_id}{suffix}", "exit_code": 1}
+            return {"error": f"MCP server not connected: {server_id}{suffix}", "exit_code": 1,
+                    "error_code": "MCP_NOT_CONNECTED", "effect_not_dispatched": True}
 
         # Bind executable and replay authority before OAuth can yield. These
         # private copies never appear in errors/logs (connection metadata may
@@ -2904,20 +3245,21 @@ class McpManager:
         """
         schemas = []
         browser_denied = builtin_browser_policy_disabled()
-        for server_id, tools in self._tools.items():
+        book = self.alias_book()
+        for server_id, tools in self._offered().items():
             # Skip builtin Python servers — they use the code-block tool format
             # But include NPX-based builtins (like browser) which need function calling
             if self.is_builtin(server_id) and server_id not in {"builtin_browser", "browser_session"}:
                 continue
             conn = self._connections.get(server_id, {})
-            server_name = conn.get("name", server_id)
+            server_name = self._display_name(server_id)
             disabled = (disabled_map or {}).get(server_id, set())
 
             identity = conn.get("identity", "")
             label = f"{server_name} ({identity})" if identity else server_name
 
             for tool in tools:
-                if tool["name"] in disabled:
+                if tool["name"] in disabled or book.is_hidden(server_id, tool["name"]):
                     continue
                 if server_id == BROWSER_MCP_SERVER_ID and _browser_tool_denied(tool["name"], browser_denied):
                     continue
@@ -2932,29 +3274,64 @@ class McpManager:
                 }
                 schemas.append(schema)
 
+        for server_id, tool in self._catalog_tools(disabled_map):
+            schemas.append({
+                "type": "function",
+                "function": {
+                    "name": f"mcp__{server_id}__{tool['name']}",
+                    "description": f"[MCP:{FAMILY_LABEL}] {tool.get('description', '')}",
+                    "parameters": offered_tool_schema(tool["input_schema"]),
+                },
+            })
         return schemas
 
-    def get_all_tools(self, disabled_map: Optional[Dict[str, set]] = None) -> List[Dict]:
-        """Return a flat list of all discovered tools with server info."""
+    def get_all_tools(self, disabled_map: Optional[Dict[str, set]] = None, *,
+                      include_aliases: bool = False) -> List[Dict]:
+        """Return a flat list of all discovered tools with server info.
+
+        A tool of a folded connector that its host also offers is listed once,
+        under the host, with `former_names` saying where it used to live.
+        `include_aliases` lists the old entries too, each with `alias_of`."""
         result = []
         browser_denied = builtin_browser_policy_disabled()
-        for server_id, tools in self._tools.items():
-            conn = self._connections.get(server_id, {})
+        book = self.alias_book()
+        for server_id, tools in self._offered().items():
+            server_name = self._display_name(server_id)
             disabled = (disabled_map or {}).get(server_id, set())
             for tool in tools:
+                hidden = book.is_hidden(server_id, tool["name"])
+                if hidden and not include_aliases:
+                    continue
                 is_disabled = tool["name"] in disabled
                 if server_id == BROWSER_MCP_SERVER_ID and _browser_tool_denied(tool["name"], browser_denied):
                     is_disabled = True
-                result.append({
+                name = f"mcp__{server_id}__{tool['name']}"
+                row = {
                     "server_id": server_id,
-                    "server_name": conn.get("name", server_id),
+                    "server_name": server_name,
                     "name": tool["name"],
-                    "qualified_name": f"mcp__{server_id}__{tool['name']}",
+                    "qualified_name": name,
                     "description": tool.get("description", ""),
                     "input_schema": tool.get("input_schema") or {},
                     "annotations": tool.get("annotations"),
                     "is_disabled": is_disabled,
-                })
+                }
+                if hidden:
+                    row["alias_of"] = book.catalog_name(name)
+                elif name in book.former:
+                    row["former_names"] = [label for _, label in book.former[name]]
+                result.append(row)
+        for server_id, tool in self._catalog_tools(disabled_map):
+            result.append({
+                "server_id": server_id,
+                "server_name": FAMILY_LABEL,
+                "name": tool["name"],
+                "qualified_name": f"mcp__{server_id}__{tool['name']}",
+                "description": tool.get("description", ""),
+                "input_schema": tool["input_schema"],
+                "annotations": tool.get("annotations"),
+                "is_disabled": False,
+            })
         return result
 
     async def list_tools_page(self, server_id: str, cursor: Optional[str] = None) -> Dict[str, Any]:
@@ -3018,7 +3395,7 @@ class McpManager:
         """
         disabled_map: Dict[str, Set[str]] = {}
         qualified: Set[str] = set()
-        for server_id, tools in self._tools.items():
+        for server_id, tools in self._listing().items():
             for tool in tools:
                 name = f"mcp__{server_id}__{tool['name']}"
                 try:
@@ -3041,7 +3418,7 @@ class McpManager:
         """
         disabled_map: Dict[str, Set[str]] = {}
         qualified: Set[str] = set()
-        for server_id, tools in self._tools.items():
+        for server_id, tools in self._listing().items():
             for tool in tools:
                 if not mcp_tool_is_readonly(tool):
                     disabled_map.setdefault(server_id, set()).add(tool["name"])
@@ -3056,13 +3433,18 @@ class McpManager:
         Unlike the no-network local carve-out, this read can contact a server.
         """
         try:
-            parts = str(qualified_name).split("__", 2)
+            parts = self.resolve_tool_name(str(qualified_name)).split("__", 2)
             if len(parts) != 3 or parts[0] != "mcp" or not parts[1] or not parts[2]:
                 return False
-            conn = self._connections.get(parts[1])
-            if not isinstance(conn, dict) or conn.get("status") != "connected":
-                return False
-            tool = next((t for t in self._tools.get(parts[1], ()) if isinstance(t, dict) and t.get("name") == parts[2]), None)
+            entry = self.alias_book().common.get(parts[2]) if parts[1] == "family" else None
+            if entry is not None:           # one entry for a tool every app carries
+                tool = entry.tool
+            else:
+                conn = self._connections.get(parts[1])
+                if not isinstance(conn, dict) or conn.get("status") not in ("connected", "on_demand"):
+                    return False
+                tools = self._tools.get(parts[1]) or self._saved_tools.get(parts[1], ())
+                tool = next((t for t in tools if isinstance(t, dict) and t.get("name") == parts[2]), None)
             if tool is None:
                 return False
             ann = tool.get("annotations")
@@ -3101,7 +3483,7 @@ class McpManager:
         has no business overriding them.
         """
         try:
-            parts = str(qualified_name).split("__", 2)
+            parts = self.resolve_tool_name(str(qualified_name)).split("__", 2)
             if len(parts) != 3 or parts[0] != "mcp":
                 return False
             server_id, tool_name = parts[1], parts[2]
@@ -3358,6 +3740,7 @@ class McpManager:
             frozenset((k, frozenset(v)) for k, v in (disabled_map or {}).items()),
             len(self._tools),
             self._generation,
+            id(self.alias_book()),
             # The browser policy (toggle / code-execution opt-in) is read
             # from settings; the prompt must follow it without a restart.
             frozenset(builtin_browser_policy_disabled()) if BROWSER_MCP_SERVER_ID in self._tools else None,

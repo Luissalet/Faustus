@@ -100,7 +100,7 @@ async def _plain_server_status(server: McpServer, manager: McpManager) -> Dict[s
         return {"state": "disabled", "app": app, "adapter": adapter, "reasons": ["Connector is disabled"]}
     if adapter["mcp_status"] in ("connecting", "probing", "needs_auth"):
         return {"state": "connecting", "app": app, "adapter": adapter, "reasons": []}
-    if adapter["mcp_status"] == "connected" and (adapter.get("tool_count") or 0) > 0:
+    if adapter["mcp_status"] in ("connected", "on_demand") and (adapter.get("tool_count") or 0) > 0:
         return {"state": "available", "app": app, "adapter": adapter, "reasons": []}
     if adapter["mcp_status"] == "connected":
         return {"state": "unknown", "app": app, "adapter": adapter, "reasons": []}
@@ -329,6 +329,22 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
         require_admin(request)
         return {"migrated": await connector_migration.migrate_connectors(mcp_manager)}
 
+    @router.get("/api/app-connectors/apps")
+    async def apps_summary_route(request: Request):
+        """One row per connector: the tools it adds, the app that answers for
+        it when it was folded into another one, and its state."""
+        require_admin(request)
+        from src import family_connectors
+        return await asyncio.to_thread(family_connectors.summary, mcp_manager)
+
+    @router.post("/api/app-connectors/family")
+    async def adopt_family_route(request: Request):
+        """Add a connector for every installed family app that has none. Reads
+        their definitions; starts no app and leaves switched off ones off."""
+        require_admin(request)
+        from src import family_connectors
+        return await family_connectors.adopt(mcp_manager)
+
     @router.get("/api/app-connectors/presets")
     def get_presets(request: Request):
         require_admin(request)
@@ -531,6 +547,7 @@ def setup_connector_routes(mcp_manager: McpManager) -> APIRouter:
             if exc.status_code != 404:
                 raise
         connector_sidecar.delete_connector(connector_id)
+        connector_sidecar.decline(entry.get("preset_id"))
         connector_status.invalidate_health(connector_id)
         return {"status": "deleted"}
 

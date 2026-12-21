@@ -163,33 +163,14 @@ def installed() -> bool:
     return not want or have == want
 
 
-def _node_candidates() -> List[str]:
-    home = os.path.expanduser("~")
-    return [os.environ.get("FAUSTUS_NODE", ""), r"C:\Program Files\nodejs\node.exe",
-            # where the Hoard Hub installs Node when Faustus runs on a Spark (no system Node there)
-            os.path.join(home, "faustus-stack", "node", "bin", "node"), "/usr/local/bin/node", "/usr/bin/node"]
-
-
 def node_path() -> Optional[str]:
-    found = shutil.which("node")
-    if found:
-        return found
-    for cand in _node_candidates():
-        if cand and os.path.isfile(cand):
-            return cand
-    return None
+    from src import node_runtime
+    return node_runtime.node_path()
 
 
 def _npm_path() -> Optional[str]:
-    found = shutil.which("npm") or shutil.which("npm.cmd")
-    if found:
-        return found
-    node = node_path()
-    if node:
-        sibling = os.path.join(os.path.dirname(node), "npm.cmd" if os.name == "nt" else "npm")
-        if os.path.isfile(sibling):
-            return sibling
-    return None
+    from src import node_runtime
+    return node_runtime.tool_path("npm")
 
 
 def install(timeout_s: float = 240.0) -> Dict[str, Any]:

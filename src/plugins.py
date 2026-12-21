@@ -130,6 +130,9 @@ class Plugin:
     #: What the app asks of the skill library: ``{"slugs": [...], "tags": [...],
     #: "categories": [...], "limit": n}``. Empty when it asks for nothing.
     skills: Dict[str, Any] = field(default_factory=dict)
+    #: The manifest's `x-family` block as written: what this app is within the
+    #: family (`absorbed_by` names the app that took it over). Empty outside it.
+    family: Dict[str, Any] = field(default_factory=dict)
     # -- provenance ---------------------------------------------------------
     source: str = "builtin"          # "builtin" | "user"
     path: str = ""                   # the manifest file this came from
@@ -394,6 +397,7 @@ def parse_manifest(data: Any, *, source: str = "builtin", path: str = "") -> Plu
         notes=notes,
         data_language=_as_data_language(data.get("data_language")),
         skills=skills,
+        family=dict(data["x-family"]) if isinstance(data.get("x-family"), dict) else {},
         source=source,
         path=path,
     )

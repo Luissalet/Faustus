@@ -172,6 +172,37 @@ export async function listConnectors(check = false): Promise<Connector[]> {
   return Array.isArray(d) ? d : (d.connectors ?? []);
 }
 
+/** One connector as the catalogue counts it (`GET /api/app-connectors/apps`). */
+export interface CatalogApp {
+  server_id: string;
+  connector_id: string | null;
+  preset_id: string | null;
+  name: string;
+  enabled: boolean;
+  state: 'ready' | 'on_demand' | 'connecting' | 'off' | 'error';
+  /** Tools listed under this app and nowhere else. */
+  tools: number;
+  shared_tools: number;
+  /** Old names that another app answers. */
+  aliased_tools: number;
+  part_of: string | null;
+  error: string;
+}
+export interface CatalogSummary {
+  apps: CatalogApp[];
+  totals: { tools: number; builtin: number; aliases: number; shared: number };
+}
+export const catalogSummary = () => getJson<CatalogSummary>('/api/app-connectors/apps');
+
+export interface FamilyAdoption {
+  ok: boolean;
+  reason?: string;
+  added: { preset_id: string; server_id: string; name: string }[];
+  linked: string[];
+  skipped: { preset_id: string; why: string }[];
+}
+export const addFamilyConnectors = () => post<FamilyAdoption>('/api/app-connectors/family', {}, 'connectors/family');
+
 export interface CreateConnectorInput {
   preset_id: string;
   values: Record<string, string>;

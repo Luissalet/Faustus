@@ -74,6 +74,8 @@ def schema_for(name: str) -> Optional[Dict[str, Any]]:
     """OpenAI-style function schema for a built-in or currently-connected MCP tool."""
     if not name:
         return None
+    from src.mcp_family import catalog_name
+    name = catalog_name(name)
     try:
         from src.tool_schemas import FUNCTION_TOOL_SCHEMAS
         for entry in FUNCTION_TOOL_SCHEMAS:
@@ -124,7 +126,8 @@ def resolve_bare_name(name: str) -> List[str]:
     A name that is a real built-in or qualified tool is returned as is; a
     bare name that matches the tail of one or more connected MCP tools maps
     to those; anything else is passed through unchanged, as before."""
-    bare = str(name or "").strip()
+    from src.mcp_family import catalog_name
+    bare = catalog_name(str(name or "").strip())
     if not bare:
         return []
     if bare.startswith("mcp__") or schema_for(bare) is not None:
@@ -266,6 +269,11 @@ def _explicit_mcp_hits(query: str) -> List[str]:
         logger.debug("tool catalog: explicit MCP label lookup failed", exc_info=True)
         return []
 
+    try:
+        formerly = {name: [label for _, label in rows] for name, rows in manager.alias_book().former.items()
+                    if not name.startswith("mcp__family__")} if hasattr(manager, "alias_book") else {}
+    except Exception:  # noqa: BLE001 - old labels are an extra
+        formerly = {}
     targeted: List[Tuple[int, int, str]] = []
     for entry in schemas or []:
         fn = entry.get("function") if isinstance(entry, dict) else None
@@ -276,11 +284,14 @@ def _explicit_mcp_hits(query: str) -> List[str]:
         prefix = re.match(r"^\[MCP:([^\]]+)\]", description, re.IGNORECASE)
         if not prefix:
             continue
-        label = prefix.group(1).split("(", 1)[0].strip()
-        label_words = _label_tokens(label) - _GENERIC_MCP_LABEL_WORDS
+        # A tool also answers to the apps it used to belong to: somebody who
+        # asks for Borges means the library Writer now carries.
+        labels = [prefix.group(1).split("(", 1)[0].strip(), *formerly.get(name, ())]
         # Requiring a distinctive label token prevents "local", "server" or
         # "sessions" alone from turning a generic task into an MCP pin.
-        if not label_words or not label_words.issubset(q_tokens):
+        label_words = next((words for words in (_label_tokens(x) - _GENERIC_MCP_LABEL_WORDS for x in labels)
+                            if words and words.issubset(q_tokens)), None)
+        if not label_words:
             continue
         tool_name = name.rsplit("__", 1)[-1]
         body = description[prefix.end():]
@@ -598,6 +609,16 @@ def tool_categories() -> Dict[str, List[str]]:
     return {k: sorted(v) for k, v in sorted(out.items())}
 
 
+def _current_category(category: Any) -> str:
+    """A category as asked, with the connector of a folded app replaced by the
+    one that answers for it."""
+    wanted = str(category or "").strip().lower()
+    if wanted.startswith("mcp:"):
+        from src.mcp_family import host_server
+        return "mcp:" + host_server(wanted[4:])
+    return wanted
+
+
 def serve_categories(*, category: str = "", disabled: Optional[Iterable[str]] = None,
                      admin: bool = True, tool_policy: Any = None) -> Dict[str, Any]:
     from src.tool_discovery import is_permitted
@@ -608,7 +629,7 @@ def serve_categories(*, category: str = "", disabled: Optional[Iterable[str]] = 
 
     cats = {k: [n for n in v if _usable(n)] for k, v in tool_categories().items()}
     cats = {k: v for k, v in cats.items() if v}
-    wanted = (category or "").strip().lower()
+    wanted = _current_category(category)
     if not wanted:
         return {
             "categories": [
@@ -680,7 +701,7 @@ def serve(
         if query and not names:
             mode = _DETAIL_SCHEMA
     from src.tool_discovery import is_permitted
-    wanted_category = str(category or "").strip().lower()
+    wanted_category = _current_category(category)
 
     def _in_category(name: str) -> bool:
         if wanted_category == "mcp":

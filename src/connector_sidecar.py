@@ -157,6 +157,8 @@ def create_connector(
     with _LOCK:
         data = _load()
         data["connectors"].append(entry)
+        if preset_id in (data.get("declined") or []):
+            data["declined"] = [p for p in data["declined"] if p != preset_id]
         _save(data)
     return dict(entry)
 
@@ -185,6 +187,24 @@ def update_connector(connector_id: str, **fields: Any) -> Optional[Dict[str, Any
                 _save(data)
                 return dict(entry)
     return None
+
+
+def declined() -> List[str]:
+    """Presets whose connector the user deleted: never added on their own."""
+    with _LOCK:
+        return [str(p) for p in _load().get("declined") or []]
+
+
+def decline(preset_id: Optional[str]) -> None:
+    """Remember that the user does not want this app's connector. Adding it
+    again by hand takes it back."""
+    if not preset_id:
+        return
+    with _LOCK:
+        data = _load()
+        if preset_id not in (data.get("declined") or []):
+            data["declined"] = [*(data.get("declined") or []), preset_id]
+            _save(data)
 
 
 def delete_connector(connector_id: str) -> bool:

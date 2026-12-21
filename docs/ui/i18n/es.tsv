@@ -12461,6 +12461,7 @@ Could not read the procedure examples.	No se han podido leer los ejemplos de pro
 No procedure examples received yet.	Todavía no se han recibido ejemplos de procedimientos.
 {n} check	{n} comprobación
 {n} checks	{n} comprobaciones
+{n} common to several apps	{n} comunes a varias apps
 Output {n}	Salida {n}
 Open archived example	Abrir ejemplo archivado
 The archive could not be verified.	No se ha podido verificar el archivo.
@@ -12559,6 +12560,7 @@ Could not copy the citation.	No se ha podido copiar la cita.
 Empty passage	Fragmento vacío
 First {n} characters in context	En contexto los primeros {n} caracteres
 In context	En contexto
+Includes {names}	Incluye {names}
 Indexed documents	Documentos indexados
 No matching passages.	No hay fragmentos que coincidan.
 Open note	Abrir nota
@@ -12586,13 +12588,18 @@ No matching documents	No hay documentos que coincidan
 1 passage	1 pasaje
 {n} passages	{n} pasajes
 Change document	Cambiar de documento
+Connected	Conectada
+Connecting…	Conectando…
+Connects when used	Se conecta al usarla
 Paste path	Pegar ruta
 Could not verify removal. Check the index and retry.	No se pudo verificar la retirada. Comprueba el índice y vuelve a intentarlo.
 Removed from your index · {dir} · Passages removed · {n}	Retirada de tu índice · {dir} · Pasajes retirados · {n}
 Could not load neighboring passages.	No se pudieron cargar los pasajes cercanos.
 Loading neighboring passages…	Cargando pasajes cercanos…
 The citation changed. Refresh the folder and search again.	La cita ha cambiado. Actualiza la carpeta y vuelve a buscar.
+The Hub does not answer.	El Hub no contesta.
 This citation has no indexed position.	Esta cita no tiene una posición registrada en el índice.
+Tools per app	Herramientas por app
 No neighboring passages are indexed.	No hay pasajes contiguos en el índice.
 For reading only. The chat context stays the same.	Estos pasajes son solo de lectura. El contexto del chat se mantiene igual.
 Previous passage	Pasaje anterior
@@ -12603,14 +12610,17 @@ View context	Ver contexto
 Hide context	Ocultar contexto
 Copy context	Copiar contexto
 Lists documents and folders. Filter by name or path.	Lista documentos y carpetas. Filtra por nombre o ruta.
+Look for missing apps	Buscar apps que falten
 Update the server to filter the document list.	Actualiza el servidor para filtrar la lista de documentos.
 No matching files or folders.	No hay archivos ni carpetas que coincidan.
+Now part of {name}	Ahora forma parte de {name}
 Pin a document	Fijar un documento
 Search by title or content	Buscar por título o contenido
 Already pinned	Ya está fijado
 Could not load the document library.	No se pudo cargar la biblioteca de documentos.
 Could not pin this document. Choose another or retry.	No se pudo fijar el documento. Elige otro o vuelve a intentarlo.
 Each turn uses the latest saved text, up to 40,000 characters, until you withdraw the document.	Cada turno usa los primeros 40.000 caracteres de la última versión guardada hasta que retires el documento.
+Every installed app has its connector.	Todas las apps instaladas tienen su conector.
 Pin to this chat	Fijar en este chat
 Open the document in a new tab	Abrir el documento en otra pestaña
 Could not search {sources}	No se pudo buscar en {sources}

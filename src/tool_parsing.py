@@ -981,6 +981,8 @@ def _raw_openai_tool_call_to_block(value) -> Optional[ToolBlock]:
         args["text"] = args.get("tex")
 
     if tool_type.startswith("mcp__"):
+        from src.mcp_family import canonical
+        tool_type = canonical(tool_type)
         block = ToolBlock(tool_type, json.dumps(args) if args else "{}")
         recorder = text_observer()
         if recorder is not None:

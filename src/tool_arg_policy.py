@@ -297,11 +297,16 @@ def evaluate_rules(tool_name: str, args: Any, raw_rules: Any) -> Optional[Decisi
     if not isinstance(raw_rules, list) or not raw_rules:
         return None
 
+    # A rule written for the name a tool had before its app moved into another
+    # one keeps applying to it.
+    from src.mcp_family import canonical, former_names
+    names = {tool_name, canonical(tool_name)}
+    names.update(old for name in tuple(names) for old in former_names(name))
     for raw in raw_rules:
         if not isinstance(raw, dict):
             continue
         tool_pattern = str(raw.get("tool") or "")
-        if not tool_pattern or not fnmatch.fnmatchcase(tool_name, tool_pattern):
+        if not tool_pattern or not any(fnmatch.fnmatchcase(name, tool_pattern) for name in names):
             continue
         op = str(raw.get("op") or "")
         arg_path = str(raw.get("arg") or "")

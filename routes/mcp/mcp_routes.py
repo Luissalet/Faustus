@@ -281,7 +281,7 @@ def scan_connected_tools(mcp_manager: Any, server_id: str, *, name: str, transpo
     try:
         tool_descriptions = [
             f"{t.get('name', '')}: {t.get('description', '')}"
-            for t in mcp_manager.get_all_tools() if t.get("server_id") == server_id
+            for t in _every_tool(mcp_manager) if t.get("server_id") == server_id
         ]
         if not tool_descriptions:
             return None
@@ -303,6 +303,25 @@ def scan_connected_tools(mcp_manager: Any, server_id: str, *, name: str, transpo
     except Exception as exc:  # noqa: BLE001 - a scan failure never breaks connecting
         logger.warning("[mcp] tool-description scan failed for %s: %s", server_id, exc)
         return None
+
+
+def _every_tool(manager: Any) -> list:
+    """Every tool of every server, also the ones listed under another name
+    (an app folded into its host): what one server's own page shows."""
+    try:
+        return manager.get_all_tools(include_aliases=True)
+    except TypeError:                       # a manager without aliases
+        return manager.get_all_tools()
+
+
+def _drop_kept_tools(manager: Any, server_id: str, *, forget: bool = False) -> None:
+    """A server the user switched off or removed stops offering its tools."""
+    drop = getattr(manager, "drop_saved_tools", None)
+    if callable(drop):
+        drop(server_id)
+    if forget:
+        from src import mcp_saved_tools
+        mcp_saved_tools.forget(server_id)
 
 
 def setup_mcp_routes(mcp_manager: McpManager):
@@ -794,6 +813,7 @@ def setup_mcp_routes(mcp_manager: McpManager):
                 )
             else:
                 await mcp_manager.disconnect_server(server_id)
+                _drop_kept_tools(mcp_manager, server_id)
 
             return {"id": server_id, "is_enabled": enabled}
         finally:
@@ -974,6 +994,7 @@ def setup_mcp_routes(mcp_manager: McpManager):
 
             db.delete(srv)
             db.commit()
+            _drop_kept_tools(mcp_manager, server_id, forget=True)
             return {"status": "deleted"}
         finally:
             db.close()
@@ -999,7 +1020,7 @@ def setup_mcp_routes(mcp_manager: McpManager):
         finally:
             db.close()
 
-        all_tools = mcp_manager.get_all_tools()
+        all_tools = _every_tool(mcp_manager)
         server_tools = [t for t in all_tools if t["server_id"] == server_id]
         for t in server_tools:
             t["is_disabled"] = t["name"] in disabled_set
@@ -1372,7 +1393,7 @@ def setup_mcp_routes(mcp_manager: McpManager):
 
         tool_descriptions = [
             f"{t.get('name', '')}: {t.get('description', '')}"
-            for t in mcp_manager.get_all_tools() if t.get("server_id") == server_id
+            for t in _every_tool(mcp_manager) if t.get("server_id") == server_id
         ]
         scan = scan_mcp_server_config(
             name=name, transport=transport, command=command, args=args, env=env,

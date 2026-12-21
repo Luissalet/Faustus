@@ -355,3 +355,18 @@ it buys for resumption/background/scheduled runs "for free".
   terms of `McpServer.id`, which existed before F1 or F2.
 * The Studio `/connectors` screen, `ConnectorPicker`, and the adapters that
   will call the routes documented above — F3.
+
+## Names: one entry per tool
+
+A tool can have more than one name; the catalogue shows one (`src/mcp_family.py`).
+
+| Function | Gives | Use it for |
+|---|---|---|
+| `canonical(name)` | today's name of a tool named through a folded connector | running a call |
+| `catalog_name(name)` | the entry the catalogue lists (for a tool every app carries, `mcp__family__<tool>`) | choosing and comparing tools |
+| `former_names(name)` | the names it had before | rules, grants and allowlists written earlier |
+| `routed_call(name, content)` | the call to make, with the app of a family tool resolved to its connector | dispatch |
+
+`McpManager.get_all_tools()` returns each tool once, with `former_names` on the ones that had another home;
+`include_aliases=True` adds the old entries with `alias_of`. A tool definition marked `x-common` is common to every app
+and is listed once with an `app` argument.

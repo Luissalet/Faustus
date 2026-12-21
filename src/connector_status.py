@@ -210,7 +210,8 @@ def _finish_status(preset: ConnectorPreset, app_url: str, health: Optional[Dict[
     if adapter["mcp_status"] in ("connecting", "probing", "needs_auth"):
         return {"state": "connecting", "app": app_out, "adapter": adapter, "reasons": reasons}
 
-    if adapter["mcp_status"] == "connected" and (adapter.get("tool_count") or 0) > 0:
+    # `on_demand`: its definitions are kept and its first call connects it.
+    if adapter["mcp_status"] in ("connected", "on_demand") and (adapter.get("tool_count") or 0) > 0:
         return {"state": "available", "app": app_out, "adapter": adapter, "reasons": reasons}
 
     if adapter.get("last_error"):

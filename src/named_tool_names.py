@@ -15,6 +15,9 @@ def named_tools_in_request(query: str, available: Iterable[str], disabled: Abstr
     tokens = {token for token in re.findall(r"\b[a-z][a-z0-9_]{2,}\b", str(query or "").lower()) if "_" in token}
     matched = set()
     for token in tokens:
+        if token.startswith("mcp__") and token not in exact:
+            from src.mcp_family import catalog_name
+            token = catalog_name(token).lower()
         # Existing native/full names take precedence over a short MCP alias.
         candidates = exact[token] if token in exact else aliases[token]
         if len(candidates) == 1:

@@ -25,6 +25,7 @@ import {
 } from '../../adapters/connectors';
 import { t, tn } from '../../i18n';
 import { NewConnectorForm } from './NewConnectorForm';
+import { CatalogTable } from './CatalogTable';
 import { NearbyApps } from './NearbyApps';
 import { LaunchProfilesPanel } from './LaunchProfiles';
 import { ConnectorToolsDrawer } from './ToolsDrawer';
@@ -246,6 +247,7 @@ export function ConnectorsScreen() {
   const [form, setForm] = useState<{ preset: ConnectorPreset; existing?: Connector; initialValues?: Record<string, string> } | null>(null);
   const [showProfiles, setShowProfiles] = useState(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [nearbyOpen, setNearbyOpen] = useState(false);
   const [nearbyCount, setNearbyCount] = useState(0);
   const nearbyDefaultSet = useRef(false);
@@ -341,6 +343,11 @@ export function ConnectorsScreen() {
           </Link>
         </div>
       )}
+
+      <details className="fs-nearby__toggle" data-testid="catalog-toggle" onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
+        <summary className="fs-nearby__summary">{t('Tools per app')}</summary>
+        {catalogOpen && <CatalogTable onNotice={say} onChanged={() => reload(true)} />}
+      </details>
 
       <details className="fs-nearby__toggle" data-testid="nearby-apps-toggle" open={nearbyOpen} onToggle={(e) => setNearbyOpen(e.currentTarget.open)}>
         <summary className="fs-nearby__summary">

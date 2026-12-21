@@ -19233,3 +19233,15 @@ Alguien que abre una app por primera vez, con un encargo y sin manual. `src/test
 - **El vídeo.** Menos de 40 segundos, hecho con las capturas del diario, con el puntero y el atasco marcado.
 - **De noche.** Hasta cuatro visitas y una pieza en el turno: el peor atasco y, si el modelo propone un cambio y otro visitante lo termina mejor en una copia, ese cambio. Conservarla crea una rama en el repositorio de la app; deshacer la quita. Las pruebas de la app no se ejecutan.
 - **Pruebas.** `tests/test_test_users.py`.
+
+## Catálogo de herramientas: cada una una vez y todas las apps
+
+El catálogo de los conectores lista cada herramienta una sola vez, incluye las apps cerradas y no arranca nada por estar en él.
+
+- **Apps absorbidas** (`src/mcp_family.py`). Cuando un manifiesto dice `x-family.absorbed_by`, sus herramientas se comparan con las de la anfitriona por nombre (también `<módulo>_<nombre>`) y por esquema; si no llevan parámetros, además por descripción. Las que coinciden salen solo en la anfitriona y el nombre antiguo sigue funcionando: en llamadas, `lookup_tools`, tareas guardadas, permisos por conector, reglas de argumentos y definiciones de agente. Lo que solo tiene el conector antiguo se queda en él. Un módulo que cambió de prefijo dentro de su app (tres pares iguales o más) también sale una vez.
+- **Herramientas comunes.** Las marcadas `x-common`, o idénticas en cinco conectores o más, salen una vez como `mcp__family__<nombre>` con la app en `app` (o en la dirección `hoard://`). La llamada va al conector de esa app.
+- **Definiciones guardadas** (`src/mcp_saved_tools.py`, `data/mcp_tools/`). Lo que cada conector ofreció la última vez sigue en el catálogo aunque su app esté cerrada. Al arrancar, un conector cuya app está cerrada y no ha cambiado de versión no abre su puente: queda en `on_demand` y se conecta con la primera llamada, que abre la app a través del Hub. Una app con `x-family.auto_start: false` no se abre sola.
+- **Conectores de la familia** (`src/family_connectors.py`). Toda app que el Hub da por instalada, sin conector y sin absorber, recibe el suyo de su `faustus-plugin.json`. Lo desactivado sigue desactivado y lo que la persona quitó no vuelve solo (`declined` en `connectors.json`).
+- **Dónde verlo.** Conectores › Herramientas por app; `GET /api/app-connectors/apps`, `POST /api/app-connectors/family`, y `manage_mcp` con `apps` y `add_family`.
+- **Node.** `src/node_runtime.py` encuentra el Node instalado junto a Faustus y pone su carpeta en el PATH, que `npx` necesita para ejecutarse.
+- **Pruebas.** `tests/test_mcp_family_catalog.py`.

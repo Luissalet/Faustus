@@ -185,3 +185,10 @@ dialog reports how many tools were added, removed or changed.
 - Per-task/session/project connector allow-lists and dispatcher enforcement
   (Lote F2, `src/connector_policy.py`).
 - The Studio `/connectors` screen (Lote F3).
+
+## Apps in the catalogue
+
+- `GET /api/app-connectors/apps`: `{apps: [{server_id, connector_id, preset_id, name, enabled, state, tools, shared_tools, aliased_tools, part_of, error}], totals: {tools, builtin, aliases, shared}}`. `tools` counts what is listed under that app and nowhere else; `state` is `ready`, `on_demand`, `connecting`, `off` or `error`; `part_of` names the app that took it over.
+- `POST /api/app-connectors/family`: adds a connector for every app the Hub lists as installed that has none, from its manifest. Starts no app. `{ok, added, linked, skipped}`. It also runs when Faustus starts.
+- An adapter in `on_demand` has its definitions kept and no session: its first call connects it, and opens the app through the Hub if it is closed.
+- Deleting a connector records its preset in `declined`, so it is not added again on its own; adding it by hand clears that.

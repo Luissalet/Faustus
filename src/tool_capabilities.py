@@ -1915,7 +1915,7 @@ _ACTION_DESTRUCTIVE: Mapping[str, frozenset[str]] = MappingProxyType(
 # whole tool ADMIN_CHANGE sent `{"action": "list"}` to an approval card.
 _CATALOG_ACTION_READS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "manage_mcp": frozenset({"list", "list_tools"}),
+        "manage_mcp": frozenset({"list", "list_tools", "apps"}),
     }
 )
 

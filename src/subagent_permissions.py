@@ -158,10 +158,18 @@ def tool_name_matches(pattern: str, name: str) -> bool:
     (``mcp__github__*``, ``mcp__*``), because MCP tools are named by the
     server that happens to be connected and a definition cannot list what it
     has not seen yet."""
-    pattern = str(pattern or "")
+    pattern, name = str(pattern or ""), str(name or "")
+    if fnmatch.fnmatchcase(name, pattern) if "*" in pattern else pattern == name:
+        return True
+    if not pattern.startswith("mcp__") or not name.startswith("mcp__"):
+        return False
+    # A definition written for a connector whose app moved into another one
+    # still means the same tool.
+    from src.mcp_family import canonical, former_names
+    names = [canonical(name), *former_names(name)]
     if "*" in pattern:
-        return fnmatch.fnmatchcase(str(name or ""), pattern)
-    return pattern == str(name or "")
+        return any(fnmatch.fnmatchcase(other, pattern) for other in names)
+    return canonical(pattern) == names[0]
 
 
 def path_matches(pattern: str, path: str) -> bool:

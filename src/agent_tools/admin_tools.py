@@ -7,6 +7,7 @@ command-allowlist guard. Each impl keeps its `do_*(content, owner)` shape;
 ADMIN_TOOL_HANDLERS wraps them into registry `execute(content, ctx)` adapters
 via one factory.
 """
+import asyncio
 import json
 import os
 import re
@@ -217,7 +218,7 @@ def _validate_mcp_command(command, args, env) -> Optional[str]:
 
 
 async def do_manage_mcp(content: str, owner: Optional[str] = None) -> Dict:
-    """Manage MCP servers: list, add, delete, enable, disable, reconnect, refresh_tools."""
+    """Manage MCP servers: list, add, delete, enable, disable, reconnect, refresh_tools, apps, add_family."""
     try:
         args = _parse_tool_args(content)
     except ValueError:
@@ -380,9 +381,27 @@ async def do_manage_mcp(content: str, owner: Optional[str] = None) -> Dict:
                 return {"error": f"Server {sid} not found", "exit_code": 1}
             srv.is_enabled = (action == "enable")
             db.commit()
+            if action == "disable" and get_mcp_manager():
+                get_mcp_manager().drop_saved_tools(sid)
             return {"response": f"MCP server '{srv.name}' {action}d", "exit_code": 0}
         finally:
             db.close()
+
+    elif action in ("apps", "add_family"):
+        mcp = get_mcp_manager()
+        if not mcp:
+            return {"error": "No MCP manager available", "exit_code": 1}
+        from src import family_connectors
+        if action == "apps":
+            view = await asyncio.to_thread(family_connectors.summary, mcp)
+            totals = view["totals"]
+            return {"response": (f"{len(view['apps'])} connectors, {totals['tools']} tools listed "
+                                 f"({totals['aliases']} old names answer through another app)"),
+                    **view, "exit_code": 0}
+        out = await family_connectors.adopt(mcp)
+        if not out["ok"]:
+            return {"error": "No connector added: " + out["reason"], "exit_code": 1}
+        return {"response": f"{len(out['added'])} connectors added", **out, "exit_code": 0}
 
     elif action == "list_tools":
         mcp = get_mcp_manager()

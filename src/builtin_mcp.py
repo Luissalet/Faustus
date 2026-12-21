@@ -31,7 +31,11 @@ def _find_npx() -> str:
     """Find the npx binary, checking common locations if not on PATH.
 
     On Windows the shim is `npx.cmd`, which `which_tool` resolves via PATHEXT.
+    A Node installed beside Faustus is put on PATH first, because `npx` needs
+    `node` there to run at all.
     """
+    from src import node_runtime
+    node_runtime.ensure_on_path()
     npx = which_tool("npx")
     if npx:
         return npx

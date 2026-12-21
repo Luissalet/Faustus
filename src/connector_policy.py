@@ -89,7 +89,12 @@ def is_tool_allowed(tool_name: str, allowed: Optional[Set[str]]) -> bool:
     parts = name.split("__", 2)
     if len(parts) < 3 or not parts[1] or not parts[2]:
         return True
-    return parts[1] in allowed
+    if parts[1] in allowed:
+        return True
+    # An allowlist made when this tool belonged to a connector whose app has
+    # since moved into another one still covers it.
+    from src.mcp_family import former_names, split_name
+    return any(split_name(old)[0] in allowed for old in former_names(name))
 
 
 def _task_connector_ids_for_session(session_id: str) -> Optional[list]:

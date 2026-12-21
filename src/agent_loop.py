@@ -4440,6 +4440,12 @@ def _jobhunter_hoard_read_tools(query: str, available: List[Dict[str, Any]]) -> 
     return {capable[0][name] for name in ("list_jobs", "get_application")}
 
 
+def _served_as(item: Dict[str, Any], app: str) -> bool:
+    """Whether a listed tool belongs to `app`, also when its app now lives in another one."""
+    from src.mcp_family import served_as
+    return served_as(item, app)
+
+
 def _funes_hoard_activity_tools(query: str, available: List[Dict[str, Any]]) -> Set[str]:
     """Offer summary, resume context and a bounded timeline for Funes requests."""
     if "funes" not in (query or "").casefold():
@@ -4447,7 +4453,7 @@ def _funes_hoard_activity_tools(query: str, available: List[Dict[str, Any]]) -> 
     by_server: Dict[str, Dict[str, str]] = {}
     for item in available or []:
         server_name = str(item.get("server_name") or "").casefold()
-        if not server_name.startswith("funes") or item.get("is_disabled"):
+        if not _served_as(item, "funes") or item.get("is_disabled"):
             continue
         name = str(item.get("name") or "")
         qualified = str(item.get("qualified_name") or "")
@@ -4471,9 +4477,10 @@ def _cross_hoard_incident_tools(query: str, available: List[Dict[str, Any]]) -> 
     for item in available or []:
         if item.get("is_disabled"):
             continue
-        server = str(item.get("server_name") or "").casefold()
-        if not (server.startswith("funes") or server.startswith("cassandra")):
+        server = next((app for app in ("funes", "cassandra") if _served_as(item, app)), "")
+        if not server:
             continue
+        server += ":" + str(item.get("server_id") or "")
         name, qualified = str(item.get("name") or ""), str(item.get("qualified_name") or "")
         if name and qualified:
             by_server.setdefault(server, {})[name] = qualified
@@ -4502,7 +4509,7 @@ def _babel_code_tools(query: str, available: List[Dict[str, Any]]) -> Set[str]:
         return set()
     by_server: Dict[str, Dict[str, str]] = {}
     for item in available or []:
-        if item.get("is_disabled") or "babel" not in str(item.get("server_name") or "").casefold():
+        if item.get("is_disabled") or not _served_as(item, "babel"):
             continue
         name, qualified = str(item.get("name") or ""), str(item.get("qualified_name") or "")
         if name and qualified:
@@ -4526,7 +4533,7 @@ def _borges_hoard_read_tools(query: str, available: List[Dict[str, Any]]) -> Set
     by_server: Dict[str, Dict[str, str]] = {}
     for item in available or []:
         server_name = str(item.get("server_name") or "").casefold()
-        if not server_name.startswith("borges") or item.get("is_disabled"):
+        if not _served_as(item, "borges") or item.get("is_disabled"):
             continue
         name = str(item.get("name") or "")
         qualified = str(item.get("qualified_name") or "")
@@ -4566,7 +4573,8 @@ def _mcp_servers_used_recently(messages: List[Dict], turns: int = 3) -> Set[str]
         for event in events or []:
             if not isinstance(event, dict):
                 continue
-            parts = _resolved_tool_event_name(event).split("__", 2)
+            from src.mcp_family import canonical as _current_name
+            parts = _current_name(_resolved_tool_event_name(event)).split("__", 2)
             if len(parts) == 3 and parts[0] == "mcp" and parts[1]:
                 prefixes.add(f"mcp__{parts[1]}__")
     return prefixes
@@ -7760,6 +7768,11 @@ def _sticky_toolset(session_id: str, relevant: Set[str], hot: Optional[Set[str]]
     small; otherwise the turn's own selection starts a new set."""
     _load_session_toolsets()
     prev = _SESSION_TOOLSETS.get(session_id)
+    if prev is not None:
+        # The set may name tools of a connector whose app has since moved.
+        from src.mcp_family import catalog_names as _current_names
+        prev = (frozenset(_current_names(prev[0])),
+                None if prev[1] is None else frozenset(_current_names(prev[1])))
     out_relevant, out_hot = set(relevant), (None if hot is None else set(hot))
     if prev is not None:
         prev_relevant = set(prev[0]) - disabled
@@ -9253,6 +9266,12 @@ async def _stream_agent_loop_body(
       - data: [DONE]                                        (end)
     """
 
+    # A caller's own selection (a scheduled task, a replayed approval, a saved
+    # procedure) may name tools as they were before their app moved.
+    if relevant_tools or catalog_tools:
+        from src.mcp_family import catalog_names as _current_tool_names
+        relevant_tools = _current_tool_names(relevant_tools)
+        catalog_tools = _current_tool_names(catalog_tools)
     from src.reply_language import (
         context_message as _turn_language,
         refresh_continuation as _refresh_language,

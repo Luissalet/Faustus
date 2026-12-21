@@ -2698,6 +2698,15 @@ async def _startup_event():
         except BaseException as e:
             logger.warning(f"MCP startup failed (non-critical): {type(e).__name__}: {e}")
         try:
+            # An installed family app without a connector gets one from its own
+            # manifest; a connector whose tools another app offers gives its
+            # bridge back (src/family_connectors.py, src/mcp_family.py).
+            from src import family_connectors
+            await asyncio.wait_for(family_connectors.adopt(mcp_manager), timeout=180)
+            await mcp_manager.settle_folded_connectors()
+        except Exception as e:  # noqa: BLE001 - the catalogue works without them
+            logger.warning(f"Family connectors not completed: {type(e).__name__}: {e}")
+        try:
             # Connectors that need their app found on the machine (the slow
             # part) are migrated now, in the background, and reconnected.
             from src import connector_migration

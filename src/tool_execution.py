@@ -2148,6 +2148,13 @@ async def _execute_tool_block_impl(
     # form — see email_tool_policy_names), not just the spelling the model
     # happened to emit.
     policy_names = email_tool_policy_names(tool)
+    if str(tool).startswith("mcp__"):
+        # The tool may be named as it was before its app moved into another
+        # one, or be the single entry of a tool every app carries: it runs as
+        # the app's own tool, and a block on either name holds.
+        from src.mcp_family import routed_call
+        tool, content = routed_call(tool, content)
+        policy_names = set(policy_names) | {tool}
 
     # Misformatted tool call detection: model put JSON inside ```python``` (or
     # similar) without naming the tool. Common with MiniMax-style outputs.

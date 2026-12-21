@@ -14,6 +14,12 @@ when connecting, never a guess.
 Usage:
     python scripts/sync_family_plugins.py --apps-dir <folder with the app repos> [--write] [--prune]
 
+An app whose bridge cannot list its tools while the app is closed also carries
+`plugins/<id>/tools.json`: the definitions Faustus shows until that connector
+answers for the first time. `--definitions <data dir>` refreshes the ones that
+exist from what this Faustus keeps (`<data dir>/mcp_tools`); `--add-definitions
+<id>` adds one.
+
 Without --write it only reports what would change. --prune also removes
 plugins/<id> folders that no app declares any more (none by default).
 """
@@ -84,12 +90,45 @@ def sources(apps_dir):
     return found
 
 
+def definitions(data_dir, extra, write):
+    """Bring plugins/<id>/tools.json in line with the definitions kept in a data folder."""
+    with open(os.path.join(data_dir, "connectors.json"), encoding="utf-8") as fh:
+        rows = json.load(fh).get("connectors") or []
+    done = []
+    for row in rows:
+        pid = str(row.get("preset_id") or "")
+        target = os.path.join(PLUGINS, pid, "tools.json")
+        kept = os.path.join(data_dir, "mcp_tools", f"{row.get('server_id')}.json")
+        if not pid or not os.path.isfile(kept) or not (pid in extra or os.path.isfile(target)):
+            continue
+        with open(kept, encoding="utf-8") as fh:
+            tools = json.load(fh).get("tools") or []
+        keys = ("name", "description", "input_schema", "annotations", "x-timeout-s", "x-common")
+        lines = [json.dumps({k: t[k] for k in keys if t.get(k) is not None}, ensure_ascii=False, separators=(",", ":"))
+                 for t in sorted(tools, key=lambda t: t["name"])]
+        text = "[\n" + ",\n".join(lines) + "\n]\n"
+        if os.path.isfile(target):
+            with open(target, encoding="utf-8") as fh:
+                if fh.read() == text:
+                    continue
+        done.append(pid)
+        if write and tools:
+            with open(target, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+    return done
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--apps-dir", required=True)
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--prune", action="store_true")
+    ap.add_argument("--definitions", metavar="DATA_DIR")
+    ap.add_argument("--add-definitions", metavar="ID", action="append", default=[])
     args = ap.parse_args(argv)
+    if args.definitions:
+        refreshed = definitions(args.definitions, set(args.add_definitions), args.write)
+        print(f"definitions refreshed: {refreshed}")
     found = sources(args.apps_dir)
     shipped = {d for d in os.listdir(PLUGINS) if os.path.isfile(os.path.join(PLUGINS, d, "plugin.json"))}
     added = sorted(set(found) - shipped)

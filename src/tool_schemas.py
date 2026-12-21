@@ -1443,11 +1443,11 @@ FUNCTION_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "manage_mcp",
-            "description": "Manage MCP (Model Context Protocol) tool servers: list servers and their tools, add new servers, delete, enable/disable, reconnect, refresh_tools (re-read one server's tool list without restarting it), or list all available tools.",
+            "description": "Manage MCP (Model Context Protocol) tool servers: list servers and their tools, add new servers, delete, enable/disable, reconnect, refresh_tools (re-read one server's tool list without restarting it), list all available tools, apps (per app: tools it adds, which app answers for it, state), or add_family (add a connector for every installed Hoard app that has none; starts no app).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "action": {"type": "string", "enum": ["list", "add", "delete", "enable", "disable", "reconnect", "refresh_tools", "list_tools"]},
+                    "action": {"type": "string", "enum": ["list", "add", "delete", "enable", "disable", "reconnect", "refresh_tools", "list_tools", "apps", "add_family"]},
                     "server_id": {"type": "string", "description": "Server ID (for delete/enable/disable/reconnect/refresh_tools)"},
                     "name": {"type": "string", "description": "Server name (for add)"},
                     "command": {"type": "string", "description": "Command to run e.g. npx (for add)"},
@@ -5465,6 +5465,9 @@ def _repair_document_function_args(tool_type: str, arguments: str) -> Optional[d
 def function_call_to_tool_block(name: str, arguments: str) -> Optional[ToolBlock]:
     """Convert a native function call into a ToolBlock for the existing execution pipeline."""
     tool_type = _TOOL_NAME_MAP.get(name, name)
+    if tool_type.startswith("mcp__"):
+        from src.mcp_family import canonical
+        tool_type = canonical(tool_type)
     try:
         if not arguments or (isinstance(arguments, str) and not arguments.strip()):
             args = {}
