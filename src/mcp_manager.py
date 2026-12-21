@@ -504,6 +504,10 @@ def new_server_inherits_env() -> bool:
         return False
 
 
+#: An absolute path of Windows (``C:\\tools\\server.exe``), which no other system can start.
+_WINDOWS_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+
+
 def build_server_env(declared: Optional[Dict[str, str]], inherit_env: bool) -> Optional[Dict[str, str]]:
     """The env handed to `StdioServerParameters`.
 
@@ -1731,6 +1735,16 @@ class McpManager:
                 logger.warning(f"MCP server {name} ({server_id}): {_note}")
         except Exception as _heal_exc:  # noqa: BLE001 - never block a connect on this
             logger.debug(f"mcp path heal skipped for {name}: {_heal_exc}")
+
+        if os.name != "nt" and _WINDOWS_PATH.match(str(command or "")) and not os.path.exists(command):
+            # Saved on a Windows machine: nothing here can run it, now or at the next start. That is not a failure to
+            # warn about on every start; the connector stays listed and says where it belongs.
+            logger.info("Connector %s belongs to a Windows machine (%s): not started here", name, command)
+            self._connections[server_id] = {
+                "status": "disconnected", "name": name, "reason": "other_system",
+                "error": f"{name} runs {command}, which only exists on the Windows machine where it was added.",
+            }
+            return False
 
         if os.path.basename(str(command)).lower().split(".")[0] in ("node", "npx", "npm"):
             from src import node_runtime

@@ -13,6 +13,7 @@ server's stdout — it only spawns them.
 """
 
 import asyncio
+import glob
 import json
 import logging
 import os
@@ -358,7 +359,21 @@ def _find_browser_executable() -> str:
     ):
         if os.path.isfile(candidate):
             return candidate
-    return ""
+    return _playwright_chromium()
+
+
+def _playwright_chromium() -> str:
+    """The newest Chromium that Playwright has already downloaded here, or "". Without it the server looks for the
+    installed Chrome, which some machines (Linux on ARM) cannot have."""
+    folders = [os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""), os.path.join(os.path.expanduser("~"), ".cache", "ms-playwright")]
+    found = [path for folder in folders if folder
+             for path in glob.glob(os.path.join(glob.escape(folder), "chromium-*", "chrome-linux*", "chrome"))
+             if os.access(path, os.X_OK)]
+
+    def build(path: str) -> int:
+        number = os.path.basename(os.path.dirname(os.path.dirname(path))).rpartition("-")[2]
+        return int(number) if number.isdigit() else 0
+    return max(found, key=build, default="")
 
 
 def _browser_settings(settings=None) -> dict:
