@@ -204,3 +204,4 @@ PENDIENTES.md
 *.db-wal
 *.db-shm
 .agora/
+/worktrees/
