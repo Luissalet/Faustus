@@ -204,3 +204,10 @@ Done — see the `agent-desktop` entry under "Adapted pieces" above and the
 matching `agent-desktop-semantic-contract` entry in
 `docs/adaptations/provenance.json` (added by the integration lote that
 also wrote this note).
+
+## Fonts
+
+- Fira Code, Inter, Literata and Radio Canada, in `static/fonts/`: SIL Open Font License 1.1.
+  Copyright notices and license text in `static/fonts/OFL.txt`.
+- OpenDyslexic, in `static/fonts/`: SIL Open Font License 1.1, in `licenses/OpenDyslexic-OFL.txt`.
+- GohuFont, in `static/fonts/custom/`: by Hugo Chargois, WTFPL.
