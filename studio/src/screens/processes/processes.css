@@ -97,7 +97,7 @@
 
 .fs-proc-origin[data-origin='self'],
 .fs-proc-origin[data-origin='faustus'] {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-proc-origin[data-origin='ollama'] {

@@ -5,108 +5,136 @@
  * durations: the lint in UI-012 enforces it.
  */
 
-/* ══ Button ══════════════════════════════════════════════════════ */
+/* ══ Button: a key ═══════════════════════════════════════════════
+   Its edge lights up under the pointer (--x follows it, shell/keyLight.ts)
+   and its face goes down when pressed. One amber key per zone. */
 
 .fs-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--fs-space-2);
+  gap: 6px;
   height: var(--fs-control-md);
-  padding-inline: var(--fs-space-3);
-  border: 1px solid transparent;
+  padding-inline: 11px;
+  border: 0;
   border-radius: var(--fs-radius-control);
+  background: none;
+  color: var(--fs-text-1);
   font: inherit;
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-body-size);
   font-weight: var(--fs-label-weight);
-  letter-spacing: var(--fs-label-tracking);
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  user-select: none;
   transition:
-    background-color var(--fs-duration-fast) var(--fs-ease),
-    border-color var(--fs-duration-fast) var(--fs-ease),
-    color var(--fs-duration-fast) var(--fs-ease),
-    transform var(--fs-duration-fast) var(--fs-ease);
+    box-shadow var(--fs-duration-normal) var(--fs-ease),
+    background-color var(--fs-duration-normal) var(--fs-ease),
+    color var(--fs-duration-normal) var(--fs-ease);
 }
 
-.fs-btn:active:not(:disabled) {
-  transform: scale(0.98);
+.fs-btn svg {
+  flex: none;
 }
 
-.fs-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.fs-app a.fs-btn {
+  color: var(--fs-text-1);
 }
 
 .fs-btn[data-size='sm'] {
   height: var(--fs-control-sm);
-  padding-inline: var(--fs-space-2);
+  padding-inline: 8px;
+  font-size: var(--fs-label-size);
 }
 
 .fs-btn[data-size='lg'] {
   height: var(--fs-control-lg);
-  padding-inline: var(--fs-space-4);
-  font-size: var(--fs-body-size);
+  padding-inline: 14px;
 }
 
-.fs-btn[data-variant='primary'] {
-  background: var(--fs-brand);
+.fs-btn[data-variant='secondary'],
+.fs-btn[data-variant='danger'] {
+  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
+}
+
+.fs-btn[data-variant='secondary']:hover:not(:disabled),
+.fs-btn[data-variant='danger']:hover:not(:disabled) {
+  background: var(--hoard-reflejo), linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+  box-shadow: inset 0 0 0 1px var(--hoard-filo), inset 0 1px 0 var(--hoard-filo-vivo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
+}
+
+.fs-btn[data-variant='secondary']:active:not(:disabled),
+.fs-btn[data-variant='danger']:active:not(:disabled),
+.fs-btn[data-variant='secondary'][aria-pressed='true'] {
+  background: var(--hoard-tecla-baja);
+  box-shadow: var(--hoard-hundido), 0 0 0 1px var(--hoard-borde);
+  transition-duration: 0s;
+}
+
+.fs-btn[data-variant='secondary'][aria-pressed='true'] {
+  color: var(--fs-accent-ink);
+}
+
+.fs-app .fs-btn[data-variant='primary'] {
+  background: var(--hoard-llama), var(--fs-brand);
   color: var(--fs-on-brand);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--hoard-filo-vivo), 0 0 0 1px var(--hoard-borde), var(--hoard-luz);
 }
 
-.fs-btn[data-variant='primary']:hover:not(:disabled) {
-  background: var(--fs-brand-hover);
+.fs-app .fs-btn[data-variant='primary']:hover:not(:disabled) {
+  background: var(--hoard-llama-alta), var(--fs-brand-hover);
 }
 
-.fs-btn[data-variant='secondary'] {
-  background: var(--fs-surface-2);
-  border-color: var(--fs-border);
-  color: var(--fs-text-1);
-}
-
-.fs-btn[data-variant='secondary']:hover:not(:disabled) {
-  background: var(--fs-surface-3);
-  border-color: var(--fs-border-strong);
+.fs-app .fs-btn[data-variant='primary']:active:not(:disabled) {
+  background: var(--hoard-acento-bajo);
+  box-shadow: var(--hoard-hundido), 0 0 0 1px var(--hoard-borde);
+  transition-duration: 0s;
 }
 
 .fs-btn[data-variant='ghost'] {
-  background: transparent;
+  padding-inline: 8px;
   color: var(--fs-text-2);
 }
 
 .fs-btn[data-variant='ghost']:hover:not(:disabled) {
-  background: var(--fs-surface-2);
+  background: var(--fs-highlight);
   color: var(--fs-text-1);
 }
 
-/*
- * Destructive is an OUTLINE, not a fill.
- *
- * Found by looking at the gallery rather than the spec: a solid danger
- * button sits two centimetres from a solid brand button and, at coral,
- * they are the same red. "Nuevo trabajo" and "Eliminar" cannot look
- * alike. Differentiating by form instead of hue also gets the emphasis
- * right — deleting should never be the loudest thing on a screen.
- */
+.fs-btn[data-variant='ghost']:active:not(:disabled),
+.fs-btn[data-variant='ghost'][aria-pressed='true'] {
+  background: var(--fs-selected);
+}
+
+/* Destructive is red ink on an ordinary key. The filled one exists for one
+   place: the confirming action inside a destructive dialog. */
 .fs-btn[data-variant='danger'] {
-  background: transparent;
-  border-color: var(--fs-danger);
   color: var(--fs-danger);
 }
 
-.fs-btn[data-variant='danger']:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fs-danger) 14%, transparent);
-}
-
-/* The filled version exists for exactly one place: the confirming action
-   inside a destructive dialog, where it IS the primary action. */
-.fs-btn[data-variant='danger-solid'] {
+.fs-app .fs-btn[data-variant='danger-solid'] {
   background: var(--fs-danger-solid);
   color: var(--fs-on-danger-solid);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
 }
 
 .fs-btn[data-variant='danger-solid']:hover:not(:disabled) {
-  filter: brightness(1.08);
+  box-shadow: inset 0 0 0 1px var(--hoard-filo-vivo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
+}
+
+/* Off: it loses its relief, it does not turn into a ghost. */
+.fs-app .fs-btn:disabled {
+  background: none;
+  color: var(--fs-text-off);
+  box-shadow: 0 0 0 1px var(--fs-line);
+  cursor: default;
+}
+
+.fs-app .fs-btn[data-variant='ghost']:disabled {
+  box-shadow: none;
 }
 
 .fs-btn__spinner {
@@ -133,111 +161,116 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   inline-size: var(--fs-control-md);
   block-size: var(--fs-control-md);
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--fs-radius-control);
   background: transparent;
   color: var(--fs-text-2);
   cursor: pointer;
   transition:
-    background-color var(--fs-duration-fast) var(--fs-ease),
-    color var(--fs-duration-fast) var(--fs-ease),
-    transform var(--fs-duration-fast) var(--fs-ease);
+    background-color var(--fs-duration-normal) var(--fs-ease),
+    color var(--fs-duration-normal) var(--fs-ease);
 }
 
 .fs-icon-btn[data-size='sm'] {
-  inline-size: var(--fs-control-sm);
-  block-size: var(--fs-control-sm);
+  inline-size: 26px;
+  block-size: 26px;
 }
 
 .fs-icon-btn[data-variant='secondary'] {
-  background: var(--fs-surface-2);
-  border-color: var(--fs-border);
-}
-
-.fs-icon-btn:hover:not(:disabled) {
-  background: var(--fs-surface-3);
+  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
   color: var(--fs-text-1);
 }
 
-.fs-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
+.fs-icon-btn:hover:not(:disabled):not([data-variant='secondary']) {
+  background: var(--fs-highlight);
+  color: var(--fs-text-1);
+}
+
+.fs-icon-btn:active:not(:disabled):not([data-variant='secondary']),
+.fs-icon-btn[aria-pressed='true'],
+.fs-icon-btn[data-state='open'] {
+  background: var(--fs-selected);
+  color: var(--fs-text-1);
 }
 
 .fs-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+  color: var(--fs-text-off);
+  cursor: default;
 }
 
-/* The touch target grows past the visual box on coarse pointers, so the
-   36px control still satisfies the 44px minimum without looking chunky. */
-@media (pointer: coarse) {
-  .fs-icon-btn::after {
-    content: '';
-    position: absolute;
-    inset: 50% auto auto 50%;
-    inline-size: 44px;
-    block-size: 44px;
-    translate: -50% -50%;
+/* The touch target grows past the visual box on coarse pointers. */
+@media (pointer: coarse), (max-width: 767px) {
+  .fs-icon-btn[data-size='sm'] {
+    inline-size: 40px;
+    block-size: 40px;
   }
 }
 
 .fs-icon-btn__badge {
   position: absolute;
-  inset-block-start: 2px;
-  inset-inline-end: 2px;
-  min-inline-size: 16px;
-  block-size: 16px;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  min-inline-size: 15px;
+  block-size: 15px;
   padding-inline: 4px;
-  border-radius: var(--fs-radius-pill);
+  border-radius: var(--fs-radius-sm);
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: 10px;
+  font-size: 0.6875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: 15px;
   text-align: center;
 }
 
 .fs-icon-btn__badge[data-dot='true'] {
-  min-inline-size: 8px;
-  block-size: 8px;
+  min-inline-size: 6px;
+  block-size: 6px;
   padding: 0;
 }
 
 /* ══ StatusBadge ═════════════════════════════════════════════════
-   Icon and text carry the meaning; colour only reinforces it. */
+   Neutral unless it changes what the person would do next. */
 
 .fs-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--fs-space-1);
-  padding: 2px var(--fs-space-2);
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-surface-2);
-  font-size: var(--fs-label-size);
+  gap: 5px;
+  min-block-size: 18px;
+  padding: 0 6px;
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-highlight);
+  box-shadow: inset 0 0 0 1px var(--fs-border);
+  font-size: var(--fs-caption-size);
   font-weight: var(--fs-label-weight);
-  line-height: 1.4;
-  color: var(--fs-status-color, var(--fs-text-3));
+  line-height: 18px;
+  color: var(--fs-status-color, var(--fs-text-2));
+  white-space: nowrap;
 }
 
 .fs-status[data-size='md'] {
-  padding: var(--fs-space-1) var(--fs-space-3);
+  min-block-size: 22px;
+  padding-inline: 8px;
 }
 
-.fs-status[data-status='running'] {
-  --fs-status-color: var(--fs-info);
-}
+.fs-status[data-status='running'],
 .fs-status[data-status='waiting'] {
-  --fs-status-color: var(--fs-warning);
+  --fs-status-color: var(--fs-accent-ink);
+  background: var(--fs-accent-veil);
+  box-shadow: none;
 }
 .fs-status[data-status='succeeded'] {
   --fs-status-color: var(--fs-success);
 }
 .fs-status[data-status='failed'] {
   --fs-status-color: var(--fs-danger);
+  background: var(--hoard-peligro-velo);
+  box-shadow: none;
 }
 
 .fs-status__spin {
@@ -250,65 +283,56 @@
   }
 }
 
-/* ══ ActivityDot ═════════════════════════════════════════════════
-   "This one is alive", in every list that shows a conversation. The three
-   states differ in movement as well as in colour: only the one that is
-   working breathes. */
+/* ══ ActivityDot: "this one is working" ══════════════════════════
+   A three-bar meter that only moves while the thing works. */
 
 .fs-live {
   display: inline-flex;
   align-items: center;
-  gap: var(--fs-space-1);
+  gap: 5px;
   flex: none;
-  /* It sits before a name that is plain text, not a flex item: without this
-     the label ends up glued to it ("Working nowWriter's Hoard"). */
-  margin-inline-end: var(--fs-space-2);
+  margin-inline-end: 6px;
   color: var(--fs-live-color, var(--fs-text-3));
   font-size: var(--fs-label-size);
   line-height: 1.4;
 }
 
-/* On a tab it goes AFTER the word, so the breathing room swaps sides. */
 .fs-tab .fs-live {
-  margin-inline: var(--fs-space-2) 0;
+  margin-inline: 6px 0;
 }
 
-.fs-live[data-state='running'] {
-  --fs-live-color: var(--fs-info);
-}
+.fs-live[data-state='running'],
 .fs-live[data-state='waiting'] {
-  --fs-live-color: var(--fs-warning);
+  --fs-live-color: var(--fs-accent-ink);
 }
 
 .fs-live__dot {
   flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: var(--fs-radius-pill);
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 1px;
   background: currentColor;
 }
 
 .fs-live[data-state='running'] .fs-live__dot {
-  animation: fs-breathe 1.4s var(--fs-ease) infinite;
+  inline-size: 11px;
+  block-size: 9px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--fs-brand) 0 3px, transparent 3px 4px);
+  animation: fs-vu 0.8s steps(4) infinite alternate;
 }
 
-/* A11Y-02: reusable visually-hidden-but-announced utility (the streaming
-   grouped-announcement region in Transcript.tsx uses this; anything else in
-   Studio needing the same "hidden from the eye, not from a screen reader"
-   treatment can reuse it instead of re-deriving the clip-path idiom). */
-.fs-sr-only {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+@keyframes fs-vu {
+  from {
+    clip-path: inset(0 70% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
 }
 
-/* Hidden from the eye, not from a screen reader: the dot's only name. */
+/* A11Y-02: reusable visually-hidden-but-announced utility. */
+.fs-sr-only,
 .fs-live__label[data-quiet] {
   position: absolute;
   inline-size: 1px;
@@ -327,87 +351,106 @@
   }
 }
 
-/* ══ Skeleton ════════════════════════════════════════════════════ */
+/* ══ Meter: a segmented gauge ════════════════════════════════════
+   Amber while something works; neutral to measure (memory, disk). */
 
-.fs-skeleton {
+.fs-meter {
+  --v: 0;
   position: relative;
+  display: block;
+  block-size: 5px;
   overflow: hidden;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-surface-2);
+  border-radius: 1px;
+  background: var(--fs-well);
+  box-shadow: 0 1px 0 var(--fs-border);
 }
 
-.fs-skeleton::after {
+.fs-meter::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--fs-surface-3) 80%, var(--fs-text-3)),
-    transparent
-  );
-  translate: -100% 0;
-  animation: fs-shimmer 1400ms var(--fs-ease) infinite;
+  background: var(--fs-brand);
+  transform: scaleX(var(--v));
+  transform-origin: 0 50%;
+  transition: transform var(--fs-duration-slow) linear;
 }
 
-@keyframes fs-shimmer {
-  to {
-    translate: 100% 0;
-  }
+.fs-meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 4px, var(--fs-well) 4px 5px);
 }
 
-/* A loop is exactly what reduced motion is for: the surface stays, the
-   sweep goes, and aria-busy still announces the wait. */
-@media (prefers-reduced-motion: reduce) {
-  .fs-skeleton::after {
-    animation: none;
-    opacity: 0;
-  }
+.fs-meter[data-tone='neutral']::before {
+  background: var(--fs-text-3);
 }
 
-/* ══ EmptyState ══════════════════════════════════════════════════ */
+.fs-meter[data-tone='danger']::before {
+  background: var(--fs-danger);
+}
+
+/* ══ Skeleton: the shape of what is coming, still ════════════════ */
+
+.fs-skeleton {
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-highlight);
+}
+
+/* ══ EmptyState: what happens and the way out ════════════════════ */
 
 .fs-empty {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: var(--fs-space-3);
-  padding: var(--fs-space-7) var(--fs-space-5);
-  border: 1px dashed var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
+  align-items: flex-start;
+  gap: var(--fs-space-2);
+  padding: var(--fs-space-6) var(--fs-space-4);
+  color: var(--fs-text-2);
 }
 
 .fs-empty__icon {
-  color: var(--fs-text-3);
+  display: none;
 }
 
 .fs-empty__title {
-  font-size: var(--fs-title-size);
-  font-weight: var(--fs-title-weight);
-  letter-spacing: var(--fs-title-tracking);
+  font-size: var(--fs-body-size);
+  font-weight: 600;
+  color: var(--fs-text-1);
 }
 
 .fs-empty__body {
   color: var(--fs-text-2);
-  max-inline-size: 46ch;
+  max-inline-size: 62ch;
 }
 
 .fs-empty__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--fs-space-2);
   margin-block-start: var(--fs-space-1);
 }
 
-/* ══ Overlays: Dialog, Menu, Popover ═════════════════════════════
-   The only three places a shadow is allowed. */
+/* ══ Overlays: Dialog, Menu, Popover, Toast ══════════════════════
+   Dense glass over whatever is behind. Inside it no more glass: the
+   hover, the selection and the well are the only fills. */
 
 .fs-overlay-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.5);
+  background: var(--hoard-velo);
   animation: fs-fade-in var(--fs-duration-normal) var(--fs-ease);
+}
+
+.fs-dialog,
+.fs-menu,
+.fs-popover,
+.fs-toast {
+  background: var(--hoard-grano), var(--hoard-cristal-denso);
+  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
+  backdrop-filter: var(--hoard-desenfoque-denso);
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--hoard-filo), var(--hoard-s3);
+  color: var(--fs-text-1);
 }
 
 .fs-dialog {
@@ -415,22 +458,19 @@
   inset-block-start: 50%;
   inset-inline-start: 50%;
   translate: -50% -50%;
-  inline-size: min(560px, calc(100vw - var(--fs-space-5) * 2));
-  max-block-size: calc(100vh - var(--fs-space-6) * 2);
+  inline-size: min(560px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 48px);
   overflow: auto;
-  padding: var(--fs-space-5);
-  background: var(--fs-surface-3);
-  border: 1px solid var(--fs-border-strong);
-  border-radius: var(--fs-radius-panel);
-  box-shadow: var(--fs-shadow-overlay);
+  padding: var(--fs-space-4);
+  border-radius: var(--fs-radius-window);
   animation: fs-dialog-in var(--fs-duration-normal) var(--fs-ease);
 }
 
 .fs-dialog__title {
+  margin-block-end: var(--fs-space-2);
   font-size: var(--fs-title-size);
   font-weight: var(--fs-title-weight);
-  letter-spacing: var(--fs-title-tracking);
-  margin-block-end: var(--fs-space-2);
+  line-height: 1.45;
 }
 
 .fs-dialog__body {
@@ -439,9 +479,10 @@
 
 .fs-dialog__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--fs-space-2);
-  margin-block-start: var(--fs-space-5);
+  margin-block-start: var(--fs-space-4);
 }
 
 @keyframes fs-fade-in {
@@ -453,24 +494,22 @@
 @keyframes fs-dialog-in {
   from {
     opacity: 0;
-    translate: -50% -46%;
-    scale: 0.98;
+    scale: 0.985;
   }
 }
 
 .fs-menu,
 .fs-popover {
-  min-inline-size: 200px;
+  min-inline-size: 196px;
+  max-block-size: min(72dvh, 720px);
+  overflow: auto;
   padding: var(--fs-space-1);
-  background: var(--fs-surface-3);
-  border: 1px solid var(--fs-border-strong);
   border-radius: var(--fs-radius-panel);
-  box-shadow: var(--fs-shadow-overlay);
   animation: fs-pop-in var(--fs-duration-fast) var(--fs-ease);
 }
 
 .fs-popover {
-  padding: var(--fs-space-4);
+  padding: var(--fs-space-3);
   max-inline-size: 320px;
 }
 
@@ -478,10 +517,11 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-2);
-  padding: var(--fs-space-2) var(--fs-space-3);
+  min-block-size: 28px;
+  padding: 4px 8px;
   border-radius: var(--fs-radius-control);
-  font-size: var(--fs-label-size);
-  color: var(--fs-text-2);
+  font-size: var(--fs-body-size);
+  color: var(--fs-text-1);
   cursor: pointer;
   user-select: none;
   outline: none; /* guard-ok: Radix owns roving focus here and paints it via
@@ -489,19 +529,26 @@
                     A second native ring would double up on the same item. */
 }
 
+.fs-menu__item svg {
+  flex: none;
+  color: var(--fs-text-3);
+}
+
 /* Radix moves a data-highlighted attribute with both mouse and keyboard,
    so hover and arrow keys land on exactly the same visual state. */
-.fs-menu__item[data-highlighted] {
-  background: var(--fs-surface-2);
+.fs-menu__item[data-highlighted],
+.fs-qmenu__list .fs-menu__item:hover {
+  background: var(--fs-selected);
   color: var(--fs-text-1);
 }
 
 .fs-menu__item[data-disabled] {
-  opacity: 0.4;
+  color: var(--fs-text-off);
   pointer-events: none;
 }
 
-.fs-menu__item[data-variant='danger'] {
+.fs-menu__item[data-variant='danger'],
+.fs-menu__item[data-variant='danger'] svg {
   color: var(--fs-danger);
 }
 
@@ -511,10 +558,16 @@
   background: var(--fs-border);
 }
 
+@media (pointer: coarse), (max-width: 767px) {
+  .fs-menu__item {
+    min-block-size: 42px;
+  }
+}
+
 @keyframes fs-pop-in {
   from {
     opacity: 0;
-    scale: 0.97;
+    translate: 0 -3px;
   }
 }
 
@@ -527,86 +580,71 @@
   }
 }
 
-/* ══ ExecutionTrace — the signature element ══════════════════════
-   A thin vertical rail threading context → steps → artifact. It is the
-   one thing Faustus shows that the other workspaces hide, so it earns
-   the only piece of deliberate character in the system.
+/* Toast: something just happened (components/Toast.tsx). */
+.fs-toast {
+  position: fixed;
+  inset-block-end: calc(var(--fs-status-h) + var(--fs-space-4));
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fs-space-2);
+  min-block-size: 38px;
+  max-inline-size: min(92vw, 560px);
+  padding: 4px 6px 4px 14px;
+  border-radius: var(--fs-radius-panel);
+  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
+}
 
-   Anatomy: 2px rail · 10px nodes · label row · right-aligned meta.
-   The active node breathes in OPACITY only — never position, never
-   size — so it survives reduced motion by simply standing still. */
+/* ══ ExecutionTrace: a run's steps, read as rows ═════════════════ */
 
 .fs-trace {
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding-inline-start: var(--fs-space-1);
+  border-radius: var(--fs-radius-control);
+  background: var(--fs-well);
+  box-shadow: 0 1px 0 var(--fs-border);
 }
 
 .fs-trace__step {
   position: relative;
   display: grid;
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 8px 1fr auto;
   align-items: baseline;
-  gap: var(--fs-space-3);
-  padding-block: var(--fs-space-2);
-  padding-inline-end: var(--fs-space-2);
+  gap: var(--fs-space-2);
+  min-block-size: 27px;
+  padding: 4px 10px;
 }
 
-/* The rail is drawn by the steps themselves, so it can never desync
-   from them: each step paints the segment above its own node. */
-.fs-trace__step::before {
-  content: '';
-  position: absolute;
-  inset-block: 0 auto;
-  inset-inline-start: 8px;
-  block-size: 100%;
-  inline-size: 2px;
-  background: var(--fs-border);
-}
-
-.fs-trace__step:first-child::before {
-  inset-block-start: 50%;
-  block-size: 50%;
-}
-
-.fs-trace__step:last-child::before {
-  block-size: 50%;
-}
-
-.fs-trace__step[data-state='succeeded']::before,
-.fs-trace__step[data-state='running']::before {
-  background: color-mix(in srgb, var(--fs-brand) 45%, var(--fs-border));
+.fs-trace__step + .fs-trace__step,
+.fs-trace__collapsed + .fs-trace__step {
+  border-block-start: 1px solid var(--fs-border);
 }
 
 .fs-trace__node {
-  position: relative;
-  z-index: 1;
-  inline-size: 10px;
-  block-size: 10px;
-  margin-inline-start: 4px;
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-surface-3);
-  border: 2px solid var(--fs-border-strong);
+  inline-size: 3px;
+  block-size: 11px;
+  border-radius: 1px;
+  background: var(--fs-text-off);
   justify-self: start;
   align-self: center;
 }
 
 .fs-trace__step[data-state='succeeded'] .fs-trace__node {
-  background: var(--fs-success);
-  border-color: var(--fs-success);
+  background: var(--fs-text-3);
 }
 
 .fs-trace__step[data-state='failed'] .fs-trace__node {
   background: var(--fs-danger);
-  border-color: var(--fs-danger);
 }
 
+.fs-trace__step[data-state='running'] .fs-trace__node,
 .fs-trace__step[data-state='waiting'] .fs-trace__node,
 .fs-trace__step[data-state='partial'] .fs-trace__node,
 .fs-trace__step[data-state='outcome_unknown'] .fs-trace__node {
-  background: var(--fs-warning);
-  border-color: var(--fs-warning);
+  background: var(--fs-brand);
 }
 
 .fs-studio__uncertain {
@@ -619,47 +657,14 @@
 .fs-studio__uncertain > svg { flex-shrink: 0; margin-block-start: 2px; }
 .fs-studio__uncertain-reason { display: block; color: var(--fs-text-2); }
 
-.fs-trace__step[data-state='running'] .fs-trace__node {
-  background: var(--fs-brand);
-  border-color: var(--fs-brand);
-}
-
-/* The halo, not the node, is what breathes. */
-.fs-trace__step[data-state='running'] .fs-trace__node::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border-radius: var(--fs-radius-pill);
-  border: 2px solid var(--fs-brand);
-  animation: fs-breathe 2s var(--fs-ease) infinite;
-}
-
-@keyframes fs-breathe {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 0.12;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fs-trace__step[data-state='running'] .fs-trace__node::after {
-    animation: none;
-    opacity: 0.45;
-  }
-}
-
 .fs-trace__label {
-  font-size: var(--fs-body-size);
   color: var(--fs-text-2);
 }
 
 .fs-trace__step[data-state='running'] .fs-trace__label,
 .fs-trace__step[data-state='waiting'] .fs-trace__label {
   color: var(--fs-text-1);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .fs-trace__step[data-state='queued'] .fs-trace__label {
@@ -672,15 +677,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Collapsed run of finished steps: the history stays on the rail as a
-   single line you can open, instead of scrolling past twelve green ticks. */
+/* Collapsed run of finished steps: one line you can open. */
 .fs-trace__collapsed {
-  position: relative;
-  display: grid;
-  grid-template-columns: 18px 1fr;
-  gap: var(--fs-space-3);
+  display: flex;
   align-items: center;
-  padding-block: var(--fs-space-2);
+  gap: var(--fs-space-2);
+  inline-size: 100%;
+  min-block-size: 27px;
+  padding: 4px 10px;
   border: 0;
   background: none;
   font: inherit;
@@ -688,24 +692,11 @@
   color: var(--fs-text-3);
   cursor: pointer;
   text-align: start;
-  inline-size: 100%;
-}
-
-.fs-trace__collapsed::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 8px;
-  inline-size: 2px;
-  background: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--fs-brand) 45%, var(--fs-border)) 0 3px,
-    transparent 3px 7px
-  );
 }
 
 .fs-trace__collapsed:hover {
-  color: var(--fs-text-2);
+  background: var(--fs-highlight);
+  color: var(--fs-text-1);
 }
 
 /* QuickMenu: the dependency-free dropdown (components/QuickMenu.tsx), shared by
@@ -718,7 +709,7 @@
 
 .fs-qmenu__list {
   position: absolute;
-  inset-block-start: calc(100% + 6px);
+  inset-block-start: calc(100% + 4px);
   z-index: 20;
   min-inline-size: 220px;
 }
@@ -738,25 +729,26 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
-  min-block-size: auto;
 }
 
 .fs-qmenu__list .fs-menu__item[data-active] {
-  background: color-mix(in srgb, var(--fs-brand) 12%, transparent);
+  background: var(--fs-selected);
 }
 
-/* ── Chip and field: the small controls every tool screen uses (Notas,
-   Memoria…). Studio keeps its older .fs-studio__chip twin. ── */
+/* ── Chip, tab strip, field, switch, segment: the small controls every
+   tool screen uses. A chip is a small key; on, it stays down. ── */
 
-.fs-chip {
+.fs-chip,
+.fs-studio__chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   block-size: var(--fs-control-sm);
-  padding: 0 var(--fs-space-3);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-pill);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
   background: transparent;
+  box-shadow: inset 0 0 0 1px var(--fs-border);
   color: var(--fs-text-2);
   font: inherit;
   font-size: var(--fs-label-size);
@@ -764,23 +756,27 @@
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background-color var(--fs-duration-fast) var(--fs-ease),
-    border-color var(--fs-duration-fast) var(--fs-ease),
-    color var(--fs-duration-fast) var(--fs-ease),
-    translate var(--fs-duration-normal) var(--fs-ease-spring);
+    background-color var(--fs-duration-normal) var(--fs-ease),
+    box-shadow var(--fs-duration-normal) var(--fs-ease),
+    color var(--fs-duration-normal) var(--fs-ease);
 }
 
-.fs-chip:hover {
+.fs-chip:hover,
+.fs-studio__chip:hover:not(:disabled) {
   color: var(--fs-text-1);
-  border-color: var(--fs-border-strong);
-  translate: 0 -1px;
+  background: var(--fs-highlight);
+  box-shadow: inset 0 0 0 1px var(--fs-border-strong);
 }
 
-.fs-chip[data-on] {
-  background: var(--fs-ember);
-  border-color: color-mix(in srgb, var(--fs-brand) 60%, var(--fs-border));
+.fs-chip[data-on],
+.fs-chip[aria-pressed='true'],
+.fs-chip[aria-selected='true'],
+.fs-studio__chip[data-on],
+.fs-studio__chip[aria-pressed='true'],
+.fs-studio__chip[data-state='open'] {
+  background: var(--fs-selected);
   color: var(--fs-text-1);
-  box-shadow: 0 0 14px var(--fs-ember-faint);
+  box-shadow: inset 0 0 0 1px var(--fs-border-strong);
 }
 
 /* A labelled checkbox: the switch-shaped preference every screen has. */
@@ -789,70 +785,60 @@
   align-items: center;
   gap: var(--fs-space-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-body-size);
   cursor: pointer;
-}
-
-.fs-switch input {
-  accent-color: var(--fs-brand);
-  inline-size: 16px;
-  block-size: 16px;
 }
 
 .fs-field {
   min-inline-size: 0;
-  block-size: var(--fs-control-sm);
-  padding: 0 var(--fs-space-3);
-  border: 1px solid var(--fs-border);
+  block-size: var(--fs-control-md);
+  padding: 0 9px;
+  border: 0;
   border-radius: var(--fs-radius-control);
-  background: var(--fs-surface-1);
+  background: var(--fs-input);
+  box-shadow: inset 0 0 0 1px var(--fs-line), 0 1px 0 var(--fs-border);
   color: var(--fs-text-1);
   font: inherit;
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-body-size);
+  transition: box-shadow var(--fs-duration-normal) var(--fs-ease);
 }
 
-.fs-field:focus-visible {
-  outline: 2px solid var(--fs-brand);
-  outline-offset: 1px;
+.fs-field:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--fs-text-off), 0 1px 0 var(--fs-border);
 }
 
-/* Toast: a short status line, portalled into the overlay root (components/Toast.tsx). */
+.fs-field::placeholder {
+  color: var(--fs-text-3);
+}
 
-.fs-toast {
-  position: fixed;
-  inset-block-end: var(--fs-space-5);
-  inset-inline-start: 50%;
-  translate: -50% 0;
-  z-index: 70;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fs-space-3);
-  max-inline-size: min(92vw, 560px);
-  padding: var(--fs-space-2) var(--fs-space-4);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-surface-2);
-  color: var(--fs-text-1);
-  font-size: var(--fs-label-size);
-  box-shadow: var(--fs-shadow-overlay);
-  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
+.fs-app .fs-field:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 1px var(--fs-focus), 0 0 0 1px var(--fs-focus);
 }
 
 /* ── Small layout helpers shared by the workbench screens ── */
 
-/* A short note inside a panel (a warning, an explanation). Lives here
-   because Inicio, Correo and the composer all use it. */
+/* Something pending right here (a warning, a note): a strip, not a card. */
 .fs-notice {
-  padding: var(--fs-space-3) var(--fs-space-4);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--fs-radius-control);
   background: var(--fs-surface-1);
+  box-shadow: inset 0 0 0 1px var(--fs-border);
   color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-body-size);
 }
 
 .fs-notice[data-tone='warning'] {
-  border-color: color-mix(in srgb, var(--fs-warning) 40%, var(--fs-border));
+  background: var(--fs-accent-veil);
+  box-shadow: none;
+  color: var(--fs-text-1);
+}
+
+.fs-notice[data-tone='danger'] {
+  background: var(--hoard-peligro-velo);
+  box-shadow: none;
+  color: var(--fs-danger);
 }
 
 .fs-muted {
@@ -872,89 +858,122 @@
   flex-wrap: wrap;
 }
 
-/* A segmented control: one choice among a few, rendered as radios. */
+/* A segmented control: a sunk track, a raised key on the chosen one. */
 .fs-seg {
   display: inline-flex;
+  gap: 1px;
+  min-block-size: var(--fs-control-md);
   padding: 2px;
-  border: 1px solid var(--fs-border);
+  border: 0;
   border-radius: var(--fs-radius-control);
-  background: var(--fs-surface-1);
+  background: var(--fs-well);
+  box-shadow: var(--hoard-hundido), 0 1px 0 var(--fs-border);
 }
 
 .fs-seg button {
   flex: 1;
-  padding: var(--fs-space-1) var(--fs-space-3);
+  padding: 0 10px;
   white-space: nowrap;
   border: 0;
-  border-radius: calc(var(--fs-radius-control) - 2px);
+  border-radius: var(--fs-radius-sm);
   background: none;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-body-size);
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--fs-duration-fast) var(--fs-ease), color var(--fs-duration-fast) var(--fs-ease);
+  transition: color var(--fs-duration-normal) var(--fs-ease);
 }
 
-.fs-seg button[aria-checked='true'] {
-  background: var(--fs-surface-3);
+.fs-seg button:hover {
   color: var(--fs-text-1);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5); /* guard-ok: the lift under a pressed segment, not a surface */
 }
 
-/* ── Avatars: initials on one of seven palette hues, stable per name (mail senders, group participants) ── */
+.fs-seg button[aria-checked='true'],
+.fs-seg button[aria-pressed='true'],
+.fs-seg button[aria-selected='true'] {
+  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+  color: var(--fs-text-1);
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde);
+}
+
+/* The tone of an app: three pixels beside its name, nowhere else. */
+.fs-canal {
+  display: inline-block;
+  flex: none;
+  inline-size: 3px;
+  block-size: 11px;
+  border-radius: 1px;
+  background: var(--hoard-tono);
+}
+
+/* A key drawn as a key. */
+.fs-app kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-highlight);
+  box-shadow: inset 0 0 0 1px var(--fs-border), 0 1px 0 var(--fs-line);
+  color: var(--fs-text-2);
+  font-family: var(--fs-font-ui);
+  font-size: var(--fs-caption-size);
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fs-app .fs-btn[data-variant='primary'] kbd {
+  background: color-mix(in srgb, var(--fs-on-brand) 12%, transparent);
+  box-shadow: none;
+  color: inherit;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .fs-app .fs-btn kbd {
+    display: none;
+  }
+}
+
+/* ── Avatars: initials on one of seven muted hues, stable per name ── */
 
 .fs-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: 50%;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--fs-radius-control);
   background: color-mix(in srgb, var(--fs-avatar-hue) 22%, var(--fs-surface-2));
-  color: color-mix(in srgb, var(--fs-avatar-hue) 80%, var(--fs-text-1));
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  --fs-avatar-hue: var(--fs-brand);
+  color: color-mix(in srgb, var(--fs-avatar-hue) 75%, var(--fs-text-1));
+  font-size: var(--fs-caption-size);
+  font-weight: 600;
+  --fs-avatar-hue: var(--fs-hue-0);
 }
 
 .fs-avatar[data-size='sm'] {
-  inline-size: 22px;
-  block-size: 22px;
-  font-size: 9px;
+  inline-size: 20px;
+  block-size: 20px;
+  font-size: 0.6875rem;
 }
 
 .fs-avatar[data-size='lg'] {
-  inline-size: 40px;
-  block-size: 40px;
-  font-size: 13px;
+  inline-size: 36px;
+  block-size: 36px;
+  font-size: var(--fs-body-size);
 }
 
-.fs-avatar[data-hue='1'] {
-  --fs-avatar-hue: var(--fs-info);
-}
-
-.fs-avatar[data-hue='2'] {
-  --fs-avatar-hue: var(--fs-success);
-}
-
-.fs-avatar[data-hue='3'] {
-  --fs-avatar-hue: var(--fs-warning);
-}
-
-.fs-avatar[data-hue='4'] {
-  --fs-avatar-hue: var(--fs-aurora-a);
-}
-
-.fs-avatar[data-hue='5'] {
-  --fs-avatar-hue: var(--fs-aurora-b);
-}
-
-.fs-avatar[data-hue='6'] {
-  --fs-avatar-hue: var(--fs-aurora-c);
-}
-
+.fs-avatar[data-hue='1'] { --fs-avatar-hue: var(--fs-hue-1); }
+.fs-avatar[data-hue='2'] { --fs-avatar-hue: var(--fs-hue-2); }
+.fs-avatar[data-hue='3'] { --fs-avatar-hue: var(--fs-hue-3); }
+.fs-avatar[data-hue='4'] { --fs-avatar-hue: var(--fs-hue-4); }
+.fs-avatar[data-hue='5'] { --fs-avatar-hue: var(--fs-hue-5); }
+.fs-avatar[data-hue='6'] { --fs-avatar-hue: var(--fs-hue-6); }
 
 /* ── VRAM admission: "no room — unload which?" (screens/VramAdmissionDialog) ── */
 
@@ -1221,7 +1240,6 @@
 
 .fs-timeline__title {
   font-weight: var(--fs-label-weight);
-  letter-spacing: 0.02em;
 }
 
 .fs-timeline__rows {
@@ -1280,9 +1298,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
   text-align: center;
   white-space: nowrap;
 }
@@ -1345,7 +1361,6 @@
 
 .fs-turncost__title {
   font-weight: var(--fs-label-weight);
-  letter-spacing: 0.02em;
 }
 
 .fs-turncost__total,
@@ -1435,9 +1450,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
   white-space: nowrap;
 }
 

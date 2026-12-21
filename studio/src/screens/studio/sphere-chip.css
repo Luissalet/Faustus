@@ -59,7 +59,7 @@
 
 .fs-sphere__heading {
   padding: var(--fs-space-1) var(--fs-space-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -69,13 +69,13 @@
 }
 
 .fs-sphere__check {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-sphere__notice {
   margin: var(--fs-space-1) 0 0;
   padding: var(--fs-space-1) var(--fs-space-3);
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-danger);
 }
 

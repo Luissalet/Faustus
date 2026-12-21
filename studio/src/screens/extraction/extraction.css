@@ -18,7 +18,7 @@
 
 .fs-extract__head h1 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--fs-f4);
 }
 
 .fs-extract__head p {
@@ -54,12 +54,12 @@
 
 .fs-extract__panel h2 {
   margin: 0 0 0.75rem;
-  font-size: 1rem;
+  font-size: var(--fs-f3);
 }
 
 .fs-extract__panel h3 {
   margin: 1rem 0 0.5rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-f3);
 }
 
 .fs-extract__list {
@@ -110,7 +110,7 @@
   flex-direction: column;
   gap: 0.35rem;
   margin-bottom: 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-f2);
 }
 
 .fs-extract__label input,
@@ -139,7 +139,7 @@
 .fs-extract__hint {
   margin: 0 0 0.75rem;
   color: var(--muted, inherit);
-  font-size: 0.9rem;
+  font-size: var(--fs-f2);
 }
 
 .fs-extract__limits {
@@ -155,7 +155,7 @@
 .fs-extract__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: var(--fs-f2);
 }
 
 .fs-extract__table th,
@@ -176,14 +176,14 @@
   margin-left: 0.4rem;
   padding: 0.05rem 0.35rem;
   border: 1px solid var(--border, currentColor);
-  border-radius: 999px;
-  font-size: 0.75rem;
+  border-radius: var(--fs-radius-pill);
+  font-size: var(--fs-f1);
 }
 
 .fs-extract__unit {
   display: block;
   margin-top: 0.2rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-f1);
   color: var(--muted, inherit);
 }
 

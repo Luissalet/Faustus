@@ -196,7 +196,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: 600;
 }
 
@@ -210,13 +210,13 @@
   border-radius: var(--fs-radius-pill);
   border: 1px dashed var(--fs-border);
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   white-space: nowrap;
 }
 
 .fs-sc__repo-project {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -230,7 +230,7 @@
 }
 
 .fs-sc__repo-ab {
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-2);
   white-space: nowrap;
 }
@@ -317,7 +317,7 @@
 }
 
 .fs-sc__branch-tag {
-  font-size: 10px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
@@ -333,7 +333,7 @@
   margin: var(--fs-space-2) 0 0;
   padding-inline-start: var(--fs-space-4);
   font-family: var(--fs-font-code);
-  font-size: 12px;
+  font-size: var(--fs-f1);
 }
 
 /* ── Changes pane ── */
@@ -429,8 +429,8 @@
   inline-size: 16px;
   block-size: 16px;
   border-radius: 3px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   color: var(--fs-text-3);
   background: var(--fs-surface-3);
 }
@@ -455,7 +455,7 @@
   flex: 0 0 auto;
   display: flex;
   gap: var(--fs-space-2);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-family: var(--fs-font-code);
 }
 
@@ -539,7 +539,7 @@
 
 .fs-sc__ref-chip {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--fs-radius-pill);
@@ -572,7 +572,7 @@
   display: flex;
   gap: var(--fs-space-2);
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -625,7 +625,7 @@
   display: flex;
   gap: var(--fs-space-3);
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-sc__commit-meta code {
@@ -727,7 +727,7 @@
 .fs-sc__repo-header-title p {
   margin: 2px 0 0;
   font-family: var(--fs-font-code);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   overflow-wrap: anywhere;
 }
 
@@ -841,7 +841,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--fs-space-2);
-  font-size: 12px;
+  font-size: var(--fs-f1);
 }
 
 .fs-sc__compact-commits code {
@@ -895,7 +895,7 @@
   grid-area: sub;
   margin: 0;
   max-width: none;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-text-3);
 }
 
@@ -919,7 +919,7 @@
 
 .fs-radar__branch {
   font-family: var(--fs-font-code);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   white-space: nowrap;
 }
@@ -938,7 +938,7 @@
   padding: 1px 7px;
   border-radius: var(--fs-radius-pill);
   border: 1px solid var(--fs-border);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   line-height: 16px;
   white-space: nowrap;
   color: var(--fs-text-2);
@@ -994,7 +994,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-f1);
 }
 
 .fs-radar__add {
@@ -1006,7 +1006,7 @@
 
 .fs-radar__add-label {
   grid-column: 1 / -1;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-text-2);
 }
 

@@ -22,12 +22,12 @@
 
 .fs-canvas__muted {
   color: var(--fs-text-3);
-  font-size: 0.8rem;
+  font-size: var(--fs-f1);
 }
 
 .fs-canvas__error {
   color: var(--fs-danger);
-  font-size: 0.85rem;
+  font-size: var(--fs-f2);
 }
 
 .fs-canvas__body {
@@ -93,10 +93,10 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.8rem;
+  font-size: var(--fs-f1);
 }
 
 .fs-canvas__hint {
   color: var(--fs-text-3);
-  font-size: 0.78rem;
+  font-size: var(--fs-f1);
 }

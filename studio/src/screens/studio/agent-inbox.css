@@ -46,7 +46,7 @@
 
 .fs-agentbox__heading {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fs-text-1);
 }
 
@@ -118,10 +118,8 @@
   background: color-mix(in srgb, var(--fs-warning) 22%, transparent);
   border: 1px solid color-mix(in srgb, var(--fs-warning) 60%, transparent);
   color: var(--fs-warning);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
+  font-weight: 600;
 }
 
 /* In the transcript: another agent's words. On the left, apart from the person's
@@ -161,7 +159,7 @@
 }
 
 .fs-agentmsg__from {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fs-text-1);
 }
 

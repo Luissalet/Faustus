@@ -11,6 +11,6 @@
 .fs-dictation__heading time, .fs-dictation small { color: var(--fs-text-2); }
 .fs-dictation__text { white-space: pre-wrap; max-width: 72ch; }
 .fs-dictation textarea { width: 100%; resize: vertical; }
-.fs-dictation input, .fs-dictation select, .fs-dictation textarea { font-size: 1rem; }
+.fs-dictation input, .fs-dictation select, .fs-dictation textarea { font-size: var(--fs-f3); }
 .fs-dictation button { min-height: 44px; }
 @media (max-width: 540px) { .fs-dictation__form { align-items: stretch; } .fs-dictation__form label { flex-basis: 100%; } }

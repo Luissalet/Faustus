@@ -9,9 +9,9 @@
   --fs-pv-memory: var(--fs-info);
   --fs-pv-chat: var(--fs-success);
   --fs-pv-file: var(--fs-warning);
-  --fs-pv-checkpoint: var(--fs-aurora-a);
-  --fs-pv-expert: var(--fs-aurora-b);
-  --fs-pv-corpus: var(--fs-aurora-c);
+  --fs-pv-checkpoint: var(--fs-hue-4);
+  --fs-pv-expert: var(--fs-hue-5);
+  --fs-pv-corpus: var(--fs-hue-6);
   --fs-pv-node: var(--fs-text-3);
 }
 
@@ -56,7 +56,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-1);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-pv__scope {
@@ -78,10 +78,9 @@
   display: block;
   margin: 0;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
-  text-transform: uppercase;
 }
 
 h4.fs-pv__label {
@@ -162,11 +161,10 @@ h4.fs-pv__label {
   gap: var(--fs-space-3);
   margin: 0;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-pv__edgekey-label {
-  text-transform: uppercase;
   letter-spacing: var(--fs-label-tracking);
 }
 
@@ -197,7 +195,7 @@ h4.fs-pv__label {
   border-block-start-style: dashed;
 }
 .fs-pv__swatch[data-kind='changed'] {
-  border-color: var(--fs-aurora-a);
+  border-color: var(--fs-hue-4);
 }
 .fs-pv__swatch[data-kind='cites'] {
   border-color: var(--fs-success);
@@ -281,7 +279,7 @@ h4.fs-pv__label {
   stroke-dasharray: 6 4;
 }
 .fs-pv__edge[data-kind='changed'] {
-  stroke: var(--fs-aurora-a);
+  stroke: var(--fs-hue-4);
 }
 .fs-pv__edge[data-kind='cites'] {
   stroke: var(--fs-success);
@@ -338,7 +336,7 @@ h4.fs-pv__label {
 .fs-pv__text {
   fill: var(--fs-text-2);
   font-family: var(--fs-font-ui);
-  font-size: 14px;
+  font-size: var(--fs-f2);
   pointer-events: none;
   user-select: none;
 }
@@ -423,7 +421,7 @@ h4.fs-pv__label {
 
 .fs-pv__explain-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-f3);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -437,7 +435,7 @@ h4.fs-pv__label {
 
 .fs-pv__id {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   overflow-wrap: anywhere;
 }
 
@@ -449,7 +447,7 @@ h4.fs-pv__label {
   border-radius: var(--fs-radius-pill);
   background: color-mix(in srgb, var(--fs-pv-kind, var(--fs-pv-node)) 14%, transparent);
   color: var(--fs-text-1);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: 600;
 }
 
@@ -545,7 +543,7 @@ h4.fs-pv__label {
   --fs-pv-edge: var(--fs-danger);
 }
 .fs-pv__step[data-kind='changed'] {
-  --fs-pv-edge: var(--fs-aurora-a);
+  --fs-pv-edge: var(--fs-hue-4);
 }
 .fs-pv__step[data-kind='cites'] {
   --fs-pv-edge: var(--fs-success);
@@ -560,7 +558,7 @@ h4.fs-pv__label {
   gap: var(--fs-space-2);
   align-items: center;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-pv__step-order {
@@ -664,7 +662,7 @@ button.fs-pv__target:hover {
 
 .fs-pv__h {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-f2);
   font-weight: 600;
 }
 

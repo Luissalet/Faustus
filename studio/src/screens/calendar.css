@@ -25,11 +25,10 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-glass);
   box-shadow: var(--fs-panel-shadow);
-  backdrop-filter: blur(10px);
 }
 
 .fs-cal__quick-icon {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-cal__quick-input {
@@ -59,9 +58,8 @@
 
 .fs-cal__title {
   margin-inline-start: var(--fs-space-2);
-  font-size: 1.15rem;
+  font-size: var(--fs-f4);
   font-weight: 600;
-  letter-spacing: -0.01em;
   text-transform: capitalize;
 }
 
@@ -102,10 +100,8 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   padding-inline: 2px;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -159,7 +155,7 @@
   border-radius: 50%;
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .fs-cal__cell-events {
@@ -168,7 +164,7 @@
 }
 
 .fs-cal__more {
-  font-size: 10px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -181,7 +177,7 @@
   border: 0;
   border-radius: 4px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   line-height: 1.3;
   text-align: start;
   cursor: pointer;
@@ -263,7 +259,7 @@
 
 .fs-cal__day-when {
   grid-area: when;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -283,7 +279,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -319,20 +315,18 @@
   justify-content: space-between;
   padding: 6px 8px;
   border-block-end: 1px solid var(--fs-border);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
 .fs-cal__wday-num {
-  font-size: 1rem;
+  font-size: var(--fs-f3);
   font-weight: 600;
   color: var(--fs-text-1);
 }
 
 .fs-cal__wday[data-today] .fs-cal__wday-num {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-cal__wday-list {
@@ -428,7 +422,7 @@
   place-items: center;
   aspect-ratio: 1;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-variant-numeric: tabular-nums;
   color: var(--fs-text-2);
   cursor: pointer;
@@ -441,7 +435,7 @@
 .fs-cal__yday[data-today] {
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .fs-cal__yday[data-busy='1'] { background: color-mix(in srgb, var(--fs-brand) 18%, transparent); }
@@ -461,7 +455,7 @@
   background: transparent;
   color: var(--fs-text-1);
   font: inherit;
-  font-size: 1.1rem;
+  font-size: var(--fs-f3);
   font-weight: 600;
   padding: 4px 0;
 }
@@ -484,8 +478,6 @@
   gap: 4px;
   color: var(--fs-text-3);
   font-size: var(--fs-label-size);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .fs-cal-form__color {
@@ -530,7 +522,7 @@
 }
 
 .fs-cal-cals__source {
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -603,7 +595,7 @@
   padding: var(--fs-space-2);
   border-inline-end: 1px solid var(--fs-border);
   color: var(--fs-text-3);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   text-align: end;
 }
 
@@ -633,7 +625,7 @@
 }
 
 .fs-wk__dayhead[data-today] .fs-wk__daynum {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-wk__alldaycell {
@@ -648,7 +640,7 @@
 .fs-wk__allev {
   min-block-size: auto;
   padding: 1px 5px;
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-wk__body {
@@ -670,7 +662,7 @@
   padding-inline-end: 6px;
   translate: 0 -0.6em;
   color: var(--fs-text-3);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -709,7 +701,6 @@
   z-index: 2;
   block-size: 2px;
   background: var(--fs-brand);
-  box-shadow: 0 0 8px var(--fs-ember-strong);
   pointer-events: none;
 }
 
@@ -735,7 +726,7 @@
 }
 
 .fs-wk__ev .fs-cal-ev__time {
-  font-size: 10px;
+  font-size: var(--fs-f0);
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
 }
@@ -765,7 +756,7 @@
   border-radius: var(--fs-radius-control);
   background: var(--fs-ember);
   color: var(--fs-text-1);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }

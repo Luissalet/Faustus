@@ -4,10 +4,10 @@
 .fs-pz [hidden], .fs-pz[hidden] { display: none !important; }
 
 .fs-pz-head { display: flex; align-items: center; gap: 4px; padding: 6px var(--fs-space-3); border-block-end: 1px solid var(--fs-border); min-inline-size: 0; }
-.fs-pz-title { flex: 0 1 auto; min-inline-size: 60px; text-overflow: ellipsis; font: inherit; font-size: 13px; font-weight: 600; color: var(--fs-text-1); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; }
+.fs-pz-title { flex: 0 1 auto; min-inline-size: 60px; text-overflow: ellipsis; font: inherit; font-size: var(--fs-f2); font-weight: 600; color: var(--fs-text-1); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; }
 .fs-pz-title:hover { border-color: var(--fs-border); }
 .fs-pz-title:focus { border-color: var(--fs-accent, var(--fs-brand)); background: var(--fs-surface-1); }
-.fs-pz-status { font-size: 11px; color: var(--fs-text-3); white-space: nowrap; padding-inline: 6px; }
+.fs-pz-status { font-size: var(--fs-f0); color: var(--fs-text-3); white-space: nowrap; padding-inline: 6px; }
 .fs-pz-status[data-state='error'] { color: var(--fs-danger); }
 .fs-pz-grow { flex: 1 1 auto; }
 .fs-pz-sep { inline-size: 1px; block-size: 18px; background: var(--fs-border); margin-inline: 4px; flex: none; }
@@ -24,7 +24,7 @@
 .fs-pz .react-flow__node { cursor: default; }
 
 /* items */
-.fs-pz-item { position: relative; inline-size: 100%; block-size: 100%; color: var(--pz-ink); font-size: 14px; line-height: 1.35; --pz-fill: var(--pz-paper); }
+.fs-pz-item { position: relative; inline-size: 100%; block-size: 100%; color: var(--pz-ink); font-size: var(--fs-f2); line-height: 1.35; --pz-fill: var(--pz-paper); }
 .fs-pz-item[data-kind='sticky'] { background: var(--pz-c, var(--fs-sticky)); color: var(--fs-sticky-ink); border-radius: 4px; box-shadow: 0 1px 2px var(--fs-shade-25), 0 6px 14px -8px var(--fs-shade-35); padding: 10px 12px; }
 .fs-pz-item[data-kind='rect'], .fs-pz-item[data-kind='ellipse'] { background: color-mix(in srgb, var(--pz-c, var(--fs-surface-2)) 22%, var(--fs-surface-1)); border: 2px solid var(--pz-c, var(--pz-stroke)); display: grid; place-items: center; padding: 8px 12px; }
 .fs-pz-item[data-kind='rect'] { border-radius: 6px; }
@@ -32,16 +32,16 @@
 .fs-pz-item[data-kind='diamond'] { display: grid; place-items: center; padding: 18% 22%; }
 .fs-pz-bgshape { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; fill: color-mix(in srgb, var(--pz-c, var(--fs-surface-2)) 22%, var(--fs-surface-1)); stroke: var(--pz-c, var(--pz-stroke)); stroke-width: 2; }
 .fs-pz-item[data-kind='text'] { padding: 2px 4px; }
-.fs-pz-item[data-kind='text'] .fs-pz-text { color: var(--pz-c, var(--pz-ink)); font-size: 16px; }
+.fs-pz-item[data-kind='text'] .fs-pz-text { color: var(--pz-c, var(--pz-ink)); font-size: var(--fs-f3); }
 .fs-pz-item[data-kind='link'] { background: var(--fs-surface-1); border: 1px solid var(--fs-border); border-radius: 8px; padding: 8px 10px; display: grid; align-content: center; }
-.fs-pz-link { color: var(--fs-accent, var(--fs-brand)); word-break: break-all; font-size: 13px; }
+.fs-pz-link { color: var(--fs-accent, var(--fs-brand)); word-break: break-all; font-size: var(--fs-f2); }
 .fs-pz-item[data-kind='image'] { border-radius: 6px; overflow: hidden; border: 1px solid var(--fs-border); background: var(--fs-surface-1); }
 .fs-pz-image { inline-size: 100%; block-size: 100%; object-fit: contain; display: block; pointer-events: none; user-select: none; }
 .fs-pz-item[data-kind='stroke'] { background: transparent; }
 .fs-pz-stroke { inline-size: 100%; block-size: 100%; overflow: visible; }
 .fs-pz-stroke path { stroke: var(--pz-c, var(--pz-ink)); }
 .fs-pz-item[data-kind='frame'] { border: 2px dashed var(--pz-c, var(--pz-stroke)); border-radius: 10px; background: color-mix(in srgb, var(--pz-c, var(--fs-text-3)) 6%, transparent); }
-.fs-pz-frame-title { position: absolute; inset-block-end: 100%; inset-inline-start: 0; padding: 0 2px 3px; font-size: 13px; font-weight: 600; color: var(--fs-text-2); white-space: nowrap; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.fs-pz-frame-title { position: absolute; inset-block-end: 100%; inset-inline-start: 0; padding: 0 2px 3px; font-size: var(--fs-f2); font-weight: 600; color: var(--fs-text-2); white-space: nowrap; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 .fs-pz-frame-title .fs-pz-edit { min-inline-size: 160px; block-size: 26px; resize: none; }
 
 .fs-pz-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; max-block-size: 100%; text-align: start; }
@@ -67,7 +67,7 @@
 
 /* connectors */
 .fs-pz .react-flow__edge-path { stroke-linecap: round; }
-.fs-pz-elabel { position: absolute; pointer-events: all; background: var(--fs-surface-1); color: var(--fs-text-1); border: 1px solid var(--fs-border); border-radius: 6px; padding: 1px 7px; font-size: 12px; max-inline-size: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-pz-elabel { position: absolute; pointer-events: all; background: var(--fs-surface-1); color: var(--fs-text-1); border: 1px solid var(--fs-border); border-radius: 6px; padding: 1px 7px; font-size: var(--fs-f1); max-inline-size: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-pz-elabel[data-selected] { border-color: var(--fs-accent, var(--fs-brand)); }
 .fs-pz-elabel-input { font: inherit; inline-size: 140px; color: inherit; background: transparent; border: 0; }
 .fs-app .fs-pz-elabel-input:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-radius: 0; }
@@ -77,7 +77,7 @@
 .fs-pz-draft { position: absolute; pointer-events: none; border: 2px dashed var(--fs-accent, var(--fs-brand)); background: color-mix(in srgb, var(--fs-accent, var(--fs-brand)) 10%, transparent); border-radius: 4px; }
 .fs-pz-draft[data-kind='ellipse'] { border-radius: 50%; }
 .fs-pz-cursor { position: absolute; left: 0; top: 0; z-index: 50; pointer-events: none; transform-origin: 0 0; transition: transform 0.28s cubic-bezier(.2,.7,.2,1), opacity .4s; }
-.fs-pz-cursor span { position: absolute; inset-inline-start: 14px; inset-block-start: 16px; white-space: nowrap; background: var(--c); color: var(--fs-on-solid); font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; box-shadow: 0 1px 4px var(--fs-shade-35); }
+.fs-pz-cursor span { position: absolute; inset-inline-start: 14px; inset-block-start: 16px; white-space: nowrap; background: var(--c); color: var(--fs-on-solid); font-size: var(--fs-f0); font-weight: 600; padding: 1px 7px; border-radius: 9px; box-shadow: 0 1px 4px var(--fs-shade-35); }
 .fs-pz-cursor[data-state='idle'] { opacity: .35; }
 
 /* toolbars */
@@ -95,12 +95,12 @@
 .fs-pz-swatch[data-on] { box-shadow: 0 0 0 2px var(--fs-accent, var(--fs-brand)); }
 
 /* states */
-.fs-pz-state { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--fs-text-2); font-size: 13px; z-index: 5; }
+.fs-pz-state { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--fs-text-2); font-size: var(--fs-f2); z-index: 5; }
 .fs-pz-spin { inline-size: 14px; block-size: 14px; border-radius: 50%; border: 2px solid var(--fs-border-strong, var(--fs-border)); border-block-start-color: var(--fs-accent, var(--fs-brand)); animation: fs-pz-spin .8s linear infinite; display: inline-block; }
 @keyframes fs-pz-spin { to { transform: rotate(360deg); } }
-.fs-pz-empty { position: absolute; inset-inline: 0; inset-block-start: 22%; margin-inline: auto; inline-size: min(340px, calc(100% - 40px)); text-align: center; color: var(--fs-text-2); font-size: 13px; z-index: 4; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+.fs-pz-empty { position: absolute; inset-inline: 0; inset-block-start: 22%; margin-inline: auto; inline-size: min(340px, calc(100% - 40px)); text-align: center; color: var(--fs-text-2); font-size: var(--fs-f2); z-index: 4; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
 .fs-pz-empty p { margin: 0; }
-.fs-pz-empty strong { color: var(--fs-text-1); font-size: 15px; }
+.fs-pz-empty strong { color: var(--fs-text-1); font-size: var(--fs-f3); }
 .fs-pz-empty button { pointer-events: auto; margin-block-start: 6px; }
 
 body[data-fs-panel-resizing] .fs-pz-stage { pointer-events: none; }

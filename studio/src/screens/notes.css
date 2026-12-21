@@ -23,7 +23,6 @@
   border-radius: var(--fs-radius-panel);
   background: var(--fs-glass);
   box-shadow: var(--fs-panel-shadow);
-  backdrop-filter: blur(10px);
 }
 
 .fs-notes__quick-type {
@@ -92,7 +91,6 @@
 }
 
 .fs-note:hover {
-  translate: 0 -2px;
   box-shadow: var(--fs-lift-shadow);
 }
 
@@ -195,7 +193,7 @@
 }
 
 .fs-note__link {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-note__items {
@@ -232,7 +230,7 @@
 }
 
 .fs-note__agent-status {
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-info);
 }
 
@@ -267,7 +265,7 @@
   background: var(--fs-glass);
   color: var(--fs-text-2);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-note__tag--due[data-today] {
@@ -320,7 +318,7 @@
   background: transparent;
   color: var(--fs-text-1);
   font: inherit;
-  font-size: 1.1rem;
+  font-size: var(--fs-f3);
   font-weight: 600;
   padding: 4px 0;
 }
@@ -408,8 +406,6 @@
   gap: 4px;
   color: var(--fs-text-3);
   font-size: var(--fs-label-size);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .fs-note-editor__colors {
@@ -476,7 +472,7 @@
   align-items: center;
   gap: 4px;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 @media (max-width: 767px) {

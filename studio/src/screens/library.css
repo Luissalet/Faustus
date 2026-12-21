@@ -90,9 +90,7 @@
 }
 
 .fs-card__kind {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -183,7 +181,7 @@
   background: transparent;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--fs-f1);
   cursor: pointer;
   transition:
     color var(--fs-duration-fast) var(--fs-ease),
@@ -282,7 +280,7 @@
   block-size: 24px;
   border-radius: var(--fs-radius-pill);
   background: color-mix(in srgb, var(--fs-canvas) 70%, transparent);
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-gal__more {
@@ -356,7 +354,7 @@
   border-radius: var(--fs-radius-pill);
   background: color-mix(in srgb, var(--fs-canvas) 80%, transparent);
   color: var(--fs-text-3);
-  font-size: 0.75rem;
+  font-size: var(--fs-f1);
   font-variant-numeric: tabular-nums;
 }
 
@@ -391,7 +389,7 @@
 
 .fs-viewer__name code {
   font-family: var(--fs-font-code);
-  font-size: 0.78rem;
+  font-size: var(--fs-f1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -433,7 +431,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: var(--fs-f1);
   font-weight: 600;
   color: var(--fs-text-3);
 }
@@ -446,7 +444,7 @@
 
 .fs-viewer__muted {
   color: var(--fs-text-3);
-  font-size: 0.78rem;
+  font-size: var(--fs-f1);
 }
 
 .fs-viewer__tags {
@@ -478,7 +476,7 @@
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-2);
-  font-size: 0.72rem;
+  font-size: var(--fs-f0);
 }
 
 .fs-viewer__facts {
@@ -492,7 +490,7 @@
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
   gap: var(--fs-space-2);
-  font-size: 0.78rem;
+  font-size: var(--fs-f1);
 }
 
 .fs-viewer__facts dt {
@@ -635,9 +633,7 @@
   background: var(--fs-surface-2);
   color: var(--fs-text-3);
   font-family: var(--fs-font-code);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-f0);
 }
 
 .fs-lib__icon {
@@ -684,7 +680,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: 500;
 }
 
@@ -751,7 +747,7 @@
 }
 
 .fs-lib__msg[data-role='user'] strong {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-lib__summary {
@@ -833,10 +829,9 @@
 
 .fs-his__label {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
-  text-transform: uppercase;
 }
 
 .fs-his__report {

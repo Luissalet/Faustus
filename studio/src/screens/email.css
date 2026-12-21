@@ -50,7 +50,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   font: inherit;
   font-size: var(--fs-label-size);
   cursor: pointer;
@@ -109,10 +109,8 @@
 .fs-mail__rail-title {
   padding: 0 var(--fs-space-3);
   margin-block-end: var(--fs-space-1);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   color: var(--fs-text-3);
 }
 
@@ -147,7 +145,7 @@
 
 .fs-mail__folder[data-on] {
   background: var(--fs-ember-faint);
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   font-weight: 600;
 }
 
@@ -156,8 +154,8 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-2);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   line-height: 16px;
 }
 
@@ -190,9 +188,8 @@
   background: color-mix(in srgb, var(--fs-mail-tag) 12%, transparent);
   color: color-mix(in srgb, var(--fs-mail-tag) 75%, var(--fs-text-1));
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-weight: 600;
-  letter-spacing: 0.02em;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -229,7 +226,7 @@
 }
 
 .fs-mail__tag[data-tag='newsletter'] {
-  --fs-mail-tag: var(--fs-aurora-b);
+  --fs-mail-tag: var(--fs-hue-5);
 }
 
 /* ── List ── */
@@ -316,10 +313,8 @@
   gap: var(--fs-space-1);
   margin: var(--fs-space-2) 0 2px;
   padding: 0 var(--fs-space-2);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   color: var(--fs-text-3);
 }
 
@@ -432,7 +427,7 @@
 .fs-mail__row[data-unread] .fs-mail__row-from,
 .fs-mail__row[data-unread] .fs-mail__row-subject {
   color: var(--fs-text-1);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .fs-mail__row[data-unread] .fs-mail__row-from::before {
@@ -456,7 +451,7 @@
 
 .fs-mail__row-when {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -533,7 +528,7 @@
 }
 
 .fs-mail__row-quick .fs-icon-btn[data-on] {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-mail__pager {
@@ -645,7 +640,7 @@
 .fs-mail__keys {
   margin: 0;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   max-inline-size: 42ch;
   text-align: center;
 }
@@ -681,7 +676,7 @@
 }
 
 .fs-mail__msg-actions .fs-icon-btn[data-on] {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-mail__sep {
@@ -729,10 +724,8 @@
 .fs-mail__urgency {
   padding: 1px 7px;
   border-radius: var(--fs-radius-pill);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   background: color-mix(in srgb, var(--fs-warning) 18%, transparent);
   color: var(--fs-warning);
 }
@@ -833,7 +826,7 @@
   padding: var(--fs-space-2) var(--fs-space-3);
   border: 0;
   background: none;
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   font: inherit;
   font-size: var(--fs-label-size);
   font-weight: 600;
@@ -850,7 +843,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-weight: 500;
 }
 
@@ -917,7 +910,7 @@
 }
 
 .fs-mail__body a {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-mail__body table {
@@ -963,7 +956,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   cursor: pointer;
   list-style: none;
 }
@@ -974,7 +967,6 @@
 
 .fs-mail__fold > summary::before {
   content: '···';
-  letter-spacing: 0.1em;
 }
 
 .fs-mail__fold[open] > summary::before {
@@ -1026,7 +1018,7 @@
 
 .fs-mail__bubble-date {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-mail__frame {
@@ -1082,7 +1074,7 @@
 }
 
 .fs-mail__att-open:hover {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-mail__att-name {
@@ -1094,7 +1086,7 @@
 
 .fs-mail__att-size {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-mail__note {
@@ -1458,7 +1450,7 @@
 
 .fs-mail__unsub-why {
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 
 .fs-mail__score {
@@ -1467,8 +1459,8 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-2);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 

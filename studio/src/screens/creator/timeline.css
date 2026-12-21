@@ -22,18 +22,18 @@
 
 .fs-timeline__muted {
   color: var(--fs-text-3);
-  font-size: 0.8rem;
+  font-size: var(--fs-f1);
 }
 
 .fs-timeline__error {
   color: var(--fs-danger);
-  font-size: 0.85rem;
+  font-size: var(--fs-f2);
 }
 
 .fs-timeline__validation {
-  font-size: 0.78rem;
+  font-size: var(--fs-f1);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--fs-radius-pill);
 }
 
 .fs-timeline__validation--ok {
@@ -83,13 +83,11 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  font-size: 0.72rem;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
 .fs-timeline__track-kind {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .fs-timeline__track-lane {
@@ -121,7 +119,7 @@
 
 .fs-timeline__clip-label {
   fill: var(--fs-text-1);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   user-select: none;
 }
 
@@ -153,14 +151,14 @@
 
 .fs-render-panel__header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-f2);
 }
 
 .fs-render-panel__field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-text-3);
 }
 
@@ -176,7 +174,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 10px;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   margin: 0;
 }
 
@@ -191,7 +189,7 @@
 
 .fs-render-panel__error {
   color: var(--fs-danger);
-  font-size: 12px;
+  font-size: var(--fs-f1);
   margin: 0;
 }
 
@@ -199,7 +197,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-f1);
 }
 
 .fs-render-panel__progress-bar {
@@ -217,7 +215,7 @@
 }
 
 .fs-render-panel__result {
-  font-size: 12px;
+  font-size: var(--fs-f1);
   color: var(--fs-text-1);
   margin: 0;
 }

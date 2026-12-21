@@ -10,7 +10,7 @@
 
 .fs-vix__head h1 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: var(--fs-f4);
 }
 
 .fs-vix__head p,
@@ -60,12 +60,12 @@
 
 .fs-vix__panel h2 {
   margin: 0 0 0.75rem;
-  font-size: 1rem;
+  font-size: var(--fs-f3);
 }
 
 .fs-vix__panel h3 {
   margin: 1rem 0 0.5rem;
-  font-size: 0.95rem;
+  font-size: var(--fs-f3);
 }
 
 .fs-vix__list,
@@ -135,10 +135,10 @@
 }
 
 .fs-vix__badge {
-  font-size: 0.75rem;
+  font-size: var(--fs-f1);
   padding: 0.05rem 0.4rem;
   border: 1px solid var(--border, var(--line, currentColor));
-  border-radius: 999px;
+  border-radius: var(--fs-radius-pill);
   white-space: nowrap;
 }
 
@@ -152,7 +152,7 @@
   flex-direction: column;
   gap: 0.35rem;
   margin-bottom: 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-f2);
   min-width: 0;
 }
 

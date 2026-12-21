@@ -60,7 +60,7 @@
   border-radius: 50%;
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: 10px;
+  font-size: var(--fs-f0);
 }
 
 .fs-cmp__chip-pick,
@@ -181,8 +181,8 @@
   border-radius: 50%;
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-f0);
+  font-weight: 600;
 }
 
 .fs-cmp__pane-title {
@@ -219,7 +219,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -256,10 +256,8 @@
 }
 
 .fs-cmp__role {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-f0);
+  font-weight: 600;
   color: var(--fs-text-3);
 }
 
@@ -280,7 +278,7 @@
 
 .fs-cmp__thinking summary {
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -288,7 +286,7 @@
   max-block-size: 160px;
   overflow: auto;
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   white-space: pre-wrap;
   color: var(--fs-text-3);
 }
@@ -296,7 +294,7 @@
 .fs-cmp__steps,
 .fs-cmp__metrics {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -365,7 +363,7 @@
 }
 
 .fs-cmp__pane-foot .fs-icon-btn[data-on] {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 /* ── Vote ── */
