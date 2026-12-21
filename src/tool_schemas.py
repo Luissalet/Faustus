@@ -4870,6 +4870,93 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "night_shift_queue",
+            "description": "Mark something to be finished tonight and shown in the morning to keep or discard; nothing of the user changes meanwhile. With no thing named it is this conversation. Also list or remove marks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["add", "list", "remove"], "description": "Default 'add'."},
+                    "title": {"type": "string", "description": "add: what the piece is, a few words."},
+                    "instruction": {"type": "string", "description": "add: what has to be done, in the user's words and with what this conversation already settled."},
+                    "uri": {"type": "string", "description": "add: the thing of an app, hoard://app/kind/id."},
+                    "document_id": {"type": "string", "description": "add: a document of the library."},
+                    "note_id": {"type": "string"},
+                    "assignment_id": {"type": "string"},
+                    "when": {"type": "string", "enum": ["tonight", "now"], "description": "now makes it at once in the background. Default 'tonight'."},
+                    "id": {"type": "string", "description": "remove: the mark."}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "night_shift_pick",
+            "description": "What the night turn would finish tonight and why, and what it leaves out and why. Read-only.",
+            "parameters": {"type": "object", "properties": {}, "required": []}
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "night_shift_plan",
+            "description": "Read the night turn (hours, on or off, how the last or current night went) or change it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["start", "stop", "skip", "resume"], "description": "start one now, stop the one going, skip tonight, or take the skip back. Omit to read."},
+                    "minutes": {"type": "integer", "description": "start: how long at most (default 120)."},
+                    "max_pieces": {"type": "integer", "minimum": 1, "maximum": 3, "description": "start: how many pieces."},
+                    "settings": {
+                        "type": "object",
+                        "description": "What to change for every night.",
+                        "properties": {
+                            "enabled": {"type": "boolean"}, "start": {"type": "string", "description": "HH:MM"}, "end": {"type": "string", "description": "HH:MM"},
+                            "max_pieces": {"type": "integer"}, "max_tokens": {"type": "integer"}, "suggestions": {"type": "boolean"}
+                        }
+                    }
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "night_shift_deliveries",
+            "description": "The pieces the night turn finished, waiting to be kept or discarded; with an id, one whole.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "A piece (p_...), to read it whole."},
+                    "night": {"type": "string", "description": "YYYY-MM-DD, the morning of an earlier night."}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "night_shift_decide",
+            "description": "Carry out the user's decision about a piece of the night. Only when the user said it; never decide for them.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "The piece (p_...) or the day's suggestion (o_...)."},
+                    "decision": {"type": "string", "enum": ["keep", "discard", "continue", "undo", "order", "dismiss"], "description": "keep applies it; continue opens it in a chat; undo takes the decision back; order and dismiss are for the suggestion."},
+                    "changes": {"type": "array", "items": {"type": "integer"}, "description": "keep: only these changes, by number."},
+                    "reason": {"type": "string", "description": "discard: why, if the user said it."},
+                    "when": {"type": "string", "enum": ["now", "tonight"], "description": "order: when to make it. Default now."}
+                },
+                "required": ["id", "decision"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "code_history",
             "description": "Git history understanding for a file or symbol: who changed it, how often, with which commits, what else usually changes with it, and the risk that implies. Read-only. Use it for 'who wrote this', 'how often does this file change', 'what usually changes together with this file', 'is this risky to touch', 'quien ha tocado este archivo', 'que suele cambiar junto a esto'.",
             "parameters": {

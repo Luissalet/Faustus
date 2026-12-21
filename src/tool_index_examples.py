@@ -1854,6 +1854,37 @@ EXAMPLES: Dict[str, List[str]] = {
         "stop the night shift, I need the machine now",
         "turno nocturno con un máximo de 8 tareas",
     ],
+    "night_shift_queue": [
+        "que lo haga esta noche",
+        "déjalo para esta noche y mañana lo miro",
+        "termina este documento mientras duermo",
+        "finish this overnight",
+        "qué tienes apuntado para esta noche",
+        "quita el informe de esta noche",
+    ],
+    "night_shift_pick": [
+        "qué vas a hacer esta noche",
+        "what would you pick to finish tonight",
+        "por qué no has elegido la memoria",
+    ],
+    "night_shift_plan": [
+        "apaga el turno de noche",
+        "que el turno de noche empiece a las dos",
+        "esta noche no hagas nada",
+        "cómo va el turno de noche",
+        "turn the night shift off",
+    ],
+    "night_shift_deliveries": [
+        "qué has hecho esta noche",
+        "enséñame las piezas del turno de noche",
+        "what did you finish last night",
+    ],
+    "night_shift_decide": [
+        "quédate con el informe de anoche",
+        "descarta esa pieza, el tono no me gusta",
+        "conserva solo los dos primeros cambios",
+        "keep the first piece from last night",
+    ],
 
     # ── Lot F: code_history — git history understanding ────────────────────
     "code_history": [

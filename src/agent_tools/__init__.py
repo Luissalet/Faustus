@@ -24,7 +24,9 @@ from .web_tools import WebSearchTool, WebFetchTool
 from .filesystem_tools import ReadFileTool, WriteFileTool, EditFileTool, ApplyPatchTool, LsTool, GlobTool, GrepTool, GetWorkspaceTool
 from .coding_tools import TodoWriteTool
 from .subagent_tools import DelegateAgentsTool
-from .night_shift_tools import NightShiftTool
+from .night_shift_tools import (
+    NightShiftTool, night_shift_decide, night_shift_deliveries, night_shift_pick, night_shift_plan, night_shift_queue,
+)
 from .swarm_tools import SwarmCancelTool, SwarmMapTool, SwarmResultsTool, SwarmStatusTool
 from .code_tools import FindSymbolTool, CallersTool, TestsForTool, RenameSymbolTool
 from .code_history_tools import CodeHistoryTool
@@ -416,6 +418,8 @@ TOOL_HANDLERS = {
     # Night shift (lot E): an unattended queue of dispatch jobs run under a
     # budget, with a morning report. See src/night_shift.py.
     "night_shift": NightShiftTool().execute,
+    "night_shift_queue": night_shift_queue, "night_shift_pick": night_shift_pick, "night_shift_plan": night_shift_plan,
+    "night_shift_deliveries": night_shift_deliveries, "night_shift_decide": night_shift_decide,
     "plan_skip": PlanSkipTool().execute,
     "plan_next": PlanNextTool().execute,
     # Contract criteria of the turn (src/contract_criteria.py): link each one
@@ -765,7 +769,7 @@ TOOL_TAGS = {"bash", "python", "powershell", "web_search", "web_fetch", "read_fi
              # Fix memory recall -- src/agent_tools/fix_memory_tools.py.
              "recall_fixes",
              # Night shift -- src/agent_tools/night_shift_tools.py.
-             "night_shift",
+             "night_shift", "night_shift_queue", "night_shift_pick", "night_shift_plan", "night_shift_deliveries", "night_shift_decide",
              # Git history for a file/symbol -- src/code_history.py.
              "code_history",
              # Context self-management -- src/agent_tools/context_tools.py.

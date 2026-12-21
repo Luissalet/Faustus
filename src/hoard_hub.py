@@ -90,10 +90,12 @@ def hub_bearer_matches(authorization: str) -> bool:
     """
     import secrets
 
-    token = _read_text(hub_location().get("token_file") or "")
-    if not token or not isinstance(authorization, str) or not authorization.startswith("Bearer "):
+    if not isinstance(authorization, str) or not authorization.startswith("Bearer "):
         return False
-    return secrets.compare_digest(authorization.encode(), ("Bearer " + token).encode())
+    from src import hub_link
+    linked = hub_link.link() or {}          # Faustus on another machine keeps a copy of the token beside the link
+    tokens = {_read_text(path) for path in (hub_location().get("token_file"), linked.get("token_file")) if path}
+    return any(secrets.compare_digest(authorization.encode(), ("Bearer " + token).encode()) for token in tokens if token)
 
 
 def hub_location() -> Dict[str, Any]:

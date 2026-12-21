@@ -48,10 +48,12 @@ def _route(owner: str, model: str = "", endpoint_id: str = "") -> Tuple[str, str
 
 async def ask(owner: str, messages: List[Dict[str, Any]], *, model: str = "", endpoint_id: str = "",
               timeout: float = DEFAULT_TIMEOUT, max_tokens: int = 0, run_id: str = "fresh",
-              parallel: int = 1, response_schema: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
-    """(reply text, {model, endpoint, source}) for one stateless call."""
+              parallel: int = 1, response_schema: Optional[Dict[str, Any]] = None,
+              route: Optional[Tuple[str, str, Optional[Dict[str, str]], str]] = None) -> Tuple[str, Dict[str, Any]]:
+    """(reply text, {model, endpoint, source}) for one stateless call. `route` is an already resolved
+    (url, model, headers, source), for a caller that chooses the model by its own rule."""
     from src.swarm import capacity, lane, runner
-    url, resolved_model, headers, source = _route(owner, model, endpoint_id)
+    url, resolved_model, headers, source = route or _route(owner, model, endpoint_id)
     try:
         cap = await capacity.effective_parallel(url)
         local = bool(cap.get("local"))

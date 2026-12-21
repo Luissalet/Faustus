@@ -1,5 +1,73 @@
 # Night shift
 
+Two things share this address: the **night turn**, which chooses what the person left half done, finishes up to three
+pieces and shows them in the morning; and the **queue of tasks** somebody writes by hand, described after it.
+
+## The night turn
+
+Package `src/night`. Between 01:30 and 07:30 (local time, changeable) Faustus gathers what was left unfinished, scores
+it, has the model say what is really missing, and works on the best ones, varied, one at a time.
+
+**Where it looks** (`sources.py`): the person's own chats of the last two weeks (a request without an answer, an answer
+that was cut, «mañana seguimos», a list of what is left, an offer nobody answered; never the chats of apps, workers or
+scheduled tasks), library documents with visible gaps (`gaps.py`: empty sections, `TODO`, `[pendiente]`, a sentence cut
+short), to-dos that ask for writing, assignments stopped at a step the agent does, things of the family's apps with gaps,
+and proposals that no longer fit. The agenda dates each one. What the person marked goes first.
+
+**What it leaves out** (`choose.py`): what waits for an answer or a permission, what needs a purchase, a message or
+something outside, what was discarded twice, what was discarded and has not changed, what looks like something
+discarded, what already failed. `GET /pick` says which and why.
+
+**How a piece is made** (`make.py`): a brief with requirements that can be verified; then the text, or, when it completes
+one that exists, only the changes, each in its place (`edits.py`). A thing of an app is worked on through its tools with
+every call in propose mode. Then the piece's own checks (`checks.py`): it opens or compiles, nothing is left open, the rest of the
+text is the same letter by letter, figures and names that are not in the material, a look in the browser; and a rereading
+against the brief by a fresh call whose quotes have to be in the piece. Up to three corrections; what does not pass is
+not delivered.
+
+**When it stops** (`brain.py`, `shift.py`): it waits while the person has a turn going in Faustus, dropping the call it
+was making; it ends with the window, when `night_shift_max_tokens` or the period budget is spent, or when the breaker is
+open. Only models on the person's own machines are used unless `night_shift_hosted_models` is on. After a restart it goes
+on where it was.
+
+**The morning** (`targets.py`): at the end of the window the event `night.ready` goes to the Hub once, if there is something to look
+at. Keep applies the piece where it belongs (a new version of the document, a document or a message in its chat, a deck
+in the presentations app, the kept changes of a proposal), all of it or some of its changes, also when the document has
+moved since. Discard leaves a short lesson the next nights read. Continue opens it in a chat. Every decision can be
+undone.
+
+**The suggestion of the day** (`offers.py`): at most one, joining two things that ask for a conversion (a recording and a
+presentation on Friday, a table and a report due). A type dismissed twice is not offered again. Ordering it makes the
+piece at once.
+
+### Routes
+
+| Route | |
+|---|---|
+| `GET /api/night-shift/deliveries` (`?night=`) | pieces, questions, what was not delivered and the suggestion |
+| `GET /api/night-shift/deliveries/{id}`, `/preview`, `/preview.png` | one piece whole; its page and picture |
+| `POST /api/night-shift/deliveries/{id}/decide` | `{decision: keep, discard, continue or undo, reason?, changes?}` |
+| `GET /api/night-shift/plan` · `GET /api/night-shift/pick` | hours, queue and progress · what it would choose now |
+| `GET` / `POST /api/night-shift/queue`, `POST …/queue/{id}/remove` | mark by `uri`, `session_id`, `document_id`, `note_id`, `assignment_id` or only an `instruction`; `when: now` makes it at once |
+| `POST /api/night-shift/tonight` | `{action: start, stop, skip or resume, minutes?, max_pieces?}` |
+| `GET` / `POST /api/night-shift/settings` | the settings below without their prefix |
+| `POST /api/night-shift/suggestion/{id}/decide` | `{decision: order or dismiss, when?: now or tonight}` |
+
+The Hub serves the same under `/api/night` and answers with the last pieces it saw while Faustus is down.
+
+### Settings
+
+`night_shift_enabled` (true), `night_shift_start` (`01:30`), `night_shift_end` (`07:30`), `night_shift_max_pieces` (3),
+`night_shift_max_tokens` (2000000, 0 = no limit of its own), `night_shift_suggestions` (true), `night_shift_hosted_models`
+(false), `night_shift_model` (empty = the chat model when it runs on the person's machines, else the background one).
+
+### Tools
+
+`night_shift_queue`, `night_shift_pick`, `night_shift_plan`, `night_shift_deliveries`, `night_shift_decide`. In the Hub, for any
+agent: `hub_night`, `hub_night_queue`, `hub_night_decide`.
+
+## The queue of tasks
+
 An unattended queue of `dispatch` jobs run sequentially under a budget, with
 a Markdown morning report. Module: `src/night_shift.py`.
 

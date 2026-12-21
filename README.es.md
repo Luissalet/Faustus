@@ -115,6 +115,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - Otros agentes de programación pueden listar y leer conversaciones de Faustus y WhatsApp, consultar o esperar eventos y enviar mensajes con el servidor MCP `conversations`. Obtén la configuración del cliente en `GET /api/conversations-mcp/config`.
 - Controla la reproducción, los dispositivos, la cola, la búsqueda, las listas, los álbumes y la biblioteca de Spotify mediante tu propia aplicación de desarrollador de Spotify.
 - Notas de reunión a partir de una grabación: resumen, decisiones, tareas y la transcripción con tiempos.
+- El turno de noche: de noche, Faustus coge hasta tres cosas que dejaste a medias (un documento con apartados vacíos, una petición sin respuesta, un encargo parado, un capítulo en una app), las termina sin tocar tus datos, comprueba cada pieza y por la mañana te las enseña para conservarlas, descartarlas o seguir con ellas. Di «que lo haga esta noche» sobre cualquier cosa. Una vez al día sugiere juntar dos, como una grabación y la presentación del viernes. Cede cuando usas Faustus, para a su hora o al acabar el presupuesto y se apaga en **Ajustes**. Ver [el turno de noche](docs/api/night_shift.md).
 - Tareas programadas con zonas horarias, ventanas de ejecución e historial de cada ejecución. Consulta las [tareas programadas](docs/api/scheduled_tasks.md).
 
 ### Imágenes, vídeo y audio

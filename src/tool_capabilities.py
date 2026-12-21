@@ -264,6 +264,18 @@ _register(
     ToolEffect.EXECUTE_CODE,
     result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED,
 )
+# The night turn (src/night): what it makes stays apart until the person keeps it, so marking something or reading the
+# pieces changes nothing of theirs; deciding does, with an undo.
+_register(
+    {"night_shift_pick", "night_shift_deliveries"},
+    ToolEffect.READ_PRIVATE,
+    result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED,
+)
+_register(
+    {"night_shift_queue", "night_shift_plan", "night_shift_decide"},
+    ToolEffect.WRITE_PRIVATE,
+    result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED,
+)
 _register(
     {"apply_patch", "edit_file", "write_file"},
     ToolEffect.WRITE_WORKSPACE,

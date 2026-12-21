@@ -557,12 +557,14 @@ if AUTH_ENABLED:
             # ``ody_`` API token and not a session cookie, so without this branch the request ends in a 401
             # before the handler can look at it. Anything else that carries that bearer (another method, another
             # path) gets no special treatment; a wrong bearer on this route is refused here.
+            # The Hub's front page also shows the night's pieces and carries the person's decision on them.
             auth_header = request.headers.get("authorization", "")
-            if (request.method == "GET" and path == "/api/family/fleet" and auth_header.startswith("Bearer ")
+            _night = path == "/api/night-shift" or path.startswith("/api/night-shift/")
+            if ((_night or request.method == "GET" and path == "/api/family/fleet") and auth_header.startswith("Bearer ")
                     and not auth_header.startswith("Bearer ody_")):
                 from src import hoard_hub as _hub_credential
                 if await _asyncio.to_thread(_hub_credential.hub_bearer_matches, auth_header):
-                    request.state.current_user = "hoard-hub"
+                    request.state.current_user = _first_admin_username() if _night else "hoard-hub"
                     request.state.api_token = False
                     return await call_next(request)
                 return JSONResponse(status_code=401, content={"error": "Invalid Hub token"})
@@ -2945,6 +2947,10 @@ async def _startup_event():
     _supervisor.spawn(_artifact_manifest_backfill(), name="artifact-manifest-backfill")
     from src.media_scheduler import scheduler_loop as _media_loop
     _supervisor.spawn(_media_loop(), name="media-continuation")
+
+    if _tasks_inprocess not in ("0", "false", "no", "off", ""):
+        from src.night.shift import loop as _night_loop
+        _supervisor.spawn(_night_loop(), name="night-turn")
 
     # Keep Context Engine indexes and degradable memories healthy without
     # making the first user turn pay the maintenance cost.

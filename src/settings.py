@@ -2253,6 +2253,18 @@ DEFAULT_SETTINGS = {
     # shift that does not state its own ceiling.
     "night_shift_default_max_minutes": 120,
     "night_shift_default_max_tasks": 8,
+    # The night turn (src/night): what was left half done, finished between these two local times and shown in the morning to keep or discard.
+    # It gives way to the person, stops when the budget is spent (0 = no limit of its own) and only uses models on the person's own machines
+    # unless hosted ones are allowed. An empty model is the background-tasks one.
+    "night_shift_enabled": True,
+    "night_shift_start": "01:30",
+    "night_shift_end": "07:30",
+    "night_shift_max_pieces": 3,
+    "night_shift_max_tokens": 2_000_000,
+    "night_shift_hosted_models": False,
+    "night_shift_model": "",
+    # One suggestion a day that joins two things and offers the piece they ask for.
+    "night_shift_suggestions": True,
     # Lot D: fix memory (src/fix_memory.py) -- the agent grows smarter with
     # every solved issue. Master switch: when False, recording and recall are
     # both skipped, same posture as instincts_enabled.
