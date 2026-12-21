@@ -411,6 +411,8 @@ def from_mark(owner: str, mark: Dict[str, Any]) -> Candidate:
     elif ref.get("uri"):
         text, revision = family.text_of(str(ref["uri"]))
         row = family.thing(str(ref["uri"])) or {"uri": str(ref["uri"]), "title": title, "app": str(ref["uri"]).removeprefix("hoard://").split("/")[0]}
+        if not text.strip():
+            raise ValueError(f"no se pudo leer «{row.get('title') or ref['uri']}»")
         cand = _app(row, text, revision)
         if offered or not family.takes_proposals(cand.ref["app"]):      # nothing of the app changes: the piece is a new text
             cand.kind, cand.base = "document", ""

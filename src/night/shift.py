@@ -10,6 +10,7 @@ import asyncio
 import logging
 import os
 import shutil
+import textwrap
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -289,9 +290,7 @@ async def tick(now: Optional[float] = None) -> None:
         if last and not last[0].get("announced") and not running(owner) and (last[0].get("ends") or 0) <= now < (last[0].get("ends") or 0) + 14 * 3600:
             await asyncio.to_thread(announce, owner, last[0])
         if conf["suggestions"] and not inside and datetime.fromtimestamp(now).hour >= 7:
-            day = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
-            if not store.offers(owner, day=day, limit=1):
-                await asyncio.to_thread(offers.today, owner, now=now, look=True)
+            await asyncio.to_thread(offers.today, owner, now=now, look=True)
 
 
 async def loop() -> None:
@@ -335,8 +334,25 @@ def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
     elif uri and not uri.startswith("hoard://"):
         raise ValueError("uri is a hoard:// address")
     when = "now" if body.get("when") == "now" else "tonight"
-    return _mark(store.add_mark(owner, title=str(body.get("title") or ""), ask=str(body.get("instruction") or body.get("ask") or body.get("note") or ""), ref=ref,
-                                source=str(body.get("source") or "person")[:40], when=when))
+    ask = str(body.get("instruction") or body.get("ask") or body.get("note") or "").strip()
+    title = str(body.get("title") or "").strip() or _name(owner, ref) or textwrap.shorten(ask, 80, placeholder="…")
+    return _mark(store.add_mark(owner, title=title, ask=ask, ref=ref, source=str(body.get("source") or "person")[:40], when=when))
+
+
+def _name(owner: str, ref: Dict[str, str]) -> str:
+    """What the marked thing is called."""
+    try:
+        if ref.get("document_id"):
+            return (sources._document(owner, ref["document_id"]) or {}).get("title") or ""
+        if ref.get("uri"):
+            return str((family.thing(ref["uri"]) or {}).get("title") or "")
+        found = sources._one_note(owner, ref["note_id"]) if ref.get("note_id") else sources._assignment(owner, ref["assignment_id"]) if ref.get("assignment_id") else None
+        if found:
+            return found.title
+        return sources._session(owner, ref["session_id"])[0]["name"] if ref.get("session_id") else ""
+    except Exception:  # noqa: BLE001 - the instruction names it then
+        logger.debug("night: no name for %s", ref, exc_info=True)
+        return ""
 
 
 def _answer(owner: str, piece_id: str, answer: str, when: str) -> Dict[str, Any]:

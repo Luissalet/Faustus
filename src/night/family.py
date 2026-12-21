@@ -56,12 +56,31 @@ def thing(uri: str) -> Optional[Dict[str, Any]]:
     return found if found.get("uri") else None
 
 
+def download(path: str, *, timeout: float = 30.0, limit: int = 2_000_000) -> Optional[bytes]:
+    """A file the Hub serves, wherever the Hub is."""
+    import urllib.request
+    try:
+        from src import hub_link
+        where = hub_link.location()
+        bearer = hub_link.token(where)
+        request = urllib.request.Request(where["url"] + path, headers={"Authorization": "Bearer " + bearer} if bearer else {})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as answer:
+            return answer.read(limit)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("night: %s not read: %s", path[:120], exc)
+        return None
+
+
 def text_of(uri: str, *, limit: int = 120_000) -> Tuple[str, str]:
     """`(text, revision)` of a thing: its Markdown or plain text when the app exports it, else what its preview says."""
-    query = urllib.parse.urlencode({"uri": uri, "type": "text/markdown,text/plain,page/markdown,text/html"})
+    query = urllib.parse.urlencode({"uri": uri, "type": "text/markdown,text/plain,page/markdown"})
     status, body = hub("GET", "/api/things/material?" + query, timeout=30)
-    if status == 200 and isinstance(body, dict) and str(body.get("text") or "").strip():
-        return str(body["text"])[:limit], str(body.get("revision") or "")
+    if status == 200 and isinstance(body, dict) and body.get("ok") is not False:
+        text = str(body.get("text") or "")
+        if not text.strip() and str(body.get("src") or "").startswith("/api/"):      # the app exports it as a file
+            text = (download(body["src"]) or b"").decode("utf-8", "replace")
+        if text.strip():
+            return text[:limit], str(body.get("revision") or "")
     status, body = hub("GET", "/api/things/preview?" + urllib.parse.urlencode({"uri": uri}), timeout=20)
     if status != 200 or not isinstance(body, dict):
         return "", ""
@@ -162,8 +181,10 @@ def proposals(*, status: str = "ready", limit: int = 40) -> List[Dict[str, Any]]
 
 def proposal(app: str, ident: str) -> Optional[Dict[str, Any]]:
     code, body = hub("GET", f"/api/proposals/{urllib.parse.quote(app)}/{urllib.parse.quote(ident)}", timeout=20)
-    if code != 200 or not isinstance(body, dict):
-        return None
+    if code != 200 or not isinstance(body, dict):       # a Hub that does not gather them yet: ask the app itself
+        body = call(app, "proposal_get", {"proposal": ident}).get("result")
+        if not isinstance(body, dict):
+            return None
     found = body.get("proposal") if isinstance(body.get("proposal"), dict) else body
     return found if found.get("id") else None
 
@@ -171,6 +192,9 @@ def proposal(app: str, ident: str) -> Optional[Dict[str, Any]]:
 def decide_proposal(app: str, ident: str, body: Dict[str, Any], *, undo: bool = False) -> Dict[str, Any]:
     path = f"/api/proposals/{urllib.parse.quote(app)}/{urllib.parse.quote(ident)}/" + ("undo" if undo else "decide")
     code, answer = hub("POST", path, body, timeout=90)
+    if code == 404 and isinstance(answer, dict) and answer.get("error") == "not found":
+        done = call(app, "proposal_undo" if undo else "proposal_decide", {"proposal": ident, **body})
+        return {**(done.get("result") if isinstance(done.get("result"), dict) else {}), "ok": done["ok"], **({} if done["ok"] else {"error": done["error"]})}
     if code is None or not isinstance(answer, dict):
         return {"ok": False, "error": "the Hub does not answer"}
     return answer if "ok" in answer else {"ok": code == 200, **answer}

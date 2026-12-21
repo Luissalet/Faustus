@@ -148,15 +148,20 @@ def _offer(owner: str, rule: Dict[str, Any], thing: Dict[str, Any], event: Dict[
             "ask": rule["ask"].format(a=a, b=b), "due": event["due"], "due_title": b}
 
 
+LOOK_AGAIN_S = 2 * 3600
+
+
 def today(owner: str, *, now: Optional[float] = None, look: bool = False) -> Optional[Dict[str, Any]]:
-    """Today's suggestion. It is looked for once a day (`look`), and stays the same until it is ordered or dismissed."""
+    """Today's suggestion: one, the same until it is ordered or dismissed. With `look` it is searched for, again every
+    two hours while there is none."""
     now = now or time.time()
     day = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
     rows = store.offers(owner, day=day)
-    if not rows and look:
-        found = find(owner, now) or {"id": store.new_id("o_"), "owner": store.owner_key(owner), "day": day, "type": "none", "state": "none", "created": now}
-        rows = [store.save_offer(found)]
-    return rows[0] if rows and rows[0]["state"] != "none" else None
+    seen = next((r for r in rows if r["state"] != "none"), None)
+    if seen is None and look and (not rows or now - rows[0]["created"] > LOOK_AGAIN_S):
+        seen = find(owner, now)
+        store.save_offer(seen or {"id": f"none_{store.owner_key(owner)}_{day}", "owner": store.owner_key(owner), "day": day, "type": "none", "state": "none", "created": now})
+    return seen
 
 
 def view(offer: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -178,7 +183,7 @@ def order(owner: str, offer_id: str, *, when: str = "now") -> Optional[Dict[str,
     offer = store.offer(owner, offer_id)
     if offer is None or offer["state"] != "open":
         return None
-    first = offer["things"][0]
+    first = offer["things"][0]          # the material; the other one is the date it is for
     brief: Dict[str, Any] = {"kind": offer["kind"], "ask": offer["ask"], "due": offer["due"], "due_title": offer["due_title"], "materials": []}
     if first.get("meeting"):
         from src import meetings
