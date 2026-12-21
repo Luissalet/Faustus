@@ -362,6 +362,8 @@ _REFS = ("uri", "document_id", "note_id", "assignment_id", "session_id")
 
 def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
     """Mark something for tonight (or for now): any thing by its `uri`, or a chat, document, note or assignment of Faustus by its id."""
+    if body.get("answers"):         # the front page's name for it, which leaves it for the night
+        body = {**body, "answer_to": body["answers"], "when": body.get("when") or "tonight"}
     if body.get("answer_to"):
         return _answer(owner, str(body["answer_to"]), str(body.get("instruction") or "").strip(), "tonight" if body.get("when") == "tonight" else "now")
     ref = {k: str(body[k]).strip() for k in _REFS if str(body.get(k) or "").strip()}
@@ -466,7 +468,7 @@ def deliveries(owner: str, *, day: str = "") -> Dict[str, Any]:
     ids = {p["id"] for p in rows}
     older = [] if day else [p for p in store.pieces(owner, states=("ready",), limit=30) if p["id"] not in ids and time.time() - p["created"] < 10 * 86400]
     night = next((n for n in nights if n["day"][:10] == current), None)
-    pieces = [p for p in [*rows, *older] if p["state"] in ("ready", "kept", "discarded", "continued")]
+    pieces = [targets.settled(owner, p) for p in [*rows, *older] if p["state"] in ("ready", "kept", "discarded", "continued")]
     return {"ok": True, "night": current or None, "state": "off" if not conf["enabled"] and not rows else "working" if running(owner) else
             (night or {}).get("state") or "none", "ready_at": (night or {}).get("announced") or (night or {}).get("ends"),
             "enabled": conf["enabled"], "window": {"start": conf["start"], "end": conf["end"]},

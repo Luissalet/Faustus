@@ -72,6 +72,23 @@ def _elsewhere(piece: Dict[str, Any]) -> bool:
     return (piece.get("applied") or {}).get("kind") == "app" and not piece.get("proposal")
 
 
+def settled(owner: str, piece: Dict[str, Any]) -> Dict[str, Any]:
+    """A piece whose changes were decided one by one where the app or the front page shows its proposal is a decided piece."""
+    if piece["state"] != "ready" or not piece.get("proposal"):
+        return piece
+    found = family.proposal(piece["proposal"]["app"], piece["proposal"]["id"], timeout=5) or {}
+    states = [str(c.get("status") or "pending") for c in found.get("changes") or [] if isinstance(c, dict)]
+    if not states or "pending" in states:
+        return piece
+    kept = states.count("kept")
+    piece.update({"state": "kept" if kept else "discarded", "decided_at": time.time(), "decision": {"what": "keep" if kept else "discard", "reason": "", "changes": None},
+                  "applied": {"kind": "app", "uri": piece["proposal"]["uri"], "kept": kept, "stale": states.count("stale")} if kept else {"kind": "nothing"}})
+    store.save_piece(piece)
+    store.add_lesson(owner, verdict="kept" if kept else "discarded", key=piece["key"], title=piece["title"], about=piece.get("summary") or "", why="",
+                     source=piece["source"], kind=piece["kind"], piece_id=piece["id"])
+    return piece
+
+
 def _visits() -> Any:
     from src.test_users import night as visits
     return visits

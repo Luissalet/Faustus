@@ -192,10 +192,10 @@ def proposals(*, status: str = "ready", limit: int = 40) -> List[Dict[str, Any]]
     return [r for r in rows or [] if isinstance(r, dict) and r.get("id") and r.get("uri") and r.get("app")]
 
 
-def proposal(app: str, ident: str) -> Optional[Dict[str, Any]]:
-    code, body = hub("GET", f"/api/proposals/{urllib.parse.quote(app)}/{urllib.parse.quote(ident)}", timeout=20)
+def proposal(app: str, ident: str, *, timeout: int = 20) -> Optional[Dict[str, Any]]:
+    code, body = hub("GET", f"/api/proposals/{urllib.parse.quote(app)}/{urllib.parse.quote(ident)}", timeout=timeout)
     if code != 200 or not isinstance(body, dict):       # a Hub that does not gather them yet: ask the app itself
-        body = call(app, "proposal_get", {"proposal": ident}).get("result")
+        body = call(app, "proposal_get", {"proposal": ident}, timeout_s=timeout).get("result")
         if not isinstance(body, dict):
             return None
     found = body.get("proposal") if isinstance(body.get("proposal"), dict) else body

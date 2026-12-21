@@ -446,6 +446,9 @@ async def test_a_thing_of_an_app_is_changed_only_in_a_proposal(monkeypatch):
     assert kept == [("decide", {"keep": "all"})]
     targets.decide(OWNER, piece["id"], "undo")
     assert kept[-1][0] == "undo"
+    assert shift.deliveries(OWNER)["pieces"][0]["state"] == "ready"
+    change["status"] = "kept"           # decided change by change, on the app's own page
+    assert shift.deliveries(OWNER)["pieces"][0]["state"] == "kept" and store.lessons(OWNER)[0]["verdict"] == "kept" and len(kept) == 2
 
 
 async def test_slides_asked_from_a_document_are_another_piece(monkeypatch):
