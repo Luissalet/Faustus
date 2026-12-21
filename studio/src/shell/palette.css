@@ -65,10 +65,8 @@
 
 .fs-palette__group [cmdk-group-heading] {
   padding: var(--fs-space-2) var(--fs-space-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   font-weight: var(--fs-label-weight);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -141,7 +139,7 @@
 }
 
 .fs-palette__item[data-current] .fs-palette__mark {
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
 }
 
 .fs-palette__item[data-current] .fs-palette__name {
@@ -155,10 +153,8 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   font-weight: var(--fs-label-weight);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .fs-palette__empty {
@@ -237,7 +233,7 @@
 
 .fs-palette__note {
   margin-inline-start: auto;
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -289,7 +285,7 @@
   padding: var(--fs-space-2) var(--fs-space-4);
   border-block-end: 1px solid var(--fs-border);
   background: var(--fs-surface-2);
-  font-size: 11px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
 }
 
@@ -395,7 +391,7 @@
   padding: 0 5px;
   border-radius: var(--fs-radius-pill);
   border: 1px solid var(--fs-border);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   color: var(--fs-text-3);
   white-space: nowrap;
 }
@@ -473,7 +469,7 @@
   background: transparent;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   cursor: pointer;
 }
 .fs-palette__chip[aria-pressed='true'] {
@@ -498,15 +494,15 @@
 }
 .fs-palette__hit-snippet {
   color: var(--fs-text-3);
-  font-size: 12px;
+  font-size: var(--fs-f1);
 }
 .fs-palette__hit-type {
   flex: none;
   color: var(--fs-text-3);
-  font-size: 11px;
+  font-size: var(--fs-f0);
 }
 .fs-palette__until { display: inline-flex; align-items: center; gap: 6px; }
-.fs-palette__until input { font: inherit; font-size: 12px; background: transparent; color: inherit; border: 0; padding: 0; min-width: 0; }
+.fs-palette__until input { font: inherit; font-size: var(--fs-f1); background: transparent; color: inherit; border: 0; padding: 0; min-width: 0; }
 /* The query's words inside a hit's title (Ctrl+K "Everywhere"). */
 .fs-palette__mark {
   background: transparent;

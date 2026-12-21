@@ -10,10 +10,10 @@
   min-inline-size: 15px;
   block-size: 15px;
   padding-inline: 3px;
-  border-radius: 999px;
+  border-radius: var(--fs-radius-pill);
   background: var(--fs-danger-solid);
   color: var(--fs-on-danger-solid);
-  font-size: 10px;
+  font-size: var(--fs-f0);
   line-height: 15px;
   text-align: center;
   pointer-events: none;
@@ -36,16 +36,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-f1);
   background: none;
   border: none;
-  color: var(--fs-brand);
+  color: var(--fs-accent-ink);
   cursor: pointer;
   padding: 2px 4px;
 }
 
 .fs-notif-tray__empty {
-  font-size: 13px;
+  font-size: var(--fs-f2);
   opacity: 0.7;
   padding-block: 8px;
 }
@@ -88,11 +88,11 @@
 }
 
 .fs-notif-tray__row-title {
-  font-size: 13px;
+  font-size: var(--fs-f2);
 }
 
 .fs-notif-tray__row-detail {
-  font-size: 12px;
+  font-size: var(--fs-f1);
   opacity: 0.7;
 }
 

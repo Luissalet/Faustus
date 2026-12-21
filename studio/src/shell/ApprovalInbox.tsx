@@ -34,8 +34,9 @@ export function ApprovalBell({ tab = false }: { tab?: boolean } = {}) {
     read(); const timer = window.setInterval(read, 5000);
     return () => window.clearInterval(timer);
   }, []);
+  if (tab && !count) return null;
   return <NavLink to="/approvals" className={tab ? 'fs-nav__item' : 'fs-nav__tool fs-approval-bell'} data-testid="approval-inbox-bell" title={t('Approval inbox')} aria-label={t('Approval inbox')}>
-    <span className={tab ? 'fs-nav__node' : undefined}><BellRing size={15} aria-hidden="true" /></span>{count > 0 && <strong>{count}</strong>}
+    <span className={tab ? 'fs-nav__node' : undefined}><BellRing size={tab ? 16 : 15} aria-hidden="true" />{count > 0 && <strong className="fs-nav__badge" aria-hidden="true">{count}</strong>}</span>{tab && <span className="fs-nav__label">{t('Approve')}</span>}
   </NavLink>;
 }
 
