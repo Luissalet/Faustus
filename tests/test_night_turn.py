@@ -414,6 +414,16 @@ async def test_a_thing_of_an_app_is_changed_only_in_a_proposal(monkeypatch):
     assert kept[-1][0] == "undo"
 
 
+async def test_slides_asked_from_a_document_are_another_piece(monkeypatch):
+    doc = add_document(title="Guía del huerto", text="# Guía del huerto\n\n## Riego\n\nCada dos días.\n\n## Poda\n\nTODO: cuándo se poda\n")
+    shift.queue(OWNER, {"document_id": doc, "instruction": "Haz una presentación con esto"})
+    deck = "# Guía del huerto\n\nPara quien llega nuevo\n\n## Riego\n\n- Se riega cada dos días\n- Mejor por la mañana temprano, antes de que apriete el sol\n\nNotas: enseñar la llave del agua y contar cómo se cierra para que no gotee por la noche\n\n## Poda\n\n- Falta decidir la fecha\n- Se pregunta en la próxima reunión\n\nNotas: preguntar quién se queda con las tijeras y cuándo viene\n"
+    await night(monkeypatch, draft="<piece>" + deck + "</piece>", brief={**BRIEF, "title": "Guía del huerto", "form": "deck", "goes": "apart", "words": 40, "requirements": ["Dice cada cuánto se riega"]},
+                reread={"requirements": [{"n": 1, "met": True, "quote": "Se riega cada dos días"}], "invented": [], "wrong": []})
+    piece = shift.deliveries(OWNER)["pieces"][0]
+    assert piece["kind"] == "deck" and not store.piece(OWNER, piece["id"]).get("edits")
+
+
 async def test_an_app_that_writes_for_real_is_left_at_once(monkeypatch):
     uri, sent = "hoard://writer/chapter/7", []
 

@@ -83,6 +83,9 @@ async def brief(brain: Brain, owner: str, cand: Candidate) -> Dict[str, Any]:
     extra = f"\nWhat kind of piece is wanted: {cand.brief['ask']}" if cand.brief.get("ask") else ""
     form = f"\nThe form is fixed: {cand.kind}." if cand.kind == "deck" else ""
     exists = "\nThe text exists already and only what is missing will be written." if cand.base else ""
+    if cand.base and cand.mark_id:
+        exists = ('\nThe thing exists already. Add "goes" to the object: "into" when what was asked changes, corrects or completes that same thing, "apart" when it '
+                  "asks for another piece made from it (slides, a letter, a summary, a translation, an answer).")
     data = await brain.ask_json(_BRIEF, f"Title: {cand.title}\nWhat was left to do: {cand.missing}{extra}{_due(cand)}{form}{exists}{_lessons(owner, cand)}\n\n"
                                         f"MATERIAL\n{sources.clip(cand.material, sources.MATERIAL_LIMIT)}", max_tokens=2500)
     wants = [str(r).strip()[:400] for r in data.get("requirements") or [] if str(r).strip()][:8]
@@ -95,6 +98,7 @@ async def brief(brain: Brain, owner: str, cand: Candidate) -> Dict[str, Any]:
         form = "deck"
     return {"title": str(data.get("title") or cand.title).strip()[:160], "form": form if form in ("reply", "deck", "csv", "html", "python", "javascript") else "document",
             "aim": str(data.get("aim") or cand.missing).strip()[:600], "requirements": wants, "words": length,
+            "apart": bool(cand.base and cand.mark_id) and (str(data.get("goes") or "").lower() == "apart" or form == "deck" and cand.ref.get("type") != "deck"),
             "summary": str(data.get("summary") or "").strip()[:400], "needs_person": str(data.get("needs_person") or "").strip()[:400]}
 
 
@@ -184,6 +188,11 @@ async def make(brain: Brain, owner: str, cand: Candidate, piece: Dict[str, Any])
         return _end(piece, "needs_you", b["needs_person"])
     if not b["requirements"]:
         return _end(piece, "dropped", "no quedó claro qué había que entregar")
+    if b["apart"]:          # what was asked is made from the thing, which stays as it is
+        cand.base, cand.kind = "", "document" if cand.kind == "app" else cand.kind
+    if b["form"] == "deck" and cand.kind == "document" and not cand.base:
+        cand.kind = "deck"
+    piece["kind"] = cand.kind
     if cand.kind == "app":
         return await _app(brain, cand, piece, b)
     return await (_complete if cand.base else _new)(brain, cand, piece, b)

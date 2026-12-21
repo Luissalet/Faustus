@@ -67,6 +67,11 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
     return {"piece": piece, "result": applied}
 
 
+def _elsewhere(piece: Dict[str, Any]) -> bool:
+    """True when keeping it made a new thing in another app, which is the one that can take it out."""
+    return (piece.get("applied") or {}).get("kind") == "app" and not piece.get("proposal")
+
+
 def _visits() -> Any:
     from src.test_users import night as visits
     return visits
@@ -342,7 +347,8 @@ def view(piece: Dict[str, Any], *, full: bool = False) -> Dict[str, Any]:
         "checks": [{k: c.get(k) for k in (("name", "ok", "es", "en", "detail") if full else ("name", "ok", "es", "en"))} for c in piece.get("checks") or []],
         "due": piece.get("due"), "due_title": piece.get("due_title") or "", "created": piece["created"], "finished": piece.get("finished"),
         "decided_at": piece.get("decided_at"), "reason": piece.get("reason") or "", "result": piece.get("applied"), "proposal": piece.get("proposal"),
-        "actions": {"ready": ["keep", "discard", "continue"], "kept": ["continue", "undo"], "discarded": ["undo"], "continued": ["keep", "discard", "undo"]}.get(state, []),
+        "actions": {"ready": ["keep", "discard", "continue"], "kept": ["continue"] if _elsewhere(piece) else ["continue", "undo"], "discarded": ["undo"],
+                    "continued": ["keep", "discard", "undo"]}.get(state, []),
     }
     if full:
         out["brief"], out["text"] = piece.get("brief"), text
