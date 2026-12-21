@@ -9,7 +9,7 @@ Three outcomes, the best that holds for every case:
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from src.procedures.program import ProcedureError, Unresolved, answer_text, at, fold, number, walk
 from src.procedures.trace import NUMBER, STOP, Said, numbers_in
@@ -98,6 +98,7 @@ def _atoms(c: "Compiler", b: int, text: str) -> List[Tuple[int, int, bool]]:
     for k in range(len(c.ids)):
         words |= {v.strip() for _p, v in walk(c._shown(b, k)) if isinstance(v, str) and 3 <= len(v.strip()) <= 200 and re.search(r"[^\W\d_]", v)}
     folded = fold_same_length(text)
+    words |= _varying(c, b, text)
     for word in sorted(words, key=len, reverse=True):
         for m in re.finditer(r"(?<!\w)" + re.escape(fold_same_length(word)) + r"(?!\w)", folded):
             if not any(m.start() < e and s < m.end() for s, e, _n in found):
@@ -106,6 +107,19 @@ def _atoms(c: "Compiler", b: int, text: str) -> List[Tuple[int, int, bool]]:
         if not any(m.start() < e and s < m.end() for s, e, _n in found):
             found.append((m.start(), m.end(), True))
     return sorted(found)
+
+
+def _varying(c: "Compiler", b: int, text: str) -> Set[str]:
+    """Words that are data of a long text: what is quoted or in bold, or changes from answer to answer, and is in what was read."""
+    from src.procedures.compiler import align
+    read = " ".join(fold(v) for k in range(len(c.ids)) for _p, v in walk(c.steps[b][k]["payload"]) if isinstance(v, str) and len(v) > 200)
+    if not read:
+        read = " ".join(fold(s[k]["payload"]) for s in [c.steps[b]] for k in range(len(c.ids)) if isinstance(s[k]["payload"], str))
+    found = {m.group(1) or m.group(2) for m in re.finditer(r"\*\*([^*\n]{2,120})\*\*|[«“\"]([^»”\"\n]{2,120})[»”\"]", text)}
+    answers = [case["answer"] for case in c.cases]
+    if len(answers) > 1 and all(len(a) < 4000 for a in answers):
+        found |= {part[b].strip(" *_`.,;:()\n") for part in align(answers) if isinstance(part, list) and "\n" not in part[b].strip()}
+    return {f for f in found if f and re.search(r"[^\W\d_]{2,}", f) and len(f) <= 120 and re.search(r"(?<!\w)" + re.escape(fold(f)) + r"(?!\w)", read)}
 
 
 def fold_same_length(text: str) -> str:

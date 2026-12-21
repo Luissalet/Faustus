@@ -250,7 +250,9 @@ class Compiler:
         name = next((n for n, s in mine.items() if s == spec), "")
         if not name:
             rule = spec["rules"][0]
-            hint = key or str(rule.get("at") or rule.get("json") or rule.get("meta") or rule.get("near") or "").replace(":", "/").rstrip("/").split("/")[-1]
+            near = next((r["near"] for r in spec["rules"] if "near" in r), "")
+            marks = re.findall(r"[#.]([A-Za-z][\w-]*)|=\"([^\"]+)\"", str(rule.get("css") or ""))
+            hint = key or str(rule.get("at") or rule.get("json") or rule.get("meta") or near or next((a or b for a, b in marks), "")).replace(":", "/").rstrip("/").split("/")[-1]
             base = re.sub(r"\W+", "_", fold(hint)).strip("_")[:30] or ("price" if spec["kind"] == "money" else spec["kind"])
             name, n = base, 2
             while name in mine:
@@ -554,7 +556,7 @@ class Compiler:
     # ── the program ──────────────────────────────────────────────────────
 
     def _step_id(self, tool: str) -> str:
-        short = tool.rsplit("__", 1)[-1]
+        short = "page" if tool in PAGE_TOOLS else tool.rsplit("__", 1)[-1]
         owner = tool.split("__")[1] if tool.count("__") >= 2 else ""
         words = [w for w in re.split(r"[^A-Za-z0-9]+", short) if w and w.lower() not in re.split(r"[^a-z0-9]+", owner.lower())]
         base = "_".join(words)[:32].lower() or "step"

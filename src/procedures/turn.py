@@ -313,6 +313,9 @@ def _correct(owner: str, proc: Mapping[str, Any], run: Mapping[str, Any], calls:
         earlier = store.cases(owner, procedure_id=proc["id"])
         doc, report, note = repair.correct(proc, case, earlier)
     except ProcedureError as exc:
+        if exc.code == "procedures.passing":
+            logger.info("[procedures] '%s' failed once and needs no change", proc["name"])
+            return None
         store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "stuck", "where": where, "why": str(exc)[:300]})
         if failures >= GIVE_UP_AFTER:
             store.set_status(owner, proc["id"], "draft")

@@ -403,6 +403,8 @@ def _new_steps(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -
 
 def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[Mapping[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any], str]:
     """(document, test report, note) of the version that also solves ``case``. `CannotCompile` when there is none."""
+    if test(_doc(proc), [case])["passed"] == 1:
+        raise ProcedureError("The procedure solves this request as it is: the failure was a passing one", "procedures.passing")
     notes: List[str] = []
     steps = useful(case)
     attempts: List[Callable[[], Dict[str, Any]]] = []
