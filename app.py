@@ -2079,6 +2079,11 @@ async def serve_workflows(request: Request):
     real run over the same definition."""
     return await serve_index(request)
 
+@app.get("/procedures")
+async def serve_procedures(request: Request):
+    """Studio Procedures: what was solved three times the same way and now runs without a model."""
+    return await serve_index(request)
+
 @app.get("/recipes")
 async def serve_recipes(request: Request):
     """Studio Recipes: learned procedures, a structural dry run (never a

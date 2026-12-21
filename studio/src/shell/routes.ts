@@ -21,6 +21,7 @@ import {
   GitFork,
   Library,
   ListChecks,
+  ListTree,
   Mail,
   MessageCircle,
   Network,
@@ -127,6 +128,8 @@ export const TOOLS: Tool[] = [
   { path: '/cookbook', label: 'Cookbook', icon: ChefHat },
   { path: '/context', label: 'Context', icon: Gauge },
   { path: '/workflows', label: 'Workflows', icon: Network },
+  // Saved procedures: repeated work that now runs without a model (src/procedures).
+  { path: '/procedures', label: 'Procedures', icon: ListTree },
   // Learned recipes: what Faustus can repeat, and what each real run verified.
   { path: '/recipes', label: 'Recipes', icon: BookOpenCheck },
   // Delivery packages: editables and exports reopened from the sources and from the zip.
@@ -181,6 +184,7 @@ export const SERVER_ROUTES = [
   '/cookbook',
   '/context',
   '/workflows',
+  '/procedures',
   '/recipes',
   '/delivery',
   '/loops',

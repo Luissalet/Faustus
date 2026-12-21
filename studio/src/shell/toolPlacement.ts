@@ -28,6 +28,7 @@ export const TOOL_PLACEMENT: Record<string, { context: ToolContext; hint: string
   '/cookbook': { context: 'connections', hint: 'Install and serve local models' },
   '/context': { context: 'chat', hint: 'Conversation context and token use' },
   '/workflows': { context: 'automations', hint: 'Reusable workflows' },
+  '/procedures': { context: 'automations', hint: 'What runs without a model' },
   '/recipes': { context: 'automations', hint: 'Learned recipes and their real runs' },
   '/loops': { context: 'project', hint: 'Metric, noise and what counts as an improvement' },
   '/goldfish': { context: 'library', hint: 'Fresh-context review and drafting of documents' },
