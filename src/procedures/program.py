@@ -53,6 +53,24 @@ class ProcedureError(ValueError):
         self.code = code
 
 
+class Phrase(str):
+    """A sentence that keeps its pattern and its values apart, so the screen can say it in the reader's language."""
+
+    pattern: str
+    values: Dict[str, Any]
+
+    def __new__(cls, pattern: str, **values: Any) -> "Phrase":
+        made = super().__new__(cls, pattern.format(**values))
+        made.pattern, made.values = pattern, values
+        return made
+
+
+def said(text: Any) -> List[Any]:
+    """``[pattern, values]`` of a sentence or of the error that carries it."""
+    text = text.args[0] if isinstance(text, Exception) and text.args else text
+    return [text.pattern, text.values] if isinstance(text, Phrase) else [str(text), {}]
+
+
 class Unresolved(Exception):
     """A value the program needs is not there."""
 

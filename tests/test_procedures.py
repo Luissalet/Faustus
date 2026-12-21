@@ -130,7 +130,8 @@ def test_rules_read_lists_attributes_and_json():
 @pytest.mark.parametrize("request_,sure,inputs", [
     ("¿Cuánto cuesta Jarra de vidrio?", True, {"query": "Jarra de vidrio"}), ("oye, cuanto cuesta un cuenco por favor", True, {"query": "un cuenco"}),
     ("cuánto cuesta Taza azul y luego mándaselo a Ana", False, {}), ("cuánto cuesta la vida", True, {"query": "la vida"}), ("qué tiempo hace", None, {}),
-    ("ejecuta cuánto cuesta {query} con query=Vela", True, {"query": "Vela"})])
+    ("ejecuta cuánto cuesta … con query=Vela", True, {"query": "Vela"}), ("ejecuta cuánto cuesta con query=Vela", True, {"query": "Vela"}),
+    ("lanza cuánto cuesta: Vela", True, {"query": "Vela"})])
 def test_a_request_runs_it_only_when_it_clearly_fits(request_, sure, inputs):
     proc = detect.compile_cases("ada", products())
     found = match.find("ada", request_)
@@ -211,6 +212,15 @@ def test_a_request_that_needs_the_conversation_is_not_a_case(text, leans):
     assert leans_on_context(text) is leans
 
 
+def test_the_rule_that_holds_only_the_value_goes_before_the_block_around_it():
+    def page(name, price):
+        return pages.Page(f"<ul><li class='active'>{name}</li></ul><div class='row'><p>x</p></div><div class='row'><h1>{name}</h1><p class='price_color'>{price} €</p><p>Con impuestos incluidos y "
+                          "recogida en la tienda el mismo día si se pide antes de las doce de la mañana.</p></div>")
+    seen = [page("Taza", "12,50"), page("Vela", "8,95"), page("Olla", "41,90")]
+    assert pages.learn(seen, [12.5, 8.95, 41.9], kind="money")["rules"][0] == {"css": "p.price_color"}
+    assert pages.learn(seen, ["Taza", "Vela", "Olla"], kind="text")["rules"][0] == {"css": "h1"}
+
+
 def other_shop(i, name, cost):
     c = product(i, name, [], "x", 0, 0)
     c["steps"][2].update(tool="mcp__other__catalogue", args={"text": name}, payload={"hits": [{"title": name, "cost": cost}]})
@@ -270,4 +280,4 @@ def test_the_stored_conversations_teach_except_what_was_called_wrong(monkeypatch
                                     timestamp=at + dt.timedelta(minutes=i)))
     db.commit()
     assert detect.scan_history("ada") == {"turns": 4, "added": 3, "cut": 0} and detect.scan_history("ada")["added"] == 0
-    assert [p["name"] for p in detect.compile_all("ada")["compiled"]] == ["Cuánto cuesta {query}"]
+    assert [p["name"] for p in detect.compile_all("ada")["compiled"]] == ["Cuánto cuesta …"]

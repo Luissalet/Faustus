@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from src.procedures import match, store
 from src.procedures.compiler import MIN_CASES, PAGE_TOOLS, CannotCompile, Compiler
-from src.procedures.program import ProcedureError, fold, number, same, walk
+from src.procedures.program import Phrase, ProcedureError, fold, number, said, same, walk
 from src.procedures.repair import correct, test
 from src.procedures.trace import WRONG, case_from, intent_words, leans_on_context, signature, useful
 
@@ -38,16 +38,17 @@ def compile_cases(owner: str, cases: Sequence[Mapping[str, Any]], *, name: str =
     report = test(doc, cases)
     if report["passed"] < report["total"]:
         bad = next(r for r in report["cases"] if not r["ok"])
-        raise CannotCompile(f"The program does not solve '{bad['request'][:80]}' again: {bad.get('why')}")
+        raise CannotCompile(Phrase("the program does not solve “{request}” again ({why})", request=bad["request"][:80], why=bad.get("why")))
     doc, others = _other_ways(owner, doc, cases, made.notes, refuse=not chosen)
     if others:
         cases = sorted([*cases, *others], key=lambda c: c["at"])
         report = test(doc, cases)
+    made_from = Phrase("From {n} solved requests", n=len(cases))
     tokens = [c.get("tokens") or 0 for c in cases]
     seconds = [c.get("seconds") or 0 for c in cases]
-    proc = store.create(owner, doc, origin=origin, status=status, made_by="faustus", note=f"From {len(cases)} solved requests", tested=report,
+    proc = store.create(owner, doc, origin=origin, status=status, made_by="faustus", note=str(made_from), tested={**report, "changes": [said(made_from)]},
                         meta={"model_tokens": int(statistics.median(tokens)), "model_seconds": round(statistics.median(seconds), 2),
-                              **({"notes": made.notes} if made.notes else {})})
+                              **({"notes": [said(n) for n in made.notes]} if made.notes else {})})
     for case in cases:
         store.keep_case(owner, proc["id"], case)
     logger.info("[procedures] compiled '%s' from %d cases (%d steps)", proc["name"], len(cases), len(proc["steps"]))
@@ -74,10 +75,10 @@ def _other_ways(owner: str, doc: Dict[str, Any], cases: Sequence[Mapping[str, An
                 against.append(case)
                 continue
             doc = other
-            notes.append(note)
+            notes += [Phrase(*c[:1], **c[1]) for c in report["changes"]]
         taken.append(case)
     if refuse and against and 3 * len(against) >= len(cases):
-        raise CannotCompile(f"'{against[0]['request'][:80]}' was solved in another way, and nothing in the answers tells the two apart")
+        raise CannotCompile(Phrase("“{request}” was solved in another way, and nothing in the answers tells the two apart", request=against[0]["request"][:80]))
     return doc, taken
 
 
@@ -92,22 +93,23 @@ def attempt(owner: str, key: str, latest: Optional[Mapping[str, Any]] = None, *,
     """(procedure, "") from the loose cases with this signature, or (None, why not)."""
     cases = store.cases(owner, signature=key)
     if len(cases) < MIN_CASES:
-        return None, f"{len(cases)} of {MIN_CASES} times"
+        return None, Phrase("{n} of {total} times", n=len(cases), total=MIN_CASES)
     latest = latest or cases[-1]
     close = [c for c in cases if _alike(c, latest)]
     groups = [close[-MOST_CASES:], close[-MIN_CASES:]]
     if any(t.split(":")[0].count("__") >= 2 or "/" in t for t in key.split(" > ")):
         groups.append(cases[-MIN_CASES:])          # an app's own tools with explained arguments say enough by themselves
-    why, tried = f"{len(close)} of {MIN_CASES} times with a similar request", []
+    why, tried = Phrase("{n} of {total} times with a similar request", n=len(close), total=MIN_CASES), []
     for group in groups:
         ids = [c.get("id") for c in group]
         if len(group) < MIN_CASES or ids in tried:
             continue
         tried.append(ids)
+        read_pages(group)
         try:
             return compile_cases(owner, group, status=status, chosen=False), ""
         except ProcedureError as exc:
-            why = str(exc)
+            why = exc.args[0]
     return None, why
 
 
@@ -176,14 +178,14 @@ def _new_wording(owner: str, case: Mapping[str, Any], steps: Sequence[Mapping[st
         inputs = _inputs_of({**proc, "steps": way}, steps) if way else None
         if inputs is None:
             continue
-        said = {n: _spoken(case["request"], v) for n, v in inputs.items()}
-        if not all(said.values()):
+        spoken = {n: _spoken(case["request"], v) for n, v in inputs.items()}
+        if not all(spoken.values()):
             continue
-        known = {**case, "inputs": said}
+        known = {**case, "inputs": spoken}
         if test(proc, [known])["passed"] != 1:
             continue
         phrase = case["request"].replace("{", "(").replace("}", ")")
-        for name, words in sorted(said.items(), key=lambda s: -len(s[1])):
+        for name, words in sorted(spoken.items(), key=lambda s: -len(s[1])):
             phrase = re.sub(r"(?<!\w)" + re.escape(words) + r"(?!\w)", lambda _m, n=name: "{" + n + "}", phrase, count=1)
         if any(fold(phrase) == fold(p) for p in proc["phrases"]):
             return None
@@ -191,7 +193,8 @@ def _new_wording(owner: str, case: Mapping[str, Any], steps: Sequence[Mapping[st
         doc["phrases"] = [phrase, *doc["phrases"]]
         store.keep_case(owner, proc["id"], known)
         logger.info("[procedures] '%s' learned another wording", proc["name"])
-        return store.add_version(owner, proc["id"], doc, note=f"Another way of asking: {phrase[:120]}", made_by="faustus", tested=proc["tested"])
+        heard = Phrase("Another way of asking: {phrase}", phrase=phrase[:120])
+        return store.add_version(owner, proc["id"], doc, note=str(heard), made_by="faustus", tested={**proc["tested"], "changes": [said(heard)]})
     return None
 
 
@@ -204,9 +207,9 @@ def from_assignment(doc: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     from src import assignments
     calls = [{"tool": s["tool"], "app": s["app"], "args": assignments._resolve(s["arguments"], doc), "state": "ok", "payload": s["answer"], "ms": 0} for s in doc["steps"]]
     last = doc["steps"][-1]["result"]
-    said = " ".join(f"{k}: {v}" for k, v in doc["inputs"].items() if isinstance(v, (str, int, float)))
+    given = " ".join(f"{k}: {v}" for k, v in doc["inputs"].items() if isinstance(v, (str, int, float)))
     answer = "\n".join(str(v) for _p, v in walk(last) if isinstance(v, (str, int, float)) and not isinstance(v, bool))[:2000]
-    return case_from(f"{doc['goal']} {said}".strip(), calls, answer, at=doc["updated_at"], trigger="assignment")
+    return case_from(f"{doc['goal']} {given}".strip(), calls, answer, at=doc["updated_at"], trigger="assignment")
 
 
 def note_assignment(owner: str, assignment_id: str) -> Optional[Dict[str, Any]]:
@@ -295,12 +298,12 @@ def compile_all(owner: str, *, status: str = "active") -> Dict[str, Any]:
         if len(rows) < MIN_CASES:
             continue
         proc, why = attempt(owner, key, status=status)
-        (made if proc else refused).append({"id": proc["id"], "name": proc["name"]} if proc else {"signature": key, "times": len(rows), "last": rows[-1]["request"][:160], "why": why})
+        (made if proc else refused).append({"id": proc["id"], "name": proc["name"]} if proc else {"signature": key, "times": len(rows), "last": rows[-1]["request"][:160], "why": str(why), "said": said(why)})
     return {"compiled": made, "not_compiled": refused}
 
 
-def read_pages(cases: Sequence[Dict[str, Any]]) -> int:
-    """Loads now the pages a case read without keeping them, so rules can be learned. Only the ones still saying the same count."""
+def read_pages(cases: Sequence[Mapping[str, Any]]) -> int:
+    """Loads now the pages a case read without keeping them, so rules can be learned. One that no longer says the same teaches nothing."""
     from src.procedures import pages
     loaded, seen = 0, {}
     for case in cases:

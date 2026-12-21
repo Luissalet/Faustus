@@ -1,5 +1,5 @@
 import { t } from '../../i18n';
-import type { Check, Step } from '../../adapters/procedures';
+import type { Check, Condition, Phrase, Step } from '../../adapters/procedures';
 
 /**
  * A step in words. The document stays the source (it is what the editor shows); these sentences only read it aloud:
@@ -7,10 +7,13 @@ import type { Check, Step } from '../../adapters/procedures';
  */
 export type Piece = string | { input: string } | { from: string; text: string };
 
+/** A name from a tool, as words. */
+export const words = (name: string): string => name.replace(/_/g, ' ');
+
 const last = (pointer: unknown): string => {
   const one = Array.isArray(pointer) ? pointer[0] : pointer;
   const parts = String(one ?? '').split('/').filter((p) => p && !/^\d+$/.test(p));
-  return parts[parts.length - 1]?.replace(/~1/g, '/').replace(/~0/g, '~') ?? '';
+  return words(parts[parts.length - 1]?.replace(/~1/g, '/').replace(/~0/g, '~') ?? '');
 };
 const place = (pointer: unknown): string => {
   const one = String((Array.isArray(pointer) ? pointer[0] : pointer) ?? '');
@@ -26,7 +29,7 @@ function day(offset: number): string {
   return offset > 0 ? t('in {n} days', { n: offset }) : t('{n} days ago', { n: -offset });
 }
 
-const flat = (pieces: Piece[]): string => pieces.map((p) => (typeof p === 'string' ? p : 'input' in p ? p.input : `${p.text} (${p.from})`)).join('');
+const flat = (pieces: Piece[]): string => pieces.map((p) => (typeof p === 'string' ? p : 'input' in p ? p.input : `${p.text} (${words(p.from)})`)).join('');
 
 export function value(v: unknown): Piece[] {
   if (typeof v === 'string') return v.includes('{{') ? template(v) : [v];
@@ -69,19 +72,21 @@ function template(text: string): Piece[] {
 
 export const toolName = (tool: string): string => tool.split('__').pop()!.split('/').pop()!.replace(/_/g, ' ');
 
-export const appName = (step: { tool: string; app?: string }): string => step.app || (step.tool.startsWith('mcp__') ? step.tool.split('__')[1] : '');
+export const appName = (step: { tool: string; app?: string; app_name?: string }): string => step.app_name || step.app || (step.tool.startsWith('mcp__') ? step.tool.split('__')[1] : '');
 
 /** The arguments worth reading: page rules are shown apart. */
 export function args(step: Step): [string, Piece[]][] {
-  return Object.entries(step.args).filter(([k]) => !(step.tool === 'page_fields' && k === 'fields')).map(([k, v]) => [k, value(v)]);
+  return Object.entries(step.args).filter(([k]) => !(step.tool === 'page_fields' && k === 'fields')).map(([k, v]) => [words(k), value(v)]);
 }
 
 const TYPES: Record<string, () => string> = {
   number: () => t('a number'), text: () => t('text'), list: () => t('a list'), object: () => t('an object'), boolean: () => t('yes or no'),
 };
 
-export function check(c: Check): string {
-  const field = last(c.field) || t('the answer');
+/** What a step or an answer depends on. */
+export const condition = (c: Condition): string => check({ key: '', field: '', op: c.op, expected: c.expected }, flat(value(c.value)));
+
+export function check(c: Check, field = last(c.field) || t('the answer')): string {
   const wanted = flat(value(c.expected));
   switch (c.op) {
     case 'type': return t('{field} is {type}', { field, type: TYPES[String(c.expected)]?.() ?? wanted });
@@ -122,3 +127,16 @@ export function pageRules(step: Step): RuleText[] {
     };
   });
 }
+
+/** A sentence of the server in the reader's language. Steps, fields and tools are read as words. */
+export function phrase(p: string | Phrase): string {
+  if (typeof p === 'string') return t(p);
+  const plain = new Set(['request', 'phrase', 'value']);
+  return t(p[0], Object.fromEntries(Object.entries(p[1]).map(([k, v]) => [k, k === 'why' ? t(String(v)) : plain.has(k) ? String(v) : words(String(v).replace(/^\//, ''))])));
+}
+
+/** What a check found instead. */
+export const found = (v: unknown): string => {
+  const text = v === null || v === undefined ? t('nothing') : typeof v === 'string' ? v : JSON.stringify(v);
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+};

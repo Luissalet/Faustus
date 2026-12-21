@@ -16,7 +16,7 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Mapping, Optional
 
 from src.procedures import detect, match, pages as page_rules, repair, runner, store
 from src.procedures.compiler import PAGE_TOOLS
-from src.procedures.program import ProcedureError
+from src.procedures.program import ProcedureError, said
 from src.procedures.trace import WRONG, Recorder, case_from, leans_on_context, request_text
 
 logger = logging.getLogger(__name__)
@@ -269,7 +269,7 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
         _WORK.submit(_quiet, _review, owner, review, request, list(recorder.calls), watch.text, session)
         return
     if not leans_on_context(request) and not any(c["tool"] == "procedures_run" for c in recorder.calls):
-        case = case_from(request, recorder.calls, watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
+        case = case_from(request, _read_before(a["messages"], request, recorder.calls), watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
         if case:
             _WORK.submit(_quiet, detect.note, owner, case, compile_now=bool(_setting("agent_procedures_learn", True)))
 
@@ -329,7 +329,19 @@ def _correct(owner: str, proc: Mapping[str, Any], run: Mapping[str, Any], calls:
     case = case_from(run["request"] or proc["name"], calls, answer, trigger="correction", session_id=run.get("session_id") or "")
     if case is not None:
         case.update(id="case_" + run["run_id"][4:], inputs=dict(run["inputs"]))
-    return _next_version(owner, current, case, f"«{run['failed']['step']}»: {run['failed']['why'][:200]}")
+    return _next_version(owner, current, case, f"«{run['failed']['step']}»: {run['failed']['why'][:200]}", run["failed"]["step"])
+
+
+def _read_before(messages: List[Mapping[str, Any]], request: str, calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The calls of the turn, with the pages of the request that were read for the model before it was asked."""
+    done, first = {str((c.get("args") or {}).get("url") or "") for c in calls}, []
+    for m in messages:
+        source = str((m.get("metadata") or {}).get("source") or "") if isinstance(m.get("metadata"), Mapping) else ""
+        url = source[len("web page: "):] if source.startswith("web page: ") else ""
+        if url and url in request and url not in done:
+            done.add(url)
+            first.append({"tool": PAGE_TOOLS[0], "args": {"url": url}, "state": "ok", "payload": str(m.get("content") or ""), "ms": 1000})
+    return [*first, *calls]
 
 
 def _around_request(messages: List[Dict[str, Any]], data: Dict[str, Any], note: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -377,7 +389,7 @@ def _review(owner: str, found: match.Match, request: str, calls: List[Dict[str, 
     return _next_version(owner, current, case, request[:200])
 
 
-def _next_version(owner: str, proc: Mapping[str, Any], case: Optional[Dict[str, Any]], where: str) -> Optional[Dict[str, Any]]:
+def _next_version(owner: str, proc: Mapping[str, Any], case: Optional[Dict[str, Any]], where: str, step: str = "") -> Optional[Dict[str, Any]]:
     failures = int(proc["meta"].get("corrections") or 0) + 1
     try:
         if case is None:
@@ -389,13 +401,13 @@ def _next_version(owner: str, proc: Mapping[str, Any], case: Optional[Dict[str, 
             logger.info("[procedures] '%s' solves it as it is and needs no change", proc["name"])
             store.set_meta(owner, proc["id"], notice=None)
             return None
-        store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "stuck", "where": where, "why": str(exc)[:300]})
+        store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "stuck", "where": where, "step": step, "why": str(exc)[:300], "said": [said(exc)]})
         if failures >= GIVE_UP_AFTER:
             store.set_status(owner, proc["id"], "draft")
         logger.info("[procedures] '%s' was not corrected: %s", proc["name"], exc)
         return None
     made = store.add_version(owner, proc["id"], doc, note=note[:500], made_by="faustus", tested=report)
     store.keep_case(owner, proc["id"], case)
-    store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "corrected", "where": where, "version": made["version"], "why": note[:300]})
+    store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "corrected", "where": where, "step": step, "version": made["version"], "why": note[:300], "said": report["changes"]})
     logger.info("[procedures] '%s' is now version %s: %s", proc["name"], made["version"], note)
     return made

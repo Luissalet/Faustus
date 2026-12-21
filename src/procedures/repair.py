@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 from src.procedures import pages as page_rules
 from src.procedures.answer import SAME_WORDS, alike
 from src.procedures.compiler import PAGE_TOOLS, CannotCompile, Compiler, _result_refs, covers
-from src.procedures.program import Env, ProcedureError, Unresolved, at, first_at, fold, normalise, number, resolve, same, walk
+from src.procedures.program import Env, Phrase, ProcedureError, Unresolved, at, first_at, fold, normalise, number, resolve, said, same, walk
 from src.procedures.runner import replay, same_call
 from src.procedures.trace import NUMBER, Said, numbers_in, useful
 
@@ -34,6 +34,10 @@ _SAME_THING = [set(g.split()) for g in (
 def _cut(value: Any, limit: int = _RESULT_CHARS) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
     return text if len(text) <= limit else text[:limit] + f"… ({len(text)} characters)"
+
+
+def _one(pointer: Any) -> str:
+    return str((pointer[0] if isinstance(pointer, list) else pointer) or "/")
 
 
 GATHERED = "saved procedure: what its steps answered"
@@ -265,11 +269,11 @@ def _checks_that_hold(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[
             found = number(wrong.get("found"))
             if row["op"] == "between" and found is not None and isinstance(wrong.get("found"), (int, float)):
                 row["expected"] = [min(row["expected"][0], round(found / 20, 4)), max(row["expected"][1], round(found * 20, 4))]
-                notes.append(f"{step['id']}: {row['field']} may now be {found:g}")
+                notes.append(Phrase("{step}: {field} may now be {value}", step=step["id"], field=_one(row["field"]), value=f"{found:g}"))
             else:
                 step["checks"].remove(row)
                 dropped = True
-                notes.append(f"{step['id']}: the check '{row['key']}' no longer applies")
+                notes.append(Phrase("{step}: the check “{check}” no longer applies", step=step["id"], check=row["key"]))
     return dropped
 
 
@@ -328,7 +332,9 @@ def _branch(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> N
         row["when"] = condition
     doc["steps"] += added
     doc["answer"] = {**doc["answer"], "when": condition, "else": other}
-    notes.append(f"{failed['step']}: when {failed['why'][:120]}, " + (f"it goes on with {', '.join(a['tool'].rsplit('__', 1)[-1] for a in added)}" if added else "it answers so"))
+    known = {"step": condition["value"]["$result"], "field": _one(condition["value"].get("at") or condition["value"].get("in"))}
+    notes.append(Phrase("{step}: without {field}, it goes on with {tools}", **known, tools=", ".join(a["tool"].rsplit("__", 1)[-1] for a in added)) if added
+                 else Phrase("{step}: without {field}, it says so", **known))
 
 
 def _missing(ref: Mapping[str, Any], run: Mapping[str, Any], case: Mapping[str, Any]) -> bool:
@@ -360,17 +366,17 @@ def _page_step(doc: Dict[str, Any], case: Mapping[str, Any], earlier: Sequence[M
                 if learned:
                     break
             if not learned:
-                raise CannotCompile(f"No rule was found for '{name}' on the page")
+                raise CannotCompile(Phrase("No rule was found for {field} on the page", field=name))
             old_pages = [(page_rules.Page(p["body"], p["url"])) for c in earlier for s in useful(c) for p in (s.get("pages") or [])[-1:]]
             before = [page_rules.read_field(p, spec) for p in old_pages]
             for order in ([*learned["rules"], *rules], [*rules, *learned["rules"]]):
                 merged = {"kind": kind, "rules": list({json.dumps(r, sort_keys=True): r for r in order}.values())[:6]}
                 if all(same(page_rules.read_field(p, merged), b) for p, b in zip(old_pages, before)) and page_rules.read_field(page, merged) is not None:
                     step["args"]["fields"][name] = merged
-                    notes.append(f"{step['id']}: new rules for '{name}'")
+                    notes.append(Phrase("{step}: new rules for {field}", step=step["id"], field=name))
                     break
             else:
-                raise CannotCompile(f"The new rules for '{name}' do not read the earlier pages")
+                raise CannotCompile(Phrase("The new rules for {field} do not read the earlier pages", field=name))
 
 
 def _said_values(doc: Mapping[str, Any], sid: str, field: str, kind: str, case: Mapping[str, Any], known: List[Any]) -> Iterable[Any]:
@@ -396,8 +402,8 @@ def _said_values(doc: Mapping[str, Any], sid: str, field: str, kind: str, case: 
 
 def _by_value(doc: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], case: Mapping[str, Any], shapes: Dict[str, Dict[str, str]], notes: List[str]) -> None:
     """A place whose new name says nothing is found by its value: the one the good answer says, or the next call used."""
-    ids, said = [s["id"] for s in doc["steps"]], Said(case["answer"])
-    refs = [(r, said) for r in _result_refs(doc["answer"])]
+    ids, told = [s["id"] for s in doc["steps"]], Said(case["answer"])
+    refs = [(r, told) for r in _result_refs(doc["answer"])]
     for k, step in enumerate(doc["steps"][:len(steps)]):
         actual = dict(walk(steps[k]["args"]))
         refs += [(r, actual.get(pointer)) for pointer, r in _places(step["args"])]
@@ -416,7 +422,7 @@ def _by_value(doc: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], case: 
         if fits:
             here[old] = max(fits)[1]
             taken.add((ref["$result"], here[old]))
-            notes.append(f"{ref['$result']}: {old} is now {here[old]}")
+            notes.append(Phrase("{step}: {old} is now {new}", step=ref["$result"], old=old, new=here[old]))
 
 
 def _places(value: Any, path: str = "") -> List[Tuple[str, Dict[str, Any]]]:
@@ -460,7 +466,7 @@ def _new_steps(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -
                    "effect": step["effect"], "label": {}, "checks": [], **({"confirm": True} if step.get("approved") else {})}
             if stale is not None:
                 renamed[stale] = sid
-                notes.append(f"{stale}: {old[stale]['tool']} is replaced by {step['tool']}")
+                notes.append(Phrase("{step}: {old} is replaced by {new}", step=stale, old=old[stale]["tool"].rsplit("__", 1)[-1], new=step["tool"].rsplit("__", 1)[-1]))
                 old.pop(stale)
         guide.ids.append(sid)
         env.results[sid] = step["payload"]
@@ -498,7 +504,7 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
                     change = moved(before[k]["payload"], step["payload"])
                     if change:
                         shapes[doc["steps"][k]["id"]] = change
-                        notes.extend(f"{doc['steps'][k]['id']}: {a or '/'} is now {b or '/'}" for a, b in list(change.items())[:4])
+                        notes.extend(Phrase("{step}: {old} is now {new}", step=doc["steps"][k]["id"], old=a or "/", new=b or "/") for a, b in list(change.items())[:4])
                     break
         _by_value(doc, steps, case, shapes, notes)
         for step in doc["steps"]:
@@ -531,7 +537,7 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
             doc = normalise(doc)
             new, old = test(doc, [case]), test(doc, earlier)
         except (ProcedureError, Unresolved) as exc:
-            why = why or str(exc)
+            why = why or (exc.args[0] if exc.args else str(exc))
             continue
         if new["passed"] != 1:
             why = why or new["cases"][0].get("why") or "it does not solve the new case"
@@ -546,6 +552,7 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
         report = {"passed": new["passed"] + old["passed"], "total": 1 + old["total"], "cases": [*new["cases"], *old["cases"]]}
         if replaced and old["passed"] < old["total"]:
             report["not_comparable"] = old["total"] - old["passed"]
+        report["changes"] = [said(n) for n in dict.fromkeys(notes)] or [said("It follows what the model did")]
         return doc, report, "; ".join(dict.fromkeys(notes)) or "It follows what the model did"
     raise CannotCompile(why or "What the model did does not give a correction")
 

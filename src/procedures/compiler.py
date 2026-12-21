@@ -14,7 +14,7 @@ import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.procedures import pages as page_rules
-from src.procedures.program import (DATE_FORMATS, NUMBER_FORMATS, TEXT_FORMATS, Env, ProcedureError, Unresolved, at, after, convert, first_at,
+from src.procedures.program import (Phrase, DATE_FORMATS, NUMBER_FORMATS, TEXT_FORMATS, Env, ProcedureError, Unresolved, at, after, convert, first_at,
                                     fold, normalise, number, pick_item, same, spoken_day, walk)
 from src.procedures.trace import Said, numbers_in, signature, useful
 
@@ -506,7 +506,7 @@ class Compiler:
                 return values[-1]
             if key.lower() in _SIZES and all(isinstance(v, int) for v in values):
                 return max(values)
-            raise CannotCompile(f"{where} changes and comes neither from the request nor from an earlier result: {exc}") from None
+            raise CannotCompile(Phrase("{where} changes and comes neither from the request nor from an earlier result ({value})", where=where, value=exc)) from None
 
     # ── checks ───────────────────────────────────────────────────────────
 
@@ -581,6 +581,8 @@ class Compiler:
                          "timeout_s": int(min(900, max(30, 5 * took / 1000))), **({"confirm": True} if any(s[k].get("approved") for s in self.steps) else {})})
         from src.procedures.answer import build_answer
         answer = build_answer(self)
+        if not answer.get("write") and all(r["effect"] == "read" for r in rows) and not _result_refs(answer) and ":" not in "".join(re.findall(r"\{\{[^{}]*\}\}", answer.get("text") or "")):
+            raise CannotCompile("the answer does not use anything the tools answered")
         for k, row in enumerate(rows):
             if self.fields.get(k):
                 row.update(tool="page_fields", args={"url": row["args"].get("url"), "fields": self.fields[k]})
@@ -641,7 +643,7 @@ def _result_refs(value: Any) -> List[Dict[str, Any]]:
 
 
 def _title(phrase: str, case: Mapping[str, Any]) -> str:
-    text = re.sub(r"\s+", " ", phrase).strip(" ¿?¡!.")
+    text = re.sub(r"\s+", " ", re.sub(r"\{\w+\}", "…", phrase)).strip(" ¿?¡!.")
     text = text[:1].upper() + text[1:]
     return text if len(text) <= 80 else text[:77].rsplit(" ", 1)[0] + "…"
 

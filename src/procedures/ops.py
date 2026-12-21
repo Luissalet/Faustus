@@ -14,9 +14,19 @@ def _case_row(case: Mapping[str, Any]) -> Dict[str, Any]:
             "tokens": case.get("tokens") or 0, "seconds": case.get("seconds") or 0}
 
 
+def app_name(step: Mapping[str, Any]) -> str:
+    """The app a step belongs to, by the name its connection has."""
+    if step.get("app") or not step["tool"].startswith("mcp__"):
+        return str(step.get("app") or "")
+    from src.tool_utils import get_mcp_manager
+    server = step["tool"].split("__")[1]
+    return str((getattr(get_mcp_manager(), "_connections", {}).get(server) or {}).get("name") or server)
+
+
 def full(owner: str, ref: str, version: Optional[int] = None) -> Dict[str, Any]:
     from src.procedures import store
     proc = procedures.get(owner, ref, version=version)
+    proc["steps"] = [{**s, "app_name": app_name(s)} for s in proc["steps"]]
     return {**proc, "cases": [_case_row(c) for c in store.cases(owner, procedure_id=proc["id"])], "runs": store.runs(owner, proc["id"], 20)}
 
 

@@ -26,7 +26,7 @@ TEXT_ARGUMENT = {"web_fetch": "url", "web_search": "query"}
 #: Fields a tool result carries about the call, not about the answer.
 _ENVELOPE = frozenset("""exit_code untrusted_content evidence_refs schema_validation_receipt stderr stdout output network repairs argument_errors
 images auto_started_app structured_content web_sources extraction_quality duration_ms execution_target skill_receipt links headings format
-source_type is_official look quality_note success""".split())
+source_type is_official look quality_note success step_snapshot""".split())
 #: Tools whose call is about the conversation, not about the request.
 _ASIDE = frozenset("""ask_user update_plan todowrite lookup_tools tool_search find_tools load_skill manage_skills manage_memory memory_leases
 procedures_list procedures_get procedures_compile procedures_run procedures_edit procedures_disable procedures_versions""".split())

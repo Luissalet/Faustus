@@ -17,7 +17,10 @@ export interface Numbers {
   tokens_saved: number;
 }
 
-export interface Notice { at: number; kind: 'corrected' | 'stuck'; where: string; why: string; version?: number }
+/** A sentence of the server: its English pattern and the values in it. */
+export type Phrase = [string, Record<string, unknown>];
+
+export interface Notice { at: number; kind: 'corrected' | 'stuck' | 'disputed'; where: string; step?: string; why: string; said?: Phrase[]; version?: number }
 
 export interface Row {
   id: string;
@@ -37,22 +40,27 @@ export interface Repeated { signature: string; times: number; last: string; case
 export interface Param { name: string; type: string; example: unknown; required: boolean; default: unknown; description: string }
 export interface Check { key: string; field: string | string[]; op: string; expected: unknown }
 
+export interface Condition { value: unknown; op: string; expected: unknown }
+export interface Answer { text?: string; values?: Record<string, unknown>; write?: boolean; when?: Condition; else?: Answer }
+
 export interface Step {
   id: string;
   label: { es?: string; en?: string };
   tool: string;
   app?: string;
+  app_name?: string;
   args: Record<string, unknown>;
   effect: Effect;
   checks: Check[];
   timeout_s: number;
   confirm?: boolean;
-  when?: { value: unknown; op: string; expected: unknown };
+  when?: Condition;
+  unless?: Condition;
 }
 
 export interface Case { id: string; request: string; answer: string; at: number }
 export interface RunRow { run_id: string; version: number; mode: string; state: string; trigger: string; model_tokens: number; seconds: number; started_at: number }
-export interface Version { version: number; note: string; made_by: string; created_at: number; current: boolean; tested: { passed?: number; total?: number } }
+export interface Version { version: number; note: string; made_by: string; created_at: number; current: boolean; tested: { passed?: number; total?: number; changes?: Phrase[] } }
 
 export interface Procedure {
   id: string;
@@ -61,13 +69,13 @@ export interface Procedure {
   phrases: string[];
   params: Param[];
   steps: Step[];
-  answer: { text?: string; values?: Record<string, unknown>; write?: boolean };
+  answer: Answer;
   status: Status;
   origin: string;
   version: number;
   current_version: number;
   tested: { passed?: number; total?: number };
-  meta: { notes?: string[]; notice?: Notice | null };
+  meta: { notes?: (string | Phrase)[]; notice?: Notice | null };
   numbers: Numbers;
   cases: Case[];
   runs: RunRow[];
@@ -98,7 +106,7 @@ export interface Run {
   started_at: number;
   question?: string;
   options?: unknown[];
-  failed?: { step: string; why: string };
+  failed?: { step: string; why: string; checks?: (Check & { found?: unknown; why?: string })[] };
 }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -133,4 +141,4 @@ export const run = (id: string, inputs: Record<string, unknown>, mode: 'run' | '
 export const resume = (runId: string, answer?: string) => request<Run>(`/runs/${encodeURIComponent(runId)}/resume`, answer === undefined ? {} : { answer });
 export const loadRun = (runId: string) => request<Run>(`/runs/${encodeURIComponent(runId)}`);
 export const compile = (body: { cases?: string[]; scan?: boolean; read_pages?: boolean }) =>
-  request<{ compiled: { id: string; name: string }[]; not_compiled?: { last: string; times: number; why: string }[]; scanned?: { turns: number; added: number; cut: number } }>('/compile', body);
+  request<{ compiled: { id: string; name: string }[]; not_compiled?: { last: string; times: number; why: string; said?: Phrase }[]; scanned?: { turns: number; added: number; cut: number } }>('/compile', body);

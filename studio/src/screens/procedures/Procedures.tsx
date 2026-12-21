@@ -1,14 +1,16 @@
-import { History, ListTree, Pencil, Play, Power, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ListTree, Pencil, Play, Power, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import * as api from '../../adapters/procedures';
 import { Button, EmptyState, Skeleton } from '../../components';
 import { getLang, t, tn } from '../../i18n';
+import { Rich } from '../rich';
 import * as say from './say';
 import './procedures.css';
 
 const when = (at: number | null | undefined) => (at ? new Date(at * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const count = (n: number) => n.toLocaleString();
+const secs = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const message = (e: unknown) => (e as Error).message;
 
 const STATUS: Record<api.Status, () => string> = { active: () => t('On'), draft: () => t('Draft'), disabled: () => t('Off') };
@@ -25,38 +27,56 @@ function Pieces({ pieces }: { pieces: say.Piece[] }) {
       {pieces.map((p, i) => {
         if (typeof p === 'string') return <span key={i}>{p}</span>;
         if ('input' in p) return <span key={i} className="fs-prc__input">{p.input}</span>;
-        return <span key={i} className="fs-prc__from">{p.text} <span className="fs-prc__muted">({p.from})</span></span>;
+        return <span key={i} className="fs-prc__from">{p.text} <span className="fs-prc__muted">({say.words(p.from)})</span></span>;
       })}
     </>
   );
 }
+
+const NOTICE: Record<api.Notice['kind'], (n: api.Notice) => string> = {
+  corrected: (n) => t('Corrected, version {n}', { n: n.version ?? '' }),
+  stuck: (n) => t('Stops at {where}', { where: n.step ? say.words(n.step) : n.where }),
+  disputed: () => t('Its last answer was called wrong'),
+};
 
 function List({ rows, openId, onOpen }: { rows: api.Row[]; openId: string; onOpen: (id: string) => void }) {
   return (
     <table className="fs-prc__table" data-testid="procedures-list">
       <thead>
         <tr>
-          <th>{t('Procedure')}</th><th>{t('State')}</th><th className="fs-prc__n">{t('Runs')}</th><th className="fs-prc__n">{t('Without model')}</th>
-          <th className="fs-prc__n">{t('Tokens saved')}</th><th>{t('Last run')}</th>
+          <th>{t('Procedure')}</th><th className="fs-prc__n">{t('Times run')}</th><th className="fs-prc__n">{t('Without model')}</th><th className="fs-prc__n">{t('Tokens saved')}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.id} data-active={r.id === openId} data-off={r.status !== 'active'}>
             <td>
-              <button type="button" className="fs-prc__open" onClick={() => onOpen(r.id)}>{r.name}</button>
-              {r.notice && <span className="fs-prc__notice" data-kind={r.notice.kind}>{r.notice.kind === 'corrected' ? t('Corrected, version {n}', { n: r.notice.version ?? '' }) : t('Stops at {where}', { where: r.notice.where })}</span>}
+              <button type="button" className="fs-prc__open" aria-current={r.id === openId || undefined} onClick={() => onOpen(r.id)}>{r.name}</button>
+              {r.status !== 'active' && <span className="fs-prc__notice">{STATUS[r.status]()}</span>}
+              {r.notice && <span className="fs-prc__notice" data-kind={r.notice.kind}>{NOTICE[r.notice.kind](r.notice)}</span>}
             </td>
-            <td>{STATUS[r.status]()}</td>
             <td className="fs-prc__n">{count(r.numbers.runs)}</td>
             <td className="fs-prc__n">{count(r.numbers.without_model)}</td>
             <td className="fs-prc__n">{count(r.numbers.tokens_saved)}</td>
-            <td>{when(r.numbers.last_run_at)}</td>
           </tr>
         ))}
       </tbody>
     </table>
   );
+}
+
+function Facts({ proc }: { proc: api.Procedure }) {
+  const n = proc.numbers;
+  const rows: [string, string][] = [
+    [t('State'), STATUS[proc.status]()],
+    [t('Version'), String(proc.version)],
+    [t('Cases it solves'), t('{passed} of {total}', { passed: proc.tested.passed ?? 0, total: proc.tested.total ?? 0 })],
+    ...(n.seconds !== null ? [[t('Duration'), `${secs(n.seconds)} s`] as [string, string]] : []),
+    ...(n.model_seconds ? [[t('With the model'), `${secs(n.model_seconds)} s`] as [string, string]] : []),
+    ...(n.tokens_each ? [[t('Tokens saved each time'), count(n.tokens_each)] as [string, string]] : []),
+    [t('Last run'), when(n.last_run_at)],
+  ];
+  return <dl className="fs-prc__facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
 function StepRow({ step, n, onSave }: { step: api.Step; n: number; onSave: (step: Record<string, unknown>) => Promise<void> }) {
@@ -97,14 +117,15 @@ function StepRow({ step, n, onSave }: { step: api.Step; n: number; onSave: (step
         {step.confirm && <span className="fs-prc__effect">{t('asks first')}</span>}
         <span className="fs-prc__grow" />
         <Button variant="ghost" size="sm" icon={Pencil} label={draft === null ? t('Edit') : t('Close')}
-          onClick={() => setDraft(draft === null ? JSON.stringify({ tool: step.tool, args: step.args, checks: step.checks, effect: step.effect, timeout_s: step.timeout_s, ...(step.when ? { when: step.when } : {}), label: step.label }, null, 2) : null)} />
+          onClick={() => setDraft(draft === null ? JSON.stringify({ tool: step.tool, args: step.args, checks: step.checks, effect: step.effect, timeout_s: step.timeout_s, ...(step.when ? { when: step.when } : {}), ...(step.unless ? { unless: step.unless } : {}), label: step.label }, null, 2) : null)} />
       </div>
       {draft === null ? (
         <dl className="fs-prc__args">
-          {step.when && <><dt>{t('Only if')}</dt><dd><Pieces pieces={say.value(step.when.value)} /> {say.check({ key: '', field: '', op: step.when.op, expected: step.when.expected })}</dd></>}
+          {step.when && <div className="fs-prc__pair"><dt>{t('Only if')}</dt><dd>{say.condition(step.when)}</dd></div>}
+          {step.unless && <div className="fs-prc__pair"><dt>{t('Except if')}</dt><dd>{say.condition(step.unless)}</dd></div>}
           {say.args(step).map(([name, pieces]) => <div key={name} className="fs-prc__pair"><dt>{name}</dt><dd><Pieces pieces={pieces} /></dd></div>)}
-          {step.tool === 'page_fields' && say.pageRules(step).map((f) => <div key={f.name} className="fs-prc__pair"><dt>{f.name}</dt><dd>{f.rules.join(' · ')}</dd></div>)}
-          {step.checks.length > 0 && <div className="fs-prc__pair"><dt>{t('Checks')}</dt><dd>{step.checks.map(say.check).join(' · ')}</dd></div>}
+          {step.tool === 'page_fields' && say.pageRules(step).map((f) => <div key={f.name} className="fs-prc__pair"><dt>{say.words(f.name)}</dt><dd>{f.rules.map((x, i) => <span key={i} className="fs-prc__line">{i ? t('or {rule}', { rule: x }) : x}</span>)}</dd></div>)}
+          {step.checks.length > 0 && <div className="fs-prc__pair"><dt>{t('Checks')}</dt><dd>{step.checks.map((c) => <span key={c.key} className="fs-prc__line">{say.check(c)}</span>)}</dd></div>}
         </dl>
       ) : (
         <div className="fs-prc__editor">
@@ -135,15 +156,17 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
   }
   return (
     <div className="fs-prc__report" data-state={run.state} data-testid="procedure-report" aria-live="polite">
-      <p><strong>{(RUN_STATE[run.state] ?? (() => run.state))()}</strong> <span className="fs-prc__muted">{t('{s} s · version {n}', { s: run.seconds, n: run.version })}</span></p>
-      {run.answer && <pre className="fs-prc__answer">{run.answer}</pre>}
+      <p><strong>{(RUN_STATE[run.state] ?? (() => run.state))()}</strong> <span className="fs-prc__muted">{t('{s} s, version {n}', { s: secs(run.seconds), n: run.version })}</span></p>
+      {run.answer && <div className="fs-prc__answer"><Rich text={run.answer} /></div>}
       <ol className="fs-prc__ran">
         {run.steps.map((s) => (
           <li key={s.id} data-state={s.state}>
             <details>
               <summary>
-                <span>{say.toolName(s.tool)}</span> <span className="fs-prc__muted">{(STEP_STATE[s.state] ?? (() => s.state))()}{s.ms ? ` · ${s.ms} ms` : ''}</span>
-                {s.note && <span className="fs-prc__error">{s.note}</span>}
+                <span>{say.toolName(s.tool)}</span> <span className="fs-prc__muted">{(STEP_STATE[s.state] ?? (() => s.state))()}{s.ms ? `, ${s.ms} ms` : ''}</span>
+                {s.state === 'failed' && run.failed?.checks?.length
+                  ? run.failed.checks.map((c) => <span key={c.key} className="fs-prc__error fs-prc__line">{t('Expected: {check}. Found: {found}', { check: say.check(c), found: say.found(c.found) })}</span>)
+                  : s.note && <span className="fs-prc__error">{s.note}</span>}
               </summary>
               <pre>{JSON.stringify(s.args ?? {}, null, 1)}</pre>
               {s.result !== undefined && s.result !== null && <pre>{typeof s.result === 'string' ? s.result : JSON.stringify(s.result, null, 1)}</pre>}
@@ -186,7 +209,7 @@ function RunForm({ proc, onDone }: { proc: api.Procedure; onDone: () => void }) 
       <div className="fs-prc__row fs-prc__fields">
         {proc.params.map((p) => (
           <label key={p.name} className="fs-prc__field">
-            <span>{p.name}</span>
+            <span>{say.words(p.name)}</span>
             <input className="fs-field" value={values[p.name] ?? ''} title={p.description} data-testid={`procedure-input-${p.name}`} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} />
           </label>
         ))}
@@ -212,13 +235,16 @@ function Texts({ proc, onSave }: { proc: api.Procedure; onSave: (changes: Record
   const [name, setName] = useState(proc.name);
   const [phrases, setPhrases] = useState(proc.phrases.join('\n'));
   const [answer, setAnswer] = useState(proc.answer.text ?? '');
+  const other = proc.answer.else;
+  const [otherwise, setOtherwise] = useState(other?.text ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lines = phrases.split('\n').map((l) => l.trim()).filter(Boolean);
   const changes = {
     ...(name.trim() !== proc.name ? { name: name.trim() } : {}),
     ...(lines.join('\n') !== proc.phrases.join('\n') ? { phrases: lines } : {}),
-    ...(answer !== (proc.answer.text ?? '') ? { answer: { ...proc.answer, write: undefined, text: answer } } : {}),
+    ...(answer !== (proc.answer.text ?? '') || otherwise !== (other?.text ?? '')
+      ? { answer: { ...proc.answer, ...(answer !== (proc.answer.text ?? '') ? { write: undefined, text: answer } : {}), ...(other ? { else: { ...other, ...(otherwise !== (other.text ?? '') ? { write: undefined, text: otherwise } : {}) } } : {}) } } : {}),
   };
   async function save() {
     setBusy(true);
@@ -234,11 +260,17 @@ function Texts({ proc, onSave }: { proc: api.Procedure; onSave: (changes: Record
   return (
     <Section title={t('Request and answer')}>
       <label className="fs-prc__field"><span>{t('Name')}</span><input className="fs-field" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="fs-prc__field"><span>{t('Asked as, one per line')}</span><textarea className="fs-field" rows={Math.max(2, Math.min(8, phrases.split('\n').length))} value={phrases} onChange={(e) => setPhrases(e.target.value)} /></label>
+      <label className="fs-prc__field"><span>{t('Asked as, one per line')}</span><textarea className="fs-field" rows={Math.max(1, Math.min(8, phrases.split('\n').length))} value={phrases} onChange={(e) => setPhrases(e.target.value)} /></label>
       <label className="fs-prc__field">
-        <span>{proc.answer.write ? t('Answer (now the model writes it)') : t('Answer')}</span>
-        <textarea className="fs-field" rows={Math.max(2, Math.min(10, answer.split('\n').length))} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+        <span>{proc.answer.write ? t('Answer (now the model writes it)') : proc.answer.when ? t('Answer if {condition}', { condition: say.condition(proc.answer.when) }) : t('Answer')}</span>
+        <textarea className="fs-field" rows={Math.max(1, Math.min(10, answer.split('\n').length))} value={answer} onChange={(e) => setAnswer(e.target.value)} />
       </label>
+      {other && (
+        <label className="fs-prc__field">
+          <span>{other.write ? t('Otherwise (now the model writes it)') : t('Otherwise')}</span>
+          <textarea className="fs-field" rows={Math.max(1, Math.min(10, otherwise.split('\n').length))} value={otherwise} onChange={(e) => setOtherwise(e.target.value)} />
+        </label>
+      )}
       {error && <p className="fs-prc__error" role="alert">{error}</p>}
       {Object.keys(changes).length > 0 && <div><Button variant="primary" size="sm" label={t('Save as a new version')} loading={busy} onClick={() => void save()} /></div>}
     </Section>
@@ -280,8 +312,9 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
 
   if (error && !proc) return <p className="fs-prc__error" role="alert">{error}</p>;
   if (!proc) return <Skeleton label={t('Reading the procedure')} count={4} height="48px" />;
-  const n = proc.numbers;
   const notice = proc.meta.notice;
+  const at = notice ? (notice.step ? say.words(notice.step) : notice.where) : '';
+  const why = notice ? (notice.said?.length ? notice.said.map(say.phrase).join('; ') : notice.why) : '';
   return (
     <div className="fs-prc__detail" data-testid="procedure-detail">
       <div className="fs-prc__row">
@@ -290,18 +323,15 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
         <Button variant="secondary" size="sm" icon={Power} label={proc.status === 'active' ? t('Turn off') : t('Turn on')} onClick={() => void act(api.setStatus(id, proc.status === 'active' ? 'disabled' : 'active'))} />
         <Button variant="ghost" size="sm" icon={Trash2} label={t('Delete')} onClick={() => { if (window.confirm(t('Delete “{name}” with its versions, cases and runs?', { name: proc.name }))) void api.remove(id).then(onGone).catch((e) => setError(message(e))); }} />
       </div>
-      <p className="fs-prc__muted">
-        {STATUS[proc.status]()} · {t('version {n}', { n: proc.version })} · {t('{passed} of {total} cases', { passed: proc.tested.passed ?? 0, total: proc.tested.total ?? 0 })}
-        {n.seconds !== null && ` · ${n.seconds} s`}{n.model_seconds ? ` (${t('{s} s with the model', { s: n.model_seconds })})` : ''}
-        {n.tokens_each ? ` · ${t('{n} tokens saved each time', { n: count(n.tokens_each) })}` : ''}
-      </p>
+      <Facts proc={proc} />
       {notice && (
         <p className="fs-prc__note" data-kind={notice.kind}>
-          {notice.kind === 'corrected' ? t('It stopped at {where}. The model solved it and version {n} includes the correction: {why}', { where: notice.where, n: notice.version ?? '', why: notice.why })
-            : t('It stops at {where}. No correction was found: {why}', { where: notice.where, why: notice.why })}
+          {notice.kind === 'corrected' ? t('It stopped at {where}. The model solved it and version {n} includes the correction: {why}', { where: at, n: notice.version ?? '', why })
+            : notice.kind === 'disputed' ? t('The answer to “{where}” was called wrong. The model solves the next request and the two are compared.', { where: notice.where })
+              : t('It stops at {where}. No correction was found: {why}', { where: at, why })}
         </p>
       )}
-      {(proc.meta.notes ?? []).map((x) => <p key={x} className="fs-prc__muted">{t(x)}</p>)}
+      {(proc.meta.notes ?? []).map((x, i) => <p key={i} className="fs-prc__muted">{say.phrase(x)}</p>)}
       {error && <p className="fs-prc__error" role="alert">{error}</p>}
 
       <RunForm key={`${proc.id}:${proc.version}`} proc={proc} onDone={() => { void load(); onChanged(); }} />
@@ -312,15 +342,15 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
 
       <Texts key={`t${proc.id}:${proc.version}`} proc={proc} onSave={(c) => save(c)} />
 
-      <Section title={t('Versions')} extra={<History size={14} aria-hidden />}>
+      <Section title={t('Versions')}>
         <table className="fs-prc__table">
           <tbody>
             {versions.map((v) => (
               <tr key={v.version} data-active={v.current}>
                 <td className="fs-prc__n">{v.version}</td>
-                <td>{v.note || (v.made_by === 'person' ? t('Edited by hand') : v.made_by)}</td>
-                <td className="fs-prc__muted">{v.tested.total ? t('{passed} of {total} cases', { passed: v.tested.passed ?? 0, total: v.tested.total }) : ''}</td>
-                <td className="fs-prc__muted">{when(v.created_at)}</td>
+                <td>{v.made_by === 'person' ? v.note || t('Edited by hand') : v.tested.changes?.length ? v.tested.changes.map((c, i) => <span key={i} className="fs-prc__line">{say.phrase(c)}</span>) : v.note || v.made_by}</td>
+                <td className="fs-prc__muted fs-prc__date">{v.tested.total ? t('{passed} of {total} cases', { passed: v.tested.passed ?? 0, total: v.tested.total }) : ''}</td>
+                <td className="fs-prc__muted fs-prc__date">{when(v.created_at)}</td>
                 <td className="fs-prc__end">{v.current ? t('In use') : <Button variant="ghost" size="sm" label={t('Use this one')} onClick={() => void act(api.useVersion(id, v.version))} />}</td>
               </tr>
             ))}
@@ -336,7 +366,7 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
                 <tr key={r.run_id} data-active={report?.run_id === r.run_id}>
                   <td><button type="button" className="fs-prc__open" onClick={() => void api.loadRun(r.run_id).then(setReport).catch((e) => setError(message(e)))}>{when(r.started_at)}</button></td>
                   <td>{(RUN_STATE[r.state] ?? (() => r.state))()}</td>
-                  <td className="fs-prc__n">{r.seconds} s</td>
+                  <td className="fs-prc__n">{secs(r.seconds)} s</td>
                   <td className="fs-prc__muted">{r.model_tokens ? t('{n} tokens', { n: count(r.model_tokens) }) : t('Without model')}</td>
                 </tr>
               ))}
@@ -348,16 +378,29 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
 
       {proc.cases.length > 0 && (
         <Section title={t('Cases it is tested with')}>
-          <ul className="fs-prc__cases">{proc.cases.map((c) => <li key={c.id}><span>{c.request}</span><span className="fs-prc__muted">{c.answer}</span></li>)}</ul>
+          <ul className="fs-prc__cases">{proc.cases.map((c) => <li key={c.id}><span>{c.request}</span><span className="fs-prc__muted">{c.answer.replace(/\*\*|`/g, '')}</span></li>)}</ul>
         </Section>
       )}
     </div>
   );
 }
 
+/** Room for the list and the open one side by side. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1100px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1100px)');
+    const seen = () => setWide(media.matches);
+    media.addEventListener('change', seen);
+    return () => media.removeEventListener('change', seen);
+  }, []);
+  return wide;
+}
+
 export function ProceduresScreen() {
   const [params, setParams] = useSearchParams();
-  const openId = params.get('p') ?? '';
+  const chosen = params.get('p') ?? '';
+  const wide = useWide();
   const [rows, setRows] = useState<api.Row[] | null>(null);
   const [repeated, setRepeated] = useState<api.Repeated[]>([]);
   const [error, setError] = useState('');
@@ -377,6 +420,7 @@ export function ProceduresScreen() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  const openId = chosen || (wide ? rows?.[0]?.id ?? '' : '');
   const open = (id: string) => setParams(id ? { p: id } : {});
   async function compile(body: Parameters<typeof api.compile>[0], key: string) {
     setBusy(key);
@@ -387,7 +431,7 @@ export function ProceduresScreen() {
       setSaid([
         ...(got.scanned ? [t('{n} solved requests read', { n: got.scanned.added })] : []),
         ...got.compiled.map((p) => t('New procedure: {name}', { name: p.name })),
-        ...(got.not_compiled ?? []).map((r) => `${r.last}: ${r.why}`),
+        ...(got.not_compiled ?? []).map((r) => `${r.last}: ${r.said ? say.phrase(r.said) : r.why}`),
         ...(got.compiled.length || got.not_compiled?.length ? [] : [t('Nothing has been solved three times the same way yet')]),
       ]);
       await load();
@@ -412,23 +456,34 @@ export function ProceduresScreen() {
       {said.length > 0 && <ul className="fs-prc__said" role="status">{said.map((s, i) => <li key={i}>{s}</li>)}</ul>}
       {rows === null && <Skeleton label={t('Reading the procedures')} count={3} height="40px" />}
       {rows && rows.length === 0 && !error && <EmptyState icon={ListTree} title={t('No procedures yet')} body={t('What is solved three times the same way appears here and runs without a model from then on.')} />}
-      {rows && rows.length > 0 && <List rows={rows} openId={openId} onOpen={open} />}
-      {repeated.length > 0 && (
-        <Section title={t('Repeats, not a procedure yet')}>
-          <table className="fs-prc__table">
-            <tbody>
-              {repeated.slice(0, 12).map((r) => (
-                <tr key={r.signature}>
-                  <td>{r.last}</td>
-                  <td className="fs-prc__n">{tn(r.times, '{n} time', '{n} times')}</td>
-                  <td className="fs-prc__end">{r.times >= 3 && <Button variant="ghost" size="sm" label={t('Make a procedure')} loading={busy === r.signature} disabled={busy !== ''} onClick={() => void compile({ cases: r.cases, read_pages: true }, r.signature)} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
+      {rows && (rows.length > 0 || repeated.length > 0) && (
+        <div className="fs-prc__two" data-open={chosen !== ''}>
+          <div className="fs-prc__side">
+            {rows && rows.length > 0 && <List rows={rows} openId={openId} onOpen={open} />}
+            {repeated.length > 0 && (
+              <Section title={t('Repeats, not a procedure yet')}>
+                <table className="fs-prc__table">
+                  <tbody>
+                    {repeated.slice(0, 12).map((r) => (
+                      <tr key={r.signature}>
+                        <td>{r.last}</td>
+                        <td className="fs-prc__n">{tn(r.times, '{n} time', '{n} times')}</td>
+                        <td className="fs-prc__end">{r.times >= 3 && <Button variant="ghost" size="sm" label={t('Make a procedure')} loading={busy === r.signature} disabled={busy !== ''} onClick={() => void compile({ cases: r.cases, read_pages: true }, r.signature)} />}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Section>
+            )}
+          </div>
+          {openId && (
+            <div className="fs-prc__main">
+              <div className="fs-prc__back"><Button variant="ghost" size="sm" icon={ArrowLeft} label={t('All procedures')} onClick={() => open('')} /></div>
+              <Detail key={openId} id={openId} onChanged={() => void load()} onGone={() => { open(''); void load(); }} />
+            </div>
+          )}
+        </div>
       )}
-      {openId && <Detail key={openId} id={openId} onChanged={() => void load()} onGone={() => { open(''); void load(); }} />}
     </div>
   );
 }

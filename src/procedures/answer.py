@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from src.procedures.program import ProcedureError, Unresolved, answer_text, at, fold, number, walk
+from src.procedures.program import Phrase, ProcedureError, Unresolved, answer_text, at, fold, number, walk
 from src.procedures.trace import NUMBER, STOP, Said, numbers_in
 
 if TYPE_CHECKING:
@@ -251,7 +251,7 @@ def build_answer(c: "Compiler") -> Dict[str, Any]:
             c.notes.append("The wording changed from one answer to the next: the procedure answers with the data alone")
             return data
     c.fields = kept_fields
-    c.notes.append("The model writes the answer: " + (why or "it does not follow from the steps"))
+    c.notes.append(Phrase("The model writes the answer: {why}", why=why or "it does not follow from the steps"))
     return {"write": True}
 
 

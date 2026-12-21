@@ -12942,3 +12942,50 @@ Save errand	Guardar encargo
 Remove errand	Quitar encargo
 Back to the original	Volver al original
 
+Its last answer was called wrong	Su última respuesta se dio por mala
+Cases it solves	Casos que resuelve
+{passed} of {total}	{passed} de {total}
+With the model	Con el modelo
+Tokens saved each time	Tokens que ahorra cada vez
+Except if	Salvo si
+or {rule}	o {rule}
+{s} s, version {n}	{s} s, versión {n}
+The answer to “{where}” was called wrong. The model solves the next request and the two are compared.	La respuesta a «{where}» se dio por mala. La siguiente petición la resuelve el modelo y se comparan las dos.
+Answer if {condition}	Respuesta si {condition}
+Otherwise	Si no
+Otherwise (now the model writes it)	Si no (ahora la escribe el modelo)
+All procedures	Todos los procedimientos
+Times run	Veces
+{step}: {field} may now be {value}	{step}: {field} puede valer ahora {value}
+{step}: the check “{check}” no longer applies	{step}: la comprobación «{check}» ya no se hace
+{step}: without {field}, it goes on with {tools}	{step}: si falta {field}, sigue con {tools}
+{step}: without {field}, it says so	{step}: si falta {field}, lo dice
+{step}: new rules for {field}	{step}: reglas nuevas para {field}
+{step}: {old} is now {new}	{step}: {old} está ahora en {new}
+{step}: {old} is replaced by {new}	{step}: {new} sustituye a {old}
+From {n} solved requests	A partir de {n} peticiones resueltas
+Another way of asking: {phrase}	Otra forma de pedirlo: {phrase}
+It follows what the model did	Sigue lo que hizo el modelo
+No rule was found for {field} on the page	No se ha encontrado cómo leer {field} en la página
+The new rules for {field} do not read the earlier pages	Las reglas nuevas para {field} no leen las páginas anteriores
+the program does not solve “{request}” again ({why})	el programa no vuelve a resolver «{request}» ({why})
+“{request}” was solved in another way, and nothing in the answers tells the two apart	«{request}» se resolvió de otra forma y nada en las respuestas distingue las dos
+{n} of {total} times	{n} de {total} veces
+{n} of {total} times with a similar request	{n} de {total} veces con una petición parecida
+{where} changes and comes neither from the request nor from an earlier result ({value})	{where} cambia y no sale de la petición ni de un resultado anterior ({value})
+The cases do not use the same tools in the same order	Los casos no usan las mismas herramientas en el mismo orden
+An answer is too large to learn from	Una respuesta es demasiado grande para aprender de ella
+the answer does not use anything the tools answered	la respuesta no usa nada de lo que contestaron las herramientas
+the model finished without a call to learn from	el modelo terminó sin usar ninguna herramienta
+What the model did does not give a correction	De lo que hizo el modelo no sale un arreglo
+without the check that failed the answer would not say what the model said	sin la comprobación que falló, la respuesta no diría lo que dijo el modelo
+Expected: {check}. Found: {found}	Se esperaba: {check}. Hay: {found}
+The model writes the answer: {why}	La respuesta la escribe el modelo: {why}
+it does not follow from the steps	no se deduce de los pasos
+the wording changes from one answer to the next	la redacción cambia de una respuesta a otra
+Earlier part summarised to make room	Lo anterior, resumido para hacer sitio
+Stopped: it was repeating itself	Parado: se estaba repitiendo
+Parts of the request missing from the plan	Partes de lo que pediste que faltan en el plan
+A stronger model takes over	Sigue un modelo más capaz
+The stronger model did not solve it either	El modelo más capaz tampoco lo ha resuelto
+Nothing new learned from this	No se ha aprendido nada nuevo de esto

@@ -320,7 +320,7 @@ def _candidates(page: Page, wanted: Any, kind: str) -> Iterator[Dict[str, Any]]:
                 if (name, pointer) not in seen:
                     seen.add((name, pointer))
                     yield {"jsonld": name, "at": pointer}
-    hits: List[Tuple[int, Dict[str, Any]]] = []
+    hits: List[Tuple[Tuple[int, int, int], Dict[str, Any]]] = []       # how much else its element holds, then how plainly it is named
     for node in page.root.iter():
         if node.is_text or node.tag in ("script", "style", "html", "body", "head", "#document"):
             continue
@@ -331,15 +331,18 @@ def _candidates(page: Page, wanted: Any, kind: str) -> Iterator[Dict[str, Any]]:
             continue
         for attr in _ATTRS:
             if node.attrs.get(attr) and _agrees(_as_kind(node.attrs[attr], kind, page.url), wanted):
-                hits += [(rank, {"css": s, "attr": attr}) for rank, s in enumerate(_selectors(node))]
+                hits += [((1, 1, rank), {"css": s, "attr": attr}) for rank, s in enumerate(_selectors(node))]
         if len(node.children) <= 12:
             shown = text_of(node)
             if shown and len(shown) <= 300 and _agrees(_as_kind(shown, kind, page.url) if kind != "text" or len(shown) < 200 else None, wanted):
-                hits += [(rank, {"css": s}) for rank, s in enumerate(_selectors(node))]
-    for _rank, rule in sorted(hits, key=lambda h: h[0]):
+                spare = 0 if kind == "text" or len(shown) <= 40 else 1 if len(shown) <= 100 else 2
+                hits += [((spare, int(s != "h1"), rank), {"css": s}) for rank, s in enumerate(_selectors(node))]
+    placed = []
+    for rank, rule in hits[:300]:
         position = next((i for i, n in enumerate(select(page.root, rule["css"]), 1)
                          if _agrees(_as_kind(n.attrs.get(rule["attr"]) if rule.get("attr") else text_of(n), kind, page.url), wanted)), 1)
-        yield {**rule, "nth": position} if position > 1 else rule
+        placed.append(((rank[0] + (position > 1), *rank[1:]), {**rule, "nth": position} if position > 1 else rule))
+    yield from (rule for _rank, rule in sorted(placed, key=lambda h: h[0]))
     if kind != "text":
         lines = [ln.strip() for ln in page.text.splitlines() if ln.strip()]
         for i, line in enumerate(lines):

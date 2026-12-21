@@ -4,11 +4,13 @@ What Faustus solves three times the same way is kept as a program with a check i
 
 ## How a procedure is made
 
-1. Every solved turn that used tools leaves a **case**: the request, the raw arguments and answers of its calls, the final text and what it cost. A finished [assignment](../../src/assignments.py) made of app steps is a case too. Failed calls, repeated calls and readings that nothing used are left out.
+1. Every solved turn that used tools leaves a **case**: the request, the raw arguments and answers of its calls, the final text and what it cost. A finished [assignment](../../src/assignments.py) made of app steps is a case too. A page of the request that was read before the model was asked counts as a call. Failed calls, repeated calls and readings that nothing used are left out, and so is a request that only makes sense after the previous one ("and in Madrid?").
 2. Three cases with the same calls and alike requests are compiled. Every argument has to be explained in all of them by one readable reference: a constant, a **parameter** found in the request, a field of an **earlier result**, a day counted from today, or rules that read a page. If something is not explained nothing is compiled, and the reason is given.
 3. The program is replayed against the stored cases, with their own answers in place of the tools. It has to finish and say the same data in every one.
 
 The answer is one of the good answers with its data turned into references. If the wording changed each time, the program answers with the data alone, one per line. If the answer says more than the data (a summary, an opinion), the steps run without a model and the model only writes the text (`"write": true`).
+
+When the same request was also solved another way (the shop had nothing and another one was asked), the two become one program with two ways if something in the answers tells them apart. If nothing does and it happens often, nothing is compiled.
 
 A request solved by the model with the same calls but other words teaches the procedure that wording. `agent_procedures` and `agent_procedures_learn` (Settings → Procedures) turn off answering and learning.
 
@@ -35,7 +37,8 @@ A request solved by the model with the same calls but other words teaches the pr
 | `steps[].label` | `{"es", "en"}`: what the step does, shown instead of the tool's name |
 | `steps[].effect` | `read`, `write`, `external` (sends, buys, deletes, publishes). Worked out from the tool when absent |
 | `steps[].confirm` | The earlier runs asked for approval here: it always asks again |
-| `steps[].when` | `{value, op, expected}`: the step is skipped when it does not hold |
+| `steps[].when`, `unless` | `{value, op, expected}`: the step runs only when it holds, or only when it does not |
+| `answer.when`, `else` | The answer to give when the condition holds, and the one to give otherwise |
 | `steps[].rehearse` | `{"args": {...}}`: arguments to add when rehearsing, for a tool that has its own dry run |
 | `steps[].checks` | `{field, op, expected}`; `field` is a JSON pointer or a list of them (the first that exists). `op`: `eq ne contains gte lte exists type between min_items matches` |
 
@@ -64,7 +67,8 @@ A step that read a page becomes `page_fields {url, fields}`. The rules are learn
 
 A request runs a procedure when it reads as one of its phrases and the values are believable for its parameters. A request that only resembles it goes to the model with the procedure offered as a tool. "Run <name> with what=Blue mug" also works. The steps go through the normal tool dispatcher with the turn's owner, folder and approval gate. The chat shows them as tool calls and the answer ends with a line naming the procedure; that turn makes no model call, not even for the chat's title.
 
-- **Something fails.** The run stops at that step. The model receives the inputs, what every step answered, which check failed and what was found, and goes on from there. A field that moved keeps both places, so earlier answers still work; a tool that is gone is replaced by the call the model used. The new version is replayed against the new case and the earlier ones and is used at once if they pass. After three failures without a correction the procedure goes back to draft.
+- **Something fails.** The run stops at that step. The model receives the inputs, what every step answered, which check failed and what was found, and goes on from there. A field that moved keeps both places, so earlier answers still work; a tool that is gone is replaced by the call the model used; a step that answered well but had nothing to go on with opens a second way. The new version is replayed against the new case and the earlier ones and is used at once if they pass. After three failures without a correction the procedure goes back to draft.
+- **An answer called wrong.** "No, that is wrong" after a procedure's answer puts it in doubt: the model solves the next request that fits and the two are compared. If they agree the doubt is lifted; if not, a new version is made. After three the procedure goes back to draft.
 - **A question.** A tool that answers `{"status": "needs_user", "question": "…", "options": […]}`, or a call that needs an approval, leaves the run `paused`. The next message in the chat, the approval card, or `resume` continues from that step; the reply reaches the tool as `args.answer`.
 - **Rehearsal** (`mode: "rehearse"`). Reading steps run. Writing steps are reported as `would` with their arguments, unless they have `rehearse.args`.
 
@@ -90,10 +94,11 @@ GET  /api/procedures/{id}/versions     GET /api/procedures/{id}/runs
 GET  /api/procedures/runs/{run_id}     POST /api/procedures/runs/{run_id}/resume {answer?}
 ```
 
-From Python: `from src import procedures`, then `create`, `get`, `edit`, `run`, `resume`, `set_status`, `use_version`. Data: `DATA_DIR/procedures.sqlite3`.
+From Python: `from src import procedures`, then `create`, `get`, `edit`, `run`, `resume`, `set_status`, `use_version`. Data: `DATA_DIR/procedures.sqlite3`. Deleting a conversation deletes the cases it left that no procedure uses.
 
 ## Limits
 
+- Two ways at most, told apart by one condition. A third one is another procedure.
 - Three cases with the same calls. A request solved each time by another route is not compiled.
 - A value the model made up (a corrected brand name, a chosen category) is not explained and stops the compilation.
 - Answers cut when an old conversation was stored cannot be learned from; `scan` says how many there were.
