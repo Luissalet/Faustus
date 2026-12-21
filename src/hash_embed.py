@@ -175,6 +175,44 @@ def tokens(text: Any) -> List[str]:
     return out
 
 
+@lru_cache(maxsize=20_000)
+def _profile(text: str) -> Tuple[Dict[str, int], int]:
+    """`(term -> count, number of tokens)` of one text. A search reads the
+    whole corpus again for every request; with thousands of tool descriptions
+    tokenising them anew was most of its time. Treat the dict as read-only."""
+    words = tokens(text)
+    counts: Dict[str, int] = {}
+    for word in words:
+        counts[word] = counts.get(word, 0) + 1
+    return counts, len(words)
+
+
+def profile(text: Any) -> Tuple[Dict[str, int], int]:
+    return _profile(str(text if text is not None else ""))
+
+
+@lru_cache(maxsize=20_000)
+def _sparse(text: str, width: int) -> Dict[int, float]:
+    return {index: value for index, value in enumerate(embed(text, width)) if value}
+
+
+def similarities(query: Any, docs: Iterable[Tuple[str, Any]], dims: int = DIMS) -> Dict[str, float]:
+    """`similarity(embed(query), embed(text))` for each document, the ones
+    above zero only. The vectors of the documents are kept, and only the
+    buckets the query fills are read."""
+    width = _clean_dims(dims)
+    wanted = _sparse(str(query if query is not None else ""), width)
+    out: Dict[str, float] = {}
+    if not wanted:
+        return out
+    for doc_id, text in docs or []:
+        vector = _sparse(str(text if text is not None else ""), width)
+        score = sum(value * vector[index] for index, value in wanted.items() if index in vector)
+        if score > 0.0:
+            out[str(doc_id)] = min(1.0, score)
+    return out
+
+
 def term_frequencies(text: Any) -> Dict[str, int]:
     """``{token: count}`` — the input to the sublinear weighting."""
     counts: Dict[str, int] = {}

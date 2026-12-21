@@ -28,6 +28,7 @@ import re
 import threading
 import time
 import unicodedata
+from functools import lru_cache
 from typing import Callable, Dict, List, Optional, Set
 
 import src.embedding_lanes as _lanes_mod
@@ -152,6 +153,19 @@ DEFAULT_TOOL_EMBED_MODEL = "jinaai/jina-embeddings-v2-base-es"
 #: Below this cosine score a vector hit is noise for that model, not a
 #: candidate (the lexical lane still votes). Only models measured get one.
 TOOL_SCORE_FLOOR = {DEFAULT_TOOL_EMBED_MODEL: 0.3}
+
+#: From this score on, a request is about the app whose subject it resembles
+#: (`ToolIndex.app_scores`), and apps this close behind the first count too.
+#: Models without an entry do not use the app lane.
+#: Measured over the 5,500 connector tools of a real installation, two sets of
+#: requests in Spanish and English, right tool among the first five: 51 -> 63
+#: of 70 with the requests at hand while writing the subjects, 34 -> 49 of 65
+#: with others; requests for Faustus's own tools stay as they were.
+APP_TOPIC_FLOOR = {DEFAULT_TOOL_EMBED_MODEL: 0.35}
+APP_TOPIC_MARGIN = 0.06
+#: How much nearer it has to be when there is little to go on: a request of two
+#: words («sí, hazlo»), or one the tool descriptions found nothing for.
+APP_TOPIC_DOUBT = 0.1
 
 
 def tool_embed_model() -> str:
@@ -621,6 +635,30 @@ def _is_native_twin(tool_name: str) -> bool:
     return is_native_twin(tool_name)
 
 
+_ANCHOR_STOP = frozenset({"a", "an", "the", "to", "on", "in", "of", "for", "and",
+                          "my", "this", "that", "with", "please"})
+
+
+def _anchor_terms(value: str) -> frozenset:
+    """The words of a request or an opening sentence, for the literal anchor."""
+    out = set()
+    for token in re.findall(r"[a-z0-9_]+", str(value or "").lower()):
+        if token in _ANCHOR_STOP:
+            continue
+        # Enough morphology for command/commands, file/files and
+        # model/models without pretending to be a language stemmer.
+        if token.endswith("s") and len(token) > 4:
+            token = token[:-1]
+        out.add(token)
+    return frozenset(out)
+
+
+@lru_cache(maxsize=20_000)
+def _opening_terms(text: str) -> frozenset:
+    """`_anchor_terms` of a description's opening, kept between requests."""
+    return _anchor_terms(" ".join(re.split(r"[.!?\n]", text, maxsplit=2)[:2]))
+
+
 class ToolIndexUnavailable(RuntimeError):
     """No embedder at all (fastembed missing/broken): nothing can index tools."""
 
@@ -856,6 +894,11 @@ class ToolIndex:
             logger.warning("MCP tool indexing failed in all embedding lanes")
             return
         self._mcp_generation = gen
+        try:
+            apps = mcp_mgr.app_servers() if hasattr(mcp_mgr, "app_servers") else {}
+            self._app_servers = dict(apps) if isinstance(apps, dict) else {}
+        except Exception as e:  # noqa: BLE001 - search works without the app lane
+            logger.debug("app topics not refreshed: %s", e)
         if changed:
             logger.info("Indexed %d MCP tools (%d changed)", len(docs), changed)
 
@@ -968,7 +1011,8 @@ class ToolIndex:
             # Nothing close enough (a recipe, a translation): no candidates
             # beyond a tool the request nearly names outright.
             anchor = self._strong_lexical_anchor(query)
-            return [anchor] if anchor and k > 0 and (candidate_filter is None or candidate_filter(anchor)) else []
+            found = [anchor] if anchor and k > 0 and (candidate_filter is None or candidate_filter(anchor)) else []
+            return self._with_app_picks(query, found, k, candidate_filter=candidate_filter)
         if not rows:
             # No vector lane could answer: none was built, all are empty, or
             # all of them raised. This used to return [] and leave the turn on
@@ -988,12 +1032,103 @@ class ToolIndex:
             deep = [row["tool_name"] for row in
                     dedupe_results(rows, id_key="tool_name",
                                    limit=len(rows) if candidate_filter is not None else max(k * 3, 24))]
-            return self._with_lexical_lane(query, deep, k, **filter_options)
+            return self._with_app_picks(query, self._with_lexical_lane(query, deep, k, **filter_options), k,
+                                        candidate_filter=candidate_filter)
         if candidate_filter is not None:
             rows = [row for row in rows if candidate_filter(row["tool_name"])]
         names = [row["tool_name"] for row in
                  dedupe_results(rows, id_key="tool_name", limit=k)]
         return names[:max(0, int(k))]
+
+    # -- the app lane ---------------------------------------------------------
+
+    def app_scores(self, query: str) -> List[tuple]:
+        """`(score, app, server id)` of the family apps whose subjects
+        (src/app_topics.py) are closest to the request, best first. Faustus's
+        own subjects are in the list under an empty name."""
+        servers = getattr(self, "_app_servers", None)
+        if not servers:
+            return []
+        for lane in self._lanes:
+            if getattr(lane, "model", "") not in APP_TOPIC_FLOOR:
+                continue
+            try:
+                known = getattr(self, "_topic_vectors", None)
+                if known is None or known[0] != lane.name:
+                    from src.app_topics import OWN, TOPICS
+                    pairs = [(app, phrase) for app, phrases in {"": OWN, **TOPICS}.items() for phrase in phrases]
+                    known = (lane.name, [app for app, _ in pairs], np.asarray(lane.encode([p for _, p in pairs])))
+                    self._topic_vectors = known
+                near = known[2] @ np.asarray(lane.encode([query]))[0]
+            except Exception as e:  # noqa: BLE001 - never fail a turn over ranking
+                logger.debug("app topics unavailable: %s", e)
+                continue
+            best: Dict[str, float] = {}
+            for app, score in zip(known[1], near):
+                if (not app or app in servers) and float(score) > best.get(app, -1.0):
+                    best[app] = float(score)
+            return sorted(((score, app, servers.get(app, "")) for app, score in best.items()), reverse=True)
+        return []
+
+    def _with_app_picks(self, query: str, names: List[str], k: int, *,
+                        candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
+        """`names` with the best tools of the app the request is about.
+
+        Ranking thousands of descriptions against a short request finds tools
+        that read alike, whatever app they belong to: «¿qué juegos tengo a
+        medias?» brought panels and git tools, because no description of the
+        game library says "a medias". The request is compared with the
+        subjects of each app first; when one is clearly near, its best tools
+        for the request are placed next to the general ranking's. Nothing
+        changes for a request that is about no app."""
+        scores = self.app_scores(query) if k > 0 else []
+        if not scores:
+            return names
+        lane = next((x for x in self._lanes if getattr(x, "model", "") in APP_TOPIC_FLOOR), None)
+        floor = APP_TOPIC_FLOOR.get(getattr(lane, "model", ""), 2.0)
+        if len(names) < 2 or len(re.findall(r"\w{4,}", query)) < 3:
+            floor += APP_TOPIC_DOUBT
+        near: List[str] = []
+        for score, app, server in scores:
+            if not app or score < floor or score < scores[0][0] - APP_TOPIC_MARGIN or len(near) >= 2:
+                break                       # nearer to Faustus's own tools, or to nothing
+            if server not in near:
+                near.append(server)
+        picks: List[str] = []
+        for place, server in enumerate(near):
+            prefix = f"mcp__{server}__"
+            picks.extend(self._best_of_server(query, lane, prefix, 3 if place == 0 else 1,
+                                              candidate_filter=candidate_filter))
+        if not picks:
+            return names
+        out: List[str] = []
+        for index in range(max(len(names), len(picks))):
+            for source in (picks, names):
+                if index < len(source) and source[index] not in out:
+                    out.append(source[index])
+        return out[:max(0, int(k))]
+
+    def _best_of_server(self, query: str, lane, prefix: str, count: int, *,
+                        candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
+        """The tools of one connector closest to the request, both lanes voting."""
+        def wanted(name: str) -> bool:
+            return name.startswith(prefix) and (candidate_filter is None or candidate_filter(name))
+
+        try:
+            from src.two_tier_search import bm25_scores, rrf, _ordered
+            rows = lane.collection.query(
+                query_embeddings=lane.encode([query]), include=["metadatas"],
+                n_results=lane.count() if self.backend == BACKEND_MEMORY else min(lane.count(), 1024))
+            metas = ((rows or {}).get("metadatas") or [[]])[0]
+            order = [m.get("tool_name", "") for m in metas if wanted(str(m.get("tool_name") or ""))][:24]
+            corpus = getattr(self, "_corpus", None) or {}
+            docs = [(name, text) for name, text in (corpus.get("mcp") or {}).items() if wanted(name)]
+            scored = bm25_scores(query, docs) if docs else {}
+            lexical = [n for n, s in sorted(scored.items(), key=lambda row: (-row[1], row[0])) if s > 0][:24]
+            return _ordered(rrf(lexical, order))[:count] if lexical else order[:count]
+        except Exception as e:  # noqa: BLE001
+            logger.debug("app picks unavailable: %s", e)
+            return []
 
     def _with_lexical_lane(self, query: str, vector_order: List[str], k: int, *,
                            candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
@@ -1163,30 +1298,12 @@ class ToolIndex:
             if any(normalized(example) == phrase for example in examples):
                 return name
 
-        stop = {"a", "an", "the", "to", "on", "in", "of", "for", "and",
-                "my", "this", "that", "with", "please"}
-
-        def terms(value: str) -> Set[str]:
-            out = set()
-            for token in re.findall(r"[a-z0-9_]+", str(value or "").lower()):
-                if token in stop:
-                    continue
-                # Enough morphology for command/commands, file/files and
-                # model/models without pretending to be a language stemmer.
-                if token.endswith("s") and len(token) > 4:
-                    token = token[:-1]
-                out.add(token)
-            return out
-
-        wanted = terms(query)
+        wanted = _anchor_terms(query)
         if len(wanted) >= 2:
             best_name = ""
             best_score = (0.0, 0, 0)
             for order, row in enumerate(self.corpus_rows()):
-                text = str(row.get("text") or "")
-                opening = re.split(r"[.!?\n]", text, maxsplit=2)
-                first = " ".join(opening[:2])
-                overlap = wanted & terms(first)
+                overlap = wanted & _opening_terms(str(row.get("text") or ""))
                 if len(overlap) < 2:
                     continue
                 score = (len(overlap) / len(wanted), len(overlap), -order)

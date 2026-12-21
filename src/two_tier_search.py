@@ -180,24 +180,20 @@ def bm25_scores(query: Any, docs: Sequence[Tuple[str, Any]]) -> Dict[str, float]
     query_terms = hash_embed.tokens(query)
     if not query_terms or not docs:
         return {}
-    tokenised = [(str(doc_id), hash_embed.tokens(text)) for doc_id, text in docs]
-    total_docs = len(tokenised)
-    lengths = [len(terms) for _, terms in tokenised]
-    avgdl = (sum(lengths) / total_docs) if total_docs else 0.0
+    profiled = [(str(doc_id), *hash_embed.profile(text)) for doc_id, text in docs]
+    total_docs = len(profiled)
+    avgdl = (sum(length for _, _, length in profiled) / total_docs) if total_docs else 0.0
     if avgdl <= 0:
         return {}
-    df: Dict[str, int] = {}
-    for _, terms in tokenised:
-        for term in set(terms):
-            df[term] = df.get(term, 0) + 1
+    wanted = set(query_terms)
+    df = {term: sum(1 for _, counts, _ in profiled if term in counts) for term in wanted}
     scores: Dict[str, float] = {}
-    for doc_id, terms in tokenised:
-        if not terms:
+    for doc_id, counts, length in profiled:
+        if not length:
             continue
-        length = len(terms)
         total = 0.0
-        for term in set(query_terms):
-            freq = terms.count(term)
+        for term in wanted:
+            freq = counts.get(term, 0)
             if not freq:
                 continue
             n_q = df.get(term, 0)
@@ -714,14 +710,7 @@ def _search(corpus: Iterable[Any], query: Any, k: int, embedder: Any,
     lanes = ["bm25"]
 
     # ── tier 1, lane B: hash vectors (no model, no network) ────────────────
-    hash_scores: Dict[str, float] = {}
-    query_vector = hash_embed.embed(text)
-    if any(query_vector):
-        for row in rows:
-            score = hash_embed.similarity(query_vector,
-                                          hash_embed.embed(row["text"][:MAX_DOC_CHARS]))
-            if score > 0.0:
-                hash_scores[row["id"]] = score
+    hash_scores = hash_embed.similarities(text, ((row["id"], row["text"][:MAX_DOC_CHARS]) for row in rows))
     hash_ranked = _ordered(hash_scores)
 
     if hash_ranked:
