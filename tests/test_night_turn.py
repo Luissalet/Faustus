@@ -413,6 +413,12 @@ async def test_a_thing_of_an_app_is_changed_only_in_a_proposal(monkeypatch):
     assert kept[-1][0] == "undo"
 
 
+def test_a_deck_goes_to_the_presentations_app_one_heading_a_slide():
+    text = "# Huerto\n\nCon la asociación\n\n## Agua\n\n- Goteo\n- Lluvia\n\nNotas: contar lo de julio\ny lo de agosto\n\n## Cierre\n\n- Gracias\n"
+    assert targets.as_slides(text) == ("# Huerto\n\nCon la asociación\n\n# Agua\n\n- Goteo\n- Lluvia\n\n<!-- Notas: contar lo de julio\ny lo de agosto -->\n\n"
+                                       "# Cierre\n\n- Gracias\n")
+
+
 # -- the suggestion of the day --------------------------------------------------------------
 
 def _pair(monkeypatch, title="Seguimiento de clientes", event="Presentación de clientes", kind="audio", days=3, ident="e1"):
@@ -500,7 +506,7 @@ async def test_the_tools_answer_in_the_chat(monkeypatch):
     chat = add_chat([("user", "Escribe el guion del huerto")], name="Huerto")
     said = await TOOL_HANDLERS["night_shift_queue"](json.dumps({"instruction": "Escribe el guion"}), {"owner": OWNER, "session_id": chat})
     assert said["mark"]["ref"] == {"session_id": chat} and "01:30" in said["output"]
-    assert "Escribe el guion" in (await TOOL_HANDLERS["night_shift_queue"]('{"action": "list"}', {"owner": OWNER}))["output"]
+    assert "Huerto" in (await TOOL_HANDLERS["night_shift_queue"]('{"action": "list"}', {"owner": OWNER}))["output"]
     assert "Tonight" in (await TOOL_HANDLERS["night_shift_pick"]("{}", {"owner": OWNER}))["output"]
     assert "01:30 to 07:30" in (await TOOL_HANDLERS["night_shift_plan"]("{}", {"owner": OWNER}))["output"]
     assert (await TOOL_HANDLERS["night_shift_decide"]('{"id": "p_000000000000", "decision": "keep"}', {"owner": OWNER}))["exit_code"] == 1

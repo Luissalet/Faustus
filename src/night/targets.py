@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -102,7 +103,7 @@ def _keep(owner: str, piece: Dict[str, Any], only: Optional[List[int]]) -> Dict[
     if piece.get("edits") and ref.get("document_id"):
         return _keep_edits(owner, piece, [c for c in piece["edits"] if only is None or c["n"] in only])
     if form == "deck":
-        made = family.convert({"text": text, "to": "deck", "title": piece["title"]})
+        made = family.convert({"text": as_slides(text), "to": "deck", "title": piece["title"]})
         if made["ok"]:
             result = made["result"]
             return {"kind": "app", "uri": result.get("uri"), "open": result.get("open"), "title": result.get("title") or piece["title"]}
@@ -122,6 +123,23 @@ def _keep(owner: str, piece: Dict[str, Any], only: Optional[List[int]]) -> Dict[
     if session_id and piece["key"].startswith("chat:"):
         _say(session_id, piece, piece.get("summary") or piece["title"])
     return done
+
+
+_NOTES = re.compile(r"^(?:\*\*)?(Notas|Notes)\s*:(?:\*\*)?", re.M)
+
+
+def as_slides(text: str) -> str:
+    """A deck as the family's presentations app reads Markdown: one `#` heading a slide, and what to say as a comment."""
+    slides = []
+    for part in re.split(r"^(?=##? )", text, flags=re.M):
+        part = re.sub(r"^## ", "# ", part.strip())
+        if not part:
+            continue
+        found = _NOTES.search(part)
+        notes = part[found.end():].strip().replace("-->", "→") if found else ""
+        body = part[:found.start()].strip() if found else part
+        slides.append(body + (f"\n\n<!-- {found.group(1)}: {notes} -->" if notes else ""))
+    return "\n\n".join(slides) + "\n"
 
 
 # -- documents and chats --------------------------------------------------------

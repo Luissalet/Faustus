@@ -149,12 +149,14 @@ def _doc(d: Any) -> Dict[str, Any]:
 
 def _rows(owner: str) -> List[Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]]]]:
     """`(session, last messages, its documents)` of the person's recent own conversations."""
+    from sqlalchemy import or_
     from core.database import ChatMessage, Document, Session, get_db_session
     from src.prompt_mirror import is_machine
     since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=CHAT_DAYS)
     out = []
     with get_db_session() as db:
-        found = (db.query(Session).filter(Session.last_message_at >= since, Session.archived.isnot(True))
+        found = (db.query(Session).filter(Session.last_message_at >= since, Session.archived.isnot(True),
+                                          or_(Session.origin_kind.is_(None), Session.origin_kind.in_(("", "person"))))
                  .order_by(Session.last_message_at.desc()).limit(400).all())
         for s in found:
             if not _owned(owner, s.owner) or s.crew_member_id or str(s.folder or "").strip().lower() in _MACHINE_FOLDERS:
