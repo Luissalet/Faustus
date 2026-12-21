@@ -296,6 +296,7 @@ def test_a_closed_app_is_opened_and_asked_again(manager, monkeypatch):
 def test_a_folded_app_is_still_found_by_its_name(manager):
     from src import tool_serve
     assert "mcp__w1__library_search" in tool_serve._explicit_mcp_hits("busca en Borges")
+    assert tool_serve._explicit_mcp_hits("find a writer for the magazine") == []
     assert tool_serve._current_category("mcp:b1") == "mcp:w1"
     assert manager.app_servers()["borges"] == "w1"
 

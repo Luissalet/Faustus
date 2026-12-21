@@ -240,6 +240,18 @@ _GENERIC_MCP_LABEL_WORDS = {
 }
 
 
+#: Family apps whose name is an ordinary word: "the writer" is not the app.
+_ORDINARY_APP_WORDS = {"people", "writer", "silver", "ledger"}
+
+
+def _app_words(label: str) -> Set[str]:
+    """The words of a label a request has to contain. "Kafka's Hoard" answers
+    to "Kafka": nobody says the whole name."""
+    words = _label_tokens(label) - _GENERIC_MCP_LABEL_WORDS
+    name = words - {"s", "hoard"}
+    return name if {"s", "hoard"} <= words and name and not name & _ORDINARY_APP_WORDS else words
+
+
 def _label_tokens(value: str) -> Set[str]:
     """Normalize label/operation words while preserving branded camel case."""
     folded = "".join(ch for ch in unicodedata.normalize("NFKD", str(value or "").casefold()) if not unicodedata.combining(ch))
@@ -289,7 +301,7 @@ def _explicit_mcp_hits(query: str) -> List[str]:
         labels = [prefix.group(1).split("(", 1)[0].strip(), *formerly.get(name, ())]
         # Requiring a distinctive label token prevents "local", "server" or
         # "sessions" alone from turning a generic task into an MCP pin.
-        label_words = next((words for words in (_label_tokens(x) - _GENERIC_MCP_LABEL_WORDS for x in labels)
+        label_words = next((words for words in (_app_words(x) for x in labels)
                             if words and words.issubset(q_tokens)), None)
         if not label_words:
             continue
