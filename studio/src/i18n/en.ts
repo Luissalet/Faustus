@@ -73,4 +73,11 @@ export const en: Record<string, string> = {
   'Follow the mode#effort': 'Follow the mode',
   // Sparks initial-wait setting (distinct from latency stats wording).
   'Initial wait (seconds)#sparks': 'Initial wait (seconds)',
+  'Stopped#test_users': 'Stopped',
+  'Gives up#test_users': 'Gives up',
+  'Medium#severity': 'Medium',
+  'new#finding': 'new',
+  'working#test_users': 'working',
+  'Computer#device': 'Computer',
+  'Phone#device': 'Phone',
 };

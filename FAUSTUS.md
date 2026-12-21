@@ -19215,3 +19215,15 @@ Paquete `src/procedures/`; contrato completo en `docs/api/procedures.md`. Se con
 - **Datos.** `DATA_DIR/procedures.sqlite3`: versiones que no se reescriben, casos y ejecuciones.
 - **Límites.** La secuencia tiene que ser la misma las tres veces. Un valor que el modelo se inventó (una marca corregida) no se explica. Las respuestas que se guardaron recortadas en conversaciones antiguas no sirven para aprender.
 - **Pruebas.** `tests/test_procedures.py` y `tests/test_procedures_loop.py` (turno real con un servidor MCP y modelo simulado: tres con modelo, la cuarta sin él, cambia la respuesta, se corrige, la siguiente sin modelo).
+
+## Usuarios de prueba
+
+Alguien que abre una app por primera vez, con un encargo y sin manual. `src/test_users/`, pantalla `/test-users`, rutas `/api/test-users`, MCP `test_users`. Referencia: `docs/api/test_users.md`.
+
+- **La app.** Una instancia de usar y tirar con su puerto y sus datos (`apps.py`), a partir de `x-family.isolated_instance` del manifiesto. El código sale de `test_users_apps_dir` o del Hub (`GET /api/app-source/<app>`). `fence.py` y `fence.cjs` se cargan antes que la app y le cortan el paso a Faustus, al Hub, a los modelos y a la red de la casa: las apps los buscan en puertos conocidos aunque nadie se los diga, así que quitar variables no basta.
+- **El encargo.** `errands.json`: quince apps con su texto en español e inglés, datos de ejemplo y una comprobación. Los cambios se guardan aparte y se deshacen.
+- **La visita.** El modelo recibe los textos y controles que se ven (y la captura, si sabe leer imágenes), nunca los nombres ocultos. Queda un diario con lo que pulsó, lo que esperaba y lo que pasó; de ahí salen las medidas y el peor tramo. `by: "words"` funciona sin modelo.
+- **El recorrido.** Sin modelo: errores, botones sin efecto, cosas tapadas o sin nombre, desbordes a 390 px, foco, contraste, textos cortados, esperas mudas.
+- **El vídeo.** Menos de 40 segundos, hecho con las capturas del diario, con el puntero y el atasco marcado.
+- **De noche.** Hasta cuatro visitas y una pieza en el turno: el peor atasco y, si el modelo propone un cambio y otro visitante lo termina mejor en una copia, ese cambio. Conservarla crea una rama en el repositorio de la app; deshacer la quita. Las pruebas de la app no se ejecutan.
+- **Pruebas.** `tests/test_test_users.py`.

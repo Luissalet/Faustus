@@ -200,6 +200,8 @@ _BUILTIN_SERVERS = {
     "data_boundary": ("mcp_servers/data_boundary_server.py", "Built-in: Data destinations"),
     "approval_inbox": ("mcp_servers/approval_inbox_server.py", "Built-in: Approval inbox"),
     "dojo": ("mcp_servers/dojo_server.py", "Built-in: Dojo"),
+    # Test users (src/test_users/): somebody new, one errand, a throwaway copy of an app.
+    "test_users": ("mcp_servers/test_users_server.py", "Built-in: Test users"),
     "quick_question": ("mcp_servers/quick_question_server.py", "Built-in: Quick question"),
     # Pizarra / Hoja (src/pizarra.py, src/hoja.py): the same tools as the chat, over the running Faustus.
     "pizarra": ("mcp_servers/pizarra_server.py", "Built-in: Pizarra whiteboard"),

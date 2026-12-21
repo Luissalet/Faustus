@@ -1,0 +1,219 @@
+{
+ "about": "What somebody would do in each app. 'sample' prepares the data, 'check' tells whether it got done, 'solve' does it through the app's own tools (used to test the check), 'clicks' is what somebody who knows the app needs. Dates: {next:MM-DD}, {day:+N}; in the text, {say:+N} and {say:MM-DD}.",
+ "apps": {
+  "kafka": {
+   "name": "Kafka",
+   "sample": [
+    {"tool": "deadline_add", "args": {"title": "Recibo del agua", "date": "{day:+5}", "kind": "payment", "amount": 38.4}},
+    {"tool": "doc_add_text", "args": {"title": "Contrato de la luz", "kind": "contract", "text": "Contrato de suministro eléctrico\nTitular: Ana Prieto\nComercializadora: Luz del Norte\nFecha de inicio: 15/02/2026\nFecha de fin: 14/02/2027\nPermanencia: 12 meses"}}
+   ],
+   "errands": [
+    {"id": "itv", "es": "Apunta que la ITV del coche caduca el {say:03-03}.", "en": "Write down that the car's MOT runs out on {say:03-03}.",
+     "check": {"tool": "deadlines_list", "args": {"filter": "all"}, "has": ["itv|mot", "{next:03-03}"]},
+     "solve": [{"tool": "deadline_add", "args": {"title": "ITV del coche", "date": "{next:03-03}", "kind": "itv"}}], "clicks": 4},
+    {"id": "agua", "es": "Ya has pagado el recibo del agua: déjalo como hecho.", "en": "You have paid the water bill: mark it as done.",
+     "check": {"tool": "deadlines_list", "args": {"filter": "done"}, "has": ["agua"]}, "clicks": 1},
+    {"id": "luz", "es": "Averigua qué día termina el contrato de la luz.", "en": "Find out when the electricity contract ends.",
+     "check": {"answer": "14.{0,12}(02|2|feb)"}, "clicks": 2}
+   ]
+  },
+  "homehoard": {
+   "name": "HomeHoard",
+   "sample": [
+    {"post": "/api/import", "args": {"format": "homehoard-export", "version": 2, "exported_at": 1797000000000, "photos": {}, "data": {
+      "households": [], "homes": [{"id": "home-1", "name": "Mi casa", "deleted_at": null}],
+      "floors": [{"id": "floor-1", "name": "Planta baja", "home_id": "home-1", "deleted_at": null}],
+      "rooms": [{"id": "room-1", "name": "Trastero", "floor_id": "floor-1", "deleted_at": null}, {"id": "room-2", "name": "Pasillo", "floor_id": "floor-1", "deleted_at": null}],
+      "containers": [{"id": "box-1", "name": "Armario", "room_id": "room-2", "parent_container_id": null, "deleted_at": null}],
+      "items": [{"id": "item-1", "name": "Lavadora", "room_id": "room-1", "container_id": null, "quantity": 1, "deleted_at": null}], "tags": [], "itemTags": []}}},
+    {"tool": "home_add_item", "args": {"name": "Escalera", "location": "Trastero"}},
+    {"tool": "home_add_item", "args": {"name": "Aspiradora", "location": "Pasillo"}},
+    {"tool": "home_add_item", "args": {"name": "Pilas AA", "location": "Pasillo", "quantity": 8}}
+   ],
+   "errands": [
+    {"id": "taladro", "es": "Apunta que el taladro está guardado en el trastero.", "en": "Write down that the drill is kept in the storage room (Trastero).",
+     "check": {"tool": "home_find_item", "args": {"query": "taladro"}, "has": ["taladro|drill", "trastero"]},
+     "solve": [{"tool": "home_add_item", "args": {"name": "Taladro", "location": "Trastero"}}], "clicks": 4},
+    {"id": "prestamo", "es": "Le has prestado la escalera a Marta. Déjalo apuntado.", "en": "You have lent the ladder (Escalera) to Marta. Write it down.",
+     "check": {"tool": "home_loans", "args": {"action": "list"}, "has": ["marta"]},
+     "solve": [{"tool": "home_loans", "args": {"action": "lend", "item": "Escalera", "borrower": "Marta"}}], "clicks": 4},
+    {"id": "filtro", "es": "Quieres limpiar el filtro de la lavadora cada tres meses. Haz que la app te lo recuerde.", "en": "You want to clean the washing machine filter every three months. Have the app remind you.",
+     "check": {"tool": "maintenance_list", "args": {}, "has": ["filtro|filter"]},
+     "solve": [{"tool": "maintenance_add", "args": {"target_kind": "item", "target": "Lavadora", "title": "Limpiar el filtro de la lavadora", "every_months": 3}}], "clicks": 5}
+   ]
+  },
+  "cookhoard": {
+   "name": "CookHoard",
+   "sample": [
+    {"tool": "shopping_add_lines", "args": {"items": [{"name": "pan"}, {"name": "tomate"}]}},
+    {"tool": "pantry_set", "args": {"ingredient": "arroz", "place": "despensa", "qty": 1, "unit": "kg"}}
+   ],
+   "errands": [
+    {"id": "leche", "es": "Añade leche a la lista de la compra.", "en": "Add milk (leche) to the shopping list.",
+     "check": {"tool": "shopping_list", "args": {}, "has": ["leche"]},
+     "solve": [{"tool": "shopping_add_lines", "args": {"items": [{"name": "leche"}]}}], "clicks": 3},
+    {"id": "huevos", "es": "Tienes seis huevos en la nevera. Apúntalos.", "en": "You have six eggs (huevos) in the fridge. Write them down.",
+     "check": {"tool": "pantry_list", "args": {"place": "nevera"}, "has": ["huevo"]},
+     "solve": [{"tool": "pantry_set", "args": {"ingredient": "huevo", "place": "nevera", "qty": 6, "unit": "ud"}}], "clicks": 5},
+    {"id": "tortilla", "es": "Guarda tu receta de tortilla francesa: tres huevos y una pizca de sal; batir y cuajar en la sartén.", "en": "Save your recipe for a plain omelette (tortilla francesa): three eggs and a pinch of salt; beat and set in the pan.",
+     "check": {"tool": "find_recipes", "args": {"query": "tortilla francesa", "source": "own"}, "has": ["tortilla francesa"]},
+     "solve": [{"tool": "save_recipe", "args": {"title": "Tortilla francesa", "ingredients": ["3 huevos", "1 pizca de sal"], "steps": ["Batir los huevos.", "Cuajar en la sartén."]}}], "clicks": 6}
+   ]
+  },
+  "people": {
+   "name": "People",
+   "sample": [
+    {"tool": "upsert_person", "args": {"name": "Pablo Serra", "circles": ["Amigos"], "summary": "Compañero de piso en la universidad"}},
+    {"tool": "upsert_person", "args": {"name": "Lucía Camps", "circles": ["Trabajo"]}}
+   ],
+   "errands": [
+    {"id": "marta", "es": "Has conocido a Marta Ruiz. Guárdala con su cumpleaños, el 14 de mayo.", "en": "You have met Marta Ruiz. Save her with her birthday, 14 May.",
+     "check": {"tool": "get_person", "args": {"person": "Marta Ruiz"}, "has": ["marta ruiz", "05-14"]},
+     "solve": [{"tool": "upsert_person", "args": {"name": "Marta Ruiz", "birthday": "--05-14"}}], "clicks": 4},
+    {"id": "llamar", "es": "Haz que la app te recuerde llamar a Pablo el {say:+7}.", "en": "Have the app remind you to call Pablo on {say:+7}.",
+     "check": {"tool": "upcoming", "args": {"days": 30}, "has": ["pablo", "{day:+7}"]},
+     "solve": [{"tool": "add_reminder", "args": {"person": "Pablo Serra", "due": "{day:+7}", "text": "Llamar a Pablo"}}], "clicks": 5},
+    {"id": "deuda", "es": "Le debes 20 euros a Lucía. Déjalo apuntado para que no se te olvide.", "en": "You owe Lucía 20 euros. Write it down so you do not forget.",
+     "check": {"tool": "commitments_list", "args": {"status": "open"}, "has": ["20"]},
+     "solve": [{"tool": "commitment_add", "args": {"direction": "i_owe", "person": "Lucía Camps", "text": "Devolver 20 euros"}}], "clicks": 4}
+   ]
+  },
+  "ledger": {
+   "name": "Ledger",
+   "sample": [
+    {"tool": "upsert_account", "args": {"name": "Cuenta corriente", "type": "bank", "opening_balance": "1200"}},
+    {"tool": "add_entry", "args": {"amount": "82.10", "kind": "expense", "account": "Cuenta corriente", "category": "Supermercado", "create_category": true, "note": "Compra semanal"}},
+    {"tool": "add_entry", "args": {"amount": "35", "kind": "expense", "account": "Cuenta corriente", "category": "Restaurantes", "create_category": true, "note": "Cena"}}
+   ],
+   "errands": [
+    {"id": "gasolina", "es": "Hoy has pagado 45,90 € de gasolina. Apúntalo.", "en": "You paid 45.90 € for petrol (gasolina) today. Write it down.",
+     "check": {"tool": "list_entries", "args": {"limit": 20}, "has": ["45[.,]90?|4590", "gasolina|petrol|fuel|transporte|coche"]},
+     "solve": [{"tool": "add_entry", "args": {"amount": "45.90", "kind": "expense", "account": "Cuenta corriente", "note": "Gasolina"}}], "clicks": 4},
+    {"id": "tope", "es": "Ponte un tope de 300 € al mes para el supermercado.", "en": "Set yourself a limit of 300 € a month for the supermarket (Supermercado).",
+     "check": {"tool": "budget_status", "args": {}, "has": ["supermercado", "\\b300\\b|30000"]},
+     "solve": [{"tool": "set_budget", "args": {"category": "Supermercado", "amount": 300}}], "clicks": 4},
+    {"id": "gasto", "es": "Averigua en qué has gastado más este mes.", "en": "Find out what you have spent the most on this month.",
+     "check": {"answer": "supermercado|compra semanal"}, "clicks": 1}
+   ]
+  },
+  "links": {
+   "name": "Links",
+   "sample": [
+    {"tool": "save_link", "args": {"url": "https://example.com/", "tags": ["pruebas"]}}
+   ],
+   "errands": [
+    {"id": "guardar", "es": "Guarda la página https://example.org para leerla luego.", "en": "Save the page https://example.org to read later.",
+     "check": {"tool": "list_links", "args": {"state": "all"}, "has": ["example\\.org"]},
+     "solve": [{"tool": "save_link", "args": {"url": "https://example.org"}}], "clicks": 2},
+    {"id": "leida", "es": "Ya has leído «Example Domain». Quítala de lo pendiente.", "en": "You have already read «Example Domain». Take it off what is left to read.",
+     "check": {"tool": "list_links", "args": {"state": "read"}, "has": ["example\\.com"], "or": {"tool": "list_links", "args": {"state": "archived"}, "has": ["example\\.com"]}},
+     "solve": [{"tool": "mark_link", "args": {"url": "https://example.com/", "state": "read"}}], "clicks": 2}
+   ]
+  },
+  "cicero": {
+   "name": "Cicero",
+   "sample": [
+    {"tool": "deck_from_markdown", "args": {"title": "Presupuesto de la cocina", "markdown": "# Presupuesto de la cocina\n\n## Partidas\n\n- Muebles\n- Fontanería\n- Electricidad\n\n## Plazos\n\n- Dos semanas de obra\n"}}
+   ],
+   "errands": [
+    {"id": "nueva", "es": "Empieza una presentación que se llame «Obras de la cocina».", "en": "Start a presentation called «Obras de la cocina».",
+     "check": {"tool": "deck_list", "args": {}, "has": ["obras de la cocina"]},
+     "solve": [{"tool": "deck_create", "args": {"title": "Obras de la cocina", "brief": "Obras de la cocina"}}], "clicks": 4},
+    {"id": "titulo", "es": "En «Presupuesto de la cocina», cambia el título de la diapositiva «Plazos» por «Tres semanas».", "en": "In «Presupuesto de la cocina», change the title of the «Plazos» slide to «Tres semanas».",
+     "check": {"tool": "deck_find_text", "args": {}, "screen": "Tres semanas"}, "clicks": 5}
+   ]
+  },
+  "atlas": {
+   "name": "Atlas",
+   "sample": [{"tool": "atlas_project_create", "args": {"name": "Mudanza", "goal": "Cambiar de casa en junio"}}],
+   "errands": [
+    {"id": "proyecto", "es": "Crea un proyecto que se llame «Reforma del baño».", "en": "Create a project called «Reforma del baño».",
+     "check": {"tool": "atlas_projects", "args": {}, "has": ["reforma del baño"]},
+     "solve": [{"tool": "atlas_project_create", "args": {"name": "Reforma del baño"}}], "clicks": 3}
+   ]
+  },
+  "hypatia": {
+   "name": "Hypatia",
+   "sample": [
+    {"tool": "questions_add", "args": {"subject": "Historia", "topic": "Edad Media", "create_missing": true, "questions": [{"type": "TEST", "prompt": "¿En qué año cayó Constantinopla?", "options": [{"id": "a", "text": "1453"}, {"id": "b", "text": "1492"}, {"id": "c", "text": "1212"}], "correct": ["a"], "explanation": "La tomaron los otomanos en 1453."}]}}
+   ],
+   "errands": [
+    {"id": "asignatura", "es": "Vas a estudiar Biología. Crea la asignatura.", "en": "You are going to study Biology (Biología). Create the subject.",
+     "check": {"tool": "subjects_list", "args": {}, "has": ["biolog"]}, "clicks": 3},
+    {"id": "tarjeta", "es": "Añade a Historia una pregunta: ¿en qué año llegó Colón a América? La respuesta es 1492.", "en": "Add a question to Historia: ¿en qué año llegó Colón a América? The answer is 1492.",
+     "check": {"tool": "questions_search", "args": {"q": "Colón"}, "has": ["col[oó]n"]}, "clicks": 7}
+   ]
+  },
+  "jobhunter": {
+   "name": "JobHunter",
+   "sample": [
+    {"tool": "capture_job", "args": {"contextId": "{first:list_contexts:id}", "title": "Analista de datos", "company": "Faro", "location": "Valencia"}}
+   ],
+   "errands": [
+    {"id": "oferta", "es": "Has visto una oferta de técnica de laboratorio en Biotar. Guárdala.", "en": "You have seen an opening for «técnica de laboratorio» at Biotar. Save it.",
+     "check": {"tool": "list_jobs", "args": {}, "has": ["laboratorio", "biotar"]},
+     "solve": [{"tool": "capture_job", "args": {"contextId": "{first:list_contexts:id}", "title": "Técnica de laboratorio", "company": "Biotar"}}], "clicks": 5},
+    {"id": "entrevista", "es": "Faro te ha dado cita para la entrevista el {say:+9} a las 10:00. Apúntala.", "en": "Faro has given you an interview on {say:+9} at 10:00. Write it down.",
+     "check": {"tool": "list_jobs", "args": {}, "has": ["faro", "{day:+9}"]}, "clicks": 4}
+   ]
+  },
+  "mercator": {
+   "name": "Mercator",
+   "sample": [{"tool": "post_upsert", "args": {"title": "Vuelve el farol de papel", "platform": "instagram_post", "status": "draft", "caption": "Otra vez en la tienda."}}],
+   "errands": [
+    {"id": "rebajas", "es": "Prepara una publicación de Instagram que se llame «Rebajas de enero» y déjala programada para el {say:01-07}.", "en": "Prepare an Instagram post called «Rebajas de enero» and schedule it for {say:01-07}.",
+     "check": {"tool": "posts_list", "args": {}, "has": ["rebajas de enero", "{next:01-07}"]},
+     "solve": [{"tool": "post_upsert", "args": {"title": "Rebajas de enero", "platform": "instagram_post", "status": "scheduled", "scheduled_at": "{next:01-07}T10:00"}}], "clicks": 7},
+    {"id": "empresa", "es": "Da de alta una empresa cliente: Talleres Soria.", "en": "Add a client company: Talleres Soria.",
+     "check": {"tool": "crm_list", "args": {}, "has": ["talleres soria"]},
+     "solve": [{"tool": "crm_company_save", "args": {"name": "Talleres Soria"}}], "clicks": 4}
+   ]
+  },
+  "hermes": {
+   "name": "Hermes",
+   "sample": [
+    {"tool": "hermes_set_module", "args": {"module": "shipments", "enabled": true}},
+    {"tool": "hermes_set_module", "args": {"module": "products", "enabled": true}},
+    {"tool": "trip_create", "args": {"title": "Puente en Lisboa", "start_date": "{day:+30}", "end_date": "{day:+33}"}}
+   ],
+   "errands": [
+    {"id": "paquete", "es": "Esperas unas zapatillas que trae SEUR, con número de envío 1Z4470021885. Haz que la app las siga.", "en": "You are expecting some trainers (zapatillas) with SEUR, tracking number 1Z4470021885. Have the app follow them.",
+     "check": {"tool": "shipments_list", "args": {"filter": "all"}, "has": ["1Z4470021885"]},
+     "solve": [{"tool": "shipment_add", "args": {"tracking_number": "1Z4470021885", "carrier": "seur", "label": "Zapatillas", "check_now": false}}], "clicks": 4},
+    {"id": "viaje", "es": "Te vas a Oporto del {say:+50} al {say:+53}. Crea el viaje.", "en": "You are going to Oporto from {say:+50} to {say:+53}. Create the trip.",
+     "check": {"tool": "trips_list", "args": {"filter": "all"}, "has": ["oporto"]},
+     "solve": [{"tool": "trip_create", "args": {"title": "Oporto", "start_date": "{day:+50}", "end_date": "{day:+53}"}}], "clicks": 5},
+    {"id": "cafetera", "es": "Quieres enterarte cuando la cafetera Lelit Anna baje de 400 €. Pídeselo a la app.", "en": "You want to hear when the Lelit Anna coffee machine drops below 400 €. Ask the app.",
+     "check": {"tool": "watcher_list", "args": {}, "has": ["lelit"]},
+     "solve": [{"tool": "watcher_add", "args": {"name": "Cafetera Lelit Anna", "max_price": 400}}], "clicks": 5}
+   ]
+  },
+  "drucker": {
+   "name": "Drucker",
+   "sample": [{"tool": "drucker_engagement_save", "args": {"name": "Informe de ventas", "client_name": "Librería Faro", "status": "active", "kind": "report"}}],
+   "errands": [
+    {"id": "encargo", "es": "La panadería Soria te ha encargado una web. Abre el encargo.", "en": "The bakery «Panadería Soria» has hired you to make a website. Open the job.",
+     "check": {"tool": "drucker_engagements", "args": {}, "has": ["soria"]},
+     "solve": [{"tool": "drucker_engagement_save", "args": {"name": "Web", "client_name": "Panadería Soria"}}], "clicks": 4}
+   ]
+  },
+  "silver": {
+   "name": "Silver",
+   "sample": [],
+   "errands": [
+    {"id": "entrenador", "es": "Crea un entrenador que se llame Nerea.", "en": "Create a trainer called Nerea.",
+     "check": {"tool": "trainers_list", "args": {"query": "Nerea"}, "has": ["nerea"]},
+     "solve": [{"tool": "trainer_create", "args": {"name": "Nerea"}}], "clicks": 4}
+   ]
+  },
+  "darwin": {
+   "name": "Darwin",
+   "sample": [],
+   "errands": [
+    {"id": "idea", "es": "Apunta una idea para más adelante: «probar un lector de recibos por foto».", "en": "Write down an idea for later: «probar un lector de recibos por foto».",
+     "check": {"tool": "darwin_find", "args": {"query": "recibos"}, "has": ["lector de recibos"]},
+     "solve": [{"tool": "darwin_add", "args": {"text": "Probar un lector de recibos por foto"}}], "clicks": 3}
+   ]
+  }
+ }
+}

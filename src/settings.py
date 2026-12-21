@@ -2259,6 +2259,11 @@ DEFAULT_SETTINGS = {
     # Night shift (src/night_shift.py): an unattended queue of dispatch jobs
     # run overnight under a budget, with a morning report. Defaults for a
     # shift that does not state its own ceiling.
+    # Test users (src/test_users/): folders with checkouts of the family apps,
+    # separated like PATH, besides the ones brought from the Hub; and whether
+    # the night turn sends visitors.
+    "test_users_apps_dir": "",
+    "test_users_night": True,
     "night_shift_default_max_minutes": 120,
     "night_shift_default_max_tasks": 8,
     # The night turn (src/night): what was left half done, finished between these two local times and shown in the morning to keep or discard.

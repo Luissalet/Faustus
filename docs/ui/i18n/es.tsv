@@ -12796,3 +12796,79 @@ You said it while showing it	Lo dijiste al enseñarla
 {n} step	{n} paso
 {n} step left out	{n} paso fuera
 {n} steps left out	{n} pasos fuera
+Test users	Usuarios de prueba
+That could not be done.	No se ha podido hacer.
+Waiting its turn	Espera su turno
+Getting the app ready	Preparando la app
+Walking the app	Recorriendo la app
+On the errand	Con el encargo
+Cutting the video	Montando el vídeo
+Could not run	No se pudo hacer
+Stopped#test_users	Parado
+Walked	Recorrida
+Thought it was done	Creyó que estaba hecho
+Got it done	Lo hizo
+Gave up	Lo dejó
+Did not get there	No llegó a hacerlo
+an icon	un icono
+a field	un campo
+Presses {name}	Pulsa {name}
+Types «{text}» in {name}	Escribe «{text}» en {name}
+Picks «{text}» in {name}	Elige «{text}» en {name}
+Presses the {text} key	Pulsa la tecla {text}
+Looks further down	Mira más abajo
+Goes back	Vuelve atrás
+Waits	Espera
+Takes it for done	Lo da por hecho
+Gives up#test_users	Lo deja
+Serious	Graves
+Medium#severity	Medios
+Slight	Leves
+{n} more than needed	{n} de más
+{n} without effect	{n} sin efecto
+{n} times back	{n} vueltas atrás
+without a model	sin modelo
+Video of the visit	Vídeo de la visita
+The snag	El atasco
+Steps of the visit	Pasos de la visita
+Nothing happens	No pasa nada
+What they saw at step {n}	Lo que veía en el paso {n}
+Sees: {text}	Ve: {text}
+Expects: {text}	Espera: {text}
+Does not understand: {text}	No entiende: {text}
+The walk was cut short: {error}	El recorrido se cortó: {error}
+Nothing found in the {n} sections walked.	Nada en las {n} secciones recorridas.
+new#finding	nuevo
+To see it, at {width} px: {how}	Para verlo, a {width} px: {how}
+working#test_users	en marcha
+{n} serious	{n} graves
+Errand saved.	Encargo guardado.
+New errand	Nuevo encargo
+Computer#device	Ordenador
+Phone#device	Móvil
+Pace	Ritmo
+Unhurried	Con calma
+In a hurry	Con prisa
+Decides	Decide
+The model	El modelo
+By the labels, without a model	Por las etiquetas, sin modelo
+This app has no errands yet.	Esta app aún no tiene encargos.
+Put aside	Apartado
+Send somebody	Enviar a alguien
+What can be measured	Lo que se puede medir
+Walk the app	Recorrer la app
+Not walked yet.	Sin recorrer todavía.
+The arguments are not valid JSON, for example {"filter": "all"}	Los argumentos no son JSON válido, por ejemplo {"filter": "all"}
+Edit errand	Editar encargo
+What they want to do, in Spanish	Qué quiere hacer, en español
+In English	En inglés
+It is done when	Está hecho cuando
+a text shows on the screen	sale un texto en pantalla
+they give the right answer	da la respuesta correcta
+one of the app’s tools says so	lo dice una herramienta de la app
+Text or pattern	Texto o patrón
+What the answer must contain, one per line	Qué debe contener la respuesta, uno por línea
+Save errand	Guardar encargo
+Remove errand	Quitar encargo
+Back to the original	Volver al original
+

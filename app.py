@@ -1846,12 +1846,14 @@ from routes.ci_failures_routes import setup_ci_failures_routes
 from routes.fix_memory_routes import setup_fix_memory_routes
 from routes.handoff_lanes_routes import setup_handoff_lanes_routes
 from routes.night_shift_routes import setup_night_shift_routes
+from routes.test_users_routes import setup_test_users_routes
 from routes.code_history_routes import setup_code_history_routes
 app.include_router(setup_bug_hunt_routes())
 app.include_router(setup_ci_failures_routes())
 app.include_router(setup_fix_memory_routes())
 app.include_router(setup_handoff_lanes_routes())
 app.include_router(setup_night_shift_routes())
+app.include_router(setup_test_users_routes())
 app.include_router(setup_code_history_routes())
 
 from companion import setup_companion_routes
@@ -1945,6 +1947,7 @@ async def serve_library(request: Request):
 @app.get("/studio")
 @app.get("/approvals")
 @app.get("/dojo")
+@app.get("/test-users")
 async def serve_studio(request: Request):
     return await serve_index(request)
 
