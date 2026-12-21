@@ -92,6 +92,8 @@ ASSISTANT_ALWAYS_AVAILABLE = frozenset({
 })
 
 COLLECTION_NAME = "odysseus_tool_index"
+#: New tool descriptions embedded (and saved) per step.
+MCP_INDEX_BATCH = 256
 
 
 def _instance_collection_suffix() -> str:
@@ -776,7 +778,19 @@ class ToolIndex:
         """
         if not mcp_mgr:
             return
+        # One pass at a time. Every turn asks, and while the first pass after a
+        # start was still running each of them began its own over the whole
+        # catalogue. The pass in course covers them; what changes meanwhile is
+        # seen by the next call (the generation is read before the listing).
+        lock = self.__dict__.setdefault("_mcp_lock", threading.Lock())
+        if not lock.acquire(blocking=False):
+            return
+        try:
+            self._index_mcp_tools(mcp_mgr, disabled_map)
+        finally:
+            lock.release()
 
+    def _index_mcp_tools(self, mcp_mgr, disabled_map: Optional[Dict] = None):
         # Get current MCP generation to avoid redundant reindexing
         gen = getattr(mcp_mgr, '_generation', 0)
         if gen == self._mcp_generation:
@@ -802,13 +816,25 @@ class ToolIndex:
                 fresh = [row_id for row_id in ids if have.get(row_id) != wanted[row_id]]
                 if gone:
                     lane.collection.delete(ids=gone)
-                if fresh:
-                    fresh_docs = [wanted[row_id] for row_id in fresh]
+                # What the disk cache knows goes in first and at once; the rest in
+                # batches, each saved as it lands: tools are found as soon as they are
+                # embedded, and stopping half way does not lose the work done.
+                cache = getattr(lane.collection, "_cache", None)
+                if cache is not None and hasattr(cache, "lookup"):
+                    known = {row_id for row_id in fresh if cache.lookup(wanted[row_id]) is not None}
+                    ready = [row_id for row_id in fresh if row_id in known]
+                    missing = [row_id for row_id in fresh if row_id not in known]
+                else:
+                    ready, missing = [], fresh
+                batches = ([ready] if ready else []) + [missing[i:i + MCP_INDEX_BATCH]
+                                                        for i in range(0, len(missing), MCP_INDEX_BATCH)]
+                for batch in batches:
+                    batch_docs = [wanted[row_id] for row_id in batch]
                     lane.collection.upsert(
-                        ids=fresh,
-                        documents=fresh_docs,
-                        embeddings=lane.encode(fresh_docs),
-                        metadatas=[meta_by_id[row_id] for row_id in fresh],
+                        ids=batch,
+                        documents=batch_docs,
+                        embeddings=lane.encode(batch_docs),
+                        metadatas=[meta_by_id[row_id] for row_id in batch],
                     )
                 self._mcp_synced[lane.name] = dict(wanted)
                 changed = max(changed, len(gone) + len(fresh))
@@ -821,14 +847,6 @@ class ToolIndex:
             logger.warning("MCP tool indexing failed in all embedding lanes")
             return
         self._mcp_generation = gen
-        for lane in self._lanes:
-            cache = getattr(lane.collection, "_cache", None)
-            if cache is not None and hasattr(cache, "settle"):
-                cache.settle()
-                try:
-                    lane.collection._persist()
-                except Exception:  # noqa: BLE001 - the cache is an optimisation
-                    pass
         if changed:
             logger.info("Indexed %d MCP tools (%d changed)", len(docs), changed)
 

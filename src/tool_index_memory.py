@@ -18,18 +18,21 @@ Two pieces:
   ``sha256(model + text)``. On the next start every unchanged description is
   a cache hit, so the index is rebuilt without embedding anything; only new or
   edited descriptions (and MCP tools that changed) go through the model.
-  Query vectors are never persisted: the file mirrors the collection.
+  A tool whose server is away keeps its vector for ``KEEP_DAYS``. Query vectors
+  are never persisted.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
 import os
 import tempfile
 import threading
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+import time
+from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -44,13 +47,15 @@ from src.embedding_lanes import (
 
 logger = logging.getLogger(__name__)
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+#: A vector nobody indexed for this long leaves the file; past the cap, the oldest do.
+KEEP_DAYS = 30
+MAX_VECTORS = 30000
 DEFAULT_CACHE_PATH = os.path.join(DATA_DIR, "tool_index_cache.json")
 
-# Persisted vectors are rounded to this many decimals. float32 carries ~7
-# significant digits, so nothing is lost for unit vectors and the file stays
-# a few hundred KB for the whole tool catalogue.
-_ROUND_DECIMALS = 6
+
+def _today() -> int:
+    return int(time.time() // 86400)
 
 
 def embedding_cache_key(model: str, text: str) -> str:
@@ -78,8 +83,12 @@ def _normalise(arr: np.ndarray) -> np.ndarray:
 class EmbeddingCache:
     """``(model, text) → vector`` map with a JSON file behind it.
 
-    In memory it is a plain dict; :meth:`save` writes it atomically. A file
-    written for a different model or cache version is ignored on load.
+    In memory it is a plain dict; :meth:`save` writes it atomically, and only
+    when something changed. A vector stays in the file for ``KEEP_DAYS`` after
+    its text was last indexed: connectors come and go (every start connects
+    them one by one), and forgetting a tool because its server was away for a
+    moment meant embedding thousands of descriptions again on each start.
+    A file written for a different model or cache version is ignored on load.
     """
 
     def __init__(self, path: Optional[str], model: str):
@@ -87,11 +96,8 @@ class EmbeddingCache:
         self.model = model or ""
         self.dimension: Optional[int] = None
         self._vectors: Dict[str, np.ndarray] = {}
-        # Vectors read from the file are carried into every save until the
-        # index has been fully rebuilt once (`settle`). Without this, the
-        # first save after a start (built-in tools only) dropped every MCP
-        # tool's vector and the first agent turn re-embedded ~1.600 tools.
-        self._carry: set = set()
+        self._used: Dict[str, int] = {}          # key -> day its text was last indexed
+        self._dirty = False
         self._lock = threading.RLock()
         self._load()
 
@@ -107,7 +113,7 @@ class EmbeddingCache:
         except Exception as e:
             logger.info("tool index cache unreadable (%s); rebuilding it", e)
             return
-        if not isinstance(payload, dict) or payload.get("version") != CACHE_VERSION:
+        if not isinstance(payload, dict) or payload.get("version") not in (1, CACHE_VERSION):
             return
         if payload.get("model") != self.model:
             logger.info(
@@ -131,10 +137,13 @@ class EmbeddingCache:
                     dim = None
             loaded: Dict[str, np.ndarray] = {}
             for key, vec in entries.items():
-                if not isinstance(vec, (list, tuple)):
-                    continue
                 try:
-                    arr = np.asarray(vec, dtype=np.float32)
+                    if isinstance(vec, str):
+                        arr = np.frombuffer(base64.b64decode(vec), dtype="<f4").astype(np.float32)
+                    elif isinstance(vec, (list, tuple)):         # version 1
+                        arr = np.asarray(vec, dtype=np.float32)
+                    else:
+                        continue
                 except Exception:
                     continue
                 if arr.ndim != 1 or arr.size == 0 or (dim and arr.size != dim):
@@ -144,8 +153,11 @@ class EmbeddingCache:
             logger.info("tool index cache has an unexpected shape (%s); rebuilding it", e)
             return
         with self._lock:
+            used = payload.get("used") if isinstance(payload.get("used"), dict) else {}
+            today = _today()
             self._vectors = loaded
-            self._carry = set(loaded)
+            self._used = {key: used[key] if isinstance(used.get(key), int) else today for key in loaded}
+            self._dirty = payload.get("version") != CACHE_VERSION
             # The file's dimension is only trusted when it describes vectors
             # actually loaded; an empty cache takes its dimension from the
             # first vector remembered (a stale number would make every new
@@ -157,45 +169,48 @@ class EmbeddingCache:
             return self._vectors.get(embedding_cache_key(self.model, text))
 
     def remember(self, text: str, vector: Any) -> None:
-        arr = np.asarray(vector, dtype=np.float32).reshape(-1)
+        key, today = embedding_cache_key(self.model, text), _today()
         with self._lock:
-            self._vectors[embedding_cache_key(self.model, text)] = arr
-            if self.dimension is None:
-                self.dimension = int(arr.size)
-
-    def settle(self) -> None:
-        """The collection now holds everything: later saves mirror it exactly."""
-        with self._lock:
-            self._carry.clear()
+            if key not in self._vectors:
+                arr = np.asarray(vector, dtype=np.float32).reshape(-1)
+                self._vectors[key] = arr
+                if self.dimension is None:
+                    self.dimension = int(arr.size)
+                self._dirty = True
+            if self._used.get(key) != today:
+                self._used[key] = today
+                self._dirty = True
 
     def forget(self, text: str) -> None:
+        key = embedding_cache_key(self.model, text)
         with self._lock:
-            self._vectors.pop(embedding_cache_key(self.model, text), None)
+            self._used.pop(key, None)
+            self._dirty = self._vectors.pop(key, None) is not None or self._dirty
 
-    def save(self, keys: Optional[Iterable[str]] = None) -> bool:
-        """Write the cache file.
-
-        With ``keys`` only those entries are written (the collection passes
-        the keys of the documents it currently holds, so the file mirrors the
-        collection); the in-memory map keeps everything it has seen.
-        """
+    def save(self) -> bool:
+        """Write the cache file, unless it already says the same."""
         if not self.path:
             return False
         with self._lock:
-            if keys is None:
-                selected = dict(self._vectors)
-            else:
-                wanted = set(keys) | self._carry
-                selected = {k: self._vectors[k] for k in wanted if k in self._vectors}
+            if not self._dirty and os.path.exists(self.path):
+                return True
+            oldest = _today() - KEEP_DAYS
+            kept = sorted((k for k in self._vectors if self._used.get(k, 0) >= oldest),
+                          key=lambda k: -self._used.get(k, 0))[:MAX_VECTORS]
+            for key in set(self._vectors) - set(kept):
+                self._vectors.pop(key, None)
+                self._used.pop(key, None)
             payload = {
                 "version": CACHE_VERSION,
                 "model": self.model,
                 "dimension": self.dimension,
-                "entries": {
-                    key: [round(float(x), _ROUND_DECIMALS) for x in vec.tolist()]
-                    for key, vec in selected.items()
-                },
+                "used": {key: self._used[key] for key in kept},
+                # Raw float32 in base64: written as decimal numbers, a catalogue of
+                # 6,000 tools took seconds to save and as long to read back.
+                "entries": {key: base64.b64encode(self._vectors[key].astype("<f4").tobytes()).decode("ascii")
+                            for key in kept},
             }
+            self._dirty = False
         # A private temp file in the same directory (same filesystem, so the
         # rename is atomic): a fixed `<path>.tmp` shared by two writers (the
         # warmup thread and a request, the app and a CLI) let one rename the
@@ -211,6 +226,8 @@ class EmbeddingCache:
             return True
         except Exception as e:
             logger.debug("tool index cache not saved (%s): %s", self.path, e)
+            with self._lock:
+                self._dirty = True
             if tmp:
                 try:
                     os.remove(tmp)
@@ -338,18 +355,15 @@ class MemoryCollection:
                 self._matrix = np.zeros((0, self._dim or 0), dtype=np.float32)
 
     def _persist(self) -> None:
-        """Remember every stored document's vector and write the file so it
-        mirrors the collection (queries are never stored, so never saved)."""
+        """Remember every stored document's vector and write the file
+        (queries are never stored, so never saved)."""
         if self._cache is None:
             return
-        keys = []
         for row in self._rows.values():
             doc = row.get("document")
-            if doc is None:
-                continue
-            self._cache.remember(doc, row["embedding"])
-            keys.append(embedding_cache_key(self._cache.model, doc))
-        self._cache.save(keys)
+            if doc is not None:
+                self._cache.remember(doc, row["embedding"])
+        self._cache.save()
 
     # -- chroma-shaped API ---------------------------------------------------
 

@@ -281,13 +281,14 @@ def test_embedding_cache_save_uses_a_private_temp_file(tmp_path, monkeypatch):
     assert not os.path.exists(src)
     assert os.listdir(os.path.dirname(path)) == ["tool_index_cache.json"]
     # a failed write leaves no temp file behind either
+    cache.remember("y", [0.0, 1.0])
     monkeypatch.setattr(tim.os, "replace", lambda s, d: (_ for _ in ()).throw(OSError("disk full")))
     assert cache.save() is False
     assert os.listdir(os.path.dirname(path)) == ["tool_index_cache.json"]
 
 
-def test_persisted_cache_mirrors_collection_contents(tmp_path):
-    """Deleted rows leave the file; queries never enter it."""
+def test_persisted_cache_keeps_what_was_indexed_and_no_queries(tmp_path):
+    """A deleted row (its server went away) keeps its vector; queries never enter the file."""
     from src.tool_index_memory import CachingEmbedder, EmbeddingCache, MemoryCollection, embedding_cache_key
 
     path = os.path.join(str(tmp_path), "cache.json")
@@ -303,7 +304,7 @@ def test_persisted_cache_mirrors_collection_contents(tmp_path):
 
     with open(path, encoding="utf-8") as fh:
         entries = json.load(fh)["entries"]
-    assert set(entries) == {embedding_cache_key(client.model, d) for d in ("Tool: one", "Tool: three")}
+    assert set(entries) == {embedding_cache_key(client.model, d) for d in ("Tool: one", "Tool: two", "Tool: three")}
 
 
 # ── ToolIndex fallback ─────────────────────────────────────────────────────
