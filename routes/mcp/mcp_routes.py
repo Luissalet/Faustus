@@ -151,37 +151,40 @@ def _mcp_oauth_redirect_uri() -> str:
     return REDIRECT_URI
 
 
-def _mcp_local_script_dirs(command: Optional[str], args) -> List[str]:
-    """Directories of any LOCAL file among `command`/`args` -- the "server
-    runs a local file" case `security_scan.py`'s module docstring asks for,
-    as opposed to `npx some-package`, which has nothing local to scan yet."""
-    dirs: List[str] = []
+def _mcp_local_sources(command: Optional[str], args) -> List[List[str]]:
+    """What each LOCAL file among `command`/`args` runs -- the "server runs a local file" case
+    `security_scan.py`'s module docstring asks for, as opposed to `npx some-package`, which has nothing local
+    to scan yet: the file and what it imports, or its folder when its imports cannot be followed."""
+    out: List[List[str]] = []
     for tok in [command, *(args or [])]:
         if not tok or not isinstance(tok, str):
             continue
         try:
-            if os.path.isfile(tok):
-                d = os.path.dirname(os.path.abspath(tok)) or tok
-                if d not in dirs:
-                    dirs.append(d)
+            if not os.path.isfile(tok):
+                continue
+            sources = security_scan.reachable_sources(tok, max_files=200)
+            if sources is None:
+                sources = [os.path.dirname(os.path.abspath(tok)) or tok]
+            if sources not in out:
+                out.append(sources)
         except OSError:
             continue
-    return dirs
+    return out
 
 
 def scan_mcp_server_config(*, name: str, transport: str, command: Optional[str],
                             args, env, tool_descriptions: Optional[List[str]] = None):
     """SEC-09: the static pre-scan for one MCP server -- its command/args
     (a `curl ... | sh` or a suspicious proxy env var in the launch line),
-    the directory of any local script it runs, and, once connected, the
+    any local script it runs with what that imports, and, once connected, the
     tool descriptions it advertises (prompt-injection markers). Pure and
     offline -- see `src/security_scan.py`."""
     cmd_text = " ".join([str(command or ""), *[str(a) for a in (args or [])]])
     env_text = "\n".join(f"{k}={v}" for k, v in (env or {}).items())
     results = [security_scan.scan_text(
         f"{name}\n{cmd_text}\n{env_text}", kind="mcp_command", filename="<command>")]
-    for d in _mcp_local_script_dirs(command, args):
-        results.append(security_scan.scan_paths(d, kind="generic", max_files=100))
+    for sources in _mcp_local_sources(command, args):
+        results.append(security_scan.scan_paths(sources, kind="generic", max_files=200))
     for i, desc in enumerate(tool_descriptions or []):
         results.append(security_scan.scan_text(
             str(desc or ""), kind="mcp_tool_description", filename=f"<tool #{i}>"))

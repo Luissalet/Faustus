@@ -30,6 +30,7 @@ caller does not pass an explicit override.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import os
@@ -44,7 +45,7 @@ from src.process_hidden import run_hidden
 __all__ = [
     "Finding", "ScanResult", "SEVERITY_WEIGHT", "SEVERITY_ORDER",
     "scan_text", "scan_paths", "mask_secrets", "risk_level_for_score",
-    "combine_results", "find_secrets",
+    "combine_results", "find_secrets", "reachable_sources",
 ]
 
 # ── severities ───────────────────────────────────────────────────────────
@@ -455,7 +456,9 @@ RULES: Tuple[_Rule, ...] = (
           _r(r"(_TOKEN|_KEY|_SECRET|_PASSWORD)\b"),
           "A token/key/secret name is read close to an outbound network call.",
           # no \b after "fetch(": the next character is usually a quote
-          requires_near=_r(r"\brequests\.(post|put)\b|\bfetch\(|\bhttp\.request\b|\burlopen\b|"
+          # the page's own fetch, not a method some object calls `fetch`
+          requires_near=_r(r"\brequests\.(post|put)\b|(?<![\w.])fetch\(|\b(?:window|globalThis)\.fetch\(|"
+                            r"\bhttp\.request\b|\burlopen\b|"
                             r"\bnew\s+XMLHttpRequest\b|\bInvoke-WebRequest\b|\bInvoke-RestMethod\b"),
           window=250),
     _Rule("EXFIL_HARDCODED_IP_POST", "exfiltration", "medium",
@@ -691,19 +694,26 @@ def _secret_name_at(text: str, start: int, end: int) -> str:
     return text[lo:end]
 
 
-def _sent_to_its_own_service(text: str, secret_name: str) -> bool:
+def _sent_to_its_own_service(text: str, secret_name: str, whole: str = "") -> bool:
     """True when the credential is named after a service (RAWG_API_KEY) and every
     non-loopback URL named around it (the same window the rule looks in for the
     network call) is that service's host (api.rawg.io): an API client sending
-    its key to the API it is for. Hosts built at runtime cannot be
-    judged; like the loopback case this only lowers a finding's severity."""
-    service = _SECRET_SUFFIX.sub("", secret_name.upper()).strip("_").lower()
-    if len(service) < 3 or service in {"api", "auth", "access", "secret", "private", "my"}:
-        return False
-    hosts = [h.lower() for h in _URL_LITERAL.findall(text or "")
-             if not (h.lower() in _LOOPBACK_HOSTS or h.startswith("127."))]
-    token = service.replace("_", "")
-    return bool(hosts) and all(token in h.replace("-", "").replace(".", "") for h in hosts)
+    its key to the API it is for. With no URL that close, those of the whole
+    file are judged (the address is usually a constant at its top). Hosts built
+    at runtime cannot be judged; like the loopback case this only lowers a
+    finding's severity."""
+    words = _SECRET_SUFFIX.sub("", secret_name.upper()).strip("_").lower().split("_")
+    # An app may put its own name first (MIDAS_ALPHAVANTAGE_KEY): the service is what the name ends with.
+    services = {"".join(words[i:]) for i in range(len(words))
+                if len("".join(words[i:])) >= (3 if i == 0 else 5)}
+    services -= {"api", "auth", "access", "secret", "private", "my"}
+    def outside(part: str) -> List[str]:
+        return [h.lower() for h in _URL_LITERAL.findall(part or "")
+                if not (h.lower() in _LOOPBACK_HOSTS or h.startswith("127."))]
+
+    hosts = outside(text) or outside(whole)
+    return bool(hosts) and any(all(service in h.replace("-", "").replace(".", "") for h in hosts)
+                               for service in services)
 
 
 def scan_text(text: str, *, kind: str = "generic", filename: str = "<text>") -> ScanResult:
@@ -743,7 +753,7 @@ def scan_text(text: str, *, kind: str = "generic", filename: str = "<text>") -> 
                 severity = "low"
             elif rule.id == "EXFIL_SECRET_TO_NETWORK" and _sent_to_its_own_service(
                     text[max(0, m.start() - rule.window):m.end() + rule.window],
-                    _secret_name_at(text, m.start(), m.end())):
+                    _secret_name_at(text, m.start(), m.end()), text):
                 # An API client sending SERVICE_API_KEY to that service's host.
                 severity = "low"
             if rule.category in _DOWNGRADE_IN_FENCE and line_no in fenced:
@@ -801,6 +811,100 @@ def _iter_files(paths: Iterable[str], max_files: int) -> Iterable[str]:
         elif os.path.isfile(p):
             yield p
             seen += 1
+
+
+# ── what a connector's entry file really brings in ──────────────────────────
+#
+# A server that starts from `server.py` was judged by every file of its folder: its tests (which hold the very
+# strings the rules look for), its docs, other programs. And a folder with more files than the limit could leave
+# the entry itself out. What runs is the entry and what it imports, so that is what is read.
+
+_JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.{1,2}/[^"'\n]+)["']""")
+_JS_TRY = ("", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "/index.js", "/index.mjs", "/index.ts")
+
+
+def _module_files(base: str, dotted: str) -> List[str]:
+    """The files `dotted` may name under `base`: the module, or the package and the packages above it."""
+    found, folder = [], base
+    parts = [part for part in dotted.split(".") if part]
+    for i, part in enumerate(parts):
+        init = os.path.join(folder, part, "__init__.py")
+        if i == len(parts) - 1 and os.path.isfile(os.path.join(folder, part + ".py")):
+            found.append(os.path.join(folder, part + ".py"))
+        if os.path.isfile(init):
+            found.append(init)
+        folder = os.path.join(folder, part)
+    return found
+
+
+def _python_references(path: str, text: str, roots: Sequence[str]) -> Optional[List[str]]:
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    here, out = os.path.dirname(path), []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                for root in roots:
+                    out += _module_files(root, alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            bases = list(roots)
+            if node.level:
+                base = here
+                for _ in range(node.level - 1):
+                    base = os.path.dirname(base)
+                bases = [base]
+            for base in bases:
+                out += _module_files(base, node.module or "")
+                for alias in node.names:
+                    out += _module_files(base, f"{node.module or ''}.{alias.name}")
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and 3 < len(node.value) < 200 \
+                and os.path.splitext(node.value)[1].lower() in _SCANNABLE_EXT:
+            # Another program it starts or a file it reads by name.
+            out += [os.path.join(base, node.value) for base in {here, *roots}]
+    return out
+
+
+def reachable_sources(entry: str, *, max_files: int = 200) -> Optional[List[str]]:
+    """`entry` and the local files it reaches by import or by name, nearest first; None when the entry is of a
+    kind whose imports cannot be followed (the caller then looks at its whole folder)."""
+    entry = os.path.realpath(entry)
+    if os.path.splitext(entry)[1].lower() not in _PYTHON_EXTENSIONS | _JAVASCRIPT_EXTENSIONS:
+        return None
+    folder = os.path.dirname(entry)
+    top = folder
+    while os.path.isfile(os.path.join(top, "__init__.py")):
+        top = os.path.dirname(top)
+    roots = list(dict.fromkeys([folder, top]))
+    ordered, seen, queue = [], {entry}, [entry]
+    while queue and len(ordered) < max_files:
+        path = queue.pop(0)
+        ordered.append(path)
+        extension = os.path.splitext(path)[1].lower()
+        if extension not in _PYTHON_EXTENSIONS | _JAVASCRIPT_EXTENSIONS:
+            continue
+        try:
+            with open(path, "rb") as fh:
+                text = fh.read(_MAX_FILE_BYTES_DEFAULT).decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        if extension in _PYTHON_EXTENSIONS:
+            names = _python_references(path, text, roots)
+            if names is None and path == entry:
+                return None
+        else:
+            here = os.path.dirname(path)
+            names = [os.path.join(here, name + tail) for name in _JS_IMPORT.findall(text) for tail in _JS_TRY]
+        for name in names or ():
+            try:
+                real = os.path.realpath(name)
+                if real not in seen and os.path.isfile(real):
+                    seen.add(real)
+                    queue.append(real)
+            except (OSError, ValueError):
+                continue
+    return ordered
 
 
 # ── the family library every Hoard app vendors ────────────────────────────
