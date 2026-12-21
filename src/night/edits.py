@@ -6,7 +6,7 @@ when its place is no longer there or there are two like it.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import gaps
 from .gaps import Gap
@@ -188,11 +188,29 @@ def merge(text: str, changes: List[Dict[str, Any]]) -> Tuple[str, List[int], Lis
     return text, sorted(c["n"] for _, _, c in placed), lost
 
 
-def shown(base: str, changes: List[Dict[str, Any]]) -> str:
-    """The new text with each changed stretch between marks, for the rereading."""
+def _woven(base: str, changes: List[Dict[str, Any]], dress: Callable[[Dict[str, Any]], str]) -> str:
     out, last = [], 0
     for change in sorted(changes, key=lambda e: (e["start"], e["end"])):
-        out += [base[last:change["start"]], f"⟦NEW {change['n']}⟧", change["after"], f"⟦/NEW {change['n']}⟧"]
+        out += [base[last:change["start"]], dress(change)]
         last = change["end"]
-    out.append(base[last:])
-    return "".join(out)
+    return "".join([*out, base[last:]])
+
+
+def shown(base: str, changes: List[Dict[str, Any]]) -> str:
+    """The new text with each changed stretch between marks, for the rereading."""
+    return _woven(base, changes, lambda c: f"⟦NEW {c['n']}⟧{c['after']}⟦/NEW {c['n']}⟧")
+
+
+#: Private characters that say where the new text starts and ends until the page is written.
+NEW, END = "\ue000", "\ue001"
+_LINE = re.compile(r"^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|#{1,6}[ \t]+|>[ \t]*)?)(?=[^\s|`~])", re.M)
+
+
+def dressed(base: str, changes: List[Dict[str, Any]]) -> str:
+    """The new Markdown with the start of every new line marked, so that the page can show what was written."""
+    def dress(change: Dict[str, Any]) -> str:
+        parts = re.split(r"(^(?:```|~~~).*?^(?:```|~~~)[ \t]*$)", change["after"], flags=re.M | re.S)
+        text = "".join(p if i % 2 else _LINE.sub(rf"\1{NEW}", p) for i, p in enumerate(parts))
+        body = text.rstrip()
+        return body + (END if NEW in body else "") + text[len(body):]
+    return _woven(base, changes, dress)

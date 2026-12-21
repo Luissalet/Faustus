@@ -15,6 +15,7 @@ from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional
 
 from . import gaps
+from .edits import END, NEW
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ def _css() -> str:
             "h1{font-size:25px;line-height:1.25;margin:0 0 14px}h2{font-size:19px;margin:24px 0 8px}h3{font-size:16px;margin:18px 0 6px}"
             "p{margin:0 0 12px}table{border-collapse:collapse;width:100%;font-size:14px;margin:0 0 14px}td,th{border:1px solid #d8d6d0;padding:5px 8px;text-align:left}"
             "pre{background:#f5f4f0;padding:10px;overflow:auto;font-size:13px}code{font-family:Consolas,monospace}blockquote{margin:0 0 12px;padding-left:14px;"
-            "border-left:2px solid #c9c6bd;color:#55534d}mark{background:#dcefdc;color:inherit}del{color:#8a4b45;background:#f7e4e1}"
+            "border-left:2px solid #c9c6bd;color:#55534d}mark,.new{background:#e6f1e3;color:inherit}del{color:#8a4b45;background:#f7e4e1}"
             "section.slide{border:1px solid #d8d6d0;padding:16px 20px;margin:0 0 14px;aspect-ratio:16/9;overflow:hidden}")
 
 
@@ -172,7 +173,11 @@ def rendered(text: str, language: str, title: str = "") -> str:
         slides = re.split(r"^(?=##? )", text, flags=re.M)
         return html_page("".join(f"<section class=\"slide\">{blocks_to_html(markdown_to_blocks(s))}</section>" for s in slides if s.strip()), title)
     if lang in ("markdown", ""):
-        return html_page(blocks_to_html(markdown_to_blocks(text)), title)
+        body = blocks_to_html(markdown_to_blocks(text))
+        if NEW in body:             # what was written, on its own background
+            body = re.sub(rf"<(p|li|h[1-6])>{NEW}", r'<\1 class="new">', body)
+            body = re.sub(rf"{NEW}([^<{NEW}{END}]*){END}", r"<mark>\1</mark>", body).replace(NEW, "").replace(END, "")
+        return html_page(body, title)
     if lang == "csv":
         rows = [r for r in csv.reader(io.StringIO(text)) if r][:200]
         cells = "".join("<tr>" + "".join(f"<{'th' if i == 0 else 'td'}>{escape_html(c)}</{'th' if i == 0 else 'td'}>" for c in r) + "</tr>"

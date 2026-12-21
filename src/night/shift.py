@@ -326,6 +326,8 @@ _REFS = ("uri", "document_id", "note_id", "assignment_id", "session_id")
 
 def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
     """Mark something for tonight (or for now): any thing by its `uri`, or a chat, document, note or assignment of Faustus by its id."""
+    if body.get("answer_to"):
+        return _answer(owner, str(body["answer_to"]), str(body.get("instruction") or "").strip(), "tonight" if body.get("when") == "tonight" else "now")
     ref = {k: str(body[k]).strip() for k in _REFS if str(body.get(k) or "").strip()}
     uri = ref.get("uri", "")
     if uri.startswith("hoard://faustus/assignment/"):
@@ -335,6 +337,19 @@ def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
     when = "now" if body.get("when") == "now" else "tonight"
     return _mark(store.add_mark(owner, title=str(body.get("title") or ""), ask=str(body.get("instruction") or body.get("ask") or body.get("note") or ""), ref=ref,
                                 source=str(body.get("source") or "person")[:40], when=when))
+
+
+def _answer(owner: str, piece_id: str, answer: str, when: str) -> Dict[str, Any]:
+    """The person answered what a piece needed: it is made again with that, at once unless they say tonight."""
+    piece = store.piece(owner, piece_id)
+    if piece is None or piece["state"] != "needs_you":
+        raise ValueError("that piece is not waiting for an answer")
+    if not answer:
+        raise ValueError("instruction is the answer")
+    mark = store.add_mark(owner, title=piece["title"], ask=f"{piece['missing']}\n\n{piece.get('reason')}\n{answer}", source="person", when=when,
+                          ref={k: v for k, v in piece["ref"].items() if k in _REFS and v})
+    store.save_piece({**piece, "state": "answered"})
+    return _mark(mark)
 
 
 def tonight(owner: str, action: str, *, minutes: int = 0, max_pieces: int = 0) -> Dict[str, Any]:

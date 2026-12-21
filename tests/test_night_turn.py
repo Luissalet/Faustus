@@ -139,6 +139,15 @@ def test_changes_leave_every_other_character_alone_and_survive_a_moved_text():
     assert placed == [1] and lost == [2]
 
 
+def test_the_page_shows_what_was_written_and_only_that():
+    base = "# A\n\nYa estaba.\n\n## B\n\nTODO: esto\n\nLlegan TODO: cuántas"
+    first, second = gaps.find(base)
+    changes = [edits.make(base, first.start, first.end, "Nuevo uno.\n\n- punto\n- otro"), edits.make(base, second.start, second.end, "catorce")]
+    page = checks.rendered(edits.dressed(base, changes), "markdown")
+    assert '<p class="new">Nuevo uno.</p>' in page and '<li class="new">punto</li>' in page and "<mark>catorce</mark>" in page
+    assert "<p>Ya estaba.</p>" in page and edits.NEW not in page and edits.END not in page
+
+
 def test_a_change_whose_place_is_not_there_is_a_problem_not_a_guess():
     changes, problems = edits.parse("<change><where>replace: una frase que no existe</where><text>x</text></change>", REPORT, [])
     assert not changes and "not in the text exactly once" in problems[0]
@@ -263,6 +272,8 @@ async def test_a_question_only_the_person_can_answer_is_asked_in_the_morning(mon
     await night(monkeypatch, brief={**BRIEF, "needs_person": "¿A quién va dirigida?"})
     seen = shift.deliveries(OWNER)
     assert not seen["pieces"] and seen["questions"][0]["question"] == "¿A quién va dirigida?"
+    mark = shift.queue(OWNER, {"answer_to": seen["questions"][0]["id"], "instruction": "A la directora"})
+    assert mark["when"] == "now" and mark["ask"].endswith("¿A quién va dirigida?\nA la directora") and not shift.deliveries(OWNER)["questions"]
 
 
 async def test_discarding_leaves_a_lesson_the_next_piece_reads(monkeypatch):

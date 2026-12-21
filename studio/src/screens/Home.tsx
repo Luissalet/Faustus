@@ -17,6 +17,7 @@ import { Rich } from './rich';
 import './home.css';
 import { FleetCard } from './FleetCard';
 import { PersonalAssistants } from './home/PersonalAssistants';
+import { NightPieces } from './night/NightPieces';
 import { ContextualTools } from '../shell/contextualTools';
 import { t, tn } from '../i18n';
 
@@ -326,6 +327,7 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
       </div>
     </div>}
 
+    <NightPieces />
     <PersonalAssistants />
 
     {!!data?.approvals.length && <Block title={t('Needs your decision')} index={0}>

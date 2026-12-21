@@ -212,6 +212,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             from routes.sandbox_routes import RUNNER_CSP
             response.headers["X-Frame-Options"] = "SAMEORIGIN"
             response.headers["Content-Security-Policy"] = RUNNER_CSP
+        elif path.startswith("/api/night-shift/deliveries/") and path.endswith("/preview"):
+            # A piece of the night as a page, in a frame of Studio: it may run what it brings and reach nothing.
+            from routes.night_shift_routes import PREVIEW_CSP
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = PREVIEW_CSP
         elif is_panel_page:
             response.headers["X-Frame-Options"] = "SAMEORIGIN"
             response.headers["Content-Security-Policy"] = (

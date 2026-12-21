@@ -20,10 +20,12 @@ import {
   StickyNote,
   Trash2,
   X,
+  Moon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, QuickMenu, Skeleton, Toast } from '../components';
+import { markTonight } from '../adapters/nightTurn';
 import {
   advance,
   createNote,
@@ -412,6 +414,7 @@ interface CardProps {
   onDelete: () => void;
   onAgent: () => void;
   onAssignAgent: () => void;
+  onTonight: () => void;
   onCopy: () => void;
   onMove: (dir: -1 | 1) => void;
   onOpenAgentChat: () => void;
@@ -424,7 +427,7 @@ interface CardProps {
   };
 }
 
-function NoteCard({ note, index, count, archivedView, selecting, picked, onPick, onEdit, onToggleItem, onPin, onArchive, onDelete, onAgent, onAssignAgent, onCopy, onMove, onOpenAgentChat, dragProps }: CardProps) {
+function NoteCard({ note, index, count, archivedView, selecting, picked, onPick, onEdit, onToggleItem, onPin, onArchive, onDelete, onAgent, onAssignAgent, onTonight, onCopy, onMove, onOpenAgentChat, dragProps }: CardProps) {
   const list = isChecklist(note);
   const { done, total } = progress(note);
   const overdue = isOverdue(note.dueDate) && !archivedView;
@@ -465,6 +468,7 @@ function NoteCard({ note, index, count, archivedView, selecting, picked, onPick,
             { label: note.pinned ? t('Unpin') : t('Pin'), icon: note.pinned ? PinOff : Pin, onSelect: onPin },
             { label: t('Copy the text'), icon: Copy, onSelect: onCopy },
             { label: t('Resolve with the agent'), icon: Bot, onSelect: onAgent },
+            { label: t('Finish it tonight'), icon: Moon, onSelect: onTonight },
             { label: t('Assign to an agent'), icon: Bot, onSelect: onAssignAgent, disabled: note.agentRun?.status === 'running' },
             ...(note.agentSessionId ? [{ label: t('See the agent\'s chat'), icon: Bot, onSelect: onOpenAgentChat }] : []),
             { label: t('Move up'), icon: ChevronUp, onSelect: () => onMove(-1), disabled: index === 0 },
@@ -1004,6 +1008,7 @@ export function NotesScreen() {
               onDelete={() => setConfirmDelete(note)}
               onAgent={() => onAgent(note)}
               onAssignAgent={() => void onAssignAgent(note)}
+              onTonight={() => void markTonight({ note_id: note.id, title: note.title }).then(() => say(t('Marked for tonight'))).catch((e: Error) => say(e.message))}
               onCopy={() => void onCopy(note)}
               onMove={(dir) => onMove(note, dir)}
               onOpenAgentChat={() => note.agentSessionId && navigate(`/studio?s=${encodeURIComponent(note.agentSessionId)}`)}

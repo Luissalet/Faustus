@@ -48,7 +48,7 @@ piece at once.
 | `GET /api/night-shift/deliveries/{id}`, `/preview`, `/preview.png` | one piece whole; its page and picture |
 | `POST /api/night-shift/deliveries/{id}/decide` | `{decision: keep, discard, continue or undo, reason?, changes?}` |
 | `GET /api/night-shift/plan` · `GET /api/night-shift/pick` | hours, queue and progress · what it would choose now |
-| `GET` / `POST /api/night-shift/queue`, `POST …/queue/{id}/remove` | mark by `uri`, `session_id`, `document_id`, `note_id`, `assignment_id` or only an `instruction`; `when: now` makes it at once |
+| `GET` / `POST /api/night-shift/queue`, `POST …/queue/{id}/remove` | mark by `uri`, `session_id`, `document_id`, `note_id`, `assignment_id` or only an `instruction`; `when: now` makes it at once; `{answer_to: <piece>, instruction}` answers a question and makes the piece |
 | `POST /api/night-shift/tonight` | `{action: start, stop, skip or resume, minutes?, max_pieces?}` |
 | `GET` / `POST /api/night-shift/settings` | the settings below without their prefix |
 | `POST /api/night-shift/suggestion/{id}/decide` | `{decision: order or dismiss, when?: now or tonight}` |

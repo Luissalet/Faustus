@@ -65,9 +65,10 @@ async def _body(request: Request) -> Dict[str, Any]:
     return body
 
 
-#: A piece is shown on a page of its own that can run what it brings and reach nothing.
-_PREVIEW_HEADERS = {"Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
-                                               "font-src data:; script-src 'unsafe-inline'", "Cache-Control": "no-store"}
+#: A piece is shown on a page of its own that can run what it brings and reach nothing (core/middleware.py keeps it as the page's policy).
+PREVIEW_CSP = ("sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
+               "script-src 'unsafe-inline'; frame-ancestors 'self'")
+_PREVIEW_HEADERS = {"Content-Security-Policy": PREVIEW_CSP, "Cache-Control": "no-store"}
 
 
 def _night_routes(router: APIRouter) -> None:

@@ -74,6 +74,7 @@ import { ToolsSection } from './settings/Tools';
 import { SystemExtras } from './settings/SystemExtras';
 import { ApprovalAutonomySection } from './settings/ApprovalAutonomy';
 import { SpendCapSection } from './settings/SpendCap';
+import { NightTurnSection } from './settings/NightTurn';
 import { EffectiveConfigSection } from './settings/EffectiveConfig';
 import { IntegrationsSection } from './settings/Integrations';
 import { MailAppsSection } from './settings/MailApps';
@@ -1859,6 +1860,7 @@ export function SettingsScreen() {
           {section === 'reminders' && <RemindersSection settings={settings} onSave={onSave} say={say} />}
           {section === 'agent' && (
             <>
+              {admin && <NightTurnSection say={say} />}
               <AgentSection settings={settings} onSave={onSave} say={say} />
               {admin && <SpendCapSection />}
               {admin && <ApprovalAutonomySection say={say} />}

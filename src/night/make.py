@@ -263,7 +263,7 @@ async def _complete(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dic
                            "nothing is left to write" if not left else f"left: {gaps.describe(left, 'en')}", [g.text or g.where for g in left[:6]]),
                 checks.row("rest", edits.untouched(base, result, changes), "el resto del texto sigue igual, letra a letra", "the rest of the text is the same, letter by letter")]
         rows += [r for r in checks.clean(new, language) if r["name"] in ("repeats", "voice")]
-        page = checks.rendered(result, language, b["title"])
+        page = checks.rendered(edits.dressed(base, changes) if language in ("markdown", "") else result, language, b["title"])
         rows.append(await checks.look(page, os.path.join(store.folder(piece["id"]), "preview.png")))
         findings += _failed(rows)
         if not findings:

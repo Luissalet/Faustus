@@ -1,7 +1,8 @@
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, MoreHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, MoreHorizontal, Sparkles, Trash2, Upload, Moon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton } from '../../components';
+import { markTonight } from '../../adapters/nightTurn';
 import { deleteDoc, docFilename, duplicateDoc, exportDocsZip, getDoc, importDocumentFiles, loadDocLibrary, setDocArchived, tidyDocuments, type LibraryDoc, type LibrarySort } from '../../adapters/documents';
 import { relativeTime } from '../../adapters/home';
 import { t, tn } from '../../i18n';
@@ -251,6 +252,7 @@ export function DocumentsLibrary({ query, say, archived = false }: { query: stri
                     items={[
                       { label: t('Open in the editor'), icon: ExternalLink, onSelect: () => navigate(`/documents/${encodeURIComponent(doc.id)}`) },
                       ...(doc.sessionId ? [{ label: t('Open in its chat'), icon: ExternalLink, onSelect: () => navigate(`/studio?s=${encodeURIComponent(doc.sessionId ?? '')}&doc=${encodeURIComponent(doc.id)}`) }] : []),
+                      { label: t('Finish it tonight'), icon: Moon, onSelect: () => void act('night', async () => { await markTonight({ document_id: doc.id, title: doc.title }); }, t('Marked for tonight')) },
                       { label: t('Duplicate'), icon: Copy, onSelect: () => void act('dup', async () => { await duplicateDoc(doc.id); }, t('Duplicated')) },
                       { label: t('Export'), icon: Download, onSelect: () => void exportDocs([doc.id]) },
                       null,

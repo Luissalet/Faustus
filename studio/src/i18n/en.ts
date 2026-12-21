@@ -5,6 +5,9 @@
  */
 export const en: Record<string, string> = {
   '{n} active#': '{n} active',
+  'Keep#night': 'Keep',
+  'to#hours': 'to',
+  'Not tonight#action': 'Not tonight',
   'Plan#loop': 'Plan',
   'Done#loop': 'Done',
   'Reasoning#loop': 'Reasoning',
