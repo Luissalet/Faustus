@@ -12776,7 +12776,6 @@ export const es: Record<string, string> = {
   "{n} spilled to RAM": "{n} desbordados a RAM",
   "{n} stalled": "{n} sin progreso",
   "{n} step": "{n} paso",
-  "{n} step": "{n} paso",
   "{n} step completed": "{n} paso completado",
   "{n} step left out": "{n} paso fuera",
   "{n} steps": "{n} pasos",
