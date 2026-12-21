@@ -25,12 +25,15 @@
     "outage-alerts"
   ],
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Vigila las Sparks todo el tiempo.", "en": "It watches the Sparks all the time."}},
+    "link_check": {"health_tool": "prometheus_link_health"},
     "open": [
       {"uri": "hoard://prometheus/procedure/{id}", "path": "/#/?incident={id}&from=family"},
       {"uri": "hoard://prometheus/incident/{id}", "path": "/#/?incident={id}&from=family"},
       {"uri": "hoard://prometheus/job/{id}", "path": "/#/modelos?s=jobs&job={id}"},
       {"uri": "hoard://prometheus/node/{id}", "path": "/#/spark/{id}?from=family"},
       {"uri": "hoard://prometheus/history/{id}", "path": "/#/historial/{id}?from=family"},
+      {"uri": "hoard://prometheus/serving/{id}", "path": "/#/sirviendo?recipe={id}&from=family"},
       {"uri": "hoard://prometheus/recipe/{id}", "path": "/#/modelos?s=recipes&recipe={id}"},
       {"uri": "hoard://prometheus/desktop/{id}", "path": "/#/escritorio/{id}?from=family"},
       {"uri": "hoard://prometheus/folder/{node}/{path*}", "path": "/#/archivos/{node}?folder={path}"},
@@ -120,7 +123,9 @@
     "events": [
       "prometheus.alert.server_down",
       "prometheus.alert.server_up",
+      "prometheus.alert.spark_cool",
       "prometheus.alert.spark_down",
+      "prometheus.alert.spark_hot",
       "prometheus.alert.spark_up",
       "prometheus.job.done",
       "prometheus.node.offline",

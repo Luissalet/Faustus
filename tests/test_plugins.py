@@ -80,7 +80,8 @@ def test_a_shipped_manifest_never_carries_one_persons_home_directory():
         path = os.path.join(root, entry, plugins.MANIFEST_NAME)
         if not os.path.isfile(path):
             continue
-        raw = open(path, encoding="utf-8").read()
+        # An address of the family (hoard://homehoard/home/{id}) is not a path.
+        raw = re.sub(r"hoard://[^\s\"]+", "", open(path, encoding="utf-8").read())
         for hit in home_like.findall(raw):
             offenders.append(f"{entry}: {hit}")
     assert offenders == [], offenders

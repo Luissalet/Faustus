@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "id": "magellan",
+  "name": "Magellan's Hoard",
+  "purpose": "Busca fuentes públicas, lee páginas y conserva los cambios de cada investigación.",
+  "capabilities": [
+    "web-search",
+    "browser",
+    "research",
+    "page-watch",
+    "citation"
+  ],
+  "placeholders": [
+    "MAGELLAN_DIR",
+    "APP_URL"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5297"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5297",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "magellans-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "magellans-hoard"
+      ],
+      "title": [
+        "magellan"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{MAGELLAN_DIR}/magellan.exe",
+      "argv": [
+        "serve"
+      ],
+      "cwd": "{MAGELLAN_DIR}",
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 15
+      }
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{MAGELLAN_DIR}/magellan.exe",
+    "args": [
+      "mcp"
+    ],
+    "env": {}
+  },
+  "x-family": {
+    "auto_start": true,
+    "open": [
+      {
+        "uri": "hoard://magellan/evidence/{rest*}",
+        "path": "/?evidence={uri}"
+      },
+      {
+        "uri": "hoard://magellan/case/{id}",
+        "path": "/?case={id}"
+      },
+      {
+        "uri": "hoard://magellan/page/{id}",
+        "path": "/?page={id}"
+      }
+    ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "case",
+          "type": "text",
+          "label": {
+            "es": "Investigación",
+            "en": "Investigation"
+          },
+          "formats": [
+            "text/markdown",
+            "document/pdf",
+            "table/csv",
+            "data/json"
+          ]
+        },
+        {
+          "kind": "evidence",
+          "type": "quote",
+          "label": {
+            "es": "Cita",
+            "en": "Quote"
+          },
+          "formats": [
+            "quote/json",
+            "text/plain",
+            "link/url"
+          ]
+        },
+        {
+          "kind": "page",
+          "type": "page",
+          "label": {
+            "es": "Página guardada",
+            "en": "Saved page"
+          },
+          "formats": [
+            "page/markdown",
+            "link/url",
+            "text/plain"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "id": "save-page",
+          "type": "link/url",
+          "tool": "magellan_library",
+          "args": {
+            "action": "save",
+            "url": "$url",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "page",
+            "id": "id",
+            "title": "title"
+          },
+          "does": {
+            "es": "Lee la página y la guarda en la biblioteca",
+            "en": "Reads the page and saves it in the library"
+          },
+          "time": "seconds",
+          "needs": [
+            "internet"
+          ]
+        }
+      ],
+      "delivers": []
+    }
+  }
+}

@@ -6,6 +6,7 @@
   "capabilities": [
     "discovery-history",
     "radar-import",
+    "agent-catalogue-comparison",
     "source-provenance",
     "dedupe-by-canonical-url",
     "proposals-per-app",
@@ -23,12 +24,16 @@
     "gap-driven-radar",
     "saved-questions",
     "proposals-list",
+    "seen-again-queue",
+    "review-conclusions-to-proposals",
     "saved-filters",
     "faustus-project-panel",
     "delivery-equivalence",
     "repository-alias-map"
   ],
   "x-family": {
+    "hosted": {"sleep": false},
+    "link_check": {"health_tool": "darwin_link_health"},
     "isolated_instance": {
       "data_env": "DARWIN_DATA_DIR",
       "port_env": "DARWIN_PORT"

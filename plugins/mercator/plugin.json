@@ -2,8 +2,9 @@
   "schema": 1,
   "id": "mercator",
   "name": "Mercator's Hoard",
-  "purpose": "Métricas de proyectos, catálogo y ventas de Cults, publicaciones, analítica web y CRM local de empresas y oportunidades de IA, desarrollo y 3D.",
+  "purpose": "Prepara la venta de lo que uno hace: fichas, fotos, precio, publicaciones con fecha, página propia y paquete para subir. Lleva también catálogo, ventas, analítica web y CRM local.",
   "capabilities": [
+    "product-launch",
     "project-metrics",
     "user-growth",
     "worker-traffic",
@@ -86,29 +87,141 @@
     ]
   },
   "x-family": {
-    "isolated_instance": {"data_env": "MERCATOR_DATA_DIR", "port_env": "MERCATOR_PORT"},
+    "hosted": {"sleep": false},
+    "link_check": {
+      "health_tool": "mercator_link_health"
+    },
+    "isolated_instance": {
+      "data_env": "MERCATOR_DATA_DIR",
+      "port_env": "MERCATOR_PORT"
+    },
     "handoffs": [
-      {"v": 1, "tool": "campaign_draft_from_asset", "accepts": ["asset", "creative"], "result_kind": "post"},
-      {"v": 1, "tool": "attach_finding", "accepts": ["post", "chart", "dataset"], "result_kind": "post"}
+      {
+        "v": 1,
+        "tool": "campaign_draft_from_asset",
+        "accepts": [
+          "asset",
+          "creative"
+        ],
+        "result_kind": "post"
+      },
+      {
+        "v": 1,
+        "tool": "attach_finding",
+        "accepts": [
+          "post",
+          "chart",
+          "dataset"
+        ],
+        "result_kind": "post"
+      }
     ],
     "open": [
-      {"uri": "hoard://mercator/post/{id}", "locator": "metrics", "path": "/publicacion?view=metrics#post-{id}"},
-      {"uri": "hoard://mercator/post/{id}", "locator": "comparison:{from},{to}", "path": "/publicacion?view=metrics&compare_from={from}&compare_to={to}#post-{id}"},
-      {"uri": "hoard://mercator/post/{id}", "locator": "finding:{finding}", "path": "/publicacion?finding={finding}#post-{id}"},
-      {"uri": "hoard://mercator/post/{id}", "path": "/publicacion#post-{id}"},
-      {"uri": "hoard://mercator/sale-batch/{id}", "path": "/?batch={id}#ventas"},
-      {"uri": "hoard://mercator/website/{slug}", "path": "/websites?site={slug}"},
-      {"uri": "hoard://mercator/submission/{slug}/{source}/{reference}", "path": "/websites?site={slug}&source={source}&receipt={reference}"},
-      {"uri": "hoard://mercator/crm/company/{id}", "path": "/?crm=company-{id}#crm"},
-      {"uri": "hoard://mercator/crm/deal/{id}", "path": "/?crm=deal-{id}#crm"}
+      {
+        "uri": "hoard://mercator/launch/{id}",
+        "path": "/#lanzamiento-{id}"
+      },
+      {
+        "uri": "hoard://mercator/post/{id}",
+        "locator": "metrics",
+        "path": "/publicacion?view=metrics#post-{id}"
+      },
+      {
+        "uri": "hoard://mercator/post/{id}",
+        "locator": "comparison:{from},{to}",
+        "path": "/publicacion?view=metrics&compare_from={from}&compare_to={to}#post-{id}"
+      },
+      {
+        "uri": "hoard://mercator/post/{id}",
+        "locator": "finding:{finding}",
+        "path": "/publicacion?finding={finding}#post-{id}"
+      },
+      {
+        "uri": "hoard://mercator/post/{id}",
+        "path": "/publicacion#post-{id}"
+      },
+      {
+        "uri": "hoard://mercator/sale-batch/{id}",
+        "path": "/?batch={id}#ventas"
+      },
+      {
+        "uri": "hoard://mercator/website/{slug}",
+        "path": "/websites?site={slug}"
+      },
+      {
+        "uri": "hoard://mercator/submission/{slug}/{source}/{reference}",
+        "path": "/websites?site={slug}&source={source}&receipt={reference}"
+      },
+      {
+        "uri": "hoard://mercator/crm/company/{id}",
+        "path": "/?crm=company-{id}#crm"
+      },
+      {
+        "uri": "hoard://mercator/crm/deal/{id}",
+        "path": "/?crm=deal-{id}#crm"
+      },
+      {
+        "uri": "hoard://mercator/product/{id}",
+        "path": "/?catalog_preview={id}#catalogo"
+      }
     ],
     "production": {
       "handoffs": [
-        {"accepts": "web-page", "produces": ["published-item-url"], "skill": "deployment-patterns", "check": {"en": "Publish the registered revision with hub_website_publish_piece and open the returned address.", "es": "Publica la revisión registrada con hub_website_publish_piece y abre la dirección devuelta."}},
-        {"accepts": "web-package", "produces": ["published-item-url"], "skill": "deployment-patterns", "check": {"en": "Publish the registered ZIP with hub_website_publish_piece and compare its source fingerprint.", "es": "Publica el ZIP registrado con hub_website_publish_piece y coteja su huella de origen."}},
-        {"accepts": "published-item-url", "produces": ["web-form-check"], "skill": "deployment-patterns", "check": {"en": "Use website_form_check to compare the response reference with the marked test submission in the inbox.", "es": "Usa website_form_check para cotejar la referencia de la respuesta con el envío de prueba marcado en el buzón."}},
-        {"accepts": "published-item-url", "produces": ["web-package"], "skill": "deployment-patterns", "check": {"en": "Export the pinned revision with website_export, verify the ZIP fingerprint and register it as a material derivative of the source piece.", "es": "Exporta la revisión con website_export, coteja la huella del ZIP y regístralo como derivado material de la pieza de origen."}},
-        {"accepts": "published-item-url", "produces": ["publication-record"], "skill": "catalogue-and-sales-metrics", "check": {"en": "Read back the record and verify its source URL, platform and calendar entry.", "es": "Relee la ficha y comprueba su URL de origen, su plataforma y su entrada en el calendario."}}
+        {
+          "accepts": "web-page",
+          "produces": [
+            "published-item-url"
+          ],
+          "skill": "deployment-patterns",
+          "check": {
+            "en": "Publish the registered revision with hub_website_publish_piece and open the returned address.",
+            "es": "Publica la revisión registrada con hub_website_publish_piece y abre la dirección devuelta."
+          }
+        },
+        {
+          "accepts": "web-package",
+          "produces": [
+            "published-item-url"
+          ],
+          "skill": "deployment-patterns",
+          "check": {
+            "en": "Publish the registered ZIP with hub_website_publish_piece and compare its source fingerprint.",
+            "es": "Publica el ZIP registrado con hub_website_publish_piece y coteja su huella de origen."
+          }
+        },
+        {
+          "accepts": "published-item-url",
+          "produces": [
+            "web-form-check"
+          ],
+          "skill": "deployment-patterns",
+          "check": {
+            "en": "Use website_form_check to compare the response reference with the marked test submission in the inbox.",
+            "es": "Usa website_form_check para cotejar la referencia de la respuesta con el envío de prueba marcado en el buzón."
+          }
+        },
+        {
+          "accepts": "published-item-url",
+          "produces": [
+            "web-package"
+          ],
+          "skill": "deployment-patterns",
+          "check": {
+            "en": "Export the pinned revision with website_export, verify the ZIP fingerprint and register it as a material derivative of the source piece.",
+            "es": "Exporta la revisión con website_export, coteja la huella del ZIP y regístralo como derivado material de la pieza de origen."
+          }
+        },
+        {
+          "accepts": "published-item-url",
+          "produces": [
+            "publication-record"
+          ],
+          "skill": "catalogue-and-sales-metrics",
+          "check": {
+            "en": "Read back the record and verify its source URL, platform and calendar entry.",
+            "es": "Relee la ficha y comprueba su URL de origen, su plataforma y su entrada en el calendario."
+          }
+        }
       ]
     },
     "agenda": true,
@@ -121,12 +234,476 @@
       "panel": "/api/copilot/panel.js",
       "proxy": "/api/copilot/proxy",
       "history_owner": "faustus"
+    },
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "launch",
+          "type": "product",
+          "label": {
+            "es": "Lanzamiento",
+            "en": "Launch"
+          },
+          "formats": [
+            "product/json",
+            "text/markdown",
+            "data/zip",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "video/mp4",
+            "video/webm",
+            "video/mov",
+            "mesh/3mf",
+            "mesh/stl",
+            "mesh/step",
+            "mesh/obj",
+            "mesh/glb",
+            "print/3mf",
+            "print/gcode",
+            "document/pdf",
+            "document/epub",
+            "deck/pdf",
+            "deck/pptx",
+            "audio/mp3",
+            "audio/flac"
+          ]
+        },
+        {
+          "kind": "post",
+          "type": "text",
+          "label": {
+            "es": "Publicación",
+            "en": "Post"
+          },
+          "formats": [
+            "text/plain",
+            "text/markdown",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "video/mp4",
+            "video/webm",
+            "video/mov",
+            "deadline/ics"
+          ]
+        },
+        {
+          "kind": "product",
+          "type": "product",
+          "label": {
+            "es": "Producto",
+            "en": "Product"
+          },
+          "formats": [
+            "product/json",
+            "text/markdown",
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "mesh/stl",
+            "mesh/3mf",
+            "mesh/glb",
+            "mesh/obj"
+          ]
+        },
+        {
+          "kind": "website",
+          "type": "page",
+          "label": {
+            "es": "Web",
+            "en": "Website"
+          },
+          "formats": [
+            "page/html",
+            "link/url",
+            "code/zip"
+          ]
+        },
+        {
+          "kind": "submission",
+          "type": "text",
+          "label": {
+            "es": "Envío de formulario",
+            "en": "Form submission"
+          },
+          "formats": [
+            "text/plain",
+            "contact/json"
+          ]
+        },
+        {
+          "kind": "crm",
+          "type": "contact",
+          "label": {
+            "es": "Cliente u oportunidad",
+            "en": "Client or deal"
+          },
+          "formats": [
+            "contact/json",
+            "task/json",
+            "deadline/json",
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "sale-batch",
+          "type": "expense",
+          "label": {
+            "es": "Lote de ventas",
+            "en": "Sales batch"
+          },
+          "formats": [
+            "expense/csv",
+            "table/csv",
+            "expense/json"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "id": "launch-from-file",
+          "type": [
+            "mesh/3mf",
+            "mesh/stl",
+            "mesh/step",
+            "mesh/obj",
+            "mesh/glb",
+            "print/3mf",
+            "print/gcode",
+            "document/pdf",
+            "document/epub",
+            "deck/pdf",
+            "deck/pptx",
+            "audio/mp3",
+            "audio/flac"
+          ],
+          "tool": "launch_create",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "launch",
+            "uri": "ref",
+            "title": "launch.title"
+          },
+          "does": {
+            "es": "Prepara su venta: ficha, precio, publicaciones y página",
+            "en": "Prepares it for sale: listing, price, posts and page"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "launch-from-product",
+          "type": "product/json",
+          "tool": "launch_create",
+          "args": {
+            "product": "$json",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "launch",
+            "uri": "ref",
+            "title": "launch.title"
+          },
+          "does": {
+            "es": "Prepara la venta del producto con su ficha y sus fotos",
+            "en": "Prepares the product for sale with its listing and photos"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "launch-add-file",
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "video/mp4",
+            "video/webm",
+            "video/mov",
+            "mesh/3mf",
+            "mesh/stl",
+            "mesh/step",
+            "mesh/obj",
+            "mesh/glb",
+            "print/3mf",
+            "print/gcode",
+            "document/pdf",
+            "document/epub",
+            "deck/pdf",
+            "deck/pptx",
+            "audio/mp3",
+            "audio/flac"
+          ],
+          "into": "launch",
+          "tool": "launch_add",
+          "args": {
+            "launch_id": "$into",
+            "path": "$path",
+            "source": "$uri?"
+          },
+          "does": {
+            "es": "Lo añade al lanzamiento",
+            "en": "Adds it to the launch"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "launch-add-text",
+          "type": [
+            "text/markdown",
+            "text/plain"
+          ],
+          "into": "launch",
+          "tool": "launch_add",
+          "args": {
+            "launch_id": "$into",
+            "text": "$text",
+            "source": "$uri?"
+          },
+          "does": {
+            "es": "Lo añade a la descripción del lanzamiento",
+            "en": "Adds it to the launch's description"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "post-from-media",
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
+            "video/mp4",
+            "video/webm",
+            "video/mov"
+          ],
+          "tool": "post_from_material",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "post",
+            "uri": "ref",
+            "title": "post.title"
+          },
+          "does": {
+            "es": "Prepara una publicación con la foto o el vídeo",
+            "en": "Drafts a post with the picture or clip"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "post-from-text",
+          "type": [
+            "text/markdown",
+            "text/plain"
+          ],
+          "tool": "post_from_material",
+          "args": {
+            "text": "$text",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "post",
+            "uri": "ref",
+            "title": "post.title"
+          },
+          "does": {
+            "es": "Prepara una publicación con el texto",
+            "en": "Drafts a post with the text"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "post-from-link",
+          "type": "link/url",
+          "tool": "post_from_material",
+          "args": {
+            "url": "$url",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "post",
+            "uri": "ref",
+            "title": "post.title"
+          },
+          "does": {
+            "es": "Prepara una publicación para compartir el enlace",
+            "en": "Drafts a post to share the link"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "post-media",
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
+            "video/mp4",
+            "video/webm",
+            "video/mov"
+          ],
+          "into": "post",
+          "tool": "post_attach_media",
+          "args": {
+            "post_id": "$into",
+            "path": "$path",
+            "source": "$uri?"
+          },
+          "does": {
+            "es": "Pone la foto o el vídeo en la publicación",
+            "en": "Puts the picture or clip in the post"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "sales-from-table",
+          "type": "table/csv",
+          "tool": "sales_import_csv",
+          "args": {
+            "path": "$path"
+          },
+          "gives": {
+            "kind": "sale-batch",
+            "uri": "ref"
+          },
+          "does": {
+            "es": "Importa las ventas de la tabla",
+            "en": "Imports the sales in the table"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "id": "website-from-page",
+          "type": [
+            "page/html",
+            "design/html",
+            "code/zip"
+          ],
+          "tool": "website_from_material",
+          "args": {
+            "path": "$path",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "website",
+            "id": "site.slug",
+            "title": "site.title"
+          },
+          "does": {
+            "es": "Sirve la página en una dirección de este equipo",
+            "en": "Serves the page at a local address"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "company-from-contact",
+          "type": "contact/json",
+          "tool": "crm_company_from_contact",
+          "args": {
+            "contact": "$json",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "crm",
+            "uri": "company.ref",
+            "title": "company.name"
+          },
+          "does": {
+            "es": "Crea la empresa con los datos del contacto",
+            "en": "Creates the company from the contact"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "text-into-deal",
+          "type": [
+            "text/plain",
+            "text/markdown"
+          ],
+          "into": "crm",
+          "tool": "crm_text_add",
+          "args": {
+            "target": "$into",
+            "text": "$text",
+            "title": "$title?",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "crm",
+            "uri": "deal.ref",
+            "title": "deal.title"
+          },
+          "does": {
+            "es": "Guarda el texto en la oportunidad, o abre una en la empresa",
+            "en": "Files the text in the deal, or opens one in the company"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": [
+        {
+          "kind": "launch",
+          "tool": "launch_page",
+          "args": {
+            "launch_id": "$id"
+          },
+          "gives": {
+            "kind": "website",
+            "id": "site.slug",
+            "title": "site.title"
+          },
+          "does": {
+            "es": "Hace su página, con fotos, precio y formulario de encargo",
+            "en": "Builds its page, with photos, price and an order form"
+          },
+          "time": "seconds"
+        },
+        {
+          "kind": "launch",
+          "tool": "launch_package",
+          "args": {
+            "launch_id": "$id"
+          },
+          "gives": {
+            "type": "data/zip",
+            "path": "path"
+          },
+          "does": {
+            "es": "Junta fotos, archivos y ficha en un ZIP para subir",
+            "en": "Packs photos, files and listing in a ZIP to upload"
+          },
+          "time": "seconds"
+        }
+      ]
     }
   },
   "notes": "Las cifras se leen desde servicios externos al actualizar. El servidor escucha solo en 127.0.0.1 y guarda los históricos en data/. Publicación: posts (instagram_reel, instagram_post, tiktok, youtube_short, youtube, x, cults3d, other) con estados idea/draft/scheduled/published/archived y snapshots de métricas; import CSV con presets heurísticos (YouTube Studio, Instagram, TikTok) sin verificar contra exportaciones reales. Emite mercator.post.scheduled|published|drafted y mercator.sales.imported {batch}; GET /api/family/agenda devuelve los posts programados. Las sugerencias de pie de foto solo funcionan si hay un LLM residente. CRM: empresas, oportunidades por proyecto/etapa/responsable, importe estimado por moneda, revisiones e historial de actividad, exportación JSON/CSV y seguimientos en la agenda. Las referencias People/Atlas/Kafka/Plato conservan su dueño; ganado no significa cobrado.",
-  "skills": {"slugs": ["catalogue-and-sales-metrics", "measured-improvement", "deployment-patterns"], "limit": 3},
+  "skills": {
+    "slugs": [
+      "catalogue-and-sales-metrics",
+      "measured-improvement",
+      "deployment-patterns"
+    ],
+    "limit": 3
+  },
   "x-knowledge": {
-    "writes": ["post"],
+    "writes": [
+      "post"
+    ],
     "catalog": {
       "engine": "sqlite",
       "path": "{DATA_DIR}/mercator.sqlite3",

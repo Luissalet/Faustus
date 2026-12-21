@@ -50,7 +50,7 @@
   ],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5221/shipments",
-    "TOKEN_FILE": "{HERMES_DIR}/data/native/shipments/data/mcp-token",
+    "TOKEN_FILE": "{HERMES_DIR}/data/mcp-token",
     "PYTHON": "{HERMES_DIR}/.venv/Scripts/python.exe",
     "DATA_DIR": "{HERMES_DIR}/data/native/shipments/data"
   },
@@ -87,6 +87,9 @@
   },
   "notes": "Native compatibility identity owned by Hermes's Hoard. Data, tokens and all runtime files belong to the merged application. No retired repository is required. Start the owner explicitly and enable its module.",
   "x-family": {
+    "link_check": {
+      "health_tool": "phileas_link_health"
+    },
     "agenda": true,
     "copilot": true,
     "absorbed_by": {

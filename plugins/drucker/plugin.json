@@ -18,7 +18,14 @@
     "stale-feedback-detection",
     "delivery-packages",
     "export-validation",
-    "package-manifest"
+    "package-manifest",
+    "decision-intake",
+    "acceptance-criteria",
+    "version-review",
+    "reviewed-result-return",
+    "cited-proof-check",
+    "attention-tray",
+    "family-agenda"
   ],
   "placeholders": [
     "DRUCKER_DIR",
@@ -78,6 +85,8 @@
   },
   "notes": "Explicit startup only. MCP stdio is a bridge: tools/list needs no running app; tools/call forwards to the app on 127.0.0.1 with the token the app writes to its data folder (data/mcp-token). Start the app first. Copilot uses the canonical family relay.",
   "x-family": {
+    "hosted": true,
+    "link_check": {"health_tool": "drucker_link_health"},
     "open": [
       {
         "uri": "hoard://drucker/engagement/{id}",
@@ -95,6 +104,10 @@
         "uri": "hoard://drucker/version/{id}",
         "path": "/#/version/{id}"
       }
+    ],
+    "handoffs": [
+      {"v": 1, "tool": "engagement_from_decision", "accepts": ["decision", "case"], "result_kind": "engagement"},
+      {"v": 1, "tool": "attach_delivery_revision", "accepts": ["file", "document", "project"], "result_kind": "deliverable"}
     ],
     "isolated_instance": {
       "data_env": "DRUCKER_DATA",
@@ -117,7 +130,7 @@
       "proxy": "/api/copilot/proxy",
       "launcher": "/api/copilot/launcher.js"
     },
-    "agent_contract": false
+    "agent_contract": true
   },
   "skills": {"slugs": ["engagement-proposal-and-delivery", "writing-plans", "pretask-interview", "docs-release-review", "studio-drucker-engagement-brief"], "limit": 5},
   "x-knowledge": {
@@ -132,6 +145,7 @@
         "versions"
       ],
       "hidden_columns": [
+        "deliverables.criteria",
         "deliverables.name",
         "engagements.budget_max",
         "engagements.budget_min",

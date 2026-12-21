@@ -20,7 +20,7 @@
   "defaults": {
     "APP_URL": "http://127.0.0.1:5189/calculation",
     "DATA_DIR": "{NIGHTINGALE_DIR}/data/native/calculation/data",
-    "TOKEN_FILE": "{NIGHTINGALE_DIR}/data/native/calculation/data/mcp-token",
+    "TOKEN_FILE": "{NIGHTINGALE_DIR}/data/mcp-token",
     "PYTHON": "{NIGHTINGALE_DIR}/venv/Scripts/python.exe"
   },
   "app": {
@@ -60,6 +60,32 @@
   },
   "notes": "Native compatibility identity owned by Nightingale's Hoard. Data, tokens and all runtime files belong to the merged application. No retired repository is required. Start the owner explicitly and enable its module.",
   "x-family": {
+    "link_check": {
+      "health_tool": "laplace_link_health",
+      "tools": [
+        "app_context",
+        "calc",
+        "computation_get",
+        "data_chart",
+        "data_describe",
+        "data_list",
+        "data_query",
+        "data_register",
+        "data_report",
+        "date_calc",
+        "math",
+        "notebook_cell_create",
+        "notebook_cell_delete",
+        "notebook_cell_get",
+        "notebook_cell_patch",
+        "notebook_cells",
+        "report_rerun",
+        "stats",
+        "units_convert",
+        "work_log",
+        "laplace_link_health"
+      ]
+    },
     "copilot": {
       "contract_version": "1.0",
       "info": "/api/copilot/info",

@@ -56,6 +56,34 @@
     }
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "diskhoard_link_health",
+      "tools": [
+        "disk_drives",
+        "disk_scan",
+        "disk_status",
+        "disk_compare_scans",
+        "disk_save_scan_reference",
+        "disk_dir",
+        "disk_hotspots",
+        "disk_junk",
+        "disk_stale",
+        "disk_top_files",
+        "disk_types",
+        "disk_find",
+        "disk_explain",
+        "disk_script",
+        "disk_delete",
+        "disk_rescan",
+        "disk_ollama_backups",
+        "disk_ollama_free",
+        "disk_zip_plan",
+        "disk_zip_split",
+        "disk_zip_status",
+        "disk_zip_cancel",
+        "diskhoard_link_health"
+      ]
+    },
     "copilot": {
       "provider": "faustus",
       "contract": "1.0",

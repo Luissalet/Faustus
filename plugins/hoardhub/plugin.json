@@ -52,7 +52,9 @@
     "live-tool-schema-discovery",
     "cross-hoard-recipes",
     "agora-debates-with-findings",
-    "software-integration"
+    "software-integration",
+    "hub-watchdog",
+    "disk-space"
   ],
   "placeholders": [
     "HOARDLINK_DIR",

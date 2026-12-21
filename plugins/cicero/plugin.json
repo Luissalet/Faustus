@@ -106,6 +106,29 @@
   },
   "notes": "Keep the app running (python -m cicero_hoard): the MCP bridge proxies every call to the local server, never opens the database, and starts the app itself when it is not answering. Tools that change or delete something: deck_create, deck_update, deck_delete, source_add, source_remove, outline_generate, outline_update, slides_generate, slide_update, slide_regenerate, slide_approve, slide_revert, slide_add, slide_delete, slides_reorder, slides_add, slide_edit_text, slide_set_image, asset_import, deck_template, deck_theme (with a theme), theme_from_tokens (saves a theme and can apply it), deck_theme_from_preset (saves a theme from a Vitruvius preset and can apply it), theme_delete (deletes a saved theme; its decks move to Claro or Oscuro), deck_design_audit (runs the Vitruvius slop audit and keeps it; can start Vitruvius through the Hub), deck_export (writes a file), slide_image, craft_call (runs native VectorCraft or DesignCraft commands), vector_figure_create (adds an editable SVG figure to a slide), deck_handout_designcraft (writes an editable document and PNG previews), deck_defects_receive (records the slide defects a rehearsal sends back; undoable). Deletes need confirm=true and only when the user asks; outline_generate, outline_update and slides_generate replace what the outline or the draft slides held. Approving a slide is the person's decision. PDF export needs Chromium (python -m playwright install chromium); without it deck_export with format pdf fails with pdf_unavailable and the other formats still work. Configure CICERO_VECTORCRAFT_CLI and CICERO_DESIGNCRAFT_CLI to enable their local MCP tools.",
   "x-family": {
+    "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "deck", "type": "deck", "label": {"es": "Presentación", "en": "Presentation"}, "formats": ["deck/pptx", "document/pdf", "page/html", "text/markdown", "image/png"]},
+        {"kind": "theme", "type": "style", "label": {"es": "Tema", "en": "Theme"}, "formats": ["style/json"]}
+      ],
+      "accepts": [
+        {"type": ["text/markdown", "text/plain"], "tool": "deck_from_markdown", "args": {"markdown": "$text", "title": "$title?"}, "gives": {"kind": "deck", "id": "deck_id"}, "does": {"es": "Crea una presentación editable con el texto", "en": "Creates an editable presentation from the text"}, "time": "seconds"},
+        {"type": "deck/pptx", "tool": "deck_import_pptx", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "deck", "id": ["deck_id", "deck.id"]}, "does": {"es": "Abre el PPTX como presentación editable", "en": "Opens the PPTX as an editable presentation"}, "time": "seconds", "quality": "good"},
+        {"type": ["text", "quote", "page", "document"], "tool": "deck_from_family_address", "args": {"uri": "$uri", "language": "$lang"}, "gives": {"kind": "deck", "id": ["deck_id", "deck.id"]}, "does": {"es": "Empieza una presentación con eso como fuente citada", "en": "Starts a presentation with it as a cited source"}, "time": "seconds", "quality": "good"},
+        {"type": ["text", "document/pdf", "document/docx", "document/md", "document/txt", "deck/pptx"], "into": "deck", "tool": "source_add", "args": {"deck_id": "$into", "path": "$path", "title": "$title?"}, "does": {"es": "Lo añade como fuente de la presentación", "en": "Adds it as a source of the presentation"}, "time": "seconds"},
+        {"type": ["image/png", "image/jpeg", "image/webp"], "into": "deck", "tool": "asset_import", "args": {"deck_id": "$into", "path": "$path"}, "does": {"es": "Guarda la imagen en la presentación, lista para sus diapositivas", "en": "Keeps the image in the presentation, ready for its slides"}, "time": "seconds"},
+        {"type": ["table/csv", "table/tsv", "table/xlsx"], "into": "deck", "tool": "dataset_import", "args": {"deck_id": "$into", "path": "$path", "title": "$title?"}, "does": {"es": "Añade los datos para hacer gráficos con ellos", "en": "Adds the data to chart it"}, "time": "seconds"},
+        {"type": ["audio", "video"], "into": "deck", "tool": "media_import", "args": {"deck_id": "$into", "path": "$path"}, "does": {"es": "Guarda el audio o el vídeo en la presentación", "en": "Keeps the sound or video in the presentation"}, "time": "seconds"},
+        {"type": ["mesh/glb", "mesh/gltf"], "into": "deck", "tool": "scene_model_import", "args": {"deck_id": "$into", "path": "$path"}, "does": {"es": "Guarda el modelo 3D para una escena de la presentación", "en": "Keeps the 3D model for a scene of the presentation"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "deck", "tool": "deck_export_handout", "args": {"deck_id": "$id", "slides_per_page": 2}, "gives": {"type": "document/pdf", "path": "path"}, "does": {"es": "Prepara un PDF para imprimir con dos diapositivas por hoja", "en": "Prepares a PDF to print with two slides per page"}, "time": "seconds"},
+        {"kind": "deck", "tool": "deck_export_booklet", "args": {"deck_id": "$id"}, "gives": {"type": "document/pdf", "path": "path"}, "does": {"es": "Prepara un cuadernillo para imprimir a doble cara y doblar", "en": "Prepares a booklet to print on both sides and fold"}, "time": "seconds"}
+      ]
+    },
+    "link_check": {"health_tool": "cicero_link_health"},
     "status_path": "/api/health",
     "isolated_instance": {
       "data_env": "CICERO_DATA_DIR",
@@ -141,6 +164,7 @@
       {"uri": "hoard://cicero/slide/{id}", "path": "/#/slide/{id}"},
       {"uri": "hoard://cicero/theme/{id}", "path": "/#/theme/{id}"},
       {"uri": "hoard://cicero/source/{id}", "locator": "chars:{from}-{to}", "path": "/#/source/{id}?from={from}&to={to}"},
+      {"uri": "hoard://cicero/source/{id}", "locator": "rows:{rows}", "path": "/#/source/{id}?rows={rows}"},
       {"uri": "hoard://cicero/source/{id}", "path": "/#/source/{id}"}
     ]
   },

@@ -65,6 +65,15 @@
     "optional_env": []
   },
   "x-family": {
+    "hosted": true,
+    "link_check": {"health_tool": "dorian_link_health"},
+    "compiled_ui": {
+      "output": "frontend/dist",
+      "sources": ["frontend", "selfhoard/hoard_link/copilot.py", "faustus-plugin.json"],
+      "html_inserts": {
+        "body_end": {"bytes": 62, "sha256": "105fb0a5926db06e92fdc05d8ff36306790a911e0471b6dd8fa3f6d7a9f5486d"}
+      }
+    },
     "isolated_instance": {
       "argv": [
         "-m",
@@ -97,9 +106,9 @@
     "handoffs": [
       {"v": 1, "tool": "attach_style_comparison", "accepts": ["atlas/file"], "result_kind": "dorian/card"}
     ],
-    "agent_contract": false,
+    "agent_contract": true,
     "stack": "python",
-    "note": "Its MCP server authenticates with per-client credential files, not a bearer token, so the hub proxy does not call it; the hub lists, starts and backs it up (data/ holds the credential store: keep backups local)."
+    "note": "The HTTP tool contract exposes link health only. The MCP server keeps separate per-client credentials for access to reviewed personal context."
   },
   "x-knowledge": {
     "writes": ["source-reference"]

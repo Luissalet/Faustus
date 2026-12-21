@@ -10,15 +10,35 @@
     "url_default": "http://127.0.0.1:5203", "ui_url": "{APP_URL}",
     "health": {"path": "/api/health", "expect": {"service": "atlas-hoard"}},
     "identify": {"service": ["atlas-hoard"], "title": ["atlas's hoard"]},
-    "launch_hint": {"kind": "process", "executable": "{PYTHON}", "argv": ["-m", "atlas_hoard", "--no-browser"], "cwd": "{ATLAS_DIR}", "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20}}
+    "launch_hint": {"kind": "process", "executable": "{PYTHON}", "argv": ["-m", "atlas_hoard", "--no-browser"], "cwd": "{ATLAS_DIR}", "port_argument": "--port", "readiness": {"url": "{APP_URL}/api/health", "timeout_s": 20}}
   },
   "mcp": {"transport": "stdio", "command": "{PYTHON}", "args": ["{ATLAS_DIR}/mcp_server.py"], "env": {"ATLAS_URL": "{APP_URL}", "ATLAS_TOKEN_FILE": "{TOKEN_FILE}"}, "optional_env": []},
   "x-family": {
+    "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "project", "type": "data", "label": {"es": "Proyecto", "en": "Project"}, "formats": ["text/markdown", "data/zip"]},
+        {"kind": "file", "type": "document", "label": {"es": "Archivo", "en": "File"}, "formats": ["document/pdf", "document/docx", "document/odt", "deck/pptx", "text/markdown", "text/plain", "table/csv", "table/xlsx", "image/png", "image/jpeg", "image/webp", "image/svg", "audio/wav", "audio/mp3", "video/mp4", "mesh/stl", "mesh/3mf", "mesh/glb", "data/json", "data/zip", "link/url"]},
+        {"kind": "run", "type": "task", "label": {"es": "Encargo", "en": "Job"}, "formats": ["text/markdown"]},
+        {"kind": "anchor", "type": "quote", "label": {"es": "Pasaje marcado", "en": "Marked passage"}, "formats": ["quote/json", "text/plain"]}
+      ],
+      "accepts": [
+        {"type": ["document", "text", "table", "image", "audio", "video", "mesh", "deck", "page", "print", "code", "design", "style", "place", "voice", "data/zip", "data/json", "recipe/markdown", "deadline/ics", "contact/vcf"], "into": "project", "tool": "atlas_material_save", "args": {"project_id": "$into", "path": "$path", "title": "$title?", "origin": "$origin?"}, "gives": {"kind": "file", "id": "file.id", "title": "file.title", "revision": "file.revision"}, "does": {"es": "Guarda una copia en el proyecto", "en": "Saves a copy in the project"}, "time": "seconds"},
+        {"type": "link/url", "into": "project", "tool": "atlas_material_save", "args": {"project_id": "$into", "url": "$url", "title": "$title?", "origin": "$origin?"}, "id": "atlas_link_save", "gives": {"kind": "file", "id": "file.id", "title": "file.title", "revision": "file.revision"}, "does": {"es": "Guarda el enlace en el proyecto", "en": "Saves the link in the project"}, "time": "seconds"},
+        {"type": ["text/plain", "text/markdown"], "into": "anchor", "tool": "atlas_anchor_comment", "args": {"anchor_id": "$into", "text": "$text"}, "does": {"es": "Comenta el pasaje marcado", "en": "Comments on the marked passage"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "run", "tool": "atlas_run_work", "args": {"id": "$id"}, "gives": {"kind": "run", "id": "run.id"}, "wait": {"job": "run.id", "tool": "atlas_run", "args": {"id": "$job"}, "state": "run.work.state", "done": ["done", "person"], "failed": ["failed"], "every_s": 3}, "does": {"es": "Hace los pasos que faltan del encargo", "en": "Does the job's remaining steps"}, "time": "minutes"}
+      ]
+    },
+    "link_check": {"health_tool": "atlas_link_health"},
     "open": [
       {"uri": "hoard://atlas/project/{id}", "path": "/?project={id}"},
       {"uri": "hoard://atlas/file/{id}", "path": "/?file={id}"},
       {"uri": "hoard://atlas/anchor/{id}", "path": "/?anchor={id}"},
-      {"uri": "hoard://atlas/result/{id}", "path": "/?result={id}"}
+      {"uri": "hoard://atlas/result/{id}", "path": "/?result={id}"},
+      {"uri": "hoard://atlas/run/{id}", "path": "/?run={id}"}
     ],
     "isolated_instance": {
       "argv": [

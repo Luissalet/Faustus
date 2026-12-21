@@ -40,7 +40,7 @@
   "defaults": {
     "OWNER_URL": "http://127.0.0.1:5219",
     "APP_URL": "{OWNER_URL}/compat/markets",
-    "TOKEN_FILE": "{COASE_DIR}/data/dossiers/mcp-token",
+    "TOKEN_FILE": "{COASE_DIR}/data/mcp-token",
     "DATA_DIR": "{COASE_DIR}/data/markets",
     "PYTHON": "{COASE_DIR}/.venv/Scripts/python.exe"
   },
@@ -70,6 +70,9 @@
     }
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "midas_link_health"
+    },
     "standalone": false,
     "agent_contract": true,
     "absorbed_by": {

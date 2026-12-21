@@ -19,6 +19,13 @@
     "physical-test-bands",
     "measurement-evaluation",
     "enclosure-cad-spec",
+    "enclosure-attachment",
+    "design-library",
+    "component-list",
+    "design-comparison",
+    "wiring-map",
+    "workshop-lot",
+    "measurement-csv",
     "missing-data-questions",
     "persistent-checks"
   ],
@@ -47,7 +54,44 @@
   },
   "notes": "Integrated in main. Explicit startup only; MCP discovery starts no HTTP app. The canonical family copilot relays the conversation to Faustus; no separate model or loop.",
   "x-family": {
+    "hosted": true,
+    "handoffs": [
+      {"v": 1, "tool": "attach_enclosure", "accepts": ["vulcan/model", "maxwell/record"], "result_kind": "shannon/record"}
+    ],
     "open": [
+      {
+        "uri": "hoard://shannon/component/{id}",
+        "locator": "design:{design}:{ref}",
+        "path": "/?design={design}&component={ref}"
+      },
+      {
+        "uri": "hoard://shannon/component/{id}",
+        "locator": "record:{record}:{ref}",
+        "path": "/?record={record}&component={ref}"
+      },
+      {
+        "uri": "hoard://shannon/component/{id}",
+        "path": "/?part={id}"
+      },
+      {
+        "uri": "hoard://shannon/design/{id}",
+        "locator": "component:{ref}",
+        "path": "/?design={id}&component={ref}"
+      },
+      {
+        "uri": "hoard://shannon/design/{id}",
+        "path": "/?design={id}"
+      },
+      {
+        "uri": "hoard://shannon/record/{id}",
+        "locator": "component:{ref}",
+        "path": "/?record={id}&component={ref}"
+      },
+      {
+        "uri": "hoard://shannon/record/{id}",
+        "locator": "enclosure:{number}",
+        "path": "/?record={id}&enclosure={number}"
+      },
       {
         "uri": "hoard://shannon/record/{id}",
         "path": "/?record={id}"
@@ -67,10 +111,11 @@
       ]
     },
     "copilot": {"contract_version": "1.0", "info": "/api/copilot/info", "panel": "/api/copilot/panel.js", "proxy": "/api/copilot/proxy", "launcher": "/api/copilot/launcher.js"},
-    "agent_contract": false
+    "agent_contract": true,
+    "link_check": {"health_tool": "shannon_health"}
   },
   "skills": {"slugs": ["electronics-wiring-check", "spec-driven-development", "verification-loop"], "limit": 3},
   "x-knowledge": {
-    "writes": []
+    "writes": ["design", "record"]
   }
 }

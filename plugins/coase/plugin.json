@@ -76,16 +76,77 @@
     }
   },
   "x-family": {
+    "hosted": true,
+    "link_check": {
+      "health_tool": "coase_link_health"
+    },
+    "compiled_ui": {
+      "output": "midas_hoard/static",
+      "route": "/markets/",
+      "asset_base": "/markets/",
+      "html_inserts": {
+        "body_end": {
+          "bytes": 70,
+          "sha256": "3cbdf7db6dfe6702d9eb0c8a87ca2d3e2b63ee3e9f7225e5a1184a50e3859acb"
+        }
+      },
+      "sources": [
+        "market_client",
+        "vite.config.js",
+        "package.json",
+        "package-lock.json"
+      ]
+    },
     "open": [
-      {"uri": "hoard://coase/case/{id}", "path": "/dossiers/?case={id}"},
-      {"uri": "hoard://coase/report/{id}", "path": "/dossiers/?report={id}"},
-      {"uri": "hoard://coase/source/{id}", "locator": "chars:{from}-{to}", "path": "/dossiers/?source={id}&from={from}&to={to}"},
-      {"uri": "hoard://coase/source/{id}", "path": "/dossiers/?source={id}"},
-      {"uri": "hoard://coase/hypothesis/{id}", "path": "/dossiers/?hypothesis={id}"},
-      {"uri": "hoard://coase/anomaly/{id}", "path": "/dossiers/?anomaly={id}"},
-      {"uri": "hoard://coase/job/{id}", "path": "/dossiers/?job={id}"}
+      {
+        "uri": "hoard://coase/case/{id}",
+        "path": "/dossiers/?case={id}"
+      },
+      {
+        "uri": "hoard://coase/report/{id}",
+        "path": "/dossiers/?report={id}"
+      },
+      {
+        "uri": "hoard://coase/source/{id}",
+        "locator": "chars:{from}-{to}",
+        "path": "/dossiers/?source={id}&from={from}&to={to}"
+      },
+      {
+        "uri": "hoard://coase/source/{id}",
+        "path": "/dossiers/?source={id}"
+      },
+      {
+        "uri": "hoard://coase/hypothesis/{id}",
+        "path": "/dossiers/?hypothesis={id}"
+      },
+      {
+        "uri": "hoard://coase/anomaly/{id}",
+        "path": "/dossiers/?anomaly={id}"
+      },
+      {
+        "uri": "hoard://coase/job/{id}",
+        "path": "/dossiers/?job={id}"
+      },
+      {
+        "uri": "hoard://coase/thesis/{id}",
+        "path": "/markets/#/theses/{id}"
+      },
+      {
+        "uri": "hoard://coase/portfolio/{id}",
+        "path": "/markets/#/portfolio/{id}"
+      },
+      {
+        "uri": "hoard://coase/snapshot/{id}",
+        "path": "/markets/#/market/{id}"
+      },
+      {
+        "uri": "hoard://coase/run/{id}",
+        "path": "/markets/#/lab/{id}"
+      }
     ],
-    "status_path": {"dossiers": "/dossiers/api/health"},
+    "status_path": {
+      "dossiers": "/dossiers/api/health"
+    },
     "isolated_instance": {
       "data_env": "COASE_PROFILE_DIR",
       "port_env": "COASE_PORT",
@@ -93,15 +154,324 @@
     },
     "production": {
       "handoffs": [
-        {"accepts": "production-brief", "produces": ["research-dossier"], "skill": "company-dossier-evidence", "check": {"en": "Reread the case and verify the source records, citations and missing evidence before exporting.", "es": "Relee el dosier y comprueba los registros de fuentes, las citas y las lagunas antes de exportarlo."}}
+        {
+          "accepts": "production-brief",
+          "produces": [
+            "research-dossier"
+          ],
+          "skill": "company-dossier-evidence",
+          "check": {
+            "en": "Reread the case and verify the source records, citations and missing evidence before exporting.",
+            "es": "Relee el dosier y comprueba los registros de fuentes, las citas y las lagunas antes de exportarlo."
+          }
+        }
       ]
     },
     "module_controls": {
-      "research": {"list": "coase_modules", "set": "coase_module_set"}
+      "research": {
+        "list": "coase_modules",
+        "set": "coase_module_set"
+      }
     },
     "agent_contract": true,
     "copilot": true,
-    "stack": "python"
+    "stack": "python",
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "case",
+          "type": "document",
+          "label": {
+            "es": "Expediente de empresa",
+            "en": "Company dossier"
+          },
+          "formats": [
+            "text/markdown",
+            "table/csv",
+            "contact/json",
+            "document/pdf",
+            "link/url"
+          ]
+        },
+        {
+          "kind": "report",
+          "type": "document",
+          "label": {
+            "es": "Informe de empresa",
+            "en": "Company report"
+          },
+          "formats": [
+            "document/pdf",
+            "document/docx",
+            "text/markdown",
+            "data/json"
+          ]
+        },
+        {
+          "kind": "source",
+          "type": "document",
+          "label": {
+            "es": "Fuente",
+            "en": "Source"
+          },
+          "formats": [
+            "text/markdown",
+            "quote/json",
+            "link/url",
+            "document/pdf"
+          ]
+        },
+        {
+          "kind": "thesis",
+          "type": "text",
+          "label": {
+            "es": "Tesis de inversión",
+            "en": "Investment thesis"
+          },
+          "formats": [
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "portfolio",
+          "type": "table",
+          "label": {
+            "es": "Cartera",
+            "en": "Portfolio"
+          },
+          "formats": [
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "snapshot",
+          "type": "table",
+          "label": {
+            "es": "Serie de datos",
+            "en": "Data series"
+          },
+          "formats": [
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "run",
+          "type": "document",
+          "label": {
+            "es": "Simulación",
+            "en": "Backtest"
+          },
+          "formats": [
+            "text/markdown",
+            "table/csv"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "type": [
+            "contact/json",
+            "expense/json"
+          ],
+          "tool": "coase_case_from_record",
+          "args": {
+            "record": "$json",
+            "title": "$title?",
+            "origin": "$origin?"
+          },
+          "gives": {
+            "kind": "case",
+            "id": "case.id",
+            "title": "case.name"
+          },
+          "does": {
+            "es": "Abre el expediente de la empresa",
+            "en": "Opens the company's dossier"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "table/csv",
+            "table/tsv",
+            "table/xlsx"
+          ],
+          "into": "case",
+          "tool": "coase_figures_import",
+          "args": {
+            "case_id": "$into",
+            "path": "$path",
+            "title": "$title?",
+            "origin": "$origin?"
+          },
+          "does": {
+            "es": "Pasa las cuentas de la tabla a las cifras del expediente",
+            "en": "Reads the table's accounts into the dossier's figures"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "type": [
+            "document/pdf",
+            "document/docx",
+            "document/odt",
+            "document/rtf",
+            "table/xlsx"
+          ],
+          "into": "case",
+          "tool": "coase_import_document",
+          "args": {
+            "case_id": "$into",
+            "path": "$path",
+            "title": "$title?",
+            "origin": "$origin?"
+          },
+          "does": {
+            "es": "Añade el documento a las fuentes del expediente",
+            "en": "Adds the document to the dossier's sources"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "text/markdown",
+            "text/plain",
+            "quote/json"
+          ],
+          "into": "case",
+          "tool": "coase_add_source",
+          "args": {
+            "case_id": "$into",
+            "title": "${title}",
+            "text": "$text",
+            "url": "$url?",
+            "origin": "$origin?"
+          },
+          "does": {
+            "es": "Añade el texto a las fuentes del expediente",
+            "en": "Adds the text to the dossier's sources"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": "link/url",
+          "into": "case",
+          "tool": "coase_fetch_source",
+          "args": {
+            "case_id": "$into",
+            "url": "$url"
+          },
+          "does": {
+            "es": "Lee la página y la añade a las fuentes del expediente",
+            "en": "Reads the page and adds it to the dossier's sources"
+          },
+          "time": "seconds",
+          "needs": [
+            "internet"
+          ]
+        },
+        {
+          "type": "table/csv",
+          "tool": "portfolio_set",
+          "args": {
+            "name": "$title",
+            "path": "$path",
+            "replace": false
+          },
+          "gives": {
+            "kind": "portfolio",
+            "id": "name",
+            "title": "name"
+          },
+          "does": {
+            "es": "Crea una cartera con las posiciones de la tabla",
+            "en": "Creates a portfolio from the table's holdings"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": "table/csv",
+          "tool": "market_fetch",
+          "args": {
+            "provider": "csv",
+            "symbol": "$title",
+            "label": "$title",
+            "path": "$path"
+          },
+          "gives": {
+            "kind": "snapshot",
+            "id": "snapshot.id"
+          },
+          "does": {
+            "es": "Guarda la tabla como serie para analizarla",
+            "en": "Keeps the table as a series to analyse"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": [
+        {
+          "kind": "case",
+          "tool": "coase_research_start",
+          "args": {
+            "case_id": "$id"
+          },
+          "gives": {
+            "kind": "report",
+            "id": "report_id"
+          },
+          "wait": {
+            "job": "id",
+            "tool": "coase_job",
+            "args": {
+              "job_id": "$job"
+            },
+            "state": "status",
+            "done": [
+              "done",
+              "completed"
+            ],
+            "failed": [
+              "failed",
+              "cancelled",
+              "interrupted"
+            ],
+            "every_s": 5
+          },
+          "does": {
+            "es": "Investiga la empresa y redacta un informe",
+            "en": "Researches the company and writes a report"
+          },
+          "time": "minutes",
+          "needs": [
+            "model",
+            "internet"
+          ],
+          "quality": "guess"
+        },
+        {
+          "kind": "report",
+          "tool": "coase_report_charts",
+          "args": {
+            "report_id": "$id"
+          },
+          "gives": [
+            {
+              "type": "image/svg",
+              "path": "charts.0.path",
+              "title": "charts.0.title"
+            }
+          ],
+          "does": {
+            "es": "Dibuja los gráficos del informe",
+            "en": "Draws the report's charts"
+          },
+          "time": "seconds"
+        }
+      ]
+    }
   },
   "mcp": {
     "transport": "stdio",
@@ -123,5 +493,14 @@
     ]
   },
   "notes": "Two independent modules default OFF. Cold MCP discovery never starts apps or engines. Global model inference uses exact Faustus selection and credentials through the stateless proxy; no local fallback or model lifecycle. Research and simulations retain sources, dates, revisions and limitations. No real financial actions.",
-  "skills": {"slugs": ["company-dossier-evidence", "deep-research", "entity-investigation", "historical-evidence-research", "measured-improvement"], "limit": 5}
+  "skills": {
+    "slugs": [
+      "company-dossier-evidence",
+      "deep-research",
+      "entity-investigation",
+      "historical-evidence-research",
+      "measured-improvement"
+    ],
+    "limit": 5
+  }
 }

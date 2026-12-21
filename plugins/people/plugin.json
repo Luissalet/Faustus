@@ -3,8 +3,37 @@
   "id": "people",
   "name": "People's Hoard",
   "purpose": "Personal CRM: who people are, what to remember about them, when you last talked and what to follow up on, all stored locally.",
-  "capabilities": ["people", "aliases", "facts", "interactions", "reminders", "birthdays", "circles", "search", "conversation_brief", "commitments", "commitments_from_meetings", "commitments_from_text", "commitments_from_messages", "commitments_digest", "people_from_minutes", "last_contact_from_mail", "gift_ideas", "gift_watch", "family_agenda", "duplicate_people", "special_dates", "daily_nudges", "cooling_contacts", "prepare_to_meet", "vcard_import", "last_contact_from_whatsapp", "contexts", "context_capture", "context_reminders"],
+  "capabilities": ["people", "aliases", "facts", "interactions", "reminders", "birthdays", "circles", "search", "conversation_brief", "commitments", "commitments_from_meetings", "commitment_delivery", "shared_things", "commitments_from_text", "commitments_from_messages", "commitments_digest", "people_from_minutes", "last_contact_from_mail", "gift_ideas", "gift_watch", "family_agenda", "duplicate_people", "special_dates", "daily_nudges", "cooling_contacts", "prepare_to_meet", "vcard_import", "last_contact_from_whatsapp", "contexts", "context_capture", "context_reminders", "photos", "receive_contact", "receive_deadline", "family_materials"],
   "x-family": {
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "person", "type": "contact", "label": {"es": "Persona", "en": "Person"}, "formats": ["contact/vcf", "contact/json", "text/markdown", "image/jpeg", "image/png", "image/webp"]},
+        {"kind": "context", "type": "contact", "label": {"es": "Contexto", "en": "Context"}, "formats": ["text/markdown", "deadline/ics", "contact/vcf"]},
+        {"kind": "commitment", "type": "task", "label": {"es": "Compromiso", "en": "Commitment"}, "formats": ["task/json", "text/plain", "deadline/json", "deadline/ics"]},
+        {"kind": "gift", "type": "product", "label": {"es": "Idea de regalo", "en": "Gift idea"}, "formats": ["product/json", "link/url", "text/plain"]},
+        {"kind": "reminder", "type": "deadline", "label": {"es": "Recordatorio", "en": "Reminder"}, "formats": ["deadline/json", "deadline/ics", "text/plain"]},
+        {"kind": "context-item", "type": "task", "label": {"es": "Cosa apuntada", "en": "Noted item"}, "formats": ["text/plain", "link/url", "deadline/ics"]}
+      ],
+      "accepts": [
+        {"id": "contacts_vcf", "type": "contact/vcf", "tool": "import_people_vcard", "args": {"text": "$text", "apply": true}, "gives": {"kind": "person", "id": "items.0.person_id"}, "does": {"es": "Guarda los contactos en la agenda", "en": "Saves the contacts in the address book"}, "time": "seconds"},
+        {"type": "contact/json", "tool": "contact_receive", "args": {"contact": "$json", "uri": "$uri?"}, "gives": {"kind": "person", "id": "person_id"}, "does": {"es": "Guarda a la persona en la agenda", "en": "Saves the person in the address book"}, "time": "seconds"},
+        {"id": "deadline", "type": ["deadline/json", "task/json"], "tool": "agenda_receive", "args": {"item": "$json", "title": "$title?", "uri": "$uri?"}, "gives": {"kind": "reminder", "uri": "first.uri"}, "does": {"es": "Apunta la fecha como recordatorio", "en": "Adds the date as a reminder"}, "time": "seconds"},
+        {"id": "deadline_ics", "type": "deadline/ics", "tool": "agenda_receive", "args": {"ics": "$text", "title": "$title?", "uri": "$uri?"}, "gives": {"kind": "reminder", "uri": "first.uri"}, "does": {"es": "Apunta las citas del calendario como recordatorios", "en": "Adds the calendar's events as reminders"}, "time": "seconds"},
+        {"id": "person_photo", "type": "image", "into": "person", "tool": "person_photo_set", "args": {"person": "$into", "path": "$path"}, "does": {"es": "La pone como foto de la persona", "en": "Sets it as the person's photo"}, "time": "seconds"},
+        {"id": "gift_link", "type": "link/url", "into": "person", "tool": "gift_idea_add", "args": {"person": "$into", "idea": "$title", "url": "$url"}, "gives": {"kind": "gift", "id": "gift.id"}, "does": {"es": "La guarda como idea de regalo para esa persona", "en": "Saves it as a gift idea for that person"}, "time": "seconds"},
+        {"id": "gift_product", "type": "product/json", "into": "person", "tool": "gift_idea_add", "args": {"person": "$into", "product": "$json", "idea": "$title?"}, "gives": {"kind": "gift", "id": "gift.id"}, "does": {"es": "Lo guarda como idea de regalo, con su precio", "en": "Saves it as a gift idea, with its price"}, "time": "seconds"},
+        {"id": "context_link", "type": "link/url", "into": "context", "tool": "context_item_add", "args": {"context": "$into", "kind": "note", "text": "$title", "url": "$url"}, "does": {"es": "Añade el enlace al contexto", "en": "Adds the link to the context"}, "time": "seconds"},
+        {"id": "keep_with_person", "type": ["document", "deck", "table", "image", "audio", "video", "mesh", "print", "page", "text", "quote", "design", "place", "recipe", "expense", "task", "deadline"], "into": "person", "tool": "person_things", "args": {"action": "keep", "person": "$into", "uri": "$uri", "title": "$title?"}, "does": {"es": "La guarda entre las cosas que tenéis en común", "en": "Keeps it among the things you have in common"}, "time": "seconds"},
+        {"id": "deliver", "type": ["document", "deck", "table", "image", "audio", "video", "mesh", "print", "text"], "into": "commitment", "tool": "commitment_deliver", "args": {"id": "$into", "uri": "$uri"}, "does": {"es": "Deja en borradores el correo que se la entrega", "en": "Leaves in drafts the mail that hands it over"}, "time": "seconds", "needs": ["internet"]},
+        {"id": "promises", "type": ["text/markdown", "text/plain"], "tool": "commitments_extract_text", "args": {"text": "$text"}, "gives": {"type": "task/json", "json": "proposals"}, "does": {"es": "Saca del texto quién ha prometido qué, para revisarlo", "en": "Finds who promised what in the text, for you to review"}, "time": "seconds", "needs": ["model"], "quality": "guess"}
+      ],
+      "delivers": [
+        {"kind": "person", "tool": "prepare_to_meet", "args": {"person": "$id"}, "gives": {"type": "text/plain", "text": "text"}, "does": {"es": "Escribe una puesta al día para antes de verla", "en": "Writes a catch-up to read before you meet"}, "time": "seconds", "needs": ["model"], "quality": "guess"},
+        {"id": "person_history", "kind": "person", "tool": "export_interactions", "args": {"person_id": "$id", "format": "csv", "include_archived": true}, "gives": {"type": "table/csv", "text": "text"}, "does": {"es": "Saca todas vuestras conversaciones en una tabla", "en": "Lists all your conversations in a table"}, "time": "seconds"}
+      ]
+    },
+    "link_check": {"health_tool": "people_link_health"},
     "isolated_instance": {
       "data_env": "PEOPLE_DATA_DIR",
       "port_env": "PEOPLE_PORT"

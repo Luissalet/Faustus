@@ -149,6 +149,10 @@
   },
   "notes": "Start explicitly from Hoard Hub. Catalogue discovery never starts the server or engines. All modules default OFF; choices persist after explicit activation. Histories are mapped in place, never copied.",
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Lee la pantalla, el micrófono y las carpetas todo el tiempo.", "en": "It reads the screen, the microphone and folders all the time."}},
+    "link_check": {
+      "health_tool": "talos_link_health"
+    },
     "isolated_instance": {
       "data_env": "TALOS_DATA_DIR",
       "port_env": "TALOS_PORT"
@@ -166,10 +170,476 @@
       "diskhoard"
     ],
     "open": [
-      {"uri": "hoard://talos/digest/meeting-{id}", "path": "/audio/#/sesiones/{id}"},
-      {"uri": "hoard://talos/digest/session-{id}", "path": "/static/knowledge.html?entry=project_session:{id}"},
-      {"uri": "hoard://talos/procedure/procedure-{id}", "path": "/static/knowledge.html?entry=procedure:{id}"}
-    ]
+      {
+        "uri": "hoard://talos/recording/{id}",
+        "path": "/audio/#/sesiones/{id}"
+      },
+      {
+        "uri": "hoard://talos/minutes/{id}",
+        "locator": "action:{item}",
+        "path": "/audio/#/sesiones/{id}?accion={item}"
+      },
+      {
+        "uri": "hoard://talos/minutes/{id}",
+        "path": "/audio/#/sesiones/{id}"
+      },
+      {
+        "uri": "hoard://funes/minutes/{id}",
+        "path": "/audio/#/sesiones/{id}"
+      },
+      {
+        "uri": "hoard://talos/digest/meeting-{id}",
+        "path": "/audio/#/sesiones/{id}"
+      },
+      {
+        "uri": "hoard://talos/digest/session-{id}",
+        "path": "/static/knowledge.html?entry=project_session:{id}"
+      },
+      {
+        "uri": "hoard://talos/procedure/procedure-{id}",
+        "path": "/static/knowledge.html?entry=procedure:{id}"
+      },
+      {
+        "uri": "hoard://talos/clip/{id}",
+        "path": "/clipboard/#/historial/{id}"
+      },
+      {
+        "uri": "hoard://talos/selection/{id}",
+        "path": "/clipboard/#/historial?reunidas={id}"
+      },
+      {
+        "uri": "hoard://talos/capture/{id}",
+        "path": "/screen/#/linea/{id}"
+      },
+      {
+        "uri": "hoard://talos/day/{id}",
+        "path": "/activity/#/today?day={id}"
+      },
+      {
+        "uri": "hoard://talos/investigation/{id}",
+        "path": "/activity/#/timeline/{id}"
+      },
+      {
+        "uri": "hoard://talos/incident/{id}",
+        "path": "/services/#/incidentes/{id}"
+      },
+      {
+        "uri": "hoard://talos/site/{id}",
+        "path": "/services/#/sitios/{id}"
+      }
+    ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "recording",
+          "type": "audio",
+          "label": {
+            "es": "Grabación",
+            "en": "Recording"
+          },
+          "formats": [
+            "audio/wav",
+            "audio/ogg",
+            "text/markdown",
+            "text/plain",
+            "text/srt",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "minutes",
+          "type": "text",
+          "label": {
+            "es": "Acta",
+            "en": "Minutes"
+          },
+          "formats": [
+            "text/markdown",
+            "document/html",
+            "table/csv",
+            "task/json",
+            "deadline/ics",
+            "deadline/json"
+          ]
+        },
+        {
+          "kind": "clip",
+          "type": "text",
+          "label": {
+            "es": "Copia guardada",
+            "en": "Kept copy"
+          },
+          "formats": [
+            "text/plain",
+            "image/png"
+          ]
+        },
+        {
+          "kind": "selection",
+          "type": "text",
+          "label": {
+            "es": "Copias reunidas",
+            "en": "Gathered copies"
+          },
+          "formats": [
+            "text/plain"
+          ]
+        },
+        {
+          "kind": "capture",
+          "type": "image",
+          "label": {
+            "es": "Captura guardada",
+            "en": "Kept capture"
+          },
+          "formats": [
+            "image/webp",
+            "text/plain"
+          ]
+        },
+        {
+          "kind": "day",
+          "type": "text",
+          "label": {
+            "es": "Día contado",
+            "en": "Day story"
+          },
+          "formats": [
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "investigation",
+          "type": "text",
+          "label": {
+            "es": "Investigación",
+            "en": "Investigation"
+          },
+          "formats": [
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "incident",
+          "type": "text",
+          "label": {
+            "es": "Incidente",
+            "en": "Incident"
+          },
+          "formats": [
+            "text/markdown",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "site",
+          "type": "link",
+          "label": {
+            "es": "Sitio vigilado",
+            "en": "Watched site"
+          },
+          "formats": [
+            "link/url",
+            "table/csv"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "id": "record",
+          "type": [
+            "audio",
+            "video"
+          ],
+          "tool": "scribe_import_file",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "kind": "meeting",
+            "language": "$lang?"
+          },
+          "gives": {
+            "kind": "recording",
+            "id": "session.id"
+          },
+          "wait": {
+            "job": "session.id",
+            "tool": "scribe_transcript",
+            "args": {
+              "session_id": "$job",
+              "max_chars": 500
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "failed"
+            ],
+            "every_s": 5
+          },
+          "does": {
+            "es": "Guarda la grabación y transcribe lo que se dice",
+            "en": "Keeps the recording and transcribes what is said"
+          },
+          "time": "minutes",
+          "quality": "good"
+        },
+        {
+          "id": "transcribe",
+          "type": [
+            "audio",
+            "video"
+          ],
+          "tool": "transcribe_file",
+          "args": {
+            "path": "$path",
+            "language": "$lang?"
+          },
+          "gives": {
+            "type": "text/plain",
+            "text": "text"
+          },
+          "wait": {
+            "job": "job_id",
+            "tool": "transcribe_status",
+            "args": {
+              "job_id": "$job"
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "failed",
+              "error",
+              "cancelled"
+            ],
+            "every_s": 3
+          },
+          "does": {
+            "es": "Pasa a texto lo que se dice",
+            "en": "Turns what is said into text"
+          },
+          "time": "minutes",
+          "quality": "good"
+        },
+        {
+          "id": "subtitles",
+          "type": [
+            "audio",
+            "video"
+          ],
+          "tool": "transcribe_file",
+          "args": {
+            "path": "$path",
+            "language": "$lang?"
+          },
+          "gives": {
+            "type": "text/srt",
+            "text": "srt"
+          },
+          "wait": {
+            "job": "job_id",
+            "tool": "transcribe_status",
+            "args": {
+              "job_id": "$job",
+              "format": "srt"
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "failed",
+              "error",
+              "cancelled"
+            ],
+            "every_s": 3
+          },
+          "does": {
+            "es": "Escribe los subtítulos con sus tiempos",
+            "en": "Writes timed subtitles"
+          },
+          "time": "minutes",
+          "quality": "good"
+        },
+        {
+          "id": "transcript",
+          "type": [
+            "text/srt",
+            "text/vtt",
+            "text/plain"
+          ],
+          "tool": "scribe_import_transcript",
+          "args": {
+            "text": "$text",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "recording",
+            "id": "session.id"
+          },
+          "does": {
+            "es": "Crea una sesión con esa transcripción, con quién habla y cuándo",
+            "en": "Creates a session from that transcript, with who speaks and when"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "id": "written-minutes",
+          "type": "text/markdown",
+          "tool": "meeting_import",
+          "args": {
+            "path": "$path",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "minutes",
+            "id": "session_id"
+          },
+          "does": {
+            "es": "Lee un acta escrita y saca acuerdos, responsables y fechas",
+            "en": "Reads written minutes and finds agreements, owners and dates"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "id": "note",
+          "type": [
+            "text/plain",
+            "text/markdown",
+            "quote"
+          ],
+          "into": "recording",
+          "tool": "scribe_note",
+          "args": {
+            "session_id": "$into",
+            "notes": "$text"
+          },
+          "does": {
+            "es": "Añade el texto a las notas de la sesión",
+            "en": "Adds the text to the session's notes"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "copy",
+          "type": "text",
+          "tool": "clip_set",
+          "args": {
+            "text": "$text"
+          },
+          "gives": {
+            "kind": "clip",
+            "id": [
+              "clip.id",
+              "id"
+            ]
+          },
+          "does": {
+            "es": "Copia el texto al portapapeles",
+            "en": "Copies the text to the clipboard"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "watch",
+          "type": "link",
+          "tool": "sites_watch",
+          "args": {
+            "action": "add",
+            "url": "$url",
+            "name": "$title?"
+          },
+          "gives": {
+            "kind": "site",
+            "id": "site.id"
+          },
+          "does": {
+            "es": "Vigila si la web responde y avisa cuando caiga",
+            "en": "Watches whether the site answers and warns when it goes down"
+          },
+          "time": "seconds",
+          "needs": [
+            "internet"
+          ]
+        }
+      ],
+      "delivers": [
+        {
+          "id": "minutes",
+          "kind": "recording",
+          "tool": "scribe_minutes",
+          "args": {
+            "session_id": "$id"
+          },
+          "gives": {
+            "kind": "minutes",
+            "id": "minutes_id"
+          },
+          "wait": {
+            "job": "session_id",
+            "tool": "minutes_get",
+            "args": {
+              "minutes_id": "$job",
+              "generate": false
+            },
+            "state": "status",
+            "done": [
+              "ready"
+            ],
+            "failed": [
+              "no_model",
+              "no_speech",
+              "not_ready",
+              "not_generated",
+              "error"
+            ]
+          },
+          "does": {
+            "es": "Escribe el acta: resumen, decisiones, acuerdos y dudas",
+            "en": "Writes the minutes: summary, decisions, agreements and doubts"
+          },
+          "time": "minutes",
+          "needs": [
+            "model"
+          ],
+          "quality": "guess"
+        },
+        {
+          "id": "requirements",
+          "kind": "recording",
+          "tool": "scribe_requirements",
+          "args": {
+            "session_id": "$id",
+            "format": "md",
+            "locale": "$lang?"
+          },
+          "gives": {
+            "type": "text/markdown",
+            "text": "text"
+          },
+          "does": {
+            "es": "Separa compromisos, propuestas, dudas y requisitos con la frase exacta",
+            "en": "Sorts commitments, proposals, doubts and requirements with the exact words"
+          },
+          "time": "seconds",
+          "quality": "good"
+        }
+      ]
+    }
   },
-  "skills": {"slugs": ["hoard-what-happened", "hoard-daily-digest", "systematic-debugging", "local-voice-comparison"], "limit": 4}
+  "skills": {
+    "slugs": [
+      "hoard-what-happened",
+      "hoard-daily-digest",
+      "systematic-debugging",
+      "local-voice-comparison"
+    ],
+    "limit": 4
+  }
 }

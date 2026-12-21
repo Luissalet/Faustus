@@ -12,6 +12,7 @@
     "adaptive-refinement",
     "displacement-sculpt",
     "material-recipes",
+    "solid-tree-crowns",
     "ground-block",
     "plinth",
     "watertight-remesh",
@@ -23,6 +24,8 @@
     "added-detail-patterns"
   ],
   "x-family": {
+    "hosted": true,
+    "link_check": {"health_tool": "phidias_link_health"},
     "open": [
       {"uri": "hoard://phidias/project/{id}", "path": "/#/project/{id}"},
       {"uri": "hoard://phidias/export/{id}", "path": "/#/project/{id}"},

@@ -76,9 +76,26 @@
     ]
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "gamerhoard_link_health"
+    },
     "handoffs": [
-      { "v": 1, "tool": "agenda_apply_change", "accepts": ["people/reminder"], "result_kind": "gamerhoard/plan" },
-      { "v": 1, "tool": "attach_game_replay", "accepts": ["silver/battle"], "result_kind": "gamerhoard/session" }
+      {
+        "v": 1,
+        "tool": "agenda_apply_change",
+        "accepts": [
+          "people/reminder"
+        ],
+        "result_kind": "gamerhoard/plan"
+      },
+      {
+        "v": 1,
+        "tool": "attach_game_replay",
+        "accepts": [
+          "silver/battle"
+        ],
+        "result_kind": "gamerhoard/session"
+      }
     ],
     "open": [
       {
@@ -145,15 +162,225 @@
         "view.editor",
         "active_objects.game"
       ]
+    },
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "game",
+          "type": "game",
+          "label": {
+            "es": "Juego",
+            "en": "Game"
+          },
+          "formats": [
+            "game/json",
+            "text/markdown",
+            "table/csv",
+            "deadline/ics"
+          ]
+        },
+        {
+          "kind": "list",
+          "type": "table",
+          "label": {
+            "es": "Colección de juegos",
+            "en": "Game collection"
+          },
+          "formats": [
+            "table/csv",
+            "text/markdown",
+            "game/json"
+          ]
+        },
+        {
+          "kind": "session",
+          "type": "text",
+          "label": {
+            "es": "Partida",
+            "en": "Play session"
+          },
+          "formats": [
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "reservation",
+          "type": "deadline",
+          "label": {
+            "es": "Partida reservada",
+            "en": "Reserved session"
+          },
+          "formats": [
+            "deadline/ics",
+            "deadline/json"
+          ]
+        },
+        {
+          "kind": "purchase",
+          "type": "product",
+          "label": {
+            "es": "Pedido de juegos",
+            "en": "Game order"
+          },
+          "formats": [
+            "product/json",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "activity",
+          "type": "table",
+          "label": {
+            "es": "Mes de partidas",
+            "en": "Month of play"
+          },
+          "formats": [
+            "table/csv",
+            "text/markdown"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "id": "wish",
+          "type": [
+            "product",
+            "link"
+          ],
+          "tool": "gamer_add_wish",
+          "args": {
+            "title": "$title",
+            "url": "$url?"
+          },
+          "gives": {
+            "kind": "game",
+            "id": "game.id"
+          },
+          "does": {
+            "es": "Pone el juego en la lista de deseos, con su tienda",
+            "en": "Puts the game on the wishlist, with its store"
+          },
+          "time": "seconds",
+          "asks": [
+            {
+              "arg": "targetPrice",
+              "label": {
+                "es": "Precio que quieres pagar",
+                "en": "Price you want to pay"
+              },
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "import-table",
+          "type": [
+            "table/csv",
+            "table/tsv"
+          ],
+          "tool": "gamer_import_table",
+          "args": {
+            "path": "$path",
+            "collection": "$title"
+          },
+          "gives": {
+            "kind": "list",
+            "id": "collection.id"
+          },
+          "does": {
+            "es": "Añade los juegos de la hoja y los reúne en una colección",
+            "en": "Adds the games of the sheet and gathers them in a collection"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "id": "cover",
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/avif",
+            "image/gif"
+          ],
+          "into": "game",
+          "tool": "gamer_set_cover",
+          "args": {
+            "id": "$into",
+            "path": "$path"
+          },
+          "does": {
+            "es": "Usa la imagen como portada del juego",
+            "en": "Uses the image as the game's cover"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "note",
+          "type": [
+            "text/plain",
+            "text/markdown",
+            "quote"
+          ],
+          "into": "game",
+          "tool": "gamer_add_note",
+          "args": {
+            "id": "$into",
+            "text": "$text"
+          },
+          "does": {
+            "es": "Añade el texto a las notas del juego",
+            "en": "Adds the text to the game's notes"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "resource",
+          "type": [
+            "video",
+            "document",
+            "page",
+            "audio",
+            "mesh",
+            "image",
+            "deck"
+          ],
+          "into": "game",
+          "tool": "gamer_attach_resource",
+          "args": {
+            "id": "$into",
+            "uri": "$uri",
+            "title": "$title?"
+          },
+          "does": {
+            "es": "Deja la cosa enlazada en la ficha del juego",
+            "en": "Links the thing on the game's page"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": []
     }
   },
   "x-requires": {
     "node": ">=22.13"
   },
   "notes": "Local web app plus MCP tools over ONE library file (~/.gamerhoard/library.json, or GAMERHOARD_DATA_FILE). Run npm run setup once, npm run build:web once, then npm run server (or GamerHoard.bat, or let Faustus launch it): the app answers on http://127.0.0.1:5207 and the MCP server (stdio) shares the same file; each process re-reads it when the other writes. RAWG_API_KEY enables online catalogue search and the cover/metadata lookups of the web UI (the key stays on the server); Steam import and achievement sync take the key per call and never save it. Only local requests are accepted (GAMERHOARD_ALLOWED_HOSTS adds host names). The Faustus copilot button is injected into every page; set HOARD_COPILOT=0 to turn it off. Mutating tools: gamer_add, gamer_add_from_catalog, gamer_update, gamer_dlc, gamer_log_session, gamer_remove (needs confirm), gamer_import_json, gamer_import_steam and gamer_sync_steam_achievements.",
-  "skills": {"slugs": ["game-library-tracking"], "limit": 1},
+  "skills": {
+    "slugs": [
+      "game-library-tracking"
+    ],
+    "limit": 1
+  },
   "x-knowledge": {
-    "writes": ["game", "activity", "session", "list", "purchase"],
+    "writes": [
+      "game",
+      "activity",
+      "session",
+      "list",
+      "purchase"
+    ],
     "events": []
   }
 }

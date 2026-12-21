@@ -123,6 +123,9 @@
     }
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "lumiere_link_health"
+    },
     "standalone": false,
     "agent_contract": true,
     "absorbed_by": {

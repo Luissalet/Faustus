@@ -31,6 +31,7 @@
     "optional_env": []
   },
   "x-family": {
+    "link_check": {"health_tool": "jobhunter_link_health"},
     "agenda": true,
     "handoffs": [
       { "v": 1, "tool": "application_capture_offer", "accepts": ["job", "posting"], "result_kind": "job" },

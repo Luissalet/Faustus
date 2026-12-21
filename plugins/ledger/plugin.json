@@ -86,6 +86,9 @@
   },
   "notes": "Keep the app running (npm start) while the assistant uses it: the MCP bridge proxies every call to the local server and never opens the database itself. Amounts are integer cents in tool results. Mail features: the app reads the inbox through Faustus's own helper (server/mail/mail_helper.py, the family's mail helper, run with Faustus's Python); the mail password never leaves Faustus. Set LEDGER_FAUSTUS_DIR (or FAUSTUS_DIR, or the Ajustes field) when Faustus is not a sibling folder. Text of mails is untrusted data: it is only pattern-matched, never followed as instructions. mail_undo deletes an entry and needs confirm: true. mail_reset wipes the mail import (log, mail subscriptions, notifications) and needs confirm: true: run it only when the user asks. Charges above the review_above setting (500 by default) always wait in review. LEDGER_MAIL_SCHEDULER=0 turns the background reader off. Family: with the hub on, mail is read through its gateway (mail.source auto|hub|faustus); tx_find and tx_attach_doc are called by Kafka, income_from_sales by the hub's rule on mercator.sales.imported. Cobros: invoices issued to clients (receivables) with a daily notice ladder (day 1, 7, 14 by default, settings receivables.*), one notice per step and invoice; the texts are drafts sent through the same mail helper (action send) and, when it cannot send, they come back to copy. A payment found in the ledger that matches a pending invoice is only proposed: accepting it marks the invoice paid. Events: ledger.receivables.escalated, ledger.receivables.payment_found, ledger.mail.recorded, ledger.payment.failed, ledger.subscription.price, ledger.subscription.new.",
   "x-family": {
+    "link_check": {
+      "health_tool": "ledger_link_health"
+    },
     "isolated_instance": {
       "data_env": "LEDGER_DATA_DIR",
       "port_env": "LEDGER_PORT",
@@ -97,18 +100,60 @@
     },
     "agenda": true,
     "handoffs": [
-      {"v": 1, "tool": "reconcile_purchase", "accepts": ["hermes/shipment", "cookhoard/collection", "homehoard/collection", "homehoard/delivery", "homehoard/item"], "result_kind": "ledger/tx"}
+      {
+        "v": 1,
+        "tool": "reconcile_purchase",
+        "accepts": [
+          "hermes/shipment",
+          "cookhoard/collection",
+          "homehoard/collection",
+          "homehoard/delivery",
+          "homehoard/item"
+        ],
+        "result_kind": "ledger/tx"
+      }
     ],
     "open": [
-      {"uri": "hoard://ledger/tx/{id}", "path": "/#/movimientos?tx={id}"},
-      {"uri": "hoard://ledger/account/{id}", "path": "/#/cuentas?account={id}"},
-      {"uri": "hoard://ledger/statement-close/{id}", "path": "/#/cuentas?statement={id}"},
-      {"uri": "hoard://ledger/category/{id}", "path": "/#/categorias?category={id}"},
-      {"uri": "hoard://ledger/subscription/{id}", "path": "/#/suscripciones?subscription={id}"},
-      {"uri": "hoard://ledger/receivable/{id}", "path": "/#/cobros?receivable={id}"},
-      {"uri": "hoard://ledger/scenario/{id}", "path": "/#/prevision?scenario={id}"},
-      {"uri": "hoard://ledger/scenario/{id}/line/{line}", "path": "/#/prevision?scenario={id}&line={line}"},
-      {"uri": "hoard://ledger/import/{id}", "path": "/#/importar?batch={id}"}
+      {
+        "uri": "hoard://ledger/tx/{id}",
+        "path": "/#/movimientos?tx={id}"
+      },
+      {
+        "uri": "hoard://ledger/account/{id}",
+        "path": "/#/cuentas?account={id}"
+      },
+      {
+        "uri": "hoard://ledger/statement-close/{id}",
+        "path": "/#/cuentas?statement={id}"
+      },
+      {
+        "uri": "hoard://ledger/category/{id}",
+        "path": "/#/categorias?category={id}"
+      },
+      {
+        "uri": "hoard://ledger/subscription/{id}",
+        "path": "/#/suscripciones?subscription={id}"
+      },
+      {
+        "uri": "hoard://ledger/receivable/{id}",
+        "path": "/#/cobros?receivable={id}"
+      },
+      {
+        "uri": "hoard://ledger/scenario/{id}",
+        "path": "/#/prevision?scenario={id}"
+      },
+      {
+        "uri": "hoard://ledger/scenario/{id}/line/{line}",
+        "path": "/#/prevision?scenario={id}&line={line}"
+      },
+      {
+        "uri": "hoard://ledger/import/{id}",
+        "path": "/#/importar?batch={id}"
+      },
+      {
+        "uri": "hoard://ledger/month/{id}",
+        "path": "/#/resumen?month={id}"
+      }
     ],
     "copilot": {
       "provider": "faustus",
@@ -128,9 +173,189 @@
         "month",
         "person"
       ]
+    },
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "tx",
+          "type": "expense",
+          "label": {
+            "es": "Movimiento",
+            "en": "Movement"
+          },
+          "formats": [
+            "expense/json",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "month",
+          "type": "table",
+          "label": {
+            "es": "Mes de cuentas",
+            "en": "Month of accounts"
+          },
+          "formats": [
+            "table/csv",
+            "text/markdown"
+          ]
+        },
+        {
+          "kind": "account",
+          "type": "table",
+          "label": {
+            "es": "Cuenta",
+            "en": "Account"
+          },
+          "formats": [
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "receivable",
+          "type": "expense",
+          "label": {
+            "es": "Factura emitida",
+            "en": "Issued invoice"
+          },
+          "formats": [
+            "expense/json",
+            "deadline/json",
+            "deadline/ics"
+          ]
+        },
+        {
+          "kind": "subscription",
+          "type": "expense",
+          "label": {
+            "es": "Suscripción",
+            "en": "Subscription"
+          },
+          "formats": [
+            "expense/json",
+            "deadline/json",
+            "deadline/ics"
+          ]
+        },
+        {
+          "kind": "statement-close",
+          "type": "table",
+          "label": {
+            "es": "Cierre de extracto",
+            "en": "Statement closing"
+          },
+          "formats": [
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "scenario",
+          "type": "table",
+          "label": {
+            "es": "Escenario de previsión",
+            "en": "Forecast scenario"
+          },
+          "formats": [
+            "table/csv"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "type": "expense/json",
+          "tool": "expense_record",
+          "args": {
+            "expense": "$json",
+            "source": "$uri?"
+          },
+          "gives": {
+            "kind": "tx",
+            "id": "tx_id",
+            "title": "entry.counterparty"
+          },
+          "does": {
+            "es": "Apunta el gasto, o lo enlaza si el banco ya lo trajo",
+            "en": "Records the expense, or links it if the bank already brought it"
+          },
+          "time": "seconds",
+          "asks": [
+            {
+              "arg": "account",
+              "label": {
+                "es": "Cuenta",
+                "en": "Account"
+              },
+              "required": false
+            }
+          ]
+        },
+        {
+          "type": "text/plain",
+          "tool": "mail_paste",
+          "args": {
+            "text": "$text",
+            "subject": "$title?"
+          },
+          "gives": {
+            "kind": "tx",
+            "id": [
+              "entry.id",
+              "entry_id"
+            ]
+          },
+          "does": {
+            "es": "Lee el recibo y apunta el pago",
+            "en": "Reads the receipt and records the payment"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "type": "table/csv",
+          "into": "account",
+          "tool": "import_csv_commit",
+          "args": {
+            "csv": "$text",
+            "account": "$into",
+            "filename": "$name?"
+          },
+          "does": {
+            "es": "Añade a la cuenta los movimientos del extracto",
+            "en": "Adds the statement's movements to the account"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "document",
+            "image",
+            "page",
+            "text"
+          ],
+          "into": "tx",
+          "tool": "tx_attach_doc",
+          "args": {
+            "tx_id": "$into",
+            "doc_ref": "$uri",
+            "label": "$title?"
+          },
+          "does": {
+            "es": "Enlaza el justificante con el movimiento",
+            "en": "Links the document to the movement"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": []
     }
   },
-  "skills": {"slugs": ["household-ledger-month-close"], "limit": 1},
+  "skills": {
+    "slugs": [
+      "household-ledger-month-close"
+    ],
+    "limit": 1
+  },
   "x-knowledge": {
     "writes": [],
     "catalog": {

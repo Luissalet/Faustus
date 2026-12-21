@@ -61,7 +61,7 @@
   ],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5221/products",
-    "TOKEN_FILE": "{HERMES_DIR}/data/native/products/data/mcp-token",
+    "TOKEN_FILE": "{HERMES_DIR}/data/mcp-token",
     "PYTHON": "{HERMES_DIR}/.venv/Scripts/python.exe",
     "DATA_DIR": "{HERMES_DIR}/data/native/products/data"
   },
@@ -98,6 +98,9 @@
   },
   "notes": "Native compatibility identity owned by Hermes's Hoard. Data, tokens and all runtime files belong to the merged application. No retired repository is required. Start the owner explicitly and enable its module.",
   "x-family": {
+    "link_check": {
+      "health_tool": "tantalus_link_health"
+    },
     "copilot": {
       "contract_version": "1.0",
       "info": "/api/copilot/info",

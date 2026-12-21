@@ -147,10 +147,34 @@
   },
   "notes": "Start explicitly from Hoard Hub. Catalogue discovery never starts the server or engines. All modules default OFF; choices persist after explicit activation. Histories are mapped in place, never copied.",
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Vigila las tiendas y el correo todo el tiempo.", "en": "It watches the shops and the mail all the time."}},
+    "link_check": {"health_tool": "hermes_link_health"},
     "handoffs": [
       {"v": 1, "tool": "track_purchase_lines", "accepts": ["purchase"], "result_kind": "shipment"},
       {"v": 1, "tool": "agenda_apply_change", "accepts": ["reminder"], "result_kind": "shipment"}
     ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "shipment", "type": "product", "label": {"es": "Envío", "en": "Shipment"}, "formats": ["product/json", "link/url"]},
+        {"kind": "trip", "type": "place", "label": {"es": "Viaje", "en": "Trip"}, "formats": ["place/json", "deadline/ics", "text/markdown"]},
+        {"kind": "segment", "type": "deadline", "label": {"es": "Reserva de un viaje", "en": "Trip booking"}, "formats": ["deadline/json", "deadline/ics"]},
+        {"kind": "target", "type": "product", "label": {"es": "Producto vigilado", "en": "Watched product"}, "formats": ["product/json", "link/url"]},
+        {"kind": "watcher", "type": "table", "label": {"es": "Vigilante", "en": "Watcher"}, "formats": ["table/csv", "table/json"]}
+      ],
+      "accepts": [
+        {"type": ["text/plain", "text/markdown"], "tool": "mail_paste", "args": {"text": "$text", "subject": "$title?"}, "gives": {"kind": "shipment", "id": ["shipments.0.id", "shipments.0"]}, "does": {"es": "Lee el correo y crea el envío para seguirlo", "en": "Reads the mail and creates the shipment to follow"}, "time": "seconds", "quality": "guess"},
+        {"type": ["text/plain", "text/markdown"], "tool": "trip_paste", "args": {"text": "$text", "subject": "$title?"}, "gives": {"kind": "segment", "id": "segments.0"}, "does": {"es": "Lee la reserva y la pone en su viaje", "en": "Reads the booking and files it under its trip"}, "time": "seconds", "quality": "guess"},
+        {"id": "trip_paste_into", "type": ["text/plain", "text/markdown"], "into": "trip", "tool": "trip_paste", "args": {"text": "$text", "subject": "$title?", "trip": "$into"}, "does": {"es": "Lee la reserva y la añade al viaje", "en": "Reads the booking and adds it to the trip"}, "time": "seconds", "quality": "guess"},
+        {"id": "trip_file", "type": ["document/pdf", "image/png", "image/jpeg", "image/webp", "deadline/ics", "place/gpx"], "into": "trip", "tool": "trip_file_add", "args": {"trip": "$into", "path": "$path", "name": "$title?", "source": "$uri?"}, "does": {"es": "Guarda el archivo en el viaje para abrirlo sin red", "en": "Keeps the file with the trip, to open it without a network"}, "time": "seconds"},
+        {"id": "segment_file", "type": ["document/pdf", "image/png", "image/jpeg", "image/webp"], "into": "segment", "tool": "trip_file_add", "args": {"segment": "$into", "path": "$path", "name": "$title?", "source": "$uri?"}, "does": {"es": "Guarda la tarjeta de embarque o el billete en la reserva", "en": "Keeps the boarding pass or ticket with the booking"}, "time": "seconds"},
+        {"type": ["task", "deadline", "document", "item", "recipe"], "into": "trip", "tool": "trip_preparation_set", "args": {"trip": "$into", "title": "$title", "source": "$uri"}, "does": {"es": "Lo apunta en los preparativos del viaje", "en": "Adds it to the trip's preparations"}, "time": "seconds"},
+        {"id": "watch_link", "type": "link/url", "tool": "watcher_add", "args": {"url": "$url", "title": "$title", "source_ref": "$uri?"}, "gives": {"kind": "watcher", "id": "watcher_id"}, "does": {"es": "Vigila el precio y las existencias de esa página", "en": "Watches the price and stock of that page"}, "time": "seconds", "needs": ["internet"], "asks": [{"arg": "max_price", "label": {"es": "Avisar por debajo de (€)", "en": "Alert below (€)"}, "required": false}]},
+        {"id": "watch_thing", "type": ["product", "item"], "tool": "watcher_add", "args": {"title": "$title", "source_ref": "$uri?"}, "gives": {"kind": "watcher", "id": "watcher_id"}, "does": {"es": "Busca dónde comprarlo y avisa cuando haya", "en": "Looks for where to buy it and says when there is stock"}, "time": "seconds", "needs": ["internet"], "asks": [{"arg": "max_price", "label": {"es": "Avisar por debajo de (€)", "en": "Alert below (€)"}, "required": false}]},
+        {"type": "link/url", "into": "watcher", "tool": "target_add", "args": {"watcher_id": "$into", "url": "$url", "label": "$title?"}, "does": {"es": "Añade la página al vigilante", "en": "Adds the page to the watcher"}, "time": "seconds", "needs": ["internet"]}
+      ],
+      "delivers": []
+    },
     "isolated_instance": {
       "data_env": "HERMES_DATA_DIR",
       "port_env": "HERMES_PORT"

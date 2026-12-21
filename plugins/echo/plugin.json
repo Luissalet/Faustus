@@ -54,6 +54,26 @@
     "optional_env": []
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "echo_link_health",
+      "tools": [
+        "clip_bundle",
+        "clip_capture",
+        "clip_compare",
+        "clip_copy",
+        "clip_delete",
+        "clip_get",
+        "clip_pin",
+        "clip_recent",
+        "clip_search",
+        "clip_selection_delete",
+        "clip_selection_save",
+        "clip_selections",
+        "clip_set",
+        "clip_status",
+        "echo_link_health"
+      ]
+    },
     "copilot": true,
     "absorbed_by": {
       "id": "talos",

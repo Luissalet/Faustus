@@ -54,6 +54,9 @@
   "x-family": {
     "standalone": false,
     "agent_contract": true,
+    "link_check": {
+      "health_tool": "babel_link_health"
+    },
     "absorbed_by": {
       "id": "vitruvius",
       "module": "babel",

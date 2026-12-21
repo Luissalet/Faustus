@@ -55,11 +55,39 @@
     "picture-viewer"
   ],
   "x-family": {
+    "hosted": true,
+    "link_check": {
+      "health_tool": "silver_link_health"
+    },
     "isolated_instance": {
       "data_env": "SILVER_DATA_DIR",
       "port_env": "SILVER_PORT"
     },
+    "handoffs": [
+      {
+        "v": 1,
+        "tool": "prepare_game_session",
+        "accepts": [
+          "gamerhoard/plan"
+        ],
+        "result_kind": "silver/battle"
+      }
+    ],
     "open": [
+      {
+        "uri": "hoard://silver/battle/{id}",
+        "locator": "turn:{turn}",
+        "path": "/#/combate/{id}?turn={turn}&from=family"
+      },
+      {
+        "uri": "hoard://silver/battle/{id}",
+        "locator": "tick:{tick}",
+        "path": "/#/combate/{id}?tick={tick}&from=family"
+      },
+      {
+        "uri": "hoard://silver/moment/{id}",
+        "path": "/#/momento/{id}?from=family"
+      },
       {
         "uri": "hoard://silver/battle/{id}",
         "path": "/#/combate/{id}?from=family"
@@ -99,8 +127,354 @@
       {
         "uri": "hoard://silver/mass/{id}",
         "path": "/#/campal/{id}?from=family"
+      },
+      {
+        "uri": "hoard://silver/song/{id}",
+        "path": "/#/musica?song={id}&from=family"
+      },
+      {
+        "uri": "hoard://silver/picture/{id}",
+        "path": "/api/avatars/{id}.png"
       }
     ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "battle",
+          "type": "game",
+          "label": {
+            "es": "Combate",
+            "en": "Battle"
+          },
+          "formats": [
+            "game/json",
+            "text/markdown",
+            "document/html",
+            "table/csv",
+            "image/png"
+          ]
+        },
+        {
+          "kind": "trainer",
+          "type": "character",
+          "label": {
+            "es": "Entrenador",
+            "en": "Trainer"
+          },
+          "formats": [
+            "character/json",
+            "game/json",
+            "image/png",
+            "text/plain"
+          ]
+        },
+        {
+          "kind": "cup",
+          "type": "game",
+          "label": {
+            "es": "Copa",
+            "en": "Cup"
+          },
+          "formats": [
+            "game/json",
+            "text/markdown",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "gym",
+          "type": "game",
+          "label": {
+            "es": "Gimnasio",
+            "en": "Gym"
+          },
+          "formats": [
+            "game/json",
+            "image/png"
+          ]
+        },
+        {
+          "kind": "league",
+          "type": "game",
+          "label": {
+            "es": "Liga",
+            "en": "League"
+          },
+          "formats": [
+            "game/json"
+          ]
+        },
+        {
+          "kind": "arena",
+          "type": "place",
+          "label": {
+            "es": "Arena",
+            "en": "Arena"
+          },
+          "formats": [
+            "place/json",
+            "image/png"
+          ]
+        },
+        {
+          "kind": "mass",
+          "type": "game",
+          "label": {
+            "es": "Batalla campal",
+            "en": "Mass battle"
+          },
+          "formats": [
+            "game/json",
+            "table/csv"
+          ]
+        },
+        {
+          "kind": "picture",
+          "type": "image",
+          "label": {
+            "es": "Imagen de entrenador",
+            "en": "Trainer picture"
+          },
+          "formats": [
+            "image/png"
+          ]
+        },
+        {
+          "kind": "song",
+          "type": "audio",
+          "label": {
+            "es": "Canción",
+            "en": "Song"
+          },
+          "formats": [
+            "audio/mp3"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "type": "character/json",
+          "tool": "trainer_from_character",
+          "args": {
+            "character": "$json",
+            "uri": "$uri?",
+            "revision": "$revision?"
+          },
+          "gives": {
+            "kind": "trainer",
+            "id": "trainer.id",
+            "title": "trainer.name"
+          },
+          "reads": [
+            "look",
+            "clothes",
+            "age",
+            "temper",
+            "role"
+          ],
+          "does": {
+            "es": "Crea un entrenador con su carácter, su retrato y sus frases",
+            "en": "Creates a trainer with their temperament, portrait and quotes"
+          },
+          "time": "seconds",
+          "quality": "good"
+        },
+        {
+          "type": "game/json",
+          "tool": "import",
+          "args": {
+            "path": "$path",
+            "name": "$title?"
+          },
+          "gives": {
+            "kind": "trainer",
+            "id": "trainer.id"
+          },
+          "does": {
+            "es": "Importa el entrenador que manda un amigo",
+            "en": "Imports the trainer a friend sent"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "into": "trainer",
+          "tool": "avatar_from_photo",
+          "args": {
+            "path": "$path",
+            "trainer_id": "$into",
+            "mode": "upload",
+            "kind": "image"
+          },
+          "does": {
+            "es": "Pone la imagen como retrato del entrenador",
+            "en": "Uses the image as the trainer's portrait"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "into": "gym",
+          "tool": "backdrop_image_set",
+          "args": {
+            "path": "$path",
+            "gym_id": "$into"
+          },
+          "does": {
+            "es": "Pone la imagen de fondo en los combates del gimnasio",
+            "en": "Uses the image as the backdrop of the gym's battles"
+          },
+          "time": "seconds"
+        },
+        {
+          "id": "gym-badge",
+          "type": "image/png",
+          "into": "gym",
+          "tool": "badge_image_set",
+          "args": {
+            "path": "$path",
+            "gym_id": "$into"
+          },
+          "does": {
+            "es": "Pone la imagen como medalla del gimnasio",
+            "en": "Uses the image as the gym's badge"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": "audio/mp3",
+          "tool": "music_import",
+          "args": {
+            "path": "$path",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "song",
+            "id": "track.id"
+          },
+          "does": {
+            "es": "Añade la canción a la música de los combates",
+            "en": "Adds the song to the battle music"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": [
+        {
+          "kind": "battle",
+          "tool": "battle_video",
+          "args": {
+            "id": "$id",
+            "lang": "$lang"
+          },
+          "gives": {
+            "type": "video/mp4",
+            "path": "result.path"
+          },
+          "wait": {
+            "job": "id",
+            "tool": "job_get",
+            "args": {
+              "id": "$job"
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "failed",
+              "cancelled"
+            ],
+            "every_s": 4
+          },
+          "does": {
+            "es": "Graba la repetición en vídeo con su sonido",
+            "en": "Records the replay as a video with its sound"
+          },
+          "time": "minutes"
+        },
+        {
+          "kind": "trainer",
+          "id": "trainer-page",
+          "tool": "export",
+          "args": {
+            "kind": "trainer",
+            "id": "$id",
+            "fmt": "page"
+          },
+          "gives": {
+            "type": "page/html",
+            "path": "path"
+          },
+          "does": {
+            "es": "Prepara una página en la que un amigo puede retarle",
+            "en": "Prepares a page where a friend can challenge them"
+          },
+          "time": "seconds"
+        },
+        {
+          "kind": "gym",
+          "id": "gym-page",
+          "tool": "export",
+          "args": {
+            "kind": "gym",
+            "id": "$id",
+            "fmt": "page"
+          },
+          "gives": {
+            "type": "page/html",
+            "path": "path"
+          },
+          "does": {
+            "es": "Prepara una página en la que un amigo puede retar al gimnasio",
+            "en": "Prepares a page where a friend can challenge the gym"
+          },
+          "time": "seconds"
+        },
+        {
+          "kind": "trainer",
+          "tool": "trainer_poster",
+          "args": {
+            "id": "$id",
+            "lang": "$lang"
+          },
+          "gives": {
+            "type": "image/png",
+            "path": "result.path"
+          },
+          "wait": {
+            "job": "id",
+            "tool": "job_get",
+            "args": {
+              "id": "$job"
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "failed",
+              "cancelled"
+            ],
+            "every_s": 2
+          },
+          "does": {
+            "es": "Hace un póster con el equipo y las medallas",
+            "en": "Makes a poster with the team and the badges"
+          },
+          "time": "seconds"
+        }
+      ]
+    },
     "copilot": true
   },
   "placeholders": [

@@ -83,8 +83,16 @@
     "optional_env": []
   },
   "x-family": {
+    "hosted": true,
     "handoffs": [
-      {"v": 1, "tool": "album_from_stills", "accepts": ["prospero/production"], "result_kind": "album"}
+      {
+        "v": 1,
+        "tool": "album_from_stills",
+        "accepts": [
+          "prospero/production"
+        ],
+        "result_kind": "album"
+      }
     ],
     "open": [
       {
@@ -116,6 +124,10 @@
       {
         "uri": "hoard://daguerre/place/{id}",
         "path": "/photos/?place={id}"
+      },
+      {
+        "uri": "hoard://daguerre/video/{id}",
+        "path": "/photos/?video={id}"
       }
     ],
     "isolated_instance": {
@@ -132,11 +144,282 @@
       "data_env": "DAGUERRE_DATA_DIR",
       "token_env": "DAGUERRE_TOKEN_FILE"
     },
-    "copilot": true
+    "copilot": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "photo",
+          "type": "image",
+          "label": {
+            "es": "Foto",
+            "en": "Photo"
+          },
+          "formats": [
+            "image/jpeg",
+            "image/png",
+            "style/json"
+          ]
+        },
+        {
+          "kind": "album",
+          "type": "image",
+          "label": {
+            "es": "Álbum",
+            "en": "Album"
+          },
+          "formats": [
+            "document/pdf",
+            "image/jpeg",
+            "data/zip"
+          ]
+        },
+        {
+          "kind": "board",
+          "type": "deck",
+          "label": {
+            "es": "Tablero",
+            "en": "Board"
+          },
+          "formats": [
+            "document/pdf"
+          ]
+        },
+        {
+          "kind": "video",
+          "type": "video",
+          "label": {
+            "es": "Vídeo",
+            "en": "Video"
+          },
+          "formats": [
+            "video/mp4",
+            "image/jpeg"
+          ]
+        },
+        {
+          "kind": "place",
+          "type": "place",
+          "label": {
+            "es": "Lugar",
+            "en": "Place"
+          },
+          "formats": [
+            "place/geojson",
+            "place/json"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "type": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif"
+          ],
+          "tool": "photo_import",
+          "id": "photo",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "source_uri": "$uri?",
+            "source_revision": "$revision?"
+          },
+          "gives": {
+            "kind": "photo",
+            "id": "photo_id",
+            "title": "title"
+          },
+          "does": {
+            "es": "Añade la imagen a la biblioteca de fotos",
+            "en": "Adds the image to the photo library"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif"
+          ],
+          "into": "album",
+          "tool": "photo_import",
+          "id": "photo-into-album",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "album_id": "$into",
+            "source_uri": "$uri?",
+            "source_revision": "$revision?"
+          },
+          "does": {
+            "es": "Añade la imagen al álbum",
+            "en": "Adds the image to the album"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif"
+          ],
+          "into": "board",
+          "tool": "photo_import",
+          "id": "photo-into-board",
+          "args": {
+            "path": "$path",
+            "title": "$title?",
+            "board_id": "$into",
+            "source_uri": "$uri?",
+            "source_revision": "$revision?"
+          },
+          "does": {
+            "es": "Añade la imagen como última toma del tablero",
+            "en": "Adds the image as the last shot of the board"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "video/mp4",
+            "video/webm",
+            "video/mov",
+            "video/mkv"
+          ],
+          "tool": "photo_import",
+          "id": "video",
+          "args": {
+            "path": "$path",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "video",
+            "id": "video_id"
+          },
+          "does": {
+            "es": "Añade el vídeo a la biblioteca y saca sus fotogramas",
+            "en": "Adds the video to the library and takes its frames"
+          },
+          "time": "seconds"
+        },
+        {
+          "kinds": [
+            "kafka/document"
+          ],
+          "tool": "visual_document_import",
+          "args": {
+            "uri": "$uri"
+          },
+          "wait": {
+            "job": "job_id",
+            "tool": "visual_document_import_status",
+            "args": {
+              "job_id": "$job"
+            },
+            "state": "status",
+            "done": [
+              "done"
+            ],
+            "failed": [
+              "error",
+              "interrupted",
+              "held",
+              "not_found"
+            ],
+            "every_s": 2
+          },
+          "gives": {
+            "kind": "album",
+            "id": "stats.album_id"
+          },
+          "does": {
+            "es": "Crea un álbum con las páginas del PDF",
+            "en": "Makes an album with the pages of the PDF"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": [
+        {
+          "kind": "album",
+          "tool": "board_from_album",
+          "args": {
+            "album_id": "$id",
+            "title": "$title?"
+          },
+          "gives": {
+            "kind": "board",
+            "id": "id",
+            "title": "title"
+          },
+          "does": {
+            "es": "Monta un tablero con las fotos del álbum, en su orden",
+            "en": "Makes a board with the photos of the album, in order"
+          },
+          "time": "seconds"
+        },
+        {
+          "kind": "board",
+          "tool": "board_video",
+          "args": {
+            "board_id": "$id"
+          },
+          "gives": {
+            "type": "video/mp4",
+            "path": "path",
+            "title": "title"
+          },
+          "does": {
+            "es": "Hace un vídeo con las tomas, sus pies y su duración",
+            "en": "Makes a video with the shots, their captions and their times"
+          },
+          "time": "seconds"
+        },
+        {
+          "kind": "photo",
+          "tool": "photos_describe",
+          "args": {
+            "photo_id": "$id",
+            "caption": true
+          },
+          "gives": {
+            "type": "text/plain",
+            "text": "caption"
+          },
+          "does": {
+            "es": "Describe la foto con palabras",
+            "en": "Describes the photo in words"
+          },
+          "time": "seconds",
+          "needs": [
+            "model"
+          ],
+          "quality": "guess"
+        }
+      ]
+    }
   },
   "provides": {
-    "skills": {"slugs": ["photo-library-curation", "image-composition", "revision-aware-media"], "limit": 3}
+    "skills": {
+      "slugs": [
+        "photo-library-curation",
+        "image-composition",
+        "revision-aware-media"
+      ],
+      "limit": 3
+    }
   },
   "notes": "Indexes local photo folders with CLIP embeddings and hands the model compact search results plus contact-sheet images. Never modifies, moves or deletes originals.",
-  "skills": {"slugs": ["photo-library-curation", "image-composition", "revision-aware-media"], "limit": 3}
+  "skills": {
+    "slugs": [
+      "photo-library-curation",
+      "image-composition",
+      "revision-aware-media"
+    ],
+    "limit": 3
+  }
 }

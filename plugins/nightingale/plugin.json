@@ -83,6 +83,9 @@
   },
   "notes": "Start explicitly from Hoard Hub. Data and Calculation default OFF. MCP discovery reads the static catalog without starting the server or engines. Full native tools and data remain available after explicit activation.",
   "x-family": {
+    "hosted": true,
+    "link_check": {"health_tool": "nightingale_link_health"},
+    "status_path": "/data/api/health",
     "handoffs": [
       {"v": 1, "tool": "dataset_from_revision", "accepts": ["file", "dataset"], "result_kind": "dataset"}
     ],

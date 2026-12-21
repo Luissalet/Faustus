@@ -1,6 +1,23 @@
 {
   "schema": 1,
   "x-family": {
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "link", "type": "page", "label": {"es": "Página guardada", "en": "Saved page"}, "formats": ["text/markdown", "link/url"]},
+        {"kind": "highlight", "type": "quote", "label": {"es": "Subrayado", "en": "Highlight"}, "formats": ["quote/json", "text/markdown"]},
+        {"kind": "collection", "type": "text", "label": {"es": "Colección de lecturas", "en": "Reading collection"}, "formats": ["text/markdown"]}
+      ],
+      "accepts": [
+        {"type": "link", "tool": "save_link", "args": {"url": "$url"}, "gives": {"kind": "link", "id": "id"}, "does": {"es": "Guarda la página y extrae su texto", "en": "Saves the page and extracts its text"}, "time": "seconds", "needs": ["internet"]},
+        {"id": "media_download_video", "type": "link", "tool": "media_download", "args": {"url": "$url", "format": "video", "save_link": false, "wait": false}, "gives": {"type": "video/mp4", "path": ["files.0.path", "files.0"], "title": "title"}, "does": {"es": "Descarga el vídeo que hay en esa dirección", "en": "Downloads the video at that address"}, "time": "minutes", "needs": ["internet"], "quality": "good", "wait": {"job": "id", "tool": "media_status", "args": {"id": "$job", "wait_s": 20}, "state": "status", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 2}},
+        {"id": "media_download_audio", "type": "link", "tool": "media_download", "args": {"url": "$url", "format": "audio", "save_link": false, "wait": false}, "gives": {"type": "audio/mp3", "path": ["files.0.path", "files.0"], "title": "title"}, "does": {"es": "Descarga solo el sonido del vídeo o el pódcast", "en": "Downloads only the sound of the video or podcast"}, "time": "minutes", "needs": ["internet"], "quality": "good", "wait": {"job": "id", "tool": "media_status", "args": {"id": "$job", "wait_s": 20}, "state": "status", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 2}}
+      ],
+      "delivers": [
+        {"kind": "link", "tool": "listen_link", "args": {"id": "$id"}, "uses": ["prospero"], "gives": {"type": "audio/mp3", "path": "file"}, "does": {"es": "Lee la página en voz alta", "en": "Reads the page aloud"}, "time": "minutes", "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}], "wait": {"job": "link_id", "tool": "listen_status", "args": {"id": "$job", "wait_s": 20}, "state": "status", "done": ["done"], "failed": ["failed", "none"], "every_s": 2}}
+      ]
+    },
+    "link_check": {"health_tool": "links_link_health"},
     "isolated_instance": {
       "data_env": "LINKS_DATA_DIR",
       "port_env": "LINKS_PORT",
@@ -74,6 +91,7 @@
     "site-map",
     "site-crawl",
     "site-crawl-history",
+    "context-pack",
     "faustus-copilot"
   ],
   "placeholders": [

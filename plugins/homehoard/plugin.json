@@ -20,7 +20,11 @@
     "prefilled-add-form",
     "warranty-overview",
     "home-assistant-gateway",
-    "home-assistant-rules"
+    "home-assistant-rules",
+    "physical-labels",
+    "phone-label-pages",
+    "faults-and-repairs",
+    "printable-parts"
   ],
   "placeholders": [
     "HOMEHOARD_DIR",
@@ -84,11 +88,32 @@
     ]
   },
   "x-family": {
+    "hosted": {"sleep": false},
+    "link_check": {"health_tool": "homehoard_link_health"},
     "isolated_instance": {
       "data_env": "HOMEHOARD_DATA_DIR",
       "port_env": "HOMEHOARD_PORT"
     },
     "agenda": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "item", "type": "item", "label": {"es": "Objeto", "en": "Object"}, "formats": ["item/json", "text/markdown"]},
+        {"kind": "room", "type": "table", "label": {"es": "Habitación", "en": "Room"}, "formats": ["table/csv", "text/markdown"]},
+        {"kind": "container", "type": "table", "label": {"es": "Mueble o caja", "en": "Furniture or box"}, "formats": ["table/csv", "text/markdown"]},
+        {"kind": "task", "type": "deadline", "label": {"es": "Mantenimiento", "en": "Maintenance"}, "formats": ["deadline/json", "deadline/ics"]},
+        {"kind": "kit", "type": "table", "label": {"es": "Kit", "en": "Kit"}, "formats": ["text/markdown", "table/csv"]},
+        {"kind": "loan", "type": "deadline", "label": {"es": "Préstamo", "en": "Loan"}, "formats": ["deadline/json"]},
+        {"kind": "delivery", "type": "product", "label": {"es": "Entrega recibida", "en": "Received delivery"}, "formats": ["product/json", "table/csv"]},
+        {"kind": "home", "type": "mesh", "label": {"es": "Plano de la casa", "en": "House plan"}, "formats": ["mesh/glb", "mesh/obj"]}
+      ],
+      "accepts": [
+        {"type": "product", "tool": "item_add_from_purchase", "args": {"name": "$title", "source_ref": "$uri?"}, "gives": {"kind": "item", "uri": "uri"}, "asks": [{"arg": "room", "label": {"es": "Habitación", "en": "Room"}, "required": false}, {"arg": "place", "label": {"es": "Mueble o caja", "en": "Furniture or box"}, "required": false}], "does": {"es": "Lo añade a la casa, por colocar si no dices dónde", "en": "Adds it to the home, to be put away if you give no place"}, "time": "seconds"},
+        {"type": ["image/jpeg", "image/png", "image/webp"], "into": "item", "tool": "home_item_photo", "args": {"item": "$into", "path": "$path"}, "does": {"es": "Pone la imagen como foto del objeto", "en": "Uses the image as the photo of the object"}, "time": "seconds"},
+        {"type": ["document/pdf", "document/docx", "image"], "into": "item", "tool": "home_item_add_paper", "args": {"item": "$into", "path": "$path"}, "asks": [{"arg": "kind", "label": {"es": "Tipo de papel", "en": "Kind of paper"}, "required": false}], "does": {"es": "Guarda el papel con el objeto: factura, garantía o manual", "en": "Keeps the paper with the object: invoice, warranty or manual"}, "time": "seconds"}
+      ],
+      "delivers": []
+    },
     "handoffs": [
       {"v": 1, "tool": "reserve_inventory", "accepts": ["dantzig/plan"], "result_kind": "homehoard/collection"},
       {"v": 1, "tool": "receive_delivery_lines", "accepts": ["hermes/shipment"], "result_kind": "homehoard/item"}
@@ -103,7 +128,10 @@
       {"uri": "hoard://homehoard/location/container-{id}", "path": "/container/{id}?from=hoard"},
       {"uri": "hoard://homehoard/room/{id}", "path": "/room/{id}?from=hoard"},
       {"uri": "hoard://homehoard/container/{id}", "path": "/container/{id}?from=hoard"},
+      {"uri": "hoard://homehoard/home/{id}", "path": "/plan?from=hoard"},
       {"uri": "hoard://homehoard/task/{id}", "path": "/maintenance?task={id}&from=hoard"},
+      {"uri": "hoard://homehoard/label/{id}", "path": "/t/{id}"},
+      {"uri": "hoard://homehoard/fault/{id}", "path": "/averia/{id}"},
       {"uri": "hoard://homehoard/kit/{id}", "path": "/kits?kit={id}&from=hoard"},
       {"uri": "hoard://homehoard/loan/{id}", "path": "/loans?loan={id}&from=hoard"},
       {"uri": "hoard://homehoard/collection/{id}", "path": "/kits?collection={id}&from=hoard"},
@@ -122,7 +150,9 @@
     "writes": ["appliance", "location"],
     "events": [
       "homehoard.item.created",
-      "homehoard.maintenance.done"
+      "homehoard.maintenance.done",
+      "homehoard.fault.opened",
+      "homehoard.fault.fixed"
     ]
   }
 }

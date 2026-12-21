@@ -2,17 +2,66 @@
   "schema": 1,
   "id": "cyrano",
   "name": "Boltagon's Hoard",
-  "purpose": "Local voice input with natural dictation and structured extraction.",
+  "purpose": "Local dictation, timed transcripts of recordings, subtitles and text to speech.",
   "capabilities": [
     "dictation",
     "voice-input",
     "speech-to-text",
     "text-to-speech",
-    "structured-dictation"
+    "cast-reading",
+    "structured-dictation",
+    "transcript-library",
+    "subtitles"
   ],
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Las voces se quedan cargadas en la gráfica.", "en": "The voices stay loaded on the graphics card."}},
     "copilot": true,
     "canonical_id": "boltagon",
+    "open": [
+      {"uri": "hoard://boltagon/transcript/{id}", "locator": "phrase:{phrase}", "path": "/#/t/{id}?phrase={phrase}"},
+      {"uri": "hoard://boltagon/transcript/{id}", "locator": "ms:{at}", "path": "/#/t/{id}?at={at}"},
+      {"uri": "hoard://boltagon/transcript/{id}", "path": "/#/t/{id}"},
+      {"uri": "hoard://boltagon/reading/{id}", "locator": "ms:{at}", "path": "/#/escuchar/{id}?at={at}"},
+      {"uri": "hoard://boltagon/reading/{id}", "path": "/#/escuchar/{id}"}
+    ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "transcript", "type": "text", "label": {"es": "Transcripción", "en": "Transcript"},
+         "formats": ["text/markdown", "text/plain", "text/srt", "text/vtt", "audio/wav", "audio/mp3", "audio/ogg"]},
+        {"kind": "reading", "type": "audio", "label": {"es": "Lectura en voz alta", "en": "Reading aloud"},
+         "formats": ["audio/mp3", "audio/wav", "audio/m4a", "audio/ogg", "text/markdown", "text/plain", "text/srt"]}
+      ],
+      "accepts": [
+        {"type": ["audio", "video"], "tool": "transcript_create", "args": {"path": "$path", "title": "$title?"},
+         "gives": {"kind": "transcript", "id": "id", "title": "title"},
+         "does": {"es": "Transcribe la grabación por frases, con sus tiempos", "en": "Transcribes the recording as timed phrases"},
+         "time": "minutes", "needs": ["gpu"], "quality": "good",
+         "wait": {"job": "id", "tool": "transcript_get", "args": {"transcript_id": "$job"}, "state": "status",
+                  "done": ["done"], "failed": ["error", "cancelled"], "every_s": 3}},
+        {"type": ["text/markdown", "text/plain"], "tool": "listening_create",
+         "args": {"text": "$text", "title": "$title?", "source": "$origin?"},
+         "gives": {"kind": "reading", "id": "id", "title": "title"},
+         "does": {"es": "Lee el texto en voz alta y lo guarda para escucharlo", "en": "Reads the text aloud and keeps it to listen"},
+         "time": "minutes",
+         "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}],
+         "wait": {"job": "id", "tool": "listening_get", "args": {"reading_id": "$job"}, "state": "state",
+                  "done": ["done"], "failed": ["error", "cancelled"], "every_s": 2}},
+        {"type": ["document/pdf", "document/docx", "document/odt", "document/epub", "document/rtf", "document/html"],
+         "tool": "listening_create", "id": "listening_document",
+         "args": {"path": "$path", "title": "$title?", "source": "$origin?"},
+         "gives": {"kind": "reading", "id": "id", "title": "title"},
+         "does": {"es": "Lee el documento en voz alta, con sus capítulos", "en": "Reads the document aloud, with its chapters"},
+         "time": "minutes",
+         "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}],
+         "wait": {"job": "id", "tool": "listening_get", "args": {"reading_id": "$job"}, "state": "state",
+                  "done": ["done"], "failed": ["error", "cancelled"], "every_s": 2}}
+      ],
+      "delivers": []
+    },
+    "handoffs": [
+      {"v": 1, "tool": "timed_transcript", "accepts": ["hoard://atlas/file/*"], "result_kind": "atlas/file"}
+    ],
     "stream_routes": [
       {"route": "voice/speak", "method": "POST", "path": "/api/voice/speak", "body": "json"},
       {"route": "voice/jobs/{job_id}/stream", "method": "GET", "path": "/api/voice/jobs/{job_id}/stream", "response": "ndjson", "cancel": "voice/jobs/{job_id}/cancel"},
@@ -81,7 +130,7 @@
       "CYRANO_TOKEN_FILE"
     ]
   },
-  "notes": "Use speech_transcribe for a turn, transcribe_file/status/cancel for file jobs, and voice_tts for a WAV. Use dictation_understand, dictation_audio or dictation_session_open for structured dictation. The caller chooses follow-up questions and application actions.",
+  "notes": "Use speech_transcribe for a turn, transcribe_file/status/cancel for file jobs whose result is not kept, and transcript_create/get/edit/export/send for a recording that is reviewed, turned into subtitles or sent to minutes. Use voice_tts for a WAV. To read a chapter with a voice per character, use reading_voices, reading_cast_suggest, reading_prepare and reading_export. Use dictation_understand, dictation_audio or dictation_session_open for structured dictation. The caller chooses follow-up questions and application actions.",
   "x-knowledge": {
     "writes": [],
     "events": []

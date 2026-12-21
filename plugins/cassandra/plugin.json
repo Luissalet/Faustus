@@ -74,6 +74,31 @@
     "optional_env": []
   },
   "x-family": {
+    "link_check": {
+      "health_tool": "cassandra_link_health",
+      "tools": [
+        "audit_search",
+        "audit_stats",
+        "cassandra_link_health",
+        "faustus_attention",
+        "faustus_farm",
+        "gpu_timeline",
+        "logs_search",
+        "secrets_audit",
+        "site_history",
+        "sites_seo",
+        "sites_seo_baseline",
+        "sites_seo_run",
+        "sites_status",
+        "sites_watch",
+        "svc_history",
+        "svc_incidents",
+        "svc_restart",
+        "svc_status",
+        "svc_watch",
+        "svc_why_down"
+      ]
+    },
     "agenda": true,
     "copilot": {
       "provider": "faustus",

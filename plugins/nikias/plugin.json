@@ -22,6 +22,8 @@
     "figure-look",
     "painted-3mf-import",
     "batch-coloring",
+    "image-projection",
+    "print-setup",
     "coloring-versions",
     "print-height-export",
     "family-file-exchange",
@@ -31,16 +33,47 @@
     "production-planning"
   ],
   "x-family": {
+    "hosted": true,
+    "link_check": {
+      "health_tool": "nikias_link_health"
+    },
     "open": [
-      {"uri": "hoard://nikias/project/{id}", "path": "/#/project/{id}"},
-      {"uri": "hoard://nikias/figure/{id}", "path": "/#/figure/{id}"},
-      {"uri": "hoard://nikias/reference/{project}/{id}", "path": "/#/project/{project}/reference/{id}"},
-      {"uri": "hoard://nikias/export/{project}/{id}", "path": "/#/project/{project}/export/{id}"},
-      {"uri": "hoard://nikias/part/{project}/{id}", "path": "/#/project/{project}/part/{id}"},
-      {"uri": "hoard://nikias/export/{id}", "path": "/#/project/{id}/export"}
+      {
+        "uri": "hoard://nikias/project/{id}",
+        "path": "/#/project/{id}"
+      },
+      {
+        "uri": "hoard://nikias/figure/{id}",
+        "path": "/#/figure/{id}"
+      },
+      {
+        "uri": "hoard://nikias/reference/{project}/{id}",
+        "path": "/#/project/{project}/reference/{id}"
+      },
+      {
+        "uri": "hoard://nikias/export/{project}/{id}",
+        "path": "/#/project/{project}/export/{id}"
+      },
+      {
+        "uri": "hoard://nikias/part/{project}/{id}",
+        "path": "/#/project/{project}/part/{id}"
+      },
+      {
+        "uri": "hoard://nikias/export/{id}",
+        "path": "/#/project/{id}/export"
+      }
     ],
     "handoffs": [
-      {"v": 1, "tool": "colour_mesh", "accepts": ["phidias/project", "phidias/export", "vulcan/model"], "result_kind": "nikias/project"}
+      {
+        "v": 1,
+        "tool": "colour_mesh",
+        "accepts": [
+          "phidias/project",
+          "phidias/export",
+          "vulcan/model"
+        ],
+        "result_kind": "nikias/project"
+      }
     ],
     "isolated_instance": {
       "data_env": "NIKIAS_DATA_DIR",
@@ -48,10 +81,133 @@
     },
     "production": {
       "handoffs": [
-        {"accepts": "closed-print-mesh", "produces": ["coloured-3mf"], "skill": "studio-nikias-print-color", "check": {"en": "Check the colour regions, supports and geometry. For multiple filaments, export the painted orca 3MF and verify deposited colours with hub_print_slice and profiles in palette order. For one filament, use a standard one-colour 3MF.", "es": "Comprueba las zonas de color, los soportes y la geometría. Para varios filamentos, exporta el 3MF pintado orca y comprueba los colores depositados con hub_print_slice y los perfiles en orden de paleta. Para un filamento, usa un 3MF estándar de un color."}}
+        {
+          "accepts": "closed-print-mesh",
+          "produces": [
+            "coloured-3mf"
+          ],
+          "skill": "studio-nikias-print-color",
+          "check": {
+            "en": "Check the colour regions, supports and geometry. For multiple filaments, export the painted orca 3MF and verify deposited colours with hub_print_slice and profiles in palette order. For one filament, use a standard one-colour 3MF.",
+            "es": "Comprueba las zonas de color, los soportes y la geometría. Para varios filamentos, exporta el 3MF pintado orca y comprueba los colores depositados con hub_print_slice y los perfiles en orden de paleta. Para un filamento, usa un 3MF estándar de un color."
+          }
+        }
       ]
     },
-    "copilot": true
+    "copilot": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {
+          "kind": "project",
+          "type": "mesh",
+          "label": {
+            "es": "Figura",
+            "en": "Figure"
+          },
+          "formats": [
+            "mesh/3mf",
+            "mesh/glb",
+            "mesh/stl",
+            "image/png",
+            "style/json"
+          ]
+        },
+        {
+          "kind": "figure",
+          "type": "mesh",
+          "label": {
+            "es": "Figura de la biblioteca",
+            "en": "Library figure"
+          },
+          "formats": [
+            "mesh/stl",
+            "image/png"
+          ]
+        }
+      ],
+      "accepts": [
+        {
+          "type": [
+            "mesh/stl",
+            "mesh/3mf",
+            "mesh/glb",
+            "mesh/obj"
+          ],
+          "tool": "project_create",
+          "id": "figure",
+          "args": {
+            "source": "$path",
+            "name": "$title?",
+            "copy_file": true
+          },
+          "gives": {
+            "kind": "project",
+            "id": "id",
+            "title": "name"
+          },
+          "does": {
+            "es": "Abre la figura y la separa en piezas para colorearla",
+            "en": "Opens the figure and cuts it into parts to colour it"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "into": "project",
+          "tool": "source_add",
+          "id": "reference",
+          "args": {
+            "project_id": "$into",
+            "path": "$path",
+            "name": "$title?"
+          },
+          "does": {
+            "es": "Añade la imagen como referencia de color",
+            "en": "Adds the image as a colour reference"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": [
+            "mesh/glb",
+            "mesh/obj"
+          ],
+          "into": "project",
+          "tool": "source_add",
+          "id": "textured",
+          "args": {
+            "project_id": "$into",
+            "path": "$path",
+            "name": "$title?"
+          },
+          "does": {
+            "es": "Usa el modelo con texturas para dar color a la figura",
+            "en": "Uses the textured model to colour the figure"
+          },
+          "time": "seconds"
+        },
+        {
+          "type": "style/json",
+          "into": "project",
+          "tool": "palette_apply",
+          "args": {
+            "project_id": "$into",
+            "style": "$json"
+          },
+          "does": {
+            "es": "Pinta la figura con esos colores",
+            "en": "Paints the figure with those colours"
+          },
+          "time": "seconds"
+        }
+      ],
+      "delivers": []
+    }
   },
   "placeholders": [
     "NIKIAS_DIR",
@@ -115,7 +271,7 @@
       "NIKIAS_DATA_DIR"
     ]
   },
-  "notes": "library_scan lists the figures (query, group); project_create opens an STL or painted 3MF and cuts it into regions. batch_start queues multiple library figures. version_save and version_restore keep palettes and face colours. result_export accepts height_mm. family_import and family_send_export transfer files through family apps. publish_to_memory saves palettes and dimensions with family addresses. source_find proposes references by the figure's name in the user's folders and source_fetch looks the character up on the web; source_add takes a textured model, a picture or a folder and, for a model, says how well it fits the figure (fit under about 0.012 = same pose, colours pass directly; otherwise it is only a reference for the vision model). color_start mode auto|model|ai colours in the background (job_status); colors sets how many print colours; wish is free text for the vision model. figure_look what=clay|regions|color|compare|model|sources returns a picture from a named view, several views, a yaw/pitch or a close-up region [x, y, z, radius] in the figure's units; regions are numbered in the picture and those numbers are what paint regions takes. palette_set edits colours by position, count, merge [keep, remove], and base (colour 1); paint fills regions, patches around faces or brush spots; clean absorbs patches narrower than min_patch % of the figure's size; paint_undo takes back the last change. result_export writes into a Multicolor folder next to the figure; formats parts, parts-bambu and parts-prusa write one closed solid per colour (skin_depth in % of the figure's size, repair on by default, split also writes each separate piece as an STL). print_check says whether the figure is a closed, outward-facing solid and lists its loose pieces (repair: what the repair would leave). Palette indexes are 0-based (index 0 = colour 1, the object's own). Z is up.",
+  "notes": "library_scan lists the figures (query, group); project_create opens an STL or painted 3MF and cuts it into regions. batch_start queues a list of figures or a whole collection, batch_review accepts results and batch_export writes the accepted ones. version_save and version_restore keep palettes and face colours. print_setup sets the print height and the loose pieces (base, glasses) that go in the 3MF, each in a palette colour. source_project finds the view of the figure whose outline matches a reference picture and paints what it sees (camera.agreement from 0.86 is the same pose). bench_set, bench_run and bench_result measure the AI colouring against versions coloured by hand. family_import and family_send_export transfer files through family apps. publish_to_memory saves palettes and dimensions with family addresses. source_find proposes references by the figure's name in the user's folders and source_fetch looks the character up on the web; source_add takes a textured model, a picture or a folder and, for a model, says how well it fits the figure (fit under about 0.012 = same pose, colours pass directly; otherwise it is only a reference for the vision model). color_start mode auto|model|ai colours in the background (job_status); colors sets how many print colours; wish is free text for the vision model. figure_look what=clay|regions|color|compare|model|sources returns a picture from a named view, several views, a yaw/pitch or a close-up region [x, y, z, radius] in the figure's units; regions are numbered in the picture and those numbers are what paint regions takes. palette_set edits colours by position, count, merge [keep, remove], and base (colour 1); paint fills regions, patches around faces or brush spots; clean absorbs patches narrower than min_patch % of the figure's size; paint_undo takes back the last change. result_export writes into a Multicolor folder next to the figure; formats parts, parts-bambu and parts-prusa write one closed solid per colour (skin_depth in % of the figure's size, repair on by default, split also writes each separate piece as an STL). print_check says whether the figure is a closed, outward-facing solid and lists its loose pieces (repair: what the repair would leave). Palette indexes are 0-based (index 0 = colour 1, the object's own). Z is up.",
   "skills": {
     "slugs": [
       "blender-asset-production",
@@ -131,7 +287,10 @@
     "limit": 6
   },
   "x-knowledge": {
-    "writes": ["project", "export"],
+    "writes": [
+      "project",
+      "export"
+    ],
     "events": []
   }
 }
