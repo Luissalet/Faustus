@@ -903,6 +903,33 @@ def prepare_current_request_input(
     return messages, allowance
 
 
+_SYSTEM_CUT_MARK = "\n[System prompt shortened for context limits]\n"
+
+
+def _system_prompt_cut(message: Dict[str, Any], keep: int) -> Dict[str, Any]:
+    """`message` with `keep` characters of its text: two thirds from the start (who the assistant is and its
+    rules) and one from the end, where each turn adds what only holds for that turn."""
+    text = message.get("content")
+    if not isinstance(text, str) or len(text) <= keep:
+        return message
+    tail = keep // 3
+    return {**message, "content": text[:keep - tail].rstrip() + _SYSTEM_CUT_MARK + text[-tail:].lstrip()}
+
+
+def _widest_system_prompt(message: Dict[str, Any], fits) -> Dict[str, Any]:
+    """The longest cut of `message` that still `fits`, never under 2000 characters."""
+    if fits(message):
+        return message
+    low, high = 2000, len(message.get("content") or "")
+    while high - low > 200:
+        middle = (low + high) // 2
+        if fits(_system_prompt_cut(message, middle)):
+            low = middle
+        else:
+            high = middle
+    return _system_prompt_cut(message, low)
+
+
 def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: int = 512, *,
                      preserve_current_request: bool = False) -> List[Dict]:
     """Trim messages to fit within context_length.
@@ -981,14 +1008,16 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
                 break
         return _sanitize_tool_messages(result + protected_msgs + convo_msgs)
 
-    # 2. Still too big — truncate the first system message (but keep more than 500 chars)
+    # 2. Still too big — shorten the first system message, only as far as needed
+    whole_system = None
     if essential_system and not preserve_current_request:
         sys_text = essential_system[0].get("content", "")
         if isinstance(sys_text, str) and len(sys_text) > 2000:
-            truncated_system = dict(essential_system[0])
-            truncated_system["content"] = sys_text[:2000] + "\n[System prompt truncated for context limits]"
-            essential_system = [truncated_system] + essential_system[1:]
+            whole_system = essential_system[0]
+            essential_system = [_system_prompt_cut(whole_system, 2000)] + essential_system[1:]
             if _fits(convo_msgs):
+                essential_system[0] = _widest_system_prompt(
+                    whole_system, lambda first: _fits(convo_msgs, systems=[first] + essential_system[1:]))
                 return _sanitize_tool_messages(essential_system + protected_msgs + convo_msgs)
 
     # 3. Still too big — drop older conversation turns BUT always keep the
@@ -1018,6 +1047,10 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
     while recent_msgs and not _fits(old_msgs + recent_msgs + current_msg):
         recent_msgs.pop(0)
     convo_msgs = old_msgs + recent_msgs + current_msg
+    if whole_system is not None and _fits(convo_msgs):
+        # The turns that went may have left more room than the cut prompt needs.
+        essential_system[0] = _widest_system_prompt(
+            whole_system, lambda first: _fits(convo_msgs, systems=[first] + essential_system[1:]))
 
     # 4. Everything droppable is gone.  Before touching the user's own words,
     # claw back room from what is still resident (system prompt, primer,
@@ -2530,7 +2563,7 @@ async def apply_midturn_pressure(
         except Exception as e:  # noqa: BLE001
             logger.warning("apply_midturn_pressure maybe_compact failed: %s", e)
 
-    report["tokens_after"] = estimate_tokens(current)
+    report["tokens_after"] = estimate_tokens_for(current, model)
 
     if durable_overflow and session_id:
         try:
