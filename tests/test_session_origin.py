@@ -49,6 +49,16 @@ def test_who_sends_a_turn(chats, monkeypatch):
     assert so.turn_caller(request(), theirs, origin="person") is None
 
 
+def test_an_app_that_does_not_say_it_is_only_a_guess(chats, monkeypatch):
+    from services import hoard_copilot
+    monkeypatch.setattr(hoard_copilot, "get_store", lambda: SimpleNamespace(app_of=lambda sid: "baird"))
+    sid = chats.new("Recording")
+    caller = so.turn_caller(request(), sid)
+    assert caller.name == "baird" and not caller.sure
+    so.mark(sid, caller)
+    assert not so.is_machine(sid), "a button in the app's page may be behind it"
+
+
 def test_a_chat_the_person_writes_in_becomes_theirs_for_good(chats):
     sid = chats.new(origin=Caller("app", "hermes"))
     assert so.is_machine(sid)

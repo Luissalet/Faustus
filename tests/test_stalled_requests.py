@@ -174,6 +174,18 @@ def test_a_permission_nobody_answers_counts(monkeypatch, clean):
     assert clean[0]["body"].startswith("Espera tu permiso para usar bash")
 
 
+def test_a_caller_only_deduced_takes_longer_to_stop(monkeypatch):
+    checker(monkeypatch, [None])
+    guess = Caller("app", "baird", sure=False)
+
+    async def scenario():
+        for n in range(20):
+            if await sr.admit(guess, look(n)) is not None:
+                return n
+            sr.record(guess, look(n), [sr.classify("browser_session", BLIND)])
+    assert asyncio.run(scenario()) == 9
+
+
 def test_a_failure_of_the_page_itself_only_stops_that_page(monkeypatch):
     checker(monkeypatch, [None])
     a, b = (look(1, f"https://{shop}.example/lists/cards") for shop in ("uno", "dos"))

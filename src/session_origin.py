@@ -14,7 +14,9 @@ earlier chat for the same key never found anything gets that chat back, empty,
 instead of leaving a new one each time (:func:`reusable`).
 
 A caller that says nothing is still recognised when it can be: an unattended
-turn, or a turn with no browser and no panel in a chat an app opened.
+turn, or a turn with no browser and no panel in a chat an app opened. The
+second is a guess (a button in the app's page may be behind it), so the chat
+stays the person's and only a long run of equal failures stops it.
 """
 from __future__ import annotations
 
@@ -83,7 +85,7 @@ _MACHINE = "'" + "','".join(KINDS) + "'"
 
 def mark(session_id: str, caller: Any) -> None:
     """Write whose chat this is: a new one, or one that was already a machine's. Never one the person wrote in."""
-    if not isinstance(caller, Caller):
+    if not isinstance(caller, Caller) or not caller.sure:
         return
     caller = caller.clean()
     _set(session_id, "origin_kind = :kind, origin_name = :name, origin_key = COALESCE(NULLIF(:key, ''), origin_key), "
@@ -139,7 +141,7 @@ def turn_caller(request: Any, session_id: str, *, origin: Any = None, panel: boo
     except Exception:  # noqa: BLE001
         opened = ""
     if opened:
-        return Caller("app", opened)
+        return Caller("app", opened, sure=False)
     return Caller("job", "api") if unattended else None
 
 

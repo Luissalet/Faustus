@@ -58,6 +58,7 @@ CHECK_TIMEOUT_S = 12.0
 TRIAL_LEASE_S = 1200.0      # one real attempt at a time; a lost one frees its place after this
 KEEP_S = 14 * 86400.0
 MAX_ENTRIES = 300
+UNSURE_TIMES = 3            # a deduced caller needs this many times more failures
 TEXT_KEPT = 6000
 ENV_MATCH = 0.7             # same template (a failure of the surroundings)
 REQUEST_MATCH = 0.88        # same request (a failure of its own)
@@ -73,11 +74,14 @@ class Caller:
     name: str
     key: str = ""
     label: str = ""
+    #: False when nobody said it and it was only deduced: a click in an app's own page looks the same, so its chat is
+    #: not taken from the person and it takes more failures to stop it.
+    sure: bool = True
 
     def clean(self) -> "Caller":
         kind = self.kind if self.kind in KINDS else "background"
         return Caller(kind, str(self.name or "").strip()[:80] or kind, str(self.key or "").strip()[:200],
-                      " ".join(str(self.label or "").split())[:120])
+                      " ".join(str(self.label or "").split())[:120], self.sure)
 
 
 #: True inside a stream that an outer entry point already watches.
@@ -669,6 +673,7 @@ def record(caller: Optional[Caller], text: str, failures: Optional[List[Dict[str
         caller = caller.clean()
         t = time.time() if now is None else now
         norm, subject = normalise(text), subject_of(text)
+        limit = after() * (1 if caller.sure else UNSURE_TIMES)
         tell = None
         with _LOCK:
             doc = _doc()
@@ -700,7 +705,7 @@ def record(caller: Optional[Caller], text: str, failures: Optional[List[Dict[str
             if entry.get("lifted_by") == "check":
                 entry["misled"] = int(entry.get("misled") or 0) + 1
             entry["lifted_by"] = None
-            if entry["streak"] >= after():
+            if entry["streak"] >= limit:
                 newly = not entry.get("stopped_at") and not entry.get("notified_at")
                 entry["stopped_at"] = entry.get("stopped_at") or t
                 entry["checkable"] = bool(entry.get("checkable")) or (
@@ -748,8 +753,8 @@ def _notify(entry: Mapping[str, Any], now: float) -> None:
         reason = said["reason"][:1].upper() + said["reason"][1:]
         title = (f"{who(entry, lang)}: stopped" if lang == "en" else f"{who(entry, lang)}: parado")
         notifications.emit("request_stalled", owner=None, title=title[:140], body=f"{reason}. {said['fix']}",
-                           data={"stalled_id": entry["id"], "cause": _cause(entry).get("kind"),
-                                 "session_id": entry.get("session_id") or None})
+                           session_id=entry.get("session_id") or None,
+                           data={"stalled_id": entry["id"], "cause": _cause(entry).get("kind")})
     except Exception:  # noqa: BLE001
         logger.debug("stalled-request notification failed", exc_info=True)
 

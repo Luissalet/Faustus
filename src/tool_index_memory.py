@@ -107,6 +107,7 @@ class EmbeddingCache:
     def _load(self) -> None:
         if not self.path or not os.path.exists(self.path):
             return
+        self._drop_leftovers()
         try:
             with open(self.path, encoding="utf-8") as fh:
                 payload = json.load(fh)
@@ -163,6 +164,16 @@ class EmbeddingCache:
             # first vector remembered (a stale number would make every new
             # vector look mismatched on the next load).
             self.dimension = int(next(iter(loaded.values())).size) if loaded else None
+
+    def _drop_leftovers(self) -> None:
+        """Temporary files of a save that a shutdown cut."""
+        import glob
+        for left in glob.glob(glob.escape(self.path or "") + ".*.tmp"):
+            try:
+                if time.time() - os.path.getmtime(left) > 3600:
+                    os.remove(left)
+            except OSError:
+                pass
 
     def lookup(self, text: str) -> Optional[np.ndarray]:
         with self._lock:

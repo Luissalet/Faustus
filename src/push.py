@@ -620,6 +620,8 @@ _URL_BY_KIND = {
     "approval_pending": lambda e: f"/studio?s={e.get('session_id')}" if e.get("session_id") else "/studio",
     "approval_resolved": lambda e: f"/studio?s={e.get('session_id')}" if e.get("session_id") else "/studio",
     "task_finished": lambda e: "/",
+    # What stopped after failing the same way opens its last attempt.
+    "request_stalled": lambda e: f"/studio?s={e.get('session_id')}" if e.get("session_id") else "/studio",
     "reminder": lambda e: "/notes",
     # A mention or a question in the Agora opens its conversation (src/agora_watch.py names the place).
     "agora_mention": lambda e: _agora_url(e),
