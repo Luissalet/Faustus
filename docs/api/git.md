@@ -184,8 +184,8 @@ y el botón Rescan esperan.
 {
   "repos": [ /* todos, con `reasons`, los de atención primero */ ],
   "attention": [{
-    "id": "a1b2c3d4e5f6", "name": "faustus", "path": "D:\\LocalAI\\faustus",
-    "projects": [{"id": "p1", "name": "Faustus"}], "watched": false, "root_folder": "D:\\LocalAI",
+    "id": "a1b2c3d4e5f6", "name": "faustus", "path": "C:\\Projects\\faustus",
+    "projects": [{"id": "p1", "name": "Faustus"}], "watched": false, "root_folder": "C:\\Projects",
     "branch": "master", "detached": false, "upstream": "origin/master", "ahead": 2, "behind": 0,
     "dirty": {"staged": 0, "unstaged": 1, "untracked": 3}, "conflicts": 0,
     "reasons": [{"kind": "uncommitted", "count": 4}, {"kind": "unpushed", "count": 2}],

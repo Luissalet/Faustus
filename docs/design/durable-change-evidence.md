@@ -57,39 +57,3 @@ labelled as such. `services/review_state.py` remains authoritative for a person'
 accept/reject decisions; its checkpoint reference and the report's base refer to
 the same original workspace state but have different purposes. Delta comparison
 previews are not automatically imported into this execution history.
-
-## Verification
-
-`tests/test_changeset_receipts.py` covers reopen/restart equivalence, immutable ids,
-32 concurrent writers plus duplicate retries, owner isolation, pagination, schema
-refusal, corruption, size limits, incognito, unavailable storage, native dispatch
-envelopes, preserved worker uncertainty, HTTP permissions and State Mirror scope.
-`tests/test_studio_saved_evidence_js.py` runs actual TypeScript adapter/React
-rendering checks and pins request cancellation, safe text rendering and recovery.
-
-Combined focused suite: **237 passed**, `logs/astra-receipts-focused.xml`.
-TypeScript, Spanish translation generation/check and the production build pass.
-The existing large-bundle warning remains a separate optimization issue.
-
-Real local-model browser check: Qwen 3.5 9B created and read
-`D:\LocalAI\qa-objectives-20260907\receipt-qa-20260907.txt` in the synthetic QA
-project. Receipt `chg_ba6596fe974a49e7873f` opened from the actual turn summary;
-its original report correctly says `partial`, no verification runner, one change.
-This is not presented as a test suite passing for that synthetic file.
-
-The first reload exposed an existing final-metrics projection bug: `changeset`
-and `round_count` were absent from the saved harness fields. Both are now retained;
-an executed AST projection test and a real TypeScript history-restoration test
-pin this boundary. Old messages already saved without the reference are not
-rewritten or silently matched to a potentially different receipt.
-
-A second real Qwen turn created and read `receipt-qa-reload-20260907.txt`.
-After reloading the browser, receipt `chg_e5b448850664477a802b` still opened
-the original report, with all three rounds restored. The English request was
-answered in English. This also exposed concatenated paragraphs across a tool
-round: the separator existed in the private accumulator but not in streamed
-deltas. The normal tool-round boundary now emits that separator, covered by
-an actual agent-stream regression. A later focused pass covering this, receipt
-restoration and Codex event bounds reports **80 passed** in
-`logs/astra-receipts-stream-bounds.xml`. The new stream separator has not yet
-been rechecked in the running browser build.

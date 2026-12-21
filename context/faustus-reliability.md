@@ -7,7 +7,7 @@
 **Status:** active
 **Evidence:** confirmed
 **Source:** https://github.com/oliver-zehentleitner/keep-the-why
-**Verification:** tests/test_repository_rationale.py and isolated Q8 conversation receipts in D:/LocalAI/qa/why-web-20261005
+**Verification:** tests/test_repository_rationale.py and isolated Q8 conversation receipts
 **Revisit when:** a demonstrated retrieval need exceeds bounded lexical ranking
 
 Keep the Why stores reasons and rejected alternatives in repository Markdown.
@@ -69,7 +69,7 @@ policy treats each helper's registered spellings as the same scope decision.
 **Status:** active
 **Evidence:** confirmed
 **Source:** isolated CookHoard Q8 conversations, 2026-10-05
-**Verification:** cook-verified-summary.json and state-final.json in D:/LocalAI/qa/why-web-20261005
+**Verification:** cook-verified-summary.json and state-final.json
 **Revisit when:** price-completeness semantics change
 
 CookHoard returned complete=false and a missing tomato price. Qwen scaled

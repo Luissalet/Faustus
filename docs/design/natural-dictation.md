@@ -115,12 +115,6 @@ tokens. Spacing and the Unicode minus glyph can change without altering their
 meaning; an explicit abandoned quantity may still be deleted in a correction.
 The text evaluator now preserves these symbols in its scoring too.
 
-Validation: 45 focused editor/cleanup tests pass and all 21 text scenarios match
-through the production editor with qwen3.8-27b-q8-llamacpp on port 8081 (short
-answers take the existing no-model path). These are text-stage checks, not new
-audio accuracy measurements. This does not prove all semantic deletions safe.
-Report: `D:/LocalAI/qa-rambler-numbers-isolated-20261005.json`.
-
 ### Follow-up: short turns and independent ASR comparison
 
 The voice frontend previously rejected all normalized utterances of two or fewer
@@ -229,33 +223,6 @@ formatting when used as commands. Quoted phrases and discussion of the words
 remain literal. This is part of the existing cleanup call, with no extra model
 request or blind phrase replacement.
 
-An isolated text-stage comparison against `qwen3.8-27b-q8-llamacpp` on port 8081
-improved four formatting cases from 1/4 to 4/4, taking 2.30–4.56 seconds per
-case after the change. The evaluator now checks line and paragraph boundaries:
-word-only normalization previously hid missing paragraph breaks. These are
-synthetic transcript tests, not evidence of recognizing those commands from audio.
-Reports: `D:/LocalAI/qa-rambler-format-baseline-20261005.json` and
-`D:/LocalAI/qa-rambler-format-after-20261005.json`. Re-score the baseline with
-the current `matches_expected` function; its original word-only scores missed
-two formatting failures.
-
-A subsequent 25-case production-editor run matched 18 expected outputs but
-encountered 11 model timeouts, preserving the original transcript or draft each
-time. All completed model responses matched their expected text. This does not
-pass the end-to-end reliability gate: the formatting feature worked in the
-focused run, while model latency remains an unresolved limit. The model health
-endpoint still returned `ok`; the cause of the slow responses was not established.
-See `D:/LocalAI/qa-rambler-format-full-20261005.json`. The focused backend suite
-(natural dictation, STT cleanup and Parakeet) passed 50 tests.
-
-Three additional cases exposed remaining limits: quoted formatting phrases were
-preserved, a combined correction plus line break timed out, and an English list
-was rejected as a non-faithful edit. An instrumented repeat showed the model
-returning `Ingredients\nmilk\ne`, truncating `eggs` to `e`; Faustus correctly
-kept the original rather than accepting it. Do not treat English list formatting
-or combined correction/formatting as reliably validated yet. Follow-up report:
-`D:/LocalAI/qa-rambler-format-heldout-20261005.json`.
-
 ### Follow-up: explicit lines (2026-10-05)
 
 The editor can now return `{"text": ["first line", "", "next paragraph"]}`;
@@ -264,18 +231,6 @@ field a string. Single-string model responses remain supported. This avoids
 requiring the model to combine JSON newline escapes with the following word.
 The previously truncated English list now retains `eggs` in full. Blank entries
 preserve paragraph boundaries, and the same fidelity checks run after joining.
-
-The updated production editor matched all 28 expected outputs on Qwen 3.8,
-with no timeouts in this run. One quoted-hesitation proposal was rejected and
-fell back to the already correct original; the other 27 cases passed without
-fallback (four short responses bypass the model). Model-completed calls had
-median latency 2.56 seconds. Three additional unseen cases also passed: signed
-quantities/percentages/fractions in a list, another English list, and a Spanish
-paragraph. Reports: `D:/LocalAI/qa-rambler-lines-full-20261005.json` and
-`D:/LocalAI/qa-rambler-lines-heldout-20261005.json`. The backend suite passed
-56 tests, including malformed arrays and paragraph preservation. This remains
-text-stage evidence; it does not establish microphone recognition quality or
-explain the previous run's server timeouts.
 
 Research checked [llama.cpp's request sampling options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
 and [vLLM's transcription defaults](https://github.com/vllm-project/vllm/blob/main/vllm/entrypoints/speech_to_text/transcription/protocol.py).
@@ -292,14 +247,6 @@ paragraph. The expected draft is never substituted for a failed actual result.
 All six turns failed in the initial live run: the first timed out, then later
 responses contained malformed JSON such as `{"textVC`. The draft stayed intact.
 The server health endpoint still reported `ok`.
-
-A diagnostic repeat with per-request `cache_prompt: false` also failed all six
-turns (four timeouts and two malformed responses). This option is documented in
-the [llama.cpp server API](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
-No server settings or sampling defaults were changed; disabling prompt reuse
-did not establish or fix the root cause. Reports:
-`D:/LocalAI/qa-rambler-revision-chain-20261005.json` (original run) and
-`D:/LocalAI/qa-rambler-revision-chain-diagnostic-20261005.json` (no-cache run).
 
 The editor now reports malformed JSON, missing text and invalid line arrays as
 `invalid_model_output`, separately from transport failures (`editor_unavailable`).
@@ -323,15 +270,6 @@ response remains inconclusive. The updated probe classified this live engine
 as broken. Combined recovery, engine and dictation tests: 99 passed, one
 POSIX-only integration test skipped on Windows.
 
-Clearing a slot through `/slots/0?action=erase` was unavailable (HTTP 501:
-requires `--slot-save-path`). A process restart was denied by Windows because
-the engine belongs to `example-user`, while this session runs as `codexsandboxoffline`.
-`D:/LocalAI/Restart-RamblerEngine.ps1` is prepared for the owning account: it
-validates the model/executable and idle slot, reloads the current configuration,
-and checks an actual answer after loading. The owning account subsequently ran
-it successfully; post-reload measurements are recorded below. The underlying
-runtime defect is not claimed fixed.
-
 Primary research reports similar [Qwen CUDA DeltaNet corruption](https://github.com/ggml-org/llama.cpp/discussions/27164)
 and [recurrent-state leakage on HIP](https://github.com/ggml-org/llama.cpp/issues/29092).
 Neither establishes the cause here: this CUDA build is newer than the older
@@ -341,27 +279,6 @@ fresh load. All local executable/DLL timestamps match the same release date;
 that alone does not prove which DLLs were loaded.
 
 ### Verified reload and long-dictation deadline (2026-10-05)
-
-The user reloaded the same model and runtime configuration at 18:32; PID 212024
-answered `7+5` with `12`. The production editor then passed the six-turn revision
-chain and all 31 existing text cases. One quoted-hesitation proposal fell back to
-the already correct original; the other cases needed no fallback. Reports:
-`D:/LocalAI/qa-rambler-revision-reloaded-20261005.json` and
-`D:/LocalAI/qa-rambler-full-reloaded-20261005.json`. This confirms recovery after
-reload, without establishing which runtime component originally corrupted state.
-
-A separate long Spanish dictation still exhausted the fixed 12-second request
-deadline at 12.25 seconds, while a generated arithmetic probe confirmed the engine
-remained sane (`D:/LocalAI/qa-rambler-long-reloaded-20261005.json`). The editor now
-budgets 12–90 seconds according to the combined transcript and draft length.
-Both natural cleanup and spoken revision in Studio use a matching deadline with
-network headroom; short corrections to long drafts count the draft too.
-
-Two added production-editor cases passed with the new budget: complete long
-dictation in 15.78 seconds and a correction preserving that draft in 13.99 seconds.
-Report: `D:/LocalAI/qa-rambler-long-adaptive-20261005.json`. The text suite now
-contains 33 cases. The previous 31-case run and this focused two-case run are
-separate measurements, not a single full run after the deadline change.
 
 The recovery detector also recognizes repeated output with a short corrupt prefix.
 Malformed structured dictation output schedules a background generation-health
@@ -408,11 +325,6 @@ the live Qwen 3.8 was separately checked as healthy and left running. This does 
 result applies to this observed process and account; it does not establish a
 general permission rule for other processes or Windows accounts.
 
-The combined engine, recovery, dictation and STT suite passed 124 tests, with one
-POSIX integration skipped on Windows. The live Qwen 3.8 then passed all six
-chained spoken-revision text cases again, without fallback:
-`D:/LocalAI/qa-rambler-revision-autoheal-20261005.json`.
-
 The monitor becomes active when the updated Faustus application starts. The
 already-running Qwen server does not acquire a watchdog merely from editing this
 module.
@@ -423,19 +335,15 @@ Use a directory outside the repository. The scripts download selected public
 clips only; neither downloads the whole corpus nor changes Faustus settings.
 
 ```powershell
-python scripts/eval_natural_dictation.py --output D:/LocalAI/qa-natural-dictation/text.json
-python scripts/eval_natural_dictation.py --production-editor --output D:/LocalAI/qa-natural-dictation/production-text.json
-python scripts/eval_dictation_revisions.py --output D:/LocalAI/qa-natural-dictation/revision-chain.json
-python scripts/eval_dictation_audio.py --prepare --directory D:/LocalAI/qa-natural-dictation/chm150
-python scripts/eval_dictation_audio.py --prepare --corpus disfluency --language en --polish --directory D:/LocalAI/qa-natural-dictation/repairs
-python scripts/eval_dictation_audio.py --prepare --corpus disfluency --sample-offset 100 --language en --polish --directory D:/LocalAI/qa-natural-dictation/heldout
-./venv/Scripts/python.exe scripts/eval_dictation_audio.py --local-model small --beam-size 5 --language es --directory D:/LocalAI/qa-natural-dictation/chm150
-./venv/Scripts/python.exe scripts/eval_dictation_audio.py --production-editor --language en --directory D:/LocalAI/qa-natural-dictation/heldout --output D:/LocalAI/qa-natural-dictation/production-audio.json
+python scripts/eval_natural_dictation.py --output <output-folder>/text.json
+python scripts/eval_natural_dictation.py --production-editor --output <output-folder>/production-text.json
+python scripts/eval_dictation_revisions.py --output <output-folder>/revision-chain.json
+python scripts/eval_dictation_audio.py --prepare --directory <output-folder>/chm150
+python scripts/eval_dictation_audio.py --prepare --corpus disfluency --language en --polish --directory <output-folder>/repairs
+python scripts/eval_dictation_audio.py --prepare --corpus disfluency --sample-offset 100 --language en --polish --directory <output-folder>/heldout
+./venv/Scripts/python.exe scripts/eval_dictation_audio.py --local-model small --beam-size 5 --language es --directory <output-folder>/chm150
+./venv/Scripts/python.exe scripts/eval_dictation_audio.py --production-editor --language en --directory <output-folder>/heldout --output <output-folder>/production-audio.json
 ```
-
-The initial results are under `D:/LocalAI/qa-natural-dictation-20260928` on the
-development machine. The current editor prompt includes the second revision;
-the saved initial results intentionally remain separate.
 
 ## Implementation direction
 

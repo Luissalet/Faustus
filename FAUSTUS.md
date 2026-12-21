@@ -1663,7 +1663,6 @@ inactivo antes y justo antes, con las 18 tablas, ajustes, token y medios exactos
 No se reiniciaron Hub, Faustus, modelos ni GPU; sin push. El fallback remoto
 preexistente de imágenes ausentes en HTML se detectó y se corrige aparte en 840;
 no se declara aún que todas las páginas antiguas sean completamente offline.
-Detalles: [mejoras de Silver](docs/design/silver-offline-20261018.md).
 
 ## Silver: páginas autónomas con caché local — 18-10-2026, 06:45
 

@@ -148,14 +148,6 @@ native anterior; el observador del fullstream empezó tarde y no capturó ese pi
 No se certificó navegador/UI. El primer intento sin herramientas nativas había
 inventado un GalleryImageID, rechazado por ownership sin render.
 
-Otra selección nativa real ejecutó inpaint SDXL con máscara propia en27,16s,
-GPU1 pico100%, galería b3201cd9-1904-4394-964d-f9aefbeb0867. Original SHA
-sin cambios. Sombrero azul estilizado con costuras visibles; no certificar calidad
-fotográfica ni fullstream/UIinpaint. Evidencia verificable en
-D:/LocalAI/tmp/prospero-live-edit-20260930/gpu-agent-1744f95029764b88bfbaeb4e2f04fcf5
-y gpu-inpaint-4cf651186279480b86284bc988fbcc3c, incluidos PNG, eventos,
-recibos y telemetría. No mocks de LLM, herramienta ni motor de imágenes.
-
 Límite pendiente: el modelo inventó un host en el enlace de su respuesta textual,
 aunque herramienta y SSE devolvieron correctamente /api/generated-image/{id}.png.
 Dos renders Qwen consecutivos y SDXL terminaron sin /free ni liberación manual

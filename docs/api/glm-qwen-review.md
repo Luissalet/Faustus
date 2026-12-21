@@ -90,7 +90,7 @@ conversations available independently of this group.
 ## Fourth Spark installation
 
 On 16 October 2026 the fourth machine was `gx10-c94d.local` (NVIDIA Sync alias
-`Spark4Asus`), Ethernet DHCP `192.168.0.7`, GB10, 121 GiB RAM and 822 GiB free
+the GPU host), GB10, 121 GiB RAM and 822 GiB free
 NVMe before installation. SSH succeeds through Sync; Windows name resolution
 outside SSH did not resolve mDNS, so test both hostname and current DHCP address.
 Faustus runs as a native Windows backend on `127.0.0.1:7000`.

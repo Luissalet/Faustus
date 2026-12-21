@@ -199,3 +199,8 @@ sdk/ts/node_modules/
 !/.hoard-integration.json
 OBJETIVOS.md
 PENDIENTES.md
+
+# Local notes, run output and databases: never published
+*.db-wal
+*.db-shm
+.agora/
