@@ -151,13 +151,15 @@ async def _one(brain: Brain, owner: str, day: str, cand: Candidate) -> Dict[str,
 
 
 async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: Optional[int] = None) -> Dict[str, Any]:
-    """Work a night until there are enough good pieces, nothing is left worth it, or it has to stop."""
+    """Work a night until there are enough good pieces, nothing is left worth it, or it has to stop.
+
+    `day` names the night: its morning's date, or that and the hour when the person started it by hand, so one never takes the place of the other."""
     conf = config()
     night = store.night(owner, day) or {"owner": store.owner_key(owner), "day": day, "started": time.time(), "tokens": 0, "plan": [], "left_out": []}
-    night.update({"state": "planning", "ends": end, "waiting_for": "", "reason": ""})
+    night.update({"state": "planning", "ends": end, "waiting_for": "", "reason": "", "started": night.get("started") or time.time(), "limit": limit})
     store.save_night(night)
-    for piece in store.pieces(owner, day=day, states=("making",)):          # the server went down in the middle of one
-        store.save_piece({**piece, "state": "interrupted", "reason": "se interrumpió"})
+    date = day[:10]
+    await asyncio.to_thread(_let_go, owner)
 
     def waiting(why: str) -> None:
         night.update({"waiting_for": why})
@@ -171,7 +173,7 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
         if why:
             raise Stopped("model", why)
         await brain.clear_way()
-        ready = len(store.pieces(owner, day=day, states=("ready", "kept", "discarded", "continued")))
+        ready = sum(p["created"] >= night["started"] for p in store.pieces(owner, day=date, states=("ready", "kept", "discarded", "continued")))
         plan = await choose.plan(owner, limit=limit, brain=brain)
         night.update({"state": "working", "plan": [c.public() for c in plan["chosen"]], "left_out": plan["left_out"], "failed_sources": plan["failed_sources"],
                       "tokens": brain.tokens})
@@ -179,11 +181,11 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
         for cand in plan["chosen"]:
             if ready >= limit and not cand.mark_id:
                 break
-            piece = await _one(brain, owner, day, cand)
+            piece = await _one(brain, owner, date, cand)
             ready += piece["state"] == "ready"
             night["tokens"] = brain.tokens
             store.save_night(night)
-        ready += len(await _visits(brain, owner, day))
+        ready += len(await _visits(brain, owner, date))
         night["state"] = "done" if ready else "empty"
     except Stopped as exc:
         night.update({"state": {"window": "done", "off": "stopped", "budget": "budget"}.get(exc.reason, "waiting_model"), "reason": exc.detail})
@@ -199,6 +201,37 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
                       "finished": time.time()})
         store.save_night(night)
     return night
+
+
+def _let_go(owner: str) -> None:
+    """What was being made when the server went down: the piece is started again from the beginning, and its proposal goes."""
+    for piece in store.pieces(owner, states=("making",)):
+        if piece.get("proposal"):
+            family.decide_proposal(piece["proposal"]["app"], piece["proposal"]["id"], {"discard": "all"})
+        store.save_piece({**piece, "state": "interrupted", "reason": "se interrumpió"})
+
+
+def _by_hand(night: Dict[str, Any]) -> bool:
+    return len(night["day"]) > 10
+
+
+def _pick_up(owner: str, now: float) -> bool:
+    """After a restart: orders for now go back to the queue, a turn started by hand goes on, and one whose hour came is closed."""
+    for mark in store.marks(owner, state="making"):
+        tries = int(mark.get("tries") or 0) + 1
+        store.set_mark(owner, mark["id"], "queued" if tries < 3 else "dropped", tries=tries, reason="" if tries < 3 else "se interrumpió tres veces")
+    for night in store.nights(owner, limit=3):
+        if night["state"] not in ("planning", "working", "interrupted"):
+            continue
+        if (night.get("ends") or 0) > now:
+            if _by_hand(night):
+                _launch(owner, run(owner, night["day"], night["ends"], limit=int(night.get("limit") or 0)))
+                return True
+        else:
+            _let_go(owner)
+            made = [p for p in store.pieces(owner, day=night["day"][:10], states=("ready", "kept", "discarded", "continued")) if p["created"] >= (night.get("started") or 0)]
+            store.save_night({**night, "state": "done" if made else "empty", "finished": night.get("finished") or night["ends"]})
+    return False
 
 
 async def _visits(brain: Brain, owner: str, day: str) -> List[Dict[str, Any]]:
@@ -248,14 +281,15 @@ def _notify(owner: str, kind: str, title: str, body: str, data: Dict[str, Any]) 
 
 def announce(owner: str, night: Dict[str, Any]) -> bool:
     """`night.ready`, once, when there is something to look at."""
-    rows = store.pieces(owner, day=night["day"], states=("ready", "kept", "continued", "needs_you"))
+    rows = [p for p in store.pieces(owner, day=night["day"][:10], states=("ready", "kept", "continued", "needs_you"))
+            if not _by_hand(night) or p["created"] >= (night.get("started") or 0)]
     ready = [p for p in rows if p["state"] == "ready"]
     asked = [p for p in rows if p["state"] == "needs_you" and p.get("mark_id")]
     night["announced"] = time.time()
     store.save_night(night)
     if not ready and not asked:
         return False
-    family.emit("night.ready", {"night": night["day"], "count": len(ready), "pieces": [{"id": p["id"], "title": p["title"], "kind": p["kind"]} for p in ready],
+    family.emit("night.ready", {"night": night["day"][:10], "count": len(ready), "pieces": [{"id": p["id"], "title": p["title"], "kind": p["kind"]} for p in ready],
                                 "questions": [{"id": p["id"], "title": p["title"], "question": p.get("reason")} for p in asked]})
     return True         # no push: the pieces wait on the front page and nothing about them expires
 
@@ -276,6 +310,8 @@ async def tick(now: Optional[float] = None) -> None:
     now, conf = now or time.time(), config()
     start, end, inside = window(now, conf)
     for owner in await asyncio.to_thread(owners):
+        if not running(owner) and _pick_up(owner, now):
+            continue
         orders = [m for m in store.marks(owner, state="queued") if m.get("when") == "now"]
         if orders and not running(owner):
             _launch(owner, run_now(owner, orders[0]))
@@ -286,9 +322,10 @@ async def tick(now: Optional[float] = None) -> None:
             if night is None or again or night["state"] not in (*FINISHED, "waiting_model"):
                 _launch(owner, run(owner, day_of(end), end))
                 continue
-        last = store.nights(owner, limit=1)
-        if last and not last[0].get("announced") and not running(owner) and (last[0].get("ends") or 0) <= now < (last[0].get("ends") or 0) + 14 * 3600:
-            await asyncio.to_thread(announce, owner, last[0])
+        for night in [] if running(owner) else store.nights(owner, limit=3):
+            over = night.get("finished") if _by_hand(night) and night["state"] in FINISHED else night.get("ends")
+            if not night.get("announced") and (over or 0) <= now < (over or 0) + 14 * 3600:
+                await asyncio.to_thread(announce, owner, night)
         if conf["suggestions"] and not inside and datetime.fromtimestamp(now).hour >= 7:
             await asyncio.to_thread(offers.today, owner, now=now, look=True)
 
@@ -386,7 +423,7 @@ def tonight(owner: str, action: str, *, minutes: int = 0, max_pieces: int = 0) -
         if running(owner):
             raise ValueError("a turn is already going")
         until = now + 60 * max(5, min(600, int(minutes or 120)))
-        _launch(owner, run(owner, day_of(now), until, limit=max(0, min(3, int(max_pieces or 0)))))
+        _launch(owner, run(owner, f"{datetime.fromtimestamp(now):%Y-%m-%dT%H%M%S}", until, limit=max(0, min(3, int(max_pieces or 0)))))
     else:
         raise ValueError("action is start, stop, skip or resume")
     return overview(owner)
@@ -400,7 +437,7 @@ def overview(owner: str) -> Dict[str, Any]:
     last = store.nights(owner, limit=1)
     making = store.pieces(owner, states=("making",), limit=1)
     return {"ok": True, "settings": conf, "next": {"start": start, "end": end, "day": day_of(end), "inside": inside, "skipped": bool(night and night["state"] == "skipped")},
-            "running": running(owner), "night": _night(night or (last[0] if last else None)),
+            "running": running(owner), "night": _night(last[0] if last else None),
             "making": {"id": making[0]["id"], "title": making[0]["title"]} if making and running(owner) else None,
             "queue": [_mark(m) for m in store.marks(owner, state="queued")]}
 
@@ -421,14 +458,14 @@ def deliveries(owner: str, *, day: str = "") -> Dict[str, Any]:
     conf = config()
     nights = store.nights(owner, limit=14)
     shown_states = ("ready", "kept", "discarded", "continued", "needs_you", "dropped")
-    current = day or next((n["day"] for n in nights if store.pieces(owner, day=n["day"], states=shown_states, limit=1)), "") or (nights[0]["day"] if nights else "")
+    current = day or next((n["day"][:10] for n in nights if store.pieces(owner, day=n["day"][:10], states=shown_states, limit=1)), "") or (nights[0]["day"][:10] if nights else "")
     rows = list(reversed(store.pieces(owner, day=current, states=shown_states))) if current else []
     today_day = day_of(time.time())
     if not day and current != today_day:
         rows += reversed(store.pieces(owner, day=today_day, states=shown_states))
     ids = {p["id"] for p in rows}
     older = [] if day else [p for p in store.pieces(owner, states=("ready",), limit=30) if p["id"] not in ids and time.time() - p["created"] < 10 * 86400]
-    night = next((n for n in nights if n["day"] == current), None)
+    night = next((n for n in nights if n["day"][:10] == current), None)
     pieces = [p for p in [*rows, *older] if p["state"] in ("ready", "kept", "discarded", "continued")]
     return {"ok": True, "night": current or None, "state": "off" if not conf["enabled"] and not rows else "working" if running(owner) else
             (night or {}).get("state") or "none", "ready_at": (night or {}).get("announced") or (night or {}).get("ends"),

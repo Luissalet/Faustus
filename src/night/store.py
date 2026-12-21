@@ -128,7 +128,7 @@ def save_night(doc: Dict[str, Any]) -> Dict[str, Any]:
 
 def nights(owner: Optional[str], limit: int = 14) -> List[Dict[str, Any]]:
     with _db() as db:
-        rows = db.execute("SELECT doc FROM nights WHERE owner=? ORDER BY day DESC LIMIT ?",
+        rows = db.execute("SELECT doc FROM nights WHERE owner=? ORDER BY COALESCE(json_extract(doc, '$.started'), updated) DESC LIMIT ?",
                           (owner_key(owner), max(1, int(limit)))).fetchall()
     return [json.loads(r["doc"]) for r in rows]
 

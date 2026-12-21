@@ -322,6 +322,40 @@ async def test_the_clock_starts_the_night_once_and_announces_it_once(monkeypatch
     assert [e for e, _ in told] == ["night.ready"] and told[0][1]["count"] == 1 and real() > 0
 
 
+async def test_a_turn_started_by_hand_leaves_the_night_its_place_and_goes_on_after_a_restart(monkeypatch):
+    add_document()
+    Model(monkeypatch, judge=JUDGE, brief=BRIEF, changes=FILLED, reread=PASSED)
+    told = []
+    monkeypatch.setattr(family, "emit", lambda event, data: told.append((event, data)) or True)
+    monkeypatch.setattr(shift, "owners", lambda: [OWNER])
+    monkeypatch.setattr(offers, "find", lambda owner, now=None: None)
+    monkeypatch.setattr(shift, "window", lambda now=None, conf=None: (time.time() + 3600, time.time() + 7200, False))
+    now = time.time()
+    hand = f"{datetime.fromtimestamp(now - 60):%Y-%m-%dT%H%M%S}"
+    store.save_night({"owner": OWNER, "day": hand, "state": "working", "started": now - 60, "ends": now + 600, "limit": 1, "tokens": 5, "plan": [], "left_out": []})
+    left = store.save_piece({"id": store.new_id("p_"), "owner": OWNER, "day": hand[:10], "state": "making", "created": now - 50, "key": "x", "title": "A medias", "source": "mark", "ref": {}, "kind": "document"})
+    order = store.add_mark(OWNER, title="Encargo", ask="Escribe algo", ref={}, when="now")
+    store.set_mark(OWNER, order["id"], "making")
+    await shift.tick()
+    assert (await shift._running[OWNER])["state"] == "done"
+    assert store.piece(OWNER, left["id"])["state"] == "interrupted" and store.mark(OWNER, order["id"])["tries"] == 1
+    assert len(shift.deliveries(OWNER)["pieces"]) >= 1 and store.night(OWNER, hand[:10]) is None
+    await shift.tick(time.time() + 1)
+    await shift._running[OWNER]
+    await shift.tick(time.time() + 2)
+    assert [e for e, _ in told if e == "night.ready"] == ["night.ready"]
+
+
+async def test_a_night_nobody_closed_is_closed_when_its_hour_came(monkeypatch):
+    monkeypatch.setattr(shift, "owners", lambda: [OWNER])
+    monkeypatch.setattr(offers, "find", lambda owner, now=None: None)
+    monkeypatch.setattr(shift, "window", lambda now=None, conf=None: (time.time() + 3600, time.time() + 7200, False))
+    now = time.time()
+    store.save_night({"owner": OWNER, "day": "2026-12-01", "state": "working", "started": now - 9000, "ends": now - 60, "tokens": 0, "plan": [], "left_out": []})
+    await shift.tick(now)
+    assert store.night(OWNER, "2026-12-01")["state"] == "empty"
+
+
 async def test_it_drops_the_call_when_the_person_starts_a_turn_and_makes_it_again(monkeypatch):
     import asyncio
     active, calls, seen = [False], [], []
