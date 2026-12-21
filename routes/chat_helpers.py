@@ -1800,6 +1800,9 @@ def run_post_response_tasks(
     turn's request too.
     """
     _extraction_jobs: list = []
+    # A turn a procedure answered by itself (src/procedures/turn.py) spends no model afterwards either.
+    _without_model = bool((last_metrics or {}).get("procedure")) and not (last_metrics or {}).get("total_tokens")
+    allow_background_extraction = allow_background_extraction and not _without_model
 
     # Memory extraction — only every 4th message pair to avoid excess LLM calls
     _msg_count = len(sess.history) if hasattr(sess, 'history') else 0
@@ -1874,4 +1877,7 @@ def run_post_response_tasks(
 
     # Auto-name
     if needs_auto_name(sess.name):
-        _spawn_bg(auto_name_session(session_manager, sess))
+        if _without_model:
+            session_manager.update_session_name(sess.id, " ".join(str(message or "").split())[:60] or sess.name)
+        else:
+            _spawn_bg(auto_name_session(session_manager, sess))

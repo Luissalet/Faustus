@@ -175,7 +175,7 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
             await gen.aclose()
         return
 
-    recorder, watch, events, run, proc = Recorder(), _Watch(), [], None, None
+    recorder, watch, events, run, proc, began = Recorder(), _Watch(), [], None, None, time.monotonic()
     session, trigger = str(a.get("session_id") or ""), "task" if a.get("workload") == "background" else "chat"
     if _WRONG.match(request) and session:
         _WORK.submit(_quiet, store.drop_last_case, owner, session)
@@ -241,9 +241,9 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
             store.save_run(owner, run)
         return
     tokens = int(watch.metrics.get("total_tokens") or (watch.metrics.get("input_tokens") or 0) + (watch.metrics.get("output_tokens") or 0))
-    took, model = float(watch.metrics.get("total_time") or 0), str(watch.metrics.get("model") or "")
+    took, model = time.monotonic() - began, str(watch.metrics.get("model") or "")
     if run is not None and proc is not None:
-        run.update(model_tokens=tokens, answer=watch.text, handed_over=run["state"] == "failed", seconds=round(run["seconds"] + took, 3))
+        run.update(model_tokens=tokens, answer=watch.text, handed_over=run["state"] == "failed", seconds=round(took, 3))
         store.save_run(owner, run)
         if run["state"] == "failed":
             _WORK.submit(_quiet, _correct, owner, proc, run, list(recorder.calls), before, watch.text)
@@ -309,7 +309,7 @@ def _correct(owner: str, proc: Mapping[str, Any], run: Mapping[str, Any], calls:
     try:
         if case is None:
             raise ProcedureError("the model finished without a call to learn from")
-        case["inputs"] = dict(run["inputs"])
+        case.update(id="case_" + run["run_id"][4:], inputs=dict(run["inputs"]))
         earlier = store.cases(owner, procedure_id=proc["id"])
         doc, report, note = repair.correct(proc, case, earlier)
     except ProcedureError as exc:

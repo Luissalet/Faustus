@@ -180,3 +180,33 @@ async def test_a_paused_run_goes_on_with_the_answer(monkeypatch, tmp_path):
         assert said == "¿Rojas o azules?" and model.asked == 0 and events[-1]["data"]["procedure"]["state"] == "paused"
         said, _events = await ask("rojas")
         assert said.startswith("Pedido o-p1-3.") and shop.calls[-1] == ("order_send", {"id": "p1", "units": 3})
+
+
+@pytest.mark.asyncio
+async def test_a_step_that_was_approved_still_asks_and_goes_on_when_it_is_granted(monkeypatch, tmp_path):
+    from src.tool_approval_scopes import SINGLE_ACTION_APPROVAL_DECISION
+    from src.tool_approvals import tool_approval_store
+    async with world(monkeypatch, tmp_path) as (shop, model, ask):
+        procedures.create("ada", name="Pedir", phrases=["pide {n} de {what}"], status="active",
+                          params=[{"name": "n", "type": "number", "example": 2}, {"name": "what", "example": "Vela grande"}],
+                          steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"},
+                                 {"id": "order", "tool": ORDER, "confirm": True, "args": {"id": {"$result": "find", "at": "/items/0/id"}, "units": {"$input": "n"}}}],
+                          answer="Pedido {{order:/order}}.")
+        _said, events = await ask("pide 3 de Vela grande")
+        card = next(e["ask_user"] for e in events if e.get("ask_user"))
+        assert card["kind"] == "tool_approval" and [c[0] for c in shop.calls] == ["catalog_search"] and model.asked == 0
+        granted = tool_approval_store.consume(card["approval_id"], decision=SINGLE_ACTION_APPROVAL_DECISION, owner="ada", session_id="s1", allow_continuation=False)
+        said, _events = await ask("Sí, adelante", exact_approval=granted)
+        assert said.startswith("Pedido o-p4-3.") and shop.calls[1:] == [("order_send", {"id": "p4", "units": 3})] and model.asked == 0
+
+
+@pytest.mark.asyncio
+async def test_a_rehearsal_reads_and_says_what_it_would_write(monkeypatch, tmp_path):
+    async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
+        made = procedures.create("ada", name="Pedir", params=[{"name": "what", "example": "Vela grande"}],
+                                 steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"},
+                                        {"id": "order", "tool": ORDER, "args": {"id": {"$result": "find", "at": "/items/0/id"}, "units": 1}},
+                                        {"id": "again", "tool": SEARCH, "args": {"query": {"$result": "order", "at": "/order"}}, "effect": "read"}])
+        run = await procedures.run("ada", made["id"], {"what": "Vela"}, mode="rehearse")
+        assert run["state"] == "rehearsed" and [s["state"] for s in run["steps"]] == ["done", "would", "would"]
+        assert run["steps"][1]["args"] == {"id": "p4", "units": 1} and [c[0] for c in shop.calls] == ["catalog_search"]
