@@ -455,7 +455,7 @@ class Compiler:
             how = written_as(p["surfaces"], [value], self.days)
             if how is not None or _norm(p["surfaces"][0]) == _norm(value):
                 return _with({"$input": name}, how or "")
-        telling = len(str(value)) >= 4 or key.lower().endswith(("id", "uri", "ref", "key", "code"))
+        telling = len(str(value)) >= 4 or key.lower().endswith(("id", "uri", "ref", "key", "code")) or bool(re.search(r"\d", str(value)) and re.search(r"[A-Za-z]", str(value)))
         ref = self._from_results([value], upto, key) if telling else None
         if ref is not None:
             return ref

@@ -236,7 +236,8 @@ class _Needs:
             if n is not None and n not in self.request_numbers and (abs(n) > 1 or names):
                 self.numbers.add(n)
             text = fold(value)
-            if text and not self._known(text) and (len(text) >= 3 or names):
+            code = bool(re.search(r"\d", text) and re.search(r"[a-z]", text))
+            if text and not self._known(text) and (len(text) >= 3 or names or code):
                 self.exact.add(text)
 
     def take(self, payload: Any) -> bool:

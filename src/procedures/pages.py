@@ -347,7 +347,7 @@ def _candidates(page: Page, wanted: Any, kind: str) -> Iterator[Dict[str, Any]]:
                 if _agrees(_as_kind(m.group(0), kind, page.url), wanted):
                     label = line[:m.start()].strip(" :·-–\t") or (lines[i - 1] if i else "")
                     words = [w for w in label.split() if not re.search(r"\d", w)][-4:]
-                    if words:
+                    if any(re.search(r"[^\W\d_]{2,}", w) for w in words):
                         yield {"near": " ".join(words).strip(" :·-–")}
 
 

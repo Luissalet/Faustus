@@ -134,6 +134,10 @@ ComfyUI is a separate service; model weights, custom nodes and their licences ar
 
 Compose triggers, conditions, waits, human approvals, media steps, script steps and stored reports on a canvas. The server advances started workflows and wakes timed steps; attempts hold leases so a late result cannot overwrite a cancellation or a newer attempt. Script steps run in Docker with permissions bound to the exact code and command. See [script skill setup](docs/design/workflow-script-skills.md).
 
+### Procedures
+
+What is solved three times the same way becomes a program with a check in every step. From then on a request that fits it is answered without a model. If a step does not hold, for example because a page or an app changed, the model goes on from that step and what it does becomes the next version, tested against the earlier cases. Pages are read with rules learned from the good cases (structured data, selectors, text next to a label). The Procedures screen shows each one's steps in words, how often it ran, the tokens it saved and its versions; you can edit it, rehearse it, turn it off or go back. See [procedures](docs/api/procedures.md).
+
 ### Voice
 
 From the chat **+** menu, [Voice note](docs/ui/voice-notes.md) records or opens audio. Recover the recording in the same thread after a disconnect, transcribe it and add it to the draft before sending.

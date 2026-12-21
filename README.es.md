@@ -133,6 +133,10 @@ ComfyUI es un servicio aparte; los pesos de los modelos, los nodos personalizado
 
 Compón disparadores, condiciones, esperas, aprobaciones humanas, pasos de medios, pasos de script e informes guardados en un lienzo. El servidor hace avanzar los flujos iniciados y despierta los pasos con temporizador; los intentos llevan un arriendo para que un resultado tardío no pise una cancelación ni un intento más nuevo. Los pasos de script se ejecutan en Docker con permisos ligados al código y al comando exactos. Consulta la [configuración de skills con script](docs/design/workflow-script-skills.md).
 
+### Procedimientos
+
+Lo que se resuelve tres veces de la misma manera se convierte en un programa con una comprobación en cada paso. Desde entonces, una petición que encaja se contesta sin modelo. Si un paso no se cumple, por ejemplo porque ha cambiado una página o una app, el modelo sigue desde ese paso y lo que hace pasa a ser la versión siguiente, probada con los casos anteriores. Las páginas se leen con reglas aprendidas de los casos buenos (datos estructurados, selectores, texto junto a una etiqueta). La pantalla Procedimientos enseña los pasos en palabras, cuántas veces ha corrido cada uno, los tokens que ha ahorrado y sus versiones; se puede editar, ensayar, apagar o volver atrás. Consulta los [procedimientos](docs/api/procedures.md).
+
 ### Voz
 
 En el menú **+** del chat, [Nota de voz](docs/ui/voice-notes.md) permite grabar o elegir un audio y recuperar la toma en el mismo hilo tras una desconexión. Transcribe, añade el texto al borrador y envía desde Studio.

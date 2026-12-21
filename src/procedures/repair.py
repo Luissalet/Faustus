@@ -377,7 +377,7 @@ def _new_steps(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -
         else:
             sid = guide._step_id(step["tool"])
             stale = next((i for i in old if i not in [o["id"] for o in out]), None)
-            row = {"id": sid, "tool": step["tool"], **({"app": step["app"]} if step.get("app") else {}), "args": guide._unify([step["args"]], k, "", sid),
+            row = {"id": sid, "tool": step["tool"], "timeout_s": max(30, int(5 * (step.get("ms") or 0) / 1000)), **({"app": step["app"]} if step.get("app") else {}), "args": guide._unify([step["args"]], k, "", sid),
                    "effect": step["effect"], "label": {}, "checks": [], **({"confirm": True} if step.get("approved") else {})}
             if stale is not None:
                 renamed[stale] = sid

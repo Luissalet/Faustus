@@ -12655,3 +12655,84 @@ Next try {when}	Próximo intento {when}
 Try now	Probar ahora
 Start counting again from zero	Empieza a contar otra vez desde cero
 Take off the list	Quitar
+Rehearsed	Ensayado
+Stopped here	Se paró aquí
+Would do	Lo haría
+Not needed	No hizo falta
+Not reached	No llegó
+Without model	Sin modelo
+Tokens saved	Tokens ahorrados
+Corrected, version {n}	Corregido, versión {n}
+Stops at {where}	Se para en {where}
+cannot be undone	no se deshace
+writes	escribe
+asks first	pregunta antes
+Only if	Solo si
+Step {n}	Paso {n}
+Save as a new version	Guardar como versión nueva
+{s} s · version {n}	{s} s · versión {n}
+Answer and continue	Responder y seguir
+Try again from this step	Reintentar desde este paso
+Rehearse	Ensayar
+Reads for real and says what it would write	Lee de verdad y dice qué escribiría
+Request and answer	Petición y respuesta
+Asked as, one per line	Se pide así, una frase por línea
+Answer (now the model writes it)	Respuesta (ahora la redacta el modelo)
+Reading the procedure	Leyendo el procedimiento
+Turn off	Apagar
+Turn on	Activar
+Delete “{name}” with its versions, cases and runs?	¿Borrar «{name}» con sus versiones, casos y ejecuciones?
+{passed} of {total} cases	{passed} de {total} casos
+{s} s with the model	{s} s con el modelo
+{n} tokens saved each time	ahorra {n} tokens cada vez
+It stopped at {where}. The model solved it and version {n} includes the correction: {why}	Se paró en {where}. El modelo lo resolvió y la versión {n} lleva la corrección: {why}
+It stops at {where}. No correction was found: {why}	Se para en {where}. No se ha encontrado corrección: {why}
+Edited by hand	Editado a mano
+In use	En uso
+Use this one	Usar esta
+Last runs	Últimas ejecuciones
+Cases it is tested with	Casos con los que se prueba
+{n} solved requests read	{n} peticiones resueltas leídas
+New procedure: {name}	Procedimiento nuevo: {name}
+Nothing has been solved three times the same way yet	Aún no hay nada resuelto tres veces de la misma manera
+Procedures	Procedimientos
+Look for repeated work	Buscar lo que se repite
+Reads the stored conversations	Lee las conversaciones guardadas
+Reading the procedures	Leyendo los procedimientos
+No procedures yet	Aún no hay procedimientos
+What is solved three times the same way appears here and runs without a model from then on.	Lo que se resuelve tres veces de la misma manera aparece aquí y desde entonces corre sin modelo.
+Repeats, not a procedure yet	Se repite y aún no es un procedimiento
+{n} time	{n} vez
+{n} times	{n} veces
+Make a procedure	Hacer procedimiento
+What runs without a model	Lo que corre sin modelo
+the first one	el primero
+the whole answer	toda la respuesta
+yesterday	ayer
+in {n} days	dentro de {n} días
+what follows “{text}”	lo que sigue a «{text}»
+contains	contiene
+the highest {field}	{field} más alto
+the lowest {field}	{field} más bajo
+{field} of the item with {rule}	{field} del elemento con {rule}
+a number	un número
+a list	una lista
+an object	un objeto
+yes or no	sí o no
+the answer	la respuesta
+{field} is {type}	{field} es {type}
+{field} is between {lo} and {hi}	{field} está entre {lo} y {hi}
+{field} has at least {n}	{field} tiene al menos {n}
+{field} is not empty	{field} no está vacío
+{field} contains {value}	{field} contiene {value}
+{field} matches {value}	{field} encaja con {value}
+{field} is not {value}	{field} no es {value}
+{field} is at least {value}	{field} es como mínimo {value}
+{field} is at most {value}	{field} es como máximo {value}
+{field} is {value}	{field} es {value}
+{type} data of the page, {field}	datos {type} de la página, {field}
+meta tag {name}	etiqueta meta {name}
+next to “{text}”	junto a «{text}»
+one per {selector}	uno por {selector}
+A value is passed as the request writes it; the earlier runs changed its capitals or accents	Un valor se pasa como lo escribe la petición; las veces anteriores cambiaban mayúsculas o acentos
+The wording changed from one answer to the next: the procedure answers with the data alone	La redacción cambiaba de una respuesta a otra: el procedimiento contesta solo con los datos

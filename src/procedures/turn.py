@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, AsyncGenerator, Callable, Dict, List, Mapping, Optional
@@ -155,6 +156,17 @@ def _waiting(owner: str, a: Mapping[str, Any], request: str) -> Optional[Dict[st
     return run
 
 
+async def _close(gen: Any) -> None:
+    """Closes the loop's body; a failure while closing never hides the error that ended it."""
+    ending = sys.exc_info()[1]
+    try:
+        await gen.aclose()
+    except Exception:
+        if ending is None:
+            raise
+        logger.debug("[procedures] the turn also failed to close", exc_info=True)
+
+
 async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> AsyncGenerator[str, None]:
     """The turn, with a procedure in front when one fits and learning behind."""
     a = bound.arguments
@@ -172,7 +184,7 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
             async for chunk in gen:
                 yield chunk
         finally:
-            await gen.aclose()
+            await _close(gen)
         return
 
     recorder, watch, events, run, proc, began = Recorder(), _Watch(), [], None, None, time.monotonic()
@@ -235,7 +247,7 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
                 watch.see(chunk)
                 yield _with_steps(chunk, events, proc, run) if events else chunk
         finally:
-            await gen.aclose()
+            await _close(gen)
     if watch.stopped or not watch.done or not watch.metrics:
         if run is not None:
             store.save_run(owner, run)

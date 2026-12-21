@@ -1,0 +1,186 @@
+"""Compiling solved cases into programs, reading pages with rules, recognising requests, and correcting a program."""
+import datetime as dt
+import json
+import time
+
+import pytest
+
+from src import constants, procedures
+from src.procedures import ProcedureError, detect, match, pages, repair, store
+from src.procedures.compiler import CannotCompile, Compiler
+from src.procedures.program import Env, check, normalise, resolve
+from src.procedures.trace import case_from, useful
+
+NOW = time.time()
+
+
+@pytest.fixture(autouse=True)
+def own_data(monkeypatch, tmp_path):
+    monkeypatch.setattr(constants, "DATA_DIR", str(tmp_path))
+
+
+def case(i, request, steps, answer):
+    return {"id": f"c{i}", "request": request, "answer": answer, "at": NOW + i * 86400, "tokens": 40_000, "seconds": 20,
+            "steps": [{"ok": True, "effect": "read", "ms": 100, **s} for s in steps]}
+
+
+def product(i, name, rows, pid, price, stock, request="cuánto cuesta {}", answer="{} cuesta {} € y quedan {}."):
+    return case(i, request.format(name), [
+        {"tool": "mcp__shop__search", "args": {"query": name, "limit": 5 + i}, "payload": {"items": rows}},
+        {"tool": "mcp__shop__search", "args": {"query": name + " oferta"}, "payload": {"items": []}},
+        {"tool": "mcp__shop__product", "args": {"id": pid}, "payload": {"id": pid, "name": name, "price": price, "stock": stock}}],
+        answer.format(name, f"{price:.2f}".replace(".", ","), stock))
+
+
+def products(**how):
+    return [product(0, "Taza azul", [{"id": "p1", "name": "Taza roja"}, {"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4, **how),
+            product(1, "Mantel", [{"id": "p7", "name": "Mantel"}], "p7", 30, 11, **how),
+            product(2, "Vela grande", [{"id": "p4", "name": "Vela"}, {"id": "p6", "name": "Vela grande"}], "p6", 8.95, 27, **how)]
+
+
+def test_constants_inputs_and_wires_are_told_apart_and_useless_calls_left_out():
+    proc = detect.compile_cases("ada", products())
+    search, item = proc["steps"]
+    assert search["args"] == {"query": {"$input": "query"}, "limit": 7}
+    assert item["args"] == {"id": {"$result": "search", "in": "/items", "where": {"field": "/name", "op": "eq", "value": {"$input": "query"}}, "at": "/id"}}
+    assert proc["answer"]["text"] == "{{query}} cuesta {{product:/price|es}} € y quedan {{product:/stock}}."
+    assert {(c["field"], c["op"]) for c in item["checks"]} >= {("/price", "type"), ("/price", "between"), ("/name", "eq")}
+    assert proc["phrases"] == ["cuánto cuesta {query}"] and proc["tested"]["passed"] == 3
+
+
+def test_an_extreme_a_day_and_a_text_answer_are_read_as_such():
+    def trip(i, city, trains, code, leaves, price):
+        day = (dt.datetime.fromtimestamp(NOW + i * 86400) + dt.timedelta(days=1)).strftime("%Y-%m-%d")
+        return case(i, f"el tren más barato a {city} para mañana", [
+            {"tool": "mcp__m__trains", "args": {"to": city.upper(), "date": day, "reason": f"viaje a {city}"}, "payload": {"trains": trains}},
+            {"tool": "mcp__m__detail", "args": {"train": code}, "payload": f"Tren {code}\nSalida: {leaves}\nPrecio total: {price} €"}],
+            f"El {code} sale a las {leaves} y cuesta {price} €.")
+    proc = detect.compile_cases("ada", [
+        trip(0, "Murcia", [{"code": "AV12", "eur": 45}, {"code": "IC3", "eur": 22}], "IC3", "10:15", "22,00"),
+        trip(1, "Cuenca", [{"code": "MD9", "eur": 12}, {"code": "AV70", "eur": 33}], "MD9", "07:40", "12,00"),
+        trip(2, "Vigo", [{"code": "AV1", "eur": 61}, {"code": "IC8", "eur": 40}], "IC8", "21:05", "40,00")])
+    first, second = proc["steps"]
+    assert first["args"]["to"] == {"$input": "to", "as": "upper"} and first["args"]["date"] == {"$date": 1, "format": "%Y-%m-%d"}
+    assert second["args"]["train"]["pick"] == {"by": "/eur", "order": "min"}
+    assert proc["answer"]["values"]["salida"] == {"$result": "detail", "after": "Salida:", "kind": "line"}
+
+
+def test_a_list_becomes_a_block_and_loose_wording_leaves_only_the_data():
+    def offers(i, where, rows):
+        lines = "\n".join(f"{n}. **{r['name']}** a {str(r['price']).replace('.', ',')} €" for n, r in enumerate(rows, 1))
+        return case(i, f"ofertas de {where}", [{"tool": "mcp__s__deals", "args": {"kind": where}, "payload": {"total": len(rows), "rows": rows}}], f"Ofertas de {where}:\n\n{lines}\n\nSon {len(rows)}.")
+    proc = detect.compile_cases("ada", [offers(0, "cocina", [{"name": "Olla", "price": 20.5}, {"name": "Sartén", "price": 12.25}]),
+                                        offers(1, "jardín", [{"name": "Pala", "price": 5.5}, {"name": "Rastrillo", "price": 7.75}, {"name": "Manguera", "price": 9.5}]),
+                                        offers(2, "baño", [{"name": "Toalla", "price": 4.5}])])
+    assert "{{#each deals:/rows}}{{#}}. **{{./name}}** a {{./price|comma}} €\n{{/each}}" in proc["answer"]["text"]
+    said = ["La {} está a {} €. Quedan {}.", "Ahora sale por {1} euros y hay {2} piezas de {0}", "Son {1} € ({2} en almacén), {0}"]
+    loose = [product(i, n, [{"id": p, "name": n}], p, e, s, answer=a) for i, (n, p, e, s, a) in enumerate(
+        [("Taza", "p2", 12.5, 4, said[0]), ("Mantel", "p7", 30, 11, said[1]), ("Vela", "p6", 8.95, 27, said[2])])]
+    data = Compiler(loose).build()["answer"]["text"]
+    assert "Precio: {{product:/price" in data and "Existencias: {{product:/stock}}" in data
+
+
+def test_a_summary_keeps_the_model_for_the_words_and_an_unexplained_argument_stops_it():
+    notes = [("Ana", "Reunión larga sobre presupuestos y calendario del trimestre", "Ana habló de presupuestos."),
+             ("Luz", "Quejas de proveedores y retrasos en la entrega", "Hay retrasos."), ("Teo", "Ideas para la campaña de primavera", "Propone una campaña.")]
+    doc = Compiler([case(i, f"resume las notas de {n}", [{"tool": "mcp__w__notes", "args": {"name": n}, "payload": {"text": t}}], a) for i, (n, t, a) in enumerate(notes)]).build()
+    assert doc["answer"] == {"write": True}
+    with pytest.raises(CannotCompile, match="code changes"):
+        Compiler([case(i, f"avisa a {n}", [{"tool": "mcp__w__send", "args": {"to": n, "code": c}, "payload": {"ok": True}, "effect": "external"}], "Hecho")
+                  for i, (n, c) in enumerate([("Ana", "x9"), ("Luz", "k2"), ("Teo", "z7")])]).build()
+
+
+def page(name, price, stock, cls="now", structured=True):
+    data = {"@type": "Product", "name": name, "offers": {"price": f"{price:.2f}"}}
+    es = f"{price:.2f}".replace(".", ",")
+    return (f"<html><head><title>{name}</title>" + (f'<script type="application/ld+json">{json.dumps(data)}</script>' if structured else "")
+            + f'</head><body><main><h1>{name}</h1><div><s>{price + 10:.2f} €</s> <span class="{cls}">{es} €</span></div><p id="stock">Quedan <b>{stock}</b></p>'
+              "<ul><li>Otro 3,00 €</li></ul></main></body></html>")
+
+
+def visit(i, slug, name, price, stock, body=None, tool="web_fetch", args=None):
+    url, es = f"https://shop.example/{slug}", f"{price:.2f}".replace(".", ",")
+    return case(i, f"mira cuánto vale {url}", [{"tool": tool, "args": args or {"url": url}, "payload": f"# {name}\n{es} €\nQuedan {stock}",
+                                                "pages": [{"url": url, "body": body or page(name, price, stock)}]}], f"**{name}**: {es} €. Quedan {stock}.")
+
+
+def test_a_page_is_read_with_rules_that_hold_on_every_case_and_new_ones_are_learned_when_it_changes():
+    cases = [visit(0, "taza", "Taza azul", 12.5, 4), visit(1, "mantel", "Mantel", 30, 11), visit(2, "vela", "Vela", 8.95, 27)]
+    proc = detect.compile_cases("ada", cases)
+    [step] = proc["steps"]
+    price = step["args"]["fields"]["price"]
+    assert step["tool"] == "page_fields" and price["rules"][0] == {"jsonld": "Product", "at": "/offers/price"} and {"css": "span.now"} in price["rules"]
+    body = page("Jarra", 17.25, 8, structured=False).replace("<div>", "<section>").replace("</div>", "</section>").replace('<span class="now">', '<em class="cost">').replace("</span>", "</em>")
+    assert pages.read(body, step["args"]["fields"])["missing"]
+    new = visit(3, "jarra", "Jarra", 17.25, 8, body, "page_fields", {"url": "https://shop.example/jarra", "fields": step["args"]["fields"]})
+    new["inputs"] = {"url": "https://shop.example/jarra"}
+    doc, report, note = repair.correct(proc, new, store.cases("ada", procedure_id=proc["id"]))
+    assert report["passed"] == report["total"] == 4 and "new rules" in note
+    assert pages.read(body, doc["steps"][0]["args"]["fields"])["fields"]["price"] == 17.25
+
+
+def test_rules_read_lists_attributes_and_json():
+    html = '<ul><li class="r"><a href="/a">Uno</a><i data-price="3.5">x</i></li><li class="r"><a href="/b">Dos</a><i data-price="4">x</i></li></ul>'
+    got = pages.read(html, {"rows": {"each": "li.r", "fields": {"name": {"css": "a"}, "url": {"css": "a", "attr": "href", "kind": "url"},
+                                                               "eur": {"css": "i[data-price]", "attr": "data-price", "kind": "money"}}}}, "https://x.example/")
+    assert got["fields"]["rows"][1] == {"name": "Dos", "url": "https://x.example/b", "eur": 4}
+    assert pages.read('{"a": {"b": [1, 2]}}', {"n": {"json": "/a/b/1", "kind": "number"}})["fields"] == {"n": 2}
+
+
+@pytest.mark.parametrize("request_,sure,inputs", [
+    ("¿Cuánto cuesta Jarra de vidrio?", True, {"query": "Jarra de vidrio"}), ("oye, cuanto cuesta un cuenco por favor", True, {"query": "un cuenco"}),
+    ("cuánto cuesta Taza azul y luego mándaselo a Ana", False, {}), ("cuánto cuesta la vida", True, {"query": "la vida"}), ("qué tiempo hace", None, {}),
+    ("ejecuta cuánto cuesta {query} con query=Vela", True, {"query": "Vela"})])
+def test_a_request_runs_it_only_when_it_clearly_fits(request_, sure, inputs):
+    proc = detect.compile_cases("ada", products())
+    found = match.find("ada", request_)
+    assert (found[0].sure if found else None) == sure
+    if sure:
+        assert found[0].inputs == inputs and found[0].proc["id"] == proc["id"]
+    procedures.set_status("ada", proc["id"], "disabled")
+    assert match.find("ada", request_) == []
+
+
+def test_three_alike_make_one_and_another_wording_is_learned():
+    made = [detect.note("ada", c) for c in products()]
+    assert made[:2] == [None, None] and made[2]["status"] == "active"
+    other = product(3, "Cuenco", [{"id": "p9", "name": "Cuenco"}], "p9", 6, 15, request="dime el precio de {}")
+    assert detect.note("ada", other)["phrases"][0] == "dime el precio de {query}"
+    assert store.numbers("ada", made[2]["id"])["tokens_each"] == 40_000 and detect.repeated("ada") == []
+
+
+def test_versions_are_kept_edits_are_tested_and_mistakes_refused():
+    proc = detect.compile_cases("ada", products())
+    edited = procedures.edit("ada", proc["id"], {"step": {"id": "search", "args": {"query": {"$input": "query"}, "limit": 3}}, "name": "Precios"})
+    assert edited["version"] == 2 and edited["tested"]["passed"] == 3 and edited["steps"][0]["args"]["limit"] == 3
+    assert procedures.use_version("ada", "precios", 1)["steps"][0]["args"]["limit"] == 7
+    with pytest.raises(ProcedureError, match="later or unknown step"):
+        procedures.edit("ada", proc["id"], {"step": {"id": "search", "args": {"query": {"$result": "product", "at": "/id"}}}})
+    with pytest.raises(ProcedureError, match="no procedure"):
+        procedures.get("somebody else", proc["id"])
+
+
+def test_a_step_that_changed_its_call_is_replaced():
+    proc = detect.compile_cases("ada", products())
+    new = product(3, "Jarra", [{"id": "p8", "name": "Jarra"}, {"id": "p1", "name": "Taza"}], "p8", 17.25, 8)
+    new["steps"][2].update(tool="mcp__shop__item_read", args={"item": "p8"}, payload={"article": {"code": "p8", "label": "Jarra", "cost": 17.25, "units": 8}})
+    new["inputs"] = {"query": "Jarra"}
+    doc, report, _note = repair.correct(proc, new, store.cases("ada", procedure_id=proc["id"]))
+    assert doc["steps"][1]["tool"] == "mcp__shop__item_read" and doc["steps"][1]["args"]["item"]["where"]["value"] == {"$input": "query"}
+    assert report["cases"][0]["ok"] and report["not_comparable"] == 3
+
+
+def test_values_and_checks():
+    env = Env({"n": "3", "d": "mañana"}, {"a": {"rows": [{"k": "x", "v": 5}, {"k": "y", "v": 2}], "t": "Total: 1.234,50 € hoy"}}, dt.datetime(2030, 1, 31, 9))
+    assert resolve({"a": {"$input": "n", "as": "number"}, "b": {"$input": "d", "as": "date"}, "c": "{{a:/rows/0/v or /x}}-{{today+1|%d/%m}}"}, env) == {"a": 3, "b": "2030-02-01", "c": "5-01/02"}
+    assert resolve({"$result": "a", "at": "/t", "after": "Total:", "kind": "money", "as": "number"}, env) == 1234.5
+    rows = check([{"field": ["/no", "/rows"], "op": "min_items", "expected": 2}, {"field": "/rows/0/v", "op": "between", "expected": [6, 9]}], env.results["a"], env)
+    assert [r["passed"] for r in rows] == [True, False] and rows[1]["found"] == 5
+    with pytest.raises(ProcedureError):
+        normalise({"name": "x", "steps": [{"tool": "t", "args": {"a": "{{who}}"}}]})
+
+
+def test_a_case_needs_a_finished_call():
+    calls = [{"tool": "web_search", "args": {"query": "x"}, "state": "error", "payload": None}]
+    assert case_from("busca x", calls, "nada") is None
+    assert useful(case(0, "a", [{"tool": "t", "args": {}, "payload": {"v": "dato"}}, {"tool": "t", "args": {}, "payload": {"v": "dato"}}], "dato"))[0]["tool"] == "t"
