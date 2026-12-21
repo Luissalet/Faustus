@@ -9,11 +9,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from src import run_causality, tool_execution as te, worker_caches
+from src import run_causality, run_scratch, tool_execution as te, worker_caches
 from src.native_env import native_host_environment
 
 
@@ -25,6 +26,8 @@ class WorkspaceTempTests(unittest.TestCase):
         self.workspace.mkdir()
         token = te._active_workspace.set(str(self.workspace))
         self.addCleanup(te._active_workspace.reset, token)
+        self.base = Path(run_scratch.base_for(str(self.workspace), te._AGENT_WORKDIR))
+        self.addCleanup(shutil.rmtree, self.base, True)
 
     def environment(self, run="run-a", session="session-a", call="tool-1", base=None):
         return te._workspace_temp_env(
@@ -39,15 +42,36 @@ class WorkspaceTempTests(unittest.TestCase):
         second = self.environment(call="tool-2")
         self.assertEqual(first, second)
         self.assertEqual(saved.read_text(encoding="utf-8"), "retained")
-        self.assertTrue(saved.is_relative_to(self.workspace))
+        self.assertTrue(saved.is_relative_to(self.base))
         self.assertEqual(first["TMP"], first["TEMP"])
         self.assertEqual(first["TMP"], first["TMPDIR"])
 
     def test_the_harness_adds_no_file_of_its_own_to_the_project(self):
         scratch = Path(self.environment()["TMPDIR"])
-        holder = self.workspace / ".faustus-tmp"
-        self.assertEqual([p for p in holder.rglob("*") if p.is_file()], [])
         self.assertTrue(scratch.is_dir())
+        (scratch / "draft.py").write_text("print(1)", encoding="utf-8")
+        self.assertEqual(list(self.workspace.iterdir()), [])
+
+    def test_file_tools_reach_what_a_command_left_there_and_nothing_else_outside(self):
+        saved = Path(self.environment()["TMPDIR"]) / "result.json"
+        saved.write_text("{}", encoding="utf-8")
+        self.assertEqual(te._resolve_tool_path(str(saved)), str(saved.resolve()))
+        self.assertEqual(te._resolve_search_root(str(saved.parent)), str(saved.parent.resolve()))
+        for foreign in (self.base.parent / "another-workspace" / "x.txt", self.workspace.parent / "x.txt"):
+            with self.assertRaises(ValueError):
+                te._resolve_tool_path(str(foreign))
+
+    def test_folders_untouched_for_a_week_go_away(self):
+        old, new = Path(self.environment(run="old")["TMPDIR"]), Path(self.environment(run="new")["TMPDIR"])
+        (old / "a.txt").write_text("a", encoding="utf-8")
+        (new / "deep").mkdir()
+        (new / "deep" / "b.txt").write_text("b", encoding="utf-8")
+        week_ago = time.time() - 8 * 86400
+        for path in (old / "a.txt", old, new):
+            os.utime(path, (week_ago, week_ago))
+        run_scratch.prune()
+        self.assertFalse(old.exists())
+        self.assertTrue((new / "deep" / "b.txt").is_file())
 
     def test_run_session_and_workspace_separate_paths(self):
         first = self.environment()["TMPDIR"]
@@ -83,7 +107,7 @@ class WorkspaceTempTests(unittest.TestCase):
 
     def test_identity_does_not_become_a_path(self):
         env = self.environment(run="../../foreign/\\:bad", session="../other")
-        self.assertTrue(Path(env["TMPDIR"]).resolve().is_relative_to(self.workspace.resolve()))
+        self.assertTrue(Path(env["TMPDIR"]).resolve().is_relative_to(self.base.resolve()))
 
     def test_native_environment_keeps_options_and_unrelated_caches(self):
         base = {"PATH": os.environ["PATH"], "KEEP_OPTION": "enabled",
@@ -141,7 +165,7 @@ class WorkspaceTempTests(unittest.TestCase):
         with patch.dict(sys.modules, {"src.agent_tools": facade}):
             result = asyncio.run(te._direct_fallback("read_file", "unchanged"))
         self.assertEqual(result, {"ok": True})
-        self.assertFalse((self.workspace / ".faustus-tmp").exists())
+        self.assertFalse(self.base.exists())
 
     def test_without_workspace_uses_persistent_agent_directory(self):
         token = te._active_workspace.set(None)

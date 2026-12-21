@@ -11,6 +11,7 @@ import asyncio
 import collections
 import contextvars
 import difflib
+import glob as _glob
 import hashlib
 import json
 import logging
@@ -18,6 +19,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import sys
 import threading
 import time
@@ -501,6 +503,11 @@ def _resolve_tool_path_in_roots(
         )
     if any(_path_is_within_root(resolved, root) for root in clean_roots):
         return resolved
+    if get_active_workspace():
+        # What a command left in this workspace's TMPDIR can be read and written with the file tools.
+        from src import run_scratch
+        if _path_is_within_root(resolved, os.path.realpath(run_scratch.base_for(get_active_workspace(), _AGENT_WORKDIR))):
+            return resolved
     remapped = _reanchor_abs_typo(raw_path, clean_roots)
     if remapped:
         if _is_sensitive_path(remapped):
@@ -557,8 +564,8 @@ def agent_cwd() -> str:
 
 def _workspace_temp_env(env: Mapping[str, str], session_id: Optional[str] = None,
                         causal_call: Optional[Any] = None) -> dict[str, str]:
-    """Native children share a temp folder for this workspace and causal run."""
-    from src import run_causality, worker_caches
+    """Native children share a temp folder for this workspace and causal run, outside the project."""
+    from src import run_causality, run_scratch, worker_caches
 
     # Fan-out workers already own both temporary files and package caches.
     if worker_caches.active_cache_root():
@@ -567,8 +574,9 @@ def _workspace_temp_env(env: Mapping[str, str], session_id: Optional[str] = None
         causal_call = run_causality.capture_call(session_id, None)
     identity = json.dumps([str(session_id or ""), str(causal_call.run_id or "")])
     key = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
-    directory = os.path.join(os.path.abspath(agent_cwd()), ".faustus-tmp", key)
-    os.makedirs(directory, exist_ok=True)
+    directory = os.path.join(run_scratch.base_for(get_active_workspace(), _AGENT_WORKDIR), key)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    run_scratch.prune_in_background()
     result = dict(env)
     if os.name == "nt":
         result = {name: value for name, value in result.items()
@@ -3235,6 +3243,8 @@ class DependencyInstallPlan:
     interpreter: str = ""
     destination: str = ""
     destination_kind: str = ""
+    #: What the destination already holds of the packages asked for, name -> version.
+    present: Tuple[Tuple[str, str], ...] = ()
 
     def to_mapping(self) -> Dict[str, Any]:
         mapping = {
@@ -3248,7 +3258,72 @@ class DependencyInstallPlan:
         if self.destination:
             mapping.update(interpreter=self.interpreter, destination=self.destination,
                            destination_kind=self.destination_kind)
+        if self.present:
+            mapping["already_there"] = dict(self.present)
         return mapping
+
+
+def _distribution_folders(destination: str) -> Dict[str, List[Tuple[str, str]]]:
+    """name -> [(version, metadata folder)] of what a pip destination holds, newest first, told from its files."""
+    places = [destination, os.path.join(destination, "Lib", "site-packages"),
+              *_glob.glob(os.path.join(_glob.escape(destination), "lib", "python3*", "site-packages"))]
+    found: Dict[str, List[Tuple[str, str]]] = {}
+    for place in places:
+        for folder in _glob.glob(os.path.join(_glob.escape(place), "*.dist-info")):
+            name, version = "", ""
+            try:
+                with open(os.path.join(folder, "METADATA"), encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        if not line.strip():
+                            break
+                        key, _, value = line.partition(":")
+                        if key == "Name":
+                            name = value.strip()
+                        elif key == "Version":
+                            version = value.strip()
+            except OSError:
+                continue
+            if name and version:
+                found.setdefault(re.sub(r"[-_.]+", "-", name).lower(), []).append((version, folder))
+    for rows in found.values():
+        rows.sort(key=lambda row: os.stat(row[1]).st_mtime, reverse=True)
+    return found
+
+
+def _requested(package: str) -> Tuple[str, str]:
+    """(normalised name, version specifier) of `requests[socks]>=2,<3`."""
+    match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*([^;]*)", package or "")
+    name, spec = (match.group(1), match.group(2).strip()) if match else ("", "")
+    return re.sub(r"[-_.]+", "-", name).lower(), spec if spec[:1] in "=<>!~" else ""
+
+
+def _satisfies(version: str, spec: str) -> bool:
+    try:
+        from packaging.specifiers import SpecifierSet
+        return SpecifierSet(spec).contains(version, prereleases=True)
+    except Exception:  # noqa: BLE001 - a form it cannot judge is not a failure
+        return True
+
+
+def _settle_pip_destination(plan: "DependencyInstallPlan") -> Tuple[List[str], List[str]]:
+    """After the installer: (what is importable now, what was asked for and is not). In a folder of the project
+    an earlier version leaves its metadata behind; the older record is removed so that one version answers."""
+    held = _distribution_folders(plan.destination)
+    if plan.destination_kind == "folder inside the project":
+        for rows in held.values():
+            for _version, folder in rows[1:]:
+                shutil.rmtree(folder, ignore_errors=True)
+    now, missing = [], []
+    for package in plan.packages:
+        name, spec = _requested(package)
+        rows = held.get(name)
+        if not rows:
+            missing.append(f"{package}: not found in {plan.destination}")
+        elif spec and not _satisfies(rows[0][0], spec):
+            missing.append(f"{package}: {rows[0][0]} is what is there")
+        else:
+            now.append(f"{name} {rows[0][0]}")
+    return now, missing
 
 
 def _same_place(a: str, b: str) -> bool:
@@ -3320,8 +3395,10 @@ def plan_dependency_install(project_root: str, packages: Sequence[str]) -> Depen
     # of the order they were requested in, so re-requesting it in a different
     # order still hits the "already approved" cache below.
     interpreter = destination = kind = ""
+    held: Dict[str, List[Tuple[str, str]]] = {}
     if manager == "pip":
         interpreter, destination, kind = resolve_pip_destination(project_root)
+        held = _distribution_folders(destination)
     # The approval is for these packages put in this place by this
     # interpreter: change any of the three and it is another plan.
     plan_hash = hashlib.sha256(
@@ -3336,6 +3413,8 @@ def plan_dependency_install(project_root: str, packages: Sequence[str]) -> Depen
         interpreter=interpreter,
         destination=destination,
         destination_kind=kind,
+        present=tuple((name, held[name][0][0]) for name in dict.fromkeys(_requested(p)[0] for p in cleaned)
+                      if name in held),
     )
 
 
@@ -3408,7 +3487,8 @@ def _install_command(plan: DependencyInstallPlan) -> Tuple[str, ...]:
         if not destination:  # a plan made before the destination was part of it
             interpreter, destination, kind = resolve_pip_destination(plan.project_root)
         if kind == "folder inside the project":
-            return (interpreter, "-m", "pip", "install", "--target", destination, *plan.packages)
+            # Without --upgrade pip leaves what the folder already holds as it was, and still ends with 0.
+            return (interpreter, "-m", "pip", "install", "--target", destination, "--upgrade", *plan.packages)
         return (interpreter, "-m", "pip", "install", *plan.packages)
     if plan.manager == "npm":
         return ("npm", "install", "--prefix", plan.project_root, *plan.packages)
@@ -3434,6 +3514,15 @@ async def execute_dependency_install(
     record_plan_approval(owner, plan.plan_hash)
     command = _install_command(plan)
     returncode, stdout, stderr = await runner(command, plan.project_root)
+    if returncode == 0 and plan.manager == "pip" and plan.destination and os.path.isdir(plan.destination):
+        now, missing = _settle_pip_destination(plan)
+        if now:
+            stdout = f"{stdout.rstrip()}\nImportable from {plan.destination}: {', '.join(now)}".lstrip()
+        if missing:
+            return CommandOutcome(
+                ok=False, command=command, stdout=stdout, returncode=1,
+                stderr=(f"{stderr.rstrip()}\nThe installer ended without an error, but what was asked for is not what "
+                        f"is installed: {'; '.join(missing)}").lstrip())
     return CommandOutcome(ok=(returncode == 0), command=command, stdout=stdout, stderr=stderr, returncode=returncode)
 
 

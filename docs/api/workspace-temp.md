@@ -1,15 +1,18 @@
 # Native command temporary files
 
 The agent's `bash`, `python`, and `powershell` tools inherit `TMP`, `TEMP`, and
-`TMPDIR` pointing to `.faustus-tmp/<run-key>` within the active workspace. Without
-a workspace, the persistent agent data directory is used. The directory is
-created before dispatch and remains available to subsequent commands in the run.
+`TMPDIR` pointing to `faustus-runs/<workspace-key>/<run-key>` in the system's
+temporary directory, never inside the project. Without a workspace, the
+persistent agent data directory is used. The directory is created before
+dispatch and remains available to subsequent commands in the run. The file tools
+read and write in the folder of the active workspace like in the workspace itself.
 
 The key comes from the session and the server-captured causal run identity, not
 the tool call ID. Concurrent runs therefore use different directories while
 commands in one run can share temporary files. Callers without a causal run use
 a stable session directory; that fallback cannot distinguish overlapping calls
-in the same session. Temporary contents are retained, with no automatic cleanup.
+in the same session. A run folder nobody has touched for a week is removed
+(`src/run_scratch.py`).
 
 The legacy MCP routing adapter carries the captured session, owner and causal
 call into its native fallback, both when no manager exists and when the manager
@@ -29,7 +32,7 @@ Use Python's `tempfile`, PowerShell's `[IO.Path]::GetTempPath()` or
 
 On Windows, Git Bash's literal `/tmp` is a separate MSYS mount. The installed
 `usertemp` mount can still point to the user's global temporary directory even
-when all three environment variables point to the workspace. This change does
+when all three environment variables point to the run folder. This change does
 not redirect literal `/tmp`, rewrite command text, or change shared mounts.
 Commands can still explicitly select other paths. This is a temporary-directory
 default, not filesystem confinement or proof that a task obeyed its folder scope.

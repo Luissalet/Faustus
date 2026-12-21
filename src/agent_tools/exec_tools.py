@@ -85,7 +85,9 @@ class InstallDependenciesTool:
                     f"Plan ({plan.manager}, project-scoped, never global): "
                     f"{', '.join(plan.packages)} — plan_hash={plan.plan_hash}. "
                     + (f"Destination: {plan.destination} ({plan.destination_kind}); "
-                       f"installer run by {plan.interpreter}. " if plan.destination else "") +
+                       f"installer run by {plan.interpreter}. " if plan.destination else "")
+                    + (f"Already there: {', '.join(f'{name} {version}' for name, version in plan.present)} "
+                       f"(replaced if the version asked for is another). " if plan.present else "") +
                     f"Call install_dependencies again with action=\"install\", "
                     f"approved=true and this plan_hash to run it."
                 ),

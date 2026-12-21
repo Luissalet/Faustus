@@ -4,6 +4,7 @@
 this lote (a repo grep for "pip install"/"npm install" under src/ returned
 nothing at the lote's start).
 """
+import pathlib
 import asyncio
 import os
 
@@ -246,3 +247,44 @@ def test_the_approval_is_for_this_project_destination_and_interpreter(tmp_path, 
     with_b = te.plan_dependency_install(str(tmp_path / "one"), ["requests"])
     assert with_a.destination == with_b.destination and with_a.interpreter != with_b.interpreter
     assert len({one.plan_hash, with_a.plan_hash, with_b.plan_hash}) == 3
+
+
+def _fake_distribution(folder, name, version, when=None):
+    info = folder / f"{name}-{version}.dist-info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n\nText", encoding="utf-8")
+    if when:
+        os.utime(info, (when, when))
+
+
+def test_the_plan_says_which_version_is_already_there(tmp_path):
+    (tmp_path / "requirements.txt").write_text("toy\n", encoding="utf-8")
+    first = te.plan_dependency_install(str(tmp_path), ["Toy_Pack==2.0"])
+    assert first.present == () and "already_there" not in first.to_mapping()
+    _fake_distribution(pathlib.Path(first.destination), "toy-pack", "1.0")
+    again = te.plan_dependency_install(str(tmp_path), ["Toy_Pack==2.0"])
+    assert again.to_mapping()["already_there"] == {"toy-pack": "1.0"}
+    assert again.plan_hash == first.plan_hash
+
+
+def test_one_version_answers_after_an_install_and_a_version_left_behind_is_a_failure(tmp_path):
+    import asyncio
+    (tmp_path / "requirements.txt").write_text("toy\n", encoding="utf-8")
+    plan = te.plan_dependency_install(str(tmp_path), ["toy-pack==2.1", "other"])
+    folder = pathlib.Path(plan.destination)
+    _fake_distribution(folder, "toy-pack", "1.0", when=1_000_000)
+    _fake_distribution(folder, "other", "0.3")
+
+    async def replaces(command, cwd):
+        assert "--upgrade" in command
+        _fake_distribution(folder, "toy-pack", "2.1")
+        return 0, "done", ""
+
+    async def leaves_it(command, cwd):
+        return 0, "Target directory already exists", ""
+
+    kept = asyncio.run(te.execute_dependency_install(plan, approved=True, runner=leaves_it))
+    assert not kept.ok and "toy-pack==2.1: 1.0 is what is there" in kept.stderr
+    done = asyncio.run(te.execute_dependency_install(plan, approved=True, runner=replaces))
+    assert done.ok and "toy-pack 2.1" in done.stdout
+    assert [p.name for p in folder.glob("toy-pack*")] == ["toy-pack-2.1.dist-info"]
