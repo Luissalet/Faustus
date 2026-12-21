@@ -65,11 +65,13 @@ async def test_one_cancelled_frame_on_the_live_route_and_resume(monkeypatch, bot
     for file in files:
         for kind, lines in sse_types(file).items():
             exports[kind][file] = lines
-    held = {
-        "agent_prep", "compacted", "completion_decision", "context_compacted", "loop_breaker_stop",
-        "plan_coverage_gap", "tool_discovery", "escalation_failed", "skill_save_failed", "teacher_takeover",
+    held = {"agent_prep", "completion_decision", "tool_discovery"}
+    shown = {
+        "compacted", "context_compacted", "loop_breaker_stop", "plan_coverage_gap", "escalation_failed",
+        "skill_save_failed", "teacher_takeover",
     }
-    assert held | {"cancelled"} <= exports.keys()
+    assert held | shown | {"cancelled"} <= exports.keys()
+    assert held <= chat_routes.INTERNAL_TURN_EVENTS
     app_ready = asyncio.Event()
     entered = asyncio.Event()
     resumed = asyncio.Event()
@@ -85,7 +87,7 @@ async def test_one_cancelled_frame_on_the_live_route_and_resume(monkeypatch, bot
 
     async def source(*args, **kwargs):
         yield 'data: {"delta":"Partial fixture reply."}\n\n'
-        for kind in sorted(held):
+        for kind in sorted(held | shown | {"an_event_added_tomorrow"}):
             yield "data: " + json.dumps({"type": kind, "qa_probe": True}) + "\n\n"
         if both:
             entered.set()
@@ -149,6 +151,7 @@ async def test_one_cancelled_frame_on_the_live_route_and_resume(monkeypatch, bot
     assert [row["delta"] for row in initial_events if "delta" in row] == ["Partial fixture reply."]
     assert not any("delta" in row for row in replay_events)
     assert not any(row.get("type") in held for row in initial_events + replay_events)
+    assert shown | {"an_event_added_tomorrow"} <= {row.get("type") for row in initial_events}
     live_cancel = [row for row in initial_events if row.get("type") == "cancelled"]
     replay_cancel = [row for row in replay_events if row.get("type") == "cancelled"]
     expected = 1

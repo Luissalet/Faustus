@@ -43,26 +43,14 @@ async def test_generated_image_event_reaches_the_client():
     assert any(expected.items() <= d.items() for d in decoded), emitted
 
 
-def test_every_loop_event_studio_decodes_is_forwarded_by_the_route():
-    """The loop's event types that Studio's decoder handles must be in the
-    route's forwarding switch (the gap that hid generated images)."""
+def test_no_event_studio_decodes_is_kept_back_by_the_route():
+    """The route forwards what it does not know; what it keeps to itself must be nothing the page draws (the
+    gap that hid generated images)."""
     import io
     import re
-    loop = io.open("src/agent_loop.py", encoding="utf-8").read()
-    route = io.open("routes/chat_routes.py", encoding="utf-8").read()
+    from routes.chat_routes import INTERNAL_TURN_EVENTS
     front = io.open("studio/src/adapters/chat.ts", encoding="utf-8").read()
-    emitted = set(re.findall(r'["\']type["\']\s*:\s*["\']([a-z_]+)["\']', loop))
-    start = route.rindex("(", 0, route.index('"tool_start", "tool_output", "agent_step"'))
-    lines, depth = [], 0
-    for line in route[start:].splitlines():
-        code = line.split("#")[0]
-        lines.append(code)
-        depth += code.count("(") - code.count(")")
-        if depth <= 0:
-            break
-    allow = set(re.findall(r'"([a-z_]+)"', "\n".join(lines)))
-    handled = set(re.findall(r'data\.get\("type"\) == "([a-z_]+)"', route))
     decode = front[front.index("export function decode("):front.index("async function* streamEvents")]
     decoded = set(re.findall(r"case '([a-z_]+)':", decode))
-    missing = (emitted & decoded) - allow - handled
-    assert not missing, sorted(missing)
+    assert {"generated_image", "loop_breaker_stop", "context_compacted"} <= decoded
+    assert not decoded & INTERNAL_TURN_EVENTS

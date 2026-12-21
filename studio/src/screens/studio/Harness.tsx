@@ -45,6 +45,12 @@ const CHECK_WORDS: Record<string, string> = {
   plan_continue: 'Continues the plan on its own',
   plan_continue_stop: 'Plan pending',
   contract_criteria: 'Requirements of the task',
+  compacted: 'Earlier part summarised to make room',
+  loop_stopped: 'Stopped: it was repeating itself',
+  plan_gap: 'Parts of the request missing from the plan',
+  teacher_takeover: 'A stronger model takes over',
+  teacher_failed: 'The stronger model did not solve it either',
+  skill_not_saved: 'Nothing new learned from this',
 };
 
 const GATE_WORDS: Record<string, string> = {
@@ -81,7 +87,7 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
       {checks.map((c, i) => {
         const checkpointRunning = c.status === 'checkpoint_running';
         if (checkpointRunning && i < checks.length - 1) return null;
-        const bad = ['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool', 'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial'].includes(c.status);
+        const bad = ['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool', 'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial', 'loop_stopped', 'teacher_failed'].includes(c.status);
         const good = c.status === 'verified' || c.status === 'ui_smoke_ok' || c.status === 'canvas_met';
         // The design-canvas closure check (src/design_canvas_check.py) sends
         // its sentence already written in the turn's language.

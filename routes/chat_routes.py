@@ -92,6 +92,13 @@ from src.tool_utils import get_mcp_manager
 
 logger = logging.getLogger(__name__)
 
+#: Events of the agent loop that measure the turn and are not for the page: phase timings (the closing metrics
+#: carry them), the completion engine's shadow verdict and the tool lookup audit. `usage` and `finish` are
+#: provider bookkeeping the loop already folds into its metrics.
+INTERNAL_TURN_EVENTS = frozenset({
+    "agent_prep", "completion_decision", "tool_discovery", "usage", "finish", "provider_repetition_reset",
+})
+
 # Unattended turns (headless runs, task containers) leave these out: no such
 # run called them, and their schemas are among the largest offered.
 UNATTENDED_LEAN_OFF = frozenset({
@@ -5006,6 +5013,11 @@ def setup_chat_routes(
                                         if data.get("teacher") is True:
                                             _metrics_event["teacher"] = True
                                         yield f'data: {json.dumps(_metrics_event)}\n\n'
+                                    elif isinstance(data.get("type"), str) and data["type"] not in INTERNAL_TURN_EVENTS:
+                                        # Forwarding by name lost every event added to the
+                                        # loop and forgotten here. Only what is internal is
+                                        # named now; the page ignores what it does not draw.
+                                        yield chunk
                                 except json.JSONDecodeError:
                                     yield chunk
                             elif chunk.startswith("event: "):

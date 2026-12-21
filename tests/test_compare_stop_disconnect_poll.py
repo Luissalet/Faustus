@@ -480,7 +480,7 @@ def test_compare_mode_branch_skips_agent_runs_in_source():
     # test was written — ARCH-01) so a formatting change doesn't make this
     # test stale without also changing the behavior it pins.
     direct_return_idx = src.index("return StreamingResponse(", branch_idx)
-    detach_idx = src.index("agent_runs.start(session, _safe_stream()", branch_idx)
+    detach_idx = src.index("agent_runs.start(session, ", branch_idx)
 
     assert branch_idx < direct_return_idx < detach_idx, (
         "compare_mode must short-circuit to a direct (non-detached) "

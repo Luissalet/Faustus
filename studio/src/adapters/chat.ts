@@ -2265,6 +2265,30 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
           detail: str(raw.message ?? raw.detail),
         },
       };
+    case 'compacted':
+      return { type: 'check', check: { status: 'compacted', round: num(raw.round), reasons: [] } };
+    case 'context_compacted': {
+      const before = num(data.tokens_before), after = num(data.tokens_after);
+      return {
+        type: 'check',
+        check: {
+          status: 'compacted', round: num(raw.round), reasons: [],
+          detail: before && after && after < before ? `${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : undefined,
+        },
+      };
+    }
+    case 'loop_breaker_stop': {
+      const tools = (Array.isArray(raw.tool) ? raw.tool : [raw.tool]).map((name) => str(name)).filter(Boolean);
+      return { type: 'check', check: { status: 'loop_stopped', round: num(raw.round), reasons: [], detail: tools.join(', ') || undefined } };
+    }
+    case 'plan_coverage_gap':
+      return { type: 'check', check: { status: 'plan_gap', round: num(raw.round), reasons: [], detail: asArray<unknown>(raw.uncovered).map((item) => str(item)).filter(Boolean).join(' · ') || undefined } };
+    case 'teacher_takeover':
+      return { type: 'check', check: { status: 'teacher_takeover', round: undefined, reasons: [], detail: str(raw.teacher_model) || undefined } };
+    case 'escalation_failed':
+      return { type: 'check', check: { status: 'teacher_failed', round: undefined, reasons: [], detail: str(raw.reason) || undefined } };
+    case 'skill_save_failed':
+      return { type: 'check', check: { status: 'skill_not_saved', round: undefined, reasons: [], detail: str(raw.reason) || undefined } };
     case 'context_ledger': {
       // The percentage is the headline; the sections are why. "The model
       // ignored my instructions" is usually 9k of tool schemas and skills
