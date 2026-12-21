@@ -13615,8 +13615,9 @@ async def _stream_agent_loop_body(
     # An unattended job on a workspace (a bug report, a task brief) mentions
     # versions and "latest" all the time; the work is in the files, and a
     # "search the web first" nudge only sends a small model off to search.
+    from src.procedures.turn import in_hand as _in_hand      # a procedure already brought it
     if (_intent.get("freshness_reasons") and not guide_only and not _web_withheld
-            and not (unattended and workspace)):
+            and not (unattended and workspace) and not _in_hand(messages)):
         messages.append({
             "role": "system",
             "content": _lang_note("This question is time-sensitive: search the web before answering."),

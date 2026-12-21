@@ -13,12 +13,12 @@ import uuid
 import zlib
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Set
 
 from src import constants
 from src.procedures.program import ORIGINS, STATUSES, ProcedureError, fold, normalise
 
-LOOSE_CASES = 400
+LOOSE_CASES = 1000
 CASES_KEPT = 12
 RUNS_KEPT = 200
 
@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS procedures_owner ON procedures(owner, status);
 CREATE TABLE IF NOT EXISTS versions (procedure_id TEXT NOT NULL, version INTEGER NOT NULL, doc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
     made_by TEXT NOT NULL DEFAULT '', tested TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL, PRIMARY KEY (procedure_id, version));
 CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, owner TEXT NOT NULL, procedure_id TEXT NOT NULL DEFAULT '', request TEXT NOT NULL,
-    signature TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', at REAL NOT NULL, doc BLOB NOT NULL);
+    signature TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', at REAL NOT NULL, doc BLOB NOT NULL, session_id TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS cases_loose ON cases(owner, procedure_id, signature, at);
 CREATE UNIQUE INDEX IF NOT EXISTS cases_source ON cases(owner, source) WHERE source != '';
 CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, procedure_id TEXT NOT NULL, version INTEGER NOT NULL, mode TEXT NOT NULL,
@@ -40,6 +40,9 @@ CREATE INDEX IF NOT EXISTS runs_of ON runs(procedure_id, started_at);
 """
 
 
+_READY: Set[str] = set()
+
+
 @contextmanager
 def _db() -> Iterator[sqlite3.Connection]:
     path = Path(constants.DATA_DIR) / "procedures.sqlite3"
@@ -47,6 +50,12 @@ def _db() -> Iterator[sqlite3.Connection]:
     with closing(sqlite3.connect(path, timeout=30)) as db, db:
         db.row_factory = sqlite3.Row
         db.executescript(_SCHEMA)
+        if str(path) not in _READY:
+            if "session_id" not in {r["name"] for r in db.execute("PRAGMA table_info(cases)")}:
+                db.execute("ALTER TABLE cases ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
+                for r in db.execute("SELECT id, doc FROM cases").fetchall():
+                    db.execute("UPDATE cases SET session_id = ? WHERE id = ?", (str(_unpack(r["doc"]).get("session_id") or ""), r["id"]))
+            _READY.add(str(path))
         yield db
 
 
@@ -189,8 +198,9 @@ def numbers(owner: str, pid: str) -> Dict[str, Any]:
 def add_case(owner: str, case: Mapping[str, Any], signature: str, *, procedure_id: str = "", source: str = "") -> str:
     cid = str(case.get("id") or "case_" + uuid.uuid4().hex[:12])
     with _db() as db:
-        db.execute("INSERT OR IGNORE INTO cases VALUES (?,?,?,?,?,?,?,?)",
-                   (cid, owner, procedure_id, str(case.get("request") or "")[:4000], signature, source, float(case.get("at") or time.time()), _pack({**case, "id": cid})))
+        db.execute("INSERT OR IGNORE INTO cases VALUES (?,?,?,?,?,?,?,?,?)",
+                   (cid, owner, procedure_id, str(case.get("request") or "")[:4000], signature, source, float(case.get("at") or time.time()), _pack({**case, "id": cid}),
+                    str(case.get("session_id") or "")))
         keep, args = (CASES_KEPT, (owner, procedure_id)) if procedure_id else (LOOSE_CASES, (owner, ""))
         db.execute("DELETE FROM cases WHERE id IN (SELECT id FROM cases WHERE owner = ? AND procedure_id = ? ORDER BY at DESC LIMIT -1 OFFSET ?)", (*args, keep))
     return cid
@@ -225,19 +235,26 @@ def keep_case(owner: str, pid: str, case: Mapping[str, Any]) -> None:
     from src.procedures.trace import signature, useful
     with _db() as db:
         old = db.execute("SELECT source FROM cases WHERE id = ?", (cid,)).fetchone()
-        db.execute("INSERT OR REPLACE INTO cases VALUES (?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR REPLACE INTO cases VALUES (?,?,?,?,?,?,?,?,?)",
                    (cid, owner, pid, str(case.get("request") or "")[:4000], signature(useful(case)), old["source"] if old else "", float(case.get("at") or time.time()),
-                    _pack({**case, "id": cid})))
+                    _pack({**case, "id": cid}), str(case.get("session_id") or "")))
         db.execute("DELETE FROM cases WHERE id IN (SELECT id FROM cases WHERE procedure_id = ? ORDER BY at DESC LIMIT -1 OFFSET ?)", (pid, CASES_KEPT))
 
 
 def drop_last_case(owner: str, session_id: str) -> None:
     """The last loose case of a conversation whose user has just said it was wrong."""
     with _db() as db:
-        for row in db.execute("SELECT id, doc FROM cases WHERE owner = ? AND procedure_id = '' ORDER BY at DESC LIMIT 20", (owner,)).fetchall():
-            if _unpack(row["doc"]).get("session_id") == session_id:
-                db.execute("DELETE FROM cases WHERE id = ?", (row["id"],))
-                return
+        db.execute("DELETE FROM cases WHERE id = (SELECT id FROM cases WHERE owner = ? AND procedure_id = '' AND session_id = ? ORDER BY at DESC LIMIT 1)", (owner, session_id))
+
+
+def forget_session(session_id: str = "") -> None:
+    """A deleted conversation takes its loose cases and its waiting runs along (without id: every conversation was deleted)."""
+    with _db() as db:
+        db.execute("DELETE FROM cases WHERE procedure_id = ''" + (" AND session_id = ?" if session_id else ""), (session_id,) if session_id else ())
+        for row in db.execute("SELECT id, doc FROM runs WHERE state = 'paused'").fetchall():
+            run = _unpack(row["doc"])
+            if run.get("session_id") and session_id in ("", run["session_id"]):
+                db.execute("UPDATE runs SET state = 'cancelled', doc = ? WHERE id = ?", (_pack({**run, "state": "cancelled"}), row["id"]))
 
 
 def has_source(owner: str, source: str) -> bool:
@@ -268,6 +285,13 @@ def runs(owner: str, pid: str, limit: int = 30) -> List[Dict[str, Any]]:
         rows = db.execute("SELECT id, version, mode, state, trigger, model_tokens, seconds, started_at FROM runs WHERE owner = ? AND procedure_id = ? "
                           "ORDER BY started_at DESC LIMIT ?", (owner, pid, max(1, min(RUNS_KEPT, int(limit))))).fetchall()
     return [{"run_id": r["id"], **{k: r[k] for k in ("version", "mode", "state", "trigger", "model_tokens", "seconds", "started_at")}} for r in rows]
+
+
+def last_run(owner: str, session_id: str) -> Optional[Dict[str, Any]]:
+    """The last run of a conversation, among the recent ones."""
+    with _db() as db:
+        rows = db.execute("SELECT doc FROM runs WHERE owner = ? AND mode = 'run' ORDER BY started_at DESC LIMIT 30", (owner,)).fetchall()
+    return next((run for run in (_unpack(r["doc"]) for r in rows) if run.get("session_id") == session_id), None)
 
 
 def waiting_run(owner: str, *, approval_id: str = "", session_id: str = "") -> Optional[Dict[str, Any]]:

@@ -14,14 +14,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, AsyncGenerator, Callable, Dict, List, Mapping, Optional
 
-from src.procedures import detect, match, repair, runner, store
+from src.procedures import detect, match, pages as page_rules, repair, runner, store
+from src.procedures.compiler import PAGE_TOOLS
 from src.procedures.program import ProcedureError
-from src.procedures.trace import Recorder, case_from, request_text
+from src.procedures.trace import WRONG, Recorder, case_from, leans_on_context, request_text
 
 logger = logging.getLogger(__name__)
 _WORK = ThreadPoolExecutor(max_workers=1, thread_name_prefix="procedures")
 _OFF = re.compile(r"^\W*(?:cancela|cancelar|dejalo|déjalo|olvidalo|olvídalo|para|stop|cancel|never ?mind|forget it)\W*$", re.I)
-_WRONG = re.compile(r"^\W*(?:no[,.\s]|mal\b|eso no|está mal|esta mal|incorrect|wrong|that'?s (?:not|wrong))", re.I)
 _SHOWN = 10_000
 GIVE_UP_AFTER = 3
 
@@ -189,8 +189,9 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
 
     recorder, watch, events, run, proc, began = Recorder(), _Watch(), [], None, None, time.monotonic()
     session, trigger = str(a.get("session_id") or ""), "task" if a.get("workload") == "background" else "chat"
-    if _WRONG.match(request) and session:
-        _WORK.submit(_quiet, store.drop_last_case, owner, session)
+    review: Optional[match.Match] = None
+    if WRONG.match(request) and session:
+        _WORK.submit(_quiet, _disputed, owner, session, _last_reply(a.get("messages") or []))
     with recorder:
         try:
             run = _waiting(owner, a, request)
@@ -203,9 +204,12 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
                     row["reply"] = request
             elif a.get("exact_approval") is None:
                 offers = match.find(owner, request)
-                if offers and offers[0].sure:
-                    proc = offers[0].proc
-                    run = runner.new_run(proc, offers[0].inputs, trigger=trigger, session_id=session, request=request)
+                if offers and offers[0].sure and (not leans_on_context(request) or offers[0].score == 2.0):
+                    if (offers[0].proc["meta"].get("notice") or {}).get("kind") == "disputed" and offers[0].score != 2.0:
+                        review = offers[0]           # its last answer was called wrong: the model solves this one and the two are compared
+                    else:
+                        proc = offers[0].proc
+                        run = runner.new_run(proc, offers[0].inputs, trigger=trigger, session_id=session, request=request)
                     offers = []
             if run is not None:
                 call = runner.Dispatcher(owner, session_id=session, workspace=str(a.get("workspace") or ""), workspace_roots=a.get("workspace_roots"),
@@ -217,13 +221,13 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
         if run is not None and proc is not None:
             async for chunk in _program(proc, run, call, events):
                 yield chunk
-            writes = run["state"] == "done" and proc["answer"].get("write")
+            writes = run["state"] == "done" and run.get("writes")
             if run["state"] != "failed" and not writes:
                 text = run["answer"] or run.get("question") or ("Hecho." if _spanish(request) else "Done.")
                 if run["state"] == "done":
                     text += "\n\n" + _line(proc, _spanish(request))
                 store.save_run(owner, run)
-                if run["state"] == "done":
+                if run["state"] == "done" and (proc["meta"].get("notice") or {}).get("kind") != "disputed":
                     store.set_meta(owner, proc["id"], notice=None, corrections=None)
                 if run["state"] == "paused" and run.get("approval_id"):
                     text = ""
@@ -232,8 +236,9 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
                 yield _event({"type": "metrics", "data": _metrics(proc, run, events, str(a.get("model") or ""))})
                 yield "data: [DONE]\n\n"
                 return
-            note = repair.for_writing(proc, run) if writes else repair.handover(proc, run)
-            a["messages"] = [*a["messages"], {"role": "system", "content": note}]
+            outside = bool(getattr(call.security, "external_untrusted_context_seen", True))
+            told = repair.for_writing(proc, run, outside=outside) if writes else repair.handover(proc, run, _page_read(recorder.calls), outside=outside)
+            a["messages"] = _around_request(a["messages"], *told)
             if a.get("exact_approval") is not None:
                 a["exact_approval"] = None          # it was used by the step it was given for
             logger.info("[procedures] '%s' %s; the model goes on", proc["name"], "needs words" if writes else f"stopped at {run['failed']['step']}: {run['failed']['why']}")
@@ -260,7 +265,10 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
         if run["state"] == "failed":
             _WORK.submit(_quiet, _correct, owner, proc, run, list(recorder.calls), before, watch.text)
         return
-    if not any(c["tool"] == "procedures_run" for c in recorder.calls):
+    if review is not None:
+        _WORK.submit(_quiet, _review, owner, review, request, list(recorder.calls), watch.text, session)
+        return
+    if not leans_on_context(request) and not any(c["tool"] == "procedures_run" for c in recorder.calls):
         case = case_from(request, recorder.calls, watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
         if case:
             _WORK.submit(_quiet, detect.note, owner, case, compile_now=bool(_setting("agent_procedures_learn", True)))
@@ -313,20 +321,73 @@ def _correct(owner: str, proc: Mapping[str, Any], run: Mapping[str, Any], calls:
         return None                                  # somebody (perhaps the model itself) already changed it
     stage = run["failed"]["stage"]
     calls = [dict(c) for c in calls]
-    if before and stage in ("checks", "answer") and calls[before - 1].get("state") == "error":
+    page = _page_read(calls[:before])
+    if page:                                        # the page was read; what failed is finding the data in it
+        calls[before - 1].update(state="ok", tool=PAGE_TOOLS[0], args={"url": page["url"]}, payload=page_rules.Page(page["body"], page["url"]).text)
+    elif before and stage in ("checks", "answer") and calls[before - 1].get("state") == "error":
         calls[before - 1]["state"] = "ok"
     case = case_from(run["request"] or proc["name"], calls, answer, trigger="correction", session_id=run.get("session_id") or "")
-    failures = int(current["meta"].get("corrections") or 0) + 1
-    where = f"«{run['failed']['step']}»: {run['failed']['why'][:200]}"
+    if case is not None:
+        case.update(id="case_" + run["run_id"][4:], inputs=dict(run["inputs"]))
+    return _next_version(owner, current, case, f"«{run['failed']['step']}»: {run['failed']['why'][:200]}")
+
+
+def _around_request(messages: List[Dict[str, Any]], data: Dict[str, Any], note: Dict[str, Any]) -> List[Dict[str, Any]]:
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get("_harness_note") and not m.get("_agent_injected")), default=len(messages))
+    return [*messages[:last], data, *messages[last:], note]
+
+
+def in_hand(messages: List[Mapping[str, Any]]) -> bool:
+    """Whether a procedure has already brought what this turn is about, so nobody has to be told to go and look for it."""
+    return any(isinstance(m.get("metadata"), Mapping) and m["metadata"].get("source") == repair.GATHERED for m in messages)
+
+
+def _page_read(calls: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The page of the last call, when it was read with rules that did not find everything."""
+    return calls[-1]["pages"][-1] if calls and calls[-1].get("tool") == "page_fields" and calls[-1].get("state") == "error" and calls[-1].get("pages") else None
+
+
+def _last_reply(messages: List[Mapping[str, Any]]) -> str:
+    for m in reversed(messages):
+        if m.get("role") == "assistant":
+            content = m.get("content")
+            return content if isinstance(content, str) else " ".join(str(p.get("text") or "") for p in content or [] if isinstance(p, Mapping))
+    return ""
+
+
+def _disputed(owner: str, session: str, said: str) -> None:
+    """The person called the last answer wrong: a procedure's is put in doubt, a model's stops being a case."""
+    run = store.last_run(owner, session)
+    if run is None or run["state"] != "done" or run["model_tokens"] or not run["answer"] or run["answer"].strip()[:80] not in said:
+        return store.drop_last_case(owner, session)
+    times = int(store.get(owner, run["procedure"])["meta"].get("disputes") or 0) + 1
+    store.set_meta(owner, run["procedure"], disputes=times, notice={"at": time.time(), "kind": "disputed", "where": str(run.get("request") or "")[:200], "why": ""})
+    if times >= GIVE_UP_AFTER:
+        store.set_status(owner, run["procedure"], "draft")
+    return None
+
+
+def _review(owner: str, found: match.Match, request: str, calls: List[Dict[str, Any]], answer: str, session: str) -> Optional[Dict[str, Any]]:
+    """After an answer that was called wrong: what the model does with the next request either agrees with the program or corrects it."""
+    current = store.get(owner, found.proc["id"])
+    case = case_from(request, calls, answer, trigger="review", session_id=session)
+    if case is None or current["version"] != found.proc["version"]:
+        return None
+    case["inputs"] = dict(found.inputs)
+    return _next_version(owner, current, case, request[:200])
+
+
+def _next_version(owner: str, proc: Mapping[str, Any], case: Optional[Dict[str, Any]], where: str) -> Optional[Dict[str, Any]]:
+    failures = int(proc["meta"].get("corrections") or 0) + 1
     try:
         if case is None:
             raise ProcedureError("the model finished without a call to learn from")
-        case.update(id="case_" + run["run_id"][4:], inputs=dict(run["inputs"]))
         earlier = store.cases(owner, procedure_id=proc["id"])
         doc, report, note = repair.correct(proc, case, earlier)
     except ProcedureError as exc:
         if exc.code == "procedures.passing":
-            logger.info("[procedures] '%s' failed once and needs no change", proc["name"])
+            logger.info("[procedures] '%s' solves it as it is and needs no change", proc["name"])
+            store.set_meta(owner, proc["id"], notice=None)
             return None
         store.set_meta(owner, proc["id"], corrections=failures, notice={"at": time.time(), "kind": "stuck", "where": where, "why": str(exc)[:300]})
         if failures >= GIVE_UP_AFTER:

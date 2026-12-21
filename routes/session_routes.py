@@ -1205,6 +1205,11 @@ def setup_session_routes(
                 web_fetch_pages.forget()
             except Exception as exc:  # noqa: BLE001 - the database commit already succeeded
                 logger.warning("Saved web page cleanup failed during all-session delete: %s", exc)
+            try:
+                from src.procedures import store as procedure_store
+                procedure_store.forget_session()
+            except Exception as exc:  # noqa: BLE001 - the database commit already succeeded
+                logger.warning("Could not forget the solved cases during all-session delete: %s", exc)
             logger.info(f"Admin deleted all {count} sessions and {removed_images} linked images")
             return {"status": "deleted", "count": count, "images_deleted": removed_images}
         except Exception as e:

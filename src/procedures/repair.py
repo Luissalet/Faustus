@@ -13,9 +13,10 @@ import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.procedures import pages as page_rules
+from src.procedures.answer import SAME_WORDS, alike
 from src.procedures.compiler import PAGE_TOOLS, CannotCompile, Compiler, _result_refs, covers
 from src.procedures.program import Env, ProcedureError, Unresolved, at, first_at, fold, normalise, number, resolve, same, walk
-from src.procedures.runner import replay
+from src.procedures.runner import replay, same_call
 from src.procedures.trace import NUMBER, Said, numbers_in, useful
 
 _RESULT_CHARS = 6_000
@@ -35,33 +36,42 @@ def _cut(value: Any, limit: int = _RESULT_CHARS) -> str:
     return text if len(text) <= limit else text[:limit] + f"… ({len(text)} characters)"
 
 
-def handover(proc: Mapping[str, Any], run: Mapping[str, Any]) -> str:
+GATHERED = "saved procedure: what its steps answered"
+
+
+def _told(note: List[str], facts: List[str], outside: bool) -> List[Dict[str, Any]]:
+    """What the model is told: what the tools answered, as data (it goes before the request), and our note, as the system's (after it)."""
+    from src.prompt_security import untrusted_context_message
+    return [untrusted_context_message(GATHERED, "\n".join(facts), arm_tool_gate=outside), {"role": "system", "content": "\n".join(note)}]
+
+
+def handover(proc: Mapping[str, Any], run: Mapping[str, Any], page: Optional[Mapping[str, Any]] = None, *, outside: bool = True) -> List[Dict[str, Any]]:
     """The exact state of a run that stopped, for the model that goes on from that step."""
-    failed = run.get("failed") or {}
-    lines = [f"A saved procedure was carrying out the user's request and stopped. Go on from that step; the steps marked done are done, do not repeat them.",
-             f"Procedure: {proc['name']} (id {proc['id']}, version {proc['version']}). Inputs: {json.dumps(run['inputs'], ensure_ascii=False)}"]
+    failed, facts = run.get("failed") or {}, []
+    note = ["A saved procedure was carrying out the user's request and stopped. Go on from that step; the steps marked done are done, do not repeat them.",
+            f"Procedure: {proc['name']} (id {proc['id']}, version {proc['version']}). Inputs: {json.dumps(run['inputs'], ensure_ascii=False)}"]
     for row in run["steps"]:
-        head = f"[{row['state']}] {row['id']}: {row['tool']}"
+        here = row["id"] == failed.get("step")
+        note.append(f"[{row['state']}] {row['id']}: {row['tool']}" + (" (it stopped here)" if here else ""))
         if "args" in row:
-            head += " " + _cut(row["args"], 1500)
-        lines.append(head)
+            facts.append(f"{row['id']} was called with {_cut(row['args'], 1500)}")
         if row["state"] in ("done", "failed") and row.get("result") is not None:
-            lines.append(f"  answered: {_cut(row['result'])}")
-        if row["id"] == failed.get("step"):
-            lines.append(f"  it stopped here: {failed.get('why')}")
-    lines.append("Finish the request with your tools and answer the user as usual. If a tool now answers in another form, use what it gives: "
-                 "the procedure is corrected from what you do. Do not mention the procedure unless asked.")
-    return "\n".join(lines)
+            facts.append(f"{row['id']} answered: {_cut(row['result'])}")
+        if here:
+            facts.append(f"{row['id']} stopped here: {failed.get('why')}")
+            if page:
+                facts.append(f"What the page {page['url']} says: {_cut(page_rules.Page(page['body'], page['url']).text, 12_000)}")
+    note.append("What the steps were called with and answered is in the block before the request. Finish the request with your tools and answer the user as usual. If a tool now answers in "
+                "another form, use what it gives: the procedure is corrected from what you do. Do not mention the procedure unless asked.")
+    return _told(note, facts, outside)
 
 
-def for_writing(proc: Mapping[str, Any], run: Mapping[str, Any]) -> str:
+def for_writing(proc: Mapping[str, Any], run: Mapping[str, Any], *, outside: bool = True) -> List[Dict[str, Any]]:
     """All the steps are done; the answer needs words of its own."""
-    lines = [f"The saved procedure '{proc['name']}' has already gathered what the user asks for. Write the answer from these results; "
-             "call a tool only if something is clearly missing."]
-    for row in run["steps"]:
-        if row["state"] == "done":
-            lines += [f"{row['id']}: {row['tool']} {_cut(row.get('args') or {}, 600)}", f"  answered: {_cut(row.get('result'), 30_000)}"]
-    return "\n".join(lines)
+    note = [f"The saved procedure '{proc['name']}' has already gathered what the user asks for; what its steps answered is in the block before the request. Write the answer from it; "
+            "call a tool only if something is clearly missing."]
+    facts = [f"{row['id']} ({row['tool']} {_cut(row.get('args') or {}, 600)}) answered: {_cut(row.get('result'), 30_000)}" for row in run["steps"] if row["state"] == "done"]
+    return _told(note, facts, outside)
 
 
 # ── how a shape changed ──────────────────────────────────────────────────
@@ -233,19 +243,20 @@ def test(doc: Mapping[str, Any], cases: Sequence[Mapping[str, Any]]) -> Dict[str
             rows.append({"case": case.get("id"), "request": case["request"], "ok": False, "why": str(exc)})
             continue
         ok, why = run["state"] == "done", (run.get("failed") or {}).get("why") or ""
-        if ok and (doc.get("answer") or {}).get("text"):
+        if ok and run["answer"] and not run.get("writes"):
             ok, why = covers(run["answer"], case["answer"], case)
         rows.append({"case": case.get("id"), "request": case["request"], "ok": ok, **({"why": why} if why else {}), "answer": run["answer"][:400]})
     return {"passed": sum(r["ok"] for r in rows), "total": len(rows), "cases": rows}
 
 
-def _checks_that_hold(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> None:
-    """A check the new, good case does not meet is either widened to include it or dropped."""
+def _checks_that_hold(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> bool:
+    """A check the new, good case does not meet is either widened to include it or dropped. Says whether one was dropped."""
+    dropped = False
     for _round in range(12):
         run = replay(doc, case, case["inputs"], useful(case))
         failed = run.get("failed") or {}
         if failed.get("stage") != "checks":
-            return
+            return dropped
         step = next(s for s in doc["steps"] if s["id"] == failed["step"])
         for wrong in failed["checks"]:
             row = next((c for c in step["checks"] if c["key"] == wrong["key"]), None)
@@ -257,7 +268,75 @@ def _checks_that_hold(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[
                 notes.append(f"{step['id']}: {row['field']} may now be {found:g}")
             else:
                 step["checks"].remove(row)
+                dropped = True
                 notes.append(f"{step['id']}: the check '{row['key']}' no longer applies")
+    return dropped
+
+
+def _branch(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> None:
+    """The step answered as always but had nothing to go on with: from there the program has two ways, told apart by what failed."""
+    run = replay(doc, case, case["inputs"], useful(case))
+    failed = run.get("failed") or {}
+    ids = [s["id"] for s in doc["steps"]]
+    if failed.get("stage") == "checks":
+        k, wrong = ids.index(failed["step"]), [c for c in failed["checks"] if c["op"] in ("min_items", "exists", "eq")]
+        if not wrong:
+            raise CannotCompile("the check that failed does not tell two situations apart")
+        condition = {"value": {"$result": failed["step"], "at": wrong[0]["field"]}, "op": wrong[0]["op"], "expected": wrong[0]["expected"]}
+        doc["steps"][k]["checks"] = [c for c in doc["steps"][k]["checks"] if c["key"] not in {w["key"] for w in failed["checks"]}]
+        first_new = k + 1
+    elif failed.get("stage") == "arguments":
+        first_new = ids.index(failed["step"])
+        lost = next((r for r in _result_refs(doc["steps"][first_new]["args"]) if _missing(r, run, case)), None)
+        if lost is None:
+            raise CannotCompile("it is not known which value was missing")
+        condition = {"value": lost, "op": "exists"}
+    else:
+        raise CannotCompile("the step itself failed")
+    shared = doc["steps"][:first_new]
+    if any(s.get("when") or s.get("unless") for s in doc["steps"]):
+        raise CannotCompile("the program already has two ways")
+    made, heads = [{**s, "at": i} for i, s in enumerate(s for s in case["steps"] if s["ok"])], []
+    for step, row in zip(shared, run["steps"]):
+        head = same_call([s for s in made if not heads or s["at"] > heads[-1]["at"]], step, row.get("args") or {})
+        if head is None:
+            raise CannotCompile("the model did not go on from the same steps")
+        heads.append(head)
+    steps = heads + [s for s in useful({**case, "steps": made}) if not heads or s["at"] > heads[-1]["at"]]
+    guide = Compiler([case], [steps])
+    guide.params = {n: {"surfaces": [str(v)], "type": "text"} for n, v in case["inputs"].items()}
+    guide.ids = [s["id"] for s in shared]
+    added = []
+    for k in range(first_new, len(steps)):
+        sid = guide._step_id(steps[k]["tool"])
+        while sid in ids:
+            sid += "_b"
+        added.append({"id": sid, "tool": steps[k]["tool"], **({"app": steps[k]["app"]} if steps[k].get("app") else {}), "args": guide._unify([steps[k]["args"]], k, "", sid),
+                      "effect": steps[k]["effect"], "timeout_s": 60, "unless": condition, "checks": []})
+        guide.ids.append(sid)
+    from src.procedures.answer import build_answer
+    other = build_answer(guide)
+    for n, row in enumerate(added):
+        if guide.fields.get(first_new + n):
+            row.update(tool="page_fields", args={"url": row["args"].get("url"), "fields": guide.fields[first_new + n]})
+    uses: Dict[str, List[Mapping[str, Any]]] = {}
+    for ref in _result_refs([r["args"] for r in added]) + _result_refs(other):
+        uses.setdefault(str(ref["$result"]), []).append(ref)
+    for n, row in enumerate(added):
+        row["checks"] = guide._checks(first_new + n, uses.get(row["id"], []))
+    for row in doc["steps"][first_new:]:
+        row["when"] = condition
+    doc["steps"] += added
+    doc["answer"] = {**doc["answer"], "when": condition, "else": other}
+    notes.append(f"{failed['step']}: when {failed['why'][:120]}, " + (f"it goes on with {', '.join(a['tool'].rsplit('__', 1)[-1] for a in added)}" if added else "it answers so"))
+
+
+def _missing(ref: Mapping[str, Any], run: Mapping[str, Any], case: Mapping[str, Any]) -> bool:
+    try:
+        resolve(ref, Env(case["inputs"], {r["id"]: r["result"] for r in run["steps"] if r["state"] == "done"}))
+        return False
+    except Unresolved:
+        return True
 
 
 def _page_step(doc: Dict[str, Any], case: Mapping[str, Any], earlier: Sequence[Mapping[str, Any]], notes: List[str]) -> None:
@@ -386,7 +465,6 @@ def _new_steps(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -
         guide.ids.append(sid)
         env.results[sid] = step["payload"]
         out.append(row)
-    guide.cases[0] = dict(case)
     from src.procedures.answer import build_answer
     doc["steps"] = out
     doc["answer"] = build_answer(guide)
@@ -427,8 +505,9 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
             step["args"] = rewrite(step["args"], shapes)
             here = shapes.get(step["id"]) or {}
             step["checks"] = [{**c, "field": _options(c["field"], here) if here else c["field"], "expected": rewrite(c.get("expected"), shapes)} for c in step["checks"]]
-            if step.get("when"):
-                step["when"] = rewrite(step["when"], shapes)
+            for name in ("when", "unless"):
+                if step.get(name):
+                    step[name] = rewrite(step[name], shapes)
         doc["answer"] = rewrite(doc["answer"], shapes)
         return doc
 
@@ -437,13 +516,18 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
         _new_steps(doc, case, notes)
         return doc
 
-    attempts = [same_program, other_calls] if _same_steps(_doc(proc), steps) else [other_calls]
+    def another_branch() -> Dict[str, Any]:
+        doc = _doc(proc)
+        _branch(doc, case, notes)
+        return doc
+
+    attempts = [same_program, another_branch, other_calls] if _same_steps(_doc(proc), steps) else [another_branch, other_calls]
     why = ""
     for attempt in attempts:
         notes.clear()
         try:
             doc = attempt()
-            _checks_that_hold(doc, case, notes)
+            dropped = _checks_that_hold(doc, case, notes) if attempt is not another_branch else False
             doc = normalise(doc)
             new, old = test(doc, [case]), test(doc, earlier)
         except (ProcedureError, Unresolved) as exc:
@@ -451,6 +535,9 @@ def correct(proc: Mapping[str, Any], case: Mapping[str, Any], earlier: Sequence[
             continue
         if new["passed"] != 1:
             why = why or new["cases"][0].get("why") or "it does not solve the new case"
+            continue
+        if dropped and (doc["answer"].get("text")) and alike(new["cases"][0]["answer"], case["answer"]) < SAME_WORDS:
+            why = why or "without the check that failed the answer would not say what the model said"
             continue
         replaced = attempt is other_calls
         if old["passed"] < old["total"] and not replaced:

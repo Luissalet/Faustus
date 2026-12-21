@@ -742,6 +742,11 @@ class SessionManager:
                     web_fetch_pages.forget(session_id)
                 except Exception as e:  # noqa: BLE001 - the database commit already succeeded
                     logger.warning("Saved web page cleanup failed for deleted session %s: %s", session_id, e)
+                try:
+                    from src.procedures import store as procedure_store
+                    procedure_store.forget_session(session_id)
+                except Exception as e:  # noqa: BLE001 - never blocks a delete
+                    logger.warning("Could not forget the solved cases of deleted session %s: %s", session_id, e)
                 return True
             return False
 

@@ -14,7 +14,7 @@ import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from src.procedures import pages as page_rules
-from src.procedures.program import Env, ProcedureError, Unresolved, answer_text, check, holds, inputs_for, resolve
+from src.procedures.program import Env, ProcedureError, Unresolved, answer_for, answer_text, check, holds, inputs_for, resolve
 from src.procedures.trace import outcome, payload_of
 
 Call = Callable[[Mapping[str, Any], Dict[str, Any], str], Awaitable[Any]]
@@ -66,7 +66,7 @@ async def carry_out(proc: Mapping[str, Any], run: Dict[str, Any], call: Call, *,
         for step, row in zip(proc["steps"], run["steps"]):
             if row["state"] in ("done", "skipped", "would"):
                 continue
-            if not holds(step.get("when"), env):
+            if not holds(step.get("when"), env) or (step.get("unless") and holds(step["unless"], env)):
                 row.update(state="skipped")
                 continue
             rehearsing = run["mode"] == "rehearse" and step["effect"] != "read"
@@ -95,7 +95,7 @@ async def carry_out(proc: Mapping[str, Any], run: Dict[str, Any], call: Call, *,
                     state, why = outcome(step["tool"], raw)
                 except asyncio.TimeoutError:
                     raw, state, why = None, "error", f"it did not answer in {step['timeout_s']} s"
-                if state != "error" or step["effect"] != "read" or turn:
+                if state != "error" or step["effect"] != "read" or turn or (step["tool"] == "page_fields" and "Not found on the page" in why):
                     break
                 await _within(None, 0.4)
             payload = payload_of(raw)
@@ -124,7 +124,8 @@ async def carry_out(proc: Mapping[str, Any], run: Dict[str, Any], call: Call, *,
             yield "end", row
         if any(r["state"] == "would" for r in run["steps"]) or run["mode"] == "rehearse":
             run["state"] = "rehearsed"
-        answer = proc.get("answer") or {}
+        answer = answer_for(proc.get("answer") or {}, env)
+        run["writes"] = bool(answer.get("write"))
         if answer.get("text"):
             try:
                 run["answer"] = answer_text(answer, env)
@@ -161,12 +162,20 @@ def at_once(steps: AsyncIterator[Any]) -> None:
 
 # ── stored cases ─────────────────────────────────────────────────────────
 
+def same_call(steps: Sequence[Mapping[str, Any]], step: Mapping[str, Any], args: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
+    """The recorded call to this step's tool with these arguments, or the one that shares most of them (some, at least)."""
+    rows = [s for s in steps if s["tool"] == step["tool"] and (s.get("app") or "") == (step.get("app") or "")]
+    shared = [(sum(s["args"].get(k) == v for k, v in args.items()) - 0.1 * len(set(s["args"]) - set(args)), -i) for i, s in enumerate(rows)]
+    best = max(shared, default=None)
+    return rows[-best[1]] if best and (best[0] > 0 or not args and not rows[-best[1]]["args"]) else None
+
+
 class CasePlayer:
     """Answers each step with what the case's tool answered. A call the case does not have is an error."""
 
     def __init__(self, case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]]):
         self.left = [dict(s) for s in steps]
-        self.case = case
+        self.others = [s for s in case["steps"] if s["ok"]]
 
     async def __call__(self, step: Mapping[str, Any], args: Dict[str, Any], _call_id: str) -> Any:
         from src.procedures.compiler import PAGE_TOOLS
@@ -185,6 +194,9 @@ class CasePlayer:
                                                **({} if ok else {"error": "Not found on the page: " + ", ".join(got["missing"])})}}
             return {"structured_content": s["payload"]} if isinstance(s["payload"], dict) else \
                 {"output": s["payload"] if isinstance(s["payload"], str) else json.dumps(s["payload"], ensure_ascii=False)}
+        same = same_call(self.others, step, args)
+        if same:  # a call the model made too, though its answer did not need it
+            return {"structured_content": same["payload"]} if isinstance(same["payload"], dict) else {"output": same["payload"]}
         return {"error": f"the case has no call to {step['tool']}", "exit_code": 1}
 
 

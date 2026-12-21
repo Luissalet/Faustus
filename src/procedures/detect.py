@@ -13,19 +13,23 @@ import statistics
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from src.procedures import store
+from src.procedures import match, store
 from src.procedures.compiler import MIN_CASES, PAGE_TOOLS, CannotCompile, Compiler
 from src.procedures.program import ProcedureError, fold, number, same, walk
-from src.procedures.repair import test
-from src.procedures.trace import case_from, intent_words, signature, useful
+from src.procedures.repair import correct, test
+from src.procedures.trace import WRONG, case_from, intent_words, leans_on_context, signature, useful
 
 logger = logging.getLogger(__name__)
 MOST_CASES = 6
 _OPEN_ENDED = re.compile(r"^(bash|python|powershell|run_code|write_file|edit_file|apply_patch|create_document|update_document|edit_document|delegate_agents)$")
 
 
-def compile_cases(owner: str, cases: Sequence[Mapping[str, Any]], *, name: str = "", status: str = "active", origin: str = "repetition") -> Dict[str, Any]:
-    """A procedure from these cases, already replayed against them. `CannotCompile` says what stands in the way."""
+def compile_cases(owner: str, cases: Sequence[Mapping[str, Any]], *, name: str = "", status: str = "active", origin: str = "repetition",
+                  chosen: bool = True) -> Dict[str, Any]:
+    """A procedure from these cases, already replayed against them. `CannotCompile` says what stands in the way.
+
+    ``chosen`` means somebody picked the cases; otherwise requests like these that were solved in another way count too.
+    """
     cases = sorted(cases, key=lambda c: c["at"])
     made = Compiler(cases)
     doc = made.build(name)
@@ -35,6 +39,10 @@ def compile_cases(owner: str, cases: Sequence[Mapping[str, Any]], *, name: str =
     if report["passed"] < report["total"]:
         bad = next(r for r in report["cases"] if not r["ok"])
         raise CannotCompile(f"The program does not solve '{bad['request'][:80]}' again: {bad.get('why')}")
+    doc, others = _other_ways(owner, doc, cases, made.notes, refuse=not chosen)
+    if others:
+        cases = sorted([*cases, *others], key=lambda c: c["at"])
+        report = test(doc, cases)
     tokens = [c.get("tokens") or 0 for c in cases]
     seconds = [c.get("seconds") or 0 for c in cases]
     proc = store.create(owner, doc, origin=origin, status=status, made_by="faustus", note=f"From {len(cases)} solved requests", tested=report,
@@ -44,6 +52,33 @@ def compile_cases(owner: str, cases: Sequence[Mapping[str, Any]], *, name: str =
         store.keep_case(owner, proc["id"], case)
     logger.info("[procedures] compiled '%s' from %d cases (%d steps)", proc["name"], len(cases), len(proc["steps"]))
     return proc
+
+
+def _other_ways(owner: str, doc: Dict[str, Any], cases: Sequence[Mapping[str, Any]], notes: List[str], *, refuse: bool) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """The same request solved with other calls: it is joined as a second way when an answer tells the two apart."""
+    key, taken, against = signature(useful(cases[-1])), [], []
+    for case in store.cases(owner)[::-1]:
+        if signature(useful(case)) == key:
+            continue
+        read = next((got for phrase in doc["phrases"] if (got := match.reads(doc, phrase, case["request"]))), None)
+        if read is None:
+            continue
+        case = {**case, "inputs": read}
+        if test(doc, [case])["passed"] != 1:
+            try:
+                other, report, note = correct(doc, case, [*cases, *taken])
+            except ProcedureError:
+                against.append(case)
+                continue
+            if report.get("not_comparable"):
+                against.append(case)
+                continue
+            doc = other
+            notes.append(note)
+        taken.append(case)
+    if refuse and against and 3 * len(against) >= len(cases):
+        raise CannotCompile(f"'{against[0]['request'][:80]}' was solved in another way, and nothing in the answers tells the two apart")
+    return doc, taken
 
 
 def _alike(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
@@ -70,7 +105,7 @@ def attempt(owner: str, key: str, latest: Optional[Mapping[str, Any]] = None, *,
             continue
         tried.append(ids)
         try:
-            return compile_cases(owner, group, status=status), ""
+            return compile_cases(owner, group, status=status, chosen=False), ""
         except ProcedureError as exc:
             why = str(exc)
     return None, why
@@ -86,7 +121,7 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
     key = signature(steps)
     if source and store.has_source(owner, source):
         return None
-    if compile_now and (taught := _new_wording(owner, case, steps, key)):
+    if compile_now and (taught := _new_wording(owner, case, steps)):
         return taught
     kept = dict(case)
     kept["id"] = store.add_case(owner, kept, key, source=source)
@@ -127,11 +162,18 @@ def _spoken(request: str, value: Any) -> str:
     return (probe._surfaces([value]) or [""])[0]
 
 
-def _new_wording(owner: str, case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], key: str) -> Optional[Dict[str, Any]]:
+def _as_read(steps: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """A page read with rules is the same step as the page read whole."""
+    return [{**s, "tool": PAGE_TOOLS[0]} if s["tool"] == "page_fields" else dict(s) for s in steps]
+
+
+def _new_wording(owner: str, case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     for proc in store.every(owner):
-        if proc["status"] == "draft" or signature(proc["steps"]) != key:
+        if proc["status"] == "draft" or not proc["params"]:
             continue
-        inputs = _inputs_of(proc, steps) if proc["params"] else None
+        ways = [[s for s in proc["steps"] if not s.get("unless")], [s for s in proc["steps"] if not s.get("when")]]
+        way = next((w for w in ways if signature(_as_read(w)) == signature(_as_read(steps))), None)
+        inputs = _inputs_of({**proc, "steps": way}, steps) if way else None
         if inputs is None:
             continue
         said = {n: _spoken(case["request"], v) for n, v in inputs.items()}
@@ -172,50 +214,71 @@ def note_assignment(owner: str, assignment_id: str) -> Optional[Dict[str, Any]]:
     return note(owner, from_assignment(assignments._load(assignment_id, owner)), source=f"assignment:{assignment_id}")
 
 
-def scan_history(owner: str, *, days: int = 60, most: int = 3000) -> Dict[str, Any]:
+def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, Any]:
     """Cases from the conversations already stored. Answers that were cut when they were saved cannot teach anything."""
     import datetime as dt
     from core.database import ChatMessage, Session as DbSession, SessionLocal
-    from src.procedures.trace import arguments_of, outcome, payload_of
+    from sqlalchemy import and_, case as case_when, func, or_
     since, added, cut, turns = dt.datetime.now() - dt.timedelta(days=days), 0, 0, 0
     db = SessionLocal()
+    used = ChatMessage.meta_data.like('%"tool_events"%')
+    ask, waiting = ("", ""), None
+
+    def keep(row: Optional[Tuple[Dict[str, Any], str]]) -> int:
+        if row is None or store.has_source(owner, row[1]):
+            return 0
+        note(owner, row[0], source=row[1], compile_now=False)
+        return 1
+
     try:
-        rows = (db.query(ChatMessage.session_id, ChatMessage.role, ChatMessage.content, ChatMessage.meta_data, ChatMessage.timestamp, ChatMessage.id)
+        rows = (db.query(ChatMessage.session_id, ChatMessage.role, case_when((ChatMessage.role == "user", func.substr(ChatMessage.content, 1, 4001)), else_=ChatMessage.content),
+                         case_when((used, ChatMessage.meta_data), else_=None), ChatMessage.timestamp, ChatMessage.id)
                 .join(DbSession, DbSession.id == ChatMessage.session_id)
-                .filter(ChatMessage.timestamp >= since, DbSession.owner == owner if owner else DbSession.id.isnot(None))
-                .order_by(ChatMessage.session_id, ChatMessage.timestamp).limit(most * 4).all())
+                .filter(ChatMessage.timestamp >= since, DbSession.owner == owner if owner else DbSession.id.isnot(None),
+                        or_(ChatMessage.role == "user", and_(ChatMessage.role == "assistant", used)))
+                .order_by(ChatMessage.session_id, ChatMessage.timestamp).yield_per(100))
+        for session_id, role, content, meta, when, mid in rows:
+            if session_id != ask[0] or role == "user":
+                if not (session_id == ask[0] and WRONG.match(str(content or ""))):
+                    added += keep(waiting)               # the next thing the person said did not call it wrong
+                waiting, ask = None, (session_id, str(content or "") if role == "user" else "")
+            if role == "user" or not ask[1] or len(ask[1]) > 4000 or leans_on_context(ask[1]):
+                continue
+            try:
+                data = json.loads(meta or "{}")
+            except ValueError:
+                continue
+            events = data.get("tool_events") if isinstance(data, dict) else None
+            if not isinstance(events, list) or data.get("procedure"):
+                continue
+            turns += 1
+            if turns > most:
+                break
+            calls, whole = _calls_of(events)
+            cut += not whole
+            case = case_from(ask[1], calls, str(content or ""), at=when.timestamp(), tokens=data.get("total_tokens") or 0,
+                             seconds=data.get("total_time") or 0, model=str(data.get("model") or ""), trigger="history", session_id=session_id) if calls else None
+            if case:
+                waiting = (case, f"message:{mid}")
+        added += keep(waiting)
     finally:
         db.close()
-    asked: Dict[str, str] = {}
-    for session_id, role, content, meta, when, mid in rows:
-        if role == "user":
-            asked[session_id] = str(content or "")
-            continue
-        try:
-            data = json.loads(meta or "{}")
-        except ValueError:
-            continue
-        events = data.get("tool_events") if isinstance(data, dict) else None
-        if role != "assistant" or not isinstance(events, list) or not asked.get(session_id) or data.get("procedure"):
-            continue
-        turns += 1
-        calls = []
-        for ev in events:
-            output = str(ev.get("output") or "")
-            if "... (truncated, " in output[-80:]:
-                calls = []
-                cut += 1
-                break
-            result = {"output": output, "exit_code": ev.get("exit_code"), **({"ask_user": ev["ask_user"]} if ev.get("ask_user") else {})}
-            state, why = outcome(str(ev.get("tool") or ""), result)
-            calls.append({"tool": str(ev.get("tool") or ""), "args": arguments_of(str(ev.get("tool") or ""), ev.get("full_command") or ev.get("command") or ""),
-                          "state": state, "why": why, "payload": payload_of(result), "ms": ev.get("duration_ms") or 0, "approved": bool(ev.get("approved"))})
-        case = case_from(asked[session_id], calls, str(content or ""), at=when.timestamp(), tokens=data.get("total_tokens") or 0,
-                         seconds=data.get("total_time") or 0, model=str(data.get("model") or ""), trigger="history", session_id=session_id) if calls else None
-        if case and not store.has_source(owner, f"message:{mid}"):
-            note(owner, case, source=f"message:{mid}", compile_now=False)
-            added += 1
-    return {"turns": turns, "added": added, "cut": cut}
+    return {"turns": min(turns, most), "added": added, "cut": cut}
+
+
+def _calls_of(events: Sequence[Mapping[str, Any]]) -> Tuple[List[Dict[str, Any]], bool]:
+    """The calls of a stored turn, and whether every answer was stored whole (one that was cut cannot teach anything)."""
+    from src.procedures.trace import arguments_of, outcome, payload_of
+    calls = []
+    for ev in events:
+        output, tool = str(ev.get("output") or ""), str(ev.get("tool") or "")
+        if "... (truncated, " in output[-80:]:
+            return [], False
+        result = {"output": output, "exit_code": ev.get("exit_code"), **({"ask_user": ev["ask_user"]} if ev.get("ask_user") else {})}
+        state, why = outcome(tool, result)
+        calls.append({"tool": tool, "args": arguments_of(tool, ev.get("full_command") or ev.get("command") or ""), "state": state, "why": why,
+                      "payload": payload_of(result), "ms": ev.get("duration_ms") or 0, "approved": bool(ev.get("approved"))})
+    return calls, True
 
 
 def repeated(owner: str) -> List[Dict[str, Any]]:

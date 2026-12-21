@@ -98,6 +98,10 @@ def _short(value: Any, limit: int = 300) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
+def _condition(c: Mapping[str, Any]) -> str:
+    return f"{_short(c['value'], 160)} {c['op']}" + (f" {_short(c['expected'], 80)}" if c.get("expected") is not None else "")
+
+
 def render(tool: str, out: Mapping[str, Any]) -> str:
     if tool == "page_fields":
         return json.dumps({k: v for k, v in out.items() if k != "document"}, ensure_ascii=False, default=str)
@@ -127,8 +131,13 @@ def render(tool: str, out: Mapping[str, Any]) -> str:
         lines.append("Asked as: " + " | ".join(out["phrases"][:6]))
     lines += [f"  input {p['name']} ({p['type']}{'' if p['required'] else ', optional'}): e.g. {_short(p['example'], 60)}" for p in out.get("params") or []]
     lines += [f"  {s['id']} [{s['effect']}] {s.get('app', '')}{'/' if s.get('app') else ''}{s['tool']} {_short(s['args'], 600)}"
+              + (f" only if {_condition(s['when'])}" if s.get("when") else "") + (f" unless {_condition(s['unless'])}" if s.get("unless") else "")
               + (f" checks: {'; '.join(c['key'] for c in s['checks'])}" if s.get("checks") else "") for s in out.get("steps") or []]
-    lines.append(f"  answer: {_short(out.get('answer') or {}, 800)}")
+    answer = out.get("answer") or {}
+    while answer.get("when"):
+        lines.append(f"  answer if {_condition(answer['when'])}: {_short({k: v for k, v in answer.items() if k not in ('when', 'else')}, 800)}")
+        answer = answer.get("else") or {}
+    lines.append(f"  answer: {_short(answer, 800)}")
     tested = out.get("tested") or {}
     if tested:
         lines.append(f"  tested: {tested.get('passed')} of {tested.get('total')} cases")

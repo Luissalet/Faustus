@@ -62,9 +62,10 @@ class Model:
     async def __call__(self, *args, **kwargs):
         self.asked += 1
         messages = kwargs.get("messages") or (args[1] if len(args) > 1 else [])
-        note = next((str(m["content"]) for m in reversed(messages) if m["role"] == "system" and "saved procedure" in str(m["content"]).lower()), "")
-        request = next(str(m["content"]) for m in reversed(messages) if m["role"] == "user" and "cuesta" in str(m["content"]))
+        note = "\n".join(str(m["content"]) for m in messages if "saved procedure" in str(m["content"]).lower())
+        request = next(str(m["content"]) for m in reversed(messages) if m["role"] == "user" and "cuesta" in str(m["content"]) and "UNTRUSTED" not in str(m["content"]))
         wanted = re.search(r"cuesta (.+?) en la tienda", request).group(1)
+        self.last = json.dumps(messages, ensure_ascii=False, default=str)
         said = "\n".join(str(m.get("content")) for m in messages) + json.dumps(messages, ensure_ascii=False, default=str)
         call = None
         if "answered:" in note:
@@ -101,10 +102,10 @@ async def world(monkeypatch, tmp_path):
         monkeypatch.setattr(tool_capabilities, "get_setting", lambda key, default=None: "full" if key == "tool_approval_mode" else default)
         monkeypatch.setattr(agent_loop, "_agent_route_tool_mode", lambda *a, **k: (True, False, True))
 
-        async def ask(text, **more):
+        async def ask(text, history=(), **more):
             events = []
             async for chunk in agent_loop.stream_agent_loop(
-                    endpoint_url="http://127.0.0.1:9/v1/chat/completions", model="fixture", messages=[{"role": "user", "content": text}], headers={},
+                    endpoint_url="http://127.0.0.1:9/v1/chat/completions", model="fixture", messages=[*history, {"role": "user", "content": text}], headers={},
                     owner="ada", session_id="s1", context_length=32768, max_rounds=6, relevant_tools={SEARCH, PRODUCT, ORDER}, forced_tools={SEARCH, PRODUCT, ORDER},
                     harness_options={"checkpoints": False, "run_tests": False, "repo_map": False}, **more):
                 if chunk.startswith("data: {"):
@@ -135,6 +136,7 @@ async def test_three_turns_become_a_program_that_needs_no_model_and_is_corrected
         shop.shape, shop.calls = "new", []
         said, _events = await ask("¿Cuánto cuesta Cuenco en la tienda?")
         assert model.asked == 1 and [c[0] for c in shop.calls] == ["catalog_search", "product_get"]       # nothing is asked twice
+        assert "search the web before answering" not in model.last
         assert "stopped here" in model.notes[0] and "/product/price" in model.notes[0] and '"amount": 6' in model.notes[0]
         assert "Cuenco cuesta 6,00 €" in said
         fixed = store.get("ada", proc["id"])
@@ -210,3 +212,135 @@ async def test_a_rehearsal_reads_and_says_what_it_would_write(monkeypatch, tmp_p
         run = await procedures.run("ada", made["id"], {"what": "Vela"}, mode="rehearse")
         assert run["state"] == "rehearsed" and [s["state"] for s in run["steps"]] == ["done", "would", "would"]
         assert run["steps"][1]["args"] == {"id": "p4", "units": 1} and [c[0] for c in shop.calls] == ["catalog_search"]
+
+
+@pytest.mark.asyncio
+async def test_an_answer_called_wrong_sends_the_next_request_to_the_model_and_the_two_are_compared(monkeypatch, tmp_path):
+    async with world(monkeypatch, tmp_path) as (_shop, model, ask):
+        for name in ("Taza azul", "Mantel de lino", "Vela grande"):
+            await ask(f"¿Cuánto cuesta {name} en la tienda?")
+        [proc] = store.every("ada")
+        wrong = store.add_version("ada", proc["id"], {**{k: proc[k] for k in procedures.FIELDS}, "answer": {"text": "{{query}} cuesta {{product_get:/product/stock}} €."}})
+        said, _events = await ask("¿Cuánto cuesta Jarra de vidrio en la tienda?")
+        assert said.startswith("Jarra de vidrio cuesta 8 €.") and wrong["version"] == 2
+        history = [{"role": "user", "content": "¿Cuánto cuesta Jarra de vidrio en la tienda?"}, {"role": "assistant", "content": said}]
+        await ask("No, eso está mal: ¿cuánto cuesta Jarra de vidrio en la tienda?", history=history)
+        assert store.get("ada", proc["id"])["meta"]["notice"]["kind"] == "disputed"
+        model.asked = 0
+        said, _events = await ask("¿Cuánto cuesta Cuenco en la tienda?")
+        assert model.asked == 3 and "6,00" in said
+        fixed = store.get("ada", proc["id"])
+        assert fixed["version"] == 3 and fixed["meta"]["notice"]["kind"] == "corrected"
+        model.asked = 0
+        said, _events = await ask("¿Cuánto cuesta Vela pequeña en la tienda?")
+        assert model.asked == 0 and "3,20" in said
+
+
+@pytest.mark.asyncio
+async def test_a_step_that_can_rehearse_calls_its_tool_with_the_rehearsal_arguments(monkeypatch, tmp_path):
+    async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
+        shop.order_send = lambda id, units, dry=False: {"ok": True, "order": "would be sent" if dry else "o-1"}
+        made = procedures.create("ada", name="Pedir", steps=[{"id": "order", "tool": ORDER, "args": {"id": "p4", "units": 1}, "rehearse": {"args": {"dry": True}}}], answer="{{order:/order}}")
+        run = await procedures.run("ada", made["id"], mode="rehearse")
+        assert run["state"] == "rehearsed" and shop.calls == [("order_send", {"id": "p4", "units": 1, "dry": True})] and run["answer"] == "would be sent"
+        run = await procedures.run("ada", made["id"])
+        assert run["state"] == "done" and shop.calls[-1] == ("order_send", {"id": "p4", "units": 1})
+
+
+@pytest.mark.asyncio
+async def test_a_scheduled_action_runs_it_and_says_how_it_went(monkeypatch, tmp_path):
+    from src.builtin_actions import BUILTIN_ACTIONS
+    async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
+        procedures.create("ada", name="Precio", params=[{"name": "what", "example": "Vela"}],
+                          steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read", "checks": [{"field": "/items", "op": "min_items", "expected": 1}]}],
+                          answer="{{find:/items/0/name}}")
+        run = BUILTIN_ACTIONS["run_procedure"]
+        assert await run("ada", prompt=json.dumps({"procedure": "Precio", "inputs": {"what": "Mantel"}})) == ("Mantel de lino", True)
+        said, ok = await run("ada", prompt=json.dumps({"procedure": "Precio", "inputs": {"what": "Sofá"}}))
+        assert not ok and "find" in said and shop.calls[-1][1] == {"query": "Sofá"}
+        said, ok = await run("ada", prompt="Nada")
+        assert not ok and "There is no procedure" in said
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_needs_words_asks_the_model_only_for_them(monkeypatch, tmp_path):
+    async with world(monkeypatch, tmp_path) as (shop, model, ask):
+        procedures.create("ada", name="Ficha", phrases=["¿Cuánto cuesta {what} en la tienda?"], params=[{"name": "what", "example": "Vela grande"}], status="active",
+                          steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"},
+                                 {"id": "item", "tool": PRODUCT, "args": {"id": {"$result": "find", "at": "/items/0/id"}}, "effect": "read"}], answer={"write": True})
+        said, events = await ask("¿Cuánto cuesta Mantel de lino en la tienda?")
+        assert model.asked == 1 and [c[0] for c in shop.calls] == ["catalog_search", "product_get"] and "30,00 €" in said
+        assert len(next(e["data"] for e in events if e.get("type") == "metrics")["tool_events"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_page_read_three_times_is_read_with_rules_and_the_rules_are_learned_again_when_it_changes(monkeypatch, tmp_path):
+    from src.hoard_link import fam_web
+    from src.search import content as web_content
+    prices, look = {"a": ("Taza", "12,50"), "b": ("Vela", "8,95"), "c": ("Mantel", "30,00"), "d": ("Jarra", "17,25"), "e": ("Cuenco", "6,00"), "f": ("Olla", "41,90")}, {"new": False}
+
+    def page(url):
+        name, price = prices[url[-1]]
+        other = f"<p>Antes <s>{float(price.replace(',', '.')) + 3:.2f}</s></p>".replace(".", ",")
+        body = f"<div class='offer'><strong class='now'>{price} €</strong></div>" if look["new"] else f"<span class='price'>{price} €</span>"
+        return f"<html><head><title>{name}</title></head><body><nav>Inicio</nav><h1>{name}</h1>{other}{body}<p>Envío en 3 días</p></body></html>"
+
+    def fetched(url, timeout=10, max_bytes=None, keep_html=False):
+        name, price = prices[url[-1]]
+        return {"success": True, "url": url, "final_url": url, "title": name, "content": f"{name}\nPrecio {price} €\nEnvío en 3 días", "error": None, "raw_html": page(url)}
+    monkeypatch.setattr(web_content, "fetch_webpage_content", fetched)
+    monkeypatch.setattr(fam_web, "fetch_or_local", lambda url, **_kw: {"ok": True, "status": 200, "final_url": url, "text": page(url)})
+    asked = []
+
+    async def model(*args, **kwargs):
+        messages = kwargs.get("messages") or args[1]
+        asked.append(messages)
+        url = next(re.search(r"https://\S+/\w", str(m["content"])) for m in reversed(messages) if m["role"] == "user" and "dime el precio" in str(m["content"])).group(0)
+        if len(asked) % 2 and not any("saved procedure" in str(m["content"]).lower() for m in messages if m["role"] == "system"):
+            yield "data: " + json.dumps({"type": "tool_calls", "calls": [{"id": f"c{len(asked)}", "name": "web_fetch", "arguments": json.dumps({"url": url})}]}) + "\n\n"
+        else:
+            yield "data: " + json.dumps({"delta": "{} cuesta {} €.".format(*prices[url[-1]])}) + "\n\n"
+        yield "data: [DONE]\n\n"
+    async with world(monkeypatch, tmp_path) as (_shop, _model, ask):
+        monkeypatch.setattr(agent_loop, "stream_llm_with_fallback", model)
+        for key in "abc":
+            said, _events = await ask(f"dime el precio de https://tienda.example/{key}")
+            assert prices[key][1] in said
+        [proc] = store.every("ada")
+        assert [s["tool"] for s in proc["steps"]] == ["page_fields"]
+        asked.clear()
+        said, _events = await ask("dime el precio de https://tienda.example/d")
+        assert not asked and said.startswith("Jarra cuesta 17,25 €.")
+        look["new"] = True
+        said, _events = await ask("dime el precio de https://tienda.example/e")
+        assert asked and "6,00" in said and store.get("ada", proc["id"])["version"] == 2
+        asked.clear()
+        said, _events = await ask("dime el precio de https://tienda.example/f")
+        assert not asked and said.startswith("Olla cuesta 41,90 €.")
+
+
+@pytest.mark.asyncio
+async def test_the_mcp_server_reaches_the_running_instance(monkeypatch, tmp_path):
+    import httpx
+    from fastapi import FastAPI
+    from mcp_servers import procedures_server
+    from routes import procedures_routes
+    async with world(monkeypatch, tmp_path) as (_shop, _model, _ask):
+        monkeypatch.setattr(procedures_routes, "require_admin", lambda request: None)
+        monkeypatch.setattr(procedures_routes, "effective_user", lambda request: "ada")
+        app = FastAPI()
+        app.include_router(procedures_routes.setup_procedures_routes())
+        client = httpx.AsyncClient
+        monkeypatch.setattr(procedures_server.httpx, "AsyncClient", lambda **_kw: client(transport=httpx.ASGITransport(app=app)))
+        async with create_connected_server_and_client_session(procedures_server.server) as mcp:
+            async def call(name, **arguments):
+                return (await mcp.call_tool(name, arguments)).content[0].text
+            made = await call("procedures_edit", new=True, changes={"name": "Buscar", "params": [{"name": "what", "example": "Vela"}], "answer": "{{find:/items/0/name}}",
+                                                                    "steps": [{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"}]})
+            assert "Buscar" in made and "1 runs" not in await call("procedures_list")
+            assert "Answer: Mantel de lino" in await call("procedures_run", id="Buscar", inputs={"what": "Mantel"})
+            assert "1 runs, 1 without model" in await call("procedures_list")
+            assert "v2 (in use)" in (await call("procedures_edit", id="Buscar", changes={"answer": "Es {{find:/items/0/name}}"}) and await call("procedures_versions", id="Buscar"))
+            assert "v1 (in use)" in await call("procedures_versions", id="Buscar", use=1)
+            assert "[disabled]" in await call("procedures_disable", id="Buscar") and "is off" in await call("procedures_run", id="Buscar", inputs={"what": "Mantel"})
+            assert "There is no procedure" in await call("procedures_get", id="Otro")

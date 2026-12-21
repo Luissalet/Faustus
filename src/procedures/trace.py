@@ -302,6 +302,16 @@ of on or para por que quiero se si sobre su sus te tell the this to tu un una un
 dame dime di haz make do ver mira mirar show give""".split())
 
 
+WRONG = re.compile(r"^\W*(?:no[,.\s]|mal\b|eso no|está mal|esta mal|incorrect|wrong|that'?s (?:not|wrong))", re.I)
+_FOLLOWS = re.compile(r"^\W*(?:y|e|o|and|or|pero|but|entonces|then|tambi[eé]n|also|vale|ok|okay|s[ií]|yes|no|otra vez|again|lo mismo|same)\b", re.I)
+_POINTS = re.compile(r"\b(?:esto|eso|aqu[ií]|ah[ií]|aquello|est[ea]s?|es[ea]s?|this|these|those|here|above)\b(?!\s+(?:semana|mes|noche|tarde|ma[nñ]ana|a[nñ]o|d[ií]a|fin|trimestre|week|month|morning|evening|afternoon|night|year|weekend|quarter))", re.I)
+
+
+def leans_on_context(request: str) -> bool:
+    """Whether the request only makes sense after something else: "y en Madrid?", "resume esto", "sigue"."""
+    return len(request.split()) < 2 or bool(_FOLLOWS.match(request) or _POINTS.search(request))
+
+
 def intent_words(case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]]) -> Set[str]:
     """What the request says apart from its data: its words without the ones the calls carry as values."""
     values = " ".join(fold(v) for s in steps for _p, v in walk(s["args"]) if isinstance(v, (str, int, float)) and not isinstance(v, bool))

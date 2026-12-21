@@ -81,6 +81,12 @@ def _read(proc: Mapping[str, Any], phrase: str, request: str) -> Optional[Tuple[
         return values, str(exc)
 
 
+def reads(proc: Mapping[str, Any], phrase: str, request: str) -> Optional[Dict[str, Any]]:
+    """The inputs of a request that is this phrase with believable values in its holes."""
+    got = _read(proc, phrase, request) if _literal_words(phrase) else None
+    return got[0] if got and not got[1] else None
+
+
 def _named(proc: Mapping[str, Any], said: str) -> Optional[Match]:
     """"run <name> with city=Murcia, day=tomorrow"."""
     name, text = fold(proc["name"]), fold_keep(said)

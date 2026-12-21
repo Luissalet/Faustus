@@ -184,3 +184,90 @@ def test_a_case_needs_a_finished_call():
     calls = [{"tool": "web_search", "args": {"query": "x"}, "state": "error", "payload": None}]
     assert case_from("busca x", calls, "nada") is None
     assert useful(case(0, "a", [{"tool": "t", "args": {}, "payload": {"v": "dato"}}, {"tool": "t", "args": {}, "payload": {"v": "dato"}}], "dato"))[0]["tool"] == "t"
+
+
+def test_a_search_that_finds_nothing_gives_the_program_a_second_way():
+    proc = detect.compile_cases("ada", products())
+    earlier = store.cases("ada", procedure_id=proc["id"])
+    none = product(3, "Jarra", [], "x", 0, 0)
+    none["steps"][2].update(tool="mcp__other__catalogue", args={"text": "Jarra"}, payload={"hits": [{"title": "Jarra", "cost": 17.25}]})
+    none.update(answer="Jarra no está en la tienda; en la otra cuesta 17,25 €.", inputs={"query": "Jarra"})
+    doc, report, note = repair.correct(proc, none, earlier)
+    assert report["passed"] == report["total"] == 4 and "it goes on with catalogue" in note
+    steps = {s["id"]: s for s in doc["steps"]}
+    assert steps["product"]["when"] == steps["catalogue"]["unless"] and doc["answer"]["else"]["text"]== "{{query}} no está en la tienda; en la otra cuesta {{cost}} €."
+    silent = {**none, "id": "c9", "answer": "No hay Jarra.", "steps": none["steps"][:1]}
+    doc, report, _note = repair.correct(proc, silent, earlier)
+    assert report["passed"] == 4 and doc["answer"]["else"] == {"text": "No hay {{query}}."} and len(doc["steps"]) == 2
+    unchecked = procedures.edit("ada", proc["id"], {"step": {"id": "search", "checks": []}})
+    doc, report, _note = repair.correct(unchecked, none, earlier)
+    assert report["passed"] == 4 and doc["steps"][2]["unless"]["op"] == "exists" and doc["steps"][2]["tool"] == "mcp__other__catalogue"
+
+
+@pytest.mark.parametrize("text,leans", [("resume esto", True), ("¿y en Madrid?", True), ("sigue", True), ("precio de la taza azul", False), ("qué tengo esta semana", False),
+                                        ("what do I have this week", False), ("read this page", True)])
+def test_a_request_that_needs_the_conversation_is_not_a_case(text, leans):
+    from src.procedures.turn import leans_on_context
+    assert leans_on_context(text) is leans
+
+
+def other_shop(i, name, cost):
+    c = product(i, name, [], "x", 0, 0)
+    c["steps"][2].update(tool="mcp__other__catalogue", args={"text": name}, payload={"hits": [{"title": name, "cost": cost}]})
+    c.update(answer=f"{name} no está en la tienda; en la otra cuesta {cost:.2f} €.".replace(".", ",", 1), session_id="s9")
+    return c
+
+
+def test_the_same_request_solved_two_ways_becomes_one_program_with_two_ways():
+    detect.note("ada", other_shop(3, "Jarra", 17.25))
+    for c in products():
+        made = detect.note("ada", c)
+    assert made and len(made["steps"]) == 3 and made["tested"]["passed"] == 4 and made["answer"]["when"]["op"] == "min_items"
+    assert len(store.cases("ada", procedure_id=made["id"])) == 4 and not store.cases("ada")
+
+
+def test_two_ways_that_nothing_tells_apart_wait():
+    odd = product(4, "Cuenco", [{"id": "p9", "name": "Cuenco"}], "p9", 6, 2)
+    odd["steps"][2].update(tool="mcp__other__catalogue", args={"text": "Cuenco"}, payload={"hits": [{"title": "Cuenco", "cost": 6.5}]})
+    odd["answer"] = "Cuenco cuesta 6,50 €."
+    detect.note("ada", odd)
+    assert [detect.note("ada", c) for c in products()] == [None, None, None]
+    assert "solved in another way" in detect.compile_all("ada")["not_compiled"][0]["why"]
+    assert detect.note("ada", product(5, "Olla", [{"id": "p8", "name": "Olla"}], "p8", 25, 9))          # one odd case in five no longer stops it
+
+
+def test_a_deleted_conversation_takes_its_loose_cases_and_an_older_file_is_brought_up_to_date(tmp_path):
+    import sqlite3
+    detect.note("ada", other_shop(3, "Jarra", 17.25))
+    db = sqlite3.connect(tmp_path / "procedures.sqlite3")
+    db.execute("ALTER TABLE cases DROP COLUMN session_id")
+    db.commit()
+    db.close()
+    store._READY.clear()
+    detect.note("ada", {**products()[0], "session_id": "s1"})
+    store.forget_session("s9")
+    assert [c["session_id"] for c in store.cases("ada")] == ["s1"]
+    store.forget_session()
+    assert not store.cases("ada")
+
+
+def test_the_stored_conversations_teach_except_what_was_called_wrong(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from core import database
+    engine = create_engine("sqlite://")
+    database.Base.metadata.create_all(engine)
+    maker = sessionmaker(bind=engine)
+    monkeypatch.setattr(database, "SessionLocal", maker)
+    db, at = maker(), dt.datetime.now() - dt.timedelta(days=1)
+    db.add(database.Session(id="c1", name="x", endpoint_url="http://x", model="m", owner="ada"))
+    said = [("user", "gracias"), ("assistant", "De nada.")]
+    for i, c in enumerate([*products(), product(6, "Plato", [{"id": "p5", "name": "Plato"}], "p5", 4, 1)]):
+        events = [{"tool": s["tool"], "command": json.dumps(s["args"]), "output": json.dumps(s["payload"]), "exit_code": 0} for s in c["steps"]]
+        said += [("user", c["request"]), ("assistant", c["answer"], events)] + ([("user", "no, eso está mal")] if i == 3 else [])
+    for i, (role, text, *events) in enumerate(said):
+        db.add(database.ChatMessage(id=f"m{i}", session_id="c1", role=role, content=text, meta_data=json.dumps({"tool_events": events[0], "total_tokens": 9}) if events else None,
+                                    timestamp=at + dt.timedelta(minutes=i)))
+    db.commit()
+    assert detect.scan_history("ada") == {"turns": 4, "added": 3, "cut": 0} and detect.scan_history("ada")["added"] == 0
+    assert [p["name"] for p in detect.compile_all("ada")["compiled"]] == ["Cuánto cuesta {query}"]

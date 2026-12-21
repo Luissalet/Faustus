@@ -141,7 +141,6 @@ FORMATS: Dict[str, Callable[[Any], Any]] = {
     "lower": lambda v: str(v).lower(), "upper": lambda v: str(v).upper(), "title": lambda v: str(v).title(),
     "sentence": lambda v: str(v)[:1].upper() + str(v)[1:], "plain": fold, "slug": slugify, "url": lambda v: quote(str(v), safe=""),
     "plus": lambda v: quote_plus(str(v)),
-    "plus": lambda v: quote_plus(str(v)),
     "number": _to_number, "int": lambda v: str(int(round(_must(v)))),
     "es": lambda v: _written(v, 2, comma=True, group=True), "en": lambda v: _written(v, 2, comma=False, group=True),
     "es_trim": lambda v: _written(v, 2, comma=True, group=True, trim=True), "en_trim": lambda v: _written(v, 2, comma=False, group=True, trim=True),
@@ -336,7 +335,15 @@ def fill(template: str, env: Env) -> str:
     return _HOLE.sub(lambda m: _hole(m.group(1), env), _EACH.sub(block, template))
 
 
+def answer_for(answer: Mapping[str, Any], env: Env) -> Mapping[str, Any]:
+    """The answer that applies: its own, or the one under ``else`` when its ``when`` does not hold."""
+    while answer.get("when") and not holds(answer["when"], env):
+        answer = answer.get("else") or {}
+    return answer
+
+
 def answer_text(answer: Mapping[str, Any], env: Env) -> str:
+    answer = answer_for(answer, env)
     env.values = {}
     for name, ref in (answer.get("values") or {}).items():
         env.values[name] = resolve(ref, env)
@@ -451,6 +458,25 @@ def _check_list(raw: Any, where: str, known: Callable[[Any], None]) -> List[Dict
     return out
 
 
+def _condition(raw: Any, where: str, refs_known: Callable[..., None]) -> Dict[str, Any]:
+    if not isinstance(raw, Mapping) or (raw.get("op") or "exists") not in CHECK_OPS:
+        raise ProcedureError(f"{where} is {{value, op, expected}}")
+    refs_known(raw, where)
+    return {"value": raw.get("value"), "op": raw.get("op") or "exists", "expected": raw.get("expected")}
+
+
+def _answer(raw: Any, refs_known: Callable[..., None], depth: int = 0) -> Dict[str, Any]:
+    raw = {"text": raw} if isinstance(raw, str) else dict(raw or {})
+    values = raw.get("values") or {}
+    refs_known(values, "answer")
+    refs_known(str(raw.get("text") or ""), "answer", extra=tuple(values))
+    out = {k: v for k, v in (("text", str(raw.get("text") or "")), ("values", values), ("write", bool(raw.get("write")))) if v}
+    if raw.get("when") and depth < 6:
+        out["when"] = _condition(raw["when"], "answer: when", refs_known)
+        out["else"] = _answer(raw.get("else"), refs_known, depth + 1)
+    return out
+
+
 def normalise(doc: Mapping[str, Any]) -> Dict[str, Any]:
     """The document complete and consistent, or a `ProcedureError` that says what is wrong."""
     name = _words(doc.get("name"), 120)
@@ -495,12 +521,9 @@ def normalise(doc: Mapping[str, Any]) -> Dict[str, Any]:
             row["app"] = app
         if s.get("confirm"):
             row["confirm"] = True
-        if s.get("when"):
-            when = s["when"]
-            if not isinstance(when, Mapping) or (when.get("op") or "exists") not in CHECK_OPS:
-                raise ProcedureError(f"{sid}: when is {{value, op, expected}}")
-            refs_known(when, f"{sid}: when")
-            row["when"] = {"value": when.get("value"), "op": when.get("op") or "exists", "expected": when.get("expected")}
+        for gate in ("when", "unless"):
+            if s.get(gate):
+                row[gate] = _condition(s[gate], f"{sid}: {gate}", refs_known)
         rehearse = s.get("rehearse")
         if rehearse:
             if not isinstance(rehearse, Mapping) or not isinstance(rehearse.get("args"), Mapping):
@@ -510,12 +533,7 @@ def normalise(doc: Mapping[str, Any]) -> Dict[str, Any]:
         row["checks"] = _check_list(s.get("checks"), sid, lambda v, w=sid: refs_known(v, w))
         seen.append(sid)
         steps.append(row)
-    answer = doc.get("answer")
-    answer = {"text": answer} if isinstance(answer, str) else dict(answer or {})
-    values = answer.get("values") or {}
-    refs_known(values, "answer")
-    refs_known(str(answer.get("text") or ""), "answer", extra=tuple(values))
-    answer = {k: v for k, v in (("text", str(answer.get("text") or "")), ("values", values), ("write", bool(answer.get("write")))) if v}
+    answer = _answer(doc.get("answer"), refs_known)
     phrases: List[str] = []
     for phrase in doc.get("phrases") or ():
         text = _words(phrase, 4000)
@@ -604,6 +622,6 @@ def _annotated_read(tool: str) -> Optional[bool]:
     return hint if isinstance(hint, bool) else None
 
 
-__all__ = ["ProcedureError", "Unresolved", "Env", "normalise", "inputs_for", "resolve", "check", "holds", "answer_text", "fill", "effect_of",
+__all__ = ["ProcedureError", "Unresolved", "Env", "normalise", "inputs_for", "resolve", "check", "holds", "answer_for", "answer_text", "fill", "effect_of",
            "same", "number", "fold", "at", "first_at", "after", "walk", "references", "convert", "spoken_day", "FORMATS", "TEXT_FORMATS",
            "NUMBER_FORMATS", "DATE_FORMATS", "KINDS", "STATUSES", "ORIGINS", "EFFECTS"]
