@@ -814,6 +814,12 @@ from .assignment_tools import AssignmentTool  # noqa: E402
 TOOL_TAGS |= {"assignment"}
 TOOL_HANDLERS["assignment"] = AssignmentTool().execute
 
+# What was solved three times the same way, kept as a program that runs without a model -- src/procedures.
+from .procedure_tools import handlers as _procedure_handlers  # noqa: E402
+
+TOOL_HANDLERS.update(_procedure_handlers())
+TOOL_TAGS |= set(_procedure_handlers())
+
 # ---------------------------------------------------------------------------
 # Re-exports from sub-modules
 # ---------------------------------------------------------------------------

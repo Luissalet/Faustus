@@ -832,6 +832,13 @@ _register({"memory_review"}, ToolEffect.READ_PRIVATE)
 # Resumable assignments (src/agent_tools/assignment_tools.py): list/get/examples only read; begin, record and amend
 # write the owner's own record, and run/keep call a family app's tool through the hub, the same class as agora_write.
 _register({"assignment"}, ToolEffect.WRITE_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# Saved procedures (src/procedures): reading and changing the owner's own programs. procedures_run makes no call of its own
+# weight: every step goes through the dispatcher with this turn's gate, so a step that needs a person still asks.
+_register({"procedures_list", "procedures_get", "procedures_versions"}, ToolEffect.READ_PRIVATE)
+_register({"procedures_compile", "procedures_edit", "procedures_disable"}, ToolEffect.WRITE_PRIVATE)
+_register({"procedures_run"}, ToolEffect.READ_PRIVATE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# A page's named fields read with rules (src/procedures/pages.py): the same guarded read as web_fetch.
+_register({"page_fields"}, ToolEffect.BROKERED_NETWORK_READ, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 # Isolated, comparable alternatives (CMP-13, W2-G, src/agent_tools/
 # alternatives_tools.py). `alt_compare` only reads a diff against the base
 # (same class as git_diff) -- READ_WORKSPACE, workspace-sourced content.

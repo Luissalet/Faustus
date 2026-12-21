@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-CHECK_OPS = ("eq", "ne", "contains", "gte", "lte", "exists")
+CHECK_OPS = ("eq", "ne", "contains", "gte", "lte", "exists", "type", "between", "min_items", "matches")
 READ_ACTIONS = ("list", "get", "examples")
 WRITE_ACTIONS = ("begin", "run", "record", "amend", "keep", "reuse")
 

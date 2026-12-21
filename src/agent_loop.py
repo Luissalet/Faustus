@@ -22546,7 +22546,9 @@ async def stream_agent_loop(*args, **kwargs) -> AsyncGenerator[str, None]:
     _clock_token = _tool_clock.begin_turn()
     _finalizers: List[Callable[[], None]] = []
     _finalizers_token = _TURN_FINALIZERS.set(_finalizers)
-    gen = _stream_agent_loop_body(*bound.args, **bound.kwargs)
+    # A request that fits a saved procedure is answered without a model; what the model solves is learned from.
+    from src.procedures import turn as _procedures_turn
+    gen = _procedures_turn.drive(_stream_agent_loop_body, bound)
     try:
         async for chunk in gen:
             yield chunk

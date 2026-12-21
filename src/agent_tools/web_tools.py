@@ -244,6 +244,12 @@ async def _read_with_browser(url: str, ctx: dict, *, why: str = "", scope=None) 
     return dict(response, read_with="integrated_browser", read_status="ok", evidence_refs=[evidence])
 
 
+def _json_body(text):
+    """The document when what was fetched is JSON; reading rules can use it as it is."""
+    body = str(text or "").strip()
+    return body if body[:1] in "{[" and body[-1:] in "}]" else ""
+
+
 class WebFetchTool:
     async def execute(self, content: str, ctx: dict) -> dict:
         from src.search.content import fetch_webpage_content
@@ -289,6 +295,8 @@ class WebFetchTool:
         if saved is not None:
             return await asyncio.to_thread(web_fetch_pages.read, scope, url, saved, ctx or {})
         loop = asyncio.get_running_loop()
+        from src.procedures.trace import note_page, wants_page
+        keeps_page = wants_page()
         try:
             def _fetch():
                 kwargs = {"timeout": 10}
@@ -298,7 +306,7 @@ class WebFetchTool:
                         kwargs["max_bytes"] = max_bytes
                     if "inspect" in sig.parameters and inspect_http:
                         kwargs["inspect"] = True
-                    if "keep_html" in sig.parameters and look_flag is not False and not inspect_http and _look_setting():
+                    if "keep_html" in sig.parameters and not inspect_http and (keeps_page or (look_flag is not False and _look_setting())):
                         kwargs["keep_html"] = True        # to tell a page of tables/charts from a short page
                 except (TypeError, ValueError):
                     # Some deployed/test shims may not expose a signature.
@@ -314,6 +322,8 @@ class WebFetchTool:
             return {"error": f"web_fetch: timed out fetching {url}", "exit_code": 1}
         except Exception as e:
             return {"error": f"web_fetch: {url}: {e}", "exit_code": 1}
+        if keeps_page:
+            note_page(str(result.get("final_url") or url), result.get("raw_html") or _json_body(result.get("content")))
         err = result.get("error")
         if not inspect_http and result.get("read_status") == "blocked":
             via_browser = await _read_with_browser(url, ctx, why=str(err or ""), scope=scope)

@@ -3507,8 +3507,16 @@ async def _improvement_cycle(owner: str, command: str = "", **kwargs):
 
 BUILTIN_ACTIONS["improvement_cycle"] = _improvement_cycle
 
+
+async def _run_procedure(owner: str, prompt: str = "", **kwargs):
+    from src.procedures.ops import scheduled_entry
+    return await scheduled_entry(owner, prompt, **kwargs)
+
+BUILTIN_ACTIONS["run_procedure"] = _run_procedure
+
 # Descriptions for the UI/API
 BUILTIN_ACTION_INFO = {
+    "run_procedure": "Run a saved procedure without a model; the prompt is {\"procedure\": id or name, \"inputs\": {parameter: value}}",
     "improvement_cycle": "Ejecutar una batería de mejora con candidatos tipados y comparación de regresiones; prompt contiene CycleSpec JSON",
     **_WATCH_ACTION_INFO,
     "panel_action": "Run one server action of a user panel (a tool or URL whose answer is saved in the panel's database or storage); created from the panel's actions, the prompt is {\"panel\": id, \"action\": name}",

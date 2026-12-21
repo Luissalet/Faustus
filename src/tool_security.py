@@ -195,6 +195,8 @@ NON_ADMIN_BLOCKED_TOOLS = BUILTIN_EMAIL_TOOLS | {
     "memory_review",
     # Resumable assignments run the machine owner's apps (src/assignments.py).
     "assignment",
+    # Saved procedures run the machine owner's tools and apps (src/procedures).
+    "procedures_list", "procedures_get", "procedures_compile", "procedures_run", "procedures_edit", "procedures_disable", "procedures_versions",
     "vault_unlock",
     "download_model",
     "serve_model",

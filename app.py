@@ -1707,6 +1707,8 @@ app.include_router(setup_plugin_marketplace_routes())
 # Spheres (personal / work) of the family hub, proxied for the Studio header chip.
 from routes.assignments_routes import setup_assignments_routes
 app.include_router(setup_assignments_routes())
+from routes.procedures_routes import setup_procedures_routes
+app.include_router(setup_procedures_routes())
 from routes.hoard_hub_routes import setup_hoard_hub_routes
 app.include_router(setup_hoard_hub_routes())
 # The Agora as servers and channels: the hub's spaces proxied for Studio, written as the person signed in.

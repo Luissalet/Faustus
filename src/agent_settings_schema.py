@@ -1406,6 +1406,17 @@ GROUPS: list[dict[str, Any]] = [
         ],
     ),
     _group(
+        "procedures", "Procedures",
+        "What Faustus solves three times the same way becomes a program with a check in every step. A request that fits one is "
+        "answered without a model; the model only takes over from a step that does not hold.",
+        [
+            _bool("agent_procedures", "Answer with procedures",
+                  "Run the saved procedure when a request clearly fits it. Off = every request goes to the model; the procedures stay saved."),
+            _bool("agent_procedures_learn", "Learn from repeated work",
+                  "Keep each solved request as a case and turn three alike into a procedure, tested against them first."),
+        ],
+    ),
+    _group(
         "code_mode", "Code Mode",
         "The model writes Python that composes tool calls. By default the program runs in a "
         "container that can see only the workspace folder, with no network and none of Faustus's "

@@ -1479,6 +1479,12 @@ async def execute_tool_block(
     return output
 
 
+# A turn that keeps its calls (src/procedures/trace.py) notes them here, whole; other callers are untouched.
+from src.procedures.trace import recorded as _recorded  # noqa: E402
+
+execute_tool_block = _recorded(execute_tool_block)
+
+
 async def _execute_tool_block_core(
     block: Any,
     session_id: Optional[str] = None,

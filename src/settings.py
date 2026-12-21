@@ -728,6 +728,10 @@ DEFAULT_SETTINGS = {
     # `_pausable_approval_block`) pauses the script and asks; off returns the
     # plain denial immediately, the pre-A12 behaviour.
     "agent_code_mode_pause_for_approval": True,
+    # Saved procedures (src/procedures): a request that fits one is answered by it, without a model; and what is solved three
+    # times the same way becomes one.
+    "agent_procedures": True,
+    "agent_procedures_learn": True,
     # How long a paused run_code script waits for that human answer before
     # the call is denied as timed out. Does not count against the script's
     # own wall-time budget (agent_code_mode_timeout_seconds) -- that clock is

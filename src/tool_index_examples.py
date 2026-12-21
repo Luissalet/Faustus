@@ -1503,6 +1503,53 @@ EXAMPLES: Dict[str, List[str]] = {
         "find my notes from last month's meeting minutes",
         "abre el documento que tengo guardado sobre el seguro",
     ],
+    "procedures_list": [
+        "qué procedimientos tienes guardados",
+        "qué cosas haces ya sin gastar modelo",
+        "which procedures do you have saved?",
+        "what do you repeat often enough to automate?",
+        "cuánto has ahorrado con los procedimientos",
+    ],
+    "procedures_get": [
+        "enséñame los pasos de ese procedimiento",
+        "por qué se paró el procedimiento de los precios",
+        "show me what that saved procedure does step by step",
+        "read the report of the last run of the procedure",
+    ],
+    "procedures_compile": [
+        "convierte en procedimiento lo que hacemos cada semana",
+        "mira mis conversaciones y compila lo que se repite",
+        "turn what you just did three times into a procedure",
+        "find repeated work in my chats and compile it",
+    ],
+    "procedures_run": [
+        "ejecuta el procedimiento de precios con otro producto",
+        "ensaya el procedimiento sin escribir nada",
+        "run the saved procedure for tomorrow",
+        "sigue el procedimiento que se quedó esperando mi respuesta",
+    ],
+    "procedures_edit": [
+        "cambia el segundo paso de ese procedimiento",
+        "que el procedimiento conteste también cuando diga esto otro",
+        "add a check to the saved procedure",
+        "crea un procedimiento con estos pasos",
+    ],
+    "procedures_disable": [
+        "desactiva ese procedimiento",
+        "vuelve a activar el procedimiento de la compra",
+        "turn off the saved procedure and answer yourself",
+    ],
+    "procedures_versions": [
+        "vuelve a la versión anterior del procedimiento",
+        "qué ha cambiado en el procedimiento desde la primera versión",
+        "roll that procedure back to version 1",
+    ],
+    "page_fields": [
+        "saca el precio y la disponibilidad de esta página con selectores",
+        "lee el campo total de este JSON",
+        "extract the title and the price from this page without reading it all",
+        "comprueba estos campos de la web",
+    ],
     "assignment": [
         "guarda este encargo por pasos con el resultado que esperas de cada uno",
         "sigue el encargo donde se quedó",

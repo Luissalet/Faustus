@@ -268,14 +268,25 @@ def _at(value: Any, pointer: str) -> Tuple[bool, Any]:
     return True, value
 
 
+def _kind(value: Any) -> str:
+    """The JSON type a `type` check compares with."""
+    for kind, types in (("boolean", bool), ("number", (int, float)), ("text", str), ("list", list), ("object", dict)):
+        if isinstance(value, types):
+            return kind
+    return "null"
+
+
 def _passes(check: Dict[str, Any], answer: Any) -> Dict[str, Any]:
     found, actual = _at(answer, check["field"])
     op, expected = check["op"], check["expected"]
     try:
         ok = found and {"eq": lambda: actual == expected, "ne": lambda: actual != expected,
                         "contains": lambda: expected in actual, "gte": lambda: actual >= expected,
-                        "lte": lambda: actual <= expected, "exists": lambda: actual not in (None, "", [], {})}[op]()
-    except TypeError:
+                        "lte": lambda: actual <= expected, "exists": lambda: actual not in (None, "", [], {}),
+                        "type": lambda: _kind(actual) == expected, "between": lambda: expected[0] <= actual <= expected[1],
+                        "min_items": lambda: isinstance(actual, (list, dict)) and len(actual) >= expected,
+                        "matches": lambda: re.search(expected, str(actual)) is not None}[op]()
+    except (TypeError, IndexError, re.error):
         ok = False
     shown = actual if len(_dump(actual)) <= 400 else _dump(actual)[:400] + "…"
     return {**check, "passed": bool(ok), "found": shown if found else None}
@@ -606,6 +617,14 @@ def reuse(goal: str, *, example: str = "", inputs: Optional[Dict[str, Any]] = No
 # ── one entry for every caller ───────────────────────────────────────────
 
 
+def _learned(result: Dict[str, Any], owner: str) -> Dict[str, Any]:
+    """A finished assignment is also a case the procedures learn from (src/procedures/detect.py)."""
+    if result["state"] == "done":
+        from src.procedures import turn
+        turn.learn_assignment(owner, result["id"])
+    return result
+
+
 def call(arguments: Dict[str, Any], *, owner: str = "", ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     args = dict(arguments or {})
     action = str(args.get("action") or "list").strip().lower()
@@ -628,9 +647,9 @@ def call(arguments: Dict[str, Any], *, owner: str = "", ctx: Optional[Dict[str, 
     if action == "get":
         return get(wanted, owner=owner, full=bool(args.get("full")))
     if action == "run":
-        return run(wanted, owner=owner, step_id=str(args.get("step_id") or ""), confirm=bool(args.get("confirm")))
+        return _learned(run(wanted, owner=owner, step_id=str(args.get("step_id") or ""), confirm=bool(args.get("confirm"))), owner)
     if action == "record":
-        return record(wanted, str(args.get("step_id") or ""), args.get("result"), owner=owner, note=str(args.get("note") or ""))
+        return _learned(record(wanted, str(args.get("step_id") or ""), args.get("result"), owner=owner, note=str(args.get("note") or "")), owner)
     if action == "amend":
         return amend(wanted, owner=owner, step_id=str(args.get("step_id") or ""), inputs=args.get("inputs"), changes=args.get("changes"))
     return keep_as_example(wanted, owner=owner)
