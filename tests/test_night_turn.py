@@ -280,6 +280,21 @@ async def test_a_question_only_the_person_can_answer_is_asked_in_the_morning(mon
     assert mark["when"] == "now" and mark["ask"].endswith("¿A quién va dirigida?\nA la directora") and not shift.deliveries(OWNER)["questions"]
 
 
+async def test_what_the_person_keeps_and_discards_is_read_before_and_told_after(monkeypatch):
+    from src import family_taste
+    told, asked = [], []
+    monkeypatch.setattr(family_taste, "brief", lambda uri, **kw: asked.append((uri, kw["proposal"])) or "- No añadas adverbios en -mente (descartó 18 de 20)")
+    monkeypatch.setattr(family_taste, "tell", lambda group, cases, **kw: told.append((group, [c["verdict"] for c in cases])))
+    ident = add_document()
+    model, _done = await night(monkeypatch)
+    piece = shift.deliveries(OWNER)["pieces"][0]
+    assert asked == [(f"hoard://faustus/document/{ident}", f"faustus:{piece['id']}")]
+    assert all("No añadas adverbios" in text for part, text in model.asked if part == "changes") and model.count("changes") == 1
+    targets.decide(OWNER, piece["id"], "keep", changes=[2])
+    targets.decide(OWNER, piece["id"], "undo")
+    assert told == [(piece["id"], ["discarded", "kept"]), (piece["id"], [])]
+
+
 async def test_discarding_leaves_a_lesson_the_next_piece_reads(monkeypatch):
     add_document()
     await night(monkeypatch)
@@ -447,7 +462,7 @@ async def test_a_thing_of_an_app_is_changed_only_in_a_proposal(monkeypatch):
     assert calls["chapter_update"]["arguments"] == {"id": 7, "text": "x", "_mode": "propose", "_proposal": "P1"}
     assert "proposal_decide" not in calls and calls["proposal_ready"]["arguments"]["proposal"] == "P1"
     targets.decide(OWNER, piece["id"], "keep")
-    assert kept == [("decide", {"keep": "all"})]
+    assert kept == [("decide", {"keep": "all", "by": "person"})]
     targets.decide(OWNER, piece["id"], "undo")
     assert kept[-1][0] == "undo"
     assert shift.deliveries(OWNER)["pieces"][0]["state"] == "ready"

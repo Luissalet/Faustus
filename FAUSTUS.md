@@ -19253,3 +19253,13 @@ El catálogo de los conectores lista cada herramienta una sola vez, incluye las 
 - **Dónde verlo.** Conectores › Herramientas por app; `GET /api/app-connectors/apps`, `POST /api/app-connectors/family`, y `manage_mcp` con `apps` y `add_family`.
 - **Node.** `src/node_runtime.py` encuentra el Node instalado junto a Faustus y pone su carpeta en el PATH, que `npx` necesita para ejecutarse.
 - **Pruebas.** `tests/test_mcp_family_catalog.py`.
+
+## Lo que la persona conserva y descarta
+
+El Hub aprende de cada decisión sobre un cambio propuesto (`docs/commons/taste.md` del Hub) y Faustus lo usa por `src/family_taste.py`:
+
+- **Antes de cambiar algo.** Al abrir una propuesta en una app, la respuesta trae `preferences` y, al añadir cambios, `reconsider` con los que van en contra. En un chat con una cosa delante (panel de una app) se añade un mensaje corto con lo de esa cosa. El turno de noche lo lee antes de escribir documentos y respuestas. El encargo manda si dice otra cosa.
+- **Lo que se decide aquí también enseña.** Las piezas de la noche, cambio por cambio, y los cambios que un modelo propone en un comentario de un documento, aceptados o cerrados sin aceptar. Deshacer retira el caso.
+- **Herramientas** (del Hub): `hub_taste` lee lo de un sitio, `hub_taste_edit` apunta, corrige, pausa o borra una preferencia cuando la persona lo dice.
+- **Sin Hub** no hay nada que decir: no falla ni espera, y no se vuelve a preguntar durante un minuto.
+- **Pruebas.** `tests/test_family_taste.py`, `tests/test_night_turn.py`.

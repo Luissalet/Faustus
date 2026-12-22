@@ -39,7 +39,8 @@ on where it was. A turn started by hand is a night of its own: it never takes th
 **The morning** (`targets.py`): at the end of the window the event `night.ready` goes to the Hub once, if there is something to look
 at. Keep applies the piece where it belongs (a new version of the document, a document or a message in its chat, a deck
 in the presentations app, the kept changes of a proposal), all of it or some of its changes, also when the document has
-moved since. Discard leaves a short lesson the next nights read. Continue opens it in a chat. Every decision can be
+moved since. Discard leaves a short lesson the next nights read.
+What is kept and discarded, change by change, also goes to the Hub, which learns from it; the night reads what applies before writing. Continue opens it in a chat. Every decision can be
 undone.
 
 **The suggestion of the day** (`offers.py`): at most one, joining two things that ask for a conversion (a recording and a

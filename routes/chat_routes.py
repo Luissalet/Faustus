@@ -3050,6 +3050,10 @@ def setup_chat_routes(
             _doc_context_msgs = _doc_context_messages(_parse_doc_context_payload(doc_context_raw), ctx.user)
             if _hoard_context is not None:
                 _doc_context_msgs.append(_hoard_copilot.context_message(_hoard_context))
+                from src import family_taste as _family_taste
+                _usual = await asyncio.to_thread(_family_taste.context_message, _hoard_context)
+                if _usual is not None:
+                    _doc_context_msgs.append(_usual)
                 from src.hoard_copilot_turn import (
                     connect_origin_app as _connect_origin,
                     current_origin_data_spaces,

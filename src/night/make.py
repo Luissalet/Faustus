@@ -6,6 +6,7 @@ after :data:`ROUNDS` corrections is dropped: two good pieces are worth more than
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -79,6 +80,16 @@ def _lessons(owner: str, cand: Candidate) -> str:
     return "\nThe person discarded earlier pieces saying: " + "; ".join(f"«{x['why']}»" for x in said[:5]) if said else ""
 
 
+def _usual(cand: Candidate, piece_id: str) -> str:
+    """What the person keeps and discards in documents and replies, learned from earlier decisions; an app says it itself when the
+    proposal is opened."""
+    from src import family_taste
+    if cand.ref.get("uri"):
+        return ""
+    kind = "document" if cand.ref.get("document_id") or cand.kind not in ("reply", "deck", "csv") else cand.kind
+    return family_taste.brief(f"hoard://faustus/{kind}/{cand.ref.get('document_id') or piece_id}", proposal=f"faustus:{piece_id}")
+
+
 async def brief(brain: Brain, owner: str, cand: Candidate) -> Dict[str, Any]:
     extra = f"\nWhat kind of piece is wanted: {cand.brief['ask']}" if cand.brief.get("ask") else ""
     form = f"\nThe form is fixed: {cand.kind}." if cand.kind == "deck" else ""
@@ -104,7 +115,7 @@ async def brief(brain: Brain, owner: str, cand: Candidate) -> Dict[str, Any]:
 
 def _brief_text(b: Dict[str, Any]) -> str:
     return (f"Title: {b['title']}\nAim: {b['aim']}\n" + (f"Length: about {b['words']} words\n" if b["words"] else "")
-            + "Requirements:\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(b["requirements"], 1)))
+            + "Requirements:\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(b["requirements"], 1)) + (f"\n\n{b['usual']}" if b.get("usual") else ""))
 
 
 async def _whole(brain: Brain, system: str, user: str) -> str:
@@ -198,6 +209,7 @@ async def make(brain: Brain, owner: str, cand: Candidate, piece: Dict[str, Any])
     piece["kind"] = cand.kind
     if cand.kind == "app":
         return await _app(brain, cand, piece, b)
+    b["usual"] = await asyncio.to_thread(_usual, cand, piece["id"])
     return await (_complete if cand.base else _new)(brain, cand, piece, b)
 
 
@@ -351,6 +363,8 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
         return _end(piece, "dropped", f"la app no pudo abrir una propuesta: {opened.get('error') or 'sin identificador'}"[:300])
     piece.update({"proposal": {"app": app, "id": ident, "uri": uri}})
     store.save_piece(piece)
+    if body.get("preferences"):                                       # what the person keeps and discards in this app
+        b = {**b, "usual": str(body["preferences"])[:2000]}
     tools = _catalogue(app, cand)
     names = {t["name"]: family.only_reads(t) for t in tools}
     said = {t["name"]: re.sub(r"\s+", " ", str(t.get("description") or ""))[:240] for t in tools}

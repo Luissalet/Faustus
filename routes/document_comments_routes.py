@@ -77,6 +77,15 @@ def _comment_to_dict(c: DocumentComment) -> Dict[str, Any]:
     }
 
 
+def _tell(c: DocumentComment, kept: bool) -> None:
+    """A change a model proposed in a comment, taken or not: it says what the person wants (src/family_taste.py)."""
+    if c.author != "model" or not c.proposal_find:
+        return
+    from src import family_taste
+    family_taste.tell(f"comment-{c.id}", [{"id": 1, "uri": f"hoard://faustus/document/{c.document_id}", "path": "text", "before": c.proposal_find, "after": c.proposal_replace or "",
+                                           "anchor": {"quote": c.proposal_find}, "reason": (c.body or "")[:300], "verdict": "kept" if kept else "discarded"}])
+
+
 def setup_document_comments_routes() -> APIRouter:
     router = APIRouter(tags=["document-comments"])
 
@@ -138,6 +147,7 @@ def setup_document_comments_routes() -> APIRouter:
             comment = _comment_or_404(db, doc_id, comment_id)
             if req.body is not None:
                 comment.body = req.body
+            was_open = comment.state == document_comments.STATE_OPEN
             if req.state is not None:
                 if req.state not in (document_comments.STATE_OPEN, document_comments.STATE_RESOLVED,
                                       document_comments.STATE_ORPHAN):
@@ -145,6 +155,8 @@ def setup_document_comments_routes() -> APIRouter:
                 comment.state = req.state
             db.commit()
             db.refresh(comment)
+            if was_open and comment.state == document_comments.STATE_RESOLVED:
+                _tell(comment, False)                                  # closed without taking its proposal
             return {"comment": _comment_to_dict(comment)}
         finally:
             db.close()
@@ -156,6 +168,8 @@ def setup_document_comments_routes() -> APIRouter:
         try:
             _doc_or_404(db, doc_id, user)
             comment = _comment_or_404(db, doc_id, comment_id)
+            if comment.state == document_comments.STATE_OPEN:
+                _tell(comment, False)
             db.delete(comment)
             db.commit()
             return {"ok": True}
@@ -180,6 +194,7 @@ def setup_document_comments_routes() -> APIRouter:
             db.commit()
             db.refresh(doc)
             db.refresh(comment)
+            _tell(comment, True)
             return {"document": {"id": doc.id, "current_content": new_content,
                                   "version_count": doc.version_count},
                     "comment": _comment_to_dict(comment)}

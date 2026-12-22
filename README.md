@@ -121,6 +121,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Spotify playback, devices, queue, search, playlists, albums and library through your own Spotify developer app.
 - Meeting notes from a recording: summary, decisions, action items and the timestamped transcript.
 - The night turn: at night Faustus picks up to three things you left half done (a document with empty sections, a request nobody answered, a stopped assignment, a chapter in an app), finishes them apart from your data, checks each piece and shows them in the morning to keep, discard or carry on. Say «do it tonight» about anything, also «turn it into slides, audio or video». Once a day it suggests joining two things, such as a recording and Friday's presentation. It gives way when you use Faustus, stops at its hour or budget, and is switched off in **Settings**. See [the night turn](docs/api/night_shift.md).
+- Agents read what you usually keep and discard in each place before changing it, learned by the Hub from your decisions.
 - Scheduled tasks with time zones, run windows and a history of every run. See [scheduled tasks](docs/api/scheduled_tasks.md).
 
 ### Images, video and audio

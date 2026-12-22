@@ -206,7 +206,7 @@ def decide_proposal(app: str, ident: str, body: Dict[str, Any], *, undo: bool = 
     path = f"/api/proposals/{urllib.parse.quote(app)}/{urllib.parse.quote(ident)}/" + ("undo" if undo else "decide")
     code, answer = hub("POST", path, body, timeout=90)
     if code == 404 and isinstance(answer, dict) and answer.get("error") == "not found":
-        done = call(app, "proposal_undo" if undo else "proposal_decide", {"proposal": ident, **body})
+        done = call(app, "proposal_undo" if undo else "proposal_decide", {"proposal": ident, **{k: v for k, v in body.items() if k != "by"}})
         return {**(done.get("result") if isinstance(done.get("result"), dict) else {}), "ok": done["ok"], **({} if done["ok"] else {"error": done["error"]})}
     if code is None or not isinstance(answer, dict):
         return {"ok": False, "error": "the Hub does not answer"}

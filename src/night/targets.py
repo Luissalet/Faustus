@@ -7,6 +7,8 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from src import family_taste
+
 from . import edits, family, store
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,8 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
         result = _visits().decide(owner, piece, "undo", "") if piece["kind"] == "visit" else _undo(owner, piece)
         piece.update({"state": "ready", "decided_at": None, "decision": None, "applied": None})
         store.forget_lesson(owner, piece_id=piece_id)
+        if not piece.get("proposal") and piece["kind"] not in ("visit", "conversion"):
+            family_taste.tell(piece_id, [])
         store.save_piece(piece)
         return {"piece": piece, "result": result}
     if state in ("kept", "discarded") and decision != "continue":
@@ -52,7 +56,7 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
         piece.update({"state": "kept", "applied": applied})
     elif decision == "discard":
         if piece.get("proposal"):
-            _proposal(piece, {"discard": "all"})
+            _proposal(piece, {"discard": "all", "why": str(reason or "")[:400]})
         applied = {"kind": "nothing"}
         if piece["kind"] == "conversion":
             applied = _take_out(piece, piece["made"])
@@ -66,6 +70,12 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
     if decision in ("keep", "discard"):
         store.add_lesson(owner, verdict="kept" if decision == "keep" else "discarded", key=piece["key"], title=piece["title"],
                          about=piece.get("summary") or "", why=reason, source=piece["source"], kind=piece["kind"], piece_id=piece_id)
+        if not piece.get("proposal") and piece["kind"] not in ("visit", "conversion"):       # a proposal tells it from its app
+            from .make import _sections
+            text = "" if piece.get("edits") else store.read_file(piece_id, piece.get("file") or "") or ""
+            whole = _sections(text, piece["title"]) if (piece.get("language") or "markdown") == "markdown" else [(piece["title"], text)]
+            family_taste.tell(piece_id, family_taste.piece_cases(piece, kept=decision == "keep", only=_numbers(piece, changes), why=str(reason or "").strip()[:400], parts=whole),
+                              title=piece["title"])
     return {"piece": piece, "result": applied}
 
 
@@ -116,7 +126,7 @@ def _numbers(piece: Dict[str, Any], changes: Optional[List[Any]]) -> Optional[Li
 
 def _proposal(piece: Dict[str, Any], body: Dict[str, Any], *, undo: bool = False) -> Dict[str, Any]:
     ref = piece["proposal"]
-    answer = family.decide_proposal(ref["app"], ref["id"], body, undo=undo)
+    answer = family.decide_proposal(ref["app"], ref["id"], {**body, "by": "person"}, undo=undo)
     if not answer.get("ok"):
         raise DecisionError(f"{piece['ref'].get('app_name') or ref['app']}: {answer.get('error') or answer.get('code') or 'it did not answer'}", "app")
     return answer
