@@ -760,7 +760,7 @@ const StepRow = memo(function StepRow({ step, sources, sessionId, onOpenFile, on
     : step.state === 'partial' ? t('done in part')
       : step.state === 'outcome_unknown' ? t('not confirmed')
         : line.amount || (step.state === 'succeeded' ? '' : step.meta ?? '');
-  const file = onOpenFile && FILE_TOOLS.test(step.tool) && step.command ? (step.diff?.file || step.command || '').split('\n')[0].trim() : '';
+  const file = onOpenFile && FILE_TOOLS.test(step.tool) && line.opens?.kind === 'file' ? line.opens.ref : '';
   const where = [
     step.executionTarget && <span key="target" data-testid="tool-execution-target" title={[step.executionTarget.cwd, step.executionTarget.shell].filter(Boolean).join(' · ')}>
       {t('runs on {target}', { target: executionTargetLabel(step.executionTarget.kind) })}

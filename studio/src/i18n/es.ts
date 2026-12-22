@@ -1486,6 +1486,7 @@ export const es: Record<string, string> = {
   "Choose preset": "Elegir preset",
   "Choose skills in the Hub": "Elegir skills en el Hub",
   "Choose the code criteria used in projects with detected programming languages. This app-wide choice does not apply outside code projects.": "Elige los criterios para proyectos con lenguajes de programación detectados. Este ajuste global no se aplica fuera de proyectos de código.",
+  "Choose the folder of this conversation to open its files.": "Elige la carpeta de esta conversación para abrir sus archivos.",
   "Choose the last message of the thread: use «Start the thread up to this message».": "Elige el último mensaje del hilo: usa «Abrir el hilo hasta este mensaje».",
   "Choose the signature": "Elegir la firma",
   "Choose the tools of each turn with a small model trained for it. It runs on the CPU in a few milliseconds and learns from the requests already solved here. Turn it off to go back to matching words and descriptions.": "Elige las herramientas de cada turno con un modelo pequeño entrenado para eso. Corre en el procesador en pocos milisegundos y aprende de las peticiones ya resueltas aquí. Si lo apagas, se vuelve a comparar palabras y descripciones.",

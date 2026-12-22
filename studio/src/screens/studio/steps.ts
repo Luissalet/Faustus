@@ -214,7 +214,7 @@ export function describeStep(step: Step): StepLine {
 
   let object = '';
   if (SHELL.test(tool)) object = (one(input?.command) || one(input?.code) || command.trim().split('\n')[0]).replace(/\s*2>&1.*$/, '');
-  else if (FILES.test(tool)) object = fileName((one(input?.path) || step.diff?.file || command.split('\n')[0]).trim());
+  else if (FILES.test(tool)) object = fileName((one(input?.path) || step.diff?.file || /"path"\s*:\s*"([^"]+)"/.exec(command)?.[1] || command.split('\n')[0]).trim());
   else if (tool === 'grep' || tool === 'glob') {
     const pattern = one(input?.pattern) || command.split('\n')[0];
     const where = one(input?.path);
@@ -233,10 +233,13 @@ export function describeStep(step: Step): StepLine {
   else if (!object && !known) object = tool.replace(/_/g, ' ');
   if (app) object = [appName(app), object].filter(Boolean).join(', ');
 
-  const path = (step.diff?.file || one(input?.path) || (FILES.test(tool) ? command.split('\n')[0] : '')).trim();
+  // A long call can arrive cut, and then it is not JSON: its path is still in the first words.
+  const cut = /^\s*\{/.test(command) ? /"path"\s*:\s*"((?:[^"\\]|\\.)+)"/.exec(command)?.[1].replace(/\\(["\\/])/g, '$1') ?? '' : command.split('\n')[0];
+  const patched = tool === 'apply_patch' ? /\*\*\* (?:Add|Update) File: (.+?)(?:\\n|\n|"|$)/.exec(command)?.[1] : undefined;
+  const path = (patched || step.diff?.file || one(input?.path) || (FILES.test(tool) && !cut.startsWith('***') ? cut : '')).trim();
   return {
     verb, object: object.slice(0, 220), amount: amountOf(step, input), app,
-    opens: step.docId ? { kind: 'doc', ref: step.docId } : path && FILES.test(tool) && tool !== 'ls' ? { kind: 'file', ref: path } : undefined,
+    opens: step.docId ? { kind: 'doc', ref: step.docId } : path && (FILES.test(tool) || step.diff) && tool !== 'ls' ? { kind: 'file', ref: path } : undefined,
   };
 }
 

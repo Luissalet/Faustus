@@ -4330,7 +4330,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     onDelete,
     onNotice: say,
     onUseVersion: (id) => void adoptVersion(id),
-    onOpenFile: workspace ? (path, folder) => panelDispatch({ type: 'file', workspace: folder || workspace, path }) : undefined,
+    onOpenFile: workspace || turns?.some((turn) => turn.summary?.workspace) ? (path, folder) => {
+      const where = folder || workspace;
+      if (where) panelDispatch({ type: 'file', workspace: where, path });
+      else say(t('Choose the folder of this conversation to open its files.'));
+    } : undefined,
     onOpenDoc: (docId, title) => {
       const open = (id: string) => panelDispatch({ type: 'doc', doc: { streaming: false, id, title: '', language: '', content: '', version: 0, suggestions: [] } });
       if (docId) { open(docId); return; }
