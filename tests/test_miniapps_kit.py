@@ -186,3 +186,27 @@ def test_two_windows_and_a_cut_network(tmp_path):
         three.wait_for_timeout(800)
         assert state["posts"] == 2 and len(state["items"]) == 2
         b.close()
+
+
+#: The slips of whoever writes in a hurry, each with what has to be read on the page.
+SLIPS = {
+    "<Table of=${xs} columns=${{ a: 'Uno', b: 'Dos' }} sort />": "Uno Dos x 2", "<Table of=${xs} columns=${['a']} sort=${{ key: 'a', dir: 'desc' }} />": "y x", "<List of=${xs} />": "x y", "<List items=${null} />": "Nada todavía",
+    "<Facts items=${[['Palabras', 12]]} />": "Palabras 12", "<Chart data=${[['lunes', 1], ['martes', 2]]} />": "lunes martes", "<Chart data=${null} />": "Sin datos todavía", "<Clock of=${useTimer('t', 25)} />": "25:00",
+    "<Text>${useList('s', [{ id: '1', a: 'hola' }]).length} ${useList('t', null).length}</Text>": "1 0", "<Text>[${day(null)}${ago(undefined)}${when('')}${time(null)}] ${clock(undefined)} ${sum(null)} ${avg([])}</Text>": "[] 0:00 0 0",
+    "<Choice options=${{ a: 'Sí', b: 'No' }} value=\"a\" onChange=${() => 1} />": "Sí No", "<Form fields=${{ nombre: 'Nombre' }} onSubmit=${() => 1} />": "Nombre", "<Board of=${xs} by=\"a\" columns=${[{ key: 'x', label: 'Equis' }]} />": "Equis 2",
+    "<Button icon=\"no-existe\">Seguir</Button>": "Seguir", "<Meter label=\"Nada\" value=${null} max=${0} />": "Nada", "<Wheel options=${null} />": "", "<Item title=${3} detail=${0} after=${0} />": "3",
+}
+
+
+def test_the_slips_of_whoever_writes_do_not_break_a_page():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        for body, said in SLIPS.items():
+            page = shell.compose("A", "function A() { const xs = useList('xs', { seed: [{ id: '1', a: 'x', b: 2 }, { id: '2', a: 'y', b: 1 }] });\n return html`<App title=\"A\">" + body + "</App>`; }\nrun(A);")
+            ctx, tab = probe._open(b, page, {"id": "a", "name": "A", "lang": "es", "data": {}}, kits.current(), calls=[], width=420, height=500, theme="dark")
+            tab.wait_for_selector(".k-main")
+            text = " ".join(tab.inner_text(".k-main").split())
+            assert said in " ".join(w for w in text.split() if w not in ("↑", "↓")) and "NaN" not in text and "undefined" not in text and "[object" not in text, (body, text)
+            ctx.close()
+        b.close()

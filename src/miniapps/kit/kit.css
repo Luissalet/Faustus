@@ -17,7 +17,7 @@ body.k-justo #app{height:auto}
 .k-app-s .k-herr{top:44px}
 .k-app:not(.k-app-a) .k-herr{padding-left:max(8px,calc(50% - 373px));padding-right:max(12px,calc(50% - 364px))}
 .k-herr:not(:has(.h-tabs)){min-height:0;padding-top:8px;border-bottom:0}.k-herr:not(:has(.h-tabs))+.k-main{padding-top:10px}
-.k-herr .h-tabs{border:0;height:44px;padding:0;overflow-x:auto;scrollbar-width:none}
+.k-herr .h-tabs{flex:0 1 auto;min-width:0;border:0;height:44px;padding:0;overflow-x:auto;scrollbar-width:none}
 .k-herr .h-tabs>button{white-space:nowrap}
 .k-herr .h-tabs>button[aria-selected=true]::after{bottom:0}
 .k-pie{margin-top:auto;padding:8px 16px;border-top:1px solid var(--hoard-linea-suave);color:var(--hoard-tinta-3);font-size:var(--hoard-f1)}
@@ -155,6 +155,7 @@ button.k-dia{cursor:pointer}button.k-dia:hover{box-shadow:inset 0 0 0 1px var(--
   .h-des{height:32px}.h-des::-webkit-slider-thumb{height:26px;width:14px;margin-top:-11.5px}
   .h-campo,.h-sel{font-size:16px}
 }
-@media (max-width:760px){.k-dos{grid-template-columns:minmax(0,1fr)}.k-forma-l>.k-forma-p{flex:1 1 100%}.k-tablero{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:78%;scroll-snap-type:x proximity}.k-col{scroll-snap-align:start}}
+@media (max-width:760px){.k-dos{grid-template-columns:minmax(0,1fr)}.k-forma-l>.k-forma-p{flex:1 1 100%}}
+@media (max-width:560px){.k-tablero{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:78%;scroll-snap-type:x proximity}.k-col{scroll-snap-align:start}}
 @media print{.k-barra,.k-herr,.k-avisos,.h-btn{display:none!important}}
 .h-campo::placeholder,.k-app textarea::placeholder{opacity:.72}

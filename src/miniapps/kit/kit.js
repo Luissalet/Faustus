@@ -105,6 +105,8 @@
     if (typeof x === 'string' && /^\d{4}-\d\d$/.test(x)) return new Date(+x.slice(0, 4), +x.slice(5) - 1, 1);
     return new Date(x);
   }
+  /** Asked about a date that is not there (`day(item.fecha)` with none): nothing to say, and not today. `day()` alone is today. */
+  function noDate(x, given) { return given.length > 0 && (x === undefined || x === null || x === ''); }
   function dayKey(x) { var d = toDate(x); return isNaN(d) ? '' : d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
   function monthKey(x) { return dayKey(x).slice(0, 7); }
   // Local time with its offset: cutting the first ten characters gives the day the person lived, and it still names one instant.
@@ -125,7 +127,7 @@
   var DF = {}; function df(key, o) { return DF[key] || (DF[key] = new Intl.DateTimeFormat(LOCALE, o)); }
   function clean(s) { return s.replace(/\./g, '').replace(',', ''); }
   function day(x, how) {
-    var d = toDate(x); if (isNaN(d)) return '';
+    var d = toDate(x); if (isNaN(d) || noDate(x, arguments)) return '';
     if (how === 'long') return df('dl', { weekday: 'long', day: 'numeric', month: 'long' }).format(d).replace(',', '');
     if (how === 'week') return clean(df('dw', { weekday: 'short' }).format(d));
     if (how === 'month') return df('dm', { month: 'long', year: 'numeric' }).format(d);
@@ -133,15 +135,15 @@
     var far = d.getFullYear() !== new Date().getFullYear();
     return clean(df(far ? 'dy' : 'dd', far ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }).format(d));
   }
-  function time(x) { var d = toDate(x); return isNaN(d) ? '' : p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+  function time(x) { var d = toDate(x); return isNaN(d) || noDate(x, arguments) ? '' : p2(d.getHours()) + ':' + p2(d.getMinutes()); }
   function when(x) {
-    var n = daysBetween(x, new Date()), hour = typeof x === 'string' && x.length <= 10 ? '' : ' ' + time(x);
+    if (noDate(x, arguments)) return ''; var n = daysBetween(x, new Date()), hour = typeof x === 'string' && x.length <= 10 ? '' : ' ' + time(x);
     if (n === 0) return tr('hoy', 'today') + hour; if (n === 1) return tr('ayer', 'yesterday') + hour; if (n === -1) return tr('mañana', 'tomorrow') + hour;
     return day(x);
   }
   function ago(x) {
     var d = toDate(x), s = (Date.now() - d) / 1000, n = daysBetween(d, new Date());
-    if (isNaN(d)) return ''; if (s < 0) return n === 0 ? tr('hoy', 'today') : n === -1 ? tr('mañana', 'tomorrow') : tr('en ' + -n + ' días', 'in ' + -n + ' days');
+    if (isNaN(d) || noDate(x, arguments)) return ''; if (s < 0) return n === 0 ? tr('hoy', 'today') : n === -1 ? tr('mañana', 'tomorrow') : tr('en ' + -n + ' días', 'in ' + -n + ' days');
     if (s < 60) return tr('ahora', 'now'); if (s < 3600) return tr('hace ' + Math.floor(s / 60) + ' min', Math.floor(s / 60) + ' min ago');
     if (n === 0) return tr('hace ' + Math.floor(s / 3600) + ' h', Math.floor(s / 3600) + ' h ago'); if (n === 1) return tr('ayer', 'yesterday');
     if (n < 60) return tr('hace ' + n + ' días', n + ' days ago'); if (n < 730) return tr('hace ' + Math.round(n / 30.4) + ' meses', Math.round(n / 30.4) + ' months ago');
@@ -154,7 +156,7 @@
     s = Math.max(0, Math.round(s)); var H = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
     return H ? H + ' h' + (m ? ' ' + m + ' min' : '') : m ? m + ' min' + (x && m < 10 ? ' ' + x + ' s' : '') : x + ' s';
   }
-  function clock(s) { var neg = s < 0; s = Math.abs(Math.round(s)); var H = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (neg ? '−' : '') + (H ? H + ':' + p2(m) : m) + ':' + p2(s % 60); }
+  function clock(s) { s = Number(s) || 0; var neg = s < 0; s = Math.abs(Math.round(s)); var H = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (neg ? '−' : '') + (H ? H + ':' + p2(m) : m) + ':' + p2(s % 60); }
   function plural(n, one, many) { return num(n) + ' ' + (n === 1 ? one : many || one + 's'); }
   function toNumber(v) {
     if (typeof v === 'number') return v; v = String(v === undefined || v === null ? '' : v).trim().replace(/[€$£%\s]/g, ''); if (!v) return null;
@@ -317,7 +319,7 @@
     return rows;
   }
   function useList(name, o) {
-    o = o || {}; name = String(name); var v = useStore('l:' + name), order = o.order;
+    o = Array.isArray(o) ? { seed: o } : typeof o === 'string' ? { order: o } : o || {}; name = String(name); var v = useStore('l:' + name), order = o.order;
     useMemo(function () {
       if (!o.seed || S.values['seed:' + name] || S.lists[name]) return;
       write(o.seed.map(function (x, i) { x = typeof x === 'object' && x !== null ? x : { text: x }; return { l: name, k: x.id ? String(x.id) : 'seed-' + p2(i), t: 'put', v: Object.assign({ at: now() }, x, { id: x.id ? String(x.id) : 'seed-' + p2(i) }) }; }).concat([{ k: 'seed:' + name, t: 'put', v: true }]), 'quiet');
@@ -338,7 +340,7 @@
   /* ---------- time passing ---------- */
   function useTick(ms, on) { var f = useReducer(function (n) { return n + 1; }, 0)[1]; useEffect(function () { if (on === false) return; var t = setInterval(f, ms || 1000); return function () { clearInterval(t); }; }, [ms, on]); return Date.now(); }
   function useTimer(key, o) {
-    o = o || {}; var total = o.seconds !== undefined ? Number(o.seconds) : o.minutes !== undefined ? Number(o.minutes) * 60 : 0;
+    o = typeof o === 'number' ? { minutes: o } : o || {}; var total = o.seconds !== undefined ? Number(o.seconds) : o.minutes !== undefined ? Number(o.minutes) * 60 : 0;
     var st = useValue('timer:' + key, { at: null, done: 0 }), s = st[0], set = st[1], running = !!s.at;
     var other = total && s.total && total !== s.total, was = s.ended && other && !running ? 0 : s.done;      // another length was chosen: it counts from now, or from what a pause left
     var goal = running || s.ended && !other ? s.total || total : total || s.total || 0;
@@ -453,7 +455,7 @@
   function Big(p) {
     return h('div', { class: cx('k-grande', p.tone && 'k-' + p.tone, p.center && 'k-centro'), 'data-look': 'content' }, h('b', { style: p.size ? { fontSize: p.size + 'px' } : undefined }, p.value === undefined ? p.children : typeof p.value === 'number' ? num(p.value) : p.value, p.unit && h('i', null, ' ' + p.unit)), p.label && h('span', null, p.label), p.detail && h('small', null, p.detail));
   }
-  function Facts(p) { var rows = p.items || p.of || []; if (!Array.isArray(rows)) rows = Object.keys(rows).map(function (k) { return { label: k, value: rows[k] }; }); return h('dl', { class: cx('k-datos', p.wide && 'k-tira') }, rows.filter(Boolean).map(function (r, i) { return h('div', { key: i }, h('dt', null, r.label), h('dd', { class: r.tone ? 'k-' + r.tone : undefined }, typeof r.value === 'number' ? num(r.value) : r.value)); })); }
+  function Facts(p) { var rows = p.items || p.of || []; if (!Array.isArray(rows)) rows = Object.keys(rows).map(function (k) { return { label: k, value: rows[k] }; }); rows = rows.map(function (r) { return Array.isArray(r) ? { label: r[0], value: r[1] } : r; }); return h('dl', { class: cx('k-datos', p.wide && 'k-tira') }, rows.filter(Boolean).map(function (r, i) { return h('div', { key: i }, h('dt', null, r.label), h('dd', { class: r.tone ? 'k-' + r.tone : undefined }, typeof r.value === 'number' ? num(r.value) : r.value)); })); }
   function Badge(p) { return h('span', { class: cx('h-ins', { on: 'h-ins-on', wait: 'h-ins-on', bad: 'h-ins-x', danger: 'h-ins-x', good: 'h-ins-ok', ok: 'h-ins-ok' }[p.tone]) }, p.children || p.label); }
   function Empty(p) { return h('div', { class: 'h-vacio k-vacio' }, h('b', null, p.title || p.children), p.detail && h('span', null, p.detail), p.action); }
   function Notice(p) { return h('div', { class: cx('h-aviso', 'k-aviso', p.bad && 'k-aviso-x') }, h('span', { class: 'h-crece' }, p.children || p.text), p.action); }
@@ -464,7 +466,7 @@
     var st = useState(p.limit || 60), shown = Array.from(of).slice(0, st[0]), drag = useRef(null);
     if (!of.length) return p.empty === undefined ? h(Empty, { title: tr('Nada todavía', 'Nothing yet') }) : typeof p.empty === 'string' ? h('p', { class: 'k-nada' }, p.empty) : p.empty;
     var rows = shown.map(function (x, i) {
-      var node = draw ? draw(x, i) : h(Item, { title: x.title || x.text || x.name || x.titulo || x.nombre || String(x) }), key = x && x.id !== undefined ? x.id : i;
+      var node = draw ? draw(x, i) : h(Item, { title: typeof x !== 'object' || !x ? String(x) : x.title || x.text || x.name || x.titulo || x.nombre || x.texto || Object.keys(x).filter(function (k) { return !/^(id|at|pos)$/.test(k) && typeof x[k] === 'string'; }).map(function (k) { return x[k]; })[0] || '' }), key = x && x.id !== undefined ? x.id : i;
       if (!p.reorder || !of.move) return h('li', { key: key }, node);
       return h('li', { key: key, class: 'k-mueve', 'data-i': i }, h('button', { class: 'k-asa', 'aria-label': tr('Mover', 'Move'), title: tr('Arrastra para mover', 'Drag to move'), onPointerDown: function (e) { dragRow(e, of, x, drag); }, onKeyDown: function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); of.move(x, i + (e.key === 'ArrowUp' ? -1 : 1)); } } }, V.h(Icon, { name: 'grip-vertical', size: 14 })), node);
     });
@@ -554,9 +556,9 @@
   var TONES = [82, 226, 145, 20, 300, 188, 50, 260].map(function (H) { return 'oklch(var(--k-serie-l) .09 ' + H + ')'; });
   function nice(max) { if (max <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(max))), k = [1, 2, 2.5, 5, 10].find(function (x) { return x * p >= max; }); return k * p; }
   function Chart(p) {
-    var w = useWidth(), W = w[1], H = p.height || 150, flat = !(Array.isArray(p.data) ? p.data : Object.values(p.data || {})).some(function (x) { return Number(typeof x === 'object' && x ? x.value !== undefined ? x.value : x.y : x); });
+    var w = useWidth(), W = w[1], H = p.height || 150, flat = !(Array.isArray(p.data) ? p.data : Object.values(p.data || {})).some(function (x) { return Number(Array.isArray(x) ? x[1] : typeof x === 'object' && x ? x.value !== undefined ? x.value : x.y : x); });
     if (flat && !p.goal && (p.kind || p.type) !== 'parts') H = 44; var kind = p.kind || p.type || 'bars', fmtv = p.format || function (v) { return num(v) + (p.unit ? ' ' + p.unit : ''); }, hot = useState(null);
-    var rows = (Array.isArray(p.data) ? p.data : Object.keys(p.data || {}).map(function (k) { return { label: k, value: p.data[k] }; })).map(function (x, i) { return typeof x === 'number' ? { label: (p.labels || [])[i] || '', value: x } : { label: x.label !== undefined ? x.label : x.name || '', value: Number(x.value !== undefined ? x.value : x.y) || 0, on: x.on, tone: x.tone }; });
+    var rows = (Array.isArray(p.data) ? p.data : Object.keys(p.data || {}).map(function (k) { return { label: k, value: p.data[k] }; })).map(function (x, i) { if (Array.isArray(x)) x = { label: x[0], value: x[1] }; return typeof x === 'number' ? { label: (p.labels || [])[i] || '', value: x } : { label: x.label !== undefined ? x.label : x.name || '', value: Number(x.value !== undefined ? x.value : x.y) || 0, on: x.on, tone: x.tone }; });
     if (!rows.length) return h(Empty, { title: p.empty || tr('Sin datos todavía', 'No data yet') });
     if (kind === 'parts' || kind === 'pie' || kind === 'donut') { var total = sum(rows, 'value') || 1; return h('div', { class: 'k-partes', role: 'img', 'aria-label': rows.map(function (r) { return r.label + ' ' + fmtv(r.value); }).join(', ') }, h('div', { class: 'k-partes-b', 'data-look': 'data' }, rows.map(function (r, i) { return r.value > 0 && h('i', { key: i, title: r.label + ': ' + fmtv(r.value), style: { flexGrow: r.value, background: TONES[i % TONES.length] } }); })), h('ul', null, rows.map(function (r, i) { return h('li', { key: i }, h('i', { 'data-look': 'data', style: { background: TONES[i % TONES.length] } }), h('span', null, r.label), h('b', null, fmtv(r.value)), h('small', null, pct(r.value / total))); }))); }
     var min = Math.min(0, Math.min.apply(null, rows.map(function (r) { return r.value; }))), max = nice(Math.max(p.goal || 0, Math.max.apply(null, rows.map(function (r) { return r.value; })) || 0)), L = Math.max(26, String(num(max)).length * 7 + 8), B = 20, T = 14, iw = Math.max(10, W - L - 4), ih = H - B - T, y = function (v) { return T + ih - (v - min) / ((max - min) || 1) * ih; }, bw = iw / rows.length, x = function (i) { return L + bw * i + bw / 2; };
@@ -577,7 +579,7 @@
       h('div', { class: 'k-mes-d' }, range(7).map(function (i) { return h('small', { key: 'w' + i }, day(addDays('2026-01-05', i), 'week').slice(0, 2)); }), range(first).map(function (i) { return h('span', { key: 'e' + i }); }), days.map(function (d) { var v = marks[d], n = v === true ? top : Number(v) || 0, label = day(d, 'long') + (v ? ': ' + (v === true ? tr('sí', 'yes') : typeof v === 'number' ? num(v) : v) : ''); return h(p.onPick ? 'button' : 'span', { key: d, class: cx('k-dia', d === t && 'k-hoy', p.value === d && 'k-dia-on'), 'data-look': n ? 'data' : undefined, title: label, 'aria-label': label, style: n ? { '--n': (.25 + .75 * n / top).toFixed(2) } : undefined, onClick: p.onPick ? function () { p.onPick(d); } : undefined }, String(+d.slice(8))); })));
   }
   function Table(p) {
-    var of = p.of || p.rows || [], cols = (p.columns || Object.keys(of[0] || {}).filter(function (k) { return !/^(id|at|pos)$/.test(k); })).map(function (c) { return typeof c === 'string' ? { key: c, label: c } : c; }), st = useState(p.sort || null), s = st[0], can = p.edit !== false && !!of.update;
+    var of = p.of || p.rows || [], cols = (Array.isArray(p.columns) ? p.columns : p.columns ? Object.keys(p.columns).map(function (k) { return typeof p.columns[k] === 'object' ? Object.assign({ key: k, label: k }, p.columns[k]) : { key: k, label: p.columns[k] }; }) : Object.keys(of[0] || {}).filter(function (k) { return !/^(id|at|pos)$/.test(k); })).map(function (c) { return typeof c === 'string' ? { key: c, label: c } : c; }), st = useState(typeof p.sort === 'string' ? p.sort : p.sort && p.sort.key ? (/^desc/.test(p.sort.dir || p.sort.order || '') || p.sort.desc ? '-' : '') + p.sort.key : null), s = st[0], can = p.edit !== false && !!of.update;
     var val = function (r, c) { return c.get ? c.get(r) : r[c.key]; }, rows = s ? sortBy(of, function (r) { return val(r, cols.find(function (c) { return c.key === s.replace(/^-/, ''); }) || {}); }, s[0] === '-') : Array.from(of), isNum = function (c) { return c.type === 'number' || c.type === 'money' || c.type === 'percent'; };
     var show = function (c, v) { return v === null || v === undefined || v === '' ? '' : c.format ? c.format(v) : c.type === 'money' ? money(v) : c.type === 'percent' ? pct(v) : c.type === 'number' ? num(v) + (c.unit ? ' ' + c.unit : '') : c.type === 'date' ? day(v) : c.type === 'check' ? (v ? tr('Sí', 'Yes') : '') : v; };
     if (!of.length && !p.add) return typeof p.empty === 'object' && p.empty ? p.empty : h(Empty, { title: p.empty || tr('Nada todavía', 'Nothing yet') });
@@ -630,7 +632,7 @@
   function Deck(p) {
     var of = Array.from(p.of || []), x = of[0], draw = p.card || (typeof p.children === 'function' ? p.children : null);
     if (!x) return typeof p.empty === 'object' && p.empty ? p.empty : h(Empty, { title: p.empty || tr('No quedan', 'None left') });
-    return h('div', { class: 'k-baraja' }, h('div', { class: 'k-carta', key: x.id }, draw ? draw(x) : x.title || x.text), h('div', { class: 'k-fila' }, h(Button, { icon: 'x', keys: 'x', onClick: function () { p.onDiscard(x); } }, p.no || tr('Descartar', 'Discard')), h(Button, { main: true, icon: 'check', keys: 'a', onClick: function () { p.onKeep(x); } }, p.yes || tr('Conservar', 'Keep')), h('span', { class: 'h-crece' }), h('small', { class: 'k-flojo' }, plural(of.length, tr('queda', 'left'), tr('quedan', 'left')))));
+    return h('div', { class: 'k-baraja' }, h('div', { class: 'k-carta', key: x.id }, draw ? draw(x) : x.title || x.text), h('div', { class: 'k-fila' }, h(Button, { icon: 'x', keys: 'x', onClick: function () { p.onDiscard(x); } }, p.no || tr('Descartar', 'Discard')), h(Button, { main: true, icon: 'check', keys: 'a', onClick: function () { p.onKeep(x); } }, p.yes || tr('Conservar', 'Keep')), h('span', { class: 'h-crece' }), h('small', { class: 'k-flojo' }, ES ? (of.length === 1 ? 'queda 1' : 'quedan ' + num(of.length)) : num(of.length) + ' left')));
   }
   function UndoButton(p) { var u = useUndo(); return h(Button, { icon: 'undo-2', disabled: !u.canUndo, quiet: p.quiet, onClick: function () { undo(); } }, p.children || tr('Deshacer', 'Undo')); }
 
