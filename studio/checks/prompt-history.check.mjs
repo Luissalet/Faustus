@@ -23,12 +23,12 @@ assert.deepEqual(h.step(list, 2, -1), { index: 1, text: 'dos' });
 assert.deepEqual(h.step(list, 0, -1), { index: 0, text: 'uno' }, 'stops at the oldest');
 assert.deepEqual(h.step(list, 2, 1), { index: 3, text: '' }, '↓ past the newest: back to an empty line');
 
-assert.equal(h.browsing('', list, 3), true);
-assert.equal(h.browsing('dos', list, 1), true, 'still showing the recalled entry');
-assert.equal(h.browsing('dos y algo más', list, 1), false, 'an edited draft keeps the arrows');
+assert.equal(h.browsing('', null, 'a'), true, 'an empty line always browses');
+assert.equal(h.browsing('dos', 'a', 'a'), true, 'still showing the recalled entry');
+assert.equal(h.browsing('dos', 'a', 'b'), false, 'the same words written by hand are a draft');
 
 const composer = read('../src/screens/studio/Composer.tsx');
 assert.match(composer, /from '\.\/promptHistory'/);
 assert.match(composer, /remember\(current\)/, 'every send is remembered');
-assert.match(composer, /browsing\(draft, h\.list, h\.index\)/, 'arrows browse only an empty or recalled composer');
+assert.match(composer, /browsing\(draft, h\.recalled, composition\.id\)/, 'arrows browse only an empty or recalled composer');
 console.log('prompt-history: ALL OK');

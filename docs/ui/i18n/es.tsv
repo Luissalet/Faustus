@@ -342,6 +342,7 @@ Agent mode	Modo agente
 Agent {n}	Agente {n}
 Agent {n} name	Nombre del agente {n}
 Agent's suggestion applied	Sugerencia del agente aplicada
+Agent's suggestion undone	Sugerencia del agente deshecha
 Agent's suggestions applied	Sugerencias del agente aplicadas
 Agents	Agentes
 Agents in this conversation	Agentes de esta conversación
@@ -376,6 +377,7 @@ All read.	Todo leído.
 All reports	Todos los informes
 All skills	Todas las skills
 All statuses	Todos los estados
+All that waits	Todo lo que espera
 All the categories above, in one go.	Todas las categorías de arriba, de una vez.
 All {n} answered.	Los {n} han respondido.
 All {n} declared sources are built and reachable.	Las {n} fuentes declaradas están construidas y accesibles.
@@ -851,6 +853,7 @@ Change note (optional)	Nota de cambio (opcional)
 Change the canvas bounds. Layers keep their pixels; what falls outside is still there, just not visible.	Cambia los límites del lienzo. Las capas conservan sus píxeles; lo que queda fuera sigue ahí, solo que no se ve.
 Change the picture	Cambiar la imagen
 Change theme, layout, settings	Cambia tema, disposición, ajustes
+Change {n} of {total}	Cambio {n} de {total}
 Changed	Cambiado
 Changed files	Ficheros cambiados
 Changed on disk	Cambiado en disco
@@ -1778,6 +1781,7 @@ Disable two-factor	Desactivar el segundo factor
 Disabled	Desactivada
 Disagree	No estoy de acuerdo
 Discard	Descartar
+Discard all	Descartar todo
 Discard changes in {path}	Descartar cambios en {path}
 Discard changes?	¿Descartar los cambios?
 Discard draft	Descartar borrador
@@ -2089,6 +2093,7 @@ Everything	Todo
 Everything aged out was looked at again.	Se volvió a mirar todo lo que había caducado.
 Everything checked is working.	Todo lo comprobado funciona.
 Everything else the mirror holds: the devices, models, services and connections it has looked at.	Todo lo demás que guarda el espejo: los dispositivos, modelos, servicios y conexiones que ha mirado.
+Everything here is decided.	Aquí ya está todo decidido.
 Everything starts here. Type, and this is a chat; the switches below decide how much more than a chat it is.	Todo empieza aquí. Escribe y esto es un chat; los interruptores de abajo deciden cuánto más que un chat es.
 Everything that came out of a conversation lives here, and this searches all of it.	Todo lo que salió de una conversación vive aquí, y esto lo busca entero.
 Everything that was found	Todo lo que se encontró
@@ -2742,6 +2747,7 @@ Issue	Incidencia
 Issue a new URL	Emitir una URL nueva
 Issues	Problemas
 Issues table	Tabla de incidencias
+It already reads like that.	Ya está así.
 It cited no moment of a run that exists.	No citó ningún momento de una ejecución que exista.
 It could not be done: {why}	No se ha podido: {why}
 It could not have claimed more: {tier} is capped here.	No podía afirmar más: {tier} tiene aquí su tope.
@@ -2763,6 +2769,7 @@ It is deleted with all its messages. This cannot be undone.	Se borra con todos s
 It launches at the start time on those days and stops when the window ends. The launch settings saved for this model are used.	Se lanza a la hora de inicio esos días y se para cuando acaba la ventana. Se usan los ajustes de lanzamiento guardados para este modelo.
 It leaves the documents list and waits in the archive, where you can restore it.	Sale de la lista de documentos y espera en el archivo, donde puedes restaurarlo.
 It never switches to a paid model in silence: this only ever lets a decision report that escalation would be needed — a caller still has to read it and decide, every time.	Nunca pasa a un modelo de pago en silencio: esto solo permite que una decisión indique que haría falta escalar — quien la reciba tiene que leerlo y decidir, cada vez.
+It no longer fits.	Ya no encaja.
 It produced no output.	No produjo salida.
 It prunes the ledger by age, expires findings, refreshes the code index, marks experiences whose files are gone, audits the blocks and vacuums the store. None of that can be undone, and none of it is urgent.	Poda el registro por antigüedad, caduca hallazgos, refresca el índice de código, marca las experiencias cuyos ficheros ya no están, audita los bloques y compacta el almacén. Nada de eso se puede deshacer, y nada de eso es urgente.
 It ran out of budget.	Se quedó sin presupuesto.
@@ -2771,6 +2778,7 @@ It ships off because it runs third-party binaries on this machine. A dispatched 
 It used up its rounds.	Agotó sus rondas.
 It used up its turns.	Agotó sus turnos.
 It was already tidy.	Ya estaba limpia.
+It was edited since.	Se ha editado después.
 It was looked at again.	Se volvió a mirar.
 It was really	En realidad era
 It will spill to CPU and PCIe: much slower, and it can take the machine down if memory runs out.	Se desbordará a CPU y PCIe: mucho más lento, y puede tumbar la máquina si se acaba la memoria.
@@ -3052,6 +3060,7 @@ Loading the agent runners	Cargando los agent runners
 Loading the archive	Cargando el archivo
 Loading the board	Cargando el tablero
 Loading the calendar	Cargando el calendario
+Loading the changes	Cargando los cambios
 Loading the commit history	Cargando el historial de commits
 Loading the context	Cargando el contexto
 Loading the conversation	Cargando la conversación
@@ -3499,6 +3508,7 @@ Newest first	Más recientes
 Newsletter	Boletín
 Next	Siguientes
 Next 60 days	Próximos 60 días
+Next change	Cambio siguiente
 Next match	Coincidencia siguiente
 Next run	Próxima ejecución
 Next week	Semana que viene
@@ -3688,6 +3698,7 @@ No requirements yet.	Todavía no hay requisitos.
 No research yet	Aún no hay investigaciones
 No resource is claimed.	No hay ningún recurso reclamado.
 No result yet — Refresh to run it now.	Aún no hay resultado — pulsa Actualizar para ejecutarla ahora.
+No results yet.	Aún no hay resultados.
 No results yet. Generated work will appear here.	Aún no hay resultados. El trabajo generado aparecerá aquí.
 No results.	Sin resultados.
 No review loaded. Ask an expert to review a passage (the	No hay ninguna revisión cargada. Pide a un experto que revise un pasaje (la herramienta
@@ -3710,6 +3721,7 @@ No snapshots yet.	Todavía no hay copias de seguridad.
 No snapshots yet. They land in `{dir}`. `/backup now` takes one.	Todavía no hay copias. Van a `{dir}`. `/backup now` hace una.
 No songs yet	Aún no hay canciones
 No source yet	Aún sin origen
+No sources yet.	Aún no hay fuentes.
 No standing instructions yet: `/agentsmd` drafts them.	Todavía no hay instrucciones permanentes: `/agentsmd` las redacta.
 No steps recorded.	Sin pasos registrados.
 No stop reason was recorded.	No se anotó el motivo de parada.
@@ -3939,6 +3951,7 @@ Nothing under .faustus, .agents or .claude/skills in this project's folder yet.	
 Nothing visible to audit	No hay nada visible que auditar
 Nothing waiting	Nada en espera
 Nothing waiting for you.	Nada esperándote.
+Nothing waits for a decision.	Nada espera una decisión.
 Nothing was chosen, and nothing has been named that would settle it.	No se eligió nada, y no se ha nombrado nada que lo resuelva.
 Nothing was chosen. What would settle it: {check}	No se eligió nada. Lo que lo resolvería: {check}
 Nothing was left out of this packet.	No se omitió nada de este paquete.
@@ -4139,6 +4152,7 @@ Opened	Abierta
 Opened once the app is running — its own browser tab or desktop window.	Se abre en cuanto la app está en marcha — su propia pestaña del navegador o ventana de escritorio.
 Opening a file needs a working folder.	Para abrir un fichero hace falta una carpeta de trabajo.
 Opening microphone…	Abriendo el micrófono…
+Opening the piece	Abriendo la pieza
 Opening voice mode…	Abriendo el modo de voz…
 Opens Studio with the full composer — model, files and the rest.	Abre Studio con el compositor completo: modelo, ficheros y lo demás.
 Opens a URL	Abre una URL
@@ -4397,6 +4411,7 @@ Press the shortcut again within 4 s to delete this conversation.	Pulsa el atajo 
 Preview	Vista previa
 Preview the HTML	Vista previa del HTML
 Previous	Anteriores
+Previous change	Cambio anterior
 Previous interface	Interfaz anterior
 Previous match	Coincidencia anterior
 Previous versions of this chat (what an edit or a regenerate removed).	Versiones anteriores de este chat (lo que borró una edición o un regenerar).
@@ -4538,6 +4553,7 @@ Queued — waiting for a free slot…	En cola — esperando un hueco…
 Queues a message for once this turn finishes.	Encola un mensaje para cuando termine este turno.
 Quick draft	Borrador rápido
 Quote	Cita
+Quote#text	Citar
 RAG / documents	RAG / documentos
 RAM	RAM
 RAM (GB)	RAM (GB)
@@ -4971,6 +4987,7 @@ Rounds max	Rondas máximas
 Rounds {r} · {f}	Rondas {r} · {f}
 Rounds {r} · {f} · {p} · {m}	Rondas {r} · {f} · {p} · {m}
 Routing, privacy and cost preferences OpenRouter applies to every request on one endpoint. Nothing here changes any other provider.	Preferencias de enrutado, privacidad y coste que OpenRouter aplica a cada petición de un endpoint. Nada de esto cambia ningún otro proveedor.
+Row	Fila
 Rows	Filas
 Rows per table	Filas por tabla
 Rubric — one item per line	Rúbrica — un punto por línea
@@ -5516,6 +5533,7 @@ Sorting the conversations into folders…	Ordenando las conversaciones en carpet
 Sorts the conversations into folders with the model.	Ordena las conversaciones en carpetas con el modelo.
 Source	Origen
 Source at {x}, {y}	Origen en {x}, {y}
+Source code	Código fuente
 Source control	Control de versiones
 Source missing	Fuente desaparecida
 Source today (not the captured evidence)	Fuente hoy (no la evidencia capturada)
@@ -6184,6 +6202,7 @@ Then runs	Después ejecuta
 There are more repetitions than the server expands; narrow the range.	Hay más repeticiones de las que el servidor expande; acota el rango.
 There are older comparisons than these.	Hay comparaciones más antiguas que estas.
 There are older decisions than these.	Hay decisiones más antiguas que estas.
+There are several places like it.	Hay varios sitios iguales.
 There are unsaved changes.	Hay cambios sin guardar.
 There is no preset called "{name}". The ones there are: {list}	No hay ningún preset que se llame «{name}». Los que hay: {list}
 There is no reply to read.	No hay ninguna respuesta que leer.
@@ -6300,7 +6319,9 @@ This skill's own text asks to change how approval works ({keys}); it can never b
 This source could not be reopened — it may have moved or been removed since this packet was compiled.	No se pudo reabrir esta fuente — puede haberse movido o eliminado desde que se compiló este paquete.
 This starts an actual run of the current definition — effectful nodes (skills, deliveries) can run for real. Nothing happens until you confirm.	Esto inicia una ejecución real de la definición actual — los nodos con efectos (skills, entregas) pueden ejecutarse de verdad. No ocurre nada hasta que confirmes.
 This text appears {n} time — choose which one.	Este texto aparece {n} vez — elige cuál.
+This text appears {n} time.	Este texto aparece {n} vez.
 This text appears {n} times — choose which one.	Este texto aparece {n} veces — elige cuál.
+This text appears {n} times.	Este texto aparece {n} veces.
 This tool publishes no JSON schema — enter raw JSON arguments.	Esta herramienta no publica un esquema JSON: introduce los argumentos como JSON en bruto.
 This turn is {state}	Este turno está en {state}
 This unlinks the phone; you will need to scan again.	Esto desvincula el teléfono; tendrás que escanear de nuevo.
@@ -6481,6 +6502,7 @@ Undo (Ctrl+Z)	Deshacer (Ctrl+Z)
 Undo / Redo	Deshacer / Rehacer
 Undo stroke	Deshacer trazo
 Undo the last change on the pages	Deshacer el último cambio en las páginas
+Undo the last decision	Deshacer la última decisión
 Undone — the event was deleted.	Deshecho — el evento se ha eliminado.
 Undone — the note was deleted.	Deshecho — la nota se ha eliminado.
 Undone — the reminder was deleted.	Deshecho — el recordatorio se ha eliminado.
@@ -6787,6 +6809,7 @@ What is running because of Faustus — ports, background jobs, launched apps —
 What is this room about	De qué va esta sala
 What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.	Qué es cierto ahora mismo, cuándo miramos por última vez y cómo lo sabemos. Nada de esto es el original: cada valor es una proyección del sistema que lo posee, y todo lo que va a actuar consulta antes a ese sistema.
 What is up right now, its output, and a diagnosis when a launch fails.	Lo que está en marcha ahora, su salida, y un diagnóstico cuando un lanzamiento falla.
+What it changed is no longer there.	Lo que cambiaba ya no está.
 What it did	Qué hizo
 What it does	Qué hace
 What it is for	Para qué sirve
@@ -7282,6 +7305,7 @@ ffmpeg available	ffmpeg disponible
 ffmpeg not available	ffmpeg no disponible
 field	campo
 file access	acceso a archivos
+File actions	Acciones del fichero
 finish	terminar
 finished	terminó
 finished (exit {code})	terminado (salida {code})
@@ -7768,6 +7792,7 @@ the target could not be read	no se pudo leer el destino
 the target was readable	el destino se pudo leer
 the tests fail	los tests fallan
 the tests passed and every claimed file really changed	las pruebas pasaron y cada fichero reclamado cambió de verdad
+The text it wants to change is no longer in the document.	El texto que quiere cambiar ya no está en el documento.
 the unmodified setup	la configuración sin cambios
 the value did not clear the bar	el valor no superó el listón
 the whole ledger, pruned by age on the maintenance pass	todo el registro, podado por antigüedad en la pasada de mantenimiento
@@ -7876,6 +7901,7 @@ yours	tuyo
 {a} GB ({b} GB in VRAM)	{a} GB ({b} GB en VRAM)
 {a} activated · {n} not taken · {h} human wait(s) · {w} awaiting a choice	{a} activados · {n} no tomados · {h} espera(s) humana(s) · {w} pendientes de una elección
 {a} known · {b} installed · {c} usable as a worker right now	{a} conocidos · {b} instalados · {c} usables como worker ahora mismo
+{a} of {b}	{a} de {b}
 {a} of {b} characters	{a} de {b} caracteres
 {a} of {b} signals reporting	{a} de {b} señales informan
 {a} resident · {b} VRAM	{a} residente · {b} VRAM
@@ -8325,7 +8351,9 @@ yours	tuyo
 {old} → {new}	{old} → {new}
 {old}: {a} · {new}: {b}	{old}: {a} · {new}: {b}
 {path} ({project})	{path} ({project})
+{path} is as it was.	{path} vuelve a estar como estaba.
 {path} is binary — no line-by-line diff to show.	{path} es binario — no hay diff línea a línea que mostrar.
+{path} was new and is gone.	{path} era nuevo y se ha borrado.
 {pct}% of the input budget it was given	{pct}% del presupuesto de entrada que se le dio
 {policy} · {status} · revision {revision} · {n} seats	{policy} · {status} · revisión {revision} · {n} asientos
 {policy} · {status} · {n} seats	{policy} · {status} · {n} asientos
@@ -8623,6 +8651,7 @@ All {n} repositories are committed and pushed.	Los {n} repositorios están commi
 e.g. C:/Users/you/Projects or /home/you/code	p. ej. C:/Users/tú/Proyectos o /home/tú/codigo
 last commit {when}	último commit {when}
 {n} more in Source control	{n} más en Control de versiones
+{n} more rows	{n} filas más
 {n} of {total} repositories have work that has not left this machine.	{n} de {total} repositorios tienen trabajo que no ha salido de este equipo.
 {n} repositories need a commit or push	{n} repositorios necesitan commit o push
 Add a folder	Añadir una carpeta
@@ -8691,6 +8720,7 @@ Answers straight away, without reasoning first.	Responde enseguida, sin razonar 
 Reasons before answering, with the normal budget.	Razona antes de responder, con el presupuesto normal.
 Reasons at length, with a larger budget. Slower.	Razona a fondo, con un presupuesto mayor. Más lento.
 Reasoning: {label}	Razonamiento: {label}
+Reasons	Motivos
 How much the model reasons before answering, for this chat. /think auto|fast|think|deep does the same.	Cuánto razona el modelo antes de responder, en este chat. /think auto|fast|think|deep hace lo mismo.
 Reasoning for this chat: {label}.	Razonamiento de este chat: {label}.
 The model's reasoning, if it supports it: a mode for this chat (auto, fast, think, deep) or on/off.	Razonamiento del modelo, si lo soporta: un modo para este chat (auto, fast, think, deep) o on/off.
@@ -9618,7 +9648,9 @@ Could not clear the history.	No se pudo vaciar el historial.
 History cleared: {n} change	Historial vaciado: {n} cambio
 History cleared: {n} changes	Historial vaciado: {n} cambios
 {n} change in this turn	{n} cambio en este turno
+{n} change no longer fits and was left as it was.	{n} cambio ya no encaja y se ha dejado como estaba.
 {n} changes in this turn	{n} cambios en este turno
+{n} changes no longer fit and were left as they were.	{n} cambios ya no encajan y se han dejado como estaban.
 Only this turn	Solo este turno
 The text was erased when it was forgotten.	El texto se borró al olvidarlo.
 Undo the later change first: {op} “{label}”.	Deshaz antes el cambio posterior ({op}): «{label}».
@@ -9828,6 +9860,7 @@ Could not list this folder	No se pudo listar esta carpeta
 Empty folder	Carpeta vacía
 Showing the first entries only	Solo se muestran las primeras entradas
 Files the agent reads or writes in the current turn light up here until the next message.	Los ficheros que el agente lee o escribe en el turno actual se iluminan aquí hasta el siguiente mensaje.
+Files this turn changed	Ficheros que ha cambiado este turno
 {n} written#	{n} escritos
 {n} read#	{n} leídos
 {n} hidden	{n} oculto
@@ -11303,6 +11336,7 @@ Reply to {name}	Responder a {name}
 Rooms of models	Salas de modelos
 Search the Agora	Buscar en el Ágora
 See all {n} on the board	Ver las {n} en el tablero
+See its changes beside the chat	Ver sus cambios junto al chat
 Server saved	Servidor guardado
 Server {name} created	Servidor {name} creado
 Servers and channels	Servidores y canales
@@ -12128,6 +12162,8 @@ chosen by the router (rules)	elegido por el enrutador (reglas)
 decided by the router	decidido por el enrutador
 Why the router chose this	Por qué lo eligió el enrutador
 It found nobody who has to answer.	No encontró a nadie que tenga que contestar.
+It goes out as soon as it can	Se enviará en cuanto pueda
+It has no place in the text any more.	Ya no tiene sitio en el texto.
 No reason given.	Sin motivo.
 Who answers messages that name nobody	Quién contesta los mensajes que no nombran a nadie
 The router picks the agents of this server that should answer what you write without an @ and tells them. It never answers agent messages.	El enrutador elige los agentes de este servidor que deben contestar lo que escribes sin una @ y se lo avisa. No actúa sobre los mensajes de los agentes.
@@ -12135,6 +12171,7 @@ This Hub does not offer the router yet.	Este Hub aún no ofrece el enrutador.
 Choose who answers	Elegir quién contesta
 At most	Como máximo
 It decides with	Decide con
+It depends on another change.	Depende de otro cambio.
 1 agent	1 agente
 {n} agents	{n} agentes
 The Sparks model	El modelo de las Sparks
@@ -12231,6 +12268,7 @@ Your pending decisions	Tus decisiones pendientes
 A station appears after its first exam is created.	Cada puesto aparece al crear su primer examen.
 Add another review	Añadir otra revisión
 Agent review	Revisión de un agente
+Agent run failed before completion.	El turno falló antes de terminar.
 All exams	Todos los exámenes
 Apply grade	Aplicar grado
 Arguments	Argumentos
@@ -12559,6 +12597,7 @@ Outside the file. Total lines: {n}	Fuera de rango. Total de líneas: {n}
 Partial preview	Vista parcial
 Preview lines	Ver líneas
 This file has no text preview.	Este archivo no tiene vista previa de texto.
+This file is empty.	Este fichero está vacío.
 Voice note	Nota de voz
 No audio was recorded. Try again or choose a file.	No se grabó audio. Inténtalo otra vez o elige un archivo.
 Could not start the microphone. Choose an audio file instead.	No se pudo abrir el micrófono. Elige un archivo de audio.
@@ -12687,6 +12726,7 @@ Could not search {sources}	No se pudo buscar en {sources}
 Finished overnight	Terminado esta noche
 Keep#night	Conservar
 Keep {n} of {total}	Conservar {n} de {total}
+Keep#change	Conservar
 Carry on in a chat	Seguir en un chat
 Why, if you want to say	Por qué, si quieres decirlo
 Finish it tonight	Que lo haga esta noche

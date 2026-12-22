@@ -106,7 +106,7 @@ const read = (p) => readFileSync(path(p), 'utf8').replace(/\r\n/g, '\n'); // CRL
   const src = read('studio/src/screens/Studio.tsx');
   assert.ok(/icon=\{GitBranch\}[\s\S]{0,200}?panelDispatch\(\{ type: 'open', tab: 'git' \}\)/.test(src), 'Studio.tsx must offer a GitBranch icon button that opens the git panel tab');
   assert.ok(src.includes("value === 'git'") && src.includes("panelDispatch({ type: 'open', tab: 'git' })"), 'Studio.tsx must open the git tab from ?panel=git');
-  assert.ok(src.includes('onOpenSourceControl={() => panelDispatch({ type: \'open\', tab: \'git\' })}'), 'Studio.tsx must wire onOpenSourceControl into <Transcript>');
+  assert.ok(src.includes("onOpenSourceControl: () => panelDispatch({ type: 'open', tab: 'git' })") && src.includes('{...talk}'), 'Studio.tsx must wire onOpenSourceControl into <Transcript>');
 }
 
 // ── Transcript.tsx: the git_policy chip becomes a real, clickable button

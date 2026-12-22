@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, CheckSquare, ChevronRight, Download, ListFilter, MoreHorizontal, Plus, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { Link } from 'react-router';
 import { ActivityDot, Button, IconButton, QuickMenu, Skeleton } from '../../components';
@@ -234,7 +234,7 @@ const PAGE = 120;
 
 /** The conversations column: search, sort, folders, bulk selection, the
  *  archive, and a "…" per row. */
-export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef, onOpen, onChanged, onNotice }: SessionsPaneProps) {
+export const SessionsPane = memo(function SessionsPane({ sessions, currentId, filter, setFilter, searchRef, onOpen, onChanged, onNotice }: SessionsPaneProps) {
   const [target, setTarget] = useState<ChatSession | null>(null);
   const [sort, setSort] = useState<SortMode>(readSortMode);
   const [selecting, setSelecting] = useState(false);
@@ -531,4 +531,4 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
       )}
     </aside>
   );
-}
+});

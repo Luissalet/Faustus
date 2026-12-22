@@ -159,7 +159,7 @@ export function PlanCard({ plan }: { plan: string }) {
   );
 }
 
-function ChangedFile({ path, workspace, checkpoint, onNotice }: { path: string; workspace?: string; checkpoint?: string; onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void }) {
+function ChangedFile({ path, workspace, checkpoint, onNotice, onOpen }: { path: string; workspace?: string; checkpoint?: string; onOpen?: (path: string) => void; onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void }) {
   const [diff, setDiff] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -183,7 +183,7 @@ function ChangedFile({ path, workspace, checkpoint, onNotice }: { path: string; 
     try {
       const action = await revertFile(workspace, path, checkpoint);
       setGone(true);
-      onNotice(action === 'deleted_new_file' || action === 'deleted_untracked' ? `${path}: era nuevo y se ha borrado.` : `${path}: restaurado.`);
+      onNotice(action === 'deleted_new_file' || action === 'deleted_untracked' ? t('{path} was new and is gone.', { path }) : t('{path} is as it was.', { path }));
     } catch (error) {
       onNotice(`${t('Could not revert {path}', { path })}: ${(error as Error).message}`, 'danger');
     } finally {
@@ -194,8 +194,10 @@ function ChangedFile({ path, workspace, checkpoint, onNotice }: { path: string; 
   return (
     <li className="fs-harness__file" data-gone={gone || undefined}>
       <div className="fs-harness__file-row">
-        <code className="fs-harness__path">{path}</code>
-        <span className="fs-turn__actions" style={{ opacity: 1 }}>
+        {onOpen
+          ? <button type="button" className="fs-harness__path" title={t('See its changes beside the chat')} disabled={gone} onClick={() => onOpen(path)}>{path}</button>
+          : <code className="fs-harness__path">{path}</code>}
+        <span className="fs-harness__file-keys">
           <IconButton icon={FileDiff} label={open ? t('Hide diff') : t('Show diff')} size="sm" disabled={!workspace} onClick={() => void showDiff()} />
           <IconButton icon={Undo2} label={t('Revert this file')} size="sm" disabled={!workspace || busy || gone} onClick={() => void revert()} />
         </span>
@@ -210,12 +212,14 @@ export function HarnessCard({
   checks,
   answer,
   onNotice,
+  onOpenFile,
   permissionAnswered = false,
 }: {
   summary: HarnessSummary;
   checks: HarnessCheck[];
   answer: string;
   permissionAnswered?: boolean;
+  onOpenFile?: (path: string) => void;
   onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void;
 }) {
   const [committing, setCommitting] = useState(false);
@@ -329,7 +333,7 @@ export function HarnessCard({
       {summary.mutations.length > 0 && (
         <ul className="fs-harness__files" aria-label={t('Changed files')}>
           {summary.mutations.map((path) => (
-            <ChangedFile key={path} path={path} workspace={summary.workspace} checkpoint={summary.checkpoint} onNotice={onNotice} />
+            <ChangedFile key={path} path={path} workspace={summary.workspace} checkpoint={summary.checkpoint} onNotice={onNotice} onOpen={onOpenFile} />
           ))}
         </ul>
       )}
@@ -365,6 +369,7 @@ export default function Harness(props: {
   summary?: HarnessSummary;
   permissionAnswered?: boolean;
   answer: string;
+  onOpenFile?: (path: string) => void;
   onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void;
 }) {
   if (props.mode === 'live') {
@@ -376,7 +381,7 @@ export default function Harness(props: {
     );
   }
   if (props.summary) {
-    return <HarnessCard summary={props.summary} checks={props.checks} answer={props.answer} onNotice={props.onNotice} permissionAnswered={props.permissionAnswered} />;
+    return <HarnessCard summary={props.summary} checks={props.checks} answer={props.answer} onNotice={props.onNotice} onOpenFile={props.onOpenFile} permissionAnswered={props.permissionAnswered} />;
   }
   return <CheckList checks={props.checks} />;
 }

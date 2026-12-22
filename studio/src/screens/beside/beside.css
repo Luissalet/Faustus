@@ -1,0 +1,695 @@
+/* What is open beside the talk, each thing in its own shape: a page of prose
+   with its changes in place, code, a table, a web page, a picture, a piece. */
+
+.fs-beside {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  container: beside / inline-size;
+}
+
+.fs-beside__head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-block-size: 40px;
+  padding: 0 8px 0 14px;
+  border-block-end: 1px solid var(--fs-line);
+}
+
+.fs-beside__head > svg {
+  flex: none;
+  color: var(--fs-text-2);
+}
+
+.fs-app .fs-beside__title {
+  flex: 0 1 auto;
+  inline-size: auto;
+  min-inline-size: 60px;
+  overflow: hidden;
+  padding: 3px 5px;
+  margin-inline-start: -5px;
+  border-radius: var(--fs-radius-control);
+  background: none;
+  box-shadow: none;
+  color: var(--fs-text-1);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  field-sizing: content;
+}
+
+.fs-app input.fs-beside__title:hover:not(:disabled) {
+  background: var(--fs-highlight);
+}
+
+.fs-app input.fs-beside__title:focus {
+  background: var(--fs-input);
+  box-shadow: inset 0 0 0 1px var(--fs-focus);
+}
+
+.fs-beside__count {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-accent-veil);
+  color: var(--fs-accent-ink);
+  font-size: var(--fs-caption-size);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fs-beside__state {
+  flex: none;
+  color: var(--fs-text-3);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+}
+
+.fs-beside__tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.fs-beside__walk {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fs-beside__at {
+  margin-inline-end: 4px;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+}
+
+/* Without room for a margin the strip at the bottom goes from change to change. */
+@container beside (width < 620px) {
+  .fs-beside__count,
+  .fs-beside__walk {
+    display: none;
+  }
+}
+
+.fs-beside__scroll {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.fs-beside__notice {
+  flex: none;
+  margin: 8px 14px 0;
+}
+
+/* The files one turn changed, to go from one to the next. */
+.fs-beside__files {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 4px 10px;
+  border-block-end: 1px solid var(--fs-border);
+  scrollbar-width: none;
+}
+
+.fs-beside__files button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-block-size: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fs-radius-control);
+  background: none;
+  color: var(--fs-text-2);
+  font: inherit;
+  font-size: var(--fs-label-size);
+  cursor: pointer;
+}
+
+.fs-beside__files button:hover {
+  background: var(--fs-highlight);
+  color: var(--fs-text-1);
+}
+
+.fs-beside__files button[aria-current] {
+  background: var(--fs-selected);
+  color: var(--fs-text-1);
+}
+
+/* ── Paper ── */
+
+.fs-paper {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 620px);
+  justify-content: center;
+  gap: 18px;
+  min-block-size: 100%;
+  padding: 18px 16px 90px;
+}
+
+.fs-paper[data-wide] {
+  grid-template-columns: minmax(0, 560px) minmax(150px, 212px);
+}
+
+.fs-paper__sheet,
+.fs-app .fs-paper__sheet {
+  min-inline-size: 0;
+  padding: 44px 46px 60px;
+  border-radius: 2px;
+  background: var(--hoard-papel-2);
+  box-shadow: var(--hoard-hoja-sombra);
+  color: var(--hoard-papel-tinta);
+  font: 400 15.5px / 26px var(--fs-font-read);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.fs-paper__sheet h1,
+.fs-paper__sheet h2,
+.fs-paper__sheet h3 {
+  margin: 0 0 12px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 26px;
+  text-wrap: balance;
+}
+
+.fs-paper__sheet h1 {
+  margin-block-end: 20px;
+  font-size: 21px;
+  line-height: 28px;
+}
+
+.fs-paper__sheet > :is(h1, h2, h3):not(:first-child) {
+  margin-block-start: 26px;
+}
+
+.fs-paper__sheet p {
+  margin: 0 0 10px;
+  white-space: pre-line;
+}
+
+.fs-paper__sheet p:last-child {
+  margin-block-end: 0;
+}
+
+.fs-paper__sheet[data-book] p {
+  margin: 0;
+  text-indent: 1.5em;
+}
+
+.fs-paper__sheet[data-book] :is(p:first-child, h1 + p, h2 + p, h3 + p, hr + p) {
+  text-indent: 0;
+}
+
+.fs-paper__sheet blockquote {
+  margin: 0;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--hoard-hoja-linea);
+  color: var(--hoard-hoja-tinta-2);
+}
+
+.fs-paper__sheet blockquote + :not(blockquote) {
+  margin-block-start: 10px;
+}
+
+.fs-paper__item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px;
+  padding-inline-start: calc(var(--level, 0) * 18px);
+}
+
+.fs-paper__sheet .fs-paper__item {
+  margin-block-end: 3px;
+}
+
+.fs-paper__sheet .fs-paper__item:not(:has(+ .fs-paper__item)) {
+  margin-block-end: 10px;
+}
+
+.fs-paper__item > i {
+  color: var(--hoard-hoja-tinta-3);
+  font-style: normal;
+}
+
+.fs-paper__sheet hr {
+  inline-size: 64px;
+  margin: 20px auto;
+  border: 0;
+  border-block-start: 1px solid var(--hoard-hoja-linea);
+}
+
+.fs-paper__sheet a {
+  color: var(--hoard-hoja-enlace);
+}
+
+.fs-paper__sheet code,
+.fs-paper__sheet pre {
+  border-radius: 2px;
+  background: var(--hoard-hoja-pozo);
+  color: inherit;
+  font-family: var(--fs-font-code);
+  font-size: 12.5px;
+}
+
+.fs-paper__sheet code {
+  padding: 1px 4px;
+}
+
+.fs-paper__sheet pre {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  line-height: 19px;
+  overflow-x: auto;
+  white-space: pre;
+  hyphens: none;
+}
+
+.fs-paper__whole {
+  margin-block-end: 12px;
+  overflow-x: auto;
+  color: inherit;
+  font-family: var(--fs-font-ui);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.fs-paper__whole :is(table, th, td, .fs-rich__table) {
+  background: none;
+  border-color: var(--hoard-hoja-linea);
+  color: inherit;
+}
+
+/* Code on the same page keeps its own type and the width of its lines. */
+.fs-paper__sheet[data-code] {
+  padding: 16px 0 28px;
+  font: 400 12.5px / 19px var(--fs-font-code);
+  hyphens: none;
+}
+
+.fs-paper__sheet[data-code] pre {
+  margin: 0;
+  padding: 0 18px;
+  background: none;
+  font-size: inherit;
+  white-space: pre-wrap;
+}
+
+.fs-paper:has(> .fs-paper__sheet[data-code]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fs-paper[data-wide]:has(> .fs-paper__sheet[data-code]) {
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 180px);
+}
+
+/* What goes and what comes. */
+.fs-paper__change {
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.fs-paper__change:focus-visible {
+  outline: 2px solid var(--hoard-hoja-puesto-filo);
+  outline-offset: 2px;
+}
+
+.fs-paper del,
+.fs-paper__loose del {
+  color: var(--hoard-hoja-quitado);
+  text-decoration-thickness: 1px;
+}
+
+.fs-paper ins {
+  padding-block: 2px;
+  background: var(--hoard-hoja-puesto);
+  box-shadow: 0 1px 0 var(--hoard-hoja-puesto-filo);
+  text-decoration: none;
+  white-space: pre-line;
+  transition: background-color var(--fs-duration-slow) var(--fs-ease);
+}
+
+.fs-paper del + ins {
+  margin-inline-start: .3em;
+}
+
+.fs-paper__change[data-active] ins {
+  background: var(--hoard-hoja-puesto-activo);
+}
+
+.fs-paper__change[data-active] del {
+  background: var(--hoard-hoja-quitado-velo);
+}
+
+.fs-paper__sheet[data-code] :is(del, ins) {
+  display: block;
+  margin: 0 -18px;
+  padding: 0 18px;
+  box-shadow: none;
+  white-space: pre-wrap;
+}
+
+.fs-paper__sheet[data-code] del {
+  background: var(--hoard-hoja-quitado-velo);
+  text-decoration: none;
+}
+
+.fs-paper__margin {
+  position: relative;
+}
+
+.fs-paper__note {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 2px 4px 6px 12px;
+  border-inline-start: 1px solid var(--fs-text-off);
+  color: var(--fs-text-3);
+  font-size: var(--fs-label-size);
+  line-height: 17px;
+  cursor: pointer;
+  transition: transform var(--fs-duration-slow) var(--fs-ease), color var(--fs-duration-normal);
+}
+
+.fs-paper__note:hover {
+  color: var(--fs-text-2);
+}
+
+.fs-paper__note[data-active] {
+  padding-inline-start: 11px;
+  border-inline-start: 2px solid var(--fs-brand);
+  color: var(--fs-text-1);
+}
+
+.fs-paper__note p {
+  overflow-wrap: anywhere;
+}
+
+.fs-paper__note > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-block-start: 7px;
+}
+
+.fs-paper__note > div:first-child {
+  padding-block-start: 0;
+}
+
+.fs-paper__loose {
+  display: grid;
+  grid-column: 1;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  list-style: none;
+}
+
+.fs-paper__loose li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fs-paper__loose ins {
+  color: var(--fs-text-1);
+  background: none;
+  box-shadow: none;
+}
+
+/* On a narrow pane the reason and its keys travel at the bottom. */
+.fs-paper__strip {
+  position: sticky;
+  inset-block-end: 12px;
+  z-index: 3;
+  display: grid;
+  gap: 8px;
+  max-inline-size: 560px;
+  margin: -84px auto 12px;
+  inline-size: calc(100% - 24px);
+  padding: 10px 8px 8px;
+  border-radius: var(--fs-radius-window);
+  background: var(--hoard-grano), var(--hoard-cristal-denso);
+  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
+  backdrop-filter: var(--hoard-desenfoque-denso);
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
+}
+
+.fs-paper__strip p {
+  max-block-size: 5.6em;
+  overflow: auto;
+  padding-inline: 6px;
+  color: var(--fs-text-1);
+  font-size: var(--fs-label-size);
+  line-height: 1.4;
+}
+
+.fs-paper__strip > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fs-paper__strip small {
+  flex: none;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+}
+
+.fs-paper__strip .fs-btn {
+  flex: 1;
+}
+
+/* The same page, being written. */
+.fs-app .fs-paper__edit {
+  display: block;
+  flex: 1;
+  inline-size: min(100% - 32px, 620px);
+  min-block-size: 0;
+  margin: 18px auto;
+  padding: 44px 46px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--hoard-papel-2);
+  box-shadow: var(--hoard-hoja-sombra);
+  color: var(--hoard-papel-tinta);
+  font: 400 15.5px / 26px var(--fs-font-read);
+  resize: none;
+}
+
+.fs-app .fs-paper__edit[data-code] {
+  inline-size: calc(100% - 32px);
+  padding: 16px 18px;
+  font: 400 12.5px / 19px var(--fs-font-code);
+}
+
+/* What waits from the apps, a row each. */
+.fs-beside__waiting {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.fs-beside__waiting button {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--fs-radius-control);
+  background: none;
+  color: var(--fs-text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fs-beside__waiting button:hover {
+  background: var(--fs-highlight);
+}
+
+.fs-beside__waiting span {
+  min-inline-size: 0;
+}
+
+.fs-beside__waiting strong,
+.fs-beside__waiting small {
+  display: block;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-beside__waiting small {
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  font-weight: 400;
+}
+
+/* ── The other shapes ── */
+
+.fs-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-inline-size: 100%;
+  font-size: var(--fs-label-size);
+}
+
+.fs-grid :is(th, td) {
+  max-inline-size: 340px;
+  overflow: hidden;
+  padding: 0 10px;
+  block-size: 26px;
+  border-block-end: 1px solid var(--fs-border);
+  border-inline-end: 1px solid var(--fs-border);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-grid td[data-n] {
+  text-align: end;
+}
+
+.fs-grid thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--fs-surface-1);
+  color: var(--fs-text-1);
+  font-weight: 600;
+}
+
+.fs-grid tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  min-inline-size: 38px;
+  background: var(--fs-canvas);
+  color: var(--fs-text-3);
+  font-weight: 400;
+  text-align: end;
+}
+
+.fs-beside__page {
+  flex: 1;
+  inline-size: 100%;
+  min-block-size: 0;
+  border: 0;
+  background: var(--fs-embed-page);
+}
+
+.fs-beside__picture {
+  display: grid;
+  place-items: center;
+  min-block-size: 100%;
+  padding: 18px;
+}
+
+.fs-beside__picture img {
+  max-inline-size: 100%;
+  border-radius: 2px;
+  box-shadow: var(--hoard-hoja-sombra);
+}
+
+.fs-beside__piece {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.fs-beside__piece > div {
+  position: absolute;
+  inset: 0;
+}
+
+.fs-beside__piece canvas {
+  display: block;
+}
+
+.fs-beside__piece p {
+  position: absolute;
+  inset: auto auto 10px 14px;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+}
+
+@media (max-width: 767px) {
+  .fs-beside__head {
+    flex-wrap: wrap;
+    min-block-size: 44px;
+    padding: 4px 8px 4px 14px;
+  }
+
+  .fs-beside__tools {
+    margin-inline-start: auto;
+  }
+
+  .fs-paper {
+    padding: 0 0 170px;
+  }
+
+  .fs-app .fs-paper__sheet {
+    min-block-size: 100%;
+    padding: 26px 20px 40px;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 17px;
+    line-height: 28px;
+  }
+
+  .fs-app .fs-paper__sheet[data-code] {
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+
+  .fs-app .fs-paper__edit {
+    inline-size: 100%;
+    margin: 0;
+    padding: 22px 20px;
+    border-radius: 0;
+    font-size: 17px;
+    line-height: 28px;
+  }
+
+  .fs-paper__strip {
+    position: fixed;
+    inset: auto 8px calc(var(--fs-tabbar-h, 58px) + env(safe-area-inset-bottom) + 8px);
+    margin: 0;
+    inline-size: auto;
+  }
+
+  .fs-paper__strip .fs-btn,
+  .fs-paper__strip .fs-icon-btn {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-paper__note,
+  .fs-paper ins {
+    transition: none;
+  }
+}

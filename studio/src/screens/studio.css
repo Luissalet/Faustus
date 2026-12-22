@@ -289,6 +289,18 @@
   min-block-size: 40px;
   padding: 0 8px 0 14px;
   border-block-end: 1px solid var(--fs-line);
+  container: talk-head / inline-size;
+}
+
+.fs-studio__beside-tools {
+  display: contents;
+}
+
+/* Beside an open panel its own menu opens these; the title keeps the room. */
+@container talk-head (width < 600px) {
+  .fs-studio[data-panel] .fs-studio__beside-tools {
+    display: none;
+  }
 }
 
 .fs-studio__title {
@@ -409,6 +421,28 @@
   inline-size: 7px;
   block-size: 14px;
   background: var(--fs-brand);
+}
+
+/* It failed: what happened, and the way to try again right there. */
+.fs-turn__error {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 7px 6px 10px;
+  border-radius: var(--fs-radius-control);
+  background: var(--hoard-peligro-velo);
+  color: var(--fs-text-1);
+}
+
+.fs-turn__error > svg {
+  flex: none;
+  color: var(--fs-danger);
+}
+
+.fs-turn__error > p {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The turn in flight: what it is doing, since when, and how fast. */
@@ -2329,52 +2363,59 @@ button.fs-studio__git-chip:hover {
 
 .fs-harness {
   display: grid;
-  gap: var(--fs-space-3);
-  padding: var(--fs-space-3) var(--fs-space-4);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-glass);
-  box-shadow: var(--fs-panel-shadow);
+  gap: 6px;
+  padding: 0 10px 8px;
+  border-radius: var(--fs-radius-control);
+  background: var(--fs-well);
+  box-shadow: 0 1px 0 var(--fs-border);
 }
 
-.fs-harness[data-verdict='verified'] {
-  border-color: color-mix(in srgb, var(--fs-success) 45%, var(--fs-border));
+.fs-harness:not([open]) {
+  padding-block-end: 0;
 }
 
-.fs-harness[data-verdict='unverified'] {
-  border-color: color-mix(in srgb, var(--fs-warning) 55%, var(--fs-border));
-  box-shadow: var(--fs-panel-shadow), 0 0 22px color-mix(in srgb, var(--fs-warning) 14%, transparent);
+.fs-harness > * {
+  min-inline-size: 0;
+  margin: 0;
 }
 
 .fs-harness > summary {
   display: flex;
   align-items: center;
-  gap: var(--fs-space-2);
+  gap: 8px;
+  min-block-size: 27px;
   cursor: pointer;
   list-style: none;
   color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
 }
 
-.fs-harness[data-verdict='verified'] > summary {
+.fs-harness > summary > svg:first-child {
+  color: var(--fs-text-3);
+}
+
+.fs-harness[data-verdict='verified'] > summary > svg:first-child {
   color: var(--fs-success);
 }
 
-.fs-harness[data-verdict='unverified'] > summary {
-  color: var(--fs-warning);
+.fs-harness[data-verdict='unverified'] > summary > svg:first-child {
+  color: var(--fs-accent-ink);
 }
 
 .fs-harness__title {
-  font-size: var(--fs-label-size);
-  font-weight: var(--fs-label-weight);
+  color: var(--fs-text-1);
+  font-weight: 500;
 }
 
 .fs-harness > summary .fs-trace__meta {
   flex: 1;
+  color: var(--fs-text-2);
   white-space: normal;
 }
 
 .fs-harness__chev {
-  transition: rotate var(--fs-duration-normal) var(--fs-ease-spring);
+  color: var(--fs-text-3);
+  transition: rotate var(--fs-duration-normal) var(--fs-ease);
 }
 
 .fs-harness[open] .fs-harness__chev {
@@ -2480,13 +2521,29 @@ button.fs-studio__git-chip:hover {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fs-text-1);
+  font-family: var(--fs-font-code);
+  font-size: var(--fs-code-size);
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
-  color: var(--fs-text-1);
-  border-inline-start: 2px solid var(--fs-brand);
-  padding-inline-start: var(--fs-space-2);
+}
+
+button.fs-harness__path {
+  cursor: pointer;
+}
+
+button.fs-harness__path:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fs-harness__file-keys {
+  display: inline-flex;
+  gap: 1px;
 }
 
 .fs-harness__diff {
@@ -2520,62 +2577,62 @@ aside.fs-panel {
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  border-inline-start: 1px solid var(--fs-border);
-  background: color-mix(in srgb, var(--fs-surface-1) 72%, transparent);
-  animation: fs-panel-in var(--fs-duration-slow) var(--fs-ease-out);
-}
-
-@keyframes fs-panel-in {
-  from {
-    opacity: 0;
-    translate: 16px 0;
-  }
+  padding: 0;
+  border-inline-start: 1px solid var(--fs-line);
+  border-radius: 0;
+  background: var(--fs-canvas);
+  box-shadow: none;
 }
 
 .fs-panel__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--fs-space-2);
-  padding: var(--fs-space-3) var(--fs-space-3) var(--fs-space-2);
-  border-block-end: 1px solid var(--fs-border);
+  flex: none;
+  gap: 2px;
+  min-block-size: 40px;
+  padding: 0 8px 0 4px;
+  border-block-end: 1px solid var(--fs-line);
 }
 
 .fs-panel__tabs {
   display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--fs-radius-pill);
-  background: color-mix(in srgb, var(--fs-surface-2) 70%, transparent);
+  align-self: stretch;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .fs-panel__tab {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--fs-radius-pill);
-  background: transparent;
+  background: none;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-code-size);
+  font-size: var(--fs-label-size);
   cursor: pointer;
-  min-block-size: auto;
 }
 
-.fs-panel__tab[data-has]::after {
-  content: '';
-  inline-size: 5px;
-  block-size: 5px;
-  border-radius: 50%;
-  background: var(--fs-brand);
+.fs-panel__tab > svg {
+  color: var(--fs-text-3);
+}
+
+.fs-panel__tab:hover {
+  color: var(--fs-text-1);
 }
 
 .fs-panel__tab[aria-selected='true'] {
-  background: var(--fs-surface-1);
   color: var(--fs-text-1);
-  box-shadow: var(--fs-lift-shadow);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--fs-text-1);
+}
+
+.fs-panel__tab[aria-selected='true'] > svg {
+  color: var(--fs-text-1);
 }
 
 .fs-panel__body {
@@ -4324,28 +4381,32 @@ aside.fs-panel {
 .fs-chat-team__editor .fs-panel__row label { flex: 1; }
 .fs-chat-team__member { border-block-start: 1px solid var(--fs-border); margin-block: var(--fs-space-4); padding-block-start: var(--fs-space-3); }
 .fs-chat-team__limits { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--fs-space-3); }
-.fs-panel__tabs { overflow-x: auto; min-inline-size: 0; }
 .fs-workbench-content { display: flex; flex-direction: column; flex: 1; min-block-size: 0; overflow: hidden; }
-.fs-panel__tab { flex-shrink: 0; min-block-size: 40px; }
 /* The panel is resized by dragging its left edge (a split-view grip), never
    by a slider. Keep a quiet 1px rule visible so the control is discoverable. */
 .fs-panel__grip { position: absolute; inset-block: 0; inset-inline-start: -5px; inline-size: 10px; cursor: col-resize; touch-action: none; z-index: 2; background: transparent; }
-.fs-workbench-open { display: flex; overflow: auto; flex-shrink: 0; gap: var(--fs-space-2); padding: var(--fs-space-2) var(--fs-space-4); border-block-end: 1px solid var(--fs-border); }
-.fs-workbench-open > span { display: flex; flex-shrink: 0; max-inline-size: 260px; }
-.fs-workbench-open button { color: var(--fs-text-2); background: transparent; border: 0; padding: var(--fs-space-2); min-block-size: 36px; cursor: pointer; }
-.fs-workbench-open button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fs-workbench-open button[aria-pressed=true] { color: var(--fs-text-1); background: var(--fs-surface-2); }
+.fs-workbench-open { display: flex; flex: none; gap: 2px; overflow: auto; padding: 4px 8px; border-block-end: 1px solid var(--fs-border); scrollbar-width: none; }
+/* One thing open says its name on its own head. */
+.fs-workbench-open:not(:has(> :nth-child(2))) { display: none; }
+.fs-workbench-open > span { display: flex; flex-shrink: 0; max-inline-size: 260px; border-radius: var(--fs-radius-control); }
+.fs-workbench-open > span:has([aria-pressed=true]) { background: var(--fs-selected); }
+.fs-workbench-open button { display: inline-flex; align-items: center; min-block-size: 26px; padding: 0 5px; border: 0; background: none; color: var(--fs-text-2); font: inherit; font-size: var(--fs-label-size); cursor: pointer; }
+.fs-workbench-open button:first-child { display: block; overflow: hidden; padding-inline: 8px 3px; text-overflow: ellipsis; white-space: nowrap; }
+.fs-workbench-open button:hover, .fs-workbench-open button[aria-pressed=true] { color: var(--fs-text-1); }
 .fs-workbench-open button:disabled { opacity: .5; cursor: not-allowed; }
-.fs-workbench-resources h3 { margin-block: 0 var(--fs-space-3); }
-.fs-workbench-resources h4 { margin-block: var(--fs-space-5) var(--fs-space-2); }
-.fs-workbench-resources p { color: var(--fs-text-2); line-height: 1.6; }
-.fs-workbench-item { display: flex; align-items: start; gap: var(--fs-space-3); inline-size: 100%; text-align: start; padding: var(--fs-space-3) 0; border: 0; border-block-end: 1px solid var(--fs-border); background: transparent; color: var(--fs-text-1); font: inherit; cursor: pointer; }
-.fs-workbench-item:hover { background: var(--fs-surface-2); }
-.fs-workbench-item > svg { flex-shrink: 0; margin-block-start: 3px; }
-.fs-workbench-item span { min-inline-size: 0; overflow-wrap: anywhere; }
-.fs-workbench-item small { display: block; margin-block-start: var(--fs-space-1); color: var(--fs-text-2); }
-.fs-workbench-item img { max-inline-size: calc(100% - 30px); max-block-size: 220px; object-fit: contain; }
+.fs-workbench-resources { flex: 1; min-block-size: 0; overflow: auto; padding: 6px; }
+.fs-workbench-resources > p { padding: 8px; }
+.fs-workbench-resources h3 { margin: 14px 8px 4px; color: var(--fs-text-2); font-size: var(--fs-label-size); font-weight: 500; }
+.fs-workbench-item { display: flex; align-items: center; gap: 9px; inline-size: 100%; min-block-size: 30px; padding: 3px 8px; border: 0; border-radius: var(--fs-radius-control); background: none; color: var(--fs-text-1); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
+.fs-workbench-item:hover { background: var(--fs-highlight); }
+.fs-workbench-item > svg { flex: none; color: var(--fs-text-3); }
+.fs-workbench-item > span:not(.fs-diff-stat) { display: flex; align-items: baseline; flex: 1; gap: 9px; min-inline-size: 0; }
+.fs-workbench-item strong { flex: 0 1 auto; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.fs-workbench-item small { flex: 0 2 auto; overflow: hidden; color: var(--fs-text-3); font-size: var(--fs-label-size); text-overflow: ellipsis; white-space: nowrap; }
+.fs-workbench-item > :is(small, .fs-diff-stat) { flex: none; }
 .fs-workbench-item:disabled { cursor: default; color: var(--fs-text-2); }
+.fs-workbench-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px; }
+.fs-workbench-images img { display: block; inline-size: 100%; aspect-ratio: 1; border-radius: 2px; background: var(--fs-well); object-fit: contain; }
 .fs-panel__file .fs-panel__editor { min-block-size: 240px; }
 @media (min-width: 1280px) {
   .fs-studio[data-panel] { grid-template-columns: var(--fs-list-w, 232px) var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
@@ -4393,7 +4454,7 @@ aside.fs-panel {
   .fs-chat-team__editor { inset-inline: 12px; inset-block-end: 110px; inline-size: auto; max-block-size: 65dvh; }
   aside.fs-panel { inline-size: 100%; }
   .fs-panel__grip { display: none; }
-  .fs-panel__tab, .fs-workbench-open button { min-block-size: 44px; }
+  .fs-panel__tab, .fs-workbench-open button, .fs-workbench-item { min-block-size: 44px; }
   .fs-workbench-open button { min-inline-size: 44px; }
   .fs-chat-team__editor input:not([type=checkbox]), .fs-chat-team__editor select,
   .fs-chat-team__editor .fs-icon-btn, .fs-chat-team__editor .fs-btn { min-block-size: 44px; min-inline-size: 44px; }
@@ -5207,6 +5268,21 @@ aside.fs-panel {
 .fs-studio__hoard-filter { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; color: var(--fs-text-2); font-size: var(--fs-f1); }
 .fs-studio__hoard-filter select { min-width: 0; flex: 1; color: var(--fs-text-1); background: var(--fs-surface-1); border: 1px solid var(--fs-border); border-radius: 6px; padding: 6px; }
 
+/* A page beside the talk opens with room for its margin, until the person drags the edge. */
+@media (min-width: 1280px) {
+  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas']) {
+    --fs-stage-col: minmax(340px, 1fr);
+    --fs-side-col: minmax(320px, min(var(--fs-panel-width, 520px), 72vw));
+  }
+  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas'])[data-width-auto] {
+    --fs-stage-col: minmax(400px, .62fr);
+    --fs-side-col: minmax(0, 1fr);
+  }
+  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas'])[data-width-auto]:is([data-layout='document'],[data-layout='review']) {
+    --fs-stage-col: minmax(280px, 340px);
+  }
+}
+
 /* App Dock (and the whiteboard and spreadsheet tabs): the tab starts wide, and can take the whole work area with the chat as a composer strip. */
 @media (min-width: 1280px) {
   .fs-studio[data-panel]:is([data-panel-tab='app'],[data-panel-tab='pizarra'],[data-panel-tab='hoja']) {
@@ -5247,4 +5323,35 @@ aside.fs-panel {
     background: var(--fs-surface-1);
   }
   .fs-studio[data-panel]:is([data-panel-tab='app'],[data-panel-tab='pizarra'],[data-panel-tab='hoja']) .fs-panel__grip { display: none; }
+}
+
+/* On a phone the panel is one of the three views, under the row that names them. */
+@media (max-width: 767px) {
+  .fs-studio[data-panel-tab] .fs-studio__head > :not(.fs-studio__views) { display: none; }
+  .fs-studio[data-panel-tab] .fs-studio__views { margin: 6px 2px 6px -4px; }
+  .fs-studio[data-panel][data-panel-tab] aside.fs-panel {
+    inset: 53px 0 0;
+    inline-size: 100%;
+    box-shadow: none;
+  }
+  .fs-studio[data-panel-tab] .fs-panel__head { display: none; }
+  .fs-studio__view-slot { display: contents; }
+  .fs-studio__view-slot button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .fs-studio__view-slot button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fs-studio__views button[data-dot]::after {
+    content: '';
+    display: inline-block;
+    inline-size: 6px;
+    block-size: 6px;
+    margin-inline-start: 6px;
+    border-radius: 50%;
+    background: var(--fs-brand);
+    vertical-align: middle;
+  }
 }

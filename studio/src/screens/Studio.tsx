@@ -127,7 +127,7 @@ import { Composer, type Knobs } from './studio/Composer';
 import { CoordinationStatus } from './studio/CoordinationStatus';
   import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
-import { isWideTab } from './studio/panel';
+import { autoOpenEnabled, isWideTab } from './studio/panel';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
 import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
@@ -135,7 +135,8 @@ import { AppWindow, Cpu, PenTool, Bot } from 'lucide-react';
 import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
 import { SessionsPane } from './studio/SessionsPane';
-import { AskCard, Transcript, type Decision } from './studio/Transcript';
+import { AskCard, Transcript, type Decision, type TranscriptHandlers } from './studio/Transcript';
+import { useSteady } from '../lib/steady';
 import SideThreadsPanel from './studio/SideThreadsPanel';
 import ExploreDialog, { type ExploreAnchor } from './studio/ExploreDialog';
 import CondenseDialog from './studio/CondenseDialog';
@@ -150,6 +151,7 @@ import './studio.css';
 import { locale, t, tn, useLang } from '../i18n';
 import { useDisplay } from '../shell/display';
 import { usePlatform } from '../shell/platform';
+import { useProposals } from './beside/ProposalPane';
 import { getSessionMode, listModes, modeLabel, resolveModeCommand, setSessionMode, type BehaviorMode } from '../adapters/behaviorModes';
 import { getChatMode, parseChatModeWord, setChatMode, type ChatMode } from '../adapters/chatMode';
 import ChatModeChip from './studio/ChatModeChip';
@@ -491,6 +493,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
   const [routes, setRoutes] = useState<ModelRoute[]>([]);
+  /** Which models there are is still being asked: a message sent now waits for the answer instead of opening the picker. */
+  const [routesPending, setRoutesPending] = useState(true);
   const [routeId, setRouteId] = useState<string | null>(() => pickedRouteId());
   /* Phone-vs-desktop divergence (bug report): with nothing in localStorage
      the fallback used to be "whichever model sorts first" (`routes[0]`),
@@ -902,7 +906,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const isMobile = usePlatform() === 'mobile';
   /** The head's own place for the keys that belong to the transcript below (search, objective). */
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
+  /** On a phone the open panel puts its own key, with all its tabs, in the row of views. */
+  const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const [headSheet, setHeadSheet] = useState<'wires' | 'agent' | 'machines' | null>(null);
+  /* Changes the family's apps propose. One born in this conversation opens beside it, once. */
+  const proposals = useProposals(false);
   const visibleSession = useRef(sessionId);
   visibleSession.current = sessionId;
   const [voiceSession, setVoiceSession] = useState<string | null>(null);
@@ -1271,7 +1279,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       say(t('Could not read your conversations.'), 'danger',
           { label: t('Retry'), onClick: () => window.location.reload() });
     });
-    listModels(controller.signal).then(setRoutes).catch(() => setRoutes([]));
+    listModels(controller.signal).then(setRoutes).catch(() => { if (!controller.signal.aborted) setRoutes([]); })
+      .finally(() => { if (!controller.signal.aborted) setRoutesPending(false); });
     return () => controller.abort();
   }, [loadSessions]);
   useEffect(() => {
@@ -4120,6 +4129,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const shortcutsRef = useRef<Record<string, () => void>>({});
   const deleteArmedRef = useRef(0);
   const narrow = () => window.matchMedia('(max-width: 1023px)').matches;
+  const shownProposals = useRef(new Set<string>());
+  useEffect(() => {
+    const born = sessionId ? proposals.list.find((p) => p.session === sessionId && p.pending > 0 && !shownProposals.current.has(p.id)) : undefined;
+    if (!born) return;
+    shownProposals.current.add(born.id);
+    if (autoOpenEnabled()) panelDispatch({ type: 'open', tab: 'propuestas' });
+  }, [proposals.list, sessionId, panelDispatch]);
+
   const toggleSidebar = () => {
     if (narrow()) {
       setDrawerOpen((v) => !v);
@@ -4251,6 +4268,50 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [layout, setLayout]);
 
   const pending = Boolean(groupConversation.ask) || (turns?.length ? Boolean(turns[turns.length - 1].ask) : false);
+  /* What the transcript, the list and the panel call back: steady, so a keystroke in the composer
+     or a word arriving does not draw them again. */
+  const talk = useSteady<TranscriptHandlers>({
+    onApproval: (turn, decision) => {
+      if (sessionId && turn.ask?.approvalId) void run(sessionId, '', { approval: { id: turn.ask.approvalId, decision } });
+    },
+    // CALL-07/TASK-04: answers a specific ask_user question — like onApproval above, this calls run()
+    // directly rather than send() (which manages the composer draft); a question answer never touches
+    // `draft`, so a 409 rejection (shown as an error bubble via sendTurn's questionRejectionMessage)
+    // leaves whatever the user was mid-typing untouched.
+    onAnswer: (turn, text, optionIds) => {
+      if (sessionId) void run(sessionId, text, { questionId: turn.ask?.questionId, optionIds, revision: turn.ask?.revision });
+    },
+    onEdit,
+    onRegenerate: (turn) => void regenerateFrom(turn),
+    onDelete,
+    onNotice: say,
+    onUseVersion: (id) => void adoptVersion(id),
+    onOpenFile: workspace ? (path) => panelDispatch({ type: 'file', workspace, path }) : undefined,
+    onOpenDoc: (docId, title) => {
+      const open = (id: string) => panelDispatch({ type: 'doc', doc: { streaming: false, id, title: '', language: '', content: '', version: 0, suggestions: [] } });
+      if (docId) { open(docId); return; }
+      // A link the model wrote without its id: find the document by title.
+      const wanted = (title || '').trim();
+      if (!wanted) return;
+      void import('../adapters/documents').then(({ loadDocLibrary }) => loadDocLibrary({ search: wanted, limit: 5 }))
+        .then((page) => {
+          const hit = page.documents.find((d) => d.title.trim() === wanted) ?? page.documents[0];
+          if (hit) open(hit.id); else say(t('No document called «{title}» was found.', { title: wanted }), 'warning');
+        })
+        .catch((error) => say((error as Error).message, 'danger'));
+    },
+    onOpenEvidence: setEvidenceRef,
+    onRerun: rerunWorker,
+    onFork: knobs.incognito ? undefined : (turn) => void forkFrom(turn),
+    onQuote: quote,
+    onExplore,
+    onCondense: knobs.incognito ? undefined : onCondense,
+    onExpandCondensed: knobs.incognito ? undefined : onExpandCondensed,
+    onOpenSourceControl: () => panelDispatch({ type: 'open', tab: 'git' }),
+    onOpenBoardIssue: (id) => panelDispatch({ type: 'board-issue', id }),
+  });
+  const list = useSteady({ onOpen: openSession, onChanged: refreshSessions, onNotice: say });
+
   const isEmpty = !sessionId && turns !== null && turns.length === 0;
   const groupSessions: ChatSession[] | null = groups?.map((group) => sessions?.find((session) => session.id === group.parentId) ?? {
     id: group.parentId, name: '[GRP] ' + group.name, model: group.participants.map(speakerName).join(', '), endpointUrl: '',
@@ -4259,16 +4320,14 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }) ?? null;
 
   return (
-    <div className="fs-studio" style={{['--fs-panel-width' as string]:`${panel.width}px`}} data-testid="studio" data-voice={Boolean(voiceSession && voiceSession === sessionId) || undefined} data-drawer={drawerOpen || undefined} data-pane={paneHidden || chatTool ? 'hidden' : undefined} data-panel={panel.open || chatTool || undefined} data-chat-tool={chatTool || undefined} data-incognito={knobs.incognito || undefined} data-layout={layout} data-panel-tab={panel.open ? panel.tab : undefined} data-width-auto={panel.open && isWideTab(panel.tab) && panel.widthAuto ? 'true' : undefined} data-pane-keep={paneKeep || undefined} data-maximized={panel.open && panel.maximized && isWideTab(panel.tab) ? 'true' : undefined}>
+    <div className="fs-studio" style={{['--fs-panel-width' as string]:`${panel.width}px`}} data-testid="studio" data-voice={Boolean(voiceSession && voiceSession === sessionId) || undefined} data-drawer={drawerOpen || undefined} data-pane={paneHidden || chatTool ? 'hidden' : undefined} data-panel={panel.open || chatTool || undefined} data-chat-tool={chatTool || undefined} data-incognito={knobs.incognito || undefined} data-layout={layout} data-panel-tab={panel.open ? panel.tab : undefined} data-width-auto={panel.open && panel.widthAuto ? 'true' : undefined} data-pane-keep={paneKeep || undefined} data-maximized={panel.open && panel.maximized && isWideTab(panel.tab) ? 'true' : undefined}>
       <SessionsPane
         sessions={groupMode ? groupSessions : sessions}
         currentId={sessionId}
         filter={filter}
         setFilter={setFilter}
         searchRef={searchRef}
-        onOpen={openSession}
-        onChanged={refreshSessions}
-        onNotice={say}
+        {...list}
       />
       {drawerOpen && <button type="button" className="fs-studio__scrim" aria-label={t('Close the conversation list')} onClick={() => setDrawerOpen(false)} />}
 
@@ -4344,13 +4403,13 @@ export function StudioScreen({ groupContext }: { groupContext?: {
                 el modelo" — a repo only exists to manage once there is a
                 workspace or a project's linked folders to find one in. */}
             {(workspace || project) && (
-              <IconButton
+              <span className="fs-studio__beside-tools"><IconButton
                 icon={GitBranch}
                 label={t('Source control')}
                 size="sm"
                 onClick={() => panelDispatch({ type: 'open', tab: 'git' })}
                 testId="studio-open-source-control"
-              />
+              /></span>
             )}
             {/* B4 (CONTRATO_EXCURSOS.md): a Popover, not a SidePanel tab —
                 SidePanel.tsx is a fichero ajeno to this lote (see
@@ -4386,6 +4445,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
                   refresh={threadAgent.refresh} onChanged={reloadAfterAgentMail} onNotice={say} />
               </Popover>
             )}
+            {/* With the panel open and little room, its own menu opens these. */}
+            <span className="fs-studio__beside-tools">
             <IconButton
               icon={AppWindow}
               label={t('Open an app beside the chat')}
@@ -4407,10 +4468,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               onClick={() => void runCommand('hoja', '')}
               testId="studio-open-hoja"
             />
+            </span>
             <IconButton
               icon={PanelRight}
               label={panel.open ? t('Close the side panel') : t('Side panel: browser, document, file')}
               size="sm"
+              badge={!panel.open && proposals.list.length > 0}
               onClick={() => panelDispatch(panel.open ? { type: 'close' } : { type: 'open' })}
             />
             </>}
@@ -4418,7 +4481,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {isMobile && <div className="fs-studio__views" role="tablist" aria-label={t('View')}>
             <button type="button" role="tab" aria-selected={drawerOpen} onClick={() => { panelDispatch({ type: 'close' }); if (chatTool) openChatWorkspace(null); setDrawerOpen(true); }} data-testid="studio-drawer">{t('Chats')}</button>
             <button type="button" role="tab" aria-selected={!drawerOpen && !panel.open && !chatTool} onClick={() => { setDrawerOpen(false); panelDispatch({ type: 'close' }); if (chatTool) openChatWorkspace(null); }} data-testid="studio-view-chat">{t('Conversation')}</button>
-            <button type="button" role="tab" aria-selected={!drawerOpen && (panel.open || Boolean(chatTool))} onClick={() => { setDrawerOpen(false); if (!panel.open) panelDispatch({ type: 'open' }); }} data-testid="studio-view-side">{panel.tab === 'doc' ? t('Document') : t('Beside')}</button>
+            {panel.open && !chatTool
+              ? <span className="fs-studio__view-slot" ref={setViewSlot} />
+              : <button type="button" role="tab" aria-selected={!drawerOpen && Boolean(chatTool)} data-dot={proposals.list.length > 0 || undefined} onClick={() => { setDrawerOpen(false); if (!panel.open) panelDispatch({ type: 'open' }); }} data-testid="studio-view-side">{panel.tab === 'doc' ? t('Document') : t('Beside')}</button>}
           </div>}
         </header>}
 
@@ -4461,49 +4526,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               turns={turns}
               busy={busy}
               sessionId={sessionId}
-              onApproval={(turn, decision) => {
-                if (sessionId && turn.ask?.approvalId) void run(sessionId, '', { approval: { id: turn.ask.approvalId, decision } });
-              }}
-              onAnswer={(turn, text, optionIds) => {
-                // CALL-07/TASK-04: answers a specific ask_user question — like
-                // onApproval above, this calls run() directly rather than
-                // send() (which manages the composer draft); a question
-                // answer never touches `draft`, so a 409 rejection (shown as
-                // an error bubble via sendTurn's questionRejectionMessage)
-                // leaves whatever the user was mid-typing untouched.
-                if (sessionId) void run(sessionId, text, { questionId: turn.ask?.questionId, optionIds, revision: turn.ask?.revision });
-              }}
-              onEdit={onEdit}
-              onRegenerate={(turn) => void regenerateFrom(turn)}
-              onDelete={onDelete}
-              onNotice={say}
               answerVersions={answerVersions}
-              onUseVersion={(id) => void adoptVersion(id)}
-              onOpenFile={workspace ? (path) => panelDispatch({ type: 'file', workspace, path }) : undefined}
-              onOpenDoc={(docId, title) => {
-                const open = (id: string) => panelDispatch({ type: 'doc', doc: { streaming: false, id, title: '', language: '', content: '', version: 0, suggestions: [] } });
-                if (docId) { open(docId); return; }
-                // A link the model wrote without its id: find the document by title.
-                const wanted = (title || '').trim();
-                if (!wanted) return;
-                void import('../adapters/documents').then(({ loadDocLibrary }) => loadDocLibrary({ search: wanted, limit: 5 }))
-                  .then((page) => {
-                    const hit = page.documents.find((d) => d.title.trim() === wanted) ?? page.documents[0];
-                    if (hit) open(hit.id); else say(t('No document called «{title}» was found.', { title: wanted }), 'warning');
-                  })
-                  .catch((error) => say((error as Error).message, 'danger'));
-              }}
-              onOpenEvidence={setEvidenceRef}
-              onRerun={rerunWorker}
-              onFork={knobs.incognito ? undefined : (turn) => void forkFrom(turn)}
-              onQuote={quote}
-              onExplore={onExplore}
-              onCondense={knobs.incognito ? undefined : onCondense}
-              onExpandCondensed={knobs.incognito ? undefined : onExpandCondensed}
-              onOpenSourceControl={() => panelDispatch({ type: 'open', tab: 'git' })}
               projectId={project?.id}
               boardKey={boardKey}
-              onOpenBoardIssue={(id) => panelDispatch({ type: 'board-issue', id })}
+              {...talk}
             />
             </RichReply.Provider>
           )}
@@ -4616,7 +4642,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           busy={busy}
           pending={pending}
           preparing={preparingMessage}
-          sendBlocked={executionBlocked}
+          sendBlocked={executionBlocked || (routesPending && !groupMode)}
           knobs={{ ...knobs, autonomyPreset: effectiveAutonomy }}
           onSetAutonomyPreset={value => pickExecution('autonomy_preset', value)}
           initialResponseTimeoutS={executionPicks.initial_response_timeout_s ?? executionDefaults.initial_response_timeout_s}
@@ -4688,7 +4714,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       {chatTool && <ChatToolWorkspace tool={chatTool} onClose={() => { openChatWorkspace(null); requestAnimationFrame(() => textareaRef.current?.focus()); }} onUse={text => { setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); openChatWorkspace(null); requestAnimationFrame(() => textareaRef.current?.focus()); }} />}
       {panel.open && !chatTool && (
         <Suspense fallback={<aside className="fs-panel" aria-busy="true" />}>
-          <SidePanel state={panel} dispatch={panelDispatch} onNotice={say} turns={turns||[]} workspace={workspace} project={project} busy={busy} onRerun={rerunWorker} sessionId={sessionId} onDockMessage={(text, sendNow) => { if (sendNow) void send(text); else setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); }} onVisualSelection={async selection=>{
+          <SidePanel state={panel} viewSlot={isMobile ? viewSlot : null} dispatch={panelDispatch} onNotice={say} turns={turns||[]} workspace={workspace} project={project} busy={busy} onRerun={rerunWorker} sessionId={sessionId} proposals={proposals.list} onProposalsChanged={proposals.reload} onDockMessage={(text, sendNow) => { if (sendNow) void send(text); else setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); }} onVisualSelection={async selection=>{
             const sid=sessionId;
             const file=await selectionImage(selection);
             if(visibleSession.current!==sid)return;

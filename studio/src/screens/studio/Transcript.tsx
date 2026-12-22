@@ -105,6 +105,10 @@ import { approvalChoices, type Decision } from './approval-scopes';
 
 export type { Decision };
 
+/** Everything the transcript asks of its owner. Give it steady (lib/steady.ts): the rows are memoized over it. */
+export type TranscriptHandlers = Pick<TranscriptProps, 'onApproval' | 'onAnswer' | 'onEdit' | 'onRegenerate' | 'onDelete' | 'onNotice' | 'onUseVersion' | 'onOpenFile' | 'onOpenDoc'
+  | 'onOpenEvidence' | 'onRerun' | 'onFork' | 'onQuote' | 'onExplore' | 'onCondense' | 'onExpandCondensed' | 'onOpenSourceControl' | 'onOpenBoardIssue'>;
+
 export interface TranscriptProps {
   turns: Turn[];
   busy: boolean;
@@ -2214,7 +2218,7 @@ function AssistantTurn({
     || turn.checks.some((c) => LOUD_CHECKS.has(c.status)));
   const harness = (turn.summary || turn.checks.length > 0) ? (
     <Suspense fallback={null}>
-      <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
+      <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} onOpenFile={onOpenFile} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
     </Suspense>
   ) : null;
   const detailsKey = (
@@ -2367,12 +2371,13 @@ function AssistantTurn({
           const friendly = turn.errorClass
             ? { ...describeError(turn.errorClass), message: turn.error }
             : friendlyError(turn.error);
+          const said = t(friendly.message);
           return (
-            <p className="fs-notice" data-tone="danger">
-              {friendly.category
-                ? t('{title}: {message} — {action}', { title: friendly.title, message: friendly.message, action: friendly.action })
-                : friendly.message}
-            </p>
+            <div className="fs-turn__error" role="alert" data-testid="turn-error">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <p>{friendly.category && friendly.title !== said && <strong>{friendly.title}. </strong>}{said}</p>
+              {!busy && !turn.streaming && <Button size="sm" icon={RefreshCw} label={friendly.category === 'cancelled' ? t('Resume') : t('Retry')} onClick={onRegenerate} testId="turn-retry" />}
+            </div>
           );
         })()}
         {warns && <Ledger ledger={turn.ledger as ContextLedger} sessionId={sessionId} role="assistant" content={turn.text} />}
@@ -2649,7 +2654,62 @@ function versionsFor(turns: Turn[], index: number, map: Record<string, AnswerVer
   return undefined;
 }
 
-export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue }: TranscriptProps) {
+type RowActs = Omit<TranscriptHandlers, 'onQuote'> & { redoFrom: (index: number) => void };
+
+function promptBefore(turns: Turn[], at: number): string {
+  for (let i = at - 1; i >= 0; i--) if (turns[i]?.role === 'user') return turns[i].text;
+  return '';
+}
+
+/**
+ * One row. It draws again only when its own turn changes: while a reply is
+ * being written, every delta makes a new `turns` array, and the fifteen other
+ * rows on screen have nothing to do with it.
+ */
+const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, sessionId, alternatives, modeNames, boardKey, projectId, acts }: {
+  turn: Turn; index: number; last: boolean; prompt: string; busy: boolean; enter: boolean; sessionId: string | null;
+  alternatives?: AnswerVersion[]; modeNames: Map<string, string>; boardKey?: string; projectId?: string; acts: RowActs;
+}) {
+  const drawAssistant = (reply: Turn, lastReply: boolean) => (
+    <AssistantTurn
+      turn={reply}
+      prompt={prompt}
+      last={lastReply}
+      busy={busy}
+      enter={enter}
+      sessionId={sessionId}
+      onApproval={(decision) => acts.onApproval(reply, decision)}
+      onAnswer={(text, optionIds) => acts.onAnswer(reply, text, optionIds)}
+      onRegenerate={() => acts.redoFrom(index)}
+      onDelete={() => acts.onDelete(reply)}
+      onNotice={acts.onNotice}
+      alternatives={alternatives}
+      onUseVersion={acts.onUseVersion}
+      onOpenFile={acts.onOpenFile}
+      onOpenDoc={acts.onOpenDoc}
+      onOpenEvidence={acts.onOpenEvidence}
+      onRerun={acts.onRerun}
+      onFork={acts.onFork ? () => acts.onFork?.(reply) : undefined}
+      onExplore={acts.onExplore ? () => acts.onExplore?.({ historyIndex: reply.historyIndex ?? index }) : undefined}
+      onCondense={acts.onCondense ? () => acts.onCondense?.({ historyIndex: reply.historyIndex ?? index }) : undefined}
+      onOpenSourceControl={acts.onOpenSourceControl}
+      boardKey={boardKey}
+      projectId={projectId}
+      modeName={reply.behaviorMode ? (modeNames.get(reply.behaviorMode) ?? reply.behaviorMode) : undefined}
+    />
+  );
+  if (turn.role === 'user') {
+    return <UserTurn turn={turn} busy={busy} enter={enter} onEdit={acts.onEdit} onRegenerate={acts.onRegenerate} onDelete={acts.onDelete} onOpenFile={acts.onOpenFile}
+      boardKey={boardKey} projectId={projectId} onOpenBoardIssue={acts.onOpenBoardIssue} />;
+  }
+  if (turn.role === 'system') {
+    return <CondensedTurn turn={turn} busy={busy} onExpand={acts.onExpandCondensed ? () => acts.onExpandCondensed?.(turn.historyIndex ?? index) : undefined} />;
+  }
+  if (turn.debate) return <DebatePanel debate={turn.debate} index={index} sessionId={sessionId} renderReply={drawAssistant} />;
+  return drawAssistant(turn, last);
+});
+
+export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue }: TranscriptProps) {
   const quote = useQuoteSelection(onQuote, Boolean(onExplore));
 
   // CONTRATO_MODOS Lote B: fetched once, read-only — the mode CATALOG is
@@ -2799,6 +2859,16 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
 
   const items = rowVirtualizer.getVirtualItems();
 
+  const turnsNow = useRef(turns);
+  turnsNow.current = turns;
+  const acts = useMemo<RowActs>(() => ({
+    onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate,
+    // Regenerating a reply means redoing it from the user turn before it.
+    redoFrom: (index) => {
+      for (let i = index - 1; i >= 0; i--) if (turnsNow.current[i]?.role === 'user') { onRegenerate(turnsNow.current[i]); return; }
+    },
+  }), [onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate]);
+
   const jumpButton = pastBottom && jumpHost
     ? createPortal(
         <button
@@ -2838,7 +2908,7 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
               }}
               data-testid="turn-quote"
             >
-              <Quote size={13} aria-hidden="true" /> Citar
+              <Quote size={13} aria-hidden="true" /> {t('Quote#text')}
             </button>
           )}
           {onExplore && quote.pos.turnId && (
@@ -2863,73 +2933,35 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
         </div>
       )}
       {items.map((virtualItem) => {
-        const turn = turns[virtualItem.index];
+        const { index } = virtualItem;
+        const turn = turns[index];
         if (!turn) return null;
-        const index = virtualItem.index;
-        const enter = !seenIds.current.has(turn.id);
-        const promptBefore = (at: number) => {
-          for (let i = at - 1; i >= 0; i--) if (turns[i]?.role === 'user') return turns[i].text;
-          return '';
-        };
-        const drawAssistant = (turn: Turn, lastReply: boolean) => (
-              <AssistantTurn
-                turn={turn}
-                prompt={promptBefore(index)}
-                last={lastReply}
-                busy={busy}
-                enter={enter}
-                sessionId={sessionId}
-                onApproval={(decision) => onApproval(turn, decision)}
-                onAnswer={(text, optionIds) => onAnswer(turn, text, optionIds)}
-                onRegenerate={() => {
-                  // Regenerating a reply means redoing it from the user turn before it.
-                  for (let i = index - 1; i >= 0; i--) {
-                    if (turns[i].role === 'user') {
-                      onRegenerate(turns[i]);
-                      return;
-                    }
-                  }
-                }}
-                onDelete={() => onDelete(turn)}
-                onNotice={onNotice}
-                alternatives={answerVersions ? versionsFor(turns, index, answerVersions) : undefined}
-                onUseVersion={onUseVersion}
-                onOpenFile={onOpenFile}
-                onOpenDoc={onOpenDoc}
-                onOpenEvidence={onOpenEvidence}
-                onRerun={onRerun}
-                onFork={onFork ? () => onFork(turn) : undefined}
-                onExplore={onExplore ? () => onExplore({ historyIndex: turn.historyIndex ?? index }) : undefined}
-                onCondense={onCondense ? () => onCondense({ historyIndex: turn.historyIndex ?? index }) : undefined}
-                onOpenSourceControl={onOpenSourceControl}
-                boardKey={boardKey}
-                projectId={projectId}
-                modeName={turn.behaviorMode ? (modeNameById.get(turn.behaviorMode) ?? turn.behaviorMode) : undefined}
-              />
-        );
         return (
           <div
             key={virtualItem.key}
             ref={rowVirtualizer.measureElement}
-            data-index={virtualItem.index}
+            data-index={index}
             className="fs-studio__turn-row"
             style={{ transform: `translateY(${virtualItem.start}px)` }}
           >
-            {turn.role === 'user' ? (
-              <UserTurn turn={turn} busy={busy} enter={enter} onEdit={onEdit} onRegenerate={onRegenerate} onDelete={onDelete} onOpenFile={onOpenFile} boardKey={boardKey} projectId={projectId} onOpenBoardIssue={onOpenBoardIssue} />
-            ) : turn.role === 'system' ? (
-              <CondensedTurn
-                turn={turn}
-                busy={busy}
-                onExpand={onExpandCondensed ? () => onExpandCondensed(turn.historyIndex ?? index) : undefined}
-              />
-            ) : turn.debate ? (
-              <DebatePanel debate={turn.debate} index={index} sessionId={sessionId} renderReply={drawAssistant} />
-            ) : drawAssistant(turn, index === turns.length - 1)}
+            <TurnRow
+              turn={turn}
+              index={index}
+              last={index === turns.length - 1}
+              prompt={turn.role === 'assistant' ? promptBefore(turns, index) : ''}
+              busy={busy}
+              enter={!seenIds.current.has(turn.id)}
+              sessionId={sessionId}
+              alternatives={answerVersions ? versionsFor(turns, index, answerVersions) : undefined}
+              modeNames={modeNameById}
+              boardKey={boardKey}
+              projectId={projectId}
+              acts={acts}
+            />
           </div>
         );
       })}
       {jumpButton}
     </div>
   );
-}
+});
