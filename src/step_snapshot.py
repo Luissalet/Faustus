@@ -258,24 +258,46 @@ def authorize_call(snapshot: Optional[StepSnapshot], name: Any, *, session_id: A
         if live is None:
             return CallAuthorization(False, "revoked", "the tool is no longer offered by its server",
                                      announced.semantic_sha256)
-        _, live_semantic = definition_hashes(dict(live))
+        live = as_offered(live)
+        _, live_semantic = definition_hashes(live)
         announced_semantic = announced.semantic_sha256
+        said = announced.definition()
+        if live_semantic != announced_semantic:
+            # What a step announces is the definition as the model reads it
+            # (`mcp_manager.offered_tool_schema`): both sides are compared in
+            # that wording, or every server that writes its schemas with
+            # titles and nullable options would look changed on each call.
+            said = as_offered(said)
+            _, announced_semantic = definition_hashes(said)
         if live_semantic != announced_semantic:
             # The loop adds its own optional `security_risk` parameter to
             # state-changing tools before announcing them (self_declared_risk).
             # The server never declared it, so it is not a change of the
             # server's contract: compare without it.
-            own = _without_loop_params(announced.definition(), dict(live))
+            own = _without_loop_params(said, live)
             if own is not None:
+                said = own
                 _, announced_semantic = definition_hashes(own)
         if live_semantic != announced_semantic:
             logger.warning("step snapshot: contract of %s changed: %s", announced.name,
-                           "; ".join(contract_diff(announced.definition(), dict(live))) or "no visible difference")
+                           "; ".join(contract_diff(said, live)) or "no visible difference")
             return CallAuthorization(
                 not enforce, "contract_changed",
                 "the tool's schema changed after this step announced it; the announced contract applies",
                 announced.semantic_sha256, live_semantic)
     return CallAuthorization(True, "ok", "", announced.semantic_sha256)
+
+
+def as_offered(definition: Mapping[str, Any]) -> dict:
+    """The definition with its parameters worded as a turn offers them."""
+    out = dict(definition)
+    try:
+        from src.mcp_manager import llm_safe_tool_schema, offered_tool_schema
+        if "parameters" in out:
+            out["parameters"] = offered_tool_schema(llm_safe_tool_schema(out["parameters"]))
+    except Exception:  # noqa: BLE001 - without the manager both sides stay as they are
+        logger.debug("step snapshot: definition compared as written", exc_info=True)
+    return out
 
 
 def _without_loop_params(announced: Any, live: Mapping[str, Any]) -> Optional[dict]:
