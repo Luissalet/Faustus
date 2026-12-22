@@ -174,13 +174,13 @@ export function NightPieces() {
 
   if (!data) return null;
   const offer = data.suggestion?.state === 'open' ? data.suggestion : null;
-  const shown = data.pieces.filter((p) => p.state === 'ready' || !p.older);
-  if (!shown.length && !data.questions.length && !offer) return null;
-  const chosen = data.pieces.find((p) => p.id === open);
+  const shown = (data.pieces ?? []).filter((p) => p.state === 'ready' || !p.older);
+  if (!shown.length && !(data.questions ?? []).length && !offer) return null;
+  const chosen = shown.find((p) => p.id === open);
 
   return (
     <section className="fs-night" aria-label={t('Finished overnight')} data-testid="night-pieces">
-      {(shown.length > 0 || data.questions.length > 0) && <h2>{t('Finished overnight')}</h2>}
+      {(shown.length > 0 || (data.questions ?? []).length > 0) && <h2>{t('Finished overnight')}</h2>}
       {error && <p className="fs-notice" data-tone="warning" role="alert">{error}</p>}
       {shown.map((p) => (
         <div className="fs-night__row" key={p.id} data-state={p.state} data-testid="night-row">
@@ -202,7 +202,7 @@ export function NightPieces() {
           )}
         </div>
       ))}
-      {data.questions.map((q) => <Question key={q.id} row={q} />)}
+      {(data.questions ?? []).map((q) => <Question key={q.id} row={q} />)}
       {offer && (
         <div className="fs-night__row" data-testid="night-suggestion">
           <span className="fs-night__text">{said(offer.text)}</span>

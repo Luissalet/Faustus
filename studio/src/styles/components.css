@@ -803,6 +803,13 @@
   transition: box-shadow var(--fs-duration-normal) var(--fs-ease);
 }
 
+/* Several lines: as tall as its `rows`, not the height of one line. */
+textarea.fs-field {
+  block-size: auto;
+  padding-block: 6px;
+  line-height: 1.5;
+}
+
 .fs-field:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--fs-text-off), 0 1px 0 var(--fs-border);
 }

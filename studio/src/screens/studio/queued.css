@@ -1,0 +1,51 @@
+/* What waits for the turn to end: lines over the message box, same width. */
+.fs-queued {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100% - 40px, 720px);
+  margin: 0 auto 6px;
+  padding: 3px 4px 3px 11px;
+  list-style: none;
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
+  background: var(--fs-surface-1);
+}
+
+.fs-queued li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--fs-text-2);
+}
+
+.fs-queued li + li {
+  border-top: 1px solid var(--fs-border);
+}
+
+.fs-queued li > svg {
+  flex: none;
+}
+
+.fs-queued__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fs-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-queued .fs-icon-btn {
+  flex: none;
+}
+
+@media (max-width: 767px) {
+  .fs-queued {
+    inline-size: calc(100% - 20px);
+  }
+
+  .fs-queued li {
+    min-height: 40px;
+  }
+}

@@ -1503,9 +1503,37 @@ button.fs-studio__git-chip:hover {
   color: var(--fs-text-1);
 }
 
+.fs-app .fs-studio__send [data-testid='studio-stop-more'] {
+  inline-size: 18px;
+  background: none;
+  box-shadow: none;
+  color: var(--fs-text-2);
+}
+
+.fs-app .fs-studio__send [data-testid='studio-stop-more']:hover,
+.fs-app .fs-studio__send [data-testid='studio-stop-more'][data-state='open'] {
+  color: var(--fs-text-1);
+}
+
 @container (max-width: 640px) {
   .fs-studio__attach span,
   .fs-studio__settings-key span {
+    display: none;
+  }
+}
+
+/* Writing over a live turn adds two keys: the words beside the others give way. */
+.fs-studio__composer[data-talking-over] :is(.fs-studio__attach, .fs-studio__settings-key) span {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fs-app .fs-studio__send [data-testid='studio-stop-more'] {
+    inline-size: 28px;
+    block-size: 40px;
+  }
+
+  .fs-studio__composer[data-talking-over] :is(.fs-studio__mic, [data-testid='studio-voice']) {
     display: none;
   }
 }
@@ -4578,8 +4606,8 @@ aside.fs-panel {
 
 /* TASK-04/UX-04: the busy-state Stop menu — three scopes (each with a
    consequence line) plus the "Direct it…"/"Send after" note composer. */
-.fs-studio__stop-menu [role="menu"] { display: grid; gap: var(--fs-space-1); }
-.fs-studio__stop-menu [role="menuitem"] { display: grid; gap: 2px; text-align: start; padding: var(--fs-space-2); border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
+.fs-studio__stop-menu [role="menu"] { display: grid; gap: 1px; }
+.fs-studio__stop-menu [role="menuitem"] { display: grid; gap: 0; text-align: start; padding: 6px 9px; border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
 .fs-studio__stop-menu [role="menuitem"] span { color: var(--fs-text-2); font-size: var(--fs-label); }
 .fs-studio__stop-menu [role="menuitem"]:hover { background: var(--fs-surface-3); }
 .fs-studio__stop-menu-note { margin-block-start: var(--fs-space-2); padding-block-start: var(--fs-space-2); border-block-start: 1px solid var(--fs-border); display: grid; gap: var(--fs-space-1); }
@@ -5376,3 +5404,17 @@ aside.fs-panel {
 .fs-ido__beside .fs-btn { max-inline-size: 240px; }
 .fs-ido__beside .fs-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .fs-ido__beside { inline-size: 100%; } }
+
+/* The person cut this turn: where it stands, and the way on. */
+.fs-turn__halted {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--fs-text-2);
+  font-size: var(--fs-small-size);
+}
+
+.fs-turn__halted .fs-button {
+  margin-inline-start: 4px;
+}

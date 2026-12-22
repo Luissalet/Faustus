@@ -3,38 +3,7 @@ import { GlobalApprovalControl } from '../../shell/GlobalApprovalControl';
 import { t, tn, useLang } from '../../i18n';
 import { usePlatform } from '../../shell/platform';
 import { Link } from 'react-router';
-import {
-  ArrowUp,
-  AudioLines,
-  Bot,
-  BookOpen,
-  Brain,
-  Database,
-  EyeOff,
-  FileText,
-  FolderOpen,
-  Gauge,
-  Globe,
-  Layers,
-  Telescope,
-  ListTodo,
-  MessageSquare,
-  Mic,
-  MicOff,
-  Paperclip,
-  Pin,
-  Plug,
-  Plus,
-  Loader2,
-  RefreshCw,
-  SlidersHorizontal,
-  Square,
-  Terminal,
-  Theater,
-  Timer,
-  Users,
-  X,
-} from 'lucide-react';
+import { ArrowUp, AudioLines, BookOpen, Bot, Brain, ChevronDown, Clock, Database, EyeOff, FileText, FolderOpen, Gauge, Globe, Layers, ListTodo, Loader2, MessageSquare, Mic, MicOff, Paperclip, Pin, Plug, Plus, RefreshCw, SlidersHorizontal, Square, Telescope, Terminal, Theater, Timer, Users, X } from 'lucide-react';
 import { Close as ClosePopover } from '@radix-ui/react-popover';
 import { VoiceNoteTray } from './VoiceNote';
 import type { Dictation } from '../../adapters/speech';
@@ -203,7 +172,7 @@ export interface ComposerProps {
   onCancelTask?: () => void;
   onCancelWork?: () => void;
   onSteer?: (text: string, composition?: string) => void;
-  onQueueSend?: (text: string) => void;
+  onQueueSend?: (text: string, composed?: string) => void;
   onVoice?: () => void;
   voiceActive?: boolean;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
@@ -546,6 +515,16 @@ export function Composer({
     }, 0);
   };
 
+  /** The box's text, held until this turn ends. */
+  const queueDraft = () => {
+    flushDraft();
+    const text = draftRef.current.trim();
+    if (!text || !onQueueSend) return;
+    remember(text);
+    historyRef.current = { list: loadHistory(), index: -1, recalled: null };
+    onQueueSend(text, composition.id);
+  };
+
   /* ── CMP-09/CMP-12: strategy profile + recipe, persisted server-side per
      owner (optionally scoped to this session) — see adapters/strategy.ts's
      module docstring for why this reads/writes the endpoint directly
@@ -861,7 +840,9 @@ export function Composer({
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      trySend();
+      // Alt+Enter waits its turn; Enter steers the one that is working.
+      if (event.altKey && busy && onQueueSend) queueDraft();
+      else trySend();
       return;
     }
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -973,6 +954,7 @@ export function Composer({
   return (
     <form
       className="fs-studio__composer fs-panel"
+      data-talking-over={(busy && canSend) || undefined}
       data-dragging={dragging || undefined}
       onSubmit={(event) => {
         event.preventDefault();
@@ -1320,10 +1302,16 @@ export function Composer({
           {onVoice && <IconButton icon={AudioLines} size="sm" label={t(voiceActive ? 'Close voice mode' : 'Talk to Faustus')} onClick={onVoice} testId="studio-voice" />}
         <div className="fs-studio__send">
           {busy && canSend && onSteer && (
-            <button type="button" className="fs-studio__go" onClick={trySend} aria-label={t('Send')} data-testid="studio-steer-send">
+            <button type="button" className="fs-studio__go" onClick={trySend} aria-label={t('Send it now')} title={t('Send it now (Enter)')} data-testid="studio-steer-send">
               <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}
+          {busy && canSend && onQueueSend && (
+            <IconButton icon={Clock} label={t('Send it when this ends (Alt+Enter)')} onClick={queueDraft} testId="studio-queue-send" />
+          )}
+          {busy ? (
+            <IconButton icon={Square} label={t('Stop (Esc)')} onClick={onPauseGeneration ?? onStop} testId="studio-stop" />
+          ) : null}
           {busy ? (
             <StopMenu
               onStop={onStop}
@@ -1764,7 +1752,7 @@ function StopMenu({
       placement="composer"
       className="fs-studio__stop-menu"
       testId="studio-stop-menu"
-      trigger={<IconButton icon={Square} label={t('Stop')} testId="studio-stop" />}
+      trigger={<IconButton icon={ChevronDown} label={t('Other ways to stop')} testId="studio-stop-more" />}
     >
       <div role="menu" aria-label={t('Stop')}>
         <button type="button" role="menuitem" onClick={() => (onPauseGeneration ?? onStop)()}>

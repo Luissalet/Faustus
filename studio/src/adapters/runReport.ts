@@ -122,7 +122,7 @@ export async function fetchTurnCost(sessionId: string, runId?: string | null, si
 
 /* ── Messages sent to a live run (H19) ── */
 
-export type SteerState = 'queued' | 'drained' | 'handed_off' | 'applied' | 'dropped' | 'redelivered';
+export type SteerState = 'queued' | 'drained' | 'handed_off' | 'applied' | 'dropped' | 'redelivered' | 'withdrawn';
 
 export interface SteerReceipt {
   receiptId: string;
@@ -181,6 +181,21 @@ export async function acknowledgeQueuedSend(receiptId: string): Promise<boolean>
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+/** Take back a message that still waits, to drop it or to edit it: its text,
+ *  or null once it is on its way. */
+export async function withdrawQueuedSend(receiptId: string): Promise<string | null> {
+  try {
+    const response = await fetch(`/api/chat/steer/receipt/${encodeURIComponent(receiptId)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    if (!response.ok) return null;
+    return steerReceiptFrom(((await response.json()) as { receipt?: unknown }).receipt)?.text ?? null;
+  } catch {
+    return null;
   }
 }
 

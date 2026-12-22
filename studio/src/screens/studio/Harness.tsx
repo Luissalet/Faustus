@@ -51,6 +51,45 @@ const CHECK_WORDS: Record<string, string> = {
   teacher_takeover: 'A stronger model takes over',
   teacher_failed: 'The stronger model did not solve it either',
   skill_not_saved: 'Nothing new learned from this',
+  round_thinking: 'Reasoning changed for this step',
+  hooks: 'Hooks run',
+  recovery: 'Recovering from a failure',
+  todo_stall: 'The task list is not moving',
+  no_progress: 'No progress: it tries another way',
+  web_read_streak: 'Many pages read in a row',
+  empty_search: 'Searches with no results',
+  required_action: 'An action was missing',
+  thinking_length_recovery: 'The reasoning ran long: shorter from here',
+  language_mismatch: 'Another language: it writes it again in yours',
+  design_check: 'Design problems found',
+  design_pass: 'Design checked',
+  draft_first_requested: 'It writes a draft first',
+  handoff_requested: 'It leaves notes to go on later',
+};
+
+/** Why a check spoke, when the server sends a code and not a sentence. */
+const WHY_WORDS: Record<string, string> = {
+  rounds: 'more steps needed',
+  progress_continue: 'there is work left',
+  length: 'the answer was cut for its length',
+  stream_interrupted: 'the connection was cut',
+  transport_retry: 'the connection failed',
+  engine_lost_recovered: 'the model server came back',
+  image_input_refused: 'this model takes no images',
+  context_overflow_compact: 'the conversation did not fit',
+  degenerate_output_retry: 'the answer came out garbled',
+  approval_echo: 'it repeated the permission question',
+  local_no_cost_stop: 'local model, no cost',
+  completion_audit: 'it checks that nothing is missing',
+  completion_verifier: 'the last check found something',
+  contract_gap: 'a requirement is missing',
+  reference_context_echo: 'it repeated the context instead of answering',
+  reference_context_echo_clean_retry: 'it repeated the context instead of answering',
+  no_workspace_action: 'it said it would act and did not',
+  undelivered_message: 'a message it announced was not sent',
+  project_objective_unavailable: 'the project objective is not available',
+  loop_breaker_stall: 'it was going in circles',
+  time_limit: 'time ran out',
 };
 
 const GATE_WORDS: Record<string, string> = {
@@ -100,12 +139,13 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
             </li>
           );
         }
-        const detail = c.status === 'completion_gated' && c.detail && GATE_WORDS[c.detail] ? t(GATE_WORDS[c.detail]) : c.detail;
+        const words = c.detail && (GATE_WORDS[c.detail] ?? WHY_WORDS[c.detail] ?? REASON_WORDS[c.detail]);
+        const detail = words ? t(words) : c.detail;
         return (
           <li key={`${c.status}-${i}`} className="fs-harness__check" data-tone={bad ? 'danger' : good ? 'success' : 'info'}>
             {good ? <ShieldCheck size={13} aria-hidden="true" /> : bad ? <ShieldAlert size={13} aria-hidden="true" /> : <CircleDashed size={13} aria-hidden="true" />}
             <span>
-              {checkpointRunning ? c.label : (CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status)}
+              {checkpointRunning ? c.label : (CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status.replace(/_/g, ' '))}
               {c.label && !checkpointRunning ? ` · ${c.label}` : ''}
               {c.model ? ` · ${c.model}` : ''}
               {c.reasons && c.reasons.length > 0 ? `: ${c.reasons.map((r) => (REASON_WORDS[r] ? t(REASON_WORDS[r]) : r)).join(', ')}` : ''}

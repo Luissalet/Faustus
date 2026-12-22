@@ -285,6 +285,10 @@ export interface Turn {
    *  answer any more. */
   approval?: { question: string; decision: string };
   note?: string;
+  /** The person cut this turn: `paused` keeps it ready to go on, `stopped` ended it. */
+  halted?: 'paused' | 'stopped';
+  /** They asked for it and the server has not answered yet (a tool finishes its step first). */
+  halting?: boolean;
   /** Group chat transcript: who said this (metadata.group_model). */
   speaker?: string;
   /** Deep Research running before the answer: the phase it is in. */
@@ -1134,7 +1138,9 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
     case 'think_mode':
       return { ...turn, thinkMode: { mode: event.mode, requested: event.requested, source: event.source, budget: event.budget } };
     case 'empty_answer':
-      return { ...turn, note: emptyAnswerNote(event.reason) };
+      return event.reason === 'paused' ? { ...turn, halted: 'paused' } : { ...turn, note: emptyAnswerNote(event.reason) };
+    case 'paused':
+      return { ...turn, halted: 'paused', halting: undefined };
     case 'strategy':
       return {
         ...turn,
@@ -1260,6 +1266,7 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
         text: turn.error ? turn.text : turn.replacementText ?? turn.text,
         replacementText: undefined,
         streaming: false,
+        halting: undefined,
         uncertain: undefined,
         thoughts: closeOpenThought(turn.thoughts ?? [], Date.now()),
         steps: turn.steps.map((step) => (step.state === 'running' ? { ...step, state: 'cancelled' } : step)),
@@ -1546,7 +1553,8 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
   const speaker = typeof meta.group_model === 'string' && meta.group_model ? meta.group_model : undefined;
   const modeFields = modeFieldsFrom(meta);
   const restoredThoughts = thoughtsFromMeta(meta);
-  const emptyNote = meta.empty_answer === true ? emptyAnswerNote(s(meta.empty_answer_reason)) : '';
+  const halted = meta.paused === true ? 'paused' as const : meta.stopped === true ? 'stopped' as const : undefined;
+  const emptyNote = meta.empty_answer === true && !halted ? emptyAnswerNote(s(meta.empty_answer_reason)) : '';
   if (
     !events.length &&
     !emptyNote &&
@@ -1560,7 +1568,7 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
     !modeFields.behaviorMode &&
     !restoredThoughts.thoughts.length
   ) {
-    return speaker ? { ...turn, speaker } : turn;
+    return speaker || halted ? { ...turn, speaker, halted } : turn;
   }
   // CALL-03: `toolEventsFrom` (adapters/chat.ts) strips `argument_errors`/
   // `repairs` down to nothing, the same way it used to strip `plan_update`
@@ -1641,6 +1649,7 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
     text,
     speaker,
     note: emptyNote || turn.note,
+    halted: halted ?? turn.halted,
     thinking: restoredThoughts.thinking || turn.thinking,
     thoughts: restoredThoughts.thoughts.length ? restoredThoughts.thoughts : turn.thoughts,
     steps: steps.length ? steps : turn.steps,

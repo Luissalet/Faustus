@@ -502,6 +502,7 @@
 .fs-pj__form {
   display: grid;
   gap: var(--fs-space-4);
+  max-inline-size: 860px;
 }
 
 .fs-pj__field {
@@ -528,8 +529,14 @@
   inline-size: 100%;
 }
 
-.fs-pj__field .fs-pj__row {
+.fs-pj__field > .fs-pj__row {
+  display: flex;
   flex-wrap: nowrap;
+  gap: var(--fs-space-2);
+}
+
+.fs-pj__row > .fs-button {
+  flex: none;
 }
 
 .fs-pj__field .fs-pj__row .fs-field {

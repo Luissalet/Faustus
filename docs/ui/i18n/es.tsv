@@ -1752,7 +1752,9 @@ Deselect	Deseleccionar
 Design	Diseño
 Design a plan, simulate it structurally, then authorize a real run — the same definition throughout.	Diseña un plan, simúlalo estructuralmente y después autoriza una ejecución real — la misma definición en todo momento.
 Design check	Control de diseño
+Design checked	Diseño comprobado
 Design exceptions	Excepciones de diseño
+Design problems found	Fallos de diseño encontrados
 Desktop	Escritorio
 Desktop program (no readiness check)	Programa de escritorio (sin comprobación de disponibilidad)
 Detail	Detalle
@@ -2456,6 +2458,8 @@ Gmail needs an App Password (Google account → Security → 2-Step Verification
 Go	Ir
 Go ahead	Adelante
 Go home	Ir al inicio
+Go on	Seguir
+Go on from where you left off.	Sigue por donde lo dejaste.
 Go to	Ir a
 Go to Activity.	Ir a Actividad.
 Go to Agents: the Experts.	Ir a Agentes: los Expertos.
@@ -2665,6 +2669,8 @@ In conflict	En conflicto
 In progress	En curso
 In the database	En la base de datos
 In the previous interface	En la interfaz anterior
+In the queue: next	En cola: el siguiente
+In the queue: number {n}	En cola: el {n}.º
 In: {t}	Entrada: {t}
 Inbox	Bandeja de entrada
 Include {name} again in this turn	Incluir {name} de nuevo en este turno
@@ -2770,6 +2776,7 @@ It is at revision {n} now: reload it and re-apply your change.	Ahora va por la r
 It is deleted for good. If you only want it out of the way, archive it.	Se borra del todo. Si solo quieres quitarla de en medio, archívala.
 It is deleted with all its messages. This cannot be undone.	Se borra con todos sus mensajes. No se puede deshacer.
 It launches at the start time on those days and stops when the window ends. The launch settings saved for this model are used.	Se lanza a la hora de inicio esos días y se para cuando acaba la ventana. Se usan los ajustes de lanzamiento guardados para este modelo.
+It leaves notes to go on later	Deja notas para seguir después
 It leaves the documents list and waits in the archive, where you can restore it.	Sale de la lista de documentos y espera en el archivo, donde puedes restaurarlo.
 It never switches to a paid model in silence: this only ever lets a decision report that escalation would be needed — a caller still has to read it and decide, every time.	Nunca pasa a un modelo de pago en silencio: esto solo permite que una decisión indique que haría falta escalar — quien la reciba tiene que leerlo y decidir, cada vez.
 It no longer fits.	Ya no encaja.
@@ -2782,6 +2789,7 @@ It used up its rounds.	Agotó sus rondas.
 It used up its turns.	Agotó sus turnos.
 It was already tidy.	Ya estaba limpia.
 It was edited since.	Se ha editado después.
+it was going in circles	daba vueltas a lo mismo
 It was looked at again.	Se volvió a mirar.
 It was really	En realidad era
 It will spill to CPU and PCIe: much slower, and it can take the machine down if memory runs out.	Se desbordará a CPU y PCIe: mucho más lento, y puede tumbar la máquina si se acaba la memoria.
@@ -3113,6 +3121,7 @@ Local (Piper)	Local (Piper)
 Local latency	Latencia local
 Local llama-server instances, started and stopped here — never a script outside the app.	Instancias locales de llama-server, arrancadas y paradas aquí — nunca un script fuera de la app.
 Local model speed for research (tokens/s)	Velocidad del modelo local para research (tokens/s)
+local model, no cost	modelo local, sin coste
 Local models	Modelos locales
 Local only — every auxiliary (embeddings, the reranker, compaction) is blocked from reaching a non-local endpoint	Solo local — se bloquea a cada auxiliar (embeddings, reranker, compactación) el acceso a un destino no local
 Local preferred (default) — nothing blocked here; per-request safety checks still apply	Local preferido (por defecto) — nada se bloquea aquí; las comprobaciones de seguridad por petición siguen aplicando
@@ -3863,6 +3872,7 @@ The exception for {rule} needs a reason of {n} characters or more	La excepción 
 The graph was larger: narrow it to export the rest.	El grafo era mayor: acótalo para exportar el resto.
 The memory test could not finish. Check the Python installation and try again.	La prueba de memoria no ha terminado. Comprueba la instalación de Python y vuelve a intentarlo.
 The reason needs {n} characters or more.	El motivo necesita {n} caracteres o más.
+The reasoning ran long: shorter from here	Razonaba de más: a partir de aquí, menos
 Turn on the design module	Encender el módulo de diseño
 Updated {when}. Refreshes on its own every {n} s while visible.	Actualizado {when}. Se refresca solo cada {n} s mientras está visible.
 Use a shared local endpoint without credentials. Measuring sends one test phrase and times the first PCM frame received by Faustus.	Usa un servidor local compartido sin credenciales. La medición envía una frase de prueba y registra cuándo recibe Faustus la primera muestra de audio PCM.
@@ -4295,6 +4305,7 @@ Pause that ends your turn	Pausa que termina tu turno
 Pause {n} active automation?	¿Pausar {n} automatización activa?
 Paused	En pausa
 Paused by you. Work already in flight finishes and is recorded.	Pausada por ti. Lo que ya estaba en marcha termina y queda anotado.
+Paused here	En pausa
 Paused — none	Pausada — ninguna
 Paused. No new call will start.	Pausada. No arrancará ninguna llamada nueva.
 Pen	Lápiz
@@ -4650,6 +4661,7 @@ Reason	Motivo
 Reasoning	Razonamiento
 Reasoning (think)	Razonamiento (think)
 Reasoning / thinking mode	Modo de razonamiento
+Reasoning changed for this step	Otro nivel de razonamiento en este paso
 Reasoning cut off	Razonamiento cortado
 Reasoning parser	Parser de razonamiento
 Rebuild	Recompilar
@@ -4693,6 +4705,7 @@ Recording is too large. Try a shorter message.	La grabación es demasiado grande
 Recording needs a supported browser and microphone access.	Grabar requiere un navegador compatible y acceso al micrófono.
 Recover	Recuperar
 Recover {name}	Recuperar {name}
+Recovering from a failure	Se recupera de un fallo
 Redo	Rehacer
 Redo (Ctrl+Shift+Z)	Rehacer (Ctrl+Mayús+Z)
 Redone.	Rehecho.
@@ -5247,6 +5260,7 @@ Search → read → reflect cycles. Auto lets the agent stop when it has enough 
 Searched whenever the question calls for it.	Se busca en ella siempre que la pregunta lo pida.
 Searches every conversation.	Busca en todas las conversaciones.
 Searches the memories.	Busca en los recuerdos.
+Searches with no results	Búsquedas sin resultados
 Searching	Buscando
 Searching ({n} queries)	Buscando ({n} consultas)
 Searching the archive	Buscando en el archivo
@@ -5301,6 +5315,9 @@ Send as email	Enviar por correo
 Send command	Enviar comando
 Send feedback	Enviar desenlace
 Send from	Enviar desde
+Send it now	Enviar ya
+Send it now (Enter)	Enviar ya (Intro)
+Send it when this ends (Alt+Enter)	Enviar cuando termine (Alt+Intro)
 Send later	Enviar más tarde
 Send mail directly	Enviar correo directamente
 Send message	Enviar mensaje
@@ -5634,6 +5651,7 @@ Still matches the source today.	Sigue coincidiendo con la fuente hoy.
 Still no room after unloading; nothing was loaded.	Sigue sin caber tras descargar; no se ha cargado nada.
 Still open	Sigue abierto
 Stop	Parar
+Stop (Esc)	Parar (Esc)
 Stop Ollama?	¿Parar Ollama?
 Stop all	Parar todos
 Stop all started by Faustus	Parar todo lo iniciado por Faustus
@@ -5795,6 +5813,7 @@ Take all	Tomar todo
 Take away from the selection (Alt)	Restar de la selección (Alt)
 Take generated.	Toma generada.
 Take it	Hacerlo
+Take it out	Quitar de la cola
 Take the floor	Tomar la palabra
 Take the newer version	Usar la versión más reciente
 Taken	Tomada
@@ -5950,8 +5969,10 @@ The concept graph could not be read	No se pudo leer el grafo de conceptos
 The connection check timed out. Try again.	La comprobación de conexión agotó el tiempo de espera. Vuelve a intentarlo.
 The connection could not be changed	No se ha podido cambiar la conexión
 The connection to the server dropped mid-turn. What arrived is kept; if the server restarted, send the message again.	Se perdió la conexión con el servidor a mitad del turno. Lo que llegó se conserva; si el servidor se reinició, envía el mensaje otra vez.
+the connection was cut	se cortó la conexión
 The connection was not confirmed. Refresh the model list before retrying.	No se ha confirmado la conexión. Actualiza la lista de modelos antes de volver a intentarlo.
 The control could not be saved	No se pudo guardar el control
+the conversation did not fit	la conversación no cabía
 The conversations, with their folders, and the export that takes a whole folder as a zip.	Las conversaciones, con sus carpetas, y la exportación que se lleva una carpeta entera en zip.
 The corpus answered degraded for at least one scene — lexical only, or a scene whose model call failed. Read the labels below accordingly.	El corpus respondió degradado en al menos una escena — solo léxico, o una escena cuya llamada al modelo falló. Lee las etiquetas de abajo con eso en cuenta.
 The curator failed.	El curador ha fallado.
@@ -6060,6 +6081,7 @@ The model of this chat; with a name, switches to it.	El modelo de este chat; con
 The model of this conversation. Local or remote, one list.	El modelo de esta conversación. Local o remoto, una sola lista.
 The model reads the conversation and proposes what would be worth saving.	El modelo lee la conversación y propone lo que valdría la pena guardar.
 The model returned no style rules.	El modelo no devolvió reglas de estilo.
+the model server came back	volvió el servidor del modelo
 The model that summarises each provider’s results	El modelo que resume los resultados de cada buscador
 The model turns it into a schedule and a prompt, and you get to correct both before it runs.	El modelo la convierte en un horario y un prompt, y puedes corregir los dos antes de que corra.
 The model writes the alert from the note, in the voice you give it.	El modelo redacta el aviso a partir de la nota, con la voz que le digas.
@@ -6096,6 +6118,7 @@ The previous interface's colour editor; Studio uses its tokens and honours the s
 The process tree is killed without a chance to save anything.	El árbol de procesos se mata sin dar tiempo a guardar nada.
 The project memory is text files in its folder. Faustus reads them when it works here, and you can edit them like any other file.	La memoria del proyecto son ficheros de texto en su carpeta. Faustus los lee cuando trabaja aquí, y tú puedes editarlos como cualquier otro fichero.
 The project needs a name	El proyecto necesita un nombre
+the project objective is not available	el objetivo del proyecto no está disponible
 The project of this conversation: folder, instructions and memory.	El proyecto de esta conversación: carpeta, instrucciones y memoria.
 The project's tests run after every turn that changes files.	Los tests del proyecto corren tras cada turno que cambia archivos.
 The provenance graph is turned off	El grafo de procedencia está apagado
@@ -6169,6 +6192,7 @@ The system file browser is not available from here (the browser has to be on the
 The target could not be read, so nothing here is a comparison.	No se pudo leer el destino, así que nada de esto es una comparación.
 The task	La tarea
 The task changed hands.	La tarea cambió de manos.
+The task list is not moving	La lista de tareas no avanza
 The tasks endpoint is not responding. The previous interface does not depend on this screen.	El endpoint de tareas no responde. La interfaz anterior no depende de esta pantalla.
 The tasks'	El de tareas
 The text it wants to change is no longer in the document; skipping it.	El texto que quiere cambiar ya no está en el documento; la salto.
@@ -6215,6 +6239,7 @@ There is no preset called "{name}". The ones there are: {list}	No hay ningún pr
 There is no reply to read.	No hay ninguna respuesta que leer.
 There is nothing at this address	Aquí no hay nada
 There is nothing to review for this message — it changed no files, or review mode was off.	No hay nada que revisar para este mensaje — no cambió ficheros, o el modo revisión estaba apagado.
+there is work left	queda trabajo
 There was not enough to compact.	No había bastante que compactar.
 There was nothing to tidy.	No había nada que ordenar.
 These parts could not be turned into anything checkable. They are kept on the record and not silently dropped, and a comparison carrying them cannot come back as a full match:	Estas partes no se pudieron convertir en nada comprobable. Quedan registradas y no se descartan en silencio, y una comparación que las lleve no puede volver como coincidencia completa:
@@ -6293,6 +6318,7 @@ This message's outcome is uncertain — checking…	El resultado de este mensaje
 This mode has no checks configured.	Este modo no tiene comprobaciones configuradas.
 This model does not ship MTP/nextn draft-head layers (e.g. Qwen3.x GGUFs do).	Este modelo no incluye capas de cabeza de borrador MTP/nextn (los GGUF de Qwen3.x sí las incluyen).
 This model does not support tools; connectors will not be used.	Este modelo no admite herramientas; los conectores no se usarán.
+this model takes no images	este modelo no admite imágenes
 This month	Este mes
 This no longer matches the source.	Esto ya no coincide con la fuente.
 This node is not in the graph any more.	Este nodo ya no está en el grafo.
@@ -7069,6 +7095,7 @@ a path rule governs the file tools, not another program's shell.	una regla de ru
 a person	una persona
 a person stopped it	una persona lo detuvo
 a remote worker	un worker remoto
+a requirement is missing	falta un requisito
 a specialist with its own corpus	un especialista con su propio corpus
 a standing rule or fact the agent remembers	una regla o un hecho que el agente recuerda
 accepted	aceptadas
@@ -7095,6 +7122,7 @@ always	siempre
 always — over the ration	siempre: por encima de la ración
 ambiguous — {n} matches	ambiguo — {n} coincidencias
 an absolute path — defaults to the project's own workspace	una ruta absoluta — por defecto, el propio workspace del proyecto
+An action was missing	Faltaba una acción
 an active plan was to be executed, but no tool was called	había que ejecutar un plan activo, pero no llamó a ninguna herramienta
 an edge out of this node: what it rests on	una arista que sale de este nodo: en qué se apoya
 an edge pointing AT this node: a record made about it	una arista que apunta A este nodo: un registro hecho sobre él
@@ -7275,6 +7303,7 @@ e.g. work/	p. ej. trabajo/
 edges	aristas
 edges away from the node you picked	aristas de distancia del nodo elegido
 edit	edición
+Edit (Alt+↑)	Editar (Alt+↑)
 edited	editado
 email calendar cache	caché de eventos del correo
 email summaries	resúmenes de correo
@@ -8435,6 +8464,7 @@ Groups instincts that share keywords and suggests a skill, command or agent to w
 Hook id	Id del hook
 Hook id and name are required.	El id y el nombre del hook son obligatorios.
 Hook saved.	Hook guardado.
+Hooks run	Hooks ejecutados
 How a query is ranked against every published skill: a semantic score, a lexical (word) score, whether the query touches the skill's trigger phrases, and a prior from past outcomes.	Cómo se puntúa una consulta frente a cada skill publicada: una puntuación semántica, una puntuación léxica (de palabras), si la consulta toca las frases disparadoras de la skill, y un prior según resultados pasados.
 Hybrid (semantic + lexical + trigger)	Híbrido (semántico + léxico + disparador)
 Imported {n}	Importados {n}
@@ -8864,6 +8894,7 @@ Rhetorical question answered at once	Pregunta retórica respondida al momento
 Chatty opener	Arranque de charla
 Stacked hedges	Cautelas apiladas
 Many dashes in one paragraph	Muchas rayas en un párrafo
+Many pages read in a row	Muchas páginas leídas seguidas
 Partially completed	Completado parcialmente
 Result unconfirmed	Resultado sin confirmar
 Some changes may have been applied. Check the result before trying again.	Puede que se hayan aplicado algunos cambios. Revisa el resultado antes de volver a intentarlo.
@@ -9237,6 +9268,7 @@ Typed scene descriptions rendered headless with Blender (blender_scene tool and 
 Blender executable	Ejecutable de Blender
 Full path to blender.exe or blender. Empty = look at BLENDER_PATH, the PATH and the usual install folders, newest version first.	Ruta completa de blender.exe o blender. Vacío = buscar en BLENDER_PATH, el PATH y las carpetas de instalación habituales, de la versión más nueva a la más antigua.
 Time limit per scene (seconds)	Tiempo máximo por escena (segundos)
+time ran out	se acabó el tiempo
 How long one headless Blender run may take before it is stopped.	Cuánto puede durar una ejecución de Blender sin ventana antes de pararla.
 Chat bridges: Telegram	Puentes de chat: Telegram
 Talk to your Faustus agent from a Telegram chat (src/chat_bridges/). Faustus polls the bot's updates itself, so no public address is needed. Only the chats you list may talk to it, every chat is one conversation in Studio, and a tool that needs an approval waits there: the bot replies with a link instead of approving anything.	Habla con tu agente de Faustus desde un chat de Telegram (src/chat_bridges/). Faustus consulta él mismo las novedades del bot, así que no hace falta una dirección pública. Solo pueden hablarle los chats que enumeres, cada chat es una conversación en Studio y una herramienta que necesita aprobación espera allí: el bot responde con un enlace en vez de aprobar nada.
@@ -10323,6 +10355,7 @@ Talk with several models in one conversation. Open a room to continue its histor
 Previous history and evidence	Historial y pruebas anteriores
 Some previous records could not be imported	No se han podido incorporar algunos registros anteriores
 The connection ended before the turn completed. What arrived is kept; reconnect to the running turn.	La conexión terminó antes de que acabara el turno. Lo que llegó se conserva; vuelve a conectarte al turno en curso.
+the connection failed	falló la conexión
 Waiting for the model to load into memory	Esperando a que el modelo se cargue en memoria
 Model in memory; waiting for output	Modelo en memoria; esperando su respuesta
 Model in memory; waiting for output · context: {n} estimated tokens	Modelo en memoria; esperando su respuesta · contexto: {n} tokens estimados
@@ -11458,12 +11491,14 @@ Hide the sidebar	Ocultar la barra lateral
 Show or hide the conversations	Mostrar u ocultar las conversaciones
 Show the sidebar	Mostrar la barra lateral
 A message carries up to {n} files.	Un mensaje lleva como mucho {n} ficheros.
+a message it announced was not sent	anunció un mensaje que no se envió
 A picture…	Una imagen…
 Add an agent	Añadir un agente
 Add an agent…	Añadir un agente…
 Add to the server	Añadir al servidor
 Agents that have given no sign of life for a while and hold neither tasks nor leases here. Whoever shows up again joins again.	Agentes que llevan tiempo sin dar señales de vida y no tienen aquí ni tareas ni bloqueos. El que vuelva a aparecer, entra otra vez.
 Another emoji or a short word	Otro emoji o una palabra corta
+Another language: it writes it again in yours	En otro idioma: lo reescribe en el tuyo
 Another picture…	Otra imagen…
 Answer quoting {name}	Responder citando a {name}
 Answering {name}	Respondiendo a {name}
@@ -11722,6 +11757,7 @@ Line chart	Gráfico de líneas
 Loading the spreadsheet	Cargando la hoja de cálculo
 Make the spreadsheet fill the window	Ampliar la hoja de cálculo a toda la ventana
 More decimals	Más decimales
+more steps needed	hacen falta más pasos
 Move left	Mover a la izquierda
 Move right	Mover a la derecha
 New spreadsheet	Nueva hoja de cálculo
@@ -12130,6 +12166,9 @@ Engine not declared	Motor sin declarar
 Direct messages	Mensajes directos
 Tell {agent} something	Decirle algo a {agent}
 It reaches it even while it works: through its inbox and its next heartbeat	Le llega aunque esté trabajando: por su buzón y su próximo latido
+it repeated the context instead of answering	repitió el contexto en vez de contestar
+it repeated the permission question	repitió la pregunta del permiso
+it said it would act and did not	dijo que actuaría y no lo hizo
 It is a correction: ask it to propose a change to its instructions	Es una corrección: pídele que proponga un cambio de sus instrucciones
 Its instructions	Sus instrucciones
 No instructions of its own yet. What you write here is what this agent works by.	Aún no tiene instrucciones propias. Lo que escribas aquí es lo que sigue este agente.
@@ -12207,6 +12246,7 @@ Suggested from what was said. Change it if you like.	Propuesto a partir de lo di
 Taken from the first line. Change it if you like.	Tomado de la primera línea. Cámbialo si quieres.
 First answer (optional)	Primera respuesta (opcional)
 That message already had a thread.	Ese mensaje ya tenía un hilo.
+That message is already on its way.	Ese mensaje ya va de camino.
 Rename the thread	Renombrar el hilo
 From {author}: {text}	De {author}: {text}
 Following: stop following	Siguiendo: dejar de seguir
@@ -12513,6 +12553,7 @@ not authorised	sin autorización
 found nothing	no encontró nada
 nothing that matches the local data	nada que coincida con los datos locales
 paused after repeated failures	en pausa tras fallos seguidos
+Paused before answering	En pausa: aún no había contestado
 too many reads at once	demasiadas lecturas a la vez
 the read mixed owners	la lectura mezclaba dueños
 unexpected answer	respuesta inesperada
@@ -12588,6 +12629,7 @@ Use in a chat	Usar en un chat
 Compare procedures	Comparar procedimientos
 Other procedure address	Dirección del otro procedimiento
 Other revision	Otra revisión
+Other ways to stop	Otras maneras de parar
 Compare with the same cases	Comparar con los mismos casos
 Open comparison	Abrir comparación
 Waiting for the comparison.	Esperando la comparación.
@@ -12603,6 +12645,7 @@ Prepare these lines	Preparar estas líneas
 Open reading excerpt	Abrir fragmento de lectura
 The source revision is unavailable.	La revisión de origen no está disponible.
 Waiting for the reading excerpt.	Esperando el fragmento de lectura.
+Waiting for this turn to end	A la espera de que termine
 Confirmed result	Resultado confirmado
 Next step	Siguiente paso
 Continue this example in chat	Continuar este ejemplo en el chat
@@ -12656,6 +12699,7 @@ Download SVG	Descargar SVG
 Show the diagram	Ver el diagrama
 Fit to the window	Ajustar a la ventana
 The last change is not a valid diagram: this is the previous one.	El último cambio no es un diagrama válido: este es el anterior.
+the last check found something	la última comprobación encontró algo
 This is not a valid diagram, so here is its code.	No es un diagrama válido; este es su código.
 Counts instructions, citations and tool exchanges kept by a compaction now, without compacting.	Cuenta las instrucciones, citas e intercambios con herramientas que conservaría una compactación ahora, sin compactar.
 If it compacted now	Si compactara ahora
@@ -12774,6 +12818,7 @@ It could not start: {why}.	No ha podido empezar: {why}.
 Next: {when}.	Próximo: {when}.
 Work that stopped	Parado
 It works again.	Ya funciona.
+It writes a draft first	Escribe antes un borrador
 Running it now.	En marcha.
 It will be tried on the next request.	Se probará en la próxima petición.
 It still fails.	Sigue fallando.
@@ -12818,6 +12863,7 @@ Delete “{name}” with its versions, cases and runs?	¿Borrar «{name}» con s
 {n} tokens saved each time	ahorra {n} tokens cada vez
 It stopped at {where}. The model solved it and version {n} includes the correction: {why}	Se paró en {where}. El modelo lo resolvió y la versión {n} lleva la corrección: {why}
 It stops at {where}. No correction was found: {why}	Se para en {where}. No se ha encontrado corrección: {why}
+It stops when this step ends. Esc again cuts it now.	Se para al acabar este paso. Esc otra vez lo corta ya.
 Edited by hand	Editado a mano
 In use	En uso
 Use this one	Usar esta
@@ -12831,6 +12877,7 @@ Look for repeated work	Buscar lo que se repite
 Reads the stored conversations	Lee las conversaciones guardadas
 Reading the procedures	Leyendo los procedimientos
 No procedures yet	Aún no hay procedimientos
+No progress: it tries another way	Sin avances: prueba otro camino
 What is solved three times the same way appears here and runs without a model from then on.	Lo que se resuelve tres veces de la misma manera aparece aquí y desde entonces corre sin modelo.
 Repeats, not a procedure yet	Se repite y aún no es un procedimiento
 {n} time	{n} vez
@@ -12851,6 +12898,7 @@ a list	una lista
 an object	un objeto
 yes or no	sí o no
 the answer	la respuesta
+the answer came out garbled	la respuesta salió corrupta
 {field} is {type}	{field} es {type}
 {field} is between {lo} and {hi}	{field} está entre {lo} y {hi}
 {field} has at least {n}	{field} tiene al menos {n}
@@ -12883,6 +12931,7 @@ How you will ask for it	Cómo lo pedirás
 It belongs to the case	Es un dato del caso
 It changes	Cambia
 It changes between demonstrations	Cambia de una vez a otra
+it checks that nothing is missing	comprueba que no falte nada
 It stays	Igual
 It was that day's date	Era la fecha de aquel día
 Left as it was	Se deja igual
@@ -12990,6 +13039,7 @@ Unhurried	Con calma
 In a hurry	Con prisa
 Decides	Decide
 The model	El modelo
+The model answered nothing	El modelo no ha contestado nada
 By the labels, without a model	Por las etiquetas, sin modelo
 This app has no errands yet.	Esta app aún no tiene encargos.
 Put aside	Apartado
@@ -13020,6 +13070,7 @@ Except if	Salvo si
 or {rule}	o {rule}
 {s} s, version {n}	{s} s, versión {n}
 The answer to “{where}” was called wrong. The model solves the next request and the two are compared.	La respuesta a «{where}» se dio por mala. La siguiente petición la resuelve el modelo y se comparan las dos.
+the answer was cut for its length	la respuesta se cortó por larga
 Answer if {condition}	Respuesta si {condition}
 Otherwise	Si no
 Otherwise (now the model writes it)	Si no (ahora la escribe el modelo)

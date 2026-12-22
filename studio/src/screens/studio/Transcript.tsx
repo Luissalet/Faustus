@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pencil, Quote, RefreshCw, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pause, Pencil, Quote, RefreshCw, Square, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
 import { Fragment, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
@@ -108,7 +108,7 @@ export type { Decision };
 
 /** Everything the transcript asks of its owner. Give it steady (lib/steady.ts): the rows are memoized over it. */
 export type TranscriptHandlers = Pick<TranscriptProps, 'onApproval' | 'onAnswer' | 'onEdit' | 'onRegenerate' | 'onDelete' | 'onNotice' | 'onUseVersion' | 'onOpenFile' | 'onOpenDoc'
-  | 'onOpenEvidence' | 'onRerun' | 'onFork' | 'onQuote' | 'onExplore' | 'onCondense' | 'onExpandCondensed' | 'onOpenSourceControl' | 'onOpenBoardIssue'>;
+  | 'onOpenEvidence' | 'onRerun' | 'onFork' | 'onQuote' | 'onExplore' | 'onCondense' | 'onExpandCondensed' | 'onOpenSourceControl' | 'onOpenBoardIssue' | 'onResume'>;
 
 export interface TranscriptProps {
   turns: Turn[];
@@ -125,6 +125,8 @@ export interface TranscriptProps {
   /** Save the user's edit; with `regenerate` the reply is redone from it. */
   onEdit: (turn: Turn, text: string, regenerate: boolean) => void;
   onRegenerate: (turn: Turn) => void;
+  /** Go on with a turn the person paused or stopped. */
+  onResume?: () => void;
   onDelete: (turn: Turn) => void;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
   /** Earlier answers to each question still in the chat, keyed by the
@@ -2099,6 +2101,7 @@ function AssistantTurn({
   onApproval,
   onAnswer,
   onRegenerate,
+  onResume,
   onDelete,
   onNotice,
   alternatives,
@@ -2129,6 +2132,7 @@ function AssistantTurn({
   onApproval: (decision: Decision) => void;
   onAnswer: (text: string, optionIds?: string[]) => void;
   onRegenerate: () => void;
+  onResume?: () => void;
   onDelete: () => void;
   onNotice: TranscriptProps['onNotice'];
   /** Earlier answers to this turn's question, oldest first. */
@@ -2186,6 +2190,8 @@ function AssistantTurn({
   const asks = turn.ask && turn.ask.kind !== 'tool_approval' ? turn.ask.question.trim() : '';
   const body = asks && said.trimEnd().endsWith(asks) ? said.trimEnd().slice(0, -asks.length).trimEnd() : said;
   const steps = useMemo(() => (asks && turn.steps[turn.steps.length - 1]?.tool === 'ask_user' ? turn.steps.slice(0, -1) : turn.steps), [asks, turn.steps]);
+  // How a step was asked to reason is for the turn's details, not for the answer being written.
+  const liveChecks = turn.streaming ? turn.checks.filter((c) => c.status !== 'round_thinking').slice(-3) : [];
   // A11Y-02: grouped, not per-token — see useGroupedStreamAnnouncement above.
   const streamAnnouncement = useGroupedStreamAnnouncement(body, turn.streaming);
   // ‹ 2/3 ›: flip between this answer and the ones a regenerate or an edit
@@ -2286,12 +2292,12 @@ function AssistantTurn({
             onOpenEvidence={onOpenEvidence}
           />
         )}
-        {(turn.plan || (turn.streaming && turn.checks.length > 0)) && (
+        {(turn.plan || (turn.streaming && liveChecks.length > 0)) && (
           <Suspense fallback={null}>
             <Harness
               mode="live"
               plan={turn.plan}
-              checks={turn.streaming ? turn.checks.slice(-3) : []}
+              checks={turn.streaming ? liveChecks : []}
               answer={turn.text}
               onNotice={onNotice}
             />
@@ -2322,6 +2328,19 @@ function AssistantTurn({
         {turn.note && (
           <p className="fs-notice" data-tone="warning">
             {turn.note}
+          </p>
+        )}
+        {turn.halted && !turn.streaming && (
+          <p className="fs-turn__halted" data-testid="turn-halted" data-state={turn.halted}>
+            {turn.halted === 'paused' ? <Pause size={12} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
+            <span>{turn.halted === 'stopped' ? t('Stopped here') : turn.text ? t('Paused here') : t('Paused before answering')}</span>
+            {last && !busy && onResume && <Button size="sm" label={t('Go on')} onClick={onResume} testId="turn-resume" />}
+          </p>
+        )}
+        {last && !busy && blankReply(turn) && (
+          <p className="fs-turn__halted" data-testid="turn-blank">
+            <span>{t('The model answered nothing')}</span>
+            <Button size="sm" label={t('Retry')} onClick={onRegenerate} testId="turn-blank-retry" />
           </p>
         )}
         {/* F1 (CONTRATO_CABLES2): this reply was saved against an earlier
@@ -2411,8 +2430,8 @@ function AssistantTurn({
         {warns && <Ledger ledger={turn.ledger as ContextLedger} sessionId={sessionId} role="assistant" content={turn.text} />}
         {/* The heartbeat, last of all: it sits exactly where the turn's own
             numbers will appear when it finishes. */}
-        {turn.streaming && turn.live && !(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0) && (
-          <LiveLine live={turn.live} contextTokens={turn.ledger?.total}>{detailsKey}</LiveLine>
+        {turn.streaming && turn.live && (turn.halting || (!(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0))) && (
+          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} halting={turn.halting}>{detailsKey}</LiveLine>
         )}
         {!turn.streaming && (
           <div className="fs-turn__foot">
@@ -2485,6 +2504,11 @@ function AssistantTurn({
   );
 }
 
+/** A turn that ended with nothing to show for it, not even a reason. */
+const blankReply = (turn: Turn) => !turn.streaming && !turn.text.trim() && !turn.thinking && !turn.thoughts.length && !turn.steps.length
+  && !turn.workers.length && !turn.images.length && !turn.checks.length && !turn.sources.length
+  && !turn.note && !turn.error && !turn.halted && !turn.ask && !turn.approval && !turn.vram && !turn.research && !turn.plan && !turn.uncertain && !turn.debate;
+
 /**
  * What the turn is doing right now, and how fast.
  *
@@ -2497,7 +2521,7 @@ function AssistantTurn({
  * so it carries a `~`. The server's own figure lands in the footer when the
  * turn ends, and that one is the number of record.
  */
-function LiveLine({ live, contextTokens, children }: { live: LiveRate; contextTokens?: number; children?: ReactNode }) {
+function LiveLine({ live, contextTokens, halting, children }: { live: LiveRate; contextTokens?: number; halting?: boolean; children?: ReactNode }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 500);
@@ -2509,7 +2533,9 @@ function LiveLine({ live, contextTokens, children }: { live: LiveRate; contextTo
   const silentFor = Math.max(0, Math.floor((Date.now() - live.lastAt) / 1000));
   const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   const what =
-    live.phase === 'tool'
+    halting
+      ? live.phase === 'tool' ? t('It stops when this step ends. Esc again cuts it now.') : t('Stopping…')
+    : live.phase === 'tool'
       ? live.label || t('Running a tool')
       : live.phase === 'thinking'
         ? t('Thinking')
@@ -2709,6 +2735,7 @@ const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, 
       onApproval={(decision) => acts.onApproval(reply, decision)}
       onAnswer={(text, optionIds) => acts.onAnswer(reply, text, optionIds)}
       onRegenerate={() => acts.redoFrom(index)}
+      onResume={acts.onResume}
       onDelete={() => acts.onDelete(reply)}
       onNotice={acts.onNotice}
       alternatives={alternatives}
@@ -2737,7 +2764,7 @@ const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, 
   return drawAssistant(turn, last);
 });
 
-export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue, onResume }: TranscriptProps) {
   const quote = useQuoteSelection(onQuote, Boolean(onExplore));
 
   // CONTRATO_MODOS Lote B: fetched once, read-only — the mode CATALOG is
@@ -2890,12 +2917,12 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
   const turnsNow = useRef(turns);
   turnsNow.current = turns;
   const acts = useMemo<RowActs>(() => ({
-    onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate,
+    onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate, onResume,
     // Regenerating a reply means redoing it from the user turn before it.
     redoFrom: (index) => {
       for (let i = index - 1; i >= 0; i--) if (turnsNow.current[i]?.role === 'user') { onRegenerate(turnsNow.current[i]); return; }
     },
-  }), [onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate]);
+  }), [onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate, onResume]);
 
   const jumpButton = pastBottom && jumpHost
     ? createPortal(

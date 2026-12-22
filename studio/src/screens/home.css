@@ -13,7 +13,7 @@
 /* What waits for you, right above where you write. */
 .fs-studio__scroll:has(> .fs-studio-start) {
   display: grid;
-  align-content: end;
+  align-content: safe end;
 }
 
 .fs-studio__scroll > .fs-studio-start {

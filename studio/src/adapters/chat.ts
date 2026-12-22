@@ -56,6 +56,12 @@ export function modelStateLabel(raw: unknown): string {
   return t('Model in memory; waiting for output');
 }
 
+/** Another turn has the model: how many wait before this one, itself included. */
+export function queueLabel(position: number | undefined): string {
+  if (!position || position < 1) return '';
+  return position === 1 ? t('In the queue: next') : t('In the queue: number {n}', { n: position });
+}
+
 /**
  * Studio talks to the same chat backend the legacy screen does: one
  * POST to /api/chat_stream per turn, answered as server-sent events. This
@@ -821,9 +827,12 @@ export type ChatEvent =
   | { type: 'think_mode'; mode: 'fast' | 'think' | 'deep'; requested: string; source: string; reasons: string[]; budget: number | null }
   /** The turn reasoned and never wrote a final answer: the server kept an
    *  empty record of it (`routes/chat_helpers.save_empty_answer_record`) so the
-   *  next Auto turn can read it. `length`: the token budget ran out; `stopped`:
-   *  the person stopped it while it was still reasoning. */
-  | { type: 'empty_answer'; reason: 'length' | 'stopped' | 'other' }
+   *  next Auto turn can read it. `length`: the token budget ran out; `paused`:
+   *  the person stopped it before its first word; `stopped`: the whole task was
+   *  cancelled while it was still reasoning. */
+  | { type: 'empty_answer'; reason: 'length' | 'paused' | 'stopped' | 'other' }
+  /** The person stopped the answer: what was written stays and the next message goes on from it. */
+  | { type: 'paused' }
   | {
       type: 'research';
       phase: string;
@@ -2113,8 +2122,10 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
     case 'empty_answer':
       return {
         type: 'empty_answer',
-        reason: data.reason === 'length' || data.reason === 'stopped' ? data.reason : 'other',
+        reason: data.reason === 'length' || data.reason === 'stopped' || data.reason === 'paused' ? data.reason : 'other',
       };
+    case 'paused':
+      return { type: 'paused' };
     case 'metrics': {
       const metrics = metricsFrom(data);
       // The run id travels on the outer envelope (every event carries it).
@@ -2146,13 +2157,18 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
         avgDuration: num(data.avg_duration) ?? 0,
         coverage: Array.isArray(data.coverage) ? data.coverage : undefined,
       };
+    case 'queue_status':
+      return {
+        type: 'heartbeat', phase: 'waiting_model', phaseAt: 0, tool: '', round: 0,
+        detail: raw.queued === true ? queueLabel(num(raw.position)) : '',
+      };
     case 'run_activity':
       return {
         type: 'heartbeat',
         phase: str(data.phase, 'waiting_model'),
         phaseAt: (num(data.phase_since) ?? 0) * 1000,
         tool: str(data.tool),
-        detail: str(data.detail) || modelStateLabel(data.model_state),
+        detail: queueLabel(num(data.queued_position)) || str(data.detail) || modelStateLabel(data.model_state),
         round: num(data.round) ?? 0,
       };
     case 'vram_admission': {

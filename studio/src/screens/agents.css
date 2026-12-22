@@ -174,6 +174,11 @@
   gap: var(--fs-space-3);
 }
 
+.fs-wk__section > .fs-wk__row + .fs-wk__row,
+.fs-wk__section > .fs-wk__row + .fs-wk__muted {
+  margin-block-start: var(--fs-space-3);
+}
+
 .fs-wk__field {
   display: grid;
   gap: 2px;

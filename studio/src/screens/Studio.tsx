@@ -124,6 +124,7 @@ import { StudioGroupControls } from './group/StudioGroupControls';
 import { acknowledgeCoordinationAttempt, coordinationAttempt } from '../components/coordinationNavigation';
 import { Composition, nextText, type TextUpdate } from '../lib/composition';
 import { Composer, type Knobs } from './studio/Composer';
+import { QUEUE_CHANGED, Queued } from './studio/Queued';
 import { CoordinationStatus } from './studio/CoordinationStatus';
   import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
@@ -924,6 +925,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [voiceSession, setVoiceSession] = useState<string | null>(null);
   useEffect(() => { setVoiceSession(id => id === sessionId ? id : null); }, [sessionId]);
 
+  // A short confirmation goes away by itself; what asks for something, or went wrong, waits.
+  useEffect(() => {
+    if (!notice || notice.tone !== 'info' || notice.rich || notice.egg || notice.action || notice.secondaryAction || notice.text.length > 90 || notice.text.endsWith('…')) return;
+    const timer = window.setTimeout(() => setNotice((now) => (now === notice ? null : now)), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const say = useCallback((text: string, tone: Notice['tone'] = 'info', action?: Notice['action']) => {
     setNotice({ text, tone, action });
   }, []);
@@ -1798,7 +1805,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   /* Follow the stream unless the reader scrolled up to look at something. */
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || !pinnedRef.current) return;
+    if (!el || !pinnedRef.current || el.querySelector(':scope > .fs-studio-start')) return;
     el.scrollTop = el.scrollHeight;
   }, [turns]);
   // The transcript is virtualized: its height keeps growing for a while
@@ -1809,7 +1816,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !followTurnCount || typeof ResizeObserver === 'undefined') return;
-    const follow = () => { if (pinnedRef.current) el.scrollTop = el.scrollHeight; };
+    const follow = () => { if (pinnedRef.current && !el.querySelector(':scope > .fs-studio-start')) el.scrollTop = el.scrollHeight; };
     const ro = new ResizeObserver(follow);
     ro.observe(el);
     const watch = () => {
@@ -2268,9 +2275,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             pinnedRef.current = true;
             panelDispatch({ type: 'turn-start' });
             setTurns((list) => [...(list ?? []), blankTurn('assistant')]);
-            const again = t('This conversation was still working — picking it up live.');
-            setNotice({ text: again, tone: 'info' });
-            window.setTimeout(() => setNotice((now) => (now?.text === again ? null : now)), 4000);
+            setNotice({ text: t('This conversation was still working — picking it up live.'), tone: 'info' });
           }
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
@@ -3927,7 +3932,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (!stopped) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
       });
     }
-    patchLast((t) => apply(t, { type: 'done' }));
+    patchLast((t) => ({ ...apply(t, { type: 'done' }), halted: 'stopped' }));
     setBusy(false);
   }, [sessionId, patchLast, say, groupId, groupConversation]);
 
@@ -3947,42 +3952,39 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (!ok) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
       });
     }
-    patchLast((t) => apply(t, { type: 'done' }));
+    patchLast((t) => ({ ...apply(t, { type: 'done' }), halted: 'stopped' }));
     setBusy(false);
   }, [sessionId, patchLast, say]);
 
+  /* The turn stays on screen until the server says it has stopped: it keeps
+     what was written, its message id and its numbers. A tool in flight ends
+     its step first; asking a second time cuts the run without waiting. */
+  const haltAsked = useRef(false);
+  useEffect(() => { if (!busy) haltAsked.current = false; }, [busy]);
   const pauseGeneration = useCallback(() => {
-    interruptedRejoinRef.current = null;
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-    const runId = runIdRef.current;
-    runIdRef.current = null;
-    if (sessionId) {
-      void pauseChat(sessionId, runId).then((ok) => {
-        refreshActivity();
-        if (!ok) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
-      });
-    }
-    patchLast((t) => apply(t, { type: 'done' }));
-    setBusy(false);
-  }, [sessionId, patchLast, say]);
+    const controller = controllerRef.current;
+    if (!sessionId || !controller || haltAsked.current) { stop(); return; }
+    haltAsked.current = true;
+    patchLast((turn) => (turn.streaming ? { ...turn, halting: true } : turn));
+    void pauseChat(sessionId, runIdRef.current).then((ok) => {
+      refreshActivity();
+      if (!ok && controllerRef.current === controller) stop();
+    });
+  }, [sessionId, patchLast, stop]);
 
   const cancelTask = useCallback(() => stopScoped('task'), [stopScoped]);
   const cancelWork = useCallback(() => stopScoped('work'), [stopScoped]);
 
   // "Enviar después" — held server-side, delivered as a new turn once this
   // one ends; never touches the live turn.
-  const queueSend = useCallback((text: string) => {
+  const queueSend = useCallback((text: string, composed?: string) => {
     if (!sessionId) return;
     void steerChat(sessionId, text, { runId: runIdRef.current, mode: 'queue' }).then((ok) => {
-      say(
-        ok
-          ? t('Queued — it will be sent once this turn finishes.')
-          : t('I could not queue that — nothing is running right now.'),
-        ok ? 'info' : 'warning',
-      );
+      if (!ok) { say(t('I could not queue that — nothing is running right now.'), 'warning'); return; }
+      clearSent(composed);
+      window.dispatchEvent(new Event(QUEUE_CHANGED));
     });
-  }, [sessionId, say]);
+  }, [sessionId, say, clearSent]);
 
   // H19: a "send after" message is handed to the client once its turn has
   // ended (the server never starts a turn by itself). The client sends it as
@@ -4319,6 +4321,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     },
     onEdit,
     onRegenerate: (turn) => void regenerateFrom(turn),
+    onResume: () => { if (sessionId) void run(sessionId, t('Go on from where you left off.')); },
     onDelete,
     onNotice: say,
     onUseVersion: (id) => void adoptVersion(id),
@@ -4671,6 +4674,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             onApproval={(decision) => void groupConversation.resume('', {tool_approval_id: groupConversation.ask?.approvalId,
               tool_approval_decision: decision}).catch((error: Error) => say(error.message, 'danger'))} />
         </div>}
+        {!groupMode && <Queued sessionId={sessionId} busy={busy} onNotice={say}
+          onNow={(text) => void steerLive(text).then((ok) => { if (!ok) setDraft(draft.trim() ? `${text}\n\n${draft}` : text); })}
+          onEdit={(text) => { setDraft(draft.trim() ? `${text}\n\n${draft}` : text); textareaRef.current?.focus(); }} />}
         <Composer
           projectId={project?.id}
           draft={draft}
@@ -4715,7 +4721,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           onCancelTask={groupMode ? undefined : cancelTask}
           onCancelWork={groupMode ? undefined : cancelWork}
           onSteer={groupMode ? (text, composed) => void send(text, composed) : steerLive}
-          onQueueSend={groupMode ? (text) => void send(text) : queueSend}
+          onQueueSend={groupMode ? (text, composed) => void send(text, composed) : queueSend}
           onVoice={() => {
             if (voiceSession) { setVoiceSession(null); return; }
             void ensureSession(t('Voice conversation')).then(sid => {
