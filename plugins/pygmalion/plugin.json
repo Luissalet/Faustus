@@ -47,6 +47,7 @@
     "speech-to-text-bench",
     "logprobs",
     "review-forecast",
+    "tool-routing",
     "binary-predictor-bench"
   ],
   "placeholders": [
