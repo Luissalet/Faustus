@@ -13052,6 +13052,7 @@ export const es: Record<string, string> = {
   "{step}: the check “{check}” no longer applies": "{step}: la comprobación «{check}» ya no se hace",
   "{step}: without {field}, it goes on with {tools}": "{step}: si falta {field}, sigue con {tools}",
   "{step}: without {field}, it says so": "{step}: si falta {field}, lo dice",
+  "{step}: without {field}, the model answers": "{step}: si falta {field}, contesta el modelo",
   "{step}: {field} may now be {value}": "{step}: {field} puede valer ahora {value}",
   "{step}: {old} is now {new}": "{step}: {old} está ahora en {new}",
   "{step}: {old} is replaced by {new}": "{step}: {new} sustituye a {old}",

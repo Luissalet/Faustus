@@ -334,9 +334,9 @@ class Compiler:
                 ways: List[Tuple[Any, Any]] = [(f, None) for f in filters if f["op"] == "eq"]         # type: ignore[index]
                 if asks_extreme:
                     ways += [(None, o) for o in orders] + [(f, o) for f in filters for o in orders]
+                ways += [(f, None) for f in filters if f["op"] == "contains"]                        # type: ignore[index]
                 if always_first and not asks_extreme:
                     ways.append((None, None))
-                ways += [(f, None) for f in filters if f["op"] == "contains"]                        # type: ignore[index]
                 ways += [(c, None) for c in constants]
                 if several and not asks_extreme:
                     ways += [(None, o) for o in orders] + [(f, o) for f in filters for o in orders]

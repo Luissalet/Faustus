@@ -23,6 +23,10 @@ _PLURAL = re.compile(r"(?<=[lrndzj])es$|(?<=[aeiou])s$")
 _JOINS = re.compile(r"[;\n]|\b(?:y luego|y despues|y manda|y envia|y dime|and then|then|pero|but|ademas|also)\b")
 
 
+#: What is said about something instead of naming it. A procedure that writes does not take it for a value.
+_CLAUSE = re.compile(r"\b(?:que|si|no|cuando|como|porque|pero|that|if|not|when|because)\b")
+
+
 @dataclass
 class Match:
     proc: Dict[str, Any]
@@ -45,7 +49,7 @@ def _literal_words(phrase: str) -> List[str]:
     return re.findall(r"\w+", fold(_HOLE.sub(" ", phrase)))
 
 
-def _believable(param: Mapping[str, Any], value: str, examples: Sequence[str]) -> str:
+def _believable(param: Mapping[str, Any], value: str, examples: Sequence[str], writes: bool = False) -> str:
     """"" when the value can stand in this hole, otherwise what is odd about it."""
     kind, words = param["type"], len(value.split())
     if kind == "number":
@@ -63,6 +67,8 @@ def _believable(param: Mapping[str, Any], value: str, examples: Sequence[str]) -
     longest = max((len(str(e).split()) for e in examples if e), default=3)
     if words > longest + 4 or len(value) > 200:
         return f"'{value[:40]}…' is longer than what it was learned from"
+    if writes and _CLAUSE.search(fold(value)) and not any(_CLAUSE.search(fold(e)) for e in examples):
+        return "it is a sentence, not a value"
     if _JOINS.search(fold(value)) and not any(_JOINS.search(fold(e)) for e in examples):
         return "it asks for something else as well"
     return ""
@@ -76,7 +82,7 @@ def _read(proc: Mapping[str, Any], phrase: str, request: str) -> Optional[Tuple[
     if not all(values.values()):
         return None
     odd = next((w for p in proc["params"] if p["name"] in values
-                for w in [_believable(p, values[p["name"]], [p.get("example")])] if w), "")
+                for w in [_believable(p, values[p["name"]], [p.get("example")], any(s["effect"] != "read" for s in proc["steps"]))] if w), "")
     try:
         return inputs_for(proc, values), odd
     except ProcedureError as exc:

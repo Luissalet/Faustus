@@ -335,7 +335,8 @@ of on or para por que quiero se si sobre su sus te tell the this to tu un una un
 dame dime di haz make do ver mira mirar show give""".split())
 
 
-WRONG = re.compile(r"^\W*(?:no[,.\s]|mal\b|eso no|está mal|esta mal|incorrect|wrong|that'?s (?:not|wrong))", re.I)
+WRONG = re.compile(r"^\W*(?:no\s*(?:[,.;:!]+(?!\s*(?:gracias|thanks|nada|ya|de momento|por ahora))|$)|no (?:es|era|son) (?:eso|as[ií]|correct|ciert|verdad|es[ea]\b|lo que)"
+                   r"|eso no\b|(?:eso |esto )?est[aá] mal|mal\b(?!\s+de)|te (?:has )?equivoca|incorrect|wrong|that'?s (?:not|wrong)|not (?:right|correct))", re.I)
 _FOLLOWS = re.compile(r"^\W*(?:y|e|o|and|or|pero|but|entonces|then|tambi[eé]n|also|vale|ok|okay|s[ií]|yes|no|otra vez|again|lo mismo|same)\b", re.I)
 _POINTS = re.compile(r"\b(?:esto|eso|aqu[ií]|ah[ií]|aquello|est[ea]s?|es[ea]s?|this|these|those|here|above)\b(?!\s+(?:semana|mes|noche|tarde|ma[nñ]ana|a[nñ]o|d[ií]a|fin|trimestre|week|month|morning|evening|afternoon|night|year|weekend|quarter))", re.I)
 

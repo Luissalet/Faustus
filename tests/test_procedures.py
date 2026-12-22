@@ -199,7 +199,7 @@ def test_a_search_that_finds_nothing_gives_the_program_a_second_way():
     assert steps["product"]["when"] == steps["catalogue"]["unless"] and doc["answer"]["else"]["text"]== "{{query}} no está en la tienda; en la otra cuesta {{cost}} €."
     silent = {**none, "id": "c9", "answer": "No hay Jarra.", "steps": none["steps"][:1]}
     doc, report, _note = repair.correct(proc, silent, earlier)
-    assert report["passed"] == 4 and doc["answer"]["else"] == {"text": "No hay {{query}}."} and len(doc["steps"]) == 2
+    assert report["passed"] == 4 and doc["answer"]["else"] == {"write": True} and len(doc["steps"]) == 2       # the words may have meant something else
     unchecked = procedures.edit("ada", proc["id"], {"step": {"id": "search", "checks": []}})
     doc, report, _note = repair.correct(unchecked, none, earlier)
     assert report["passed"] == 4 and doc["steps"][2]["unless"]["op"] == "exists" and doc["steps"][2]["tool"] == "mcp__other__catalogue"
@@ -289,6 +289,38 @@ def test_two_readings_made_at_once_count_the_same_in_any_order():
     assert made[:2] == [None, None] and [s["id"] for s in made[2]["steps"]] == ["forecast", "agenda"]
     linked = product(0, "Taza azul", [{"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4)
     assert detect._uses(linked["steps"][2], linked["steps"][0], linked["request"]) and not detect._uses(linked["steps"][1], linked["steps"][0], linked["request"])
+
+
+def test_nothing_new_is_said_without_a_model_when_the_request_never_changes():
+    def mail(i, rows):
+        return case(i, "¿hay correo del taller?", [{"tool": "mcp__m__mail", "args": {"from": "taller"}, "payload": {"messages": rows}}], f"El último es «{rows[0]['subject']}»." if rows else "No hay correo del taller.")
+    proc = detect.compile_cases("ada", [mail(0, [{"subject": "Coche listo"}]), mail(1, [{"subject": "Presupuesto nuevo"}]), mail(2, [{"subject": "Cita del jueves"}])])
+    doc, report, _note = repair.correct(proc, {**mail(3, []), "inputs": {}}, store.cases("ada", procedure_id=proc["id"]))
+    assert report["passed"] == 4 and doc["answer"]["else"] == {"text": "No hay correo del taller."}
+
+
+def test_an_item_is_told_by_the_words_of_the_request_before_being_the_first():
+    def recipe(i, said, title, rid):
+        return case(i, f"cuánto tarda {said}", [{"tool": "mcp__k__find", "args": {"query": said}, "payload": {"rows": [{"id": rid, "title": title}, {"id": f"z{i}9", "title": "Otra cosa"}]}},
+                                                {"tool": "mcp__k__get", "args": {"id": rid}, "payload": {"id": rid, "minutes": 10 + 7 * i}}], f"{10 + 7 * i} minutos.")
+    proc = detect.compile_cases("ada", [recipe(0, "tortilla", "Tortilla de patatas", "a11"), recipe(1, "lentejas", "Lentejas con chorizo", "b22"), recipe(2, "pollo al horno", "Pollo al horno con limón", "c33")])
+    assert proc["steps"][1]["args"]["id"]["where"] == {"field": "/title", "op": "contains", "value": {"$input": "query"}}
+    run = repair.replay(proc, recipe(3, "la mudanza", "Ensalada", "d44"), {"query": "la mudanza"}, recipe(3, "la mudanza", "Ensalada", "d44")["steps"])
+    assert run["state"] == "failed" and run["failed"]["stage"] == "arguments"
+
+
+@pytest.mark.parametrize("text,wrong", [("no, eso está mal", True), ("No.", True), ("no es eso", True), ("está mal el precio", True), ("no, gracias", False), ("no tengo leche, apúntala", False),
+                                        ("mal de amores, busca el libro", False), ("that's wrong", True), ("no quiero pagar más de 20", False)])
+def test_when_an_answer_is_called_wrong(text, wrong):
+    from src.procedures.trace import WRONG
+    assert bool(WRONG.match(text)) is wrong
+
+
+def test_a_procedure_that_writes_takes_a_name_and_not_a_sentence():
+    procedures.create("ada", name="Apuntar", phrases=["apunta {what}"], params=[{"name": "what", "example": "leche"}], status="active",
+                      steps=[{"id": "add", "tool": "mcp__k__add_item", "args": {"name": {"$input": "what"}}, "effect": "write"}], answer="Apuntado: {{what}}.")
+    assert match.find("ada", "apunta papel de cocina")[0].sure
+    assert not any(m.sure for m in match.find("ada", "apunta que no quiero más leche"))
 
 
 def other_shop(i, name, cost):

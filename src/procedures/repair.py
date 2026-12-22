@@ -320,6 +320,9 @@ def _branch(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> N
         guide.ids.append(sid)
     from src.procedures.answer import build_answer
     other = build_answer(guide)
+    # nothing was found for words somebody typed: perhaps they were asking for something else, and that is for the model to see
+    unsure = not other.get("write") and not _result_refs(other) and any(p["type"] == "text" for p in doc["params"])
+    other = {"write": True} if unsure else other
     for n, row in enumerate(added):
         if guide.fields.get(first_new + n):
             row.update(tool="page_fields", args={"url": row["args"].get("url"), "fields": guide.fields[first_new + n]})
@@ -334,7 +337,7 @@ def _branch(doc: Dict[str, Any], case: Mapping[str, Any], notes: List[str]) -> N
     doc["answer"] = {**doc["answer"], "when": condition, "else": other}
     known = {"step": condition["value"]["$result"], "field": _one(condition["value"].get("at") or condition["value"].get("in"))}
     notes.append(Phrase("{step}: without {field}, it goes on with {tools}", **known, tools=", ".join(a["tool"].rsplit("__", 1)[-1] for a in added)) if added
-                 else Phrase("{step}: without {field}, it says so", **known))
+                 else Phrase("{step}: without {field}, the model answers" if other.get("write") else "{step}: without {field}, it says so", **known))
 
 
 def _missing(ref: Mapping[str, Any], run: Mapping[str, Any], case: Mapping[str, Any]) -> bool:
