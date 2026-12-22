@@ -24,6 +24,7 @@ CODE = """function Lavadoras() {
 }
 run(Lavadoras);"""
 TOUCHED = []            # what would have been told to the Hub
+REAL_TOUCHED = things.touched
 TOOLS = ["miniapp_make", "miniapp_change", "miniapp_list", "miniapp_data", "miniapp_keep"]
 
 
@@ -565,6 +566,25 @@ def test_a_notice_due_in_seconds_is_told_in_seconds(monkeypatch):
         return due
     due = asyncio.run(run())
     assert told and told[0][0] == "Ya" and told[0][1] - due < 1.6
+
+
+def test_a_kept_app_is_told_at_once_and_its_picture_taken_once(monkeypatch):
+    a, told, shots = app(state="saved")["id"], [], []
+    monkeypatch.setattr(things, "tell", lambda app_id, what, title="": told.append((what, title)) or True)
+
+    def picture(page, boot, path, **kw):
+        shots.append(kw["size"])
+        path.write_bytes(b"\x89PNG")
+        return True
+    monkeypatch.setattr(probe, "picture", picture)
+    REAL_TOUCHED(a, "kept")
+    for _ in range(60):
+        time.sleep(0.05)
+        if len(told) > 1:
+            break
+    assert told == [("changed", "Lavadoras")] * 2 and shots == [[480, 720]] and things._fresh(a)
+    put(a, "cargas", {"id": "1"})
+    assert not things._fresh(a)
 
 
 def test_when_and_how_it_is_told(family):

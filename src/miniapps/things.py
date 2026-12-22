@@ -187,6 +187,19 @@ def shoot(app_id: str) -> bool:
     return done
 
 
+def _name(app_id: str) -> str:
+    try:
+        return store.meta(app_id)["name"]
+    except panels.PanelError:
+        return ""
+
+
+def _fresh(app_id: str) -> bool:
+    """Its picture is of how it is now."""
+    card = _card(app_id)
+    return bool(card.get("picture")) and card.get("seq") == data.read(app_id)["seq"] and card.get("version") == store.meta(app_id)["version"]
+
+
 def touched(app_id: str, what: str = "changed") -> None:
     """Something of a kept app is another now. Called on every change; it answers at once."""
     global _worker
@@ -196,6 +209,8 @@ def touched(app_id: str, what: str = "changed") -> None:
             _waiting.pop(app_id, None)
             threading.Thread(target=tell, args=(app_id, "removed"), daemon=True).start()
             return
+        if what == "kept":                    # it is on the Desk at once; its picture is taken when it is asked for
+            threading.Thread(target=lambda: tell(app_id, "changed", _name(app_id)), daemon=True).start()
         first = _waiting.get(app_id, [now])[0]
         _waiting[app_id] = [first, now if what == "changed" else now - QUIET_S]
         if _worker is None or not _worker.is_alive():
@@ -219,8 +234,9 @@ def _work() -> None:
             try:
                 if store.meta(a)["app"].get("state") == "draft":
                     continue
-                shoot(a)
-                tell(a, "changed", store.meta(a)["name"])
+                if not _fresh(a):
+                    shoot(a)
+                    tell(a, "changed", store.meta(a)["name"])
             except panels.PanelError:
                 continue
             except Exception:  # noqa: BLE001
