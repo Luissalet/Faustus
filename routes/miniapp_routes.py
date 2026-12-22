@@ -19,6 +19,7 @@ Making and changing
 
 What the app's page uses (contract of kit 1: these only grow)
   GET  …/data?since=                       {seq, lists, gone, values}; POST {since, client, ops} -> the same
+  POST …/tell {text}                       «apunta una de color» -> {said, undo: [operations]}: for whoever has only the sentence
   GET  …/tables, …/history, …/data.json; POST …/data/back {at}
   GET  …/things?type=&app=&q=, …/thing?uri=&as=, …/preview?uri=, …/open?uri=      the other apps, read
   POST …/call {app, tool, args}, …/send {uri|text|url|json, to, title?}          and written to, as each one declares
@@ -38,7 +39,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from core.middleware import require_admin
 from src import model_line, panels
 from src.auth_helpers import effective_user
-from src.miniapps import data, health, host, house, jobs, kits, maker, reminders, store
+from src.miniapps import data, health, host, house, jobs, kits, maker, reminders, store, tell
 
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
 FRESH = {"Cache-Control": "no-cache"}
@@ -345,6 +346,16 @@ def setup_miniapp_routes() -> APIRouter:
             data.write(app_id, b.get("ops") or [], who="person")
             return data.read(app_id, int(b.get("since") or 0))
         return await run(do)
+
+    @router.post(base + "/tell")
+    async def told(app_id: str, request: Request):
+        require_admin(request)
+        b = await _json(request)
+        model_line.person_asks(request, "miniapps")
+        try:
+            return {"ok": True, **await tell.tell(app_id, str(b.get("text") or ""), owner=effective_user(request) or "")}
+        except (panels.PanelError, maker.MakerError) as exc:
+            return _fail(exc)
 
     @router.get(base + "/tables")
     async def tables(app_id: str, request: Request):

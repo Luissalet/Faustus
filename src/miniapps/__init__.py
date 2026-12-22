@@ -9,9 +9,10 @@
     probe.py, kit/probe.js           uses the app like somebody who presses everything, on a copy, today and a year from now
     maker.py                         sentence -> code -> test -> mend; the same for a change
     health.py                        the weekly round: every kept app is tried again and moved to the newest kit it passes with
+    tell.py                          a sentence written in the data of an app that is closed
     jobs.py                          making and changing outside a conversation, with progress
     host.py                          the window of an app: /apps/<id>, installable on a phone, works without a network
 
-docs/miniapps.md says how it all fits. The person's tools are `miniapp_make`, `miniapp_change`, `miniapp_data`,
+docs/api/miniapps.md says how it all fits. The person's tools are `miniapp_make`, `miniapp_change`, `miniapp_data`,
 `miniapp_list` and `miniapp_keep` (src/agent_tools/miniapp_tools.py); the routes, routes/miniapp_routes.py.
 """

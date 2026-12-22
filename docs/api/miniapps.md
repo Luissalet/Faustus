@@ -23,6 +23,8 @@ A change runs on a copy of the real data first. It cannot lose a list that holds
 
 Named lists of items and single values, in the app's own database (`data.py`). Every change is logged, so the data can be read, or put back, as it was at any moment. Two devices working at once keep both changes; without a network the changes wait in the device and go up later. `GET /api/miniapps/{id}/data.json` downloads everything.
 
+A sentence can be written in an app that is closed: `POST /api/miniapps/{id}/tell {text}` («apunta una lavadora de color») answers with what was written and with the operations that undo it. What can be understood from what the app already keeps needs no model (`tell.py`); the rest is read by the person's model with the code of the app in front, and it asks back instead of guessing.
+
 ## Years from now
 
 - The page is stored with the kit it was tested with (`panels/_kits/<build>`), and asks nothing of the internet.

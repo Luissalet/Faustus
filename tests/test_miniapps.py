@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from src import constants as constants_mod
 from src import panels, tool_index, tool_schemas
 from src.agent_tools import TOOL_HANDLERS, TOOL_TAGS
-from src.miniapps import data, health, host, house, jobs, kits, maker, probe, reminders, shell, store, things, words
+from src.miniapps import data, health, host, house, jobs, kits, maker, probe, reminders, shell, store, tell, things, words
 
 CODE = """function Lavadoras() {
   const cargas = useList('cargas', { order: 'newest' });
@@ -753,3 +753,51 @@ def test_the_worker_of_the_chat_leaves_the_windows_of_the_apps_alone():
     from pathlib import Path
     code = (Path(panels.__file__).resolve().parents[1] / "static" / "sw.js").read_text(encoding="utf-8")
     assert code.index("^\\/apps(") < code.index("caches.open(CACHE_NAME).then(async cache")      # it once answered their frames with the page of the chat
+
+
+def _rows(*values, **always):
+    return [{"id": str(i), "at": f"2026-12-{10 + i}T10:00:00+01:00", **always, **v} for i, v in enumerate(values)]
+
+
+@pytest.mark.parametrize("name, lists, text, wanted", [
+    ("Lavadoras", {"lavadoras": _rows({"tipo": "Color"}, {"tipo": "Blanca"}, {"tipo": "Color"}, {"tipo": "Delicada"})}, "Apunta una lavadora de color", [{"tipo": "Color"}]),
+    ("Lavadoras", {"lavadoras": _rows({"tipo": "Color"}, {"tipo": "Blanca"})}, "añade dos blancas a lavadoras", [{"tipo": "Blanca"}] * 2),
+    ("Lavadoras", {"lavadoras": _rows({}, {})}, "apunta una lavadora", [{}]),
+    ("La compra", {"cosas": _rows({"texto": "Pan"}, {"texto": "Huevos"}, {"texto": "Café molido"}, hecho=False)}, "Apunta leche de avena en la compra", [{"texto": "Leche de avena", "hecho": False}]),
+    ("Gastos", {"gastos": _rows({"importe": 12.5, "de": "Súper"}, {"importe": 40, "de": "Gasolina"}, dia="")}, "apunta 23,40 € de gasolina en gastos", [{"importe": 23.4, "de": "Gasolina", "dia": ""}]),
+    ("Agua", {"vasos": _rows({}, {})}, "log a glass in agua", None),                                                       # a word with no place
+    ("Lavadoras", {"lavadoras": _rows({"tipo": "Color"}, {"tipo": "Blanca"})}, "apunta una lavadora de lana", None),       # a value it has not seen
+    ("Lavadoras", {"lavadoras": _rows({"tipo": "Color"}, {"tipo": "Color"})}, "apunta una lavadora", None),                # which one was not said
+    ("La compra", {"cosas": _rows({"texto": "Pan"}, {"texto": "Huevos"}, {"texto": "Café"})}, "apunta leche, pan y huevos en la compra", None),
+    ("Puntos", {"tiradas": _rows({"quien": "Ana", "puntos": 3}, {"quien": "Leo", "puntos": 5})}, "apunta 7 puntos a Ana", [{"quien": "Ana", "puntos": 7}]),
+    ("Puntos", {"tiradas": _rows({"quien": "Ana", "puntos": 3}, {"quien": "Leo", "puntos": 5})}, "quita 7 puntos a Ana", None),
+])
+def test_a_sentence_goes_where_the_app_would_put_it(name, lists, text, wanted):
+    found = tell.understood({"lists": lists}, lists, name, text)
+    assert (found and found[1]) == wanted
+
+
+def test_telling_a_closed_app_and_taking_it_back(client, monkeypatch):
+    made = app()
+    for i, kind in enumerate(("Color", "Blanca", "Color")):
+        data.write(made["id"], [{"l": "lavadoras", "k": f"a{i}", "t": "put", "v": {"tipo": kind, "at": "2026-12-01T10:00:00+01:00"}}])
+    monkeypatch.setattr(maker, "_asker", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model is needed")))
+    said = client.post(f"/api/miniapps/{made['id']}/tell", json={"text": "Apunta una lavadora blanca"}).json()
+    rows = data.read(made["id"])["lists"]["lavadoras"]
+    assert said["said"] == "Blanca" and not said["model"] and len(rows) == 4 and rows[-1]["tipo"] == "Blanca" and rows[-1]["at"][:10] == time.strftime("%Y-%m-%d")
+    client.post(f"/api/miniapps/{made['id']}/data", json={"ops": said["undo"]})
+    assert len(data.read(made["id"])["lists"]["lavadoras"]) == 3
+
+
+def test_what_is_not_clear_is_read_by_the_model_with_the_code_in_front(monkeypatch):
+    made = app()
+    data.write(made["id"], [{"l": "lavadoras", "k": "a0", "t": "put", "v": {"tipo": "Color"}}])
+    model = Script('{"add": [{"list": "otra", "item": {}}]}', '```json\n{"set": [{"list": "lavadoras", "id": "a0", "fields": {"tipo": "Lana"}}], "values": {"meta": 3}, "said": "La última era de lana."}\n```')
+    out = asyncio.run(tell.tell(made["id"], "la última era de lana, y la meta son tres", ask=model))
+    now = data.read(made["id"])
+    assert out["said"] == "La última era de lana" and now["lists"]["lavadoras"][0]["tipo"] == "Lana" and now["values"]["meta"] == 3
+    data.write(made["id"], out["undo"])
+    now = data.read(made["id"])
+    assert now["lists"]["lavadoras"] == [{"tipo": "Color", "id": "a0"}] and "meta" not in now["values"]
+    with pytest.raises(panels.PanelError, match="De qué tipo"):
+        asyncio.run(tell.tell(made["id"], "apunta algo raro", ask=Script('{"ask": "¿De qué tipo?"}')))
