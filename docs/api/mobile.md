@@ -378,8 +378,9 @@ notifications while closed.
   are unauthenticated (`app.py`'s `AUTH_EXEMPT_EXACT`): the very first
   visit to the public shell needs them before any session cookie exists.
 - The service worker's `push` handler turns the payload shape documented
-  above into `self.registration.showNotification(...)`; `notificationclick`
-  focuses an existing Faustus tab (navigating it to the notification's
+  above into `self.registration.showNotification(...)`. A payload may also
+  carry `actions: [{title, url}]`: each one is a button of the notification
+  that opens its own address. `notificationclick` focuses an existing Faustus tab (navigating it to the notification's
   `url`) or opens a new one; `pushsubscriptionchange` re-subscribes and
   re-registers with `/api/push/*` on its own if the push service ever
   rotates a subscription's keys out from under the browser.
