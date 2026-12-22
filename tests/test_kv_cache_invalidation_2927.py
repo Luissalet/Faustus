@@ -461,3 +461,21 @@ def test_payload_omits_session_id_when_not_provided(monkeypatch):
     assert len(captured) == 1
     assert "session_id" not in captured[0]
     assert "cache_prompt" not in captured[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message,spoken", [("Cuenta algo largo", None), ("¿Sigues ahí?", None),
+                                            ("Haz una tabla con los gastos de la casa", "español"), ("Tell me what the weather is like", "English")])
+async def test_the_date_block_does_not_decide_the_language_of_a_plain_chat(monkeypatch, message, spoken):
+    """The date block is in English: a short message in Spanish was sent with «the user is writing in English»."""
+    chat_helpers = _install_chat_helpers_stubs(monkeypatch)
+    from src import reply_language
+    monkeypatch.setattr(reply_language, "fallback_language", lambda: None)
+    sess, request, chat_handler, chat_processor = _build_context_harness(monkeypatch, chat_helpers, history=[])
+    ctx = await chat_helpers.build_chat_context(
+        sess=sess, request=request, chat_handler=chat_handler, chat_processor=chat_processor,
+        message=message, session_id="session-L",
+    )
+    notes = [m["content"] for m in ctx.messages if "reply language]" in str(m.get("content"))]
+    assert len(notes) == (1 if spoken else 0)
+    assert all(spoken in n for n in notes)

@@ -989,6 +989,10 @@ async def build_chat_context(
     # preface+history prefix, so that prefix stays byte-identical turn over
     # turn (modulo the genuinely new history entries) and the cache survives.
     if not agent_mode:
+        # The blocks added below are in English and carry no mark: reading the
+        # language after them told the model that a short message in Spanish
+        # was written in English.
+        _spoken_messages = list(messages)
         if not incognito:
             from src.studio_lessons import context_message as _studio_lesson_message
 
@@ -1017,7 +1021,7 @@ async def build_chat_context(
         # never detect the directive instead of the user.
         try:
             from src.reply_language import context_message as _reply_language_message
-            _language_msg = _reply_language_message(messages)
+            _language_msg = _reply_language_message(_spoken_messages)
             if _language_msg:
                 if messages and messages[-1].get("role") == "user":
                     messages.insert(len(messages) - 1, _language_msg)
