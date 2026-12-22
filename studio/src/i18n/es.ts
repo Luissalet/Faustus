@@ -11572,6 +11572,7 @@ export const es: Record<string, string> = {
   "ffmpeg not available": "ffmpeg no disponible",
   "field": "campo",
   "file access": "acceso a archivos",
+  "file not found": "El archivo ya no está donde estaba.",
   "filed by an agent": "archivado por un agente",
   "finish": "terminar",
   "finished": "terminó",

@@ -56,7 +56,8 @@ function ConflictView({ base, mine, theirs, saving, onKeepMine, onTakeTheirs, on
   );
 }
 
-const same = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase().endsWith(b.replace(/\\/g, '/').toLowerCase()) || b.replace(/\\/g, '/').toLowerCase().endsWith(a.replace(/\\/g, '/').toLowerCase());
+const slashed = (path: string) => `/${path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()}`;
+const same = (a: string, b: string) => slashed(a).endsWith(slashed(b)) || slashed(b).endsWith(slashed(a));
 
 /** The last turn that changed this file, with the state of the folder before it. */
 function changedBy(turns: Turn[], path: string): { checkpoint: string; files: string[]; messageId?: string; turn: Turn } | null {
@@ -351,7 +352,7 @@ export function FilePane({ file, draft, dispatch, onNotice, turns, busy }: {
           ))}
         </nav>
       )}
-      {error && !bytes && <p className="fs-notice fs-beside__notice" data-tone="danger">{error}</p>}
+      {error && !bytes && <p className="fs-notice fs-beside__notice" data-tone="danger">{t(error)}</p>}
       {draft && data && draft.base !== data.text && !conflict && <p className="fs-notice fs-beside__notice" role="status">{t('The file changed outside this editor. Your draft is preserved.')}</p>}
       {conflict && data && <ConflictView base={draft?.base ?? data.text} mine={conflict.mine} theirs={conflict.theirs.text} saving={saving} onKeepMine={() => void keepMine()} onTakeTheirs={takeTheirs} onCancel={() => setConflict(null)} />}
 

@@ -2240,6 +2240,7 @@ File content	Contenido del archivo
 File deleted	Archivo borrado
 File name	Nombre del archivo
 File neighborhood	Vecindario del fichero
+file not found	El archivo ya no está donde estaba.
 File path	Ruta del fichero
 File provenance	Procedencia del archivo
 File saved.	Archivo guardado.
@@ -13341,3 +13342,4 @@ Try a request	Prueba una petición
 not offered	no se ofrece
 solved requests remembered	peticiones resueltas recordadas
 It only opens on its own computer, which is not open to the phone.	Solo se abre en su ordenador, que no está abierto al móvil.
+Turn into: {what}	Convertir en: {what}

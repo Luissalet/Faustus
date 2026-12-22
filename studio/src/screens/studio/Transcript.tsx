@@ -135,7 +135,7 @@ export interface TranscriptProps {
   /** Make an earlier answer the current one (the chat's tail from there). */
   onUseVersion?: (versionId: string) => void;
   /** Side panel hooks: a workspace file, a living document, a worker to re-run. */
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, folder?: string) => void;
   onOpenDoc?: (docId: string, title?: string) => void;
   /** Lote 50 (BENCH-03 wiring): open the evidence inspector for one
    *  `EvidenceRef` a tool call attached to its result (`step.evidenceRefs`). */
@@ -2106,7 +2106,7 @@ function AssistantTurn({
   onNotice,
   alternatives,
   onUseVersion,
-  onOpenFile,
+  onOpenFile: openIn,
   onOpenDoc,
   onOpenEvidence,
   onRerun,
@@ -2163,6 +2163,9 @@ function AssistantTurn({
   // long transcript, at any moment) renders straight off the prop, no
   // batching in the way.
   const turn = useFrameBatched(liveTurn, liveTurn.streaming);
+  // A talk can change of folder: what a turn read or wrote is in the one it worked in.
+  const folder = turn.summary?.workspace;
+  const onOpenFile = useMemo(() => openIn && ((path: string) => openIn(path, folder)), [openIn, folder]);
   // CMP-12 (W3-A): "Guardar como receta" on a finished turn's TURN SUMMARY —
   // `POST /api/recipes/from-run/{run_id}` (`adapters/strategy.ts`'s
   // `createRecipeFromRun`). `run_id` here IS the session id: the run log

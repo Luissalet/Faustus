@@ -128,6 +128,7 @@ import { QUEUE_CHANGED, Queued } from './studio/Queued';
 import { CoordinationStatus } from './studio/CoordinationStatus';
   import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
+import { besideAction } from './studio/output-files';
 import { autoOpenEnabled, isWideTab } from './studio/panel';
 import { LINE_BACK, lineIsOff } from '../shell/useLine';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
@@ -4325,7 +4326,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     onDelete,
     onNotice: say,
     onUseVersion: (id) => void adoptVersion(id),
-    onOpenFile: workspace ? (path) => panelDispatch({ type: 'file', workspace, path }) : undefined,
+    onOpenFile: workspace ? (path, folder) => panelDispatch({ type: 'file', workspace: folder || workspace, path }) : undefined,
     onOpenDoc: (docId, title) => {
       const open = (id: string) => panelDispatch({ type: 'doc', doc: { streaming: false, id, title: '', language: '', content: '', version: 0, suggestions: [] } });
       if (docId) { open(docId); return; }
@@ -4513,7 +4514,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               label={panel.open ? t('Close the side panel') : t('Side panel: browser, document, file')}
               size="sm"
               badge={!panel.open && proposals.list.length > 0}
-              onClick={() => panelDispatch(panel.open ? { type: 'close' } : { type: 'open' })}
+              onClick={() => panelDispatch(panel.open ? { type: 'close' } : besideAction(panel, turns ?? [], workspace, proposals.list.length))}
             />
             </>}
           </div>
@@ -4522,7 +4523,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             <button type="button" role="tab" aria-selected={!drawerOpen && !panel.open && !chatTool} onClick={() => { setDrawerOpen(false); panelDispatch({ type: 'close' }); if (chatTool) openChatWorkspace(null); }} data-testid="studio-view-chat">{t('Conversation')}</button>
             {panel.open && !chatTool
               ? <span className="fs-studio__view-slot" ref={setViewSlot} />
-              : <button type="button" role="tab" aria-selected={!drawerOpen && Boolean(chatTool)} data-dot={proposals.list.length > 0 || undefined} onClick={() => { setDrawerOpen(false); if (!panel.open) panelDispatch({ type: 'open' }); }} data-testid="studio-view-side">{panel.tab === 'doc' ? t('Document') : t('Beside')}</button>}
+              : <button type="button" role="tab" aria-selected={!drawerOpen && Boolean(chatTool)} data-dot={proposals.list.length > 0 || undefined} onClick={() => { setDrawerOpen(false); if (!panel.open) panelDispatch(besideAction(panel, turns ?? [], workspace, proposals.list.length)); }} data-testid="studio-view-side">{panel.tab === 'doc' ? t('Document') : t('Beside')}</button>}
           </div>}
         </header>}
 

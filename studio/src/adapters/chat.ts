@@ -1753,14 +1753,22 @@ function frameFrom(raw: Record<string, unknown>): BrowserFrame | null {
   };
 }
 
-export function diffFrom(raw: unknown): StepDiff | undefined {
+/** The server names the file of a diff with its last part alone: the whole path is in what was asked, or in the diff's own head. */
+function diffPath(name: string, command: string, text: string): string {
+  if (/[\\/]/.test(name)) return name;
+  const asked = /^\s*\{/.test(command) ? /"(?:path|file_path|file)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(command)?.[1].replace(/\\(["\\/])/g, '$1') : command.split('\n')[0].trim();
+  const head = /^\+\+\+ b\/(.+)$/m.exec(text)?.[1].trim();
+  return [asked, head].find((path) => path && path.split(/[\\/]/).pop() === name) ?? name;
+}
+
+export function diffFrom(raw: unknown, command = ''): StepDiff | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const d = raw as Record<string, unknown>;
   const text = str(d.text);
   if (!text) return undefined;
   return {
     text,
-    file: str(d.file, 'diff'),
+    file: diffPath(str(d.file, 'diff'), command, text),
     added: num(d.added) ?? 0,
     removed: num(d.removed) ?? 0,
     newFile: Boolean(d.new_file),
@@ -1922,7 +1930,7 @@ export function toolEventsFrom(meta: Record<string, unknown>): HistoryToolEvent[
       output: str(ev.output),
       exitCode: num(ev.exit_code) ?? null,
       ...toolOutcomeFrom(ev),
-      diff: diffFrom(ev.diff),
+      diff: diffFrom(ev.diff, str(ev.command)),
       screenshot: safeFrameSrc(ev.screenshot) || undefined,
       docId: str(ev.doc_id) || undefined,
       ask: askRaw
@@ -1995,7 +2003,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
         output: str(raw.output),
         exitCode: num(raw.exit_code) ?? null,
         ...toolOutcomeFrom(raw),
-        diff: diffFrom(raw.diff),
+        diff: diffFrom(raw.diff, str(raw.command)),
         docId: str(raw.doc_id) || undefined,
         screenshot: safeFrameSrc(raw.screenshot) || undefined,
         browserUrl: str(raw.browser_url).slice(0, 2048) || undefined,

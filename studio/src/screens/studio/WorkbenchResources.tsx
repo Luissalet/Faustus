@@ -9,7 +9,7 @@ import { shapeOf } from '../beside/shapes';
 import type { Turn } from './model';
 import { fileKey, type DocState, type PanelState, type PanelAction } from './panel';
 import { locale, t } from '../../i18n';
-import { outputFiles } from './output-files';
+import { resultFiles } from './output-files';
 
 const external = (url: string) => /^https?:\/\//i.test(url);
 const ICONS: Record<string, LucideIcon> = { prose: FileText, code: Code, table: Table2, page: Globe, picture: ImageIcon, pdf: FileText, piece: Box };
@@ -39,7 +39,7 @@ export function WorkbenchResources({ kind, state, turns, workspace, project, dis
     if (step.docId && !docs.has(step.docId)) docs.set(step.docId, { id: step.docId, title: '', language: '', content: '', version: 0, streaming: false, suggestions: [] });
   }
   const nameOf = useDocNames([...docs.values()].filter((d) => !d.title && d.id).map((d) => d.id!));
-  const files = [...new Map([...outputFiles(turns).map((path) => ({ workspace, path })), ...state.files].map((f) => [fileKey(f), f])).values()];
+  const files = [...new Map([...resultFiles(turns, workspace), ...state.files].map((f) => [fileKey(f), f])).values()];
   const touched = new Map(aggregateFileChanges(turns.flatMap((turn) => turn.steps.flatMap((s) => (s.diff && s.state === 'succeeded' ? [s.diff] : [])))).map((row) => [row.file, row]));
   const images = [...new Set(turns.flatMap((turn) => turn.images))].filter((url) => external(url) || url.startsWith('/api/'));
   const sources = new Map(turns.flatMap((turn) => turn.sources).filter((s) => external(s.url)).map((s) => [s.url, s]));

@@ -178,7 +178,9 @@ assert.doesNotMatch(assist, /waSend\(|waUpload\(/, 'Ask Faustus never sends a me
 
 // Layout stays full-height; bubbles never stretch vertically; max 65% width.
 const css = readFileSync(new URL('../src/screens/whatsapp/whatsapp.css', import.meta.url), 'utf8');
-assert.match(css, /block-size: calc\(100dvh - 2 \* var\(--fs-space-7\)\)/, 'the screen still owns full viewport height');
+assert.match(css, /\.fs-screen\.fs-wa \{[^}]*block-size: 100%/, 'the screen owns the whole main area');
+const shell = readFileSync(new URL('../src/shell/AppShell.tsx', import.meta.url), 'utf8');
+assert.match(shell, /pathname === '\/agora' \|\| pathname === '\/whatsapp'/, 'the shell gives it that area, with no page scroll');
 assert.match(css, /\.fs-wa__bubble-row \{[^}]*max-width: none/, 'a chat row still spans the pane, not the shell 65ch cap');
 assert.match(css, /\.fs-wa__bubbles \{[^}]*align-content: start/, 'bubbles hug their content and never stretch vertically');
 assert.match(css, /max-inline-size:\s*65%/, 'a bubble is at most 65% of the pane width');
@@ -186,7 +188,6 @@ assert.match(css, /max-inline-size:\s*65%/, 'a bubble is at most 65% of the pane
 const appShell = readFileSync(new URL('../src/shell/AppShell.tsx', import.meta.url), 'utf8');
 assert.match(appShell, /const WhatsAppScreen = lazyChunk\(\(\) => import\('\.\.\/screens\/whatsapp\/WhatsApp'\)\.then\(\(m\) => \(\{ default: m\.WhatsAppScreen \}\)\)\)/, 'AppShell lazy-loads the WhatsApp screen');
 assert.match(appShell, /<Route path="\/whatsapp" element=\{<WhatsAppScreen \/>\}/, 'AppShell routes /whatsapp');
-assert.match(appShell, /pathname\.startsWith\('\/whatsapp'\)/, "AppShell's wide-screen list includes /whatsapp");
 
 const routes = readFileSync(new URL('../src/shell/routes.ts', import.meta.url), 'utf8');
 assert.match(routes, /\{ path: '\/whatsapp', label: 'WhatsApp', icon: MessageCircle \}/, 'TOOLS lists /whatsapp right after Connectors');
