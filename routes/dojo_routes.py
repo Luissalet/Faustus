@@ -16,6 +16,7 @@ from src.chat_bridges.turn import resolve_owner
 from src.contracts.base import now_iso
 from src.dojo import images, models, runner, sources, store, teacher
 from src.dojo.knowledge import Knowledge
+from src.dojo.practicals import desk
 from src.owner_identity import auth_disabled, effective_storage_owner
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,8 @@ class DojoRoute(APIRoute):
                 }) from exc
             except images.BadImage as exc:
                 raise HTTPException(422, str(exc)) from exc
+            except desk.RoundError as exc:
+                raise HTTPException(exc.status, {"message": str(exc), "reason": exc.says}) from exc
             except store.Missing as exc:
                 raise HTTPException(404, str(exc)) from exc
             except store.Conflict as exc:
@@ -418,9 +421,54 @@ def setup_dojo_routes(skills_manager, memory_manager, memory_vector):
                 "reliability_average": proposal.get("reliability_average")},
                 parent=proposal_id)
 
+    # -- errands in a practice house (src/dojo/practicals) -------------------------------------------------------------------------
+    @router.get("/rounds")
+    async def rounds(request: Request):
+        owner = await run_in_threadpool(_owner, request)
+        return {**await run_in_threadpool(desk.overview), "models": await runner.models(owner)}
+
+    @router.get("/rounds/{name}")
+    def round_detail(name: str, request: Request):
+        _owner(request)
+        return desk.one(name)
+
+    @router.post("/rounds/compare")
+    def round_compare(body: models.RoundPair, request: Request):
+        _owner(request)
+        return desk.compared(body.before, body.after)
+
+    @router.post("/rounds", status_code=202)
+    async def round_start(body: models.RoundStart, request: Request):
+        owner = await run_in_threadpool(_owner, request)
+        route = await runner.model_route(owner, body.endpoint_id, body.model)
+        row = await run_in_threadpool(lambda: desk.start(
+            body.name, house=body.house, url=route[0], model=route[1], language=body.language, group=body.group, subject=body.subject, ids=body.errands))
+        return {"record": {"id": row["name"], **row}}
+
+    @router.post("/rounds/{name}/stop", status_code=202)
+    def round_stop(name: str, request: Request):
+        _owner(request)
+        return {"record": {"id": name, **desk.stop(name)}}
+
+    @router.post("/rounds/bring", status_code=201)
+    def round_bring(body: models.RoundFile, request: Request):
+        _owner(request)
+        row = desk.bring(body.name, body.path)
+        return {"record": {"id": row["name"], **row}, "undo": "round:" + row["name"]}
+
+    @router.post("/rounds/{name}/remove")
+    def round_remove(name: str, request: Request):
+        _owner(request)
+        desk.remove(name)
+        return {"record": {"id": name}, "undo": "round:" + name}
+
     @router.post("/undo")
     def undo(body: models.Undo, request: Request):
         owner = _owner(request)
+        if body.token.startswith("round:"):
+            name = body.token.removeprefix("round:")
+            # What was removed comes back; what was brought is taken away.
+            return {"record": {"id": name, **(desk.remove(name) if desk.exists(name) else desk.restore(name))}}
         if "." in body.token:
             if _teacher(request)["teacher"] != "studio":
                 raise HTTPException(403, "Restore shared lessons in Studio")

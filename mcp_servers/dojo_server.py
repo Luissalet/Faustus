@@ -17,7 +17,7 @@ from mcp_servers.app_dock_server import _headers
 from src.constants import internal_api_base
 from src.dojo.models import (
     AttemptRef, Compare, Deposit, Exam, ExamRef, HistoricalAttempt, ImportCase, ImportMark,
-    Launch, Proposal, ReviewMark, RoundImport, Undo,
+    Launch, Proposal, ReviewMark, RoundFile, RoundImport, RoundPair, RoundRef, RoundStart, Undo,
 )
 from src.stdio_guard import guard
 
@@ -41,11 +41,18 @@ OPERATIONS = {
     "dojo_mark_import": ("Import an existing teacher review and source. Returns undo.", "POST", "/history/marks", ImportMark),
     "dojo_teach": ("Publish one skill, rule or memory lesson for station_id or station_ids. Returns undo.", "POST", "/lessons", Deposit),
     "dojo_grade_propose": ("Propose a station grade using existing marks. Returns undo.", "POST", "/proposals", Proposal),
+    "dojo_errands": ("Errands for a practice house with their trap and checks, and the rounds done, with marks by subject.", "GET", "/rounds", None),
+    "dojo_round": ("Read a round errand by errand: mark, each check, answer and calls.", "GET", "/rounds/{name}", RoundRef),
+    "dojo_round_compare": ("Compare two rounds: marks by subject, what got better and what got worse.", "POST", "/rounds/compare", RoundPair),
+    "dojo_round_start": ("Ask errands to the Faustus of a practice house with a local model. The same name goes on with a round that was cut.", "POST", "/rounds", RoundStart),
+    "dojo_round_stop": ("Stop a round and keep what it has done.", "POST", "/rounds/{name}/stop", RoundRef),
+    "dojo_round_bring": ("Keep a round made from the command line. Returns undo.", "POST", "/rounds/bring", RoundFile),
+    "dojo_round_remove": ("Take a round out of the list. Returns undo.", "POST", "/rounds/{name}/remove", RoundRef),
     "dojo_undo": ("Undo a change by its token.", "POST", "/undo", Undo),
 }
 
 
-READ_OPERATIONS = frozenset({"dojo_summary", "dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key"})
+READ_OPERATIONS = frozenset({"dojo_summary", "dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key", "dojo_errands", "dojo_round", "dojo_round_compare"})
 
 
 @server.list_tools()
@@ -64,6 +71,8 @@ async def call_tool(name, arguments):
     args = model.model_validate(arguments).model_dump() if model else {}
     if "{attempt_id}" in path:
         path = path.format(attempt_id=quote(args.pop("attempt_id"), safe=""))
+    elif "{name}" in path:
+        path = path.format(name=quote(args.pop("name"), safe=""))
     elif "{exam_id}" in path:
         path = path.format(exam_id=quote(args.pop("exam_id"), safe=""))
     base = (os.getenv("FAUSTUS_INTERNAL_API_URL") or os.getenv("FAUSTUS_URL") or internal_api_base()).rstrip("/")

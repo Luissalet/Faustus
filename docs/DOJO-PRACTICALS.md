@@ -21,6 +21,18 @@ python -m src.dojo.practicals report before=FILE after=FILE         marks by sub
 
 Before each errand the apps it uses go back to the photo and the night queue of the house is emptied. Faustus is asked with its memory off and the conversation is deleted afterwards, so one attempt does not teach the next.
 
+## From the Dojo
+
+**Dojo → Errands** shows every errand with what is easy to get wrong and what is looked at, and the rounds done: marks by subject, two rounds side by side, and for each errand its checks, its answer and its calls. A new round takes a name, the folder of a practice house and a local model; the same name goes on with a round that was cut. One round runs at a time. Rounds are kept in `<data>/dojo/rounds/`.
+
+| Tool | What it does |
+| --- | --- |
+| `dojo_errands` | The errands and the rounds, with their marks |
+| `dojo_round`, `dojo_round_compare` | One round errand by errand; two rounds, with what got better and worse |
+| `dojo_round_start`, `dojo_round_stop` | Run a round in a practice house, or stop it and keep what is done |
+| `dojo_round_bring` | Keep a round made with `sit --out`. Returns undo |
+| `dojo_round_remove` | Take a round out of the list. Returns undo |
+
 ## An errand
 
 Errands are JSON files, `{"cases": [...]}`, in `src/dojo/practicals/cases/`, in `<data>/dojo/cases/` and in the folders of `DOJO_CASES_DIR`. One with the same `id` as another replaces it.

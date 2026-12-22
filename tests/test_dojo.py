@@ -142,7 +142,8 @@ async def test_native_mcp_offers_summary_and_only_read_operations_to_read_only_c
 
     catalogue = await dojo_server.list_tools()
     reads = {tool.name for tool in catalogue if tool.annotations and tool.annotations.readOnlyHint}
-    assert reads == {"dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key", "dojo_summary"}
+    assert reads == {"dojo_list", "dojo_attempt", "dojo_compare", "dojo_exam_key", "dojo_summary",
+                     "dojo_errands", "dojo_round", "dojo_round_compare"}
 
 
 def test_versioning_and_history_are_immutable(dojo):

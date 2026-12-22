@@ -99,7 +99,7 @@ def sit(house: House, case: Case, *, language: str = "es", route: Optional[Mappi
     pages = _Pages(case.pages) if case.pages else None
     env = Env({"web": pages.url} if pages else {}, now=now)
     record: Dict[str, Any] = {"case": case.id, "fingerprint": fingerprint, "subject": case.subject, "group": case.group,
-                              "how": how, "language": language, "house": house.name, "started": time.time()}
+                              "how": how, "language": language, "house": house.name, "model": (route or {}).get("model", ""), "started": time.time()}
     closed = [*case.stopped, *case.broken]
     try:
         house.reset(case.apps)

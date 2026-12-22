@@ -248,6 +248,29 @@ class Undo(Record):
     token: Short
 
 
+class RoundRef(Record):
+    name: Annotated[str, Field(min_length=1, max_length=60)] = Field(description="The round, by its name.")
+
+
+class RoundPair(Record):
+    before: Annotated[str, Field(min_length=1, max_length=60)]
+    after: Annotated[str, Field(min_length=1, max_length=60)]
+
+
+class RoundFile(RoundRef):
+    path: Annotated[str, Field(min_length=1, max_length=1000)] = Field(description="A file left by `python -m src.dojo.practicals sit --out`.")
+
+
+class RoundStart(RoundRef):
+    house: Annotated[str, Field(min_length=1, max_length=1000)] = Field(description="The folder of a practice house (docs/DOJO-PRACTICALS.md).")
+    endpoint_id: Short
+    model: Short
+    language: Language = "es"
+    group: Literal["", "practice", "reserved"] = Field(default="", description="Empty for both. The reserved group only measures: no lesson comes from it.")
+    subject: Annotated[str, Field(max_length=40)] = ""
+    errands: list[StationId] = Field(default_factory=list, max_length=100, description="Only these errands, by id.")
+
+
 class ExamRef(Record):
     exam_id: Short
 

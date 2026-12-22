@@ -7,6 +7,8 @@
     marking.py      reads the apps after the errand and gives the mark
     sitting.py      one errand from end to end
     rounds.py       waits for the model, sums the marks up by subject and compares two rounds
+    standin.py      a model that follows the steps of an errand, to see that the way through Faustus is open
+    desk.py         the rounds the Dojo keeps: started, stopped, brought from a file and read again
 
 What Faustus says counts only where the errand is to say something. The rest is read from the apps with their own tools, so
 a good explanation of work that was not done gets nothing.
