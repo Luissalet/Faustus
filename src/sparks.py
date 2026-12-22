@@ -204,7 +204,12 @@ def _endpoints_from_prometheus() -> Optional[List[Dict[str, Any]]]:
     code, body = _request("GET", "/api/endpoints")
     if code != 200 or not isinstance(body, dict):
         return None
-    return [e for e in body.get("endpoints", []) if isinstance(e, dict) and e.get("recipe") and e.get("base_url")]
+    out = [e for e in body.get("endpoints", []) if isinstance(e, dict) and e.get("recipe") and e.get("base_url")]
+    line = body.get("queue") if isinstance(body.get("queue"), dict) else {}
+    if line.get("base_url") and line.get("recipe") and line.get("models") and not any(_kind(e) == "chat" for e in out):
+        # Nothing is loaded, and the queue of the model is there: it says so at once and until when, and what can wait waits in it.
+        out.append({"recipe": line["recipe"], "base_url": line["base_url"], "models": line["models"], "queue": True, "away": True})
+    return out
 
 
 def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any]], known: Dict[str, str]) -> Dict[str, str]:
@@ -235,7 +240,8 @@ def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any
             if live:
                 models = [m for m in (live.get("models") or []) if m]
                 row.base_url = live["base_url"]
-                direct[row.id] = str(live.get("direct_url") or "")
+                if live.get("direct_url"):
+                    direct[row.id] = str(live["direct_url"])
                 row.is_enabled = True
                 row.cached_models = json.dumps(models)
                 row.pinned_models = json.dumps(models)
@@ -350,7 +356,8 @@ def sync() -> Dict[str, Any]:
             return {"ok": False, "error": "disabled", "action": "none",
                     "default": effective_default(), "advisory": "Sparks synchronization is disabled; the configured model stays selected. Choose another model explicitly to change it."}
         everything = _endpoints_from_prometheus()
-        running = None if everything is None else [e for e in everything if _kind(e) == "chat"]
+        running = None if everything is None else [e for e in everything if _kind(e) == "chat" and not e.get("away")]
+        in_line = [e for e in everything or [] if e.get("away")]
         if running is None:
             # A failed observation is not evidence that the selected model disappeared.
             eff = effective_default()
@@ -375,7 +382,7 @@ def sync() -> Dict[str, Any]:
         stray = {k: v for k, v in cfg["endpoints"].items() if k in non_chat}
         if stray:   # a chat endpoint made for a non-chat server before Faustus knew the kind: not a chat model, remove it
             _forget_managed(stray)
-        ids = _upsert_endpoints(running, recipes, {k: v for k, v in cfg["endpoints"].items() if k not in non_chat})
+        ids = _upsert_endpoints(running + in_line, recipes, {k: v for k, v in cfg["endpoints"].items() if k not in non_chat})
         patch: Dict[str, Any] = {}
         aux: Dict[str, List[Dict[str, Any]]] = {}
         for e in everything or []:

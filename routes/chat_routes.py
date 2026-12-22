@@ -4047,8 +4047,8 @@ def setup_chat_routes(
                                             data["endpoint_id"] = _actual_route.get("endpoint_id")
                                             data["endpoint_label"] = _actual_route.get("endpoint_label")
                                             yield f'data: {json.dumps(data)}\n\n'
-                                        elif data.get("type") == "paused":
-                                            yield chunk
+                                        elif data.get("type") == "paused" or data.get("reason") == "sparks_service_unavailable":
+                                            yield chunk             # paused, or waiting for the model: its place, or until when
                                         elif data.get("type") == "finish":
                                             _chat_finish_reason = str(data.get("finish_reason") or "").strip().lower() or _chat_finish_reason
                                         elif data.get("type") == "usage":

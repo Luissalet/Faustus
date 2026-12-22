@@ -150,13 +150,25 @@ async def test_with_the_model_unloaded_the_turn_says_until_when_and_goes_on(queu
     monkeypatch.setattr(core, "_retry_delay", lambda *a, **k: 0)
 
     async def back(attempt):
-        queue["error"] = None
+        if attempt == 3:
+            queue["error"] = None
 
     monkeypatch.setattr(core, "_wait_for_sparks_service", back)
-    chunks = [c async for c in core._stream_sparks_service(queue["url"], MODEL, SAY, max_retries=1)]
-    said = json.loads(next(c for c in chunks if "sparks_service_unavailable" in c)[6:])
+    started = time.monotonic()
+    chunks = [c async for c in core._stream_sparks_service(queue["url"], MODEL, SAY, max_retries=3)]
+    assert time.monotonic() - started < 5 and len(queue["asked"]) == 4, "the thirty seconds of Retry-After are not waited in silence"
+    said, = [json.loads(c[6:]) for c in chunks if "sparks_service_unavailable" in c]          # once, and not with each look
     assert said["detail"] == "Modelo descargado, vuelve a las 7:00. El turno sigue cuando esté." and direct == []
     assert "".join(json.loads(c[6:]).get("delta") or "" for c in chunks if c.startswith("data: {")) == "hola"
+
+
+async def test_a_whole_answer_that_cannot_be_now_says_why_at_once(queue, monkeypatch):
+    from fastapi import HTTPException
+
+    queue["error"] = (429, {"error": {"code": "paused_by_person", "message": "Parado por ti en la cola del modelo", "retry_after": 3600}})
+    with pytest.raises(HTTPException) as stopped:
+        await core.llm_call_async(queue["url"], MODEL, SAY, workload="background", max_retries=3)
+    assert stopped.value.detail == "Parado por ti en la cola del modelo" and len(queue["asked"]) == 1
 
 
 async def test_the_night_is_paused_and_not_dropped(monkeypatch):
@@ -216,3 +228,49 @@ def test_when_only_the_queue_is_down_it_goes_to_the_model_itself(monkeypatch):
     sparks._upsert_endpoints([live], [], {"ds": ident})
     assert base() == "http://spark:8887/v1", "and back in the line with the next look at the catalogue"
     assert sparks.go_direct("otro") is False
+
+
+def test_with_nothing_loaded_the_queue_is_still_the_way_in(monkeypatch):
+    """The model can be unloaded for days: a turn is told so, instead of finding no model at all."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    import core.database as cdb
+    from core.database import Base, ModelEndpoint
+    from src.settings import load_settings, save_settings
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.delenv("FAUSTUS_APP_DISCOVERY", raising=False)
+    monkeypatch.setattr(cdb, "SessionLocal", sessionmaker(bind=engine, autoflush=False))
+    import routes.prefs_routes as pr
+    monkeypatch.setattr(pr, "_load", lambda: {})
+    settings = load_settings()
+    settings["default_endpoint_id"], settings["default_model"] = "", ""
+    save_settings(settings)
+    served = {"recipe": "ds", "title": "DS", "base_url": "http://spark:8887/v1", "direct_url": "http://spark:8888/v1", "queue": True, "models": [MODEL], "default": True}
+    line = {"base_url": "http://spark:8887/v1", "recipe": "ds", "models": [MODEL], "ready": True, "why": None, "back_at": None}
+    said = {"endpoints": [served], "queue": line}
+
+    def request(method, path, body=None, *, timeout=0, url=None):
+        if path == "/api/endpoints":
+            return 200, said
+        return (200, {"recipes": [{"name": "ds", "title": "DS"}]}) if path == "/api/ui/call" else (None, None)
+
+    monkeypatch.setattr(sparks, "_request", request)
+    first = sparks.sync()
+    ident = first["endpoints"]["ds"]
+    assert first["running"] == ["ds"] and first["default"]["endpoint_id"] == ident
+
+    said.update(endpoints=[], queue={**line, "ready": False, "why": "unloaded"})
+    then = sparks.sync()
+    with cdb.SessionLocal() as db:
+        row = db.query(ModelEndpoint).filter(ModelEndpoint.id == ident).first()
+        assert row.is_enabled and row.base_url == "http://spark:8887/v1"
+    assert then["running"] == [] and then["endpoint_status"] == "unavailable", "it is not said to be serving"
+    assert then["default"]["endpoint_id"] == ident and load_settings()["sparks_direct_urls"][ident] == "http://spark:8888/v1"
+
+    said.pop("queue")
+    sparks.sync()
+    with cdb.SessionLocal() as db:
+        assert not db.query(ModelEndpoint).filter(ModelEndpoint.id == ident).first().is_enabled, "without a queue, as before"

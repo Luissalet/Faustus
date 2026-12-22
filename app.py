@@ -352,6 +352,7 @@ app.add_middleware(_SlowRequestLogMiddleware)
 from src.hoard_link import modelq as _modelq  # noqa: E402
 
 app.add_middleware(_modelq.Middleware)
+_modelq.watch_httpx("faustus")          # a probe or a check made with a client of its own says whose it is too
 
 # ========= AUTH =========
 from routes.auth_routes import setup_auth_routes, SESSION_COOKIE

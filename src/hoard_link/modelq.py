@@ -449,7 +449,7 @@ def _to_the_model(method: str, url: str) -> bool:
     return method == "POST" and path.endswith(_ASKS) and (is_queue(url) or "/api/global-model/" in path and near(url))
 
 
-def watch_httpx() -> bool:
+def watch_httpx(app: str = "") -> bool:
     """An app that asks the model with a client of its own says who waits too, without a line of code: the headers are put on what goes to the
     queue, and only there. :func:`install` calls it."""
     try:
@@ -462,7 +462,7 @@ def watch_httpx() -> bool:
     def dress(request: Any) -> None:
         try:
             if "x-hoard-app" not in request.headers and _to_the_model(request.method, str(request.url)):
-                request.headers.update(headers())
+                request.headers.update(headers(app=app))
         except Exception:  # noqa: BLE001 - it goes as it was
             pass
 

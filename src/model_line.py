@@ -42,8 +42,8 @@ def person_asks(request: Any, how: str = "chat", *, fresh: bool = False) -> None
     if is_agent_channel(request) or getattr(getattr(request, "state", None), "api_token", False):
         return
     modelq.open_turn(how, APP)
-    if fresh:                                            # the same again on purpose: not the answer it gave before
-        modelq._context.set({**modelq._context.get(), "fresh": True})             # noqa: SLF001
+    # Asking for the same again on purpose is not wanting the answer it gave before.
+    modelq._context.set({**modelq._context.get(), "where": how, **({"fresh": True} if fresh else {})})             # noqa: SLF001
 
 
 def _purpose(default: str = "") -> str:
@@ -150,9 +150,10 @@ def waiting() -> Optional[Wait]:
 
 
 def away_text(raw: Any) -> str:
-    """What the queue says when the model is not there («Modelo descargado, vuelve a las 7:00»), inside an error of a call."""
+    """What the queue says when it will not be now, inside an error of a call: «Modelo descargado, vuelve a las 7:00», or that the person
+    stopped it."""
     text = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
-    found = re.search(r"(Modelo descargado|El modelo (?:se está cargando|no responde))[^\"\\}]*", text)
+    found = re.search(r"(Modelo descargado|El modelo (?:se está cargando|no responde)|Parado por ti en la cola)[^\"\\}]*", text)
     return found.group(0).strip().rstrip(".") if found else ""
 
 

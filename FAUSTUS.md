@@ -12024,6 +12024,7 @@ Prometheus pone una cola delante del modelo de las Sparks y Faustus entra por el
 - Un turno de una persona (`/api/chat`, `/api/chat_stream`, regenerar) abre un turno y entra al momento. Con `workload="background"` la llamada cede y se pausa; el turno de noche va el último y sus piezas ya no se tiran al entrar una persona. Lo que pide una herramienta de una app hereda el turno, por el `_meta` de la llamada MCP.
 - La espera en la cola no cuenta en ningún plazo: ni el del primer token, ni el de inactividad, ni el de las llamadas sin streaming, que por la cola se piden a trozos y se devuelven enteras.
 - La conversación dice el puesto y el tiempo («Tercero, 40 s») y, con el modelo descargado, hasta cuándo.
+- Con el modelo descargado, Prometheus sigue dando la cola en su catálogo y la conexión se queda en ella: el turno dice al momento «Modelo descargado» (y la hora, si se sabe), una vez, y sigue solo cuando vuelve. Antes la conexión se apagaba y la conversación se quedaba sin modelo elegido.
 - Si la cola no contesta y el modelo sí (Prometheus reiniciándose), `sparks.go_direct` apunta la conexión al propio modelo; la siguiente sincronización vuelve a la cola.
 - Conservar o descartar una pieza de la noche se apunta a la función que gastó el modelo en ella. Se ve en Hub, Sistema, Modelo.
 

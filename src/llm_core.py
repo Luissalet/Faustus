@@ -5877,6 +5877,12 @@ async def _llm_call_async_impl(
                     attempt -= 1
                     continue
             if not r.is_success:
+                from src import model_line
+                _refusal = model_line.away_text(r.text)
+                if _refusal:
+                    # The model's queue says why it is not now. Asking again before its time is of no use, and it is no breakdown either.
+                    raise _annotate(HTTPException(r.status_code, _refusal), error_class="model_away",
+                                    retryable=r.status_code == 503, attempts=attempt)
                 friendly = _format_upstream_error(r.status_code, r.text, target_url)
                 classification = classify_http(status=r.status_code, headers=r.headers)
                 err_class = _retry_error_class(status=r.status_code)
@@ -8453,6 +8459,12 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                     async for chunk in _retry(_attempt, sampling_compatible=True):
                         yield chunk
                     return
+                from src import model_line
+                _refusal = model_line.away_text(raw)
+                if _refusal:
+                    yield _stream_status_error_chunk(r.status_code, _refusal, raw, error_class="model_away", attempts=_attempt,
+                                                     retryable=r.status_code == 503)
+                    return
                 friendly = _format_upstream_error(r.status_code, raw, target_url)
                 _should_retry, _wait, _classification, _retryable = _stream_retry_decision(
                     status=r.status_code, headers=r.headers, attempt=_attempt,
@@ -9203,7 +9215,7 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
     endpoint_id = _endpoint_id_for_url(url)
     endpoint_base = _endpoint_base_by_id(endpoint_id)
     attempt = 0
-    away = ""
+    away = told = ""
     while True:
         if attempt:
             if not away:                                    # nobody there to say why: the model may be up with its queue down
@@ -9247,6 +9259,10 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
                 yield buffered
             return
         attempt += 1
+        if away and away == told:                           # said once: it goes on being true
+            await _wait_for_sparks_service(attempt)
+            continue
+        told = away
         yield "data: " + json.dumps({"type": "harness_check", "status": "auto_continue",
             "reason": "sparks_service_unavailable", "retry": attempt, "model": model,
             **({"detail": f"{away}. El turno sigue cuando esté."} if away else {}),
