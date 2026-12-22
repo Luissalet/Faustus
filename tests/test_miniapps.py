@@ -507,6 +507,47 @@ def test_with_the_model_away_a_page_waits_and_a_conversation_does_not(monkeypatc
     assert len(asked) == 1
 
 
+def test_what_was_asked_for_goes_on_after_a_restart(client, monkeypatch, tests_say):
+    away = {"on": True}
+
+    async def ask(messages):
+        if away["on"]:
+            raise maker.ModelAway("El modelo está descargado hasta las 7:00")
+        return ANSWER, "guion"
+    monkeypatch.setattr(maker, "_asker", lambda *a, **k: ask)
+    monkeypatch.setattr(maker, "AWAY_EVERY_S", 0.01)
+
+    async def night():
+        asked = jobs.start("make", "Hazme un contador de lavadoras", state="saved", by="person")
+        left = jobs.start("make", "Una ruleta", state="saved", by="person")
+        await asyncio.sleep(0.05)
+        assert jobs.stop(left["id"])
+        await asyncio.sleep(0.02)
+        assert jobs.get(left["id"])["state"] == "stopped"
+        return asked["id"]                                   # and here the server stops, with one waiting
+
+    async def morning(job_id):
+        assert jobs.get(job_id)["state"] == "running"        # the page that follows it does not lose it
+        assert jobs.resume() == 1
+        for _ in range(200):
+            if jobs.get(job_id)["state"] != "running":
+                break
+            await asyncio.sleep(0.01)
+        return jobs.get(job_id)
+    job_id = asyncio.run(night())
+    jobs._jobs.clear()
+    away["on"] = False
+    done = asyncio.run(morning(job_id))
+    assert done["state"] == "done" and done["result"]["state"] == "saved" and not jobs._noted()
+    jobs._jobs.clear()
+    assert jobs.get(job_id) is None and jobs.resume() == 0
+
+
+def test_a_request_that_is_there_every_time_faustus_falls_is_left(monkeypatch):
+    jobs._write({"id": "m0000000001", "kind": "make", "app": "", "request": "Algo", "owner": "", "more": {}, "started": time.time(), "tries": jobs.TRIES})
+    assert jobs.resume() == 0 and jobs.get("m0000000001")["state"] == "failed" and not jobs._noted()
+
+
 def test_what_the_model_says_when_it_is_away(monkeypatch):
     from src import fresh_llm
 
@@ -524,6 +565,13 @@ def test_what_the_model_says_when_it_is_away(monkeypatch):
     status = [503, "Modelo descargado, vuelve a las 7:00"]
     with pytest.raises(maker.ModelAway, match="^Modelo descargado, vuelve a las 7:00$"):
         asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+
+    async def nobody(*a, **kw):
+        raise HTTPException(503, "Cannot reach 10.0.0.3:8888: All connection attempts failed")
+    monkeypatch.setattr(fresh_llm, "ask", nobody)
+    with pytest.raises(maker.ModelAway, match="^El modelo no contesta$"):
+        asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+    monkeypatch.setattr(fresh_llm, "ask", queue)
     status = [429, "Parado por ti en la cola"]
     with pytest.raises(maker.MakerError, match="Parado por ti") as stopped:
         asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))

@@ -118,6 +118,11 @@ async def watch() -> None:
     global _wake
     changed = asyncio.Event()
     _wake = (asyncio.get_running_loop(), changed)
+    try:
+        from . import jobs
+        jobs.resume()                        # what was being made when the server stopped
+    except Exception:  # noqa: BLE001
+        logger.exception("miniapps: resuming")
     while True:
         changed.clear()
         try:

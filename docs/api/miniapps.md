@@ -9,11 +9,13 @@ Code: `src/miniapps/` (its `__init__.py` says what each file is), `routes/miniap
 | | |
 |---|---|
 | In the chat | «hazme…», «ponle un botón para deshacer», «apunta una de color», «vuelve a la versión anterior» |
-| Mini apps and panels screen, `/apps/` | one box; the work goes on if the page is closed |
+| Mini apps and panels screen, `/apps/` | one box; the work goes on if the page is closed or Faustus restarts |
 | Tools | `miniapp_make`, `miniapp_change`, `miniapp_list`, `miniapp_data`, `miniapp_keep`, also in the `panels` MCP server |
 | HTTP | `POST /api/miniapps/make {request, uris?}` and `POST /api/miniapps/{id}/change {request}` answer with a job; `GET /api/miniapps/jobs/{job}` |
 
 The model of the conversation passes on the person's words. A separate call writes the code with the guide of the kit (`guide.md`), the two finished apps nearest to the request and real samples of the other apps it talks about. The app is then used in a headless browser on a copy of its data (`probe.py`): everything that can be pressed is pressed, on a wide screen and on a phone, empty, and with the clock four hundred days ahead. What fails goes back to the model, up to three times, with the line that fails.
+
+If the model is away, the request waits and goes on by itself when it is back, for up to twelve hours, also if Faustus restarts in between; the page says when that will be, if it is known. In a conversation nothing waits, because there the model is already answering.
 
 A change runs on a copy of the real data first. It cannot lose a list that holds something, and a control that disappears without having been asked for is put back. If it does not work, the app stays as it was. Each change is a version with the words that asked for it; going back can take the data back too.
 
@@ -32,7 +34,7 @@ Named lists of items and single values, in the app's own database (`data.py`). E
 
 An app reads the things of the family and calls their tools through the Hub, with the materials and the tools each app declares: `useThings('cookhoard/recipe')`, `readThing(uri)`, `callApp('cookhoard', 'shopping_add', {…})`, `sendTo('presentation', …)`. It can also ask the person's model (`askModel`), give a notice now (`notify`) or leave one for later (`remind`), also with the app closed.
 
-The saved ones answer `/api/family/things`, `/things/preview` and `/material` as `hoard://faustus/miniapp/<id>` (`things.py`): the Desk shows them with a picture of how they are now, they can be compared with an earlier version, their longest list goes to a spreadsheet (`table/csv`), and any thing of another app can become a mini app.
+The saved ones answer `/api/family/things`, `/things/preview` and `/material` as `hoard://faustus/miniapp/<id>` (`things.py`): the Desk shows them with a picture of how they are now, they can be compared with an earlier version, their longest list goes to a spreadsheet (`table/csv`), and any thing of another app can become a mini app (**Convert to → Mini app**, on the Desk and in each app).
 
 ## The window
 

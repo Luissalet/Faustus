@@ -241,7 +241,7 @@ def _numbers(code: str, lines: List[int]) -> str:
 
 
 # -- the model -----------------------------------------------------------------------------------------------------------------
-def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 600.0) -> Ask:
+def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 600.0, lang: str = "es") -> Ask:
     """One bare call to the model of the turn; to the one the person chats with when there is none or it does not take it."""
     failed = []
 
@@ -272,6 +272,9 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                 said = re.search(r"\(HTTP 503\)\.?\s*(\S.*)$", why, re.S)
                 if said or getattr(exc, "error_class", "") == "model_away" and getattr(exc, "status_code", 503) == 503:
                     raise ModelAway((said.group(1) if said else why).strip().rstrip(".")[:200]) from exc
+                if getattr(exc, "status_code", 0) in (502, 503):          # nobody at that address: it is restarting, or that machine is off
+                    logger.info("miniapps: %s", why[:300])
+                    raise ModelAway("El modelo no contesta" if lang != "en" else "The model does not answer") from exc
                 raise MakerError(f"El modelo no contesta: {why[:300]}") from exc
         raise MakerError("El modelo no contesta")
     return ask
@@ -417,7 +420,8 @@ async def make(request: str, *, owner: str = "", session: str = "", context: str
     request = str(request or "").strip()
     if len(request) < 3:
         raise MakerError("Di qué app quieres.")
-    w = _Work(lang or language(request), progress, ask or _asker(owner, model, endpoint), patient=by == "person")
+    lang = lang or language(request)
+    w = _Work(lang, progress, ask or _asker(owner, model, endpoint, lang=lang), patient=by == "person")
     uris = list(dict.fromkeys([*(uris or []), *re.findall(r"hoard://[^\s<>()\"'`]+", f"{request} {context}")]))[:6]
     if uris:
         apps = [*(apps or []), *(u.split("/")[2] for u in uris)]
@@ -465,7 +469,7 @@ async def change(app_id: str, request: str, *, owner: str = "", context: str = "
         raise MakerError("Di qué quieres cambiar.")
     now = await asyncio.to_thread(store.get, app_id)
     kept = await asyncio.to_thread(data.read, app_id)
-    w = _Work(now["lang"], progress, ask or _asker(owner, model, endpoint), patient=by == "person")
+    w = _Work(now["lang"], progress, ask or _asker(owner, model, endpoint, lang=now["lang"]), patient=by == "person")
     about, _ = await asyncio.to_thread(house.context_for, request, apps=now["uses"] or None)
     lists = [f"- `{n}`: {len(rows)} items, for example {house._short(rows[-1], 500)}" for n, rows in kept["lists"].items() if rows]  # noqa: SLF001
     values = {k: v for k, v in kept["values"].items() if not k.startswith(("things:", "seed:", "fold:"))}
