@@ -19262,7 +19262,7 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 ## De quién es cada conversación
 
 - **Marca de origen** (`src/session_origin.py`). Una conversación que abre una app, una tarea o un trabajo nace marcada (`origin_kind`, `origin_name`, `origin_key`, `origin_label`). Quien llama se nombra con `origin`; si no lo hace, se reconoce por el turno desatendido o por llegar sin navegador ni panel a una conversación abierta por una app. Si la persona escribe en ella, pasa a ser suya. La migración marca las que ya existían.
-- **API.** `GET /api/sessions?origin=mine|apps&app=…` filtra, cada fila lleva `origin`, y `GET /api/sessions/origins` cuenta las de la persona y las de cada app.
+- **API.** `GET /api/sessions?origin=mine|apps&app=…` filtra, cada fila lleva `origin`, y `GET /api/sessions/origins` cuenta las de la persona y las de cada app. Al arrancar se listan todas las de la persona y las cien últimas de las máquinas (`MACHINE_CHATS_LISTED` en `core/session_manager.py`); las demás se abren por su dirección o buscándolas.
 - **Sondeos sin resultado.** Si la conversación anterior de la misma app y clave no encontró nada, se devuelve esa misma, vacía. Los turnos de máquina no mandan el aviso de «turno terminado» ni se leen después para sacar recuerdos o procedimientos.
 
 ## Índice de búsqueda de mensajes

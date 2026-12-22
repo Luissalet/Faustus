@@ -67,7 +67,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - Dicta manteniendo pulsado `Ctrl+Espacio`: al soltar se transcribe. Una pulsación corta sigue grabando hasta la siguiente y Esc lo descarta.
 - Instala Studio en el móvil como PWA con notificaciones. Las conversaciones, documentos, notas y calendario que ya has abierto se leen sin conexión, y lo que escribes así sale al recuperarla. El enlace a una cosa de otra app lleva a ella si el PC está abierto al móvil (el Hub, Sistema → Viaje). En Windows, una ventana flotante de pregunta rápida se abre desde cualquier programa.
 - El trabajo que nadie ha escrito se para cuando no sirve: la petición de una app, una tarea programada o un trabajo desatendido con el mismo fallo tres veces seguidas recibe una respuesta inmediata en lugar de gastar modelo, y vuelve sola cuando su causa se arregla. Studio enseña qué se ha parado, por qué y qué hacer (`GET /api/stalled`, `stalled_requests`).
-- Las conversaciones que abren las apps, las tareas y los trabajos salen aparte de las tuyas y contadas por app (`GET /api/sessions?origin=mine`, `GET /api/sessions/origins`).
+- Las conversaciones que abren las apps, las tareas y los trabajos salen aparte de las tuyas y contadas por app (`GET /api/sessions?origin=mine`, `GET /api/sessions/origins`). Tras un reinicio salen todas las tuyas; de las de las apps, las cien últimas.
 
 ### Programación, herramientas y equipos de agentes
 

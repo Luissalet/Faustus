@@ -67,7 +67,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Dictate by holding `Ctrl+Space` and letting go to transcribe. A short press keeps recording until the next one, and Esc discards it.
 - Install Studio on a phone as a PWA with push notifications. Conversations, documents, notes and the calendar you have opened can be read without a network, and what you write there goes out when it is back. A link to a thing of another app goes to it when the computer is open to the phone (the Hub, System → Travel). On Windows, a floating quick-question window opens from any program.
 - Work nobody typed stops when it keeps failing: a request of an app, a scheduled task or an unattended job with the same failure three times in a row gets an immediate answer instead of a model run, and runs again once its cause is fixed. Studio lists what stopped, why and what to do (`GET /api/stalled`, `stalled_requests`).
-- Chats opened by apps, tasks and jobs are listed apart from yours and counted per app (`GET /api/sessions?origin=mine`, `GET /api/sessions/origins`).
+- Chats opened by apps, tasks and jobs are listed apart from yours and counted per app (`GET /api/sessions?origin=mine`, `GET /api/sessions/origins`). All of yours are listed after a restart; of theirs, the last hundred.
 
 ### Coding, tools and agent teams
 
