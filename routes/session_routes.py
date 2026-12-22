@@ -549,6 +549,8 @@ def setup_session_routes(
             origin_map = {}
             q = db.query(DbSession.id, DbSession.origin_kind, DbSession.origin_name, DbSession.origin_label, DbSession.folder, DbSession.total_input_tokens, DbSession.total_output_tokens, DbSession.is_important, DbSession.created_at, DbSession.updated_at, DbSession.last_message_at, DbSession.mode, DbSession.message_count, DbSession.chat_profile, DbSession.forked_from).filter(DbSession.archived == False)
             q = owner_filter(q, DbSession, user)
+            if len(user_sessions) < 5000:                # only what is listed: the database keeps thousands that machines opened
+                q = q.filter(DbSession.id.in_(list(user_sessions)))
             rows = q.all()
             for row in rows:
                 folder_map[row.id] = row.folder

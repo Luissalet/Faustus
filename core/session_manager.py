@@ -15,12 +15,13 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, not_, or_
 
 from .database import Session as DbSession, ChatMessage as DbChatMessage, Document as DbDocument, SessionWire as DbSessionWire, SessionLocal, utcnow_naive
 from .message_folds import FOLD_ID, FOLDED_INTO, fold_in_place, folded_metadata, folded_rows, metadata_of, open_metadata
 from .models import Session, ChatMessage
 from src.attachment_refs import persistable_message_content
+from src.stalled_requests import KINDS
 from src.upload_handler import reserve_message_upload_references
 
 # Re-export singleton accessors from models for convenience
@@ -64,6 +65,9 @@ def _parse_msg_content(raw):
     return raw
 
 
+MACHINE_CHATS_LISTED = 100      # of the chats that apps, tasks and jobs open; the older ones are still found by asking for them
+
+
 class SessionManager:
     """
     Manages chat sessions with database persistence.
@@ -86,28 +90,36 @@ class SessionManager:
     # ------------------------------------------------------------------
 
     def load_sessions(self):
-        """Load recent session METADATA from the database — messages are
-        hydrated on demand by `get_session`. Previously this walked every
+        """Load session METADATA from the database — messages are
+        hydrated on demand by `get_session`. Every chat of the person, and the
+        last ones machines opened: an app that opens dozens a day used to push
+        the person's own chats out of the list at each restart. Previously this walked every
         message of every session into RAM at boot, which on a long-running
         personal-server box could be tens of thousands of rows held forever
         in `self.sessions`.
         """
         db = SessionLocal()
         try:
-            db_sessions = db.query(DbSession).filter(
+            there = db.query(DbSession).filter(
                 DbSession.archived == False,
                 DbSession.messages.any(),
-            ).order_by(DbSession.last_accessed.desc()).limit(100).all()
+            ).order_by(DbSession.last_accessed.desc())
+            machine = DbSession.origin_kind.in_(KINDS)
+            db_sessions = [
+                *there.filter(or_(DbSession.origin_kind.is_(None), not_(machine))).all(),
+                *there.filter(machine).limit(MACHINE_CHATS_LISTED).all(),
+            ]
 
             # message_count is derived metadata and can drift after interrupted
-            # or legacy writes. Count only the bounded discovery set so startup
+            # or legacy writes. Count only the chats that are listed so startup
             # remains metadata-only while lazy hydration sees an authoritative
             # positive count for every discovered non-empty session.
             message_counts = {}
-            if db_sessions:
-                message_counts = dict(
+            ids = [row.id for row in db_sessions]
+            for start in range(0, len(ids), 500):
+                message_counts.update(
                     db.query(DbChatMessage.session_id, func.count(DbChatMessage.id))
-                    .filter(DbChatMessage.session_id.in_([row.id for row in db_sessions]))
+                    .filter(DbChatMessage.session_id.in_(ids[start:start + 500]))
                     .group_by(DbChatMessage.session_id)
                     .all()
                 )

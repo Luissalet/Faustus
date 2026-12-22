@@ -27,6 +27,21 @@ def chats():
         db.query(Session).filter(Session.id.in_(made)).delete(synchronize_session=False)
 
 
+def test_what_machines_open_never_pushes_the_persons_chats_out_of_the_list(chats, monkeypatch):
+    from core import session_manager as sm
+    from core.models import ChatMessage
+    monkeypatch.setattr(sm, "MACHINE_CHATS_LISTED", 3)
+    mine = [chats.new(f"mine {i}") for i in range(4)]                        # the oldest ones
+    theirs = [chats.new(f"look {i}", origin=Caller("app", "hermes", f"list:{i}")) for i in range(6)]
+    for sid in mine + theirs:
+        chats.manager.add_message(sid, ChatMessage("user", "hello"))
+    empty = chats.new("never used")
+    again = sm.SessionManager()                                              # what a restart loads
+    assert set(mine) <= set(again.sessions) and empty not in again.sessions
+    assert len(set(theirs) & set(again.sessions)) <= 3
+    assert all(again.sessions[sid].message_count == 1 for sid in mine)
+
+
 def request(agent="python-httpx/0.27"):
     return SimpleNamespace(headers={"user-agent": agent})
 
