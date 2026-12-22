@@ -78,3 +78,10 @@
   .fs-prc__table td { padding-block: 0; block-size: 44px; vertical-align: middle; }
   .fs-prc button { min-block-size: 40px; }
 }
+
+.fs-prc__object { min-inline-size: 0; overflow: hidden; color: var(--fs-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.fs-prc__change { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 var(--fs-space-4); padding-block: 4px; border-block-end: 1px solid var(--fs-border); }
+.fs-prc__change p { margin: 0; }
+.fs-prc__change del { color: var(--fs-danger); }
+.fs-prc__change ins { background: color-mix(in srgb, var(--fs-brand) 24%, transparent); text-decoration: none; }
+@media (max-width: 767px) { .fs-prc__change { grid-template-columns: minmax(0, 1fr); } }

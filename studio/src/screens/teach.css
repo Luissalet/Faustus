@@ -42,7 +42,7 @@
 .fs-teach__cell dd { margin: 0; overflow-wrap: anywhere; }
 .fs-teach__shot { inline-size: 180px; block-size: 101px; padding: 0; background: var(--fs-surface-2); border: 0; border-radius: 2px; overflow: hidden; cursor: zoom-in; }
 .fs-teach__shot img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: left top; }
-.fs-teach__zoom { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; border: 0; background: rgb(0 0 0 / 0.72); }
+.fs-teach__zoom { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; border: 0; background: var(--hoard-velo); }
 .fs-teach__zoom button { block-size: auto; padding: 0; background: none; border: 0; cursor: zoom-out; }
 .fs-teach__zoom img { max-inline-size: 94vw; max-block-size: 92vh; }
 @media (max-width: 900px) {

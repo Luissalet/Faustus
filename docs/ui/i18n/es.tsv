@@ -13256,3 +13256,31 @@ Bring one from a file	Traer una de un archivo
 Ready-made	Ya hechas
 You were here {when}.	Estuviste aquí {when}.
 Character	Carácter
+Met#check	Se cumple
+Talk	Hablar
+Hold and talk	Mantén pulsado y habla
+All errands	Todos los encargos
+before {n}	antes {n}
+Compare with	Comparar con
+Completed#round	Terminada
+Could not load the errands.	No se han podido cargar los encargos.
+Easy to get wrong	Dónde es fácil fallar
+Errands	Encargos
+Failed#round	Ha fallado
+Folder of the practice house	Carpeta de la casa de prácticas
+Interrupted#round	Interrumpida
+It could not be prepared	No se pudo preparar
+Marks by subject	Notas por materia
+Name of the round	Nombre de la ronda
+New round	Ronda nueva
+Not met	No se cumple
+Practice	Práctica
+Remove the round	Quitar la ronda
+Reserved for measuring	Solo para medir
+Running#round	En marcha
+Start the round	Empezar la ronda
+Stop the round	Parar la ronda
+Subject#exam	Materia
+What it answered	Qué contestó
+Whole errands in a practice house, with its own copy of the apps. The mark comes from what is left in each app, not from what the answer says.	Encargos enteros en una casa de prácticas, con su propia copia de las apps. La nota sale de lo que queda en cada app, no de lo que dice la respuesta.
+{n} seconds	{n} segundos

@@ -6,6 +6,7 @@ import { Button, EmptyState, Skeleton } from '../../components';
 import { getLang, t, tn } from '../../i18n';
 import { Rich } from '../rich';
 import * as say from './say';
+import { describeStep } from '../studio/steps';
 import './procedures.css';
 
 const when = (at: number | null | undefined) => (at ? new Date(at * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -79,12 +80,28 @@ function Facts({ proc }: { proc: api.Procedure }) {
   return <dl className="fs-prc__facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
+/** The changes a step proposes in a document: what goes, what comes and why, instead of the text the tool is given. */
+function proposedChanges(step: api.Step): { from: string; to: string; why: string }[] {
+  if (!/suggest_document$/.test(step.tool)) return [];
+  const list = step.args.suggestions;
+  if (Array.isArray(list)) return list.map((x) => ({ from: String(x?.find ?? ''), to: String(x?.replace ?? ''), why: String(x?.reason ?? '') }));
+  const text = Object.values(step.args).find((v): v is string => typeof v === 'string' && v.includes('<<<FIND>>>')) ?? '';
+  return [...text.matchAll(/<<<FIND>>>([\s\S]*?)<<<SUGGEST>>>([\s\S]*?)(?:<<<REASON>>>([\s\S]*?))?<<<END>>>/g)]
+    .map((m) => ({ from: m[1].trim(), to: m[2].trim(), why: (m[3] ?? '').trim() }));
+}
+
 function StepRow({ step, n, onSave }: { step: api.Step; n: number; onSave: (step: Record<string, unknown>) => Promise<void> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const own = getLang() === 'es' ? step.label.es : step.label.en;
   const app = say.appName(step);
+  const changes = proposedChanges(step);
+  // The same sentence a conversation shows for this tool: «Leer», «Proponer».
+  const line = describeStep({ id: step.id, tool: step.tool, label: '', state: 'succeeded', round: 0, command: JSON.stringify(step.args) });
+
+  const values = Object.values(step.args);
+  const saidAbove = !own && !step.app && values.length === 1 && typeof values[0] === 'string' && values[0].trim() === line.object;
 
   async function save() {
     setError('');
@@ -110,7 +127,8 @@ function StepRow({ step, n, onSave }: { step: api.Step; n: number; onSave: (step
     <li className="fs-prc__step" data-testid="procedure-step">
       <div className="fs-prc__row">
         <span className="fs-prc__num">{n}</span>
-        <strong>{own || say.toolName(step.tool)}</strong>
+        <strong title={say.toolName(step.tool)}>{own || line.verb}</strong>
+        {!own && line.object && !step.app && <span className="fs-prc__object">{line.object}</span>}
         {app && <span className="fs-prc__muted">{app}</span>}
         {step.effect === 'external' && <span className="fs-prc__effect">{t('cannot be undone')}</span>}
         {step.effect === 'write' && <span className="fs-prc__effect">{t('writes')}</span>}
@@ -123,7 +141,13 @@ function StepRow({ step, n, onSave }: { step: api.Step; n: number; onSave: (step
         <dl className="fs-prc__args">
           {step.when && <div className="fs-prc__pair"><dt>{t('Only if')}</dt><dd>{say.condition(step.when)}</dd></div>}
           {step.unless && <div className="fs-prc__pair"><dt>{t('Except if')}</dt><dd>{say.condition(step.unless)}</dd></div>}
-          {say.args(step).map(([name, pieces]) => <div key={name} className="fs-prc__pair"><dt>{name}</dt><dd><Pieces pieces={pieces} /></dd></div>)}
+          {changes.map((c, i) => (
+            <div key={i} className="fs-prc__change">
+              <p>{c.from && <del>{c.from}</del>} {c.to && <ins>{c.to}</ins>}</p>
+              {c.why && <p className="fs-prc__muted">{c.why}</p>}
+            </div>
+          ))}
+          {!changes.length && !saidAbove && say.args(step).map(([name, pieces]) => <div key={name} className="fs-prc__pair"><dt>{name}</dt><dd><Pieces pieces={pieces} /></dd></div>)}
           {step.tool === 'page_fields' && say.pageRules(step).map((f) => <div key={f.name} className="fs-prc__pair"><dt>{say.words(f.name)}</dt><dd>{f.rules.map((x, i) => <span key={i} className="fs-prc__line">{i ? t('or {rule}', { rule: x }) : x}</span>)}</dd></div>)}
           {step.checks.length > 0 && <div className="fs-prc__pair"><dt>{t('Checks')}</dt><dd>{step.checks.map((c) => <span key={c.key} className="fs-prc__line">{say.check(c)}</span>)}</dd></div>}
         </dl>
