@@ -843,3 +843,39 @@ def test_an_answer_without_code_is_asked_for_again_with_less_thinking(monkeypatc
     monkeypatch.setattr(capacity, "effective_parallel", parallel)
     monkeypatch.setattr(runner, "_llm_call", call)
     assert asyncio.run(maker.make("Hazme un contador de lavadoras"))["name"] == "Lavadoras" and efforts == ["", "low"]
+
+
+def test_the_same_request_twice_is_two_answers(monkeypatch):
+    """What the app or the person asks again is asked again: the reply kept from before is not another idea."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from src import endpoint_resolver
+    from src.swarm import capacity
+    asked = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            asked.append(self.path)
+            body = json.dumps({"id": "x", "object": "chat.completion", "model": "guion", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": f"Idea {len(asked)}"}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    async def parallel(url):
+        return {"local": False}
+    server = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(endpoint_resolver, "resolve_endpoint", lambda role, owner=None: (f"http://127.0.0.1:{server.server_port}/v1/chat/completions", "guion", {}))
+    monkeypatch.setattr(capacity, "effective_parallel", parallel)
+    try:
+        said = [asyncio.run(maker.answer("dame una idea"))["text"] for _ in range(2)]
+    finally:
+        server.shutdown()
+    assert said == ["Idea 1", "Idea 2"]

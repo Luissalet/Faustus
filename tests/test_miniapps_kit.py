@@ -40,7 +40,8 @@ def use(code, name="Prueba", kept=None, **kw):
 @pytest.mark.parametrize("path", FINISHED, ids=lambda p: p.stem)
 def test_a_finished_app_keeps_working_today_and_in_a_year(path):
     found, raw = use(path.read_text(encoding="utf-8"), path.stem)
-    assert found["problems"] == [] and len(raw["views"]) == 4 and any(p["does"] == "data" for p in found["pressed"])
+    assert found["problems"] == [] and len(raw["views"]) == 4
+    assert any(p["does"] == "data" for p in found["pressed"]) or any((raw["views"]["wide"]["after"].get("lists") or {}).values())          # a wheel writes when it stops
 
 
 def test_each_fault_is_said_with_its_place():

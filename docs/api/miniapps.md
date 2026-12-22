@@ -44,7 +44,7 @@ The saved ones answer `/api/family/things`, `/things/preview` and `/material` as
 
 ## Writing one by hand
 
-`GET /api/miniapps/{id}/code` and `PUT` the same address, or **Code** in the menu of the window. The guide of the kit is `src/miniapps/guide.md`; `src/miniapps/patterns/` has six short apps to start from. The ones in `src/miniapps/examples/` were made with this same system from the sentence that goes with each one.
+`GET /api/miniapps/{id}/code` and `PUT` the same address, or **Code** in the menu of the window. The guide of the kit is `src/miniapps/guide.md`; `src/miniapps/patterns/` has six short apps to start from. The ones in `src/miniapps/examples/` are ready to use without a model: each went through this same making and testing, from the sentence that goes with it.
 
 ## Tests
 

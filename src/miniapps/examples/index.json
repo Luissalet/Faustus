@@ -1,1 +1,173 @@
-[]
+[
+ {
+  "id": "lavadoras",
+  "name": "Lavadoras",
+  "icon": "washing-machine",
+  "about": "Cuenta las lavadoras que pones, por semanas y por meses",
+  "lang": "es",
+  "request": "Un contador de lavadoras: blanca, color y oscura, con las que llevo esta semana, este mes y una gráfica por meses",
+  "size": [
+   480,
+   760
+  ],
+  "uses": []
+ },
+ {
+  "id": "que-ceno",
+  "name": "Qué ceno",
+  "icon": "utensils",
+  "about": "Una ruleta con tus recetas para decidir la cena",
+  "lang": "es",
+  "request": "Una ruleta con mis recetas para decidir la cena, sin repetir las de los últimos días",
+  "size": [
+   480,
+   760
+  ],
+  "uses": [
+   "cookhoard"
+  ]
+ },
+ {
+  "id": "marcador",
+  "name": "Puntos",
+  "icon": "trophy",
+  "about": "La hoja de puntos de una partida, ronda a ronda",
+  "lang": "es",
+  "request": "Un tablero para los puntos de la partida: los jugadores, las rondas y quién va ganando",
+  "size": [
+   560,
+   720
+  ],
+  "uses": []
+ },
+ {
+  "id": "maleta",
+  "name": "Maleta",
+  "icon": "luggage",
+  "about": "Lo de siempre, con las cantidades según los días de viaje",
+  "lang": "es",
+  "request": "Una lista para hacer la maleta que se pueda volver a usar en cada viaje, por bloques, y que ponga las cantidades según los días",
+  "size": [
+   480,
+   760
+  ],
+  "uses": []
+ },
+ {
+  "id": "sprint",
+  "name": "Sprints",
+  "icon": "feather",
+  "about": "Sprints de escritura con las palabras de cada uno y de cada día",
+  "lang": "es",
+  "request": "Sprints de escritura: un cronómetro de 25 minutos y al acabar apunto las palabras; quiero ver las de hoy y las de cada día",
+  "size": [
+   520,
+   760
+  ],
+  "uses": []
+ },
+ {
+  "id": "bobinas",
+  "name": "Bobinas",
+  "icon": "disc-3",
+  "about": "Cuánto filamento queda en cada bobina",
+  "lang": "es",
+  "request": "Cuánto filamento me queda en cada bobina, y poder descontar lo que gasta cada pieza",
+  "size": [
+   520,
+   740
+  ],
+  "uses": []
+ },
+ {
+  "id": "cartas",
+  "name": "Cartas de ideas",
+  "icon": "shuffle",
+  "about": "Un personaje, un lugar y un conflicto al azar para la novela",
+  "lang": "es",
+  "request": "Cartas de ideas para la novela: saca al azar un personaje mío, un lugar mío y un conflicto, y que pueda guardar las que me gusten",
+  "size": [
+   560,
+   720
+  ],
+  "uses": []
+ },
+ {
+  "id": "coste",
+  "name": "Coste de impresión",
+  "icon": "calculator",
+  "about": "Lo que cuesta una pieza impresa y a cuánto venderla",
+  "lang": "es",
+  "request": "Cuánto cuesta una pieza impresa en 3D: gramos, horas, luz y margen, y guardar las que calcule",
+  "size": [
+   480,
+   760
+  ],
+  "uses": []
+ },
+ {
+  "id": "gastos",
+  "name": "Gastos del viaje",
+  "icon": "wallet",
+  "about": "Lo que paga cada uno y quién debe a quién",
+  "lang": "es",
+  "request": "Los gastos del viaje entre varios y quién debe a quién al final",
+  "size": [
+   520,
+   740
+  ],
+  "uses": []
+ },
+ {
+  "id": "juego",
+  "name": "A qué juego",
+  "icon": "gamepad-2",
+  "about": "Elige uno de tus juegos según el rato que tienes",
+  "lang": "es",
+  "request": "A qué juego hoy: que me elija uno de mis juegos según el tiempo que tengo y si me apetece algo corto o largo",
+  "size": [
+   480,
+   720
+  ],
+  "uses": []
+ },
+ {
+  "id": "hace",
+  "name": "Hace cuánto",
+  "icon": "history",
+  "about": "La última vez que hiciste cada cosa",
+  "lang": "es",
+  "request": "Hace cuánto que hice cada cosa: cambiar las sábanas, regar, limpiar el horno. Un botón para decir que lo he hecho hoy y que avise cuando toque",
+  "size": [
+   440,
+   680
+  ],
+  "uses": []
+ },
+ {
+  "id": "shiny",
+  "name": "Caza shiny",
+  "icon": "sparkles",
+  "about": "Encuentros de cada caza y la probabilidad que llevas",
+  "lang": "es",
+  "request": "Un contador de encuentros para la caza de shinies, con la probabilidad que llevo acumulada según el método",
+  "size": [
+   440,
+   720
+  ],
+  "uses": []
+ },
+ {
+  "id": "fechas",
+  "name": "Cuenta atrás",
+  "icon": "calendar-clock",
+  "about": "Lo que falta para tus fechas",
+  "lang": "es",
+  "request": "Una cuenta atrás para mis fechas importantes, la más cercana en grande",
+  "size": [
+   420,
+   640
+  ],
+  "uses": []
+ }
+]

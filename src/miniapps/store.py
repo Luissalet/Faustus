@@ -344,7 +344,7 @@ def bring_back(app_id: str) -> Dict[str, Any]:
 
 # -- the ones that come made ---------------------------------------------------------------------------------------------
 def examples() -> List[Dict[str, Any]]:
-    """The gallery: apps made with this same maker, each with the sentence it came from (examples/index.json)."""
+    """The gallery: ready to use without a model. Each went through this same maker, from the sentence it carries (examples/index.json)."""
     from pathlib import Path
     folder = Path(__file__).resolve().parent / "examples"
     try:

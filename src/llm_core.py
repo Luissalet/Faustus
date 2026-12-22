@@ -2010,6 +2010,15 @@ def _get_http_client() -> httpx.AsyncClient:
     _http_client_owner = (id(_http_client), loop)
     return _http_client
 
+def _asks_fresh() -> bool:
+    """Whoever calls wants another answer to the same question (`modelq.task(..., fresh=True)`): what was kept is not it."""
+    try:
+        from src.hoard_link import modelq
+        return bool(modelq._context.get().get("fresh"))  # noqa: SLF001
+    except Exception:  # noqa: BLE001 - without the queue nobody has said so
+        return False
+
+
 def _get_cached_response(cache_key: str) -> Optional[str]:
     """Get cached response if it exists."""
     return _response_cache.get(cache_key)
@@ -4776,7 +4785,7 @@ def llm_call(url: str, model: str, messages: List[Dict], temperature: float = LL
         url, model, messages_copy, temperature, max_tokens, headers=headers,
         response_schema=schema,
     )
-    cached_response = _get_cached_response(cache_key)
+    cached_response = None if _asks_fresh() else _get_cached_response(cache_key)
     if cached_response:
         logger.debug(f"Returning cached response for key: {cache_key}")
         return cached_response
@@ -5615,7 +5624,7 @@ async def _llm_call_async_impl(
     )
     if _final_text_only:
         cache_key += ":final-text"
-    cached_response = _get_cached_response(cache_key)
+    cached_response = None if _asks_fresh() else _get_cached_response(cache_key)
     if cached_response:
         logger.debug(f"Returning cached response for key: {cache_key}")
         if return_model_metadata:
