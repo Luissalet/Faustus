@@ -538,6 +538,16 @@ def test_when_and_how_it_is_told(family):
     assert app(state="saved")["name"] == "Lavadoras"
 
 
+def test_the_apps_a_request_is_about(monkeypatch):
+    def one(app_id, *labels):
+        return {"app": app_id, "name": app_id.title(), "takes": [], "things": [{"kind": f"k{i}", "type": "x", "label": label, "label_en": "", "formats": []} for i, label in enumerate(labels)]}
+    monkeypatch.setattr(house, "catalogue", lambda: [one("cookhoard", "Receta", "Lista de la compra"), one("writer", "Tablero", "Personaje", "Lugar"), one("ledger", "Cuenta", "Movimiento"), one("nightingale", "Libro para colorear")])
+    chosen = lambda text: [a["app"] for a in house.relevant(text)]  # noqa: E731
+    assert chosen("Una ruleta con mis recetas") == ["cookhoard"] and chosen("Cartas con un personaje y un lugar") == ["writer"] and chosen("Cuánto hay en cada cuenta") == ["ledger"]
+    for text in ("Un tablero para los puntos", "Una lista para la maleta", "Una cuenta atrás para el viaje", "Lavadoras de color"):
+        assert chosen(text) == [], text
+
+
 def test_the_habits_of_another_way_of_writing_templates_are_mended_alone():
     habits = """function A() {
   const [q, setQ] = useState(''), re = /[`{]/g, s = `hola {q}`;   // ` y {

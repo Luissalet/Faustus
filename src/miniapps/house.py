@@ -211,7 +211,12 @@ def _stems(text: Any) -> set:
 
 
 _COMMON = set("""que con para una uno los las del por como hazme haz quiero app miniapp pequena panel pon ponle hacer hecho mis mio mia sus este esta esto eso desde sobre cuando donde
-cada todo toda todos todas mas menos muy sin hasta entre hoy ayer dia dias semana mes the and for with from that this make want app small what when where each have into your""".split())
+cada todo toda todos todas mas menos muy sin hasta entre hoy ayer dia dias semana mes cosa cosas vez veces nuevo nueva mejor the and for with from that this make want app small what when where each have into your""".split())
+
+
+#: What an app is, not what it is about: «un tablero», «una cuenta atrás» do not ask for the app that has boards or accounts.
+_SHAPE = re.compile(r"\b(?:cuenta atras|cuentas atras|contador|marcador|ruleta|tablero|lista|temporizador|cronometro|calculadora|panel|registro|diario|historial|recordatorio|"
+                    r"countdown|counter|score ?board|wheel|board|list|timer|stopwatch|calculator|tracker|log|reminder)s?\b")
 
 
 def catalogue() -> List[Dict[str, Any]]:
@@ -232,11 +237,16 @@ def catalogue() -> List[Dict[str, Any]]:
 
 def relevant(text: str, limit: int = 3) -> List[Dict[str, Any]]:
     """The apps a request talks about: by their name, by what they hold, by what they do."""
-    want, scored = _stems(text), []
+    want, scored = _stems(_SHAPE.sub(" ", _fold(text))), []
     for a in catalogue():
         name = _stems(re.sub(r"(?i)'s hoard|hoard", " ", a["name"])) | {_fold(a["app"])[:7]}
         score = 6 * len(want & name)
-        score += 4 * len(want & set().union(set(), *[_stems(f"{t['label']} {t['label_en']} {t['kind']}") for t in a["things"]]))
+        said: Dict[str, float] = {}                 # a word that is the whole name of a thing says more than one of three
+        for label in (x for t in a["things"] for x in (t["label"], t["label_en"], str(t["kind"]).replace("_", " "))):
+            words = _stems(label)
+            for w in want & words:
+                said[w] = max(said.get(w, 0.0), 1 / len(words))
+        score += 4 * sum(said.values())
         score += min(2, len(want & set().union(set(), *[_stems(t["does"]) for t in a["takes"]])))
         if score >= 4:
             scored.append((score, a))
