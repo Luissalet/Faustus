@@ -576,6 +576,89 @@ def setup_workspace_routes():
             "revision": revision,
         }
 
+    # What the panel draws from the bytes instead of reading as text.
+    _RAW_TYPES = {
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+        ".webp": "image/webp", ".bmp": "image/bmp", ".avif": "image/avif", ".ico": "image/x-icon",
+        ".pdf": "application/pdf", ".stl": "model/stl", ".obj": "text/plain; charset=utf-8",
+        ".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".3mf": "model/3mf",
+    }
+
+    @router.get("/raw")
+    def raw_workspace_file(
+        request: Request,
+        workspace: str = Query(default=""),
+        path: str = Query(default=""),
+        v: str = Query(default=""),
+    ):
+        """Bytes of a picture, a PDF or a 3D piece inside the workspace, for the
+        panel beside the chat. Same gate and confinement as `/file`; `v` only
+        makes the address change with the file."""
+        from fastapi.responses import FileResponse
+        owner = get_current_user(request)
+        if not owner_is_admin_or_single_user(owner):
+            raise HTTPException(status_code=403, detail="Workspace files are admin-only")
+        target = _confine(workspace, path)
+        kind = _RAW_TYPES.get(os.path.splitext(target)[1].lower())
+        if not kind:
+            raise HTTPException(status_code=415, detail="Only pictures, PDFs and 3D pieces are served as bytes")
+        if not os.path.isfile(target):
+            raise HTTPException(status_code=404, detail="file not found")
+        return FileResponse(target, media_type=kind, headers={"Cache-Control": "private, no-cache"})
+
+    @router.post("/undo_change")
+    async def undo_file_change(request: Request):
+        """Put one stretch of a text file back as it was.
+
+        Body: {workspace, path, revision, start, now, was}. `start` counts
+        characters of the text `/file` returned (line breaks as "\n"), `now` is
+        what stands there and `was` what it goes back to. The rest of the file,
+        its line endings included, is not touched. 409 when the file moved on
+        since it was read."""
+        _reject_cross_origin(request)
+        owner = get_current_user(request)
+        if not owner_is_admin_or_single_user(owner):
+            raise HTTPException(403, "Workspace files are admin-only")
+        raw_body = await request.body()
+        if len(raw_body) > 6 * _FILE_VIEW_MAX:
+            raise HTTPException(413, "The change is too large to undo here")
+        try:
+            body = json.loads(raw_body)
+            workspace, path, revision = body["workspace"], body["path"], body["revision"]
+            now, was, start = body["now"], body["was"], body["start"]
+            if not all(isinstance(value, str) for value in (workspace, path, revision, now, was)) \
+                    or not isinstance(start, int) or isinstance(start, bool) or start < 0:
+                raise ValueError("Invalid change")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(400, "Say which stretch of which file goes back") from exc
+        target = _confine(workspace, path)
+        import hashlib
+        from src.workspace_checkpoints import _lock_for
+        from core.atomic_io import atomic_write_text
+        with _lock_for(os.path.realpath(workspace)):
+            try:
+                with open(target, "rb") as handle:
+                    current = handle.read(_FILE_VIEW_MAX + 1)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, "The file no longer exists") from exc
+            if len(current) > _FILE_VIEW_MAX or b"\x00" in current:
+                raise HTTPException(400, "Only text files of a normal size can be undone by parts")
+            if hashlib.sha256(current).hexdigest() != revision:
+                raise HTTPException(409, "The file changed since it was read. Nothing was undone.")
+            try:
+                text = current.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise HTTPException(400, "The file is not UTF-8 text") from exc
+            crlf = "\r\n" in text
+            plain = text.replace("\r\n", "\n")
+            if plain[start:start + len(now)] != now:
+                raise HTTPException(409, "That change is no longer in the file. Nothing was undone.")
+            result = plain[:start] + was.replace("\r\n", "\n") + plain[start + len(now):]
+            if _confine(workspace, path) != target:
+                raise HTTPException(409, "The file location changed")
+            atomic_write_text(target, result.replace("\n", "\r\n") if crlf else result, newline="")
+        return read_workspace_file(request, workspace, path)
+
     @router.put('/file')
     async def save_workspace_file(request: Request):
         _reject_cross_origin(request)

@@ -187,7 +187,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Tool render endpoints
         is_tool_render = path.startswith("/api/tools/") and path.endswith("/render")
         # Document library PDF preview endpoint
-        is_document_pdf_preview = path.startswith("/api/document/") and path.endswith("/render-pdf")
+        is_document_pdf_preview = (path.startswith("/api/document/") and path.endswith("/render-pdf")) or path == "/api/workspace/raw"
         # Visual report pages are self-contained HTML — need inline scripts + external images
         is_report = path.startswith("/api/research/report/")
         # The runner a chat's runnable html block loads (routes/sandbox_routes.py).
