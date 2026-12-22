@@ -29,6 +29,8 @@ export function CoordinationStatus({ sessionId, projectId, busy }: { sessionId: 
     return () => { cancelled = true; controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', focused); };
   }, [sessionId, projectId, busy]);
   if (!projectId) return null;
+  // Not set up is not news: the project's own page is where it is set up.
+  if (!failed && view && coordinationState(view) === 'not_configured' && !view.pending?.length) return null;
   const state = view ? coordinationState(view) : null;
   const labels = {
     not_configured: 'Agora coordination is not configured', disabled: 'Agora coordination is disabled',

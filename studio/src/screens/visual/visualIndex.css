@@ -30,7 +30,7 @@
 
 .fs-vix__error {
   border-color: var(--fs-danger);
-  background: var(--fs-danger-soft);
+  background: color-mix(in srgb, var(--fs-danger) 12%, transparent);
 }
 
 .fs-vix__grid {

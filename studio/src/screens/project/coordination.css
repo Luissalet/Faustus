@@ -16,7 +16,7 @@
 .fs-coordination__choice span { display: grid; min-width: 0; }
 .fs-coordination small { display: block; overflow-wrap: anywhere; }
 .fs-coordination__folders { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
-.fs-coordination-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; color: var(--fs-text-2); font-size: var(--fs-f2); line-height: 1.5; }
-.fs-coordination-status a { color: var(--fs-focus); text-underline-offset: 3px; }
+.fs-coordination-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; inline-size: min(100% - 40px, 720px); margin: 0 auto 6px; color: var(--fs-text-2); font-size: var(--fs-label-size); line-height: 1.5; }
+.fs-coordination-status a { color: inherit; text-underline-offset: 3px; }
 .fs-coordination-status[data-state="unavailable"] { color: var(--fs-danger); }
 @media (max-width: 640px) { .fs-coordination__form select { font-size: var(--fs-f3); } .fs-coordination-status { gap: 6px 12px; } }

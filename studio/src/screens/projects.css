@@ -1357,7 +1357,7 @@
 }
 
 @media (min-width: 1000px) {
-  .fs-pj__brief {
+  .fs-pj__brief:has(> .fs-pj__col) {
     grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
     align-items: start;
   }

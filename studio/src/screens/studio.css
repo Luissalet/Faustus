@@ -3721,6 +3721,12 @@ aside.fs-panel {
   white-space: nowrap;
 }
 
+@media (max-width: 767px) {
+  .fs-studio__project span {
+    display: none;
+  }
+}
+
 /* ── Rich text: the rest of Markdown ── */
 
 /* base.css caps prose at 65ch; inside a reply the .fs-rich column already
@@ -4571,7 +4577,7 @@ aside.fs-panel {
 .fs-studio__permission-menu p { color: var(--fs-text-2); margin-block: 0 var(--fs-space-2); }
 .fs-studio__permission-menu [role="radiogroup"] { display: grid; gap: var(--fs-space-1); }
 .fs-studio__permission-menu [role="radio"] { display: grid; gap: var(--fs-space-1); text-align: start; padding: var(--fs-space-2); border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
-.fs-studio__permission-menu [role="radio"] span { color: var(--fs-text-2); font-size: var(--fs-label); }
+.fs-studio__permission-menu [role="radio"] span { color: var(--fs-text-2); font-size: var(--fs-label-size); }
 .fs-studio__permission-menu [role="radio"]:hover { background: var(--fs-surface-3); }
 .fs-studio__permission-menu [aria-checked="true"] { border-color: var(--fs-focus); background: var(--fs-surface-2); }
 .fs-studio__chip[data-permission="full"] { color: var(--fs-warning); }
@@ -4589,7 +4595,7 @@ aside.fs-panel {
    panel. */
 .fs-gen-panel section { display: grid; gap: var(--fs-space-3); min-inline-size: 260px; }
 .fs-gen-panel h3, .fs-gen-panel p { margin: 0; }
-.fs-gen-panel p { color: var(--fs-text-2); font-size: var(--fs-label); }
+.fs-gen-panel p { color: var(--fs-text-2); font-size: var(--fs-label-size); }
 .fs-gen-panel__row { display: grid; gap: 6px; min-inline-size: 0; }
 .fs-gen-panel__row label { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-2); font-weight: 500; }
 .fs-gen-panel__src { font-size: var(--fs-f0); color: var(--fs-text-3, var(--fs-text-2)); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-pill); padding: 1px 8px; }
@@ -4597,8 +4603,8 @@ aside.fs-panel {
 .fs-gen-panel__controls { display: flex; align-items: center; gap: 8px; }
 .fs-gen-panel__controls input[type="range"] { flex: 1; min-inline-size: 0; }
 .fs-gen-panel__controls input[inputmode="decimal"] { inline-size: 72px; min-block-size: 32px; background: var(--fs-surface-1); color: var(--fs-text-1); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); padding: 4px 6px; font: inherit; }
-.fs-gen-panel__unit { color: var(--fs-text-2); font-size: var(--fs-label); white-space: nowrap; }
-.fs-gen-panel__reset { flex-shrink: 0; border: none; background: transparent; color: var(--fs-focus); cursor: pointer; font-size: var(--fs-label); padding: 4px 2px; }
+.fs-gen-panel__unit { color: var(--fs-text-2); font-size: var(--fs-label-size); white-space: nowrap; }
+.fs-gen-panel__reset { flex-shrink: 0; border: none; background: transparent; color: var(--fs-focus); cursor: pointer; font-size: var(--fs-label-size); padding: 4px 2px; }
 .fs-gen-panel__reset:hover { text-decoration: underline; }
 .fs-gen-panel__row--switch .fs-gen-panel__controls { justify-content: flex-start; }
 .fs-gen-panel__row--switch input[type="checkbox"] { inline-size: 36px; block-size: 20px; }
@@ -4622,7 +4628,7 @@ aside.fs-panel {
    consequence line) plus the "Direct it…"/"Send after" note composer. */
 .fs-studio__stop-menu [role="menu"] { display: grid; gap: 1px; }
 .fs-studio__stop-menu [role="menuitem"] { display: grid; gap: 0; text-align: start; padding: 6px 9px; border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
-.fs-studio__stop-menu [role="menuitem"] span { color: var(--fs-text-2); font-size: var(--fs-label); }
+.fs-studio__stop-menu [role="menuitem"] span { color: var(--fs-text-2); font-size: var(--fs-label-size); }
 .fs-studio__stop-menu [role="menuitem"]:hover { background: var(--fs-surface-3); }
 .fs-studio__stop-menu-note { margin-block-start: var(--fs-space-2); padding-block-start: var(--fs-space-2); border-block-start: 1px solid var(--fs-border); display: grid; gap: var(--fs-space-1); }
 .fs-studio__stop-menu-note textarea { resize: vertical; min-block-size: 44px; }
@@ -5428,7 +5434,7 @@ aside.fs-panel {
   gap: 7px;
   margin: 0;
   color: var(--fs-text-2);
-  font-size: var(--fs-small-size);
+  font-size: var(--fs-label-size);
 }
 
 .fs-turn__halted .fs-button {

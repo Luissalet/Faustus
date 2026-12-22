@@ -12,14 +12,14 @@
 .fs-pz-grow { flex: 1 1 auto; }
 .fs-pz-sep { inline-size: 1px; block-size: 18px; background: var(--fs-border); margin-inline: 4px; flex: none; }
 
-.fs-pz-stage { position: relative; flex: 1 1 auto; min-block-size: 0; background: var(--fs-bg); overflow: hidden; }
+.fs-pz-stage { position: relative; flex: 1 1 auto; min-block-size: 0; background: var(--fs-canvas); overflow: hidden; }
 .fs-app .fs-pz-stage:focus-visible { outline-offset: -2px; border-radius: 0; }
 .fs-pz-stage:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fs-accent, var(--fs-brand)) 50%, transparent); }
 .fs-pz-stage[data-tool] { cursor: default; }
 .fs-pz[data-tool='hand'] .react-flow__pane { cursor: grab; }
 .fs-pz:is([data-tool='pen'], [data-tool='sticky'], [data-tool='text'], [data-tool='rect'], [data-tool='ellipse'], [data-tool='diamond'], [data-tool='frame']) .fs-pz-stage { cursor: crosshair; }
 
-.fs-pz .react-flow { --xy-background-color: var(--fs-bg); --xy-background-pattern-dots-color: color-mix(in srgb, var(--fs-text-3) 45%, transparent); --xy-edge-stroke-default: var(--pz-ink); --xy-minimap-background-color: var(--fs-surface-1); background: var(--fs-bg); }
+.fs-pz .react-flow { --xy-background-color: var(--fs-canvas); --xy-background-pattern-dots-color: color-mix(in srgb, var(--fs-text-3) 45%, transparent); --xy-edge-stroke-default: var(--pz-ink); --xy-minimap-background-color: var(--fs-surface-1); background: var(--fs-canvas); }
 .fs-pz .react-flow__minimap { border: 1px solid var(--fs-border); border-radius: 8px; overflow: hidden; inset-block-end: 56px; inset-inline-end: 10px; margin: 0; inline-size: 150px; block-size: 100px; }
 .fs-pz .react-flow__node { cursor: default; }
 
