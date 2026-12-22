@@ -51,6 +51,19 @@ def touched(app_id: str, what: str = "changed") -> None:
         logger.debug("miniapps: touched", exc_info=True)
 
 
+def used(app_id: str) -> None:
+    """What it keeps has changed: it is what the person has just been with. Written down once a minute at most."""
+    now, app = datetime.now().astimezone(), meta(app_id)["app"]
+    try:
+        old = datetime.fromisoformat(str(app.get("changed"))).astimezone()
+    except ValueError:
+        old = None
+    if old and abs((now - old).total_seconds()) < 60:
+        touched(app_id)
+    else:
+        set_app(app_id, changed=now.isoformat(timespec="seconds"))
+
+
 def set_app(app_id: str, **changes: Any) -> Dict[str, Any]:
     """Change the `app` part of panel.json. A key set to None goes away."""
     with panels._lock:  # noqa: SLF001
@@ -66,7 +79,8 @@ def set_app(app_id: str, **changes: Any) -> Dict[str, Any]:
 
 def public(m: Dict[str, Any]) -> Dict[str, Any]:
     app = m.get("app") or {}
-    return {"id": m["id"], "name": m.get("name"), "icon": m.get("icon"), "description": m.get("description") or "", "version": m.get("version"),
+    about = str(m.get("description") or "")
+    return {"id": m["id"], "name": m.get("name"), "icon": m.get("icon"), "description": "" if about.casefold() == str(m.get("name")).casefold() else about, "version": m.get("version"),
             "created": m.get("created"), "updated": m.get("updated"), "changed": app.get("changed") or m.get("updated"), "state": app.get("state") or "saved",
             "summary": app.get("summary") or "", "lang": app.get("lang") or "es", "request": app.get("request") or "", "size": app.get("size") or [480, 720],
             "uses": app.get("uses") or [], "test": {k: v for k, v in (app.get("test") or {}).items() if k in TEST_KEYS}, "health": app.get("health"),

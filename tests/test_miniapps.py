@@ -817,7 +817,9 @@ def test_what_is_not_clear_is_read_by_the_model_with_the_code_in_front(monkeypat
     out = asyncio.run(tell.tell(made["id"], "la última era de lana, y la meta son tres", ask=model))
     now = data.read(made["id"])
     assert out["said"] == "La última era de lana" and now["lists"]["lavadoras"][0]["tipo"] == "Lana" and now["values"]["meta"] == 3
+    store.set_app(made["id"], changed="2026-12-01T10:00:00+01:00")
     data.write(made["id"], out["undo"])
+    assert store.get(made["id"])["changed"][:10] == time.strftime("%Y-%m-%d")              # it goes first in the lists again
     now = data.read(made["id"])
     assert now["lists"]["lavadoras"] == [{"tipo": "Color", "id": "a0"}] and "meta" not in now["values"]
     with pytest.raises(panels.PanelError, match="De qué tipo"):

@@ -146,7 +146,7 @@ def write(app_id: str, ops: List[Dict[str, Any]], *, who: str = "person") -> int
             con.execute("DELETE FROM miniapp_log WHERE seq <= ?", (last - KEEP_LOG,))
     if real:
         from . import store
-        store.touched(app_id)
+        store.used(app_id)
     return last
 
 
