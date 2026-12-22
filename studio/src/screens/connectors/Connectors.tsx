@@ -27,6 +27,7 @@ import { t, tn } from '../../i18n';
 import { NewConnectorForm } from './NewConnectorForm';
 import { CatalogTable } from './CatalogTable';
 import { NearbyApps } from './NearbyApps';
+import { appPurpose } from '../../adapters/appPurpose';
 import { LaunchProfilesPanel } from './LaunchProfiles';
 import { ConnectorToolsDrawer } from './ToolsDrawer';
 import { PluginMarketplace } from './PluginMarketplace';
@@ -124,7 +125,7 @@ function ConnectorRow({
       <div className="fs-conn__row-main">
         <span className="fs-conn__identity">
           <strong>{connectorName(c)}</strong>
-          {c.preset?.purpose && <span className="fs-set__help">{t(c.preset.purpose)}</span>}
+          {c.preset?.purpose && <span className="fs-set__help" title={t(c.preset.purpose)}>{appPurpose(c.preset_id ?? c.preset.id, c.preset.purpose)}</span>}
         </span>
         <StateChip state={c.status.state} />
       </div>
@@ -157,7 +158,7 @@ function ConnectorRow({
       <div className="fs-conn__actions">
         <Button
           size="sm"
-          variant={connected ? 'secondary' : 'primary'}
+          variant={connected ? 'ghost' : 'secondary'}
           label={connected ? t('Disconnect') : t('Connect')}
           loading={busy === 'toggle'}
           disabled={!!busy || !recordId || !!reasonForDisabledAction(c, 'connect')}
@@ -175,7 +176,7 @@ function ConnectorRow({
         />
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           icon={PanelRight}
           label={t('Open beside the chat')}
           title={canOpen ? undefined : t('This app has no interface to open')}
@@ -343,29 +344,6 @@ export function ConnectorsScreen() {
         </div>
       )}
 
-      <details className="fs-nearby__toggle" data-testid="catalog-toggle" onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
-        <summary className="fs-nearby__summary">{t('Tools per app')}</summary>
-        {catalogOpen && <CatalogTable onNotice={say} onChanged={() => reload(true)} />}
-      </details>
-
-      <details className="fs-nearby__toggle" data-testid="nearby-apps-toggle" open={nearbyOpen} onToggle={(e) => setNearbyOpen(e.currentTarget.open)}>
-        <summary className="fs-nearby__summary">
-          {nearbyOpen ? t('Hide nearby apps') : tn(nearbyCount, '{n} app nearby', '{n} apps nearby')}
-        </summary>
-        <NearbyApps
-          onAdded={(c) => {
-            say(t('Connected: {name}', { name: connectorName(c) }));
-            reload(true);
-          }}
-          onNotice={say}
-          onScanned={setNearbyCount}
-          onRequestForm={(presetId, values) => {
-            const preset = presets.find((p) => p.id === presetId);
-            if (preset) setForm({ preset, initialValues: values });
-          }}
-        />
-      </details>
-
       {form && (
         <div className="fs-set__card fs-conn__form" data-testid="connector-form">
           <NewConnectorForm
@@ -431,6 +409,29 @@ export function ConnectorsScreen() {
           ))}
         </ul>
       )}
+
+      <details className="fs-nearby__toggle" data-testid="catalog-toggle" onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
+        <summary className="fs-nearby__summary">{t('Tools per app')}</summary>
+        {catalogOpen && <CatalogTable onNotice={say} onChanged={() => reload(true)} />}
+      </details>
+
+      <details className="fs-nearby__toggle" data-testid="nearby-apps-toggle" open={nearbyOpen} onToggle={(e) => setNearbyOpen(e.currentTarget.open)}>
+        <summary className="fs-nearby__summary">
+          {nearbyOpen ? t('Hide nearby apps') : tn(nearbyCount, '{n} app nearby', '{n} apps nearby')}
+        </summary>
+        <NearbyApps
+          onAdded={(c) => {
+            say(t('Connected: {name}', { name: connectorName(c) }));
+            reload(true);
+          }}
+          onNotice={say}
+          onScanned={setNearbyCount}
+          onRequestForm={(presetId, values) => {
+            const preset = presets.find((p) => p.id === presetId);
+            if (preset) setForm({ preset, initialValues: values });
+          }}
+        />
+      </details>
 
       {drawerConnector && <ConnectorToolsDrawer connector={drawerConnector} onClose={closeDrawer} />}
 

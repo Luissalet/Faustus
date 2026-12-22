@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { getJson, responseReason } from './api';
 export interface ProjectTask {
   id: number; title: string; body: string; acceptance: string; status: string; priority: number;
@@ -14,7 +15,7 @@ async function write<T>(path: string, method: string, value = {}): Promise<T> {
   const response = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   if (!response.ok) throw new Error(await responseReason(response, path));
   const result = await response.json();
-  if (result.ok === false) throw new Error(typeof result.error === 'string' ? result.error : 'Project tasks are unavailable');
+  if (result.ok === false) throw new Error(typeof result.error === 'string' ? result.error : t('Project tasks are unavailable'));
   return result;
 }
 export const prepareTasks = (project: string) => write(base(project) + '/prepare', 'POST');

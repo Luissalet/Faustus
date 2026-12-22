@@ -571,6 +571,9 @@ export const CATEGORIES: { value: string; label: string }[] = [
   { value: 'factcheck', label: 'Fact-check' },
 ];
 
+/** The shape of a report by its name in the interface, not its id. */
+export const categoryLabel = (value: string): string => t(CATEGORIES.find((c) => c.value === value)?.label ?? value);
+
 /** What the progress means, as one line. */
 export function phaseLabel(p: ResearchProgress | null, maxRounds: number): string {
   if (!p || !p.phase) return t('Starting…');

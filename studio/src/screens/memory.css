@@ -131,20 +131,23 @@
 
 .fs-memory__list {
   display: grid;
-  gap: var(--fs-space-2);
+  grid-template-columns: minmax(0, 1fr);
 }
 
+/* A memory is a line: what it says, and at the edge its kind, whose it is and since when. */
 .fs-mem {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: var(--fs-space-3);
-  padding: var(--fs-space-3) var(--fs-space-4);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  box-shadow: var(--fs-panel-shadow);
-  transition: border-color var(--fs-duration-fast) var(--fs-ease);
+  min-block-size: 34px;
+  padding: 3px var(--fs-space-2);
+  border-block-end: 1px solid var(--fs-border);
+}
+
+.fs-mem:hover {
+  background: var(--fs-highlight);
 }
 
 .fs-mem:has(.fs-mem__check) {
@@ -152,12 +155,12 @@
 }
 
 .fs-mem__check {
-  margin-block-start: 4px;
+  margin: 0;
   accent-color: var(--fs-brand);
 }
 
 .fs-mem[data-pinned] {
-  border-color: color-mix(in srgb, var(--fs-warning) 55%, var(--fs-border));
+  box-shadow: inset 2px 0 0 var(--fs-brand);
 }
 
 .fs-mem[data-selected] {
@@ -166,8 +169,24 @@
 
 .fs-mem__main {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--fs-space-3);
   min-inline-size: 0;
+}
+
+.fs-mem__main > .fs-mem__edit {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 767px) {
+  .fs-mem {
+    min-block-size: 48px;
+  }
+
+  .fs-mem__main {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .fs-mem__text {
@@ -213,12 +232,8 @@
 }
 
 .fs-mem__cat {
-  padding: 1px 8px;
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-highlight);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .fs-mem__cat[data-cat='identity'] { color: var(--fs-info); }

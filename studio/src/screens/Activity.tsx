@@ -898,8 +898,9 @@ export function ActivityScreen() {
               line above (see src/attention.py's module docstring). */}
           {att && (
             <span className="fs-act__attention-meta" data-health={att.connectionHealth}>
-              {att.lifecycle !== 'finished' && <span className="fs-act__lifecycle-badge" data-lifecycle={att.lifecycle}>{t(LIFECYCLE_LABEL[att.lifecycle])}</span>}
-              {WAIT_CAUSE_LABEL[att.waitCause] && <span className="fs-act__wait-badge">{t(WAIT_CAUSE_LABEL[att.waitCause]!)}</span>}
+              {/* Said once: the reason beside it already tells it waits, and the kind that it is a question. */}
+              {att.lifecycle !== 'finished' && !(att.reason && String(att.lifecycle) === 'waiting') && <span className="fs-act__lifecycle-badge" data-lifecycle={att.lifecycle}>{t(LIFECYCLE_LABEL[att.lifecycle])}</span>}
+              {WAIT_CAUSE_LABEL[att.waitCause] && String(att.waitCause) !== String(run.kind) && <span className="fs-act__wait-badge">{t(WAIT_CAUSE_LABEL[att.waitCause]!)}</span>}
               {att.signal.ageS !== null && (
                 <span
                   className="fs-act__signal-badge"

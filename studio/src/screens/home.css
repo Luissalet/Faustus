@@ -112,24 +112,18 @@
   border-radius: var(--fs-radius-pill);
 }
 
-/* ── Rows on a rail ──
-   The list is drawn on the same line the navigation uses: a hairline down
-   the left and a node per row. Continuing work and running work read as
-   the same thing, because they are. */
+/* ── Rows ──
+   A list is lines: the name, what is worth knowing of it on the same line,
+   and what one can do at the edge. The state is a square before the name,
+   and only where there is one. */
 .fs-list {
   position: relative;
   display: grid;
-  gap: 2px;
-  padding-inline-start: var(--fs-space-5);
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.fs-list--rail::before {
-  content: '';
-  position: absolute;
-  inset-block: 14px;
-  inset-inline-start: 7px;
-  inline-size: 2px;
-  background: var(--fs-border);
+.fs-list > * + * {
+  border-block-start: 1px solid var(--fs-border);
 }
 
 .fs-row {
@@ -137,123 +131,112 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-3);
-  padding: var(--fs-space-3) var(--fs-space-3);
-  border-radius: var(--fs-radius-control);
-  background: transparent;
+  min-block-size: 34px;
+  padding: 3px var(--fs-space-2);
   border: 0;
+  background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  transition:
-    background-color var(--fs-duration-fast) var(--fs-ease),
-    translate var(--fs-duration-normal) var(--fs-ease-out);
+  transition: background-color var(--fs-duration-fast) var(--fs-ease);
 }
 
-/* The node. It fills coral when the row is hovered or focused, and the
-   whole row eases to the right by a few pixels — the same gesture the
-   navigation makes, so the page has one physics. */
-.fs-list--rail > *::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: calc(var(--fs-space-5) * -1 + 3px);
-  inset-block-start: 50%;
-  translate: 0 -50%;
-  inline-size: 10px;
-  block-size: 10px;
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-canvas);
-  border: 2px solid var(--fs-border-strong);
-  transition:
-    background-color var(--fs-duration-fast) var(--fs-ease),
-    border-color var(--fs-duration-fast) var(--fs-ease),
-    box-shadow var(--fs-duration-normal) var(--fs-ease);
+.fs-list > .fs-row:not(:first-child) {
+  border-block-start: 1px solid var(--fs-border);
 }
 
 .fs-row:hover,
 .fs-row:focus-visible {
-  background: var(--fs-surface-1);
-  translate: 4px 0;
+  background: var(--fs-highlight);
 }
 
-.fs-list--rail > *:hover::before,
-.fs-list--rail > *:focus-visible::before {
-  background: var(--fs-brand);
-  border-color: var(--fs-brand);
+.fs-list--rail > [data-state] {
+  padding-inline-start: 18px;
 }
 
-/* On Activity the node carries the state, so a glance down the rail reads
-   the whole history: green ticks, a coral pulse, a red stop. */
+.fs-list--rail > [data-state]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 5px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 6px;
+  block-size: 6px;
+  background: var(--fs-text-3);
+}
+
 .fs-list--rail > [data-state='succeeded']::before {
   background: var(--fs-success);
-  border-color: var(--fs-success);
 }
 
 .fs-list--rail > [data-state='failed']::before {
   background: var(--fs-danger);
-  border-color: var(--fs-danger);
 }
 
 .fs-list--rail > [data-state='waiting']::before {
   background: var(--fs-warning);
-  border-color: var(--fs-warning);
 }
 
 .fs-list--rail > [data-state='running']::before {
   background: var(--fs-brand);
-  border-color: var(--fs-brand);
-}
-
-.fs-list--rail > [data-state='cancelled']::before,
-.fs-list--rail > [data-state='paused']::before {
-  background: var(--fs-surface-3);
-  border-color: var(--fs-text-3);
-}
-
-.fs-row:active {
-  translate: 4px 1px;
 }
 
 .fs-row__main {
-  display: grid;
-  gap: 2px;
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  gap: var(--fs-space-3);
   min-inline-size: 0;
 }
 
 .fs-row__name {
-  font-weight: var(--fs-label-weight);
+  flex: 0 1 auto;
+  min-inline-size: 0;
   overflow: hidden;
+  font-weight: var(--fs-label-weight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fs-row__meta {
-  font-size: var(--fs-label-size);
-  color: var(--fs-text-3);
-  font-variant-numeric: tabular-nums;
+  flex: 1 1 0;
+  min-inline-size: 0;
   overflow: hidden;
+  color: var(--fs-text-3);
+  font-size: var(--fs-label-size);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.fs-row__end {
+  flex: none;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  font-variant-numeric: tabular-nums;
+}
+
 .fs-row__go,
 .fs-row__leaves {
+  flex: none;
   color: var(--fs-text-3);
-  transition:
-    color var(--fs-duration-fast) var(--fs-ease),
-    translate var(--fs-duration-normal) var(--fs-ease-spring);
 }
 
-.fs-row:hover .fs-row__go {
-  color: var(--fs-accent-ink);
-  translate: 4px 0;
+.fs-row:hover :is(.fs-row__go, .fs-row__leaves) {
+  color: var(--fs-text-1);
 }
 
-.fs-row:hover .fs-row__leaves {
-  color: var(--fs-accent-ink);
-  translate: 2px -2px;
+@media (max-width: 767px) {
+  .fs-row {
+    min-block-size: 48px;
+  }
+
+  .fs-row__main {
+    display: grid;
+    gap: 1px;
+  }
 }
 
 /* ── Quick starts as tiles ──
@@ -445,22 +428,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fs-row,
-  .fs-row__go,
-  .fs-row__leaves,
   .fs-tile,
   .fs-tile__icon {
     transition: none;
   }
 
-  .fs-row:hover,
-  .fs-row:active,
   .fs-tile:hover,
   .fs-tile:active {
-    translate: none;
-  }
-
-  .fs-row:hover .fs-row__go,
-  .fs-row:hover .fs-row__leaves {
     translate: none;
   }
 

@@ -63,7 +63,7 @@ import { ProjectNavigation, projectSection, type ProjectSection } from './projec
 import { ProjectTasks } from './project/Tasks';
 import { ProjectGroupChats } from './project/GroupChats';
 import { ProjectSkills } from './project/Skills';
-import { ProjectOverviewActivity, ProjectOverviewAgora } from './project/Overview';
+import { ProjectOverviewActivity, ProjectOverviewAgora, ProjectOverviewChats, ProjectOverviewGoals } from './project/Overview';
 import { ProjectOverviewDarwin } from './project/ProjectDarwin';
 import { ProjectDesignCanvases } from './project/DesignCanvases';
 import { ProjectFloorplan } from './project/Floorplan';
@@ -1018,28 +1018,13 @@ export function ProjectScreen() {
 
       {tab === 'overview' && (
         <div className="fs-pj__brief">
-          <div className="fs-pj__start">
-            <div className="fs-pj__start-copy">
-              <p className="fs-pj__start-label">{t('Start a chat in {name}', { name: project.name })}</p>
-              <p className="fs-pj__muted">{t('Opens Studio with the full composer — model, files and the rest.')}</p>
-            </div>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={Plus}
-              label={t('New chat')}
-              loading={busy === 'start'}
-              disabled={project.archived}
-              onClick={() => void start()}
-              testId="project-start"
-            />
+          <div className="fs-pj__col">
+            <ProjectOverviewChats chats={chats} activity={activity} archived={Boolean(project.archived)} starting={busy === 'start'} onStart={() => void start()} onAll={() => setTab('chats')} />
+            <ProjectOverviewGoals projectId={project.id} onOpen={() => { const next = new URLSearchParams(params); next.set('tab', 'objetivos'); setParams(next); }} />
+            <ProjectOverviewActivity projectId={project.id} liveChats={liveChats} onOpen={() => showActivity(true)} />
+            {project.workspace && <ProjectFloorplan workspace={project.workspace} />}
           </div>
-
-          <ProjectOverviewAgora project={project} onOpen={openAgora} />
-          <ProjectOverviewDarwin project={project} />
-          <ProjectDesignCanvases projectId={project.id} />
-          <ProjectOverviewActivity projectId={project.id} liveChats={liveChats} onOpen={() => showActivity(true)} />
-          <div className="fs-pj__cards">
+          <div className="fs-pj__col">
             <section className="fs-panel fs-pj__card">
               <div className="fs-pj__card-head">
                 <h3>{t('Instructions')}</h3>
@@ -1098,11 +1083,13 @@ export function ProjectScreen() {
               )}
               <Button variant="ghost" size="sm" icon={Link2} label={t('Manage sources')} onClick={() => setTab('knowledge')} testId="project-manage-sources" />
             </section>
-          </div>
-          {project.workspace && <ProjectFloorplan workspace={project.workspace} />}
+            <ProjectOverviewAgora project={project} onOpen={openAgora} />
+            <ProjectOverviewDarwin project={project} />
+            <ProjectDesignCanvases projectId={project.id} />
           <p className="fs-file__meta">
             {t('Created {when}', { when: relativeTime(project.created_at) })} · {t('updated {when}', { when: relativeTime(project.updated_at) })}
           </p>
+          </div>
         </div>
       )}
 

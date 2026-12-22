@@ -130,7 +130,9 @@ export function SourceControlPanel({ projectId, repoId, compact = false, workspa
     }
     return repos[0].id;
   }, [compact, repos, workspace]);
-  const selectedRepoId = manualRepoId ?? repoId ?? (compact ? autoRepoId : params.get('repo'));
+  // One repository, or a project's: there is nothing to choose first.
+  const onlyRepoId = !compact && repos?.length && (repos.length === 1 || effectiveProjectId) ? repos[0].id : null;
+  const selectedRepoId = manualRepoId ?? repoId ?? (compact ? autoRepoId : params.get('repo') ?? onlyRepoId);
   const selectedRepo = useMemo(() => repos?.find((r) => r.id === selectedRepoId) ?? null, [repos, selectedRepoId]);
 
   const [status, setStatus] = useState<GitStatus | null>(null);

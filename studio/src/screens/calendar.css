@@ -60,7 +60,7 @@
   margin-inline-start: var(--fs-space-2);
   font-size: var(--fs-f4);
   font-weight: 600;
-  text-transform: capitalize;
+  text-transform: none;
 }
 
 .fs-cal__filter {
@@ -224,7 +224,7 @@
   justify-content: space-between;
   gap: var(--fs-space-2);
   font-weight: 600;
-  text-transform: capitalize;
+  text-transform: none;
 }
 
 .fs-cal__empty {
@@ -381,7 +381,7 @@
 .fs-cal__aday-head {
   font-size: var(--fs-label-size);
   font-weight: 600;
-  text-transform: capitalize;
+  text-transform: none;
   color: var(--fs-text-2);
   margin-block-end: 4px;
 }
@@ -410,7 +410,7 @@
   font: inherit;
   font-weight: 600;
   text-align: start;
-  text-transform: capitalize;
+  text-transform: none;
   cursor: pointer;
 }
 
@@ -614,7 +614,7 @@
 
 .fs-wk__dayname {
   color: var(--fs-text-3);
-  text-transform: capitalize;
+  text-transform: none;
 }
 
 .fs-wk__daynum {
@@ -880,4 +880,9 @@
   .fs-wk__dayname {
     display: none;
   }
+}
+
+/* «martes, 22 de diciembre»: only the first letter is a capital. */
+:is(.fs-cal__title, .fs-cal__day-head > span, .fs-cal__aday-head)::first-letter {
+  text-transform: uppercase;
 }

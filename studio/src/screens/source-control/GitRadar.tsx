@@ -76,7 +76,7 @@ export function useGitRadar(): { radar: GitRadar | null; error: string | null; r
   return { radar, error, reload, loading };
 }
 
-function ReasonChip({ reason }: { reason: GitRadarReason }) {
+export function ReasonChip({ reason }: { reason: GitRadarReason }) {
   const label = radarReasonLabel(reason);
   const tone = reason.kind === 'conflicts' ? 'danger'
     : reason.kind === 'behind' || reason.kind === 'detached' ? 'info'

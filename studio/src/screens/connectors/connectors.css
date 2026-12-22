@@ -5,7 +5,7 @@
 
 .fs-conn__list {
   display: grid;
-  gap: var(--fs-space-3);
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -35,35 +35,72 @@
 }
 .fs-marketplace__path svg { flex: none; }
 
+/* A connector is a line: which app, how it is and what it brings, and its keys. */
 .fs-conn__row {
   display: grid;
-  gap: var(--fs-space-2);
-  padding: var(--fs-space-4);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--fs-space-4);
+  min-block-size: 36px;
+  padding: 3px var(--fs-space-2);
+  border-block-end: 1px solid var(--fs-border);
+}
+
+.fs-conn__row:hover {
+  background: var(--fs-highlight);
+}
+
+.fs-conn__row > :is(.fs-conn__reasons, .fs-conn__relocated) {
+  grid-column: 1 / -1;
 }
 
 .fs-conn__row-main {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--fs-space-3);
-  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.fs-conn__row-main > .fs-conn-status {
+  order: -1;
+  flex: none;
+  min-inline-size: 118px;
 }
 
 .fs-conn__identity {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--fs-space-3);
   min-inline-size: 0;
+}
+
+.fs-conn__identity > strong {
+  flex: none;
+}
+
+.fs-conn__identity > .fs-set__help {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fs-conn__row-detail {
   display: flex;
   align-items: center;
   gap: var(--fs-space-3);
-  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.fs-conn__row-detail > .fs-link {
+  flex: none;
+  white-space: nowrap;
+}
+
+.fs-conn__row-detail > .fs-set__help {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fs-conn__reasons {
@@ -169,13 +206,27 @@
 }
 
 @media (max-width: 480px) {
-  .fs-conn__row-main {
-    flex-direction: column;
-    align-items: flex-start;
+  .fs-conn__row {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--fs-space-2);
+  }
+
+  .fs-conn__row-main > .fs-conn-status {
+    order: 0;
+    min-inline-size: 0;
+  }
+
+  .fs-conn__identity {
+    display: grid;
+    gap: 0;
   }
 
   .fs-conn__actions {
     justify-content: flex-start;
+  }
+
+  .fs-conn__actions > [data-testid='connector-open-dock'] > span {
+    display: none;
   }
 }
 
@@ -190,10 +241,7 @@
  * is scoped under .fs-nearby; colours are tokens only, same rule as the
  * rest of this file. */
 .fs-nearby__toggle {
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  padding: var(--fs-space-3) var(--fs-space-4);
+  padding-block: var(--fs-space-2);
 }
 
 .fs-nearby__summary {
@@ -239,7 +287,7 @@
 
 .fs-nearby__list {
   display: grid;
-  gap: var(--fs-space-2);
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -250,10 +298,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--fs-space-3);
-  padding: var(--fs-space-3);
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-2);
+  min-block-size: 34px;
+  padding: 3px var(--fs-space-2);
+  border-block-end: 1px solid var(--fs-border);
   flex-wrap: wrap;
 }
 

@@ -146,7 +146,7 @@ function MemoryRow({ memory, selecting, selected, onToggle, onPin, onDelete, onS
 
   return (
     <article className="fs-mem" data-pinned={memory.pinned || undefined} data-selected={selected || undefined} data-testid="memory-row">
-      {selecting && <input type="checkbox" className="fs-mem__check" checked={selected} onChange={onToggle} aria-label={`Seleccionar: ${memory.text.slice(0, 40)}`} />}
+      {selecting && <input type="checkbox" className="fs-mem__check" checked={selected} onChange={onToggle} aria-label={t('Select {name}', { name: memory.text.slice(0, 40) })} />}
       <div className="fs-mem__main">
         {editing ? (
           <div className="fs-mem__edit">
@@ -196,12 +196,12 @@ function MemoryRow({ memory, selecting, selected, onToggle, onPin, onDelete, onS
           {memory.sessionId &&
             (/^[0-9a-f-]{32,36}$/i.test(memory.sessionId) ? (
               <Link to={`/studio?s=${encodeURIComponent(memory.sessionId)}`} className="fs-mem__session">
-                conversación
+                {t('conversation')}
               </Link>
             ) : (
               /* Older extractions stored the conversation's name here, not its id. */
               <span className="fs-mem__origin" title={memory.sessionId}>
-                de «{memory.sessionId.length > 48 ? `${memory.sessionId.slice(0, 48)}…` : memory.sessionId}»
+                {t('from «{name}»', { name: memory.sessionId.length > 48 ? `${memory.sessionId.slice(0, 48)}…` : memory.sessionId })}
               </span>
             ))}
         </div>

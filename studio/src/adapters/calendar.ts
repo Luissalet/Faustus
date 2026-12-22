@@ -242,6 +242,8 @@ export function eventDays(ev: CalEvent): string[] {
   const start = parseStamp(ev.dtstart);
   let end = parseStamp(ev.dtend);
   if (ev.allDay) end = addDays(end, -1); // all-day dtend is exclusive
+  // Ending at midnight is ending that night, not on the day that begins.
+  else if (end > start) end = new Date(end.getTime() - 1);
   if (end < start) end = start;
   const out: string[] = [];
   const cursor = new Date(start);

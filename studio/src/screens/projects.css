@@ -1336,3 +1336,63 @@
 .fs-pj__waiver-hint {
   flex-basis: 100%;
 }
+
+.fs-pj__row-git {
+  display: flex;
+  flex: none;
+  gap: var(--fs-space-1);
+}
+
+@media (max-width: 767px) {
+  .fs-pj__row-git,
+  .fs-pj__row-relocate {
+    display: none;
+  }
+}
+
+/* The project at a glance: what is being done on one side, what it knows on
+   the other. */
+.fs-pj__brief {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1000px) {
+  .fs-pj__brief {
+    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+    align-items: start;
+  }
+}
+
+.fs-pj__col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-4);
+}
+
+.fs-pj__col .fs-pj__card-head :is(h2, h3) {
+  margin: 0;
+  color: var(--fs-text-1);
+  font-size: var(--fs-body-size);
+  font-weight: 600;
+}
+
+.fs-pj__goal {
+  cursor: default;
+}
+
+.fs-pj__goal[data-status='done'] .fs-row__name {
+  color: var(--fs-text-3);
+}
+
+@media (max-width: 767px) {
+  .fs-pj > .fs-screen__head .fs-pj__head-actions {
+    flex-wrap: nowrap;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .fs-pj > .fs-screen__head .fs-pj__head-actions > * {
+    flex: none;
+  }
+}

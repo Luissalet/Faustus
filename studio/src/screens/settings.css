@@ -49,6 +49,11 @@
   max-inline-size: 940px;
 }
 
+/* Sections of one page stand apart from each other. */
+.fs-set__body > * + * {
+  margin-block-start: var(--fs-space-4);
+}
+
 .fs-set__find { display: flex; align-items: center; gap: var(--fs-space-2); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); padding: 8px; margin-block-end: var(--fs-space-3); color: var(--fs-text-2); }
 .fs-set__find:focus-within { outline: 2px solid var(--fs-brand); outline-offset: 2px; }
 .fs-set__find input { min-inline-size: 0; inline-size: 100%; border: 0; outline: 0; background: transparent; color: var(--fs-text-1); font: inherit; font-size: var(--fs-label-size); }
@@ -754,7 +759,7 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-2);
-  margin: 0 0 var(--fs-space-3);
+  margin: 0;
   font-size: var(--fs-body-size);
   font-weight: var(--fs-label-weight);
   color: var(--fs-text-1);

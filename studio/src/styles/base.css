@@ -450,3 +450,20 @@
 .fs-app summary::-webkit-details-marker {
   display: none;
 }
+
+/* A disclosure that is only words still says that it opens. */
+.fs-app summary:not(:has(*))::before {
+  content: '';
+  display: inline-block;
+  inline-size: 5px;
+  block-size: 5px;
+  margin-inline: 2px 9px;
+  border: solid var(--fs-text-3);
+  border-width: 0 1.5px 1.5px 0;
+  rotate: -45deg;
+  vertical-align: 2px;
+}
+
+.fs-app details[open] > summary:not(:has(*))::before {
+  rotate: 45deg;
+}

@@ -88,6 +88,9 @@
 2× resample	Remuestrear 2×
 3 is the exploratory starting point this bench is built around	3 es el punto de partida exploratorio para el que está pensado este banco
 3. Compare against a baseline	3. Comparar con una base
+3D library, relief and measured parts	Biblioteca 3D, relieves y piezas con medidas
+3D models from pictures	Modelos 3D a partir de imágenes
+3D projects, analysis and jobs	Proyectos 3D, análisis y trabajos
 4× resample	Remuestrear 4×
 993 for IMAPS, 143 for plain or STARTTLS.	993 para IMAPS, 143 para plano o STARTTLS.
 @file	@fichero
@@ -218,6 +221,7 @@ Accounts (IMAP, SMTP, Google) are in Settings → Integrations	Las cuentas (IMAP
 Accounts (IMAP/SMTP or Google) are set up for now in the previous interface's settings.	Las cuentas (IMAP/SMTP o Google) se configuran por ahora en los ajustes de la interfaz anterior.
 Accounts and folders	Cuentas y carpetas
 Accounts and rules (previous interface)	Cuentas y reglas (interfaz anterior)
+Accounts, budgets and subscriptions	Cuentas, presupuestos y suscripciones
 Action	Acción
 Action awaiting approval	Acción pendiente de aprobación
 Action needed	Requiere acción
@@ -286,6 +290,7 @@ Add link	Añadir enlace
 Add mask	Añadir máscara
 Add mask from selection	Añadir máscara desde la selección
 Add model	Añadir modelo
+Add one	Añadir uno
 Add or remove model endpoints	Añade o quita endpoints de modelos
 Add requirement	Añadir requisito
 Add rule	Añadir regla
@@ -478,6 +483,7 @@ Appearance	Apariencia
 Appearance and theme	Apariencia y tema
 Appearance: the mode, or a saved theme by name.	Apariencia: el modo, o un tema guardado por su nombre.
 Appearance: {mode}	Apariencia: {mode}
+Applications, answers and interviews	Candidaturas, respuestas y entrevistas
 Applied by itself	Aplicado automáticamente
 Applied by itself after trying it	Aplicado automáticamente tras probarlo
 Applied the "{tier}" profile — {n} settings updated{fixes}.	Aplicado el perfil «{tier}» — {n} ajustes cambiados{fixes}.
@@ -684,6 +690,7 @@ Baseline run	Ejecución base
 Basic	Basic
 Basis	Base
 Batch	Batch
+Battle simulator, leagues and cups	Simulador de combates, ligas y copas
 Bearer (most common)	Bearer (lo más común)
 Bearer sends "Authorization: Bearer KEY"; Header sends the key under a header you name; Basic is user:pass; None for open APIs.	Bearer envía «Authorization: Bearer CLAVE»; Cabecera envía la clave bajo una cabecera que tú nombras; Basic es usuario:contraseña; Ninguna para APIs abiertas.
 Because	Porque
@@ -731,6 +738,7 @@ Board	Tablero
 Body template	Plantilla del cuerpo
 Body — use {{variable}} for each placeholder	Cuerpo — usa {{variable}} para cada hueco
 Bold (Ctrl+B)	Negrita (Ctrl+B)
+Books, articles and papers, with quotes	Libros, artículos y papeles, con citas
 Border	Borde
 Both	Ambos
 Both are true	Ambas son ciertas
@@ -1000,6 +1008,7 @@ Client not found on the Faustus server. Follow the setup instructions, then chec
 Client secret	Secreto de cliente
 Clip {id}, starts at tick {t}	Clip {id}, empieza en el tick {t}
 Clipboard (paste)	Portapapeles (pegar)
+Clipboard history, now in Talos	Historial del portapapeles, ahora en Talos
 Clipboard: paste via Ctrl+V, then restore the clipboard. Type: sends keystrokes instead, for apps that block paste.	Portapapeles: pega con Ctrl+V y luego restaura el portapapeles. Escribir: envía pulsaciones de teclado en su lugar, para apps que bloquean el pegado.
 Clone	Clonar
 Clone stamp	Tampón de clonar
@@ -1033,6 +1042,7 @@ Color balance	Equilibrio de color
 Colour	Color
 Colour match	Ajuste de color
 Colours	Colores
+Colours for multicolour printing	Colores para imprimir en varios colores
 Combine	Combinar
 Comfortable	Cómoda
 Comma-separated model names. Empty: every local model this installation has.	Nombres de modelo separados por comas. Vacío: todos los modelos locales de esta instalación.
@@ -1070,6 +1080,7 @@ Committed {sha}	Commit {sha} hecho
 Committed {sha} on {branch}	Commit {sha} hecho en {branch}
 Compact	Compacta
 Compaction has not run for this conversation yet.	La compactación aún no se ha ejecutado en esta conversación.
+Company reports with their evidence	Informes de empresas con sus pruebas
 Compare	Comparar
 Compare (2 model responses)	Comparar (2 respuestas del modelo)
 Compare ({n}/3 selected)	Comparar ({n}/3 seleccionados)
@@ -1756,6 +1767,7 @@ Design checked	Diseño comprobado
 Design exceptions	Excepciones de diseño
 Design problems found	Fallos de diseño encontrados
 Desktop	Escritorio
+Desktop and meeting memory, now in Talos	Memoria del escritorio y de reuniones, ahora en Talos
 Desktop program (no readiness check)	Programa de escritorio (sin comprobación de disponibilidad)
 Detail	Detalle
 Details	Detalles
@@ -1774,6 +1786,7 @@ Dictate	Dictar
 Dictate anywhere	Dictar en cualquier lugar
 Dictation	Dictado
 Dictation model	Modelo de dictado
+Dictation, transcripts, subtitles and voice	Dictado, transcripciones, subtítulos y voz
 Diff	Diff
 Diffusers does not serve on a remote Windows machine yet, so only llama.cpp is offered for this target.	Diffusers todavía no sirve en una máquina Windows remota, así que para este destino solo se ofrece llama.cpp.
 Digest	Resumen
@@ -1797,6 +1810,7 @@ Disconnect	Desconectar
 Disconnected	Desconectado
 Discover	Descubrir
 Discovered from	Descubierta a partir de
+Discoveries and what each app can do	Hallazgos y lo que sabe hacer cada app
 Discuss	Comentar
 Discuss in a new chat	Comentar en un chat nuevo
 Dismiss	Descartar
@@ -2051,6 +2065,7 @@ Every always-loaded block fits inside the ration.	Todos los bloques de carga per
 Every answer gets its own pane, with its time and its tokens under it, and a vote at the end.	Cada respuesta tiene su panel, con su tiempo y sus tokens debajo, y una votación al final.
 Every answer gets its own pane, with its time and its tokens under it.	Cada respuesta tiene su panel, con su tiempo y sus tokens debajo.
 Every app the agent can reach through MCP, in one place: what it does, whether it answers, and how many tools are enabled.	Cada app que el agente puede alcanzar por MCP, en un solo sitio: qué hace, si responde y cuántas herramientas tiene habilitadas.
+Every app: start, stop and its state	Todas las apps: arrancar, parar y su estado
 Every area is checked and shown on its own — one thing being down (ComfyUI, say) never reads as the whole application being down, and text chat keeps working regardless.	Cada área se comprueba y se muestra por separado — que algo esté caído (ComfyUI, por ejemplo) nunca se lee como que toda la aplicación está caída, y el chat de texto sigue funcionando igual.
 Every change applies at once and turns the palette into "custom" until you save it.	Cada cambio se aplica al momento y convierte la paleta en «custom» hasta que la guardes.
 Every chat in this project as one .zip	Todas las conversaciones del proyecto en un .zip
@@ -2097,6 +2112,7 @@ Everything aged out was looked at again.	Se volvió a mirar todo lo que había c
 Everything checked is working.	Todo lo comprobado funciona.
 Everything else the mirror holds: the devices, models, services and connections it has looked at.	Todo lo demás que guarda el espejo: los dispositivos, modelos, servicios y conexiones que ha mirado.
 Everything here is decided.	Aquí ya está todo decidido.
+Everything is done.	Está todo hecho.
 Everything starts here. Type, and this is a chat; the switches below decide how much more than a chat it is.	Todo empieza aquí. Escribe y esto es un chat; los interruptores de abajo deciden cuánto más que un chat es.
 Everything that came out of a conversation lives here, and this searches all of it.	Todo lo que salió de una conversación vive aquí, y esto lo busca entero.
 Everything that was found	Todo lo que se encontró
@@ -2228,6 +2244,7 @@ Files	Ficheros
 Files and documents produced in this conversation. Open one to read or edit it alongside the chat.	Archivos y documentos creados en esta conversación. Abre uno para leerlo o editarlo junto al chat.
 Files changed	Ficheros modificados
 Files it names are not on disk any more	Los ficheros que nombra ya no están en disco
+Files of every project, one copy for all apps	Los ficheros de cada proyecto, una sola copia para todas las apps
 Files, one per line	Ficheros, uno por línea
 Fill	Rellenar
 Fill GPU {n} first — {name} ({gb} GB)	Llenar primero la GPU {n} — {name} ({gb} GB)
@@ -2366,6 +2383,7 @@ From this run's own citation-checking pass	Del propio proceso de comprobación d
 From transcript	Desde transcripción
 From what the runtime detects: language, test runner, layout	A partir de lo que detecta el entorno: lenguaje, tests, estructura
 From {who}	De {who}
+from «{name}»	de «{name}»
 Frosted glass	Cristal esmerilado
 Full	Completo
 Full access to everything.	Acceso total a todo.
@@ -2507,6 +2525,7 @@ Grouped by layer, always, and never as one list with a column. The first two lay
 Grow (+) or shrink (−) the result into the buffer generated around the brush	Agranda (+) o encoge (−) el resultado dentro del margen generado alrededor del pincel
 Guidance scale	Escala de guía
 HD 1920 × 1080	HD 1920 × 1080
+HDMI capture, clips and meetings on screen	Captura HDMI, clips y reuniones en pantalla
 HTML page	Página HTML
 HTML preview	Vista previa HTML
 Hand it over	Traspasar
@@ -2529,6 +2548,7 @@ Heading 2	Título 2
 Heading 3	Título 3
 Health	Salud
 Heard in {heard}s · first reply audio in {first}s	Escuchado en {heard}s · primer audio de respuesta en {first}s
+Heat and strength of plate parts	Calor y resistencia de piezas planas
 Height	Alto
 Held by {who} · {state}	En manos de {who} · {state}
 Held still, and checked	Se mantuvo, y se comprobó
@@ -2633,6 +2653,7 @@ Image reference guidance:	Indicaciones para las imágenes de referencia:
 Image {n} ({name}): use as a reference for {role}.	Imagen {n} ({name}): úsala como referencia de {role}.
 Images	Imágenes
 Images and documents, whichever subsystem created them.	Imágenes y documentos, sin importar qué subsistema los creó.
+Images, video, music and voices	Imágenes, vídeo, música y voces
 Imagined machine	Máquina imaginada
 Implementation plan	Plan de implementación
 Implementation: {impl}	Implementación: {impl}
@@ -2866,6 +2887,7 @@ Kind	Tipo
 Kind of link	Tipo de enlace
 Kind of source	Tipo de fuente
 Knowledge	Conocimiento
+Knowledge and procedures for the agents	Conocimiento y procedimientos para los agentes
 Known cost (USD)	Coste conocido (USD)
 Known deployments	Deployments conocidos
 LLM	LLM
@@ -2982,6 +3004,7 @@ Listening pauses while Faustus speaks. Use Interrupt and speak to take your turn
 Listening ports	Puertos escuchando
 Listening to you	Te estoy escuchando
 Listing the repo	Listando el repo
+Listings, sales and customers	Fichas de venta, ventas y clientes
 Lists the commands.	Lista los comandos.
 Lists the indexed folders.	Lista las carpetas indexadas.
 Lists the memories.	Lista los recuerdos.
@@ -3345,6 +3368,7 @@ Model card	Ficha del modelo
 Model deleted	Modelo borrado
 Model detail	Detalle del modelo
 Model endpoints	Endpoints de modelos
+Model evaluation, now in Pygmalion	Evaluación de modelos, ahora en Pygmalion
 Model file (GGUF)	Fichero del modelo (GGUF)
 Model folders	Carpetas de modelos
 Model for the new chat	Modelo para la nueva conversación
@@ -3854,6 +3878,7 @@ Nothing cached here yet	Aún no hay nada en caché aquí
 Nothing came back; the detail above is the current answer.	No ha vuelto nada; el detalle de arriba es la respuesta de ahora.
 Outside the date range	Fuera de fecha
 Preparing the final answer	Preparando la respuesta final
+Presentations from a brief and its documents	Presentaciones a partir de un encargo y sus documentos
 Reading the comparison counters	Leyendo los contadores de comparación
 Recent errors	Errores recientes
 Remove exception	Quitar excepción
@@ -4331,6 +4356,7 @@ Phone	Teléfono
 Phone (optional)	Teléfono (opcional)
 Phones	Teléfonos
 Photo	Foto
+Photo library by content, place and date	Fotos por contenido, lugar y fecha
 Photo on the note	Foto de la nota
 Physical GPUs	GPU físicas
 Physical identity (uuid/bus id), never an index — an index is only a runtime slot, and can point at a different card after a reconnect.	Identidad física (uuid/bus id), nunca un índice — un índice es solo una ranura en tiempo de ejecución y puede apuntar a otra tarjeta tras reconectar.
@@ -4435,6 +4461,7 @@ Previous versions of this chat (what an edit or a regenerate removed).	Versiones
 Price	Precio
 Print	Imprimir
 Print A4 300 dpi	Impresión A4 300 ppp
+Printable models of any place on Earth	Maquetas para imprimir de cualquier lugar
 Prioritize	Priorizar
 Priority	Prioridad
 Priority of the new objective	Prioridad del nuevo objetivo
@@ -4512,6 +4539,7 @@ Provider for slot {slot}	Buscador del hueco {slot}
 Providers tried if the main one fails, comma-separated (duckduckgo, brave…).	Proveedores que se prueban si el principal falla, separados por comas (duckduckgo, brave…).
 Pruned {n} old ones.	Se han podado {n} antiguas.
 Public	Público
+Public sources and what changes in them	Fuentes públicas y lo que cambia en ellas
 Public URL	URL pública
 Publish	Publicar
 Publish the selected drafts	Publicar los borradores seleccionados
@@ -4681,6 +4709,7 @@ Recipe for	Receta para
 Recipe variant	Variante de la receta
 Recipe: {label}	Receta: {label}
 Recipes that could not be loaded	Recetas que no se han podido cargar
+Recipes, weekly menu, pantry and shopping	Recetas, menú de la semana, despensa y compra
 Recipients	Destinatarios
 Recompute	Recalcular
 Reconcile	Reconciliar
@@ -4955,6 +4984,7 @@ Retry {name}	Reintentar {name}
 Retune while dragging	Reajustar al arrastrar
 Reused a cached render.	Se reutilizó un renderizado en caché.
 Reveal without voting	Revelar sin votar
+Reverse engineering	Ingeniería inversa
 Revert	Revertir
 Revert this file	Revertir este fichero
 Revert to default	Volver a la de fábrica
@@ -5143,6 +5173,7 @@ Saved fingerprints	Huellas guardadas
 Saved groups	Grupos guardados
 Saved in [Notes](/notes).	Guardado en [Notas](/notes).
 Saved in the memory.	Guardado en la memoria.
+Saved links, videos and their text	Enlaces guardados, vídeos y su texto
 Saved load options	Opciones de carga guardadas
 Saved options for {name}	Opciones de {name} guardadas
 Saved over the original ({size} MB)	Guardada sobre la original ({size} MB)
@@ -5187,6 +5218,7 @@ Scheduled	Programados
 Scheduled for {when}.	Programado para {when}.
 Scheduled tasks	Tareas programadas
 Scheduled: Serve {name} — see Automations	Programado: Servir {name} (ver Automatizaciones)
+Schedules and configurations with rules	Turnos, repartos y configuraciones con reglas
 Schedule…	Programar…
 Scope	Ámbito
 Scope: set	Ámbito: fijado
@@ -5195,6 +5227,8 @@ Score	Puntuación
 Scoreboard	Marcador
 Scorecard cleared.	Marcador borrado.
 Screen	Trama
+Screen history, now in Talos	Historial de pantalla, ahora en Talos
+Screen, clipboard, disks and services	Pantalla, portapapeles, discos y servicios
 Screenshot	Captura de pantalla
 Scroll	Desplazar
 Seam fix	Arreglo de costura
@@ -6250,6 +6284,7 @@ These two runs are not comparable	Estas dos ejecuciones no son comparables
 They do not go to the archive: they are gone.	No van al archivo: desaparecen.
 They pick up their schedules again.	Retoman sus horarios.
 Thin — one source so far	Insuficiente — solo una fuente por ahora
+Things at home, warranties and upkeep	Cosas de casa, garantías y mantenimiento
 Think#step	Pensar
 Thinking	Pensando
 Thinking blocks	Bloques de razonamiento
@@ -6444,6 +6479,7 @@ Tournament	Torneo
 Trace a tool call	Trazar una llamada a herramienta
 Traced to	Rastreado hasta
 Track {id} clips	Clips de la pista {id}
+Training and evaluation of models	Entrenamiento y evaluación de modelos
 Transcribe	Transcribir
 Transcribe locally	Transcribir en local
 Transcribe with existing Whisper weights, then edit or translate the segments yourself. Dubbing uses an installed Windows voice and replaces the original audio; it does not clone voices or synchronize lips.	Transcribe con pesos de Whisper ya instalados y después edita o traduce los segmentos. El doblaje usa una voz instalada de Windows y sustituye el audio original; no clona voces ni sincroniza labios.
@@ -6712,6 +6748,7 @@ Vault (Bitwarden / Vaultwarden)	Bóveda (Bitwarden / Vaultwarden)
 Vault (Bitwarden)	Bóveda (Bitwarden)
 Vault logged out.	Sesión de la bóveda cerrada.
 Vault unlocked	Bóveda desbloqueada
+Vector illustration	Ilustración vectorial
 Vector store	Almacén vectorial
 Verdict	Veredicto
 Verification	Verificación
@@ -6736,6 +6773,7 @@ Version {v}	Versión {v}
 Version {v} · build {sha} ({date}) · Studio served: {served}	Versión {v} · build {sha} ({date}) · Studio servido: {served}
 Versions	Versiones
 Video file	Archivo de vídeo
+Video games, time played and wish list	Videojuegos, tiempo jugado y pendientes
 View	Vista
 View as a list (keyboard/screen-reader alternative)	Ver como lista (alternativa para teclado/lector de pantalla)
 View as grid	Ver en cuadrícula
@@ -6844,6 +6882,7 @@ What is cached here, ready to launch	Lo que hay en caché aquí, listo para lanz
 What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.	Qué está en marcha por culpa de Faustus — puertos, trabajos en segundo plano, apps lanzadas — y un botón de Parar para cada uno.
 What is this room about	De qué va esta sala
 What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.	Qué es cierto ahora mismo, cuándo miramos por última vez y cómo lo sabemos. Nada de esto es el original: cada valor es una proyección del sistema que lo posee, y todo lo que va a actuar consulta antes a ese sistema.
+What is up and what went down, now in Talos	Qué funciona y qué se ha caído, ahora en Talos
 What is up right now, its output, and a diagnosis when a launch fails.	Lo que está en marcha ahora, su salida, y un diagnóstico cuando un lanzamiento falla.
 What it changed is no longer there.	Lo que cambiaba ya no está.
 What it did	Qué hizo
@@ -6961,6 +7000,7 @@ Winner	Ganadora
 Wins	Victorias
 Wins over the global default above for that project or session only — nothing else changes.	Prevalece sobre el valor global de arriba solo para ese proyecto o sesión — nada más cambia.
 Wire	Cablear
+Wiring, sensors and firmware	Cableado, sensores y firmware
 With /v1 at the end for OpenAI-compatible servers: http://127.0.0.1:11434/v1	Con /v1 al final para servidores compatibles con OpenAI: http://127.0.0.1:11434/v1
 With attachments	Con adjuntos
 With edit {id}	Con el cambio {id}
@@ -7115,6 +7155,7 @@ agent	agente
 agreed	de acuerdo
 algorithm	algoritmo
 all	todas
+All ({n})	Todas ({n})
 all day	todo el día
 all good	todo bien
 already covered by something selected	ya cubierto por algo seleccionado
@@ -7430,6 +7471,7 @@ interrupted	interrumpido
 intro	intro
 invalidated	invalidada
 inverted	invertidas
+Invoices, contracts and their deadlines	Facturas, contratos y sus plazos
 is refused with that reason until you turn it on.	se rechaza con ese motivo hasta que lo actives.
 it is now installed	ahora está instalado
 it is still not installed	sigue sin instalar
@@ -7466,6 +7508,7 @@ low	baja
 makes the result usable	hace utilizable el resultado
 manual	manual
 manual, unverified	manual, sin verificar
+Manuscripts and interactive fiction	Manuscritos y ficción interactiva
 matched what was asked	coincidió con lo pedido
 matches regex	coincide con regex
 material	sustancial
@@ -7639,6 +7682,8 @@ pages unknown	páginas desconocidas
 panel	panel
 params (JSON)	params (JSON)
 params JSON	JSON de params
+Parcels and trips, now in Hermes	Paquetes y viajes, ahora en Hermes
+Parcels, trips and prices to watch	Paquetes, viajes y precios que vigilar
 parsed structure	estructura analizada
 partial	parcial
 partly matched	coincidió en parte
@@ -7827,6 +7872,7 @@ the source could not be read	no se pudo leer el origen
 the source turn no longer exists	el turno de origen ya no existe
 the source was readable	el origen se pudo leer
 the state it was about has moved	el estado del que trataba ha cambiado
+The state of a story world	El estado del mundo de una historia
 the steps, commands or rules to follow — one per line	los pasos, comandos o reglas a seguir — uno por línea
 the target could not be read	no se pudo leer el destino
 the target was readable	el destino se pudo leer
@@ -7903,6 +7949,7 @@ verse	estrofa
 version {v}	versión {v}
 violated	violado
 vouches for it	lo respalda
+Voxel models	Modelos de vóxeles
 waiting	esperando
 waiting for a slot on the GPU	esperando un hueco en la GPU
 wanted, and this round had taken its batch	se quería, y esta ronda ya se había llevado su lote
@@ -8583,6 +8630,7 @@ Delete this note	Eliminar esta nota
 Delete this note?	¿Eliminar esta nota?
 Deleted notes, and anything a sync removed on the other side, land here.	Aquí llegan las notas eliminadas y todo lo que una sincronización haya quitado al otro lado.
 Depth	Profundidad
+Depth cameras and body tracking	Cámaras de profundidad y seguimiento del cuerpo
 Deterministic first: relations and facts come from stored records, not from a model asserting them.	Determinista antes que nada: las relaciones y los hechos vienen de registros guardados, no de una afirmación de un modelo.
 Discard and continue	Descartar y continuar
 Discard unsaved changes?	¿Descartar los cambios sin guardar?
@@ -8682,6 +8730,7 @@ Needs commit or push	Pendiente de commit o push
 No watched folders yet. Add one below.	Aún no hay carpetas vigiladas. Añade una abajo.
 Remove {path}	Quitar {path}
 Repositories needing attention	Repositorios que requieren atención
+Repositories screen by screen, to read elsewhere	Repositorios por pantallas, para leerlos en otro sitio
 Scanning repositories	Buscando repositorios
 Scanning repositories…	Buscando repositorios…
 Watched folder	Carpeta vigilada
@@ -8715,6 +8764,7 @@ Which agent may delegate to which, with which tools — an explicit, inspectable
 Off — unchanged behaviour	Desactivado — comportamiento sin cambios
 Shadow — evaluate and log, never block	Sombra — evalúa y registra, nunca bloquea
 Enforce — refuse uncovered handoffs	Forzar — rechaza traspasos sin vía
+Engagements, proposals and deliverables	Encargos, propuestas y entregas
 Could not read the handoff lanes	No se han podido leer las vías de traspaso
 Loading handoff lanes	Cargando vías de traspaso
 Tools allow	Herramientas permitidas
@@ -10263,6 +10313,7 @@ Notes, links and knowledge	Notas, enlaces y conocimiento
 Repositories in a project	Repositorios de un proyecto
 Events and reminders	Eventos y recordatorios
 What Faustus remembers	Lo que recuerda Faustus
+What fills the disks, now in Talos	Qué llena los discos, ahora en Talos
 Workers and specialists	Agentes y especialistas
 Reusable instructions	Instrucciones reutilizables
 Extract structured data from a document	Extraer datos estructurados de un documento
@@ -10270,6 +10321,7 @@ Search images and document pages	Buscar imágenes y páginas de documentos
 Saved research reports	Informes de investigación guardados
 Compare model answers	Comparar respuestas de modelos
 Conversations and coordination	Conversaciones y coordinación
+Conversations in a given voice	Conversaciones con una voz determinada
 Observed state and evidence	Estado observado y evidencias
 Changes made by a task	Cambios realizados por una tárea
 Compare approaches to project work	Comparar alternativas de un proyecto
@@ -10318,6 +10370,7 @@ One verifiable condition per line	Una condición comprobable por línea
 Open Agora	Abrir el Ágora
 Open Agora to create the project space and work with its agents.	Abre el Ágora para crear el espacio del proyecto y trabajar con sus agentes.
 Project skills are installed inside its working folder. Choose it in Settings, then add skills here.	Las skills del proyecto se instalan en su carpeta de trabajo. Elígela en Ajustes y después añade skills aquí.
+Project tasks are unavailable	Las tareas del proyecto no están disponibles
 Recent activity	Actividad reciente
 Required tools	Herramientas necesarias
 Requirements and acceptance	Requisitos y aceptación
@@ -10544,6 +10597,7 @@ The primary answered first ({endpoint}) after {s} s	El principal respondió prim
 Neither answered; the primary error was kept ({s} s)	No respondió ninguno; se mantuvo el error del principal ({s} s)
 Answered by hedge ({endpoint}) after {s} s.	Respondió la cobertura ({endpoint}) tras {s} s.
 Automatic: same model elsewhere, else the first fallback	Automático: el mismo modelo en otro sitio; si no, el primer respaldo
+Automatic: same model elsewhere, else the first fallback, else re-send	Automático: el mismo modelo en otro sitio; si no, el primer respaldo; si no, se repite
 Same model on another endpoint	El mismo modelo en otro endpoint
 First fallback model of the chain	Primer modelo de respaldo de la cadena
 No hedge	Sin cobertura
@@ -10645,6 +10699,7 @@ blog	blog
 shop	tienda
 social network	red social
 video	vídeo
+Video editing	Edición de vídeo
 GraphQL server	Servidor GraphQL
 GraphQL path	Ruta de GraphQL
 Header name (optional)	Nombre de la cabecera (opcional)
@@ -10738,6 +10793,7 @@ Comparing…	Comparando…
 Contents	Contenido
 Create one with the files of a finished job.	Crea uno con los ficheros de un trabajo terminado.
 Data source	Fuente de datos
+Data tables, charts and quick models	Tablas de datos, gráficas y modelos rápidos
 Decision map	Mapa de decisiones
 Decision map (graph id, optional)	Mapa de decisiones (id del grafo, opcional)
 Deliverables	Entregables
@@ -10805,6 +10861,7 @@ Scope changes	Cambios de alcance
 Scope comparison	Comparación de alcance
 Software handoff	Entrega de software
 Software repository with a verified handoff (optional)	Repositorio con entrega de software comprobada (opcional)
+Software workbench: design and code	Taller de software: diseño y código
 Stage	Fase
 The new request	La nueva solicitud
 The zip changed or a file no longer opens	El zip cambió o un fichero ya no se abre
@@ -10819,6 +10876,7 @@ not found	no encontrado
 not run	no ejecutados
 not verified	sin comprobar
 restates the whole scope	sustituye todo el alcance
+Restocks and prices, now in Hermes	Reposiciones y precios, ahora en Hermes
 {n} gap	{n} hueco
 {n} gaps	{n} huecos
 Drafted from this record: each point says whether it comes from the record, is an assumption of this proposal or is still an open question. Internal names, local paths and e-mails that are not the client's are masked and listed.	Se redacta desde este expediente: cada punto dice si sale del expediente, si es un supuesto de esta propuesta o si sigue siendo una pregunta abierta. Los nombres internos, las rutas locales y los correos que no son del cliente se ocultan y se listan.
@@ -10832,6 +10890,7 @@ masked	ocultos
 Masked	Ocultado
 No data in the record.	Sin datos en el expediente.
 People and payments	Personas y cobros
+People, and when you last talked	Personas, y cuándo hablaste con ellas
 Read live from People and Ledger through the Hub; only their ids are kept here and nothing is written there.	Se lee en vivo de People y Ledger a través del Hub; aquí solo se guardan sus ids y allí no se escribe nada.
 Name to look up in People	Nombre que buscar en People
 Find in People	Buscar en People
@@ -10904,6 +10963,8 @@ Delete the review "{name}" with all its versions and comments? The snapshots kep
 Delete the notes of the meeting "{name}"? Commissions that imported it keep their copy; the recording is not touched.	¿Borrar las notas de la reunión «{name}»? Los encargos que la importaron conservan su copia; la grabación no se toca.
 Anchor to open: p3@x,y,w,h, t=00:01:10, Sheet!B4, L10-20, sym:name, obj:Name	Ancla que abrir: p3@x,y,w,h, t=00:01:10, Hoja!B4, L10-20, sym:nombre, obj:Nombre
 Exact amount	Importe exacto
+Exact API docs of the versions a project uses	Documentación exacta de las versiones que usa un proyecto
+Exact calculation, now in Nightingale	Cálculo exacto, ahora en Nightingale
 In the marked area	En la zona marcada
 Link review	Enlazar revisión
 No open comments	Sin comentarios abiertos
@@ -10994,6 +11055,7 @@ No panels yet	Aún no hay paneles
 Noise (std. dev.)	Ruido (desv. típica)
 Open in a window	Abrir en ventana aparte
 Page error	Error de la página
+Page layout and PDF	Maquetación de páginas y PDF
 Panel name	Nombre del panel
 Panels	Paneles
 Read the number from	Leer el número de
@@ -11144,6 +11206,7 @@ Max	Máximo
 Maximum rounds	Rondas como máximo
 Measure the noise floor (A/A)	Medir el ruido (A/A)
 Measured again in the folder: {v} ({p} %)	Medido otra vez en la carpeta: {v} ({p} %)
+Measured CAD parts and assemblies	Piezas y conjuntos con medidas
 Measuring…	Midiendo…
 Median	Mediana
 Median improvement	Mejora mediana
@@ -11212,6 +11275,7 @@ awaiting_decision	esperando decisión
 cap	tope de rondas
 churn	vaivén
 converged	convergida
+conversation	conversación
 drafting	redactando
 drift	deriva
 fixes written back	correcciones escritas en el fichero
@@ -11538,6 +11602,7 @@ See them all	Verlos todos
 Session started as {name}	Sesión arrancada como {name}
 Sessions started here	Sesiones arrancadas aquí
 Silent for more than (days)	Sin dar señales desde hace más de (días)
+Silhouettes and reliefs from a picture	Siluetas y relieves a partir de una imagen
 Start a session	Arrancar una sesión
 Start the session	Arrancar la sesión
 Stopping {name}	Parando a {name}
@@ -12156,6 +12221,7 @@ No activity of this agent on this server yet.	Este agente aún no tiene activida
 Task it opened	Tarea que abrió
 Messages per day in the last {n} days	Mensajes por día en los últimos {n} días
 {day}: {m} messages, {c} tasks closed, {r} min running	{day}: {m} mensajes, {c} tareas cerradas, {r} min en marcha
+{done} of {n} done	{done} de {n} hechos
 Bars: messages per day; the second tone is the minutes its sessions ran.	Barras: mensajes por día; el segundo tono son los minutos que corrieron sus sesiones.
 Bars: messages per day.	Barras: mensajes por día.
 Tokens are not recorded.	Los tokens no se registran.
@@ -12204,6 +12270,7 @@ Failing	Incumplida
 Not settled	Sin confirmar
 Tests run	Tests ejecutados
 App checked in a browser	App probada en navegador
+App not running	App apagada
 Docs updated (FAUSTUS.md / README)	Documentación al día (FAUSTUS.md / README)
 Commit with the right identity	Commit con la identidad correcta
 Commit#step	Confirmar
@@ -12234,6 +12301,7 @@ It depends on another change.	Depende de otro cambio.
 1 agent	1 agente
 {n} agents	{n} agentes
 The Sparks model	El modelo de las Sparks
+The Sparks: models, files and temperature	Las Sparks: modelos, ficheros y temperatura
 Rules only	Solo reglas
 {n} reply	{n} respuesta
 {n} replies	{n} respuestas
@@ -12351,6 +12419,7 @@ Exam title	Título del examen
 Exam version	Versión del examen
 Exams	Exámenes
 Exams, reviews and lessons for each station.	Exámenes, notas y clases por puesto.
+Exams: questions, reviews and study plan	Exámenes: preguntas, repasos y plan de estudio
 Execution error	Error de ejecución
 Expected text in the answer	Texto esperado en la respuesta
 Fixed input	Entrada fija
@@ -12432,6 +12501,7 @@ Does not apply	No aplica
 Mark {dimension} as not applicable	Marcar como no aplicable: {dimension}
 Reason for excluding “{dimension}”	Motivo para excluir «{dimension}»
 Reliability average	Media de fiabilidad
+Relief and sculpting for scenery	Relieve y escultura para escenarios
 Evidence reliability average	Media de fiabilidad de las notas citadas
 Lessons received	Clases recibidas
 No lessons received.	No se recibieron clases.
@@ -12798,6 +12868,7 @@ Carry on in a chat	Seguir en un chat
 Why, if you want to say	Por qué, si quieres decirlo
 Finish it tonight	Que lo haga esta noche
 Marked for tonight	Apuntado para esta noche
+Market research, no trading	Estudio de mercados, sin operar
 Finish it	Terminarlo
 In a chat	En un chat
 Night turn	Turno de noche
@@ -12982,6 +13053,7 @@ Watch this	Mira esto
 Watching	Mirando
 What it would do	Lo que haría
 What you did	Lo que hiciste
+What you have written about yourself	Lo que has escrito sobre ti
 Would do this	Haría esto
 Write the page above and do the task there once.	Escribe arriba la página y haz allí la tarea una vez.
 You chose it	Lo has elegido tú
