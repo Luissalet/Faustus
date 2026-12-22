@@ -417,6 +417,8 @@ def test_the_routes_relay_for_an_administrator(isolated, monkeypatch):
     hub.answers[("POST", "/api/open")] = (200, {"ok": True, "opened": True, "exact": True})
     r = client.post("/api/family/open", json={"uri": "hoard://links/link/4", "start": True})
     assert r.json()["ok"] and hub.calls[-1][2] == {"uri": "hoard://links/link/4", "start": True}
+    client.post("/api/family/open", json={"uri": "hoard://links/link/4", "mode": "page"})
+    assert hub.calls[-1][2] == {"uri": "hoard://links/link/4", "start": False, "mode": "page"}      # a phone asks only where it is
     assert client.post("/api/family/open", json={"uri": "hoard://links/link/4", "extra": 1}).status_code == 422
     assert client.get("/api/family/memory/status").json()["available"] is True
     admins["ok"] = False

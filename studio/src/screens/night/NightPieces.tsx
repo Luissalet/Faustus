@@ -14,6 +14,7 @@ import {
   type NightDeliveries,
   type NightPiece,
 } from '../../adapters/nightTurn';
+import { openFamilyItem } from '../../adapters/family';
 import { getLang, t } from '../../i18n';
 import './night.css';
 
@@ -21,7 +22,7 @@ const said = (text?: Partial<Both> | null) => (text ? (getLang() === 'es' ? text
 
 function openResult(result: NightPiece['result'], navigate: (to: string) => void) {
   if (result?.url) navigate(result.url);
-  else if (result?.uri) void fetch('/api/family/open', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uri: result.uri }) });
+  else if (result?.uri) void openFamilyItem(result.uri, undefined, true);
 }
 
 /** One piece whole: how it looks, each change with its before and after, and the decision. */

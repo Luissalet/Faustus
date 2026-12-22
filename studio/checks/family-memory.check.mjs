@@ -124,6 +124,25 @@ const done = links[2].parentElement.querySelector('[data-testid="family-link-don
 assert.equal(done.dataset.exact, 'false'); assert.match(done.textContent, /home page/);
 ok('after «Start and open» it opens, and says «home page» when there is no deep link');
 
+// ── on a phone: Studio goes to where it is, when the phone reaches it ──
+const went = []; const media = window.matchMedia, assign = window.location.assign;
+window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+window.location.assign = (url) => went.push(url);
+const asked = async (url) => {
+  requests.length = 0;
+  relay = { 'GET /api/family/open': [200, { ok: true, app: 'kafka', app_name: "Kafka's Hoard", state: 'running', action: 'open', exact: true }],
+    'POST /api/family/open': [200, { ok: true, opened: false, mode: 'page', exact: true, app_name: "Kafka's Hoard", url }] };
+  links[1].click();
+  await settle();
+  return requests.at(-1).body.mode;
+};
+assert.equal(await asked('https://pc.example.ts.net:5200/#/documentos/7'), 'page');
+assert.deepEqual(went, ['https://pc.example.ts.net:5200/#/documentos/7']); ok('on a phone Studio goes to the address the phone reaches');
+const here = window.location.hostname; window.location.href = 'https://spark.example.ts.net/';
+await asked('http://127.0.0.1:5200/#/documentos/7');
+assert.equal(went.length, 1); assert.match(links[1].parentElement.querySelector('[role="alert"]').textContent, /only opens on its own computer/); ok('and says so when the computer is not open to it');
+window.location.href = `http://${here}/`; window.matchMedia = media; window.location.assign = assign;
+
 // ── the Hub down ──
 requests.length = 0;
 relay = { 'GET /api/family/open': [200, { ok: false, error: 'hub unreachable' }] };

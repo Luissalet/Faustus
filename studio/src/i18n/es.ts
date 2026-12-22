@@ -12497,6 +12497,7 @@ export const es: Record<string, string> = {
   "{amount} ago": "hace {amount}",
   "{app} is not running. Start it and open this?": "{app} no está en marcha. ¿La arranco y abro esto?",
   "{app} is stopped and the Hub cannot start it.": "{app} está parada y el Hub no puede arrancarla.",
+  "It only opens on its own computer, which is not open to the phone.": "Solo se abre en su ordenador, que no está abierto al móvil.",
   "{available} free / {waiting} waiting": "{available} libres / {waiting} en espera",
   "{avg} average, {p95} slowest 5%": "{avg} de media, {p95} el 5% más lento",
   "{a} GB ({b} GB in VRAM)": "{a} GB ({b} GB en VRAM)",

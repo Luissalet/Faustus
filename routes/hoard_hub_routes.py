@@ -32,7 +32,7 @@ class FamilyOpen(BaseModel):
     uri: str = Field(min_length=1, max_length=600)
     locator: str = Field('', max_length=200)
     start: bool = False
-    mode: Literal['', 'window', 'browser'] = ''
+    mode: Literal['', 'window', 'browser', 'page'] = ''                       # page: only where it is, for a phone
 
 
 class ConversationLeft(BaseModel):

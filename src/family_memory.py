@@ -693,7 +693,7 @@ def open_item(uri: Any, locator: Any = None, *, start: bool = False, mode: Optio
     payload: Dict[str, Any] = {"uri": uri, "start": bool(start)}
     if locator:
         payload["locator"] = locator
-    if mode in ("browser", "window"):
+    if mode in ("browser", "window", "page"):
         payload["mode"] = mode
     status, body = hub_call("POST", "/api/open", payload, 60.0 if start else 8.0)
     if status is None:

@@ -64,7 +64,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Go on with a long conversation without your own model server reading it again: what a chat has in front stays the same from turn to turn, what changes goes at the end, and when you start to write in a chat the server had let go of, it is read during those seconds instead of after you send.
 - Read a long answer or tool output at five levels of detail (full, key sentences, key idea, one line per section, topics) with a slider or the keys 1-5, and open the original of any fragment. The `text_fold` MCP server offers `fold_text` and `fold_read`.
 - Search and navigate with **Ctrl+K**. English and Spanish, themes, density, adjustable text and reduced motion.
-- Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app.
+- Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app. On the phone, a link to a thing of another app goes to it when the computer is open to the phone (the Hub, System → Travel).
 - Read Mermaid diagrams drawn in the reply, in the colours of the theme: copy or download the SVG, see the source, or open it full screen with zoom.
 - Hold `Ctrl+K`, or the microphone of the top bar, and talk to the whole family: keep or discard what waits, note something, open an app, ask what is due. You see what was understood before anything changes, and one press takes it back. What is for Faustus lands in the composer.
 - Dictate by holding `Ctrl+Space` (or the microphone) and letting go to transcribe. A short press keeps recording until the next one, and Esc discards it.
