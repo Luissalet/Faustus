@@ -22,6 +22,7 @@ turn does not carry are left out, not guessed.
 | `duration_s` | wall-clock seconds of the turn |
 | `model` | the model that answered |
 | `project_id` | the project the chat belongs to, when it has one |
+| `origin` | who the turn was for: `{"kind": "person"}`, or `{kind, name, label}` of the app, task or job that opened the chat (`label` is what that caller says it is doing, never the title) |
 
 Example (from a live test bus):
 
@@ -30,6 +31,13 @@ Example (from a live test bus):
  "status": "ok", "rounds": 1, "tool_calls": 0, "input_tokens": 10, "output_tokens": 5,
  "duration_s": 0.6, "model": "fake-coder"}
 ```
+
+## While a turn goes on
+
+- `faustus.turn.started` `{id: "<session_id>:<run_id>", session_id, ts, model, origin}` when a detached run begins.
+- `faustus.turn.ended` `{id, session_id, ts, status}` when that run is over, whether or not it left a saved reply.
+
+With these the Hub shows who has the model now and what each app has spent (`hub_map`). Same guarantees as the receipt.
 
 ## Guarantees
 

@@ -278,3 +278,46 @@ def test_the_save_path_survives_a_broken_receipt(monkeypatch):
     sm = SimpleNamespace(save_sessions=lambda: None)
     assert save_assistant_response(sess, sm, "s", REPLY, _metrics()) == 4242
     assert len(sess.history) == 1
+
+
+# ── who the turn is for, and when it begins and ends ─────────────────────
+
+def test_the_receipt_says_whose_turn_it_was_and_never_the_title(monkeypatch):
+    from src import family_services, session_origin
+    from src.hoard_link import family
+    sent, marks = [], {"app": {"kind": "app", "name": "shop", "label": "Look at a list", "key": "list:1"}, "job": {"kind": "job", "name": ""}}
+    monkeypatch.setattr(family_services, "configure", lambda *a, **k: None)
+    monkeypatch.setattr(family, "status", lambda: {"enabled": True})
+    monkeypatch.setattr(family, "emit", lambda kind, body, **k: sent.append((kind, body)) or True)
+    monkeypatch.setattr(session_origin, "read", lambda sid: marks.get(sid, {}))
+    for session in ("app", "mine", "job"):
+        assert turn_receipt._send_to_hub(turn_receipt.build_payload(session, 1, _metrics()))
+    assert [body["origin"] for _kind, body in sent] == [{"kind": "app", "name": "shop", "label": "Look at a list"}, {"kind": "person"}, {"kind": "person"}]
+    assert all(kind == "faustus.turn.completed" and set(body) <= set(turn_receipt.ALLOWED_KEYS) for kind, body in sent)
+    assert turn_receipt._send_to_hub({"event": turn_receipt.STARTED, "id": "app:r1", "session_id": "app", "ts": 1.0, "model": "m"})
+    assert sent[-1] == ("faustus.turn.started", {"id": "app:r1", "session_id": "app", "ts": 1.0, "model": "m", "origin": {"kind": "app", "name": "shop", "label": "Look at a list"}})
+
+
+def test_a_turn_that_began_is_said_to_end_once_and_a_hidden_one_is_never_told(sync_spawn):
+    assert turn_receipt.emit_turn_started("s1", "r1", model="m") and not turn_receipt.emit_turn_started("s2", "r2", incognito=True)
+    assert turn_receipt.emit_turn_ended("s1", "r1", "stopped") and not turn_receipt.emit_turn_ended("s1", "r1", "done")
+    assert not turn_receipt.emit_turn_ended("s2", "r2", "done")
+    assert [(p["event"], p["id"], p.get("status")) for p, _owner in sync_spawn] == [("faustus.turn.started", "s1:r1", None), ("faustus.turn.ended", "s1:r1", "cancelled")]
+
+
+def test_a_run_tells_its_end_however_it_ends(sync_spawn):
+    import asyncio
+    from src import agent_runs
+
+    async def turn(fail):
+        yield "data: {}\n\n"
+        if fail:
+            raise RuntimeError("no model")
+
+    async def go():
+        for session, fail in (("ok-1", False), ("bad-1", True)):
+            run = agent_runs.start(session, turn(fail))
+            turn_receipt.emit_turn_started(session, run.run_id)
+            await asyncio.wait({run.task})
+    asyncio.run(go())
+    assert [(p["session_id"], p["status"]) for p, _owner in sync_spawn if p.get("event") == turn_receipt.ENDED] == [("ok-1", "ok"), ("bad-1", "error")]

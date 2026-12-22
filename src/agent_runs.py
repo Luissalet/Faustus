@@ -1751,6 +1751,7 @@ async def _drain(session_id: str, run: _Run, agen: AsyncGenerator[str, None],
             except Exception:
                 pass
         _ledger_run_event(session_id, run, run.status if run.status != "running" else "done")
+        _tell_ended(session_id, run)
         agent_loop_state.finish(run.loop, run.status if run.status != "running" else "done")
         _drop_unread_steers(session_id, run)
         # Wake every subscriber with the end sentinel so their SSE closes.
@@ -1766,6 +1767,15 @@ async def _drain(session_id: str, run: _Run, agen: AsyncGenerator[str, None],
         # eventually freed even if nobody ever reconnects. subscribe() cancels
         # this on connect and re-arms on disconnect.
         _schedule_evict(session_id, run)
+
+
+def _tell_ended(session_id: str, run: _Run) -> None:
+    """The Hub, which was told that this turn began (src/turn_receipt.py), hears that it is over."""
+    try:
+        from src import turn_receipt
+        turn_receipt.emit_turn_ended(session_id, run.run_id, run.status)
+    except Exception:  # noqa: BLE001
+        logger.debug("turn end not told", exc_info=True)
 
 
 def _dock_presence(session_id: str, state: str) -> None:

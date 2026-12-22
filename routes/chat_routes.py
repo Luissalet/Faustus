@@ -5265,6 +5265,11 @@ def setup_chat_routes(
                                              initial_wait_s=(max(0.001, _context_wait - (time.monotonic() - _initial_request_started))
                                                              if _context_wait is not None else None))
             try:
+                from src import turn_receipt as _turn_receipt
+                _turn_receipt.emit_turn_started(session, _detached_run.run_id, model=str(getattr(sess, "model", "") or ""), incognito=incognito)
+            except Exception:
+                logger.debug("turn start not told", exc_info=True)
+            try:
                 from src.conversation_objective import get_store as _objective_store
                 _objective_binding = getattr(ctx, "objective_binding", None)
                 if _objective_binding is not None:
