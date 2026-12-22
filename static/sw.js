@@ -21,7 +21,7 @@
 //     their own (src/miniapps/host/sw.js): their pages are not this shell.
 //
 // Bump CACHE_NAME whenever this file's logic changes.
-const CACHE_NAME = 'faustus-v404-kept';
+const CACHE_NAME = 'faustus-v405-kept';
 
 // The last good answer of what is read away from home, newest kept.
 const KEPT = 'faustus-kept';
@@ -162,7 +162,8 @@ self.addEventListener('fetch', (e) => {
 // Web Push (src/push.py, /api/push/*, docs/api/mobile.md).
 //
 // The payload the server encrypts and sends is always
-// `{title, body, url, kind, id}` (see `src/push.py::event_to_push_payload`).
+// `{title, body, url, kind, id}` (see `src/push.py::event_to_push_payload`),
+// with `actions: [{title, url}]` when the notification carries buttons.
 // A notification that fails to parse still shows something rather than
 // silently dropping — a push the OS woke the worker for and then showed
 // nothing for reads, to the person, as "notifications are broken".
@@ -176,6 +177,10 @@ self.addEventListener('push', (e) => {
     try { data.body = e.data ? e.data.text() : ''; } catch (err2) { /* nothing usable */ }
   }
 
+  // Each button opens its own address; the platform draws as many as it can.
+  const actions = (Array.isArray(data.actions) ? data.actions : [])
+    .filter((a) => a && a.title && a.url)
+    .map((a, i) => ({ action: `a${i}`, title: String(a.title), url: String(a.url) }));
   const tag = data.kind ? `${data.kind}:${data.id ?? ''}` : undefined;
 
   e.waitUntil(
@@ -187,18 +192,25 @@ self.addEventListener('push', (e) => {
       // Re-showing the same kind+id (e.g. a resolved approval updating its
       // own pending notification) should replace it quietly, not buzz again.
       renotify: false,
-      data: { url: data.url || '/' },
+      actions: actions.map(({ action, title }) => ({ action, title })),
+      data: { url: data.url || '/', actions: Object.fromEntries(actions.map((a) => [a.action, a.url])) },
     })
   );
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/';
+  const data = e.notification.data || {};
+  const url = (e.action && data.actions && data.actions[e.action]) || data.url || '/';
 
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const target = new URL(url, self.registration.scope).href;
+      if (/^\/apps\//.test(new URL(target).pathname)) {
+        // A mini app has its own window: the one that is open, or a new one. Never in place of the conversation.
+        const open = list.find((client) => client.url && new URL(client.url).pathname === new URL(target).pathname);
+        return open ? open.focus() : clients.openWindow(target);
+      }
       for (const client of list) {
         // Any open Faustus tab/window is reused and navigated, rather than
         // piling up a new one every time a notification is tapped.
