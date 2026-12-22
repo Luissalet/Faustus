@@ -128,3 +128,17 @@ def test_a_big_own_selection_still_keeps_some_of_the_chat():
     al._sticky_toolset("big", folder | {"notes"}, None, set())
     out, _ = al._sticky_toolset("big", folder | {"calendar"}, None, set())
     assert {"notes", "calendar"} <= out
+
+
+def test_the_trained_router_says_which_tools_the_request_means():
+    """Its vectors have distances of their own: the limit of the other index means nothing there."""
+    from types import SimpleNamespace
+    from src.tool_index import ToolIndex
+
+    index = ToolIndex.__new__(ToolIndex)
+    index._router = object()
+    index._lanes = []
+    index.last_route = SimpleNamespace(sure=0.99, talk=0.0, offer=lambda k: ["git_commit", "manage_notes"])
+    index._last_asked = "sube lo que hay"
+    assert index.plainly_meant("sube lo que hay", {"git_commit", "agora_write"}) == {"git_commit"}
+    assert index.plainly_meant("dame el git status", {"git_status", "agora_write"}) == {"git_status"}

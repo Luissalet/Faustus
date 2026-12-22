@@ -1642,6 +1642,9 @@ class ToolIndex:
         """Of the tools found by likeness, the ones the request really means."""
         words = set(re.findall(r"[a-z0-9]+", str(query or "").lower()))
         out = {name for name in names if set(str(name).lower().split("_")) <= words}
+        if self._router is not None:
+            # It says itself which ones it is sure of, and its distances are on another scale.
+            return out | (self.clear_picks(query) & set(names))
         try:
             lane = self._lanes[0]
             rows = lane.collection.query(
