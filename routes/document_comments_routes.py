@@ -77,6 +77,18 @@ def _comment_to_dict(c: DocumentComment) -> Dict[str, Any]:
     }
 
 
+class SuggestionCase(BaseModel):
+    find: str = ""
+    replace: str = ""
+    reason: str = ""
+    kept: bool
+
+
+class SuggestionsDecided(BaseModel):
+    group: str = Field(min_length=1, max_length=120)
+    cases: List[SuggestionCase] = []
+
+
 def _tell(c: DocumentComment, kept: bool) -> None:
     """A change a model proposed in a comment, taken or not: it says what the person wants (src/family_taste.py)."""
     if c.author != "model" or not c.proposal_find:
@@ -101,6 +113,22 @@ def setup_document_comments_routes() -> APIRouter:
         if not c or c.document_id != doc_id:
             raise HTTPException(404, "Comment not found")
         return c
+
+    @router.post("/api/documents/{doc_id}/suggestions/decided")
+    def suggestions_decided(doc_id: str, req: SuggestionsDecided, request: Request) -> Dict[str, Any]:
+        """What the person kept or discarded of the changes suggested on this page. The same group without cases takes it back."""
+        user = get_current_user(request)
+        db = SessionLocal()
+        try:
+            doc = _doc_or_404(db, doc_id, user)
+            title, uri = str(doc.title or ""), f"hoard://faustus/document/{doc.id}"
+        finally:
+            db.close()
+        from src import family_taste
+        cases = [{"id": i, "uri": uri, "path": "text", "before": c.find, "after": c.replace, "anchor": {"quote": c.find}, "reason": c.reason[:300],
+                  "verdict": "kept" if c.kept else "discarded"} for i, c in enumerate(req.cases[:200], 1) if c.find or c.replace]
+        family_taste.tell(f"suggestion-{doc_id}-{req.group}", cases, title=title)
+        return {"ok": True, "told": len(cases)}
 
     @router.get("/api/documents/{doc_id}/comments")
     def list_comments(doc_id: str, request: Request, state: str = "") -> Dict[str, Any]:
