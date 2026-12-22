@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * The one place Studio talks to the backend.
  *
@@ -24,7 +25,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
   ) {
-    super(message);
+    // A reason of the server that has its words in the person's language is said with them.
+    super(t(message));
     this.name = 'ApiError';
   }
 }

@@ -5,7 +5,7 @@ import {MessageNavigator} from './studio/MessageNavigator';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { lazyChunk } from '../shell/lazyChunk';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Button, Dialog, IconButton, Popover, Skeleton } from '../components';
+import { Button, Dialog, EmptyState, IconButton, Popover, Skeleton } from '../components';
 import { AgentInbox } from './studio/AgentInbox';
 import { ConversationObjective } from './studio/ConversationObjective';
 import { agentMessageFromMetadata } from '../adapters/agentMailbox';
@@ -744,7 +744,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [groupId, sessionId, openSessionLive, chatActivity, openSessionRow]);
   const display = useDisplay();
   const lang = useLang();
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<'gone' | 'failed' | null>(null);
+  const [reopen, setReopen] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   // The VRAM ticket already answered in this screen: its dialog must not
   // come back while the server is still unloading and the turn's event
@@ -1637,8 +1638,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         // never blocks the history render above.
         refreshStaleWires(sessionId);
       })
-      .catch(() => {
-        if (!controller.signal.aborted && !before) setLoadError(t('Could not open this conversation.'));
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const gone = error instanceof ApiError && error.status === 404;
+        if (gone) { openedBefore.delete(sessionId); setTurns(null); setTitle(''); }
+        if (gone || !before) setLoadError(gone ? 'gone' : 'failed');
       });
     void loadAgentProgress(sessionId, controller.signal).then((todos) => {
       if (controller.signal.aborted || !todos.length) return;
@@ -1653,7 +1657,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     };
     // routes is read once at load on purpose: the picker must not jump later.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, groupId]);
+  }, [sessionId, groupId, reopen]);
 
   /* The gallery sends a picture to a conversation: ?image=<url>&name=. */
   useEffect(() => {
@@ -4360,7 +4364,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }) ?? null;
 
   return (
-    <div className="fs-studio" style={{['--fs-panel-width' as string]:`${panel.width}px`}} data-testid="studio" data-voice={Boolean(voiceSession && voiceSession === sessionId) || undefined} data-drawer={drawerOpen || undefined} data-pane={paneHidden || chatTool ? 'hidden' : undefined} data-panel={panel.open || chatTool || undefined} data-chat-tool={chatTool || undefined} data-incognito={knobs.incognito || undefined} data-layout={layout} data-panel-tab={panel.open ? panel.tab : undefined} data-width-auto={panel.open && panel.widthAuto ? 'true' : undefined} data-pane-keep={paneKeep || undefined} data-maximized={panel.open && panel.maximized && isWideTab(panel.tab) ? 'true' : undefined}>
+    <div className="fs-studio" style={{['--fs-panel-width' as string]:`${panel.width}px`}} data-testid="studio" data-gone={loadError === 'gone' || undefined} data-voice={Boolean(voiceSession && voiceSession === sessionId) || undefined} data-drawer={drawerOpen || undefined} data-pane={paneHidden || chatTool ? 'hidden' : undefined} data-panel={panel.open || chatTool || undefined} data-chat-tool={chatTool || undefined} data-incognito={knobs.incognito || undefined} data-layout={layout} data-panel-tab={panel.open ? panel.tab : undefined} data-width-auto={panel.open && panel.widthAuto ? 'true' : undefined} data-pane-keep={paneKeep || undefined} data-maximized={panel.open && panel.maximized && isWideTab(panel.tab) ? 'true' : undefined}>
       <SessionsPane
         sessions={groupMode ? groupSessions : sessions}
         currentId={sessionId}
@@ -4534,7 +4538,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {headSheet === 'machines' && <div className="fs-studio__machines"><Vitals busy={busy} /><SparkVitals /></div>}
         </Dialog>}
 
-        {!quickQuestion && sessionId && !groupMode && !knobs.incognito && <ConversationObjective key={sessionId} sessionId={sessionId} projectId={project?.id} workspace={workspace} route={route} turns={turns || []}
+        {!quickQuestion && sessionId && !loadError && !groupMode && !knobs.incognito && <ConversationObjective key={sessionId} sessionId={sessionId} projectId={project?.id} workspace={workspace} route={route} turns={turns || []}
           onContinue={(runId) => { if (!controllerRef.current) void rejoin(sessionId, {runId: runId || undefined}); refreshActivity(); }}
           onFile={(folder, path) => panelDispatch({type: 'file', workspace: folder, path})}
           onAgents={() => panelDispatch({type: 'open', tab: 'agents'})}
@@ -4546,11 +4550,13 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               <Skeleton label={t('Loading the conversation')} count={4} height="64px" />
             </div>
           )}
-          {loadError && (
-            <p className="fs-notice" data-tone="danger">
-              {loadError}
-            </p>
-          )}
+          {loadError && <div className="fs-studio__unopened" data-testid="studio-unopened">
+            {loadError === 'gone'
+              ? <EmptyState icon={MessageSquare} title={t('This conversation no longer exists')} body={t('It was deleted, or the link is not from this Faustus.')}
+                primaryAction={{ label: t('New conversation'), onClick: () => navigate('/studio') }} />
+              : <EmptyState icon={MessageSquare} title={t('Could not open this conversation.')} body={t('What was said is kept.')}
+                primaryAction={{ label: t('Retry'), onClick: () => setReopen((n) => n + 1) }} />}
+          </div>}
           {groupConversation.error && <p className="fs-notice" data-tone="danger">{groupConversation.error}</p>}
 
           {isEmpty && quickQuestion && <p className="fs-quick__empty">{t('Ask a question or paste text or an image. Esc hides this window; your conversation stays in Studio.')}</p>}
@@ -4664,7 +4670,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             brain={!knobs.noMemory && !knobs.incognito} onBrain={on => setKnobs(k => ({ ...k, noMemory: !on }))} />
         </Suspense>}
         <CoordinationStatus sessionId={sessionId} projectId={project?.id} busy={busy} />
-        {executionBlocked && !(executionFailed && lineIsOff()) && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
+        {executionBlocked && !loadError && !(executionFailed && lineIsOff()) && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
           {executionFailed ? t('Could not load project execution preferences. Your draft is kept; retry before sending.') : t('Loading project execution preferences… Your draft is kept.')}
           {executionFailed && <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setExecutionReload(value => value + 1)} />}
         </div>}

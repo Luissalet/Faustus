@@ -5394,6 +5394,10 @@ aside.fs-panel {
   .fs-studio[data-panel]:is([data-panel-tab='app'],[data-panel-tab='pizarra'],[data-panel-tab='hoja']) .fs-panel__grip { display: none; }
 }
 
+/* A talk that cannot be opened says so where the talk would be. */
+.fs-studio__unopened { inline-size: 100%; max-inline-size: var(--fs-transcript-width, 760px); margin-inline: auto; padding: var(--fs-space-5) var(--fs-space-4); }
+.fs-studio[data-gone] .fs-studio__composer { display: none; }
+
 /* On a phone the panel is one of the three views, under the row that names them. */
 @media (max-width: 767px) {
   .fs-studio[data-panel-tab] .fs-studio__head > :not(.fs-studio__views) { display: none; }

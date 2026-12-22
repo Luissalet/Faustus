@@ -408,6 +408,10 @@
   color: var(--fs-text-2);
 }
 
+.fs-main[data-screen='editor'] .fs-route > :is(.fs-empty, .fs-screen:has(> .fs-empty:only-child)) {
+  padding: var(--fs-space-5);
+}
+
 .fs-empty__icon {
   display: none;
 }

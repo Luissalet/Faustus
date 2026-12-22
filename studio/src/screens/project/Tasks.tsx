@@ -192,8 +192,8 @@ function SharedBoard({ project, tabs }: { project: Project; tabs: ReactNode }) {
       <IconButton icon={RefreshCw} label={t('Refresh')} onClick={() => setTick(value => value + 1)} />
       <Button icon={Plus} label={t('New task')} onClick={() => setEditing('new')} />
     </header>
-    {error && <p className="fs-notice" role="alert">{error}</p>}
-    {migrationError && <p className="fs-notice" role="alert">{t('Some previous records could not be imported')}: {migrationError} <Button variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
+    {error && <p className="fs-notice" role="alert">{error} <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
+    {migrationError && t(migrationError) !== error && <p className="fs-notice" role="alert">{t('Some previous records could not be imported')}: {t(migrationError)} <Button variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
     {!tasks && !error && <Skeleton label={t('Loading the board')} count={3} height="80px" />}
     {tasks && table && <div className="fs-project-task-table"><table><thead><tr>{['Task','Type','Priority','Status','Assignee','Labels'].map(value => <th key={value}>{t(value)}</th>)}</tr></thead><tbody>{visible!.map(task => <tr key={task.id}><td><button type="button" onClick={() => setEditing(task.id)}>#{task.id} {task.title}</button></td><td>{task.kind}</td><td>P{task.priority}</td><td>{t(taskStatusLabel[task.status] || task.status)}</td><td>{task.owner}</td><td>{task.labels?.join(', ')}</td></tr>)}</tbody></table></div>}
     {tasks && !table && <div className="fs-project-task-columns">
