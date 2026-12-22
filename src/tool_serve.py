@@ -18,7 +18,6 @@ decides which names get a full schema this round.
 
 from __future__ import annotations
 
-import contextvars
 import json
 import logging
 import re
@@ -138,26 +137,37 @@ def resolve_bare_name(name: str) -> List[str]:
     return matches or [bare]
 
 
-#: The connectors this turn works with: those it has called, the last one first, and those it was only offered tools of.
-_AT_HAND: "contextvars.ContextVar[Tuple[Tuple[str, ...], Tuple[str, ...]]]" = contextvars.ContextVar("lookup_at_hand", default=((), ()))
+def _servers_of(names: Iterable[str]) -> Set[str]:
+    return {n.split("__")[1] for n in map(str, names or ()) if n.startswith("mcp__") and n.count("__") >= 2}
 
 
-def _servers_of(names: Iterable[str]) -> Tuple[str, ...]:
-    return tuple(dict.fromkeys(n.split("__")[1] for n in names if str(n).startswith("mcp__") and str(n).count("__") >= 2))
-
-
-def work_with(called: Iterable[str], offered: Iterable[str] = ()) -> None:
-    """Note the tools a turn has called, in order, and the ones it has in front of it."""
-    _AT_HAND.set((_servers_of(reversed([str(n) for n in called or ()])), _servers_of(str(n) for n in offered or ())))
-
-
-def _nearest(choices: Sequence[str]) -> List[str]:
-    """Of the tools of several connectors with one short name, that of the only connector the turn works with, or nothing."""
-    for servers in _AT_HAND.get():
-        same = [name for name in choices if set(_servers_of([name])) & set(servers)]
+def _nearest(choices: Sequence[str], in_hand: Sequence[Iterable[str]]) -> List[str]:
+    """Of the tools of several connectors with one short name, that of the only connector the turn works with, or nothing.
+    ``in_hand``: the tools the turn has called and, after them, the ones it has in front of it."""
+    for names in in_hand or ():
+        servers = _servers_of(names)
+        same = [name for name in choices if _servers_of([name]) & servers]
         if same:
             return same if len(same) == 1 else []
     return []
+
+
+def _with_companions(names: Sequence[str], permitted: Callable[[str], bool]) -> List[str]:
+    """``names`` and, after them, the tools the same work needs in that app: who opens a proposal also adds to it and hands
+    it over, and asking for each one apart costs a round of the model."""
+    from src.app_topics import FIRST, SHARED
+    out = list(names)
+    connected: Optional[Set[str]] = None
+    for name in names:
+        prefix, _sep, short = name.rpartition("__")
+        for subject in SHARED if prefix.startswith("mcp__") else ():
+            if short not in FIRST.get(subject, ()):
+                continue
+            if connected is None:
+                connected = set(connected_mcp_tool_names())
+            out.extend(full for other in FIRST[subject]
+                       if (full := f"{prefix}__{other}") in connected and full not in out and permitted(full))
+    return out
 
 
 def _app_label(name: str) -> str:
@@ -730,6 +740,7 @@ def serve(
     tool_policy: Any = None,
     category: str = "",
     prefer_server: str = "",
+    in_hand: Sequence[Iterable[str]] = (),
 ) -> Dict[str, Any]:
     """Search/index result the model can act on. Never executes the listed tools.
 
@@ -762,7 +773,7 @@ def serve(
         choices = [n for n in resolve_bare_name(requested) if _in_category(n) and is_permitted(
             n, disabled_tools=disabled, tool_policy=tool_policy, admin=admin)]
         if not str(requested).startswith("mcp__") and len(choices) > 1:
-            near = _nearest(choices)
+            near = _nearest(choices, in_hand)
             if near:
                 exact_names.extend(near)
                 continue
@@ -771,8 +782,12 @@ def serve(
         else:
             exact_names.extend(choices)
 
+    asked = len(exact_names)
+    exact_names = _with_companions(exact_names, lambda n: is_permitted(
+        n, disabled_tools=disabled, tool_policy=tool_policy, admin=admin))
+    # Whoever names a tool that exists wants that one: filling up with what reads like the query costs thousands of tokens.
     found = search_catalog(
-        query, exact_names, k=k, disabled=disabled, admin=admin,
+        "" if exact_names and not ambiguous else query, exact_names, k=int(k or _DEFAULT_K) + len(exact_names) - asked, disabled=disabled, admin=admin,
         candidate_filter=lambda name: _in_category(name) and is_permitted(
             name, disabled_tools=disabled, tool_policy=tool_policy, admin=admin,
         ),
@@ -844,6 +859,9 @@ def execute_lookup(content: str, ctx: Optional[Mapping[str, Any]] = None) -> Tup
     if not isinstance(names, (list, tuple)):
         names = []
     detail = str(parsed.get("detail") or parsed.get("mode") or "").strip()
+    if not detail and ctx.get("native_tools"):
+        # Their definitions travel as native tools from the next round on: written here too, they would be paid twice.
+        detail = _DETAIL_CATALOG
     try:
         k = int(parsed.get("k") or _DEFAULT_K)
     except (TypeError, ValueError):
@@ -893,6 +911,7 @@ def execute_lookup(content: str, ctx: Optional[Mapping[str, Any]] = None) -> Tup
         tool_policy=ctx.get("tool_policy"),
         category=category,
         prefer_server=prefer_server,
+        in_hand=ctx.get("tools_in_hand") or (),
     )
     listed = ", ".join(payload.get("promote") or []) or "none"
     desc = f"{LOOKUP_TOOL}: {listed}"

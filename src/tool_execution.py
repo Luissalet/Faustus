@@ -1087,6 +1087,10 @@ async def _direct_fallback(
             # Paths the turn's ledger saw change so far (plan_done compares a
             # task's named files against them).
             "ledger_mutations": _turn_opts.get("ledger_mutations"),
+            # The tools this turn has called and the ones it was offered: a short name that many apps share means the one
+            # of the app in hand (src/tool_serve.py).
+            "tools_in_hand": _turn_opts.get("tools_in_hand"),
+            "native_tools": bool(_turn_opts.get("native_tools")),
         }
 
         from src.agent_tools import TOOL_HANDLERS
