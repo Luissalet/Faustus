@@ -69,7 +69,7 @@ async def carry_out(proc: Mapping[str, Any], run: Dict[str, Any], call: Call, *,
             if not holds(step.get("when"), env) or (step.get("unless") and holds(step["unless"], env)):
                 row.update(state="skipped")
                 continue
-            rehearsing = run["mode"] == "rehearse" and step["effect"] != "read"
+            rehearsing = run["mode"] == "rehearse" and (step["effect"] != "read" or bool(step.get("rehearse")))
             try:
                 if rehearsing and not step.get("rehearse"):
                     row.update(state="would", args=_loosely(step["args"], env))

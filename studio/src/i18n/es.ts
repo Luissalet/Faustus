@@ -4231,6 +4231,7 @@ export const es: Record<string, string> = {
   "It is still true: it comes back and replaces the newer fact": "Sigue siendo cierto: vuelve y sustituye al dato más reciente",
   "It is still true: restart its lease": "Sigue siendo cierto: reinicia su vigencia",
   "It is stopping": "Parándose",
+  "It is what you sign in with": "Es con lo que entras",
   "It is working": "Trabajando",
   "It lands in To do with its own thread; an agent claims it, or you assign it now.": "Entra en Pendiente con su propio hilo; un agente la reclama, o la asignas ahora.",
   "It launches at the start time on those days and stops when the window ends. The launch settings saved for this model are used.": "Se lanza a la hora de inicio esos días y se para cuando acaba la ventana. Se usan los ajustes de lanzamiento guardados para este modelo.",

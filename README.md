@@ -139,7 +139,7 @@ Compose triggers, conditions, waits, human approvals, media steps, script steps 
 
 ### Teaching a task
 
-Do a task once and Faustus learns to repeat it. In **Teach a task**, or by saying «watch this» in the chat, Baird opens the page and watches you do it; you can say what changes and what is always the same. When you finish, Faustus separates the data of that case from what is fixed, replaces the clicks with the app's own tool when there is one, and rehearses it with another case without saving anything. It shows what you did beside what it would do. If it is right, you give it a name and ask for it in the chat or schedule it. Passwords are not kept. Details in [docs/api/teach.md](docs/api/teach.md).
+Do a task once and Faustus learns to repeat it. In **Teach a task**, or by saying «watch this» in the chat, Baird opens the page and watches you do it; you can say what changes and what is always the same. When you finish, Faustus separates the data of that case from what is fixed, replaces the clicks with the app's own tool when there is one, and rehearses it with another case without saving anything. It shows what you did beside what it would do. If it is right, you give it a name and ask for it in the chat or schedule it. Passwords are not kept. Details in [docs/api/teach.md](docs/api/teach.md). It also works in your own programs: leave the page empty and press the Windows shortcut Baird shows, with **Displays on this PC** turned on in its settings.
 
 ### Procedures
 

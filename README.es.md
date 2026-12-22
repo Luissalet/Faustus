@@ -138,7 +138,7 @@ Compón disparadores, condiciones, esperas, aprobaciones humanas, pasos de medio
 
 ### Enseñar una tarea
 
-Haz una tarea una vez y Faustus aprende a repetirla. En **Enseñar una tarea**, o diciendo «mira esto» en el chat, Baird abre la página y mira cómo la haces; puedes ir diciendo qué cambia y qué es siempre igual. Al terminar, Faustus separa los datos del caso de lo fijo, cambia los clics por la herramienta de la app cuando la hay, y la ensaya con otro caso sin guardar nada. Enseña lo que hiciste junto a lo que haría. Si vale, le pones nombre y la pides en el chat o la programas. Las contraseñas no se guardan. Detalles en [docs/api/teach.md](docs/api/teach.md).
+Haz una tarea una vez y Faustus aprende a repetirla. En **Enseñar una tarea**, o diciendo «mira esto» en el chat, Baird abre la página y mira cómo la haces; puedes ir diciendo qué cambia y qué es siempre igual. Al terminar, Faustus separa los datos del caso de lo fijo, cambia los clics por la herramienta de la app cuando la hay, y la ensaya con otro caso sin guardar nada. Enseña lo que hiciste junto a lo que haría. Si vale, le pones nombre y la pides en el chat o la programas. Las contraseñas no se guardan. Detalles en [docs/api/teach.md](docs/api/teach.md). También vale para tus propios programas: deja vacía la página y pulsa el atajo de Windows que enseña Baird, con **Pantallas de este PC** activado en sus ajustes.
 
 ### Procedimientos
 

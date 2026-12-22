@@ -142,6 +142,22 @@ def written_as(value: Any, wanted: str) -> Optional[Tuple[str, Any, str]]:
     return None
 
 
+_TOKENS = {"date": re.compile(r"(?<![\w/-])(?:\d{4}-\d\d-\d\d|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})(?![\w/-])"), "number": re.compile(r"(?<![\w.,/-])[-−]?\d[\d.,]*\d(?![\w/-])")}
+
+
+def _spot(cell: str, value: str) -> Tuple[Any, str]:
+    """Where a text says a value, and how to write it as the person did when the page writes it in another way («15/01/2027» for 2027-01-15)."""
+    exact = re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, value.split())) + r"(?!\w)", cell, re.I)
+    if exact:
+        return exact, ""
+    shape = written_as("", value)
+    for token in _TOKENS[shape[0]].finditer(cell) if shape and shape[0] in _TOKENS else ():
+        other = written_as("", token.group(0))
+        if other and other[:2] == shape[:2]:
+            return token, shape[2] if shape[2] and (shape[0] == "number" or shape[2] == "date") else ""
+    return None, ""
+
+
 class Values:
     """The values of the case: each one is a parameter, a constant, today's date or something read on another page."""
 
@@ -154,6 +170,7 @@ class Values:
         self.params: List[Dict[str, Any]] = []
         self.kinds: Dict[int, Dict[str, Any]] = {}
         self.pages: List[Dict[str, Any]] = []
+        self.signin: set = set()        # steps of getting into the page
 
     # -- evidence --
     def _elsewhere(self, step: Mapping[str, Any]) -> Optional[bool]:
@@ -178,17 +195,20 @@ class Values:
             for line in page["text"].splitlines():
                 cells = [c.strip() for c in line.split("  ") if c.strip()]
                 for i, cell in enumerate(cells):
-                    at = re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, str(value).split())) + r"(?!\w)", cell, re.I)
+                    at, how = _spot(cell, str(value))
                     if not at:
                         continue
                     anchor = cell[:at.start()].strip() or (cells[i - 1] if i else "")
                     if len(re.sub(r"[\W\d]", "", anchor)) < 3 or fold(anchor) == wanted:
                         continue
                     rest = cell[at.end():].strip()
-                    kind = "line" if not rest and i == len(cells) - 1 else "money" if number(value) is not None else "date" if written_as("", str(value)) else "line"
+                    shape = written_as("", str(value))
+                    kind = shape[0] if shape and shape[0] in ("number", "date") else "line"
+                    if kind == "number" and re.search(r"[€$£]", str(value)):
+                        kind = "money"
                     if kind == "line" and (rest or i < len(cells) - 1):
                         continue
-                    return {"page": page["n"], "after": anchor, "kind": kind}
+                    return {"page": page["n"], "after": anchor, "kind": kind, **({"as": how} if how else {})}
         return None
 
     # -- decision --
@@ -212,6 +232,8 @@ class Values:
             return out
         if choice in ("param", "constant"):
             verdict, why, code = choice, _t(self.lang, "Lo has dicho tú", "You said so"), "answered"
+        elif n in self.signin:
+            verdict, why, code = "constant", _t(self.lang, "Es con lo que entras", "It is what you sign in with"), "signin"
         elif said:
             verdict, why, code = ("constant" if said == "always" else "param"), _t(self.lang, "Lo dijiste al enseñarlo", "You said it while showing it"), "said"
         elif other is not None:
@@ -565,6 +587,7 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
         if step.get("commit") and sent and not any(_changes(r, tools.get(step["window"].get("service")) or ()) for r in sent):
             steps[i] = {**step, "commit": False}
     values = Values(demo, others, answers, choices)
+    values.signin = set().union(*(_Screen._login(part) for part in segments(steps)))
     values.pages = [{"n": s["n"], "text": s["text"], "origin": s["window"].get("origin")} for s in demo.get("steps") or () if s.get("text")]
     for step in steps:
         if step["action"] in VALUE_ACTIONS or step["action"] in ("check", "uncheck"):
@@ -727,7 +750,7 @@ class _Screen:
 
     def reading(self, value: Mapping[str, Any]) -> Dict[str, Any]:
         source = value["source"]
-        return {"$result": self.read_ids[source["page"]], "at": "/text", "after": source["after"], "kind": source["kind"]}
+        return {"$result": self.read_ids[source["page"]], "at": "/text", "after": source["after"], "kind": source["kind"], **({"as": source["as"]} if source.get("as") else {})}
 
     def steps(self, part: Sequence[Mapping[str, Any]], needed: Iterable[int]) -> List[Tuple[Dict[str, Any], List[int]]]:
         out: List[Tuple[Dict[str, Any], List[int]]] = []
@@ -762,7 +785,7 @@ class _Screen:
             full["first"] = True
             self.started = True
         row = {**self.act, "_id": _id, "args": full, "label": label, "effect": effect, "timeout_s": 100, "checks": [{"field": "/ok", "op": "eq", "expected": True}]}
-        if effect != "read":
+        if row["tool"].endswith("demo_act"):
             row["rehearse"] = {"tool": re.sub("demo_act$", "demo_try", row["tool"]), "args": {}}     # it can do nothing else, and says so
         return row
 
@@ -796,8 +819,10 @@ class _Screen:
                 args["dialog"] = {"text": step["dialog"]["text"], "accept": step["dialog"].get("accept", True)}
         if step.get("commit") and not login:
             args["commit"] = True
-        if self.quiet:
-            args["quiet"] = self.quiet
+        # Signing in is part of getting to the page, also in a rehearsal.
+        quiet = sorted({*self.quiet, *(_request_key(r) for r in step.get("requests") or () if login and r["method"] != "GET")})
+        if quiet:
+            args["quiet"] = quiet
         if login:
             args["optional"] = True
         # What says it was saved. Between steps nothing has to be checked: the next one waits for its own control, and the rest is that day's data.
@@ -828,6 +853,13 @@ def outline(step: Mapping[str, Any], values: Values) -> Dict[str, str]:
           "key": f"Presses {step.get('keys', '')}", "file": f"Attaches “{shown}” to “{name}”", "drag": f"Drags “{(step.get('source') or {}).get('name', '')}” to “{name}”"}
     if step.get("secret"):
         return {"es": f"Escribes tú «{name}»", "en": f"You type “{name}”"}
+    if kind.get("kind") == "read":
+        beside = kind["source"]["after"]
+        return {"es": f"Copia en «{name}» lo que pone junto a «{beside}»", "en": f"Copies into “{name}” what is next to “{beside}”"}
+    if kind.get("kind") == "today":
+        return {"es": f"Pone la fecha de hoy en «{name}»", "en": f"Puts today's date in “{name}”"}
+    if is_row(step) and anchor.get("param"):
+        return {"es": f"Elige la fila «{{{anchor['param']}}}»", "en": f"Picks the row “{{{anchor['param']}}}”"}
     return {"es": es.get(step["action"], step["action"])[:200], "en": en.get(step["action"], step["action"])[:200]}
 
 

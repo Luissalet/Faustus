@@ -15,7 +15,7 @@ const STATES: Record<string, string> = {
 const TRIED: Record<string, string> = { done: 'Done in the rehearsal', would: 'Would do this', skipped: 'Not needed', paused: 'Asks', failed: 'Did not work', waiting: 'Not reached' };
 const WHY: Record<string, string> = {
   answered: 'You chose it', said: 'You said it while showing it', differs: 'It changes between demonstrations', same: 'The same in both demonstrations',
-  today: "It was that day's date", read: 'Read on the page', left: 'Left as it was', case: 'It belongs to the case',
+  today: "It was that day's date", read: 'Read on the page', left: 'Left as it was', case: 'It belongs to the case', signin: 'It is what you sign in with',
 };
 const say = (label: api.Label) => (getLang() === 'es' ? label.es : label.en) ?? label.en ?? label.es ?? '';
 
@@ -159,6 +159,7 @@ function Side({ lesson }: { lesson: api.Lesson }) {
           const mine = tried?.after ?? tried?.before ?? tried?.screen;
           const args = api.shownArgs(p.tried?.args ?? {});
           const does = p.tried ? api.withValues(say(p.label), lesson.run?.inputs ?? lesson.inputs) : say(p.label);
+          const wrote = p.tried?.args.action === 'type' || p.tried?.args.action === 'select' ? api.plain(p.tried.args.value) : '';
           return (
             <tr key={p.id} data-state={p.tried?.state ?? 'new'}>
               <td><div className="fs-teach__cell">
@@ -167,7 +168,7 @@ function Side({ lesson }: { lesson: api.Lesson }) {
               </div></td>
               <td><div className="fs-teach__cell">
                 <div>
-                  <p>{does}</p>
+                  <p>{does}{wrote && !does.includes(wrote) ? `: ${wrote}` : ''}</p>
                   {p.tried && <p className="fs-teach__dim">{t(TRIED[p.tried.state] ?? p.tried.state)}{p.tried.result.note || p.tried.note ? `. ${p.tried.result.note || p.tried.note}` : ''}</p>}
                   {args.length > 0 && <dl>{args.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
                 </div>

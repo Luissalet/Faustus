@@ -142,7 +142,7 @@ def test_a_figure_copied_from_another_page_is_read_there():
     assert kinds(plan)["Importe"] == "read" and kinds(plan)["Vence"] == "read"
     opened, read, add = plan["steps"]
     assert opened["args"]["url"].endswith("/ultima") and read["args"]["action"] == "read" and read["effect"] == "read"
-    assert add["args"]["amount"] == {"$result": read["id"], "at": "/text", "after": "Total a pagar", "kind": "money", "as": "number"}
+    assert add["args"]["amount"] == {"$result": read["id"], "at": "/text", "after": "Total a pagar", "kind": "number", "as": "number"}
     assert add["args"]["due"]["after"] == "Fecha límite"
     from src.procedures.program import Env, resolve
     env = Env({"proveedor": "x", "concepto": "y"}, {read["id"]: {"text": "Total a pagar  51,00 €\nFecha límite  2027-01-31"}})
@@ -178,6 +178,7 @@ def test_a_password_is_the_person_s_and_its_steps_are_optional():
     login = plan["steps"][:3]
     assert all(s["args"]["optional"] for s in login) and login[1]["args"]["secret"] and "value" not in login[1]["args"]
     assert "Tr3s" not in json.dumps(plan) and "Contraseña" not in [p["description"] for p in plan["params"]]
+    assert login[0]["args"]["value"] == "ana" and "usuario" not in [p["name"] for p in plan["params"]]       # who signs in is not a datum of the case
 
 
 def test_when_nothing_changes_it_is_asked_once():
@@ -347,3 +348,16 @@ def test_the_record_of_that_day_is_never_kept_in_a_call(ident):
     assert understand.match_tool(call, (), [tool])[0]["missing"] == ["case"]
     written = {"method": "POST", "url": call["url"], "status": 200, "sent": {"name": "deadline_update", "arguments": {"deadline": "Caldera"}}}
     assert understand.match_tool(written, [{"label": "Plazo", "value": "Caldera"}], [tool])[0]["id_param"] is None
+
+
+def test_a_figure_is_copied_as_the_person_wrote_it_when_the_page_writes_it_in_another_way():
+    from src.procedures.program import Env, resolve
+    demo = invoice(extra=[step(1, "open", page="correo", url="http://127.0.0.1:21192/ultima", text="Importe: 45.20 € (IVA incluido)\nVence el 31/12/2026")])
+    for n, s in enumerate(demo["steps"], 1):
+        s["n"] = n
+    plan = understand.build(demo, tools={})
+    read = next(s for s in plan["steps"] if s["args"]["action"] == "read")
+    assert read["rehearse"]["tool"].endswith("demo_try") and read["effect"] == "read"       # looking at a page asks nobody for permission
+    env = Env({"proveedor": "x", "concepto": "y"}, {read["id"]: {"text": "Importe: 51.00 € (IVA incluido)\nVence el 31/01/2027"}})
+    wrote = {s["args"]["target"]["name"]: resolve(s["args"], env)["value"] for s in plan["steps"] if s["args"]["action"] == "type" and s["args"]["target"]["name"] in ("Importe", "Vence")}
+    assert wrote == {"Importe": "51,00", "Vence": "2027-01-31"}
