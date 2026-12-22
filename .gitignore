@@ -88,6 +88,7 @@ output.txt.txt
 !/docs/api/sse_events.json
 !/docs/requirements-format.md
 !/docs/showcase.md
+!/docs/ui/beside.md
 !/docs/ui/charts.md
 !/docs/ui/reply-blocks.md
 !/docs/design/durable-change-evidence.md
