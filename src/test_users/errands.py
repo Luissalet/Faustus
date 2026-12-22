@@ -13,6 +13,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from src.hoard_link.atomic import replace_with_retry
+
 SHIPPED = Path(__file__).with_name("errands.json")
 _MONTHS = {"es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(),
            "en": "January February March April May June July August September October November December".split()}
@@ -116,7 +118,7 @@ def _write(path: Path, apps: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps({"apps": apps}, ensure_ascii=False, indent=1), encoding="utf-8")
-    temp.replace(path)
+    replace_with_retry(temp, path)
 
 
 # -- dates and texts -----------------------------------------------------------------------------------------------

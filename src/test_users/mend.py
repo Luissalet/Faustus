@@ -151,7 +151,7 @@ def _check(folder: Path, edits: Any, allowed: set) -> str:
 
 def copy_with(checkout: apps.Checkout, edits: List[Dict[str, str]], target: Path) -> apps.Checkout:
     """A copy of the app with the edits in and compiled."""
-    shutil.rmtree(target, ignore_errors=True)
+    apps.clear(target)
     shutil.copytree(checkout.folder, target, symlinks=True, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
     for edit in edits:
         path = target / edit["file"]
@@ -195,4 +195,4 @@ def mend(ask: Callable[[str, str], str], again: Callable[[apps.Checkout], Dict[s
             raise NoMend("With the change, the second visitor got stuck as well")
         return {**offer, "patch": patch(copied), "second": second["id"], "second_measures": second["measures"]}
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        apps.clear(work)

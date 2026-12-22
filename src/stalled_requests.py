@@ -48,6 +48,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
 
+from src.hoard_link.atomic import replace_with_retry
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_AFTER = 3
@@ -361,7 +363,7 @@ def _save(now: float) -> None:
         tmp = f"{path}.{uuid.uuid4().hex[:6]}.tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False)
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except OSError:
         logger.debug("stalled requests not saved", exc_info=True)
 

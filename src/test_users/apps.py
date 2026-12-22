@@ -14,6 +14,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -38,6 +39,18 @@ _KNOWN = {
     "hyde": {"data_env": "HYDE_DATA_DIR", "port_env": "HYDE_PORT"},
 }
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def clear(folder: Path) -> None:
+    """Take a folder away whole. Windows does not remove what git keeps read-only, the objects of a repository, until it stops being so."""
+    def unlock(action: Callable[[str], Any], path: str, _error: Any) -> None:
+        try:
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            action(path)
+        except OSError:
+            pass
+    if folder.exists():
+        shutil.rmtree(folder, **{"onexc" if sys.version_info >= (3, 12) else "onerror": unlock})
 
 
 class AppError(RuntimeError):

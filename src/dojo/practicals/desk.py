@@ -14,6 +14,7 @@ import threading
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from src.hoard_link.atomic import replace_with_retry
 from . import rounds
 from .cases import SUBJECTS, pick
 from .folder import open_folder
@@ -66,7 +67,7 @@ def _keep(name: str, about: Mapping[str, Any]) -> None:
     path = _file(name, ".json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.with_suffix(".tmp").write_text(json.dumps(about, ensure_ascii=False, indent=1), encoding="utf-8")
-    path.with_suffix(".tmp").replace(path)
+    replace_with_retry(path.with_suffix(".tmp"), path)
 
 
 # -- what there is ----------------------------------------------------------------------------------------------------------------
@@ -182,9 +183,11 @@ def start(name: str, *, house: str, url: str, model: str, language: str = "es", 
             logger.exception("a round of practicals ended early")
             state, error = "failed", str(exc)[:400]
         finally:
-            _keep(name, {**about, "state": state, "error": error})
-            with _lock:
-                _running = None
+            try:
+                _keep(name, {**about, "state": state, "error": error})
+            finally:                            # whatever happens to its file, the next round can start
+                with _lock:
+                    _running = None
 
     threading.Thread(target=work, name="dojo-round", daemon=True).start()
     return _row(name)

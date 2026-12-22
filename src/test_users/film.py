@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
-from src.process_hidden import popen_hidden
+from src.process_hidden import popen_hidden, run_hidden
 
 FPS = 15
 MAX_SECONDS = 38.0
@@ -41,6 +41,12 @@ def recorder() -> str:
             if found.is_file() and os.access(found, os.X_OK):
                 return str(found)
     return ""
+
+
+def _webm(ffmpeg: str) -> List[str]:
+    """What this ffmpeg writes a WebM with: the recorder of one browser brings VP9 and that of another only VP8."""
+    has = run_hidden([ffmpeg, "-hide_banner", "-encoders"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30).stdout.decode("utf-8", "replace")
+    return ["-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0", "-row-mt", "1"] if "libvpx-vp9" in has else ["-c:v", "libvpx", "-crf", "12", "-b:v", "2M"]
 
 
 def _font(size: int, bold: bool = False) -> Any:
@@ -102,8 +108,7 @@ class _Film:
         self.poster: Optional[Image.Image] = None
         self.pictures = target.suffix == ".webm"
         if self.pictures:
-            shape = ["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "pipe:0", "-an", "-r", str(FPS), "-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0",
-                     "-deadline", "realtime", "-cpu-used", "7", "-row-mt", "1", "-threads", "4"]
+            shape = ["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "pipe:0", "-an", "-r", str(FPS), *_webm(ffmpeg), "-deadline", "realtime", "-cpu-used", "7", "-threads", "4"]
         else:
             shape = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.width}x{self.height}", "-r", str(FPS), "-i", "-",
                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]

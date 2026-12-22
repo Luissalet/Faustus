@@ -26,6 +26,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from src.hoard_link.atomic import replace_with_retry
 from src.process_hidden import run_hidden
 from src.test_users import apps, errands
 
@@ -90,7 +91,7 @@ def fetch(app: str) -> apps.Checkout:
     if current and marker.is_file() and marker.read_text().strip() == commit:
         return current
     fresh = ours.with_name(app + ".new")
-    shutil.rmtree(fresh, ignore_errors=True)
+    apps.clear(fresh)
     fresh.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(body)) as tar:
         tar.extractall(fresh, filter="data")
@@ -100,7 +101,7 @@ def fetch(app: str) -> apps.Checkout:
     for kept in (".venv", "node_modules"):                   # installed once; prepare() renews it when the lists change
         if (ours / kept).is_dir() and not (fresh / kept).exists():
             shutil.move(str(ours / kept), str(fresh / kept))
-    shutil.rmtree(ours, ignore_errors=True)
+    apps.clear(ours)
     fresh.rename(ours)
     found = apps.read_checkout(ours)
     if not found:
@@ -163,7 +164,7 @@ def _write(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    temp.replace(path)
+    replace_with_retry(temp, path)
 
 
 def _read(path: Path) -> Optional[Dict[str, Any]]:

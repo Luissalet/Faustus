@@ -32,6 +32,7 @@ import threading
 from collections import OrderedDict
 from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from src.hoard_link.atomic import replace_with_retry
 from src import late_tools
 
 logger = logging.getLogger(__name__)
@@ -327,7 +328,7 @@ def _save() -> None:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-        os.replace(path + ".tmp", path)
+        replace_with_retry(path + ".tmp", path)
     except OSError:
         logger.debug("prompt layout not saved", exc_info=True)
 
