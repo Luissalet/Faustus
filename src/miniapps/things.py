@@ -1,14 +1,16 @@
 """src/miniapps/things.py -- the kept mini apps as things of the family.
 
 The routes every app of the family answers (`src/hoard_link/fam_materials.py`): which there are, a look at one with the
-picture of how it is now, and one of them as a file (`design/html`, the whole app in one page with its data;
-`data/json`, what it keeps). With them the Hub shows the apps on the Desk, opens each one in its window and offers them
+picture of how it is now, and one of them as a file (`miniapp/html`, the whole app in one page with its data;
+`table/csv`, its longest list; `data/json`, what it keeps). With them the Hub shows the apps on the Desk, opens each one in its window and offers them
 to the other apps; an earlier version can be compared with the one of today.
 
 The picture is taken again some seconds after the last change (`touched`), and then the Hub is told.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import logging
 import re
@@ -115,11 +117,26 @@ def preview(ref: fm.Ref) -> Optional[List[Dict[str, Any]]]:
     return blocks + _tables(kept)
 
 
+def _sheet(kept: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The longest list of an app, for a spreadsheet."""
+    name, rows = max(kept["lists"].items(), key=lambda p: len(p[1]), default=("", []))
+    if not rows:
+        return None
+    fields = [k for k in dict.fromkeys(k for r in rows for k in r) if k not in ("id", "pos")]
+    out = io.StringIO()
+    sheet = csv.writer(out, lineterminator="\n")
+    sheet.writerow(fields)
+    sheet.writerows([json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else "" if v is None else _said(v) for v in (r.get(k) for k in fields)] for r in rows)
+    return fm.content(out.getvalue(), "table/csv", title=name)
+
+
 def material(ref: fm.Ref, wanted: str) -> Optional[Dict[str, Any]]:
     try:
-        if wanted == "design/html":
-            return fm.content(store.single_file(ref.id), "design/html")
+        if wanted == "miniapp/html":
+            return fm.content(store.single_file(ref.id), "miniapp/html")
         kept = data.read(ref.id)
+        if wanted == "table/csv":
+            return _sheet(kept)
         return fm.data({"app": store.meta(ref.id)["name"], "lists": kept["lists"], "values": {k: v for k, v in kept["values"].items() if not k.startswith(data.CACHED)}}, "data/json")
     except panels.PanelError:
         return None

@@ -468,7 +468,7 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     data.write(a, [{"k": "things:cookhoard/recipe", "t": "put", "v": [1]}])
     store.summary(a, "2 esta semana")
     rows = family("things").json()["things"]
-    assert [(r["title"], r["type"], r["summary"], r["formats"]) for r in rows] == [("Lavadoras", "design", "2 esta semana", ["design/html", "data/json"])]
+    assert [(r["title"], r["type"], r["summary"], r["formats"]) for r in rows] == [("Lavadoras", "miniapp", "2 esta semana", ["miniapp/html", "table/csv", "data/json"])]
     uri = rows[0]["uri"]
     assert uri == f"hoard://faustus/miniapp/{a}" == things.uri(a) and family("things", uri=uri).json()["things"][0]["title"] == "Lavadoras"
     (store._folder(a) / "card.png").write_bytes(b"\x89PNG card")
@@ -477,8 +477,19 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     assert view[2]["columns"] == ["tipo", "at"] and view[2]["rows"][0] == ["Color", None]
     kept = family("material", uri=uri, type="data/json").json()["json"]
     assert len(kept["lists"]["cargas"]) == 2 and "things:cookhoard/recipe" not in kept["values"]
-    assert shell.is_app(family("material", uri=uri, type="design/html").json()["text"])
+    assert shell.is_app(family("material", uri=uri, type="miniapp/html").json()["text"])
+    assert family("material", uri=uri, type="table/csv").json()["text"].splitlines() == ["tipo,at", "Blanca,2026-12-20 10:00", "Color,"]
     assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
+
+
+def test_the_queue_of_the_model_knows_that_a_person_waits(client, monkeypatch):
+    from src.hoard_link import modelq
+    said = []
+    monkeypatch.setattr(jobs, "start", lambda kind, request, **kw: said.append((kind, modelq.current().get("need"))) or {"id": "m1"})
+    a = app(state="saved")["id"]
+    client.post("/api/miniapps/make", json={"request": "Un contador"})
+    client.post(f"/api/miniapps/{a}/change", json={"request": "ponle un botón"})
+    assert said == [("make", "person"), ("change", "person")]
 
 
 def test_what_an_app_asks_of_another_goes_with_its_name(client, monkeypatch):

@@ -36,7 +36,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from core.middleware import require_admin
-from src import panels
+from src import model_line, panels
 from src.auth_helpers import effective_user
 from src.miniapps import data, health, host, house, jobs, kits, maker, reminders, store
 
@@ -149,6 +149,7 @@ def setup_miniapp_routes() -> APIRouter:
         b = await _json(request)
         if not str(b.get("request") or "").strip():
             return JSONResponse(status_code=400, content={"ok": False, "error": "Di qué app quieres."})
+        model_line.person_asks(request, "miniapps")
         return {"ok": True, **jobs.start("make", str(b["request"]), owner=effective_user(request) or "", context=str(b.get("context") or ""), apps=b.get("apps") or None, uris=[str(u) for u in b.get("uris") or []],
                                          session=str(b.get("session") or ""), state="draft" if b.get("state") == "draft" else "saved", by="person")}
 
@@ -222,6 +223,7 @@ def setup_miniapp_routes() -> APIRouter:
             b = await _json(request)
             try:
                 await asyncio.to_thread(store.meta, app_id)
+                model_line.person_asks(request, "miniapps")
                 return {"ok": True, **jobs.start(kind, str(b.get("request") or ""), app_id=app_id, owner=effective_user(request) or "", context=str(b.get("context") or ""), by="person")}
             except panels.PanelError as exc:
                 return _fail(exc)
@@ -406,6 +408,7 @@ def setup_miniapp_routes() -> APIRouter:
     async def ask(app_id: str, request: Request):
         require_admin(request)
         b = await _json(request)
+        model_line.person_asks(request, "miniapps")
         try:
             return {"ok": True, **await maker.answer(str(b.get("prompt") or ""), shape=b.get("json"), owner=effective_user(request) or "", app=host._meta(app_id).get("name") or "")}  # noqa: SLF001
         except (panels.PanelError, maker.MakerError) as exc:

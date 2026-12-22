@@ -39,7 +39,7 @@ Refreshed from the master copy (66 files in the closure, byte-identical to it):
   errors.py
   fam_docs.py
   fam_know.py
-  fam_materials.py (Hoard Hub commit 6160d59c)
+  fam_materials.py (Hoard Hub commit bb997e39)
   fam_media.py
   fam_open.py
   fam_related.py

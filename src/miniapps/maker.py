@@ -182,11 +182,13 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
 
     async def ask(messages: List[Dict[str, str]]) -> Tuple[str, str]:
         from src import fresh_llm
+        from src.hoard_link import modelq
         own = bool(model) and not failed and not endpoint.startswith("faustus-cli")
         for mine in ([True, False] if own else [False]):
             route = None if mine else await asyncio.to_thread(usual)
             try:
-                text, info = await fresh_llm.ask(owner or "", messages, model=model if mine else "", route=route, max_tokens=16_000, timeout=timeout, run_id="miniapps")
+                with modelq.task("miniapps", fresh=True):                # asked for twice, it is another app and not the first one again
+                    text, info = await fresh_llm.ask(owner or "", messages, model=model if mine else "", route=route, max_tokens=16_000, timeout=timeout, run_id="miniapps")
                 return text, str(info.get("model") or model)
             except Exception as exc:  # noqa: BLE001
                 if mine:

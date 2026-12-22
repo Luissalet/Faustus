@@ -73,6 +73,7 @@ TYPES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "link": ("Enlace", "Link", ("url",)),
     "code": ("Código", "Code", ("text", "zip", "json")),
     "design": ("Diseño", "Design", ("html", "json", "svg", "png", "zip")),
+    "miniapp": ("Miniapp", "Mini app", ("html",)),
     "style": ("Estilo", "Style", ("json", "css")),
     "character": ("Personaje", "Character", ("json",)),
     "place": ("Lugar", "Place", ("geojson", "json", "gpx", "kml")),
@@ -186,7 +187,7 @@ def is_type(value: Any) -> bool:
     try:
         split_type(value)
         return True
-    except ValueError:
+    except (ValueError, TypeError):
         return False
 
 
@@ -240,7 +241,9 @@ def is_textual(type_: str) -> bool:
 # ---------------------------------------------------------------------------------------------------------------------
 CONTENT_MARKS = frozenset({"path", "text", "url", "json"})
 THING_MARKS = frozenset({"uri", "origin"})
-MARKS = CONTENT_MARKS | THING_MARKS | {"id", "revision", "title", "name", "type", "format", "into", "project", "lang", "job"}
+#: Where a material that was on a web page comes from; unknown for one that comes out of an app.
+WEB_MARKS = frozenset({"source", "source_url", "author", "license"})
+MARKS = CONTENT_MARKS | THING_MARKS | WEB_MARKS | {"id", "revision", "title", "name", "type", "format", "into", "project", "lang", "folder", "job"}
 _WHOLE = re.compile(r"^\$([a-z_]+)(\?)?$")
 _INSIDE = re.compile(r"\$\{([a-z_]+)\}")
 _DROP = object()
@@ -474,6 +477,7 @@ def _entry(row: Any, side: str, kinds: dict[str, dict[str, Any]]) -> tuple[Optio
     entry["reads"] = [p for p in _list(row.get("reads")) if isinstance(p, str)]      # parts of a character it shows (fam_world)
     if isinstance(row.get("says"), str) and row["says"].strip():
         entry["says"] = row["says"].strip()                              # the argument that takes the person's own words
+    entry["uses"] = [str(u) for u in _list(row.get("uses")) if isinstance(u, str) and u]
     entry["asks"] = []
     for a in _list(row.get("asks")):
         label = _both(a.get("label")) if isinstance(a, dict) else None
@@ -505,6 +509,10 @@ def _give(raw: Any, kinds: dict[str, dict[str, Any]]) -> tuple[Optional[dict[str
         if not set(places) & {"id", "uri"}:
             return None, "gives: a thing needs id or uri (where they are in the answer)"
         out["kind"] = raw["kind"]
+        if raw.get("formats"):                                           # when it does not come in all the formats of its kind
+            if not all(is_type(f) and "/" in str(f) for f in _list(raw["formats"])):
+                return None, "gives: formats is a list of type/format"
+            out["formats"] = ["/".join(split_type(f)) for f in _list(raw["formats"])]
     elif raw.get("type"):
         if not is_type(raw["type"]) or "/" not in str(raw["type"]):
             return None, f"gives: type {raw.get('type')!r} must be type/format"
@@ -647,7 +655,8 @@ def image(source: Any, alt: str = "", *, width: Optional[int] = None, height: Op
 
 def gallery(images: Iterable[Any], *, total: Optional[int] = None) -> dict[str, Any]:
     rows = [i if isinstance(i, dict) else image(i) for i in images if i]
-    return {"as": "gallery", "images": [{k: v for k, v in r.items() if k != "as"} for r in rows[:MAX_IMAGES]], "total": total if total is not None else len(rows)}
+    rows = [{k: v for k, v in r.items() if k != "as"} for r in rows]
+    return {"as": "gallery", "images": rows[:MAX_IMAGES], "total": total if total is not None else len(rows), **_rest("images", rows, MAX_IMAGES)}
 
 
 def text(value: Any, *, format: str = "plain") -> dict[str, Any]:
@@ -744,9 +753,10 @@ def colors(items: Any) -> dict[str, Any]:
 
 
 def facts(items: Any) -> dict[str, Any]:
-    """``[(label, value)]``; a label is ``{es, en}`` or a pair ``("Importe", "Amount")``."""
+    """``[(label, value)]`` or ``[{label, value}]``; a label is ``{es, en}`` or a pair ``("Importe", "Amount")``."""
     out = []
-    for label, value in items:
+    for item in items:
+        label, value = (item.get("label", ""), item.get("value")) if isinstance(item, dict) else item
         if value in (None, ""):
             continue
         names = label if isinstance(label, dict) else {"es": label[0], "en": label[1]} if isinstance(label, (tuple, list)) else {"es": str(label), "en": str(label)}
@@ -944,7 +954,10 @@ def light_stl(path: str, max_bytes: int = 6_000_000) -> str:
         target = os.path.join(folder, name)
         with open(target + ".part", "wb") as fh:
             fh.write(b"light copy".ljust(80, b" ") + struct.pack("<I", len(out)) + out.tobytes())
-        os.replace(target + ".part", target)
+        try:
+            os.replace(target + ".part", target)
+        except PermissionError:                 # Windows: somebody is reading the same copy, made by another process
+            os.remove(target + ".part")
         return target
     got = _once("light", path, work)
     return got if got and os.path.isfile(got) else path
@@ -1020,7 +1033,7 @@ class Provider:
         return {**rest, "uri": raw.get("uri") or uri_of(self.app, raw["kind"], raw["id"]), "type": kind, "title": title or str(raw["id"]),
                 "updated": updated, "created": iso(raw.get("created")), "revision": revision,
                 "summary": " ".join(str(raw.get("summary") or "").split())[:160], "project": project if isinstance(project, dict) else None,
-                "formats": raw.get("formats") or known.get("formats") or []}
+                "formats": list(known.get("formats") or []) if raw.get("formats") is None else [f for f in _list(raw["formats"]) if is_type(f)]}
 
     async def _rows(self, query: Query) -> list[dict[str, Any]]:
         got = await self._run(self.things_fn, query)
@@ -1045,14 +1058,17 @@ class Provider:
         since = iso(params.get("since"))
         kinds = [k for k in (params.get("kind") or "").split(",") if k] or None
         types = [t for t in (params.get("type") or "").split(",") if is_type(t)]
-        if types:
-            of_type = [k for k, v in self.kinds().items() if any(_same(v["type"], t) for t in types)]
-            kinds = [k for k in of_type if kinds is None or k in kinds]
-            if not kinds:
-                return 200, {**head, "things": [], "more": False}
         text_ = (params.get("q") or "").strip()[:200]
-        rows = await self._rows(Query(text=text_, since=datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None,
-                                      limit=limit + 1, kinds=kinds))
+        when = datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None
+        if types:                                                          # a row may say another type than its kind: those are looked at too
+            named = [k for k in self.kinds() if kinds is None or k in kinds]
+            of_type = [k for k in named if any(_same(self.kinds()[k]["type"], t) for t in types)]
+            rows = []
+            for some, most in ((of_type, limit + 1), ([k for k in named if k not in of_type], MAX_THINGS)):
+                rows += await self._rows(Query(text=text_, since=when, limit=most, kinds=some)) if some else []
+            rows = [r for r in rows if any(_same(r["type"], t) for t in types)]
+        else:
+            rows = await self._rows(Query(text=text_, since=when, limit=limit + 1, kinds=kinds))
         words = _fold(text_).split()
         rows = [r for r in rows if (kinds is None or r["kind"] in kinds) and (not since or (r["updated"] or "") >= since)]
         if words:
@@ -1121,7 +1137,8 @@ class Provider:
         ref = parse_uri(uri)
         if ref is None or ref.app != self.app:
             return 400, {"ok": False, "reason": "bad_uri"}
-        formats = self.kinds().get(ref.kind, {}).get("formats") or []
+        row = await self.one(ref) or {}                                    # what this very thing comes in, when its row says it
+        formats = row["formats"] if row else self.kinds().get(ref.kind, {}).get("formats") or []
         asked = [t for t in (wanted or "").split(",") if is_type(t)]
         if wanted and not asked:
             return 400, {"ok": False, "reason": "bad_type", "formats": formats}
@@ -1136,7 +1153,6 @@ class Provider:
             got = file(got)
         elif isinstance(got, str):
             got = url(got) if chosen == "link/url" else content(got)
-        row = await self.one(ref) or {}
         title = got.get("title") or row.get("title") or ref.id
         type_ = got.get("type") or chosen
         stem = _NOT_IN_NAMES.sub(" ", str(title)).strip()[:120] or "material"

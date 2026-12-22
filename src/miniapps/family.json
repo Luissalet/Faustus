@@ -3,7 +3,7 @@
     "materials": {
       "v": 1,
       "things": [
-        {"kind": "miniapp", "type": "design", "label": {"es": "Miniapp", "en": "Mini app"}, "formats": ["design/html", "data/json"]}
+        {"kind": "miniapp", "type": "miniapp", "label": {"es": "Miniapp", "en": "Mini app"}, "formats": ["miniapp/html", "table/csv", "data/json"]}
       ]
     }
   }
