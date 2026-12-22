@@ -25,6 +25,12 @@ def wanted(mark: Dict[str, Any]) -> bool:
     return bool((mark.get("ref") or {}).get("uri")) and bool((mark.get("brief") or {}).get("convert") or _ASKED.match(str(mark.get("ask") or "")))
 
 
+def named(mark: Dict[str, Any]) -> str:
+    """The kind of thing a mark asks for in its words («Convertir en: Presentación»), as they say it."""
+    said = _ASKED.match(str(mark.get("ask") or "")) if (mark.get("ref") or {}).get("uri") else None
+    return said.group(1).strip()[:60] if said else ""
+
+
 def route_of(uri: str, asked: Dict[str, Any], words: str = "") -> Optional[Dict[str, Any]]:
     """The route that was chosen, or the best one to what was named: a type, or its label in either language."""
     rows = family.routes(uri=uri)

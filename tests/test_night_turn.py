@@ -560,6 +560,21 @@ async def test_a_conversion_left_for_the_night_is_made_without_a_model_and_can_b
     assert shift.deliveries(OWNER)["pieces"][0]["actions"] == []
 
 
+async def test_the_queue_says_what_a_thing_is_turned_into_and_keeps_the_last_thing_asked(around):
+    from src.agent_tools import night_shift_tools as tools
+    paper = "hoard://papers/document/4"
+    presentation = {"to": "deck", "label": {"es": "Presentación", "en": "Presentation"}}
+    assert shift.queue(OWNER, {"uri": paper, "instruction": "Terminar el final"})["convert"] is None
+    assert shift.queue(OWNER, {"uri": paper, "convert": "deck"})["convert"] == presentation
+    waiting = shift.overview(OWNER)["queue"]
+    assert len(waiting) == 1 and waiting[0]["convert"] == presentation
+    listed = await tools.night_shift_queue('{"action": "list"}', {"owner": OWNER})
+    assert "Contrato del agua -> Presentation" in listed["output"]
+    assert shift.queue(OWNER, {"uri": paper, "instruction": "Terminar solo el final"})["convert"] is None
+    said = shift.queue(OWNER, {"uri": paper, "instruction": "Convertir en: Presentación. Crea una presentación con el texto"})
+    assert said["convert"]["label"]["es"] == "Presentación"
+
+
 async def test_a_conversion_the_night_cut_goes_on_the_next_one_instead_of_starting_again(monkeypatch, around):
     around.states = ["running"]
     mark = shift.queue(OWNER, {"uri": "hoard://papers/document/4", "convert": {"to": "deck", "route": "r1"}})

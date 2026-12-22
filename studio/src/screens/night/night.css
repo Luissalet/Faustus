@@ -34,6 +34,7 @@
 .fs-night-set__times { display: flex; align-items: center; gap: var(--fs-space-2); }
 .fs-night-set__times .fs-field { inline-size: auto; }
 .fs-night-set__queue { display: grid; margin: 0; padding: 0; list-style: none; }
+.fs-night-set__into { display: block; color: var(--fs-text-2); }
 .fs-night-set__queue li { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-2); border-block-end: 1px solid var(--fs-border); }
 
 @media (max-width: 767px) {

@@ -67,7 +67,9 @@ def add_mark(owner: Optional[str], *, title: str, ask: str = "", ref: Optional[D
     same = _ref_key(ref)
     for mark in marks(owner, state="queued"):
         if (same and _ref_key(mark.get("ref") or {}) == same) or (not same and mark.get("ask") == ask and mark.get("title") == title):
-            mark.update({"title": title or mark["title"], "ask": ask or mark.get("ask", ""), "when": when})
+            mark.update({"title": title or mark["title"], "when": when,
+                         "brief": brief or (mark.get("brief") if ask in ("", mark.get("ask")) else None),     # what is asked now, and not what was asked before
+                         "ask": ask or ("" if brief else mark.get("ask", ""))})
             return _put_mark(mark)
     return _put_mark({"id": new_id("m_"), "owner": owner_key(owner), "state": "queued", "created": time.time(),
                       "title": title or ask[:80], "ask": ask, "ref": ref, "source": source, "when": when,

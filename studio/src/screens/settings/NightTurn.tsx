@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components';
-import { NIGHT_CHANGED_EVENT, nightPlan, nightTonight, saveNightSettings, unmarkTonight, type NightPlan, type NightSettings } from '../../adapters/nightTurn';
-import { locale, t } from '../../i18n';
+import { NIGHT_CHANGED_EVENT, nightPlan, nightTonight, saveNightSettings, unmarkTonight, type NightMark, type NightPlan, type NightSettings } from '../../adapters/nightTurn';
+import { getLang, locale, t } from '../../i18n';
 import { Field, Select, Toggle } from './fields';
 import '../night/night.css';
 
@@ -17,6 +17,8 @@ function standing(plan: NightPlan): string {
   if (plan.night?.state === 'waiting_model') return t('It could not start: {why}.', { why: plan.night.reason ?? '' });
   return t('Next: {when}.', { when: hour(plan.next.start) });
 }
+
+const turnedInto = (m: NightMark) => m.convert?.label[getLang()] || m.convert?.to || '';
 
 /** Settings → Agent: the night turn on or off, its hours, and what is marked for tonight. Every control saves at once. */
 export function NightTurnSection({ say }: { say: (text: string) => void }) {
@@ -79,7 +81,10 @@ export function NightTurnSection({ say }: { say: (text: string) => void }) {
               <ul className="fs-night-set__queue">
                 {plan.queue.map((m) => (
                   <li key={m.id}>
-                    <span>{m.title}</span>
+                    <span>
+                      {m.title}
+                      {turnedInto(m) && <small className="fs-night-set__into">{t('Turn into: {what}', { what: turnedInto(m) })}</small>}
+                    </span>
                     <Button size="sm" variant="ghost" label={t('Remove')} onClick={() => void act(() => unmarkTonight(m.id))} />
                   </li>
                 ))}

@@ -10239,6 +10239,7 @@ export const es: Record<string, string> = {
   "Turn failed": "Turno con error",
   "Turn finished": "Turno terminado",
   "Turn into a procedure": "Convertir en procedimiento",
+  "Turn into: {what}": "Convertir en: {what}",
   "Turn it on in Settings: the \"creator_enabled\" setting.": "Actívalo en Ajustes: el ajuste «creator_enabled».",
   "Turn off": "Apagar",
   "Turn on": "Activar",

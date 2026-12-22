@@ -410,8 +410,10 @@ def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
         if not uri:
             raise ValueError("convert needs the uri of the thing")
         from src.night import convert
-        if family.thing(uri) and convert.route_of(uri, into) is None:
+        way = convert.route_of(uri, into)
+        if way is None and family.thing(uri):
             raise ValueError(f"There is no way to turn «{title or uri}» into {into.get('to') or into.get('route')}")
+        into = {**into, "to": into.get("to") or (way or {}).get("to"), "label": (way or {}).get("to_label") or {}}
     return _mark(store.add_mark(owner, title=title, ask=ask, ref=ref, source=str(body.get("source") or "person")[:40], when=when, brief={"convert": into} if into else None))
 
 
@@ -489,7 +491,14 @@ def _night(night: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def _mark(mark: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: mark.get(k) for k in ("id", "title", "ask", "ref", "source", "when", "state", "created", "reason", "piece_id")}
+    """A mark as it is shown: with ``convert``, what the thing is turned into (``to``, and its ``label`` in both languages)."""
+    into = (mark.get("brief") or {}).get("convert") or {}
+    if not into:
+        from src.night import convert
+        said = convert.named(mark)
+        into = {"label": {"es": said, "en": said}} if said else {}
+    return {**{k: mark.get(k) for k in ("id", "title", "ask", "ref", "source", "when", "state", "created", "reason", "piece_id")},
+            "convert": {"to": into.get("to") or "", "label": into.get("label") or {}} if into else None}
 
 
 def deliveries(owner: str, *, day: str = "") -> Dict[str, Any]:

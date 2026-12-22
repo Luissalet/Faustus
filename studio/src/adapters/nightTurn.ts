@@ -67,6 +67,8 @@ export interface NightMark {
   title: string;
   ask: string;
   when: 'tonight' | 'now';
+  /** What the thing is turned into, when the mark is a conversion. */
+  convert?: { to: string; label: { es?: string; en?: string } } | null;
 }
 
 export interface NightPlan {

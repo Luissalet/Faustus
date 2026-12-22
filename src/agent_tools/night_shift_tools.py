@@ -117,6 +117,12 @@ def _hour(ts: Any) -> str:
     return datetime.fromtimestamp(float(ts)).strftime("%Y-%m-%d %H:%M") if ts else ""
 
 
+def _into(mark: dict) -> str:
+    """What a marked thing is turned into, in words; empty when it is not a conversion."""
+    into = mark.get("convert") or {}
+    return str((into.get("label") or {}).get("en") or into.get("to") or "")
+
+
 def _refused(exc: Any) -> dict:
     return {"error": str(exc), "exit_code": 1}
 
@@ -128,7 +134,7 @@ async def night_shift_queue(content: str, ctx: dict) -> dict:
     action = str(args.get("action") or "add").strip().lower()
     if action == "list":
         rows = shift.overview(owner)["queue"]
-        return {"output": "\n".join(f"- {m['title']} ({m['id']})" for m in rows) or "Nothing is marked for tonight.", "queue": rows}
+        return {"output": "\n".join(f"- {m['title']}{' -> ' + _into(m) if _into(m) else ''} ({m['id']})" for m in rows) or "Nothing is marked for tonight.", "queue": rows}
     if action == "remove":
         gone = store.set_mark(owner, str(args.get("id") or ""), "removed")
         return {"output": f"«{gone['title']}» is off tonight's queue."} if gone else _refused("That is not in the queue")
@@ -144,7 +150,7 @@ async def night_shift_queue(content: str, ctx: dict) -> dict:
     when = "It starts now." if mark["when"] == "now" else f"It is made between {seen['settings']['start']} and {seen['settings']['end']} and shown in the morning to keep or discard."
     if not seen["settings"]["enabled"] and mark["when"] != "now":
         when = "The night turn is switched off in Settings, so it waits until it is on."
-    return {"output": f"«{mark['title']}» is marked. {when}", "mark": mark}
+    return {"output": f"«{mark['title']}» is marked{' to be turned into: ' + _into(mark) if _into(mark) else ''}. {when}", "mark": mark}
 
 
 async def night_shift_pick(content: str, ctx: dict) -> dict:
