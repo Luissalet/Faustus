@@ -136,6 +136,7 @@ import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
 import { SessionsPane } from './studio/SessionsPane';
 import { AskCard, Transcript, type Decision, type TranscriptHandlers } from './studio/Transcript';
+import { WhereYouWere, useChatPlace } from './studio/WhereYouWere';
 import { useSteady } from '../lib/steady';
 import SideThreadsPanel from './studio/SideThreadsPanel';
 import ExploreDialog, { type ExploreAnchor } from './studio/ExploreDialog';
@@ -4268,6 +4269,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [layout, setLayout]);
 
   const pending = Boolean(groupConversation.ask) || (turns?.length ? Boolean(turns[turns.length - 1].ask) : false);
+  const place = useChatPlace({ sessionId, title, turns, draft, off: groupMode || quickQuestion || knobs.incognito });
   /* What the transcript, the list and the panel call back: steady, so a keystroke in the composer
      or a word arriving does not draw them again. */
   const talk = useSteady<TranscriptHandlers>({
@@ -4533,6 +4535,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             />
             </RichReply.Provider>
           )}
+          {place && sessionId && <WhereYouWere key={sessionId} sessionId={sessionId} place={place} />}
         </div>
 
         {turns&&<MessageNavigator key={sessionId||'new'} turns={turns} scrollRef={scrollRef} slot={headSlot} onJump={()=>{pinnedRef.current=false;}}/>}

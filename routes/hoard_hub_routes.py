@@ -35,6 +35,23 @@ class FamilyOpen(BaseModel):
     mode: Literal['', 'window', 'browser'] = ''
 
 
+class ConversationLeft(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session: str = Field(min_length=1, max_length=120)
+    title: str = Field('', max_length=400)
+    start: float = 0
+    end: float = 0
+    spent_s: float = 0
+    did: Dict[str, Any] | None = None
+    left: list[str] = Field(default_factory=list, max_length=8)
+
+
+class ConversationBeside(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session: str = Field(min_length=1, max_length=120)
+    only: list[str] = Field(min_length=1, max_length=12)
+
+
 class FamilyPassage(BaseModel):
     uri: str
     locator: str = ""
@@ -360,6 +377,25 @@ def setup_hoard_hub_routes() -> APIRouter:
         status, answer = await asyncio.to_thread(family_memory.open_item, body.uri, body.locator or None,
                                                  start=body.start, mode=body.mode or None)
         return JSONResponse(status_code=status, content=answer)
+
+    # Where a conversation was left (src/family_places.py): Studio tells it on leaving and asks it on opening it again.
+    @router.get("/api/family/places")
+    async def conversation_place(request: Request, session: str):
+        require_admin(request)
+        from src import family_places
+        return await asyncio.to_thread(family_places.where, session[:120])
+
+    @router.post("/api/family/places")
+    async def conversation_left(body: ConversationLeft, request: Request):
+        require_admin(request)
+        from src import family_places
+        return await asyncio.to_thread(family_places.left, body.session, body.model_dump(exclude={"session"}))
+
+    @router.post("/api/family/places/open")
+    async def conversation_beside(body: ConversationBeside, request: Request):
+        require_admin(request)
+        from src import family_places
+        return await asyncio.to_thread(family_places.reopen, body.session, body.only)
 
     @router.get("/api/family/library/search")
     async def library_search(request: Request, q: str):

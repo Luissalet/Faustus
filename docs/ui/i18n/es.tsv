@@ -13089,3 +13089,10 @@ Summarise the data	Resumir los datos
 The first row needs the name of each column.	La primera fila necesita el nombre de cada columna.
 Filled by the formula of {cell}	Lo rellena la fórmula de {cell}
 {step}: without {field}, the model answers	{step}: si falta {field}, contesta el modelo
+Where you left it	Por dónde ibas
+{when}: {what}.	{when}: {what}.
+{n} day ago	hace {n} día
+Still to do: {what}.	Te quedaba: {what}.
+Since then: {what}.	Desde entonces: {what}.
+It could not be opened.	No se ha podido abrir.
+Open them all	Abrir todo

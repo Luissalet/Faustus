@@ -5355,3 +5355,12 @@ aside.fs-panel {
     vertical-align: middle;
   }
 }
+
+/* Where a conversation was left, under it, when it is opened again after days. */
+.fs-ido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-block: 12px; }
+.fs-ido p { flex: 1 1 320px; min-inline-size: 0; margin: 0; }
+.fs-ido strong { font-weight: 500; color: var(--fs-text-1); }
+.fs-ido__beside { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fs-ido__beside .fs-btn { max-inline-size: 240px; }
+.fs-ido__beside .fs-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { .fs-ido__beside { inline-size: 100%; } }
