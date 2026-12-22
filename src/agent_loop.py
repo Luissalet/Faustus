@@ -10106,6 +10106,8 @@ async def _stream_agent_loop_body(
     # The keyword travels only when the route said this message answers an
     # ask_user question; the plain two-argument call stays the common path.
     _typed_freshness_no = bool((_hopts or {}).get("typed_freshness_no"))
+    from src import proposal_guard
+    proposal_guard.turn(session_id, _last_user)         # «déjame los cambios propuestos»: nothing of it is written at once
     _intent = (
         await run_preparation(
             _classify_agent_request, messages, _last_user, forced_continuation=True,

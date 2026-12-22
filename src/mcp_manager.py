@@ -2626,6 +2626,41 @@ class McpManager:
                     "effect_not_dispatched": True, "exit_code": 1}
         parts = qualified_name.split("__", 2)
         server_id = parts[1] if len(parts) == 3 else ""
+        from src import proposal_guard
+        conversation = _CONVERSATION.get()
+        app, tool, given, facts = self._call_of_an_app(server_id, parts[-1], arguments) if conversation else ("", "", {}, {})
+        if app:
+            stopped = proposal_guard.refusal(conversation, app, tool, given, through=server_id, **facts)
+            if stopped:
+                return stopped
+        result = await self._call_routed(qualified_name, server_id, arguments)
+        if app:
+            facts.pop("proposes")
+            proposal_guard.note(conversation, app, tool, result, through=server_id, **facts)
+        return result
+
+    def _call_of_an_app(self, server_id: str, tool: str, arguments: Any) -> Tuple[str, str, Dict, Dict[str, Any]]:
+        """Which family app a call is for, with which tool and arguments, and what is known of that tool; an empty app for any
+        other server and for the Hub's own tools. A call made through the Hub is one to the app it names."""
+        from src import proposal_guard
+        app, given = self._family_preset(server_id), arguments if isinstance(arguments, dict) else {}
+        connector = server_id
+        if app == "hoardhub":
+            if tool != "hub_call_app" or not given.get("app") or not given.get("tool"):
+                return "", "", {}, {}
+            app, tool = str(given["app"]), str(given["tool"])
+            inner = given.get("arguments")
+            given = inner if isinstance(inner, dict) else {}
+            connector = self.app_servers().get(app, "")
+        if not app:
+            return "", "", {}, {}
+        rows = self._offered().get(connector) or []
+        row = next((r for r in rows if r.get("name") == tool), {"name": tool})
+        return app, tool, given, {"reads": mcp_tool_is_readonly(row) or proposal_guard.sounds_like_reading(row), "name": self._display_name(connector) if connector else app,
+                                  "proposes": connector != server_id or any(r.get("name") == "proposal_open" for r in rows)}
+
+    async def _call_routed(self, qualified_name: str, server_id: str, arguments: Dict) -> Dict:
+        """One call to the connector that has the tool; a closed family app is opened and asked once more."""
         from src import model_line
         with model_line.calling(self._is_family(server_id)):
             result = await self._call_tool_once(qualified_name, arguments)
