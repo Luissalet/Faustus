@@ -180,6 +180,9 @@ def _failed(rows: List[Dict[str, Any]]) -> List[str]:
 
 async def make(brain: Brain, owner: str, cand: Candidate, piece: Dict[str, Any]) -> Dict[str, Any]:
     """Make the piece and leave it in `piece` as `ready`, `dropped` (with the reason) or `needs_you` (with the question)."""
+    if cand.kind == "conversion":
+        from src.night import convert
+        return await convert.make(brain, owner, cand, piece)
     store.write_file(piece["id"], "material.txt", cand.material)
     b = await brief(brain, owner, cand)
     piece.update({"brief": b, "title": b["title"] or cand.title, "summary": b["summary"]})

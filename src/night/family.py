@@ -110,8 +110,8 @@ def agenda(*, days: int = 8) -> List[Dict[str, Any]]:
     return out
 
 
-def routes(*, to: str, uri: str = "", source: str = "") -> List[Dict[str, Any]]:
-    query = {"to": to, **({"uri": uri} if uri else {"from": source})}
+def routes(*, to: str = "", uri: str = "", source: str = "") -> List[Dict[str, Any]]:
+    query = {**({"to": to} if to else {}), **({"uri": uri} if uri else {"from": source})}
     status, body = hub("GET", "/api/materials/routes?" + urllib.parse.urlencode(query))
     rows = body.get("routes") if status == 200 and isinstance(body, dict) else None
     return [r for r in rows or [] if isinstance(r, dict)]

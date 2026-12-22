@@ -483,6 +483,77 @@ async def test_an_app_that_writes_for_real_is_left_at_once(monkeypatch):
     assert "no guardó el cambio como propuesta" in store.pieces(OWNER)[0]["reason"] and not family.takes_proposals("writer")
 
 
+class Family:
+    """A Hub with one document that can be turned into slides, by an app that can also delete them."""
+
+    def __init__(self):
+        self.jobs, self.called, self.revision, self.gone, self.states = 0, [], "d1", False, ["running", "done"]
+
+    def __call__(self, method, path, body=None, timeout=0):
+        deck = {"uri": "hoard://slides/deck/9", "app": "slides", "app_name": "Slides", "kind": "deck", "type": "deck", "title": "Contrato del agua"}
+        paper = {"uri": "hoard://papers/document/4", "app": "papers", "app_name": "Papers", "kind": "document", "type": "document", "title": "Contrato del agua"}
+        if path.startswith("/api/things/one"):
+            return 200, {"thing": deck if "deck" in path else paper}
+        if path.startswith("/api/materials/routes"):
+            return 200, {"routes": [{"id": "r1", "to": "deck", "to_type": "deck", "to_label": {"es": "Presentación", "en": "Presentation"}, "app": "slides", "app_name": "Slides",
+                                     "does": {"es": "Crea una presentación con el texto", "en": "Makes a presentation of the text"}}]}
+        if path == "/api/materials/convert" and method == "POST":
+            self.jobs += 1
+            return 200, {"ok": True, "id": "mat-1", "state": "running"}
+        if path.startswith("/api/materials/convert?id=mat-1"):
+            state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+            return 200, {"ok": True, "id": "mat-1", "state": state, "result": {**{k: deck[k] for k in ("uri", "type", "title", "app", "kind")}, "revision": "d1"} if state == "done" else None}
+        if path.startswith("/api/things/preview"):
+            return (404, {"ok": False}) if self.gone else (200, {"ok": True, "title": "Contrato del agua", "revision": self.revision, "blocks": [{"as": "text", "text": "x"}]})
+        if path == "/api/apps/slides/tools":
+            return 200, {"tools": [{"name": "deck_delete", "inputSchema": {"properties": {"deck_id": {}, "confirm": {}, "reason": {}}, "required": ["deck_id", "reason"]}}]}
+        if path == "/api/apps/slides/call":
+            self.called.append(body)
+            self.gone = True
+            return 200, {"ok": True, "result": {"ok": True}}
+        return 404, {}
+
+
+@pytest.fixture
+def around(monkeypatch):
+    from src.night import convert
+    made = Family()
+    monkeypatch.setattr(family, "hub", made)
+    monkeypatch.setattr(convert, "POLL_S", 0.0)
+    return made
+
+
+async def test_a_conversion_left_for_the_night_is_made_without_a_model_and_can_be_taken_out(monkeypatch, around):
+    shift.queue(OWNER, {"uri": "hoard://papers/document/4", "instruction": "Convertir en: Presentación. Crea una presentación con el texto"})
+    monkeypatch.setattr(brain_mod.Brain, "usable", lambda self: "no model")
+    night_ = await shift.run(OWNER, "2026-12-22", time.time() + 600)
+    piece = shift.deliveries(OWNER)["pieces"][0]
+    assert night_["state"] == "waiting_model" and piece["kind"] == "conversion" and piece["kind_label"]["en"] == "Presentation"
+    assert piece["thing"]["uri"] == "hoard://slides/deck/9" and piece["summary"] == "Crea una presentación con el texto" and not store.marks(OWNER, state="queued")
+    assert targets.decide(OWNER, piece["id"], "keep")["result"]["uri"] == "hoard://slides/deck/9" and not around.called
+    targets.decide(OWNER, piece["id"], "undo")
+    around.revision = "d2"
+    with pytest.raises(targets.DecisionError, match="has changed"):
+        targets.decide(OWNER, piece["id"], "discard")
+    around.revision = "d1"
+    assert targets.decide(OWNER, piece["id"], "discard")["result"]["kind"] == "removed"
+    assert around.called[0]["arguments"]["deck_id"] == "9" and around.called[0]["arguments"]["confirm"] is True
+    assert shift.deliveries(OWNER)["pieces"][0]["actions"] == []
+
+
+async def test_a_conversion_the_night_cut_goes_on_the_next_one_instead_of_starting_again(monkeypatch, around):
+    around.states = ["running"]
+    mark = shift.queue(OWNER, {"uri": "hoard://papers/document/4", "convert": {"to": "deck", "route": "r1"}})
+    assert (await shift.run(OWNER, "2026-12-22", time.time() + 0.3))["state"] == "done"
+    assert store.mark(OWNER, mark["id"])["state"] == "queued" and store.mark(OWNER, mark["id"])["job"] == "mat-1"
+    around.states = ["done"]
+    monkeypatch.setattr(brain_mod.Brain, "usable", lambda self: "no model")
+    await shift.run(OWNER, "2026-12-23", time.time() + 600)
+    assert around.jobs == 1 and shift.deliveries(OWNER)["pieces"][0]["kind"] == "conversion"
+    with pytest.raises(ValueError, match="no way"):
+        shift.queue(OWNER, {"uri": "hoard://papers/document/4", "convert": "audio"})
+
+
 def test_a_new_piece_can_be_kept_by_its_sections():
     from src.night import make
     text = "# Guía\n\nPara quien llega.\n\n## Riego\n\n### Verano\n\nCada día.\n\n### Invierno\n\nCada semana.\n\n## Poda\n\nEn enero.\n"

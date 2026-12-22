@@ -4978,6 +4978,7 @@ FUNCTION_TOOL_SCHEMAS = [
                     "document_id": {"type": "string", "description": "add: a document of the library."},
                     "note_id": {"type": "string"},
                     "assignment_id": {"type": "string"},
+                    "convert": {"type": "string", "description": "add, with uri: turn it into this kind of thing (deck, audio, video, model, table…) with the family's own conversions."},
                     "when": {"type": "string", "enum": ["tonight", "now"], "description": "now makes it at once in the background. Default 'tonight'."},
                     "id": {"type": "string", "description": "remove: the mark."}
                 },

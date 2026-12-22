@@ -25,10 +25,15 @@ text is the same letter by letter, figures and names that are not in the materia
 against the brief by a fresh call whose quotes have to be in the piece. Up to three corrections; what does not pass is
 not delivered.
 
+**Conversions** (`convert.py`): a thing marked with «turn it into …, tonight» (from the palette of any app, the Hub's desk or `convert` in
+the queue) goes through the family's own routes, first and without a model of ours, so a long one has the whole night. The original stays
+as it is and the new thing is the piece; if the hour comes first, the next night goes on with the same job. Discarding it takes the new
+thing out of its app with the app's own tool, unless somebody has changed it since.
+
 **When it stops** (`brain.py`, `shift.py`): it waits while the person has a turn going in Faustus, dropping the call it
 was making; it ends with the window, when `night_shift_max_tokens` or the period budget is spent, or when the breaker is
 open. Only models on the person's own machines are used unless `night_shift_hosted_models` is on. After a restart it goes
-on where it was.
+on where it was. A turn started by hand is a night of its own: it never takes the place of the next automatic one.
 
 **The morning** (`targets.py`): at the end of the window the event `night.ready` goes to the Hub once, if there is something to look
 at. Keep applies the piece where it belongs (a new version of the document, a document or a message in its chat, a deck
@@ -48,7 +53,7 @@ piece at once.
 | `GET /api/night-shift/deliveries/{id}`, `/preview`, `/preview.png` | one piece whole; its page and picture |
 | `POST /api/night-shift/deliveries/{id}/decide` | `{decision: keep, discard, continue or undo, reason?, changes?}` |
 | `GET /api/night-shift/plan` · `GET /api/night-shift/pick` | hours, queue and progress · what it would choose now |
-| `GET` / `POST /api/night-shift/queue`, `POST …/queue/{id}/remove` | mark by `uri`, `session_id`, `document_id`, `note_id`, `assignment_id` or only an `instruction`; `when: now` makes it at once; `{answer_to: <piece>, instruction}` answers a question and makes the piece |
+| `GET` / `POST /api/night-shift/queue`, `POST …/queue/{id}/remove` | mark by `uri`, `session_id`, `document_id`, `note_id`, `assignment_id` or only an `instruction`; `when: now` makes it at once; `{answer_to: <piece>, instruction}` answers a question and makes the piece; `{uri, convert: {to, route?, args?}}` runs one of the family's conversions at night |
 | `POST /api/night-shift/tonight` | `{action: start, stop, skip or resume, minutes?, max_pieces?}` |
 | `GET` / `POST /api/night-shift/settings` | the settings below without their prefix |
 | `POST /api/night-shift/suggestion/{id}/decide` | `{decision: order or dismiss, when?: now or tonight}` |

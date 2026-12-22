@@ -54,6 +54,8 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
         if piece.get("proposal"):
             _proposal(piece, {"discard": "all"})
         applied = {"kind": "nothing"}
+        if piece["kind"] == "conversion":
+            applied = _take_out(piece, piece["made"])
         piece.update({"state": "discarded", "applied": applied})
     else:
         applied = _continue(owner, piece)
@@ -67,9 +69,15 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
     return {"piece": piece, "result": applied}
 
 
-def _elsewhere(piece: Dict[str, Any]) -> bool:
-    """True when keeping it made a new thing in another app, which is the one that can take it out."""
-    return (piece.get("applied") or {}).get("kind") == "app" and not piece.get("proposal")
+def _take_out(piece: Dict[str, Any], made: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove a thing the night made in an app. One that has been changed since stays, and one its app cannot remove is only named."""
+    from src.night import convert
+    done = convert.remove(made, piece.get("finished") or piece["created"])
+    if done["ok"]:
+        return {"kind": "removed", "uri": made.get("uri")}
+    if done.get("code") == "unsupported":
+        return {"kind": "left", "uri": made.get("uri"), "open": made.get("open"), "note": done["error"]}
+    raise DecisionError(done["error"], str(done.get("code") or "app"))
 
 
 def settled(owner: str, piece: Dict[str, Any]) -> Dict[str, Any]:
@@ -116,6 +124,8 @@ def _proposal(piece: Dict[str, Any], body: Dict[str, Any], *, undo: bool = False
 
 def _keep(owner: str, piece: Dict[str, Any], only: Optional[List[int]]) -> Dict[str, Any]:
     ref, form = piece["ref"], (piece.get("brief") or {}).get("form")
+    if piece["kind"] == "conversion":
+        return {"kind": "app", **{k: piece["made"].get(k) for k in ("uri", "open", "title")}}
     if piece.get("proposal"):
         ids = [c["id"] for c in piece["changes"] if c.get("id") and (only is None or c["n"] in only)]
         answer = _proposal(piece, {"keep": ids if only else "all"})
@@ -131,7 +141,8 @@ def _keep(owner: str, piece: Dict[str, Any], only: Optional[List[int]]) -> Dict[
         made = family.convert({"text": as_slides(text), "to": "deck", "title": piece["title"]})
         if made["ok"]:
             result = made["result"]
-            return {"kind": "app", "uri": result.get("uri"), "open": result.get("open"), "title": result.get("title") or piece["title"]}
+            return {"kind": "app", "uri": result.get("uri"), "open": result.get("open"), "title": result.get("title") or piece["title"],
+                    "revision": result.get("revision"), "at": time.time()}
         logger.info("night: the deck stays as a document: %s", made.get("error"))
     session_id = _alive_session(owner, ref.get("session_id"))
     if form == "reply" and session_id:
@@ -259,6 +270,8 @@ def _unsay(session_id: str, piece_id: str) -> None:
 
 def _continue(owner: str, piece: Dict[str, Any]) -> Dict[str, Any]:
     """The piece open in a conversation, to go on with it. What the person has stays as it was."""
+    if piece["kind"] == "conversion":
+        return {"kind": "app", **{k: piece["made"].get(k) for k in ("uri", "open", "title")}}
     if piece.get("proposal"):
         ref = piece["proposal"]
         return {"kind": "app", "uri": f"{ref['uri']}#proposal:{ref['id']}"}
@@ -285,10 +298,15 @@ def _undo(owner: str, piece: Dict[str, Any]) -> Dict[str, Any]:
     if piece.get("proposal") and state != "continued":
         _proposal(piece, {}, undo=True)
         return {"kind": "app", "uri": piece["proposal"]["uri"]}
-    if state == "discarded":
+    if applied.get("kind") == "removed":
+        raise DecisionError("It was taken out of its app", "gone")
+    if state == "discarded" or piece["kind"] == "conversion":
         return {"kind": "nothing"}
     if applied.get("kind") == "app":
-        raise DecisionError(f"It is already in {applied.get('uri') or 'the app'}; remove it there", "app")
+        done = _take_out({**piece, "finished": applied.get("at") or piece.get("decided_at")}, applied)
+        if done["kind"] == "left":
+            raise DecisionError(done["note"], "app")
+        return done
     ref = piece["ref"]
     if applied.get("document_id"):
         from core.database import Document, DocumentVersion, get_db_session
@@ -319,6 +337,9 @@ _KINDS = {"document": ("Documento", "Document"), "reply": ("Respuesta", "Reply")
 
 
 def _label(piece: Dict[str, Any]) -> Dict[str, str]:
+    if piece["kind"] == "conversion":
+        label = piece.get("label") or {}
+        return {"es": label.get("es") or "Conversión", "en": label.get("en") or "Conversion"}
     if piece.get("proposal"):
         es, en = _KINDS["app"]
     elif piece.get("edits"):
@@ -367,11 +388,19 @@ def view(piece: Dict[str, Any], *, full: bool = False) -> Dict[str, Any]:
         "checks": [{k: c.get(k) for k in (("name", "ok", "es", "en", "detail") if full else ("name", "ok", "es", "en"))} for c in piece.get("checks") or []],
         "due": piece.get("due"), "due_title": piece.get("due_title") or "", "created": piece["created"], "finished": piece.get("finished"),
         "decided_at": piece.get("decided_at"), "reason": piece.get("reason") or "", "result": piece.get("applied"), "proposal": piece.get("proposal"),
-        "actions": {"ready": ["keep", "discard", "continue"], "kept": ["continue"] if _elsewhere(piece) else ["continue", "undo"], "discarded": ["undo"],
-                    "continued": ["keep", "discard", "undo"]}.get(state, []),
+        "actions": {"ready": ["keep", "discard", "continue"], "kept": ["continue", "undo"],
+                    "discarded": [] if (piece.get("applied") or {}).get("kind") == "removed" else ["undo"], "continued": ["keep", "discard", "undo"]}.get(state, []),
     }
     if full:
         out["brief"], out["text"] = piece.get("brief"), text
+    if piece["kind"] == "conversion" and piece.get("made"):
+        made = piece["made"]
+        out.update({"kind": "conversion", "changes_text": {"es": f"hecho en {made['app_name']}", "en": f"made in {made['app_name']}"} if made.get("app_name") else {"es": "", "en": ""},
+                    "thing": {**out["thing"], "title": made.get("title") or piece["title"], "app": made.get("app"), "app_name": made.get("app_name"), "uri": made.get("uri"), "type": made.get("type"),
+                              "url": None, "open": made.get("open")},
+                    "from": {"title": piece.get("source_title"), "uri": ref.get("uri"), "app_name": ref.get("app_name")},
+                    "preview": {"text": "", "truncated": False, "format": "markdown", "url": None,
+                                "image": made.get("open") if str(made.get("type") or "").startswith("image") and str(made.get("open") or "").startswith("/api/") else None}})
     if piece["kind"] == "visit":
         try:
             out.update(_visits().view(piece) or {})

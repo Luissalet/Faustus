@@ -84,7 +84,7 @@ function PieceDialog({ id, onClose, onDecide }: { id: string; onClose: () => voi
             variant="primary"
             icon={Check}
             label={splits && out.size ? t('Keep {n} of {total}', { n: kept.length, total: piece.changes.length }) : t('Keep#night')}
-            disabled={!kept.length}
+            disabled={piece.changes.length > 0 && !kept.length}
             loading={busy === 'keep'}
             onClick={() => void decide('keep', splits && out.size ? { changes: kept } : {})}
             testId="night-keep"
@@ -98,6 +98,9 @@ function PieceDialog({ id, onClose, onDecide }: { id: string; onClose: () => voi
           {piece.preview.url && <iframe className="fs-night__page" title={piece.title} src={piece.preview.url} sandbox="allow-scripts" />}
           <div className="fs-night__side">
             <p className="fs-night__reason">{said(piece.why)}</p>
+            {piece.kind === 'conversion' && piece.thing.uri && (
+              <Button label={t('Open in {app}', { app: piece.thing.app_name })} onClick={() => openResult({ uri: piece.thing.uri ?? undefined }, () => {})} testId="night-open" />
+            )}
             <ul className="fs-night__changes">
               {piece.changes.map((c) => (
                 <li key={c.n} data-out={out.has(c.n) || undefined}>
@@ -182,7 +185,7 @@ export function NightPieces() {
       {shown.map((p) => (
         <div className="fs-night__row" key={p.id} data-state={p.state} data-testid="night-row">
           <button type="button" className="fs-night__open" onClick={() => setOpen(p.id)}>
-            {p.preview.image && <img src={p.preview.image} alt="" loading="lazy" />}
+            {p.preview.image && <img src={p.preview.image} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}
             <span className="fs-night__text"><strong>{p.title}</strong><small>{said(p.changes_text) || p.summary}</small></span>
           </button>
           {p.state === 'ready' ? (
@@ -193,7 +196,7 @@ export function NightPieces() {
           ) : (
             <>
               <small className="fs-night__done">{p.state === 'kept' ? t('Kept') : p.state === 'discarded' ? t('Discarded') : t('In a chat')}</small>
-              {p.result?.url && p.state !== 'discarded' && <Button size="sm" variant="ghost" label={t('Open')} onClick={() => openResult(p.result, navigate)} />}
+              {(p.result?.url || p.result?.uri) && p.state !== 'discarded' && <Button size="sm" variant="ghost" label={t('Open')} onClick={() => openResult(p.result, navigate)} />}
               {p.actions.includes('undo') && <Button size="sm" variant="ghost" label={t('Undo')} onClick={() => void quick(() => decide(p, 'undo'))} />}
             </>
           )}

@@ -400,6 +400,11 @@ def from_mark(owner: str, mark: Dict[str, Any]) -> Candidate:
     signal = Signal("ordered", 100, "lo encargaste desde la sugerencia", "you ordered it from the suggestion") if offered else \
         Signal("marked", 100, "lo pediste para esta noche", "you asked for it tonight")
     cand: Optional[Candidate] = None
+    if ref.get("uri"):
+        from src.night import convert
+        cand = convert.candidate(mark)
+        if cand:
+            return cand
     if ref.get("document_id"):
         doc = _document(owner, str(ref["document_id"]))
         if doc:
@@ -445,7 +450,8 @@ def from_mark(owner: str, mark: Dict[str, Any]) -> Candidate:
     cand.due, cand.due_title = cand.due or cand.brief.get("due"), cand.due_title or str(cand.brief.get("due_title") or "")
     if cand.brief.get("text"):
         cand.material += "\n\n" + clip(str(cand.brief["text"]), MATERIAL_LIMIT)
-    for uri in cand.brief.get("materials") or []:
+    named = [u.rstrip(").,;:»”\"'") for u in re.findall(r"hoard://[^\s<>]+", ask)]      # several things marked together: the others are in the words
+    for uri in list(dict.fromkeys([*(cand.brief.get("materials") or []), *named]))[:12]:
         if uri != ref.get("uri"):
             text, _ = family.text_of(str(uri))
             if text:

@@ -6274,6 +6274,7 @@ export const es: Record<string, string> = {
   "Open in the hub": "Abrir en el Hub",
   "Open in the image editor (E)": "Abrir en el editor de imágenes (E)",
   "Open in the previous interface": "Abrir en la interfaz anterior",
+  "Open in {app}": "Abrir en {app}",
   "Open it": "Abrirla",
   "Open item": "Asunto abierto",
   "Open its chat": "Abrir su chat",

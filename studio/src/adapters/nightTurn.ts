@@ -115,6 +115,7 @@ export async function markTonight(what: {
   note_id?: string;
   uri?: string;
   answer_to?: string;
+  convert?: { to?: string; route?: string };
   title?: string;
   instruction?: string;
   when?: 'tonight' | 'now';

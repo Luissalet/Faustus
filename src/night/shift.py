@@ -169,6 +169,7 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
                   still_on=lambda: owner not in _stop, on_wait=waiting)
     limit = limit or conf["max_pieces"]
     try:
+        made = await _conversions(brain, owner, date)
         why = brain.usable()
         if why:
             raise Stopped("model", why)
@@ -178,6 +179,7 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
         night.update({"state": "working", "plan": [c.public() for c in plan["chosen"]], "left_out": plan["left_out"], "failed_sources": plan["failed_sources"],
                       "tokens": brain.tokens})
         store.save_night(night)
+        ready -= made                   # what the person had converted does not take the place of the night's own pieces
         for cand in plan["chosen"]:
             if ready >= limit and not cand.mark_id:
                 break
@@ -185,7 +187,7 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
             ready += piece["state"] == "ready"
             night["tokens"] = brain.tokens
             store.save_night(night)
-        ready += len(await _visits(brain, owner, date))
+        ready += made + len(await _visits(brain, owner, date))
         night["state"] = "done" if ready else "empty"
     except Stopped as exc:
         night.update({"state": {"window": "done", "off": "stopped", "budget": "budget"}.get(exc.reason, "waiting_model"), "reason": exc.detail})
@@ -201,6 +203,20 @@ async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: O
                       "finished": time.time()})
         store.save_night(night)
     return night
+
+
+async def _conversions(brain: Brain, owner: str, date: str) -> int:
+    """The conversions left for tonight, first: they need no model of ours, and a long one has the whole night."""
+    from src.night import convert
+    made = 0
+    for mark in store.marks(owner, state="queued"):
+        if not convert.wanted(mark):
+            continue
+        await brain.clear_way()
+        cand = await asyncio.to_thread(convert.candidate, mark)
+        if cand:
+            made += (await _one(brain, owner, date, cand))["state"] == "ready"
+    return made
 
 
 def _let_go(owner: str) -> None:
@@ -375,7 +391,15 @@ def queue(owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
     when = "now" if body.get("when") == "now" else "tonight"
     ask = str(body.get("instruction") or body.get("ask") or body.get("note") or "").strip()
     title = str(body.get("title") or "").strip() or _name(owner, ref) or textwrap.shorten(ask, 80, placeholder="…")
-    return _mark(store.add_mark(owner, title=title, ask=ask, ref=ref, source=str(body.get("source") or "person")[:40], when=when))
+    into = body.get("convert") if isinstance(body.get("convert"), dict) else {"to": body["convert"]} if isinstance(body.get("convert"), str) and body["convert"].strip() else {}
+    into = {k: into[k] for k in ("to", "route", "args") if into.get(k)}
+    if into:
+        if not uri:
+            raise ValueError("convert needs the uri of the thing")
+        from src.night import convert
+        if family.thing(uri) and convert.route_of(uri, into) is None:
+            raise ValueError(f"There is no way to turn «{title or uri}» into {into.get('to') or into.get('route')}")
+    return _mark(store.add_mark(owner, title=title, ask=ask, ref=ref, source=str(body.get("source") or "person")[:40], when=when, brief={"convert": into} if into else None))
 
 
 def _name(owner: str, ref: Dict[str, str]) -> str:
