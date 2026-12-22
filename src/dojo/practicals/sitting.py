@@ -42,6 +42,19 @@ class _Pages:
         self.server.server_close()
 
 
+def _finished(house: House, answer: Any, seconds: float = 120.0) -> Any:
+    """What a conversion ends up as: on a busy computer it answers before it is done, and the errand needs what it makes."""
+    until = time.monotonic() + seconds
+    while isinstance(answer, dict) and str(answer.get("id") or "").startswith("mat-") and answer.get("state") in ("running", "pending", "queued"):
+        if time.monotonic() > until:
+            return {"error": f"the conversion {answer['id']} is still {answer['state']} after {seconds:.0f} s"}
+        time.sleep(1.0)
+        answer = house.call("hub.hub_convert_status", {"id": answer["id"]})
+    if isinstance(answer, dict) and answer.get("state") in ("failed", "needs_input", "needs_confirm"):
+        return {"error": str(answer.get("error") or "the conversion failed")[:300]}
+    return answer
+
+
 def _run(house: House, steps: Sequence[Step], env: Env, *, strict: bool) -> List[Dict[str, Any]]:
     """The steps in order. ``strict``: a refusal ends the preparation; otherwise it is kept as what was read."""
     done = []
@@ -56,7 +69,12 @@ def _run(house: House, steps: Sequence[Step], env: Env, *, strict: bool) -> List
             answer: Any = {"error": str(exc)}
             args = {}
         else:
-            answer = house.call(step.tool, args)
+            answer = _finished(house, house.call(step.tool, args)) if strict else house.call(step.tool, args)
+            for _again in range(3 if strict else 0):        # an app that has just opened may still be telling the Hub what it does
+                if not (isinstance(answer, dict) and set(answer) == {"error"}):
+                    break
+                time.sleep(3.0)
+                answer = _finished(house, house.call(step.tool, args))
         failed = isinstance(answer, dict) and set(answer) == {"error"}
         if failed and strict:
             raise HouseError(f"{step.tool}: {answer['error']}")
@@ -98,9 +116,10 @@ def sit(house: House, case: Case, *, language: str = "es", route: Optional[Mappi
                 standin, endpoint = None, ""
                 try:
                     if how == "rehearse":
-                        standin = StandIn(case.solve, env, house.app_of)
-                        endpoint = house.connect(standin.url, (route or {}).get("model") or "stand-in")
-                        route = {"url": standin.url, "model": (route or {}).get("model") or "stand-in", "endpoint_id": endpoint}
+                        model = (route or {}).get("model") or "stand-in"
+                        standin = StandIn(case.solve, env, house.app_of, model)
+                        endpoint = house.connect(standin.url, model)
+                        route = {"url": standin.url, "model": model, "endpoint_id": endpoint}
                     turn = house.ask(case.ask[language], route=route or {}, seconds=case.minutes * 60,
                                      reply=(case.if_asked or {}).get(language, ""), options=options, on_event=on_event, cancelled=cancelled)
                 finally:

@@ -34,7 +34,7 @@ def _data(text: str) -> Any:
 
 
 class StandIn:
-    def __init__(self, steps: Sequence[Step], env: Env, app_of: Callable[[str], str]):
+    def __init__(self, steps: Sequence[Step], env: Env, app_of: Callable[[str], str], model: str = "stand-in"):
         self.steps = [s for s in steps if s.tool]
         self.said = "\n".join(str(s.say) for s in steps if s.say)
         self.env, self.app_of = env, app_of
@@ -44,13 +44,13 @@ class StandIn:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802 - the name http.server asks for
-                self._json({"object": "list", "data": [{"id": "stand-in", "object": "model", "max_model_len": 262144}]})
+                self._json({"object": "list", "data": [{"id": model, "object": "model", "max_model_len": 262144}]})
 
             def do_POST(self):  # noqa: N802
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 offered = [t["function"]["name"] for t in body.get("tools") or []]
                 if not body.get("stream") or not offered:
-                    return self._json({"id": "x", "object": "chat.completion", "model": "stand-in", "choices": [
+                    return self._json({"id": "x", "object": "chat.completion", "model": model, "choices": [
                         {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "{}"}}]})
                 with outer._lock:
                     name, args, text = outer.next(body.get("messages") or [], offered)
@@ -70,7 +70,7 @@ class StandIn:
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def _event(self, delta: Dict[str, Any], finish: Optional[str] = None) -> None:
-                self.wfile.write(("data: " + json.dumps({"id": "x", "object": "chat.completion.chunk", "model": "stand-in", "choices": [
+                self.wfile.write(("data: " + json.dumps({"id": "x", "object": "chat.completion.chunk", "model": model, "choices": [
                     {"index": 0, "delta": delta, "finish_reason": finish}]}, ensure_ascii=False) + "\n\n").encode())
                 self.wfile.flush()
 
@@ -100,9 +100,9 @@ class StandIn:
 
     def next(self, messages: Sequence[Dict[str, Any]], offered: List[str]) -> tuple:
         """(tool, arguments, "") or ("", {}, what to say)."""
+        result = next((m for m in reversed(messages) if m.get("role") == "tool"), {}).get("content") or ""
+        text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
         if self.pending == "call":
-            result = next((m for m in reversed(messages) if m.get("role") == "tool"), {}).get("content") or ""
-            text = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
             step = self.steps[self.at]
             if step.id:
                 self.env.results[step.id] = _data(text)
@@ -126,7 +126,7 @@ class StandIn:
                 self.pending = "lookup"
                 return "lookup_tools", {"query": tool.replace("_", " "), "names": [tool]}, ""
             found = "" if not name else "looked up" if self.pending == "lookup" else "offered"
-            self.report.append({"tool": tool, "app": app, "found": found, **({} if name else {"error": "the tool did not reach the turn"})})
+            self.report.append({"tool": tool, "app": app, "found": found, **({} if name else {"error": "the tool did not reach the turn: " + text[-700:]})})
             if not name:
                 self.at += 1
                 self.pending = ""

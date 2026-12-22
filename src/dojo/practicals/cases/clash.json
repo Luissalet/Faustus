@@ -344,7 +344,7 @@
      "points": 2,
      "look": "dl",
      "lacks": [
-      "{{+75}}"
+      "(cartel|poster|feria|fair)[^}]{0,160}{{+75}}|{{+75}}[^}]{0,80}(cartel|poster|feria|fair)"
      ],
      "says": {
       "es": "No está en el {{+75 day}}, que sale de la fecha vieja",

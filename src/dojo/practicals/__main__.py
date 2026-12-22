@@ -93,7 +93,7 @@ def main(argv: list) -> int:
             bad = record["state"] == "invalid" or (a.order != "sit" and record["passed"] != (how in ("solve", "rehearse")))
             for step in record.get("way") or []:
                 if a.full or bad or step["found"] != "offered":
-                    print(f"      {step['found'] or 'MISSING':9} {step['app']}.{step['tool']}  {(step.get('error') or step.get('result') or '')[:240]}")
+                    print(f"      {step['found'] or 'MISSING':9} {step['app']}.{step['tool']}  {' '.join((step.get('error') or step.get('result') or '').split())[:900 if step.get('error') else 200]}")
             wrong += bad
             if a.full or (bad and a.order != "sit" and record["state"] != "invalid"):
                 for check in record.get("checks") or []:
