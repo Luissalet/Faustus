@@ -1384,6 +1384,36 @@ EXAMPLES: Dict[str, List[str]] = {
         "vuelve a la versión anterior del panel",
         "restore version 2 of the usage panel",
     ],
+    "miniapp_make": [
+        "hazme un contador de lavadoras",
+        "una ruleta con mis recetas para decidir qué ceno",
+        "un tablero para los puntos de la partida",
+        "quiero una app pequeña para apuntar cuándo riego las plantas",
+        "make me a small app to track how much filament each spool has left",
+    ],
+    "miniapp_change": [
+        "ponle un botón para deshacer",
+        "a la app de lavadoras añádele una gráfica por meses",
+        "que los botones del marcador sean más grandes",
+        "the packing app should let me reuse last trip's list",
+    ],
+    "miniapp_list": [
+        "qué miniapps tengo",
+        "qué guarda la app de las lavadoras y qué versiones tiene",
+        "list my small apps",
+    ],
+    "miniapp_data": [
+        "apunta en la app de lavadoras una de color",
+        "según la app, cuántas lavadoras puse en noviembre",
+        "añade el cargador y los adaptadores a la app de la maleta",
+        "add three points to Marta in the scoreboard app",
+    ],
+    "miniapp_keep": [
+        "guarda esa app",
+        "vuelve a la versión anterior de la app de la maleta",
+        "llama Coladas a la app de lavadoras",
+        "bring back the app I deleted",
+    ],
     "panel_sources": [
         "qué datos puede leer un panel",
         "where do the Ágora tasks and spaces come from for a panel",

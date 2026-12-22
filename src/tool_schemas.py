@@ -3609,6 +3609,98 @@ FUNCTION_TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "miniapp_make",
+            "description": "Make a small app for the person from what they say and show it working in this conversation: a counter, a scoreboard, a wheel with their recipes, a packing list, a timer, a tracker, a calculator, an inventory. It keeps its data, works on the phone, opens in its own window when saved and can read and write in the other apps. It is written and tried for you: pass the person's request whole, in their words, and do not write any code. Use it for 'hazme un contador de lavadoras', 'una ruleta con mis recetas', 'un tablero para los puntos de la partida', 'necesito algo para apuntar…', 'make me a small app for…'. For dashboards of Faustus or the Agora with pages written by hand, use panel_create.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "request": {"type": "string", "description": "What the person asked for, complete and in their words, with every detail they gave in the conversation"},
+                    "apps": {"type": "array", "items": {"type": "string"}, "description": "Ids of the other apps whose things it uses, if they are clear (cookhoard, writer, gamerhoard…); it finds them by itself otherwise"},
+                    "context": {"type": "string", "description": "Facts of the conversation that the app needs (names, figures, a list to start with)"}
+                },
+                "required": ["request"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "miniapp_change",
+            "description": "Change a mini app that exists, with what the person asks: 'ponle un botón para deshacer', 'que salga también el mes pasado', 'los botones más grandes', 'add a total'. It becomes a new version, the data stays and any version can be brought back (miniapp_keep version). Without id, the app of this conversation. Pass the request in the person's words; do not write code. With fix=true, the request is what fails.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Id or name of the app; omit for the last one of this conversation"},
+                    "request": {"type": "string", "description": "The change, in the person's words"},
+                    "fix": {"type": "boolean", "description": "True when it is a fault to mend instead of a change"},
+                    "context": {"type": "string", "description": "Facts the change needs"}
+                },
+                "required": ["request"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "miniapp_list",
+            "description": "The person's mini apps with the live line of each one, and the ready-made ones. With id: what that app keeps (its lists, fields and values) and its versions; code=true adds its code. Use for 'qué miniapps tengo', 'qué guarda la app de las lavadoras', 'qué versiones tiene'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Id or name of one app"},
+                    "code": {"type": "boolean", "description": "Include its code"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "miniapp_data",
+            "description": "Read or write what a mini app keeps, without opening it: 'apunta dos lavadoras de hoy', '¿cuántas puse en noviembre?', 'añade a la maleta el cargador', 'quita el último punto'. action=read without list says what lists there are; with list gives its items (where, since, until, limit). add, update and remove work on items; value sets a single value. The open app shows the change at once and the person can undo it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Id or name of the app"},
+                    "action": {"type": "string", "enum": ["read", "add", "update", "remove", "value"], "description": "Default read"},
+                    "list": {"type": "string", "description": "Name of the list, or the key of a single value"},
+                    "items": {"type": "array", "items": {}, "description": "add: objects with the fields of that list (at = when, ISO local time, default now). update: objects with id and the fields to change. remove: ids"},
+                    "value": {"description": "action=value: the new value"},
+                    "where": {"type": "object", "description": "read: only items whose fields equal these"},
+                    "since": {"type": "string", "description": "read: items from this day, 2026-12-01"},
+                    "until": {"type": "string", "description": "read: items up to this day or month, 2026-12"},
+                    "limit": {"type": "integer", "description": "read: the last n items (default 100)"}
+                },
+                "required": ["id"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "miniapp_keep",
+            "description": "Save a mini app among the person's things (saved=true, the default), take it out (saved=false, it keeps its data), go back to a version (version, and with_data to put the data as it was then), rename it, start one from a ready-made example, or remove it (undelete brings it back during a month). Use for 'guárdala', 'vuelve a la versión anterior', 'llámala Coladas', 'quita esa app'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Id or name of the app; omit for the last one of this conversation"},
+                    "saved": {"type": "boolean", "description": "true to save it, false to take it out"},
+                    "version": {"type": "integer", "description": "Version to go back to"},
+                    "with_data": {"type": "boolean", "description": "With version: the data too"},
+                    "name": {"type": "string", "description": "New name"},
+                    "icon": {"type": "string", "description": "New icon (lucide name)"},
+                    "example": {"type": "string", "description": "Start an app from this ready-made example (see miniapp_list)"},
+                    "remove": {"type": "boolean", "description": "Remove the app; only when the person asks"},
+                    "undelete": {"type": "string", "description": "Id of a removed app to bring back"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "loop_card_create",
             "description": "Find the feedback loop BEFORE trying to improve something: run a measuring command N times (default 5), read one number from each run (regex with one capture group, JSON path, or the run time), and store a Loop Card with the mean, median, standard deviation, min/max, coefficient of variation and the improvement threshold (the larger of 2 x the standard deviation and 1 % of the mean). A later change only counts as better when the metric moves past that threshold in the right direction. Changes nothing in the project except what the command itself does. Use for 'how do we measure that this got faster/better', 'before optimising, find the metric and its noise', 'cuánto ruido tiene esta medida'.",
             "parameters": {

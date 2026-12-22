@@ -145,6 +145,9 @@ from .panel_tools import (
     PanelDbQueryTool, PanelDbExecTool, PanelActionSetTool, PanelActionListTool, PanelActionRunTool,
     PanelFromTemplateTool, PanelSourcesTool,
 )
+from .miniapp_tools import (
+    MiniappMakeTool, MiniappChangeTool, MiniappListTool, MiniappDataTool, MiniappKeepTool,
+)
 from .loop_card_tools import (
     LoopCardCreateTool, LoopCardCheckTool, LoopCardListTool, LoopCardGetTool, LoopCardDeleteTool,
 )
@@ -472,6 +475,12 @@ TOOL_HANDLERS = {
     "panel_action_run": PanelActionRunTool().execute,
     "panel_from_template": PanelFromTemplateTool().execute,
     "panel_sources": PanelSourcesTool().execute,
+    # Mini apps (src/miniapps): made and changed with a sentence.
+    "miniapp_make": MiniappMakeTool().execute,
+    "miniapp_change": MiniappChangeTool().execute,
+    "miniapp_list": MiniappListTool().execute,
+    "miniapp_data": MiniappDataTool().execute,
+    "miniapp_keep": MiniappKeepTool().execute,
     "loop_card_create": LoopCardCreateTool().execute,
     "loop_card_check": LoopCardCheckTool().execute,
     "loop_card_list": LoopCardListTool().execute,
@@ -752,6 +761,12 @@ TOOL_TAGS = {"bash", "python", "powershell", "web_search", "web_fetch", "read_fi
              "panel_action_run",
              "panel_from_template",
              "panel_sources",
+             # Mini apps -- src/agent_tools/miniapp_tools.py.
+             "miniapp_make",
+             "miniapp_change",
+             "miniapp_list",
+             "miniapp_data",
+             "miniapp_keep",
              "loop_card_create",
              "loop_card_check",
              "loop_card_list",

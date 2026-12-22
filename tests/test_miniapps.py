@@ -1,0 +1,448 @@
+"""Mini apps (src/miniapps): what they keep, their versions, the kit each one stays on, the maker with a model that answers
+from a script, the routes and the tools. What needs a browser is in test_miniapps_kit.py."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from src import constants as constants_mod
+from src import panels, tool_index, tool_schemas
+from src.agent_tools import TOOL_HANDLERS, TOOL_TAGS
+from src.miniapps import data, health, host, house, jobs, kits, maker, probe, reminders, shell, store
+
+CODE = """function Lavadoras() {
+  const cargas = useList('cargas', { order: 'newest' });
+  return html`<App title="Lavadoras"><Button onClick=${() => cargas.add({ tipo: 'Blanca' })}>Blanca</Button></App>`;
+}
+run(Lavadoras);"""
+TOOLS = ["miniapp_make", "miniapp_change", "miniapp_list", "miniapp_data", "miniapp_keep"]
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(constants_mod, "DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(house, "_hub", lambda *a, **k: (None, None))
+    house._cache.clear()
+    jobs._jobs.clear()
+    yield
+
+
+def app(name="Lavadoras", code=CODE, **kw):
+    return store.create(name, code, request=kw.pop("request", "Hazme un contador de lavadoras"), **kw)
+
+
+def put(app_id, name, *rows, who="person"):
+    return data.write(app_id, [{"l": name, "k": r["id"], "t": "put", "v": r} for r in rows], who=who)
+
+
+# -- what it keeps ----------------------------------------------------------------------------------------------------------
+def test_two_devices_change_the_same_item_and_neither_loses_its_part():
+    a = app()["id"]
+    seen = put(a, "cargas", {"id": "1", "tipo": "Blanca"}, {"id": "2", "tipo": "Color"})
+    data.write(a, [{"l": "cargas", "k": "1", "t": "set", "v": {"grados": 40}}])                     # the phone
+    data.write(a, [{"l": "cargas", "k": "1", "t": "set", "v": {"nota": "sábanas"}}, {"l": "cargas", "k": "2", "t": "del"}])      # the PC, which had not seen it
+    got = data.read(a, seen)
+    assert got["lists"]["cargas"] == [{"id": "1", "tipo": "Blanca", "grados": 40, "nota": "sábanas"}] and got["gone"] == {"cargas": ["2"]}
+    data.write(a, [{"l": "cargas", "k": "2", "t": "set", "v": {"tipo": "Negra"}}])                   # changing what another device removed does not bring back half of it
+    assert [i["id"] for i in data.read(a)["lists"]["cargas"]] == ["1"]
+    assert data.read(a, data.read(a)["seq"])["changed"] is False
+
+
+def test_the_data_can_be_read_and_put_back_as_it_was():
+    a = app()["id"]
+    put(a, "cargas", {"id": "1", "tipo": "Blanca"})
+    data.write(a, [{"k": "meta", "t": "put", "v": 3}])
+    then = time.time()
+    time.sleep(0.02)
+    data.write(a, [{"l": "cargas", "k": "1", "t": "del"}, {"k": "meta", "t": "put", "v": 9}, {"l": "otras", "k": "x", "t": "put", "v": {"n": 1}}], who="agent")
+    was = data.at(a, then)
+    assert was["lists"] == {"cargas": [{"id": "1", "tipo": "Blanca"}]} and was["values"] == {"meta": 3}
+    data.put_back(a, was)
+    now = data.read(a)
+    assert now["lists"] == {"cargas": [{"id": "1", "tipo": "Blanca"}]} and now["values"] == {"meta": 3}
+    assert {h["who"] for h in data.history(a)} == {"person", "agent"}
+
+
+def test_bad_operations_change_nothing():
+    a = app()["id"]
+    for ops in ([{"l": "x", "k": "", "t": "put", "v": {}}], [{"l": "x", "k": "1", "t": "put", "v": 3}], [{"l": "x", "k": "1", "t": "drop"}], "no"):
+        with pytest.raises(panels.PanelError):
+            data.write(a, [{"l": "x", "k": "bien", "t": "put", "v": {"n": 1}}, *ops] if isinstance(ops, list) else ops)
+    assert data.read(a)["lists"] == {}
+
+
+# -- the page -------------------------------------------------------------------------------------------------------------------
+def test_the_code_comes_back_out_of_the_page_as_it_went_in():
+    odd = CODE.replace("Blanca</Button>", "Blanca </script> y ${'`'} </Button>")
+    page = shell.compose("Uno & <dos>", odd, ".x{color:red}")
+    assert shell.parts(page) == {"code": odd, "css": ".x{color:red}", "title": "Uno & <dos>", "lang": "es"}
+    assert shell.is_app(page) and not shell.is_app("<html></html>") and page.count("</script>") == 3
+    assert shell.with_run("const A = 1;\nfunction Cosa() { return 1; }").endswith("run(Cosa);") and shell.with_run(CODE) == CODE
+
+
+def test_every_loop_gets_its_brake_and_nothing_else_changes():
+    code = "for (const x of xs) { a(x) }\nwhile (b(1, (2))) {\n  const t = html`<p>while (x) { ${xs.map(y => { do { y-- } while (y); return y / 2 / 1 })} for (;;) { </p>`;\n}\n// for (;;) {\nconst r = /for (a) {/, s = 'while (1) {';"
+    out = shell.guard_loops(code)
+    assert re.sub(r"kit\.loop\(\d+\);", "", out) == code
+    assert re.findall(r"kit\.loop\((\d+)\)", out) == ["1", "2", "3"]
+
+
+def test_an_app_saved_to_a_file_needs_nobody_and_can_be_brought_back(tmp_path):
+    a = app(icon="shirt", size=[500, 800])["id"]
+    picture = store.add_file(a, "data:image/png;base64,iVBORw0KGgo=")
+    put(a, "cargas", {"id": "1", "tipo": "Blanca </script>", "foto": picture})
+    text = store.single_file(a)
+    assert not re.search(r"(?:src|href)=\"(?:https?:)?/", text) and "/api/miniapps/kit/" not in text.split("<script id=\"miniapp-data\">")[0]
+    store.remove(a)
+    back = store.bring(text)
+    assert back["state"] == "saved" and back["name"] == "Lavadoras" and back["icon"] == "shirt" and back["size"] == [500, 800]
+    assert store.get(back["id"])["code"] == CODE
+    row = data.read(back["id"])["lists"]["cargas"][0]
+    assert row["tipo"] == "Blanca </script>" and (store.files_dir(back["id"]) / row["foto"]).read_bytes() == b"\x89PNG\r\n\x1a\n"
+    with pytest.raises(panels.PanelError):
+        store.bring("<html>otra cosa</html>")
+
+
+# -- versions, drafts, the bin ---------------------------------------------------------------------------------------------------
+def test_a_change_is_a_version_with_its_words_and_going_back_can_take_the_data_too():
+    a = app()["id"]
+    put(a, "cargas", {"id": "1", "tipo": "Blanca"})
+    time.sleep(0.02)
+    store.change(a, code=CODE.replace("Blanca</", "Una</"), note="cambia el botón")
+    put(a, "cargas", {"id": "2", "tipo": "Color"})
+    rows = store.versions(a)
+    assert [(r["version"], r["note"], r["current"]) for r in rows] == [(2, "cambia el botón", True), (1, "Hazme un contador de lavadoras", False)]
+    only = store.restore(a, 1)
+    assert only["version"] == 3 and store.get(a)["code"] == CODE and len(data.read(a)["lists"]["cargas"]) == 2
+    store.restore(a, 1, with_data=True)
+    assert [i["id"] for i in data.read(a)["lists"]["cargas"]] == ["1"]
+    assert store.versions(a)[0]["from"] == 1
+
+
+def test_a_draft_is_in_no_list_until_it_is_kept_and_what_is_removed_comes_back():
+    a = app()["id"]
+    assert store.list_apps(drafts=False) == [] and [x["id"] for x in store.list_apps()] == [a]
+    assert store.keep(a)["state"] == "saved" and [x["id"] for x in store.list_apps(drafts=False)] == [a]
+    put(a, "cargas", {"id": "1"})
+    store.remove(a)
+    assert store.list_apps() == []
+    assert store.bring_back(a)["state"] == "saved" and len(data.read(a)["lists"]["cargas"]) == 1
+
+
+def test_an_app_can_be_called_like_one_of_our_addresses():
+    assert app(name="Kit")["id"] == "kit-1" and app(name="Jobs")["id"] == "jobs-1" and app(name="Lavadoras")["id"] == "lavadoras" and app(name="Lavadoras")["id"] == "lavadoras-2"
+
+
+# -- the kit --------------------------------------------------------------------------------------------------------------------------
+def test_an_app_stays_on_the_kit_it_was_tested_with_until_it_passes_with_the_next(monkeypatch):
+    a = app(state="saved")["id"]
+    store.change(a, code=CODE.replace("Blanca</", "Una</"), note="otra")
+    first = kits.current()
+    assert store.meta(a)["app"]["build"] == first and f"/kit/{first}/kit.js" in store.served(a)
+    old_js = kits.body(first, "kit.js")[0]
+    now, js, css = kits._read()
+    monkeypatch.setattr(kits, "_read", lambda: ("0123456789ab", js + b"\n/* next */", css))
+    assert kits.current() == "0123456789ab" and kits.body(first, "kit.js")[0] == old_js and f"/kit/{first}/kit.js" in store.served(a)
+
+    async def fails(app_id, *, build=None):
+        return {"ok": build == first, "tested": True, "problems": [] if build == first else ["algo"]}
+    monkeypatch.setattr(maker, "check", fails)
+    out = asyncio.run(health.look(a))
+    assert out["ok"] and out["stays"] and store.meta(a)["app"]["build"] == first
+
+    async def passes(app_id, *, build=None):
+        return {"ok": True, "tested": True, "problems": []}
+    monkeypatch.setattr(maker, "check", passes)
+    assert health.due()
+    asyncio.run(health.round_())
+    assert store.meta(a)["app"]["build"] == "0123456789ab" and b"next" in kits.body("0123456789ab", "kit.js")[0] and not health.due()
+    store.restore(a, 1)
+    assert store.meta(a)["app"]["build"] == first       # an old version runs with the kit of its day
+
+
+def test_an_app_that_no_longer_works_is_marked(monkeypatch):
+    a = app(state="saved")["id"]
+
+    async def broken(app_id, *, build=None):
+        return {"ok": False, "tested": True, "problems": ["Dentro de un año: falla"]}
+    monkeypatch.setattr(maker, "check", broken)
+    asyncio.run(health.round_(force=True))
+    assert store.get(a)["health"]["ok"] is False and health.state()["failing"] == [a]
+
+
+# -- the maker --------------------------------------------------------------------------------------------------------------------------
+class Script:
+    """A model that says what it is told to, in order."""
+
+    def __init__(self, *answers):
+        self.answers, self.seen = list(answers), []
+
+    async def __call__(self, messages):
+        self.seen.append(messages)
+        return self.answers.pop(0), "guion"
+
+
+ANSWER = f"NAME: Lavadoras\nICON: washing-machine\nABOUT: Cuenta lavadoras\nSIZE: 480x720\n```js\n{CODE}\n```"
+
+
+@pytest.fixture
+def tests_say(monkeypatch):
+    """What the test finds each time, in order; the last one repeats."""
+    found = []
+
+    def run(page, boot, **kw):
+        run.boots.append((page, boot))
+        return {}
+    run.boots = []
+    monkeypatch.setattr(probe, "run", run)
+    monkeypatch.setattr(probe, "report", lambda raw, **kw: {"ok": True, "tested": True, "problems": [], "controls": ["Blanca"], "uses": [], **(found.pop(0) if len(found) > 1 else found[0] if found else {})})
+    return found, run
+
+
+def test_reading_an_answer_whatever_comes_around_it():
+    got = maker.parse("Claro:\n**NAME:** Mis Lavadoras\nICON: `shirt`\nSIZE: 1000 x 700\n```jsx\nimport { h } from 'preact';\nconst { html, useList } = kit;\n" + CODE + "\n```\nEspero que te guste")
+    assert (got["name"], got["icon"], got["size"], got["code"]) == ("Mis Lavadoras", "shirt", [1000, 700], CODE)
+    assert maker.parse("NEEDS: cookhoard")["needs"] == "cookhoard" and maker.parse("No puedo")["code"] is None
+    assert maker.parse("```js\nrun(A)")["code"] == "run(A)"          # cut before the closing fence
+
+
+def test_edits_find_their_place_or_say_so():
+    code = "function A() {\n    const x = 1;\n    return x;\n}"
+    new, lost = maker.apply_edits(code, [("const x = 1;\nreturn x;", "const x = 2;\nreturn x + 1;"), ("no está", "nada")])
+    assert new == "function A() {\n    const x = 2;\n    return x + 1;\n}" and lost == ["no está"]
+    assert maker.apply_edits("a\na", [("a", "b")])[1] == ["a"]        # two places: neither
+
+
+def test_what_fails_goes_back_to_the_writer_with_the_code_as_it_stands(tests_say):
+    found, run = tests_say
+    found += [{"ok": False, "problems": ["Al pulsar «Blanca»: cargas.ad is not a function (línea 3)"]}, {}]
+    model = Script(ANSWER.replace("cargas.add", "cargas.ad"), "<<<<<<< SEARCH\ncargas.ad({ tipo: 'Blanca' })\n=======\ncargas.add({ tipo: 'Blanca' })\n>>>>>>> REPLACE")
+    steps = []
+
+    async def progress(p):
+        steps.append(p["step"])
+    out = asyncio.run(maker.make("Hazme un contador de lavadoras", ask=model, progress=progress))
+    assert out["state"] == "draft" and out["calls"] == 2 and out["test"]["ok"] and store.get(out["id"])["code"] == CODE
+    assert steps == ["write", "test", "fix", "test", "done"]
+    asked = model.seen[1][-1]["content"]
+    assert "cargas.ad is not a function" in asked and "   3 " in asked and "cargas.ad(" in model.seen[1][-2]["content"]
+
+
+def test_the_best_try_is_kept_and_one_that_does_not_paint_is_not(tests_say):
+    found, _ = tests_say
+    found += [{"ok": False, "problems": ["el botón «X» no hace nada"]}, {"ok": False, "problems": ["no llega a pintarse"]}]
+    worse = "```js\n" + CODE.replace("Blanca</", "Peor</") + "\n```"
+    out = asyncio.run(maker.make("Hazme un contador", ask=Script(ANSWER, worse, worse, worse)))
+    assert out["test"]["problems"] == ["el botón «X» no hace nada"] and store.get(out["id"])["code"] == CODE
+    found[:] = [{"ok": False, "problems": ["no llega a pintarse"]}]
+    with pytest.raises(maker.MakerError, match="No ha salido"):
+        asyncio.run(maker.make("Hazme otra", ask=Script(ANSWER, ANSWER, ANSWER, ANSWER)))
+    assert len(store.list_apps()) == 1
+    with pytest.raises(maker.MakerError, match="no ha escrito"):
+        asyncio.run(maker.make("Hazme otra", ask=Script("No sé", "Tampoco")))
+
+
+def test_a_change_is_tried_on_the_real_data_and_may_not_lose_a_list_or_a_button(tests_say):
+    found, run = tests_say
+    a = app(state="saved")["id"]
+    store.set_app(a, test={"ok": True, "controls": ["Blanca", "Exportar"]})
+    put(a, "cargas", {"id": "1", "tipo": "Blanca"})
+    found += [{"controls": ["Blanca"]}, {"controls": ["Blanca", "Exportar", "Deshacer"]}]
+    renamed = "```js\n" + CODE.replace("'cargas'", "'lavados'") + "\n```"
+    good = "```js\n" + CODE.replace("</App>", "<UndoButton /></App>") + "\n```"
+    model = Script(renamed, good)
+    out = asyncio.run(maker.change(a, "ponle un botón para deshacer", ask=model))
+    assert out["version"] == 2 and out["before"] == 1 and "<UndoButton" in store.get(a)["code"]
+    back = model.seen[1][-1]["content"]
+    assert "ya no usa la lista «cargas»" in back and "«Exportar»" in back
+    assert run.boots[0][1]["data"]["lists"]["cargas"] == [{"id": "1", "tipo": "Blanca"}]
+    assert "`cargas`: 1 items" in model.seen[0][1]["content"] and data.read(a)["lists"]["cargas"][0]["tipo"] == "Blanca"
+
+
+def test_a_change_that_breaks_the_app_leaves_it_as_it_was(tests_say):
+    found, _ = tests_say
+    a = app(state="saved")["id"]
+    found[:] = [{"ok": False, "problems": ["no llega a pintarse"]}]
+    bad = "```js\n" + CODE.replace("Blanca</", "Mal</") + "\n```"
+    with pytest.raises(maker.MakerError, match="se queda como estaba"):
+        asyncio.run(maker.change(a, "algo", ask=Script(bad, bad, bad, bad)))
+    assert store.get(a)["version"] == 1 and store.get(a)["code"] == CODE
+
+
+def test_without_a_browser_the_app_is_delivered_untested(monkeypatch):
+    def nothing(*a, **k):
+        raise RuntimeError("no browser: not installed")
+    monkeypatch.setattr(probe, "run", nothing)
+    out = asyncio.run(maker.make("Hazme un contador de lavadoras", ask=Script(ANSWER)))
+    assert out["test"]["tested"] is False and out["test"]["why"].startswith("no browser")
+
+
+def test_what_is_seen_without_running_it():
+    assert len(maker.lint("if (confirm('x')) localStorage.a = 1; html`<img src=\"https://a.b/c.png\">`; const c = '#ff0000'")) == 4
+    assert maker.lint(CODE + " // confirm('x')") == []
+
+
+# -- the other apps -------------------------------------------------------------------------------------------------------------------------
+class Hub:
+    def __init__(self):
+        self.asked = []
+
+    def __call__(self, method, path, body=None, timeout=0):
+        self.asked.append((method, path, body))
+        if path.startswith("/api/materials/convert"):
+            return 200, {"ok": True, "id": "m1", "state": "done", "result": {"uri": "hoard://cicero/deck/1", "title": "Cenas", "open": "http://x/"}}
+        if path.startswith("/api/materials"):
+            return 200, {"ok": True, "apps": [
+                {"app": "cookhoard", "name": "CookHoard", "things": [{"kind": "recipe", "type": "recipe", "label": {"es": "Receta", "en": "Recipe"}, "formats": ["recipe/json", "text/markdown"]}], "accepts": [{"tool": "recipe_save", "types": ["recipe"], "does": {"es": "Guarda la receta"}}]},
+                {"app": "writer", "name": "Writer", "things": [{"kind": "chapter", "type": "text", "label": {"es": "Capítulo", "en": "Chapter"}, "formats": ["text/markdown"]}], "accepts": []}]}
+        if path.startswith("/api/things/one"):
+            return 200, {"ok": True, "thing": {"uri": "hoard://cookhoard/recipe/1", "title": "Lentejas", "formats": ["recipe/json"]}}
+        if path.startswith("/api/things/material"):
+            return 200, {"ok": True, "type": "recipe/json", "json": {"title": "Lentejas", "servings": 4}} if "recipe%2Fjson" in path else {"ok": True, "type": "table/csv", "text": "a;b\n1;x\n2,5;007\n"}
+        if path.startswith("/api/things"):
+            return 200, {"ok": True, "things": [{"uri": "hoard://cookhoard/recipe/1", "app": "cookhoard", "kind": "recipe", "type": "recipe", "title": "Lentejas", "formats": ["recipe/json"]}]}
+        if path == "/api/apps/cookhoard/tools":
+            return 200, {"tools": [{"name": "recipe_save", "description": "Save", "inputSchema": {"properties": {"title": {"type": "string"}}, "required": ["title"]}}, {"name": "recipe_list", "annotations": {"readOnlyHint": True}, "inputSchema": {}}]}
+        return 404, {"ok": False, "error": "no"}
+
+
+def test_a_request_brings_the_apps_it_talks_about_with_a_real_sample(monkeypatch, tests_say):
+    hub = Hub()
+    monkeypatch.setattr(house, "_hub", hub)
+    text, apps = house.context_for("una ruleta con mis recetas")
+    assert apps == ["cookhoard"] and "servings" in text and "callApp('cookhoard', 'recipe_save', {title: string})` (writes)" in text and "`writer` (capítulo)" in text
+    model = Script("NEEDS: writer", ANSWER)
+    asyncio.run(maker.make("cuenta algo mío", ask=model))
+    assert "### Writer, app `writer`" in model.seen[1][1]["content"]
+    assert house.things({"type": "recipe", "limit": "5"})[0]["title"] == "Lentejas"
+    assert house.content("hoard://cookhoard/recipe/1", "json")["json"]["servings"] == 4
+    assert house.content("hoard://x/y/1", "table")["rows"] == [{"a": 1, "b": "x"}, {"a": "2,5", "b": "007"}]
+    house.send({"json": [{"id": "1", "cena": "Lentejas | arroz"}], "to": "deck"})
+    assert hub.asked[-1][2]["text"] == "| cena |\n|---|\n| Lentejas / arroz |"
+
+
+def test_a_page_under_test_reads_for_real_and_never_writes(monkeypatch):
+    monkeypatch.setattr(house, "_hub", Hub())
+    calls = []
+    monkeypatch.setattr(house, "call", lambda app, tool, args, timeout=0: calls.append(tool) or {"items": []})
+    assert house.probe_reader("call", {"app": "cookhoard", "tool": "recipe_save", "args": {"title": "x"}})["result"]["simulated"] is True and calls == []
+    assert "le falta: title" in house.probe_reader("call", {"app": "cookhoard", "tool": "recipe_save"})["error"]
+    assert "no tiene la herramienta" in house.probe_reader("call", {"app": "cookhoard", "tool": "inventada"})["error"]
+    house.probe_reader("call", {"app": "cookhoard", "tool": "recipe_list"})
+    assert calls == ["recipe_list"]
+
+
+# -- notices --------------------------------------------------------------------------------------------------------------------------------------
+def test_a_notice_is_told_once_at_its_time_even_after_a_restart(monkeypatch):
+    a, told = app()["id"], []
+    monkeypatch.setattr(reminders, "tell", lambda app_id, text, **kw: told.append(text) or {})
+    reminders.set_(a, "lavadora", minutes=95, text="Tender")
+    reminders.set_(a, "lavadora", minutes=5, text="Tender ya")
+    reminders.set_(a, "otra", minutes=5, text="No")
+    reminders.set_(a, "otra", off=True)
+    assert reminders.due_now(time.time() + 60) == 0 and reminders.due_now(time.time() + 400) == 1 and told == ["Tender ya"] and reminders.pending() == []
+    reminders.set_(a, "vieja", at=time.time() - 3 * 86400, text="Tarde")
+    assert reminders.due_now() == 0 and reminders.pending() == []
+    with pytest.raises(panels.PanelError):
+        reminders.set_(a, "x", at="cuando sea")
+
+
+# -- routes and tools ------------------------------------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def client(monkeypatch):
+    from routes import miniapp_routes, panel_routes
+    for m in (miniapp_routes, panel_routes):
+        monkeypatch.setattr(m, "require_admin", lambda request: None)
+    monkeypatch.setattr(miniapp_routes, "effective_user", lambda request: "ada")
+    api = FastAPI()
+    api.include_router(panel_routes.setup_panel_routes())
+    api.include_router(miniapp_routes.setup_miniapp_routes())
+    return TestClient(api)
+
+
+def test_the_window_and_what_the_page_needs(client):
+    a = app(state="saved")["id"]
+    window = client.get(f"/apps/{a}").text
+    boot = json.loads(re.search(r'<script id="host-data" type="application/json">(.*?)</script>', window, re.S).group(1))
+    assert boot["app"]["name"] == "Lavadoras" and boot["kit"] is True and "/apps/_/host.js" in window
+    page = client.get(f"/apps/{a}/page?theme=light").text
+    build = re.search(r"/api/miniapps/kit/([0-9a-f]{12})/kit\.js", page).group(1)
+    kit = client.get(f"/api/miniapps/kit/{build}/kit.js")
+    assert "immutable" in kit.headers["cache-control"] and kit.headers["content-type"].startswith("text/javascript")
+    assert client.get(f"/api/miniapps/kit/{build}/fonts/radio-canada.woff2").content[:4] == b"wOF2" and client.get("/api/miniapps/kit/1/../../x").status_code == 404
+    assert client.get("/apps/sw.js").headers["service-worker-allowed"] == "/apps/" and client.get(f"/apps/{a}/manifest.webmanifest").json()["start_url"] == f"/apps/{a}"
+    sent = client.post(f"/api/miniapps/{a}/data", json={"since": 0, "ops": [{"l": "cargas", "k": "1", "t": "put", "v": {"tipo": "Blanca"}}]}).json()
+    assert sent["seq"] == 1 and client.get(f"/api/miniapps/{a}/data?since=1").json()["changed"] is False
+    client.post(f"/api/miniapps/{a}/summary", json={"summary": "  1 esta\nsemana "})
+    assert client.get(f"/api/miniapps/{a}").json()["summary"] == "1 esta semana"
+    assert client.get("/apps/no-existe").status_code == 404 and client.get("/api/miniapps/no-existe/data").status_code == 404
+
+
+def test_a_panel_written_by_hand_still_works_and_opens_in_the_same_window(client):
+    panels.create("Viejo", "<!doctype html><html><head><title>V</title></head><body>hola</body></html>")
+    app()
+    listed = client.get("/api/panels").json()["panels"]
+    assert [p["id"] for p in listed] == ["viejo"]          # the draft of the conversation is not in the sidebar
+    window = client.get("/apps/viejo").text
+    assert '"kit": false' in window and 'data-panel="viejo"' in client.get("/apps/viejo/page").text
+    assert client.post("/api/miniapps/viejo/change", json={"request": "algo"}).status_code == 409
+
+
+def test_making_one_from_outside_a_conversation(client, monkeypatch, tests_say):
+    model = Script(ANSWER)
+    monkeypatch.setattr(maker, "_asker", lambda *a, **k: model)
+    with client:
+        job = client.post("/api/miniapps/make", json={"request": "Hazme un contador de lavadoras"}).json()
+        for _ in range(100):
+            job = client.get(f"/api/miniapps/jobs/{job['id']}").json()
+            if job["state"] != "running":
+                break
+            time.sleep(0.02)
+        assert job["state"] == "done" and job["result"]["state"] == "saved" and [x["step"] for x in job["log"]] == ["write", "test", "done"]
+    assert client.post("/api/miniapps/make", json={}).status_code == 400
+
+
+def test_the_question_an_app_asks_comes_back_in_its_shape():
+    got = asyncio.run(maker.answer("ideas", shape={"ideas": ["texto"]}, ask=Script("aquí van", '```json\n{"ideas": ["una", "dos"]}\n```')))
+    assert got["json"] == {"ideas": ["una", "dos"]}
+    with pytest.raises(maker.MakerError):
+        asyncio.run(maker.answer("ideas", shape=["texto"], ask=Script("no", "nada")))
+
+
+def _tool(name, args, ctx=None):
+    return asyncio.run(TOOL_HANDLERS[name](json.dumps(args), ctx or {"session_id": "s1"}))
+
+
+def test_the_tools_are_offered_and_an_agent_keeps_the_data_by_words(tests_say, monkeypatch):
+    names = {s["function"]["name"] for s in tool_schemas.FUNCTION_TOOL_SCHEMAS}
+    assert set(TOOLS) <= names and set(TOOLS) <= set(TOOL_TAGS) and all(t in tool_index.BUILTIN_TOOL_DESCRIPTIONS for t in TOOLS)
+    model = Script(ANSWER, "```js\n" + CODE.replace("</App>", "<UndoButton /></App>") + "\n```")
+    monkeypatch.setattr(maker, "_asker", lambda *a, **k: model)
+    said = []
+
+    async def progress(p):
+        said.append(p["message"])
+    made = _tool("miniapp_make", {"request": "Hazme un contador de lavadoras"}, {"session_id": "s1", "progress_cb": progress, "task_text": "hazme un contador de lavadoras, que vivo solo"})
+    assert "/apps/lavadoras" in made["output"] and made["result"]["state"] == "draft" and said[0] == "Escribiéndola"
+    assert "que vivo solo" in model.seen[0][1]["content"]
+    added = _tool("miniapp_data", {"id": "Lavadoras", "action": "add", "list": "cargas", "items": [{"tipo": "Blanca"}, {"tipo": "Color", "at": "2026-11-03T10:00:00+01:00"}]})
+    assert added["exit_code"] == 0
+    odd = _tool("miniapp_data", {"id": "lavadoras", "action": "add", "list": "cargas", "items": [{"clase": "x"}]})["result"]
+    assert "clase" in odd["note"]
+    november = _tool("miniapp_data", {"id": "lavadoras", "list": "cargas", "since": "2026-11-01", "until": "2026-11"})["result"]
+    assert november["count"] == 1 and november["items"][0]["tipo"] == "Color"
+    assert _tool("miniapp_data", {"id": "lavadoras", "action": "update", "list": "cargas", "items": [{"id": odd["added"][0], "tipo": "Negra"}]})["result"]["changed"] == 1
+    assert _tool("miniapp_data", {"id": "lavadoras", "action": "remove", "list": "cargas", "items": ["no"]})["exit_code"] == 1
+    changed = _tool("miniapp_change", {"request": "ponle un botón para deshacer"})
+    assert changed["result"]["version"] == 2 and "version 2" in changed["output"]
+    assert "saved" in _tool("miniapp_keep", {"id": "lavadoras"})["output"]
+    assert _tool("miniapp_keep", {"id": "lavadoras", "version": 1})["result"]["version"] == 3
+    listed = _tool("miniapp_list", {"id": "lavadoras"})["output"]
+    assert "list `cargas`: 3 items" in listed and "ponle un botón" in listed
+    assert _tool("miniapp_list", {"id": "nada"})["exit_code"] == 1

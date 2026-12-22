@@ -1,7 +1,7 @@
 """
 panels_server.py
 
-MCP server for the user's panels (`src/panels.py`): the same fifteen `panel_*` tools the chat has
+MCP server for the user's panels (`src/panels.py`) and mini apps (`src/miniapps`): the same five `miniapp_*` and fifteen `panel_*` tools the chat has
 (create, update, get, list, delete, check, versions, restore; the panel's database db_query/db_exec,
 its server actions action_set/action_list/action_run, from_template, and sources: what a panel can read), so the chat, the HTTP
 routes (`/api/panels*`) and this server share one implementation.
@@ -31,7 +31,8 @@ server = Server("panels")
 
 _NAMES = ("panel_create", "panel_update", "panel_get", "panel_list", "panel_delete", "panel_check",
           "panel_versions", "panel_restore", "panel_db_query", "panel_db_exec", "panel_action_set",
-          "panel_action_list", "panel_action_run", "panel_from_template", "panel_sources")
+          "panel_action_list", "panel_action_run", "panel_from_template", "panel_sources",
+          "miniapp_make", "miniapp_change", "miniapp_list", "miniapp_data", "miniapp_keep")
 
 
 def _text(payload) -> list[TextContent]:
@@ -58,8 +59,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
         return _text(f"Unknown tool: {name}")
     args = arguments if isinstance(arguments, dict) else {}
     try:
-        from src.agent_tools.panel_tools import HANDLERS
-        out = await HANDLERS[name]().execute(args, {})
+        from src.agent_tools import miniapp_tools, panel_tools
+        out = await {**panel_tools.HANDLERS, **miniapp_tools.HANDLERS}[name]().execute(args, {})
     except Exception as exc:  # noqa: BLE001
         return _text(f"Error in {name}: {type(exc).__name__}: {exc}")
     if out.get("error"):

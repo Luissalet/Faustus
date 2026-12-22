@@ -742,6 +742,10 @@ _register({"panel_sources"}, ToolEffect.READ_PRIVATE, ToolEffect.BROKERED_NETWOR
           result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
 _register({"panel_action_set", "panel_action_run", "panel_from_template"}, ToolEffect.WRITE_PRIVATE,
           ToolEffect.BROKERED_NETWORK_READ, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED)
+# Mini apps (src/miniapps): kept under DATA_DIR/panels. Making one calls the person's model, reads samples of the apps it
+# is about through the Hub and tries it headless on a copy of its data; nothing of it runs on the server.
+_register({"miniapp_list"}, ToolEffect.READ_PRIVATE)
+_register({"miniapp_make", "miniapp_change", "miniapp_data", "miniapp_keep"}, ToolEffect.WRITE_PRIVATE)
 # Loop Cards (src/loop_card.py): create/check run the measuring command the caller names, in the folder it names.
 _register({"loop_card_create", "loop_card_check"}, ToolEffect.EXECUTE_CODE, ToolEffect.READ_WORKSPACE, ToolEffect.WRITE_PRIVATE,
           result_integrity=ResultIntegrity.WORKSPACE_UNTRUSTED)
