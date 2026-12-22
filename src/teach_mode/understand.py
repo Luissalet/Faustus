@@ -357,12 +357,38 @@ def _opaque(value: Any) -> bool:
     return bool(re.fullmatch(r"[a-z]{1,8}[_-][0-9a-zA-Z]{8,}|[0-9a-f]{8,}|[0-9a-f-]{32,36}|[0-9A-HJKMNP-TV-Z]{26}", text) and re.search(r"\d", text))
 
 
+def _names_a_record(key: str, value: Any, tool: Mapping[str, Any], typed: Sequence[Mapping[str, Any]]) -> bool:
+    """An argument that says which record the tool works on. Its looks may not tell («t_admanehjdknd»), its part in the call does:
+    it is called like what the tool is about, and it is neither written by the person nor one of the values the tool lists."""
+    if _opaque(value) or _is_id(key):
+        return True
+    if not isinstance(value, str) or len(value) < 6 or re.search(r"\s", value) or any(corresponds(t, value) for t in typed):
+        return False
+    listed = json.dumps(((tool.get("input_schema") or {}).get("properties") or {}).get(key) or {}, ensure_ascii=False)
+    return f'"{value}"' not in listed and bool({stem(w) for w in words(key)} & {stem(w) for w in words(tool["name"])})
+
+
 def called(request: Mapping[str, Any], tools: Sequence[Mapping[str, Any]]) -> Tuple[Optional[str], Dict[str, Any]]:
     """What a page sent. The family's own pages call their tools by name (``{"name", "arguments"}``): then it is said outright."""
     sent = request.get("sent")
     if isinstance(sent, Mapping) and isinstance(sent.get("arguments"), Mapping) and any(t["name"] == sent.get("name") for t in tools):
         return str(sent["name"]), {k: v for k, v in sent["arguments"].items() if v not in (None, "", [], False)}
     return None, _flat(sent)
+
+
+def _changes(request: Mapping[str, Any], tools: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether a page's request left something changed. The family's pages also read by calling a tool, and the app says which ones only read."""
+    if request["method"] in ("GET", "HEAD", "OPTIONS") or int(request.get("status") or 0) >= 400:
+        return False
+    direct = called(request, tools)[0]
+    return not (direct and next(t for t in tools if t["name"] == direct).get("read_only"))
+
+
+def _request_key(request: Mapping[str, Any]) -> str:
+    """A request as Baird names it to let it through a rehearsal."""
+    sent = request.get("sent")
+    tool = f"#{sent['name']}" if isinstance(sent, Mapping) and isinstance(sent.get("name"), str) and isinstance(sent.get("arguments"), Mapping) else ""
+    return f"{request['method']} {urlsplit(request['url']).path}{tool}"
 
 
 def corresponds(typed: Mapping[str, Any], value: Any) -> bool:
@@ -383,13 +409,17 @@ def match_tool(request: Mapping[str, Any], typed: Sequence[Mapping[str, Any]], t
     ``typed`` are the fields the person filled in: ``{"label", "value"}``."""
     direct, sent = called(request, tools)
     if direct:
-        schema = next(t for t in tools if t["name"] == direct).get("input_schema") or {}
-        ident = next((k for k in sent if _opaque(sent[k])), None) or next((k for k in sent if _is_id(k)), None)
+        tool = next(t for t in tools if t["name"] == direct)
+        schema = tool.get("input_schema") or {}
+        about = {stem(w) for w in words(direct)}
+        records = sorted((k for k in sent if _names_a_record(k, sent[k], tool, typed)), key=lambda k: (not {stem(w) for w in words(k)} & about, not _opaque(sent[k])))
+        ident = records[0] if records else None
         given = {k: k for k in sent if k != ident}
-        missing = [p for p in schema.get("required") or () if p not in sent and p != "reason"]
+        # A second record of that day cannot be looked up: the call would always touch the same one.
+        missing = [p for p in schema.get("required") or () if p not in sent and p != "reason"] + records[1:]
         return [{"tool": direct, "score": 1.0, "args": given, "lost": [], "missing": missing, "id_param": ident, "id": sent.get(ident) if ident else None}]
     path = [p for p in urlsplit(str(request.get("url") or "")).path.split("/") if p and p != "api"]
-    ident = next((p for p in reversed(path) if re.search(r"\d", p) or len(p) >= 20), None)
+    ident = next((p for p in reversed(path) if re.search(r"\d", p) or len(p) >= 20 or re.fullmatch(r"[a-z]{1,3}_[0-9a-z]{8,}", p)), None)
     nouns = {stem(w) for p in path if p != ident for w in words(p)}
     verbs = _VERBS.get(str(request.get("method") or "POST").upper(), ())
     out = []
@@ -414,7 +444,7 @@ def match_tool(request: Mapping[str, Any], typed: Sequence[Mapping[str, Any]], t
                 args[prop] = key
                 total += score
         lost = [k for k in sent if k not in args.values()]
-        missing = [p for p in required if p not in args and p != "reason" and "default" not in (props.get(p) or {})]
+        missing = [p for p in required if p not in args and p != "reason" and "default" not in (props.get(p) or {})] + [p for p, key in args.items() if _opaque(sent[key])]
         points_to = None
         if ident is not None:
             points_to = next((p for p in props if p not in args and _is_id(p)), None)
@@ -428,6 +458,12 @@ def match_tool(request: Mapping[str, Any], typed: Sequence[Mapping[str, Any]], t
         if points > 0.3:
             out.append({"tool": tool["name"], "score": round(points, 3), "args": args, "lost": lost, "missing": missing, "id_param": points_to, "id": ident})
     return sorted(out, key=lambda r: -r["score"])[:5]
+
+
+def other_rows(rows: Sequence[Mapping[str, Any]], field: str, cell: Any) -> List[str]:
+    """The other records of a list by name, to rehearse with one that exists."""
+    names = [str(r[field]) for r in rows if isinstance(r, Mapping) and isinstance(r.get(field), str) and fold(r[field]) != fold(cell)]
+    return [n for n in dict.fromkeys(names) if names.count(n) == 1][:5]
 
 
 def id_lookup(ident: str, cells: Sequence[str], answers: Sequence[Tuple[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -446,7 +482,7 @@ def id_lookup(ident: str, cells: Sequence[str], answers: Sequence[Tuple[str, Any
             for cell in cells:
                 field = next((k for k, v in row.items() if k != "id" and isinstance(v, (str, int, float)) and not isinstance(v, bool) and fold(v) == fold(cell)), None)
                 if field and sum(1 for r in rows if fold(r.get(field)) == fold(cell)) == 1:
-                    return {"tool": tool, "in": path, "field": f"/{field}", "value": cell, "at": "/id"}
+                    return {"tool": tool, "in": path, "field": f"/{field}", "value": cell, "at": "/id", "others": other_rows(rows, field, cell)}
     return None
 
 
@@ -478,16 +514,32 @@ def _target(step: Mapping[str, Any], values: Values) -> Dict[str, Any]:
         target["in"] = [values.swap(b) for b in target["in"]]
     anchor = values.kinds.get(-step["n"])
     if row and (target.get("of") or anchor):
+        if is_row(step):
+            target.pop("name", None)        # its name is all its cells together, and most of them are of that day
         target.update(row=[anchor["ref"] if anchor else row[0]], anchored=True)
         target.pop("nth", None), target.pop("of", None)
     return target
+
+
+def is_row(step: Mapping[str, Any]) -> bool:
+    """A press on a whole row, to choose it."""
+    target = step.get("target") or {}
+    return target.get("role") in ("row", "listitem", "treeitem") and bool(target.get("row"))
+
+
+def chosen_row(steps: Sequence[Mapping[str, Any]], step: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
+    """The row a step works on: its own, or the last one chosen before it in the same page when the button is in a panel beside the list."""
+    if (step.get("target") or {}).get("row"):
+        return step
+    earlier = [s for s in steps if s["n"] < step["n"] and is_row(s) and _place(s)[:1] == _place(step)[:1]]
+    return earlier[-1] if earlier else None
 
 
 def _row_value(step: Mapping[str, Any], values: Values) -> None:
     """A press on one row of several: the row is a datum of the case («the one of Eléctrica Norte»)."""
     target = step.get("target") or {}
     cells = [c for c in target.get("row") or () if len(fold(c)) >= 3]
-    if not cells or not (target.get("of") or step.get("commit")):
+    if not cells or not (target.get("of") or step.get("commit") or is_row(step)):
         return
     typed = {fold(v["value"]) for v in values.kinds.values() if isinstance(v.get("value"), str)}
     cell = next((c for c in cells if fold(c) in typed), None) or next((c for c in cells if not re.search(r"\d", c)), cells[0])
@@ -508,6 +560,10 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
     ``act``: how Baird's ``demo_act`` is called (``{"tool": …}`` or ``{"app": "baird", "tool": "demo_act"}``)."""
     lang = demo.get("language") or "es"
     steps, dropped = useful(demo)
+    for i, step in enumerate(steps):        # a press that only read through a tool saves nothing
+        sent = [r for r in step.get("requests") or () if r["method"] not in ("GET", "HEAD", "OPTIONS")]
+        if step.get("commit") and sent and not any(_changes(r, tools.get(step["window"].get("service")) or ()) for r in sent):
+            steps[i] = {**step, "commit": False}
     values = Values(demo, others, answers, choices)
     values.pages = [{"n": s["n"], "text": s["text"], "origin": s["window"].get("origin")} for s in demo.get("steps") or () if s.get("text")]
     for step in steps:
@@ -516,11 +572,15 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
     for step in steps:
         if step["action"] in ("click", "dblclick", "rightclick", "check", "uncheck"):
             _row_value(step, values)
+    for step in steps:
+        source = chosen_row(steps, step) if step.get("commit") else None
+        if source is not None and source is not step and -source["n"] in values.kinds:
+            values.kinds.setdefault(-step["n"], values.kinds[-source["n"]])
     questions: List[Dict[str, Any]] = []
     program: List[Dict[str, Any]] = []
     origin: Dict[str, List[int]] = {}
     replaced: List[Dict[str, Any]] = []
-    quiet = sorted({f"{r['method']} {urlsplit(r['url']).path}" for s in steps if not s.get("commit") for r in s.get("requests") or () if r["method"] != "GET"})
+    quiet = sorted({_request_key(r) for s in steps if not s.get("commit") for r in s.get("requests") or () if r["method"] != "GET"})
     screen = _Screen(values, act or {"app": "baird", "tool": "demo_act"}, session or "demo", lang, quiet)
 
     def add(row: Dict[str, Any], numbers: Sequence[int]) -> None:
@@ -562,7 +622,7 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
     phrase = title + "".join(f": {{{p['name']}}}" for p in which[:1]) + (" " + _t(lang, "con ", "with ") + ", ".join(f"{fold(p['description'])} {{{p['name']}}}" for p in rest) if rest else "")
     answer = _t(lang, "Hecho", "Done") + (": " + ", ".join(f"{p['description']} {{{{{p['name']}{'|date_es' if p['type'] == 'date' and lang != 'en' else ''}}}}}" for p in params) if params else "") + "."
     return {"name": title, "intent": title, "phrases": list(dict.fromkeys([ordered(phrase, lang), phrase])), "params": params, "steps": program, "answer": {"text": answer}, "from": origin,
-            "values": [{k: v[k] for k in ("n", "label", "value", "kind", "why", "because", "param") if k in v} for v in sorted(values.kinds.values(), key=lambda v: abs(v.get("n", 0))) if "label" in v],
+            "values": [{k: v[k] for k in ("n", "label", "value", "kind", "why", "because", "param") if k in v} for v in sorted({id(v): v for v in values.kinds.values()}.values(), key=lambda v: abs(v.get("n", 0))) if "label" in v],
             "dropped": sorted(dropped, key=lambda d: d["n"]), "replaced": replaced, "questions": questions}
 
 
@@ -571,7 +631,7 @@ def _tool_for(part: Sequence[Mapping[str, Any]], last: Mapping[str, Any], values
     """The app's tool that replaces the presses of a segment, or None to repeat them on screen."""
     service = last["window"].get("service")
     offered = list(tools.get(service) or ()) if service else []
-    writes = [r for r in last.get("requests") or () if r["method"] not in ("GET", "HEAD", "OPTIONS") and int(r.get("status") or 0) < 400]
+    writes = [r for r in last.get("requests") or () if _changes(r, offered)]
     if not offered or len(writes) != 1:
         return None
     request = writes[0]
@@ -791,8 +851,8 @@ def another_case(params: Sequence[Mapping[str, Any]], demo: Mapping[str, Any]) -
             out[p["name"]] = (day + dt.timedelta(days=28)).isoformat()
         elif p["type"] == "bool":
             out[p["name"]] = not example
-        elif p["type"] in ("path", "url"):
-            out[p["name"]] = example
+        elif p["type"] in ("path", "url") or any(s["action"] == "select" and fold(s.get("value")) == fold(example) for s in demo.get("steps") or ()):
+            out[p["name"]] = example        # a list whose options are not known takes nothing made up
         else:
             others = [c for c in cells if fold(c) != fold(example) and 3 <= len(c) <= 60 and not re.search(r"\d{3,}", c)]
             likeness = lambda c: difflib.SequenceMatcher(None, fold(c), fold(example)).ratio()

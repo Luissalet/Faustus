@@ -158,6 +158,7 @@ function Side({ lesson }: { lesson: api.Lesson }) {
           const tried = p.tried?.result.shots;
           const mine = tried?.after ?? tried?.before ?? tried?.screen;
           const args = api.shownArgs(p.tried?.args ?? {});
+          const does = p.tried ? api.withValues(say(p.label), lesson.run?.inputs ?? lesson.inputs) : say(p.label);
           return (
             <tr key={p.id} data-state={p.tried?.state ?? 'new'}>
               <td><div className="fs-teach__cell">
@@ -166,11 +167,11 @@ function Side({ lesson }: { lesson: api.Lesson }) {
               </div></td>
               <td><div className="fs-teach__cell">
                 <div>
-                  <p>{say(p.label)}</p>
+                  <p>{does}</p>
                   {p.tried && <p className="fs-teach__dim">{t(TRIED[p.tried.state] ?? p.tried.state)}{p.tried.result.note || p.tried.note ? `. ${p.tried.result.note || p.tried.note}` : ''}</p>}
                   {args.length > 0 && <dl>{args.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
                 </div>
-                {mine && p.tried?.result.session && <Shot src={api.shot(lesson.id, p.tried.result.session, mine)} alt={say(p.label)} />}
+                {mine && p.tried?.result.session && <Shot src={api.shot(lesson.id, p.tried.result.session, mine, lesson.run?.run_id)} alt={does} />}
               </div></td>
             </tr>
           );

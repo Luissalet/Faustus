@@ -160,7 +160,8 @@ async def _lookup(demo: Mapping[str, Any], tools: Mapping[str, Sequence[Mapping[
     out: Dict[str, Any] = {}
     steps, _dropped = understand.useful(demo)
     for step in steps:
-        cells, offered = (step.get("target") or {}).get("row") or [], tools.get(step["window"].get("service")) or ()
+        source = understand.chosen_row(steps, step) or {}
+        cells, offered = (source.get("target") or {}).get("row") or [], tools.get(step["window"].get("service")) or ()
         if not step.get("commit") or not cells or not offered:
             continue
         writer = next((r for w in step.get("requests") or () if w["method"] != "GET" for r in understand.match_tool(w, (), offered) if r["id_param"] and r["id"]), None)
@@ -195,7 +196,7 @@ def _shape_of(tool: str, answer: Any, cells: Sequence[str]) -> Optional[Dict[str
             field = next((n for n in names if isinstance(value[0].get(n), str)), None)
             cell = next((c for c in cells if not re.search(r"\d", c)), None)
             if field and cell:
-                return {"tool": tool, "in": path, "field": f"/{field}", "value": cell, "at": "/id"}
+                return {"tool": tool, "in": path, "field": f"/{field}", "value": cell, "at": "/id", "others": understand.other_rows(value, field, cell)}
         elif isinstance(value, Mapping):
             stack += [(f"{path}/{k}", v) for k, v in value.items()]
     return None
@@ -206,15 +207,17 @@ async def _read(demos: Sequence[Mapping[str, Any]], *, answers: Mapping[str, Any
     services = sorted({s["window"]["service"] for s in demo.get("steps") or () if s.get("window", {}).get("service")})
     tools = {s: rows for s in services if (rows := await tools_of(s))}
     act = baird_tool("demo_act")
-    plan = understand.build(demo, tools=tools, others=demos[1:], answers=answers, choices=choices, lookups=await _lookup(demo, tools),
+    lookups = await _lookup(demo, tools)
+    plan = understand.build(demo, tools=tools, others=demos[1:], answers=answers, choices=choices, lookups=lookups,
                             act={"tool": act["call"]} if act.get("call") else {"app": act["app"], "tool": act["name"]}, session=session)
+    plan["another"] = {p["name"]: hit["others"][0] for hit in lookups.values() if hit.get("others") for p in plan["params"] if understand.fold(p["example"]) == understand.fold(hit["value"])}
     return plan
 
 
 async def learn(owner: str, demo_id: str = "", *, second_for: str = "", model: bool = True) -> Dict[str, Any]:
     """A new lesson from a demonstration, or a second demonstration for a lesson that already exists."""
     demo = await baird("demo_get", id=demo_id)
-    if not demo.get("steps"):
+    if all(step["action"] == "open" for step in demo.get("steps") or ()):      # nothing was done in the page
         raise LessonError("That demonstration has no steps", "teach.empty")
     if demo.get("state") == "recording":
         raise LessonError("The demonstration is still going on: finish it first", "teach.busy")
@@ -251,7 +254,7 @@ async def _plan(owner: str, lesson: Dict[str, Any], *, model: bool = False) -> D
     lesson.update(title=plan["name"], language=demos[0].get("language") or "es", surface=demos[0].get("surface"),
                   steps=[{k: s[k] for k in _SLIM if k in s} for s in demos[0]["steps"]], said=demos[0].get("said") or [],
                   windows=demos[0].get("windows") or [], questions=plan["questions"], values=plan["values"], dropped=plan["dropped"], replaced=plan["replaced"],
-                  origin=plan["from"], suggested=understand.another_case(plan["params"], demos[0]), run=None)
+                  origin=plan["from"], suggested={**understand.another_case(plan["params"], demos[0]), **plan["another"]}, run=None)
     doc = {k: plan[k] for k in ("name", "intent", "phrases", "params", "steps", "answer")}
     if lesson["procedure_id"]:
         procedures.edit(owner, lesson["procedure_id"], doc, note="read again from the demonstration")

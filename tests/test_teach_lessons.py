@@ -292,3 +292,58 @@ def test_a_run_that_needs_the_person_says_so_in_the_chat(family):
     seen, _run = asyncio.run(go({"output": "", "exit_code": None, "approval_required": True, "ask_user": card}))
     assert [e["type"] for e in seen] == ["tool_start", "tool_output", "ask_user"] and seen[-1]["data"]["approval_id"] == "a1"
     assert [turn._choice(o) for o in ("Sigue", {"label": "Salta"})] == ["Sigue", "Salta"]
+
+
+def test_a_page_that_was_only_opened_teaches_nothing(family, monkeypatch):
+    async def call(_tool, _args):
+        return {**invoice(), "steps": invoice()["steps"][:1]}, []
+    monkeypatch.setattr(lessons, "call", call)
+    with pytest.raises(lessons.LessonError, match="no steps"):
+        asyncio.run(lessons.learn("luis"))
+
+
+def test_the_reads_a_page_makes_through_its_tools_do_not_hide_the_one_that_saves():
+    def call(name, **arguments):
+        return {"method": "POST", "url": "http://127.0.0.1:21191/api/ui/call", "status": 200, "sent": {"name": name, "arguments": arguments}, "answer": {"ok": True}}
+    demo = invoice()
+    demo["steps"][1].update(commit=True, requests=[call("invoices_list")])      # opening the form reads
+    demo["steps"][7]["requests"] = [call("invoices_list"), call("invoice_add", supplier="Eléctrica Norte", concept="Luz diciembre", amount=45.2, due="2026-12-31", direct_debit=True, notes=""),
+                                    call("invoices_list")]
+    plan = understand.build(demo, tools={APP: TOOLS})
+    assert [s["tool"] for s in plan["steps"]] == ["mcp__gestoria__invoice_add"] and set(plan["steps"][0]["args"]) == {"supplier", "concept", "amount", "due", "direct_debit"}
+    on_screen = understand.build(demo, tools={APP: [t for t in TOOLS if t["name"] == "invoices_list"]})
+    assert [bool(s["args"].get("commit")) for s in on_screen["steps"]] == [False] * 7 + [True]
+
+
+def test_a_row_chosen_in_the_list_is_the_datum_of_the_button_beside_it():
+    row = {"role": "row", "name": "Papelería Sol Folios 18,50 €", "in": [], "row": ["Papelería Sol", "Folios", "18,50 €"]}
+    demo = invoice()
+    demo.update(title="Borrar una factura", steps=[
+        demo["steps"][0], {**step(2, "click", "x", "row"), "target": row}, {**step(3, "click", "Borrar", "button", commit=True, requests=[
+            {"method": "POST", "url": "http://127.0.0.1:21191/api/ui/call", "status": 200, "sent": {"name": "invoice_delete", "arguments": {"id": "f_9c2e11ab77"}}}]),
+                                                                              "target": {"role": "button", "name": "Borrar", "in": ["Papelería Sol", "Detalle"]}}])
+    assert understand.chosen_row(demo["steps"], demo["steps"][2])["n"] == 2
+    screen = understand.build(demo, tools={})["steps"]
+    assert screen[1]["args"]["target"] == {"role": "row", "in": [], "row": [{"$input": "cual"}], "anchored": True}
+    assert screen[2]["args"]["target"]["in"] == [{"$input": "cual"}, "Detalle"]
+    assert [v["label"] for v in understand.build(demo, tools={})["values"]] == ["Cuál"]
+    found = {"tool": "invoices_list", "in": "/invoices", "field": "/supplier", "value": "Papelería Sol", "at": "/id"}
+    plan = understand.build(demo, tools={APP: TOOLS}, lookups={"3": found})
+    assert [s["tool"].rsplit("__", 1)[-1] for s in plan["steps"]] == ["invoices_list", "invoice_delete"] and plan["params"][0]["example"] == "Papelería Sol"
+    assert plan["steps"][1]["args"]["id"]["where"]["value"] == {"$input": "cual"}
+
+
+@pytest.mark.parametrize("ident", ["t_admanehjdknd", "t_adm29y6fkrw2", "018f3c2a-77aa-7bbb-8ccc-1234567890ab"])
+def test_the_record_of_that_day_is_never_kept_in_a_call(ident):
+    tool = {"name": "deadline_update", "call": "mcp__k__deadline_update", "description": "Change a deadline.", "read_only": False, "input_schema": {
+        "type": "object", "required": ["deadline"], "properties": {"deadline": {"type": "string"}, "state": {"type": "string", "enum": ["open", "done"]}, "kind": {"type": "string"},
+                                                                   "case": {"type": "string"}}}}
+    call = {"method": "POST", "url": "http://127.0.0.1:21191/api/ui/call", "status": 200, "sent": {"name": "deadline_update", "arguments": {"deadline": ident, "state": "done", "kind": "renewal"}}}
+    best = understand.match_tool(call, (), [tool])[0]
+    assert best["id_param"] == "deadline" and set(best["args"]) == {"state", "kind"} and not best["missing"]
+    demo = {**invoice(), "steps": [invoice()["steps"][0], step(2, "click", "Marcar hecho", "button", commit=True, requests=[call])]}
+    assert ident not in json.dumps(understand.build(demo, tools={APP: [tool]})["steps"])        # without a list to look it up in, the steps are done on screen
+    call["sent"]["arguments"]["case"] = "c_7h3k2m9x1q"
+    assert understand.match_tool(call, (), [tool])[0]["missing"] == ["case"]
+    written = {"method": "POST", "url": call["url"], "status": 200, "sent": {"name": "deadline_update", "arguments": {"deadline": "Caldera"}}}
+    assert understand.match_tool(written, [{"label": "Plazo", "value": "Caldera"}], [tool])[0]["id_param"] is None

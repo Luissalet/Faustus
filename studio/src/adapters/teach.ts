@@ -41,7 +41,7 @@ export interface Lesson {
   suggested: Record<string, unknown>;
   inputs?: Record<string, unknown>;
   pairs: Pair[];
-  run: { state: string; question?: string; options?: (string | { label: string; value: string })[]; failed?: { step: string; why: string }; inputs?: Record<string, unknown> } | null;
+  run: { run_id?: string; state: string; question?: string; options?: (string | { label: string; value: string })[]; failed?: { step: string; why: string }; inputs?: Record<string, unknown> } | null;
   procedure: { id: string; name: string; phrases: string[]; params: Param[]; status: string };
 }
 export interface DemoRow { id: string; title: string; started_at: string; steps: number }
@@ -66,15 +66,19 @@ export const act = (id: string, action: 'answer' | 'try' | 'go_on' | 'keep' | 'd
   request<Lesson>(`/lessons/${encodeURIComponent(id)}/${action}`, body);
 export const recorder = (action: 'watch' | 'note' | 'status', body: Record<string, unknown> = {}) => request<Recording>(`/baird/${action}`, body);
 export const finish = () => request<Lesson>('/baird/done', {});
-export const shot = (id: string, of: string, name: string) => `/api/teach/lessons/${encodeURIComponent(id)}/shot/${encodeURIComponent(of)}/${name}`;
+/** A picture. Each rehearsal writes the same names again, so its run goes in the address. */
+export const shot = (id: string, of: string, name: string, run = '') => `/api/teach/lessons/${encodeURIComponent(id)}/shot/${encodeURIComponent(of)}/${name}${run ? `?run=${encodeURIComponent(run)}` : ''}`;
 
 /** A value as a person writes it. */
 export const plain = (v: unknown): string => (v === true ? '✓' : v === false ? '–' : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
-/** The arguments a step would use, without the ones that only say how Baird works. */
+/** A step's words with the values it was rehearsed with. */
+export const withValues = (text: string, inputs: Record<string, unknown> | undefined) => text.replace(/\{(\w+)\}/g, (hole, name) => plain(inputs?.[name]) || hole);
+
+/** The arguments an app's tool would receive. A step on screen already says what it writes. */
 export function shownArgs(args: Record<string, unknown>): [string, string][] {
-  const inner = new Set(['session', 'language', 'first', 'fresh', 'name', 'action', 'target', 'expect', 'commit', 'dry_run', 'quiet', 'optional', 'secret', 'dialog', 'answer', 'url', 'keys', 'source', 'surface', 'window']);
-  return Object.entries(args).filter(([k, v]) => !inner.has(k) && v !== undefined && v !== null && v !== '').map(([k, v]) => [k, plain(v)]);
+  if (typeof args.action === 'string' && typeof args.session === 'string') return [];
+  return Object.entries(args).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, plain(v)]);
 }
 
 /** What is typed in the form, in the type each parameter has. */

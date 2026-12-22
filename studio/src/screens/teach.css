@@ -48,5 +48,6 @@
 @media (max-width: 900px) {
   .fs-teach__layout { grid-template-columns: minmax(0, 1fr); }
   .fs-teach__cell { grid-template-columns: minmax(0, 1fr); }
+  .fs-teach__shot { inline-size: 100%; max-inline-size: 180px; block-size: auto; aspect-ratio: 16 / 9; }
   .fs-teach__table th:last-child, .fs-teach__table td:last-child { display: none; }
 }
