@@ -151,6 +151,9 @@ SHARED: Dict[str, Tuple[str, ...]] = {
     "open": ("abrir una aplicación que está cerrada", "open an app that is closed"),
 }
 
+#: What finds a thing of any app, the best first: a Hub of before has only the second. Any of them marks a turn about the person's things.
+FIND: Tuple[str, ...] = ("hub_find", "hub_things")
+
 #: The tools the work starts with, by app (or by what the Hub does), without the connector's prefix.
 FIRST: Dict[str, Tuple[str, ...]] = {
     "convert": ("hub_convert", "hub_routes", "hub_stale", "hub_redo"),

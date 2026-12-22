@@ -8,7 +8,7 @@ KITCHEN = {"find_recipes": "Find recipes by name or ingredient. Buscar recetas d
 MONEY = {"add_entry": "Record an expense or income. Apuntar un gasto, cuenta, categoría.",
          "search_entries": "Search the movements. Buscar gastos y movimientos de la cuenta.",
          "proposal_open": "Start a proposal"}
-HUB = {"hub_things": "The things of every app", "hub_undo": "Undo a preview", "hub_undo_plan": "Preview of undoing", "hub_changes": "What agents did"}
+HUB = {"hub_things": "The things of every app", "hub_find": "Find anything", "hub_undo": "Undo a preview", "hub_undo_plan": "Preview of undoing", "hub_changes": "What agents did"}
 
 
 def _index():
@@ -22,7 +22,7 @@ def _index():
 
 def test_the_words_of_an_app_bring_its_first_tools():
     kit = _index().app_kit("Busca la receta de lentejas y mete los ingredientes en la lista de la compra", by_words=True)
-    assert kit[0] == "mcp__hu__hub_things" and "mcp__co__find_recipes" in kit and "mcp__co__shopping_add_lines" in kit
+    assert kit[0] == "mcp__hu__hub_find" and "mcp__hu__hub_things" not in kit and "mcp__co__find_recipes" in kit and "mcp__co__shopping_add_lines" in kit
     assert not any(name.startswith("mcp__le__") for name in kit)
 
 

@@ -1210,7 +1210,7 @@ class ToolIndex:
     def _first_tools(self, found: Mapping[str, float], shared: Mapping[str, float], servers: Mapping[str, str],
                      candidate_filter: Optional[Callable[[str], bool]]) -> List[str]:
         """The first tools of these apps and of what is asked of any of them, the nearest first."""
-        from src.app_topics import FIRST
+        from src.app_topics import FIND, FIRST
         hub = servers.get("hoardhub", "")
         apps: List[str] = []
         for app in sorted(found, key=lambda name: -found[name]):        # one app per connector, the nearest one it holds
@@ -1230,7 +1230,10 @@ class ToolIndex:
                     return
 
         if hub:
-            offer("hub_things", hub)
+            for name in FIND:
+                offer(name, hub)
+                if out:
+                    break
         for app in apps:
             for name in FIRST.get(app, ()):
                 offer(name, servers[app])

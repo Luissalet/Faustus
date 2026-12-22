@@ -3,7 +3,7 @@ import pytest
 
 from src import family_work
 
-LEDGER, KAFKA, HUB = "mcp__l1__add_entry", "mcp__k1__docs_list", "mcp__h1__hub_things"
+LEDGER, KAFKA, HUB = "mcp__l1__add_entry", "mcp__k1__docs_list", "mcp__h1__hub_find"
 
 
 @pytest.mark.parametrize("tools, apps", [
@@ -27,6 +27,6 @@ def test_the_skill_names_tools_that_exist_and_reaches_the_model_whole():
     from src.app_topics import FIRST
     entry = skill_library.bundled(family_work.SKILL)
     assert len(entry["procedure"]) == 6 and entry["pitfalls"]
-    known = {name for names in FIRST.values() for name in names} | {"hub_things"}
+    known = {name for names in FIRST.values() for name in names} | {"hub_find"}
     import re
     assert set(re.findall(r"`((?:hub|add|get|search)_[a-z_]+)`", " ".join(entry["procedure"]))) <= known
