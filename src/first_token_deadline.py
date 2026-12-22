@@ -20,7 +20,8 @@ def meaningful(chunk: str) -> bool:
     return False
 
 
-async def bounded(source, seconds: float, *, phase="model"):
+async def bounded(source, seconds: float, *, phase="model", waited=None):
+    """``waited``: how many seconds of this call went in the model's own queue, which are not the model failing to answer."""
     deadline = time.monotonic() + seconds
     started = False
     queue = asyncio.Queue(maxsize=1)
@@ -51,11 +52,13 @@ async def bounded(source, seconds: float, *, phase="model"):
                 if started:
                     kind, chunk = await queue.get()
                 else:
-                    remaining = deadline - time.monotonic()
+                    remaining = deadline + (waited() if waited is not None else 0.0) - time.monotonic()
                     if remaining <= 0:
                         raise TimeoutError
                     kind, chunk = await asyncio.wait_for(queue.get(), timeout=remaining)
             except TimeoutError:
+                if waited is not None and deadline + waited() > time.monotonic():
+                    continue
                 current_phase = phase() if callable(phase) else phase
                 current_phase = current_phase if current_phase in {"queue", "admission", "preparation", "model"} else "preparation"
                 if current_phase == "queue":

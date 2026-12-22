@@ -348,6 +348,10 @@ class _SlowRequestLogMiddleware(_BaseHTTPMiddleware):
 app.add_middleware(_RequestTimeoutMiddleware)
 app.add_middleware(_InteractiveActivityMiddleware)
 app.add_middleware(_SlowRequestLogMiddleware)
+# Who waits for each request, for the queue of the model (src/model_line.py).
+from src.hoard_link import modelq as _modelq  # noqa: E402
+
+app.add_middleware(_modelq.Middleware)
 
 # ========= AUTH =========
 from routes.auth_routes import setup_auth_routes, SESSION_COOKIE

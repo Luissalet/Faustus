@@ -4181,9 +4181,15 @@ class TaskScheduler:
         user opens or uses Faustus, foreground interaction wins immediately.
         Manual force-runs can be restarted by the user; automatic jobs will be
         deferred by their cancellation path instead of stealing the app.
+
+        With the family's queue in front of the model nothing is cancelled:
+        the queue pauses the background and it goes on where it was.
         """
         async with self._executing_lock:
             task_ids = list(self._executing)
+        from src import model_line
+        if task_ids and await asyncio.to_thread(model_line.everything_in_line):
+            return 0
         stopped = 0
         for task_id in task_ids:
             handle = self._task_handles.get(task_id)

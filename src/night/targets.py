@@ -7,7 +7,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from src import family_taste
+from src import family_taste, model_line
 
 from . import edits, family, store
 
@@ -41,6 +41,7 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
         if not piece.get("proposal") and piece["kind"] not in ("visit", "conversion"):
             family_taste.tell(piece_id, [])
         store.save_piece(piece)
+        model_line.served(piece_id)
         return {"piece": piece, "result": result}
     if state in ("kept", "discarded") and decision != "continue":
         if state == {"keep": "kept", "discard": "discarded"}[decision]:
@@ -68,6 +69,7 @@ def decide(owner: str, piece_id: str, decision: str, *, reason: str = "", change
                                                           "changes": _numbers(piece, changes) if changes else None}})
     store.save_piece(piece)
     if decision in ("keep", "discard"):
+        model_line.served(piece_id, **({"kept": len(_numbers(piece, changes) or []) or 1} if decision == "keep" else {"discarded": 1}))
         store.add_lesson(owner, verdict="kept" if decision == "keep" else "discarded", key=piece["key"], title=piece["title"],
                          about=piece.get("summary") or "", why=reason, source=piece["source"], kind=piece["kind"], piece_id=piece_id)
         if not piece.get("proposal") and piece["kind"] not in ("visit", "conversion"):       # a proposal tells it from its app
@@ -102,6 +104,7 @@ def settled(owner: str, piece: Dict[str, Any]) -> Dict[str, Any]:
     piece.update({"state": "kept" if kept else "discarded", "decided_at": time.time(), "decision": {"what": "keep" if kept else "discard", "reason": "", "changes": None},
                   "applied": {"kind": "app", "uri": piece["proposal"]["uri"], "kept": kept, "stale": states.count("stale")} if kept else {"kind": "nothing"}})
     store.save_piece(piece)
+    model_line.served(piece["id"], kept=kept, discarded=states.count("discarded"))
     store.add_lesson(owner, verdict="kept" if kept else "discarded", key=piece["key"], title=piece["title"], about=piece.get("summary") or "", why="",
                      source=piece["source"], kind=piece["kind"], piece_id=piece["id"])
     return piece

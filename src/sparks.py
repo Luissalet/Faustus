@@ -212,6 +212,7 @@ def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any
     from core.database import ModelEndpoint, SessionLocal
 
     ids = dict(known)
+    direct: Dict[str, str] = {}
     serving = {e["recipe"]: e for e in running}
     titles = {r.get("name"): r.get("title") or r.get("name") for r in recipes if r.get("name")}
     titles.update({e["recipe"]: e.get("title") or e["recipe"] for e in running})
@@ -234,6 +235,7 @@ def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any
             if live:
                 models = [m for m in (live.get("models") or []) if m]
                 row.base_url = live["base_url"]
+                direct[row.id] = str(live.get("direct_url") or "")
                 row.is_enabled = True
                 row.cached_models = json.dumps(models)
                 row.pinned_models = json.dumps(models)
@@ -247,7 +249,51 @@ def _upsert_endpoints(running: List[Dict[str, Any]], recipes: List[Dict[str, Any
         return dict(known)
     finally:
         db.close()
+    _keep_direct(direct)
     return ids
+
+
+def _keep_direct(urls: Dict[str, str]) -> None:
+    """The server behind the queue of the model, for :func:`go_direct`."""
+    from src.settings import load_settings
+
+    kept = dict(load_settings().get("sparks_direct_urls") or {})
+    now = {k: v for k, v in {**kept, **urls}.items() if v}
+    if now != kept:
+        _update({"sparks_direct_urls": now})
+
+
+def go_direct(endpoint_id: Optional[str]) -> bool:
+    """The queue in front of the model does not answer (its app is being restarted) and the model does: go to the model itself. The
+    next look at the catalogue puts the queue back."""
+    from core.database import ModelEndpoint, SessionLocal
+    from src.settings import load_settings
+
+    direct = str((load_settings().get("sparks_direct_urls") or {}).get(endpoint_id or "") or "").rstrip("/")
+    if not direct:
+        return False
+    db = SessionLocal()
+    try:
+        row = db.query(ModelEndpoint).filter(ModelEndpoint.id == endpoint_id).first()
+        base = str(getattr(row, "base_url", "") or "").rstrip("/")
+        if row is None or not base or base == direct:
+            return False
+        code, _ = _request("GET", "/hoard/health", url=base.removesuffix("/v1"), timeout=2.0)
+        if code is not None:
+            return False                                    # it is there: what it says of the model is what there is
+        code, body = _request("GET", "/models", url=direct, timeout=3.0)
+        if code != 200 or not isinstance(body, dict) or not body.get("data"):
+            return False
+        row.base_url, row.is_enabled = direct, True
+        db.commit()
+        logger.warning("sparks: the queue at %s does not answer; going to the model itself at %s", base, direct)
+        return True
+    except Exception:  # noqa: BLE001 - the turn goes on waiting where it was
+        db.rollback()
+        logger.debug("sparks: could not go to the model itself", exc_info=True)
+        return False
+    finally:
+        db.close()
 
 
 def _choose(running: List[Dict[str, Any]], preferred: str) -> Optional[Dict[str, Any]]:
@@ -309,6 +355,7 @@ def sync() -> Dict[str, Any]:
             # A failed observation is not evidence that the selected model disappeared.
             eff = effective_default()
             if eff["on_sparks"]:
+                go_direct(eff["endpoint_id"])
                 answers = _endpoint_answers(eff["endpoint_id"], eff.get("model") or "")
                 if answers is False:
                     _disable_managed({k: v for k, v in cfg["endpoints"].items() if v == eff["endpoint_id"]})

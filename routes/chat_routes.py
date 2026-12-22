@@ -32,6 +32,7 @@ from src.agent_loop import stream_agent_loop, _looks_like_workspace_coding_reque
 from src import agent_mailbox
 from src import agent_runs
 from src import api_version
+from src import model_line
 from src.model_context import estimate_tokens
 from src.context_compactor import (
     apply_compaction_state,
@@ -1822,6 +1823,7 @@ def setup_chat_routes(
     # ------------------------------------------------------------------ #
     @router.post("/api/chat", response_model=Dict[str, Any])
     async def chat_endpoint(request: Request, chat_request: ChatRequest) -> Dict[str, Any]:
+        model_line.person_asks(request)
         _set_user_time_from_request(request)
 
         message = chat_request.message
@@ -2210,6 +2212,7 @@ def setup_chat_routes(
     @request_budget
     async def chat_stream(request: Request, initial_response_timeout_s: Optional[float] = Depends(request_seconds)) -> StreamingResponse:
         _initial_request_started = time.monotonic()
+        model_line.person_asks(request)
         # ARCH-01: reject BEFORE any work when a client identifies itself as
         # older than this server supports, with a message it can act on,
         # instead of streaming events it cannot parse. A client that sends no
@@ -5496,6 +5499,7 @@ def setup_chat_routes(
     @router.post("/api/chat/regenerate/{sid}")
     async def regenerate_chat_response(request: Request, sid: str) -> StreamingResponse:
         _verify_session_owner(request, sid)
+        model_line.person_asks(request, fresh=True)
         owner = effective_user(request)
         try:
             sess = session_manager.get_session(sid)

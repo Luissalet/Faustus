@@ -57,6 +57,7 @@ Refreshed from the master copy (66 files in the closure, byte-identical to it):
   media/__init__.py
   media/bins.py
   media/stt.py
+  modelq.py
   proc.py
   reasoning.py
   related_element.py

@@ -1,6 +1,7 @@
 """The night's model calls: they give way to the person, stop at the hour and stay inside the budget.
 
-A call that is running when the person starts a turn in Faustus is dropped and made again once they have finished.
+A call that is running when the person starts a turn in Faustus is dropped and made again once they have finished. With the
+family's queue in front of the model (`src/model_line.py`) it is not dropped: the queue pauses it and it goes on where it was.
 Only a model on the person's own machines is used unless `night_shift_hosted_models` says otherwise: a night of work
 nobody watched must not turn up on a bill.
 """
@@ -109,6 +110,10 @@ class Brain:
         found = self.route()
         return found[0] if found else None
 
+    def _in_line(self) -> bool:
+        from src import model_line
+        return model_line.orders(self._url())
+
     def usable(self) -> str:
         """Empty when there is a model for the night, else why not."""
         url = self._url()
@@ -131,7 +136,8 @@ class Brain:
                     self.check()
                     if person_active():
                         self._last_active = time.time()
-                        break
+                        if not self._in_line():
+                            break
             finally:
                 if not task.done():
                     task.cancel()

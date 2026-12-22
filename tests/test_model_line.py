@@ -1,0 +1,218 @@
+"""Faustus and the queue in front of the family's model: who waits for each call, a wait that is not a failure, and the way
+to the model itself when only the queue is down."""
+import asyncio
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from src import llm_core as core
+from src import model_line, sparks
+from src.hoard_link import modelq
+
+MODEL = "deepseek-v4.1-flash"
+SAY = [{"role": "user", "content": "hola"}]
+
+
+@pytest.fixture
+def queue(tmp_path, monkeypatch):
+    """A server that signs its answers and speaks while one waits, as the real one does."""
+    monkeypatch.setenv("HOARD_HOME", str(tmp_path / "hoard"))
+    monkeypatch.setattr(modelq, "_known", (0.0, 0.0, ""))
+    s = {"asked": [], "headers": [], "wait": 0.0, "pause": 0.0, "state": "waiting", "error": None}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_):
+            pass
+
+        def _json(self, status, body, **more):
+            raw = json.dumps(body, ensure_ascii=False).encode()
+            self.send_response(status)
+            for k, v in {"Content-Type": "application/json", "Content-Length": str(len(raw)), "X-Hoard-Ticket": "q_1", **more}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            self._json(200, {"ok": True, "data": [{"id": MODEL}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            s["asked"].append(body)
+            s["headers"].append({k.lower(): v for k, v in self.headers.items()})
+            if s["error"]:
+                return self._json(*s["error"])
+            if not body.get("stream"):
+                return self._json(200, {"model": MODEL, "choices": [{"message": {"role": "assistant", "content": "hola"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+            self.send_response(200)
+            for k, v in {"Content-Type": "text/event-stream", "Connection": "close", "X-Hoard-Ticket": "q_1"}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+
+            def say(text):
+                self.wfile.write(text.encode())
+                self.wfile.flush()
+
+            def note(state, seconds):
+                end = time.monotonic() + seconds
+                while time.monotonic() < end:
+                    say(": hoard " + json.dumps({"state": state, "place": 3, "eta_s": 40, "es": "Tercero, 40 s", "en": "Third, 40 s"}) + "\n\n")
+                    time.sleep(0.05)
+
+            note(s["state"], s["wait"])
+            say('data: {"model":"%s","choices":[{"index":0,"delta":{"role":"assistant","content":"ho"}}]}\n\n' % MODEL)
+            note("paused", s["pause"])
+            say('data: {"choices":[{"index":0,"delta":{"content":"la"},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}\n\ndata: [DONE]\n\n')
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    s["url"] = f"http://127.0.0.1:{server.server_port}/v1"
+    monkeypatch.setattr(core, "is_sparks_url", lambda url: str(url or "").startswith(s["url"]))
+    monkeypatch.setattr(core, "get_context_length", lambda *a: 32768)
+    yield s
+    server.shutdown()
+    server.server_close()
+
+
+def _request(**state):
+    return SimpleNamespace(headers={}, state=SimpleNamespace(**state))
+
+
+def test_a_person_a_title_and_a_program(monkeypatch):
+    with modelq.incoming({}):
+        model_line.person_asks(_request(api_token=True))
+        assert "X-Hoard-Turn" not in model_line.headers("foreground", "chat"), "a program with a key is not somebody waiting"
+        model_line.person_asks(_request())
+        said = model_line.headers("foreground", "chat")
+        assert said["X-Hoard-App"] == "faustus" and said["X-Hoard-For"] == "chat" and said["X-Hoard-Class"] == "person" and said["X-Hoard-Turn"].startswith("chat.faustus.")
+        title = model_line.headers("background", "title")
+        assert title["X-Hoard-Class"] == "back" and "X-Hoard-Turn" not in title, "the person has their answer already"
+        with modelq.task("night-piece", need="night", work="p_1"):
+            assert model_line.headers("background")["X-Hoard-Class"] == "night"
+        turn = said["X-Hoard-Turn"]
+        model_line.person_asks(_request())
+        assert model_line.headers()["X-Hoard-Turn"] == turn, "a turn that is open goes on"
+        assert model_line.tool_options() == {}
+        with model_line.calling(True):
+            assert model_line.tool_options()["meta"]["hoard/turn"] == turn
+        with model_line.calling(False):
+            assert model_line.tool_options() == {}, "a server that is not of the family is told nothing"
+
+
+async def test_a_whole_answer_does_not_run_out_of_time_in_the_line(queue):
+    ask = {"model": MODEL, "messages": SAY}
+    async with httpx.AsyncClient() as client:
+        url = queue["url"] + "/chat/completions"
+        assert (await model_line.post(client, url, json=ask, timeout=5)).json()["choices"][0]["message"]["content"] == "hola"
+        assert "stream" not in queue["asked"][0] and modelq.is_queue(url), "it is known by how it signs"
+        queue.update(wait=1.0, pause=0.6)
+        answer = (await model_line.post(client, url, json=ask, timeout=0.4)).json()
+        assert answer["choices"][0]["message"]["content"] == "hola" and answer["usage"]["total_tokens"] == 7 and queue["asked"][1]["stream"]
+        answer = await asyncio.to_thread(model_line.post_sync, url, json=ask, timeout=0.4)
+        assert answer.status_code == 200 and answer.json()["choices"][0]["finish_reason"] == "stop"
+        queue["error"] = (503, {"error": {"code": "model_away", "message": "Modelo descargado, vuelve a las 7:00"}})
+        assert (await model_line.post(client, url, json=ask, timeout=1)).status_code == 503
+
+
+async def test_the_place_is_told_and_the_wait_is_not_the_model_failing(queue, monkeypatch):
+    monkeypatch.setattr(core, "_sparks_initial_wait", lambda url: 0.5)
+    monkeypatch.setattr(core, "_stream_idle_cap", lambda: 0.4)
+    monkeypatch.setattr(model_line, "TELL_AFTER_S", 0.2)
+    queue.update(wait=1.2, pause=0.8)
+    chunks = [c async for c in core._stream_sparks_service(queue["url"], MODEL, SAY, workload="background")]
+    events = [json.loads(c.split("data: ", 1)[1]) for c in chunks if "data: {" in c]
+    assert "".join(e.get("delta") or "" for e in events) == "hola" and not any(c.startswith("event: error") for c in chunks)
+    told = [e for e in events if e.get("reason") == "sparks_service_unavailable"]
+    assert told[0]["detail"] == "Tercero, 40 s" and events.index(told[0]) < next(i for i, e in enumerate(events) if e.get("delta"))
+    assert len(told) == 2, "once for the line and once for the pause, not with every second"
+    assert queue["headers"][0]["x-hoard-class"] == "back" and modelq.is_queue(queue["url"])
+
+
+async def test_the_model_that_is_there_and_says_nothing_is_still_a_failure(queue, monkeypatch):
+    monkeypatch.setattr(core, "_sparks_initial_wait", lambda url: 0.3)
+    queue.update(wait=1.0, state="running")
+    chunks = [c async for c in core._stream_llm_traced_source(queue["url"], MODEL, SAY)]
+    assert "first_token_timeout" in chunks[-1]
+
+
+async def test_with_the_model_unloaded_the_turn_says_until_when_and_goes_on(queue, monkeypatch):
+    queue["error"] = (503, {"error": {"code": "model_away", "message": "Modelo descargado, vuelve a las 7:00", "message_en": "Model unloaded, back at 7:00", "retry_after": 30}})
+    direct = []
+    monkeypatch.setattr(sparks, "go_direct", lambda ep: direct.append(ep))
+    monkeypatch.setattr(core, "_retry_delay", lambda *a, **k: 0)
+
+    async def back(attempt):
+        queue["error"] = None
+
+    monkeypatch.setattr(core, "_wait_for_sparks_service", back)
+    chunks = [c async for c in core._stream_sparks_service(queue["url"], MODEL, SAY, max_retries=1)]
+    said = json.loads(next(c for c in chunks if "sparks_service_unavailable" in c)[6:])
+    assert said["detail"] == "Modelo descargado, vuelve a las 7:00. El turno sigue cuando esté." and direct == []
+    assert "".join(json.loads(c[6:]).get("delta") or "" for c in chunks if c.startswith("data: {")) == "hola"
+
+
+async def test_the_night_is_paused_and_not_dropped(monkeypatch):
+    from src.night import brain as brain_mod
+
+    calls, person = [], [False]
+
+    async def piece():
+        calls.append(1)
+        person[0] = True
+        await asyncio.sleep(0.2)
+        return "entera"
+
+    monkeypatch.setattr(brain_mod, "POLL_S", 0.02)
+    monkeypatch.setattr(brain_mod, "person_active", lambda: person[0])
+    brain = brain_mod.Brain("x", deadline=time.time() + 30)
+
+    async def clear():
+        return None
+
+    monkeypatch.setattr(brain, "clear_way", clear)
+    monkeypatch.setattr(brain, "_in_line", lambda: True)
+    assert await brain.yielding(piece) == "entera" and len(calls) == 1
+
+
+def test_when_only_the_queue_is_down_it_goes_to_the_model_itself(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    import core.database as cdb
+    from core.database import Base, ModelEndpoint
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(cdb, "SessionLocal", sessionmaker(bind=engine, autoflush=False))
+    door, model = {"up": True}, {"up": True}
+
+    def request(method, path, body=None, *, timeout=0, url=None):
+        if url == "http://spark:8887":
+            return (200, {"ok": True}) if door["up"] else (None, None)
+        assert url == "http://spark:8888/v1" and path == "/models"
+        return (200, {"data": [{"id": MODEL}]}) if model["up"] else (None, None)
+
+    monkeypatch.setattr(sparks, "_request", request)
+    live = {"recipe": "ds", "title": "DS", "base_url": "http://spark:8887/v1", "direct_url": "http://spark:8888/v1", "models": [MODEL]}
+    ident = sparks._upsert_endpoints([live], [], {})["ds"]
+
+    def base():
+        with cdb.SessionLocal() as db:
+            return db.query(ModelEndpoint).filter(ModelEndpoint.id == ident).first().base_url
+
+    assert base() == "http://spark:8887/v1" and sparks.go_direct(ident) is False, "it answers: it is the one that knows of the model"
+    door["up"], model["up"] = False, False
+    assert sparks.go_direct(ident) is False and base() == "http://spark:8887/v1"
+    model["up"] = True
+    assert sparks.go_direct(ident) is True and base() == "http://spark:8888/v1" and sparks.go_direct(ident) is False
+    sparks._upsert_endpoints([live], [], {"ds": ident})
+    assert base() == "http://spark:8887/v1", "and back in the line with the next look at the catalogue"
+    assert sparks.go_direct("otro") is False

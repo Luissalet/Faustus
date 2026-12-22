@@ -2533,9 +2533,11 @@ class McpManager:
         if problem:
             return {"error": problem, "error_code": "MCP_FAMILY_APP_REQUIRED", "status": "failed",
                     "effect_not_dispatched": True, "exit_code": 1}
-        result = await self._call_tool_once(qualified_name, arguments)
         parts = qualified_name.split("__", 2)
         server_id = parts[1] if len(parts) == 3 else ""
+        from src import model_line
+        with model_line.calling(self._is_family(server_id)):
+            result = await self._call_tool_once(qualified_name, arguments)
         # Some bridges do not even connect while their app is closed.
         unreachable = (isinstance(result, dict) and result.get("error_code") == "MCP_NOT_CONNECTED"
                        and server_id in self._saved_tools and self._is_family(server_id))
@@ -3031,8 +3033,9 @@ class McpManager:
         """Execute a single MCP tool call and return result dict."""
         # The SDK also has a request deadline: notifications do not reset it.
         # Leave its legacy call shape unchanged for tools without a hint.
-        options = ({"read_timeout_seconds": timedelta(seconds=timeout_s)}
-                   if timeout_s is not None else {})
+        from src import model_line
+        options = {**({"read_timeout_seconds": timedelta(seconds=timeout_s)} if timeout_s is not None else {}),
+                   **model_line.tool_options()}
         result = await asyncio.wait_for(
             session.call_tool(tool_name, arguments, **options),
             timeout=MCP_CALL_TIMEOUT_S if timeout_s is None else timeout_s,

@@ -1892,6 +1892,8 @@ DEFAULT_SETTINGS = {
     "sparks_applied_default": {},
     # Serving Sparks endpoints that are not chat models (decision, embedding, rerank), by kind; written by sparks.sync().
     "sparks_aux_endpoints": {},
+    # The model server behind the queue that stands in front of it (endpoint id -> url), for when only the queue is down.
+    "sparks_direct_urls": {},
     # Optional prose style used only for normal document writing/editing.
     # Email replies use email_writing_style instead because greetings,
     # signatures, and mailbox identity rules are medium-specific.

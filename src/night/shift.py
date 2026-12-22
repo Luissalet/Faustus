@@ -15,6 +15,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.hoard_link import modelq
+
 from . import choose, family, make, offers, sources, store, targets
 from .brain import Brain, Stopped, setting
 from .sources import Candidate
@@ -133,7 +135,8 @@ async def _one(brain: Brain, owner: str, day: str, cand: Candidate) -> Dict[str,
     piece = _new_piece(owner, day, cand)
     before = brain.tokens
     try:
-        piece = await make.make(brain, owner, cand, piece)
+        with modelq.task("night-piece", need=modelq.current().get("need") or "night", work=piece["id"], title=cand.title[:80]):
+            piece = await make.make(brain, owner, cand, piece)
     except (Stopped, asyncio.CancelledError) as exc:
         piece.update({"state": "interrupted", "reason": getattr(exc, "detail", "") or "se interrumpió"})
         if piece.get("proposal"):
@@ -151,6 +154,11 @@ async def _one(brain: Brain, owner: str, day: str, cand: Candidate) -> Dict[str,
 
 
 async def run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: Optional[int] = None) -> Dict[str, Any]:
+    with modelq.nobody(), modelq.task("night-choice", need="night"):
+        return await _run(owner, day, end, limit=limit, max_tokens=max_tokens)
+
+
+async def _run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: Optional[int] = None) -> Dict[str, Any]:
     """Work a night until there are enough good pieces, nothing is left worth it, or it has to stop.
 
     `day` names the night: its morning's date, or that and the hour when the person started it by hand, so one never takes the place of the other."""
@@ -266,6 +274,11 @@ async def _visits(brain: Brain, owner: str, day: str) -> List[Dict[str, Any]]:
 
 
 async def run_now(owner: str, mark: Dict[str, Any]) -> Dict[str, Any]:
+    with modelq.nobody():                                                        # asked for by day, and not waited for in front of the screen
+        return await _run_now(owner, mark)
+
+
+async def _run_now(owner: str, mark: Dict[str, Any]) -> Dict[str, Any]:
     """Make something ordered for now, outside the night."""
     conf = config()
     brain = Brain(owner, deadline=time.time() + NOW_LIMIT_S, max_tokens=conf["max_tokens"], still_on=lambda: owner not in _stop)

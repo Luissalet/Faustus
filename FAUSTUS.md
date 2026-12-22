@@ -12014,6 +12014,15 @@ En vivo contra la Spark (model-host.example:8002, glm-5.3-flash-nvfp4), cerebro 
 - `first_token_deadline.bounded`: mientras el turno está en fase `queue`, el plazo se reinicia en lugar de cortar; el turno conserva su puesto (el cliente ve la posición) y el plazo cuenta desde que entra.
 - Verificado en la 7000: dos chats simultáneos contra GLM-5.3 en las Sparks, ambos admitidos al momento en la cola `sparks` y respondidos (13 s y 18 s). Tests: `tests/test_sparks_queue_lane.py`, `test_first_token_budget.py`, `test_agent_settings_schema.py`.
 
+## La cola del modelo: quién espera cada llamada
+
+Prometheus pone una cola delante del modelo de las Sparks y Faustus entra por ella sin configurar nada (`src/model_line.py`; el lado común, `src/hoard_link/modelq.py`).
+- Un turno de una persona (`/api/chat`, `/api/chat_stream`, regenerar) abre un turno y entra al momento. Con `workload="background"` la llamada cede y se pausa; el turno de noche va el último y sus piezas ya no se tiran al entrar una persona. Lo que pide una herramienta de una app hereda el turno, por el `_meta` de la llamada MCP.
+- La espera en la cola no cuenta en ningún plazo: ni el del primer token, ni el de inactividad, ni el de las llamadas sin streaming, que por la cola se piden a trozos y se devuelven enteras.
+- La conversación dice el puesto y el tiempo («Tercero, 40 s») y, con el modelo descargado, hasta cuándo.
+- Si la cola no contesta y el modelo sí (Prometheus reiniciándose), `sparks.go_direct` apunta la conexión al propio modelo; la siguiente sincronización vuelve a la cola.
+- Conservar o descartar una pieza de la noche se apunta a la función que gastó el modelo en ella. Se ve en Hub, Sistema, Modelo.
+
 ## 343. Control de pantalla con GLM en las Sparks: ver, leer y pulsar (12-10-2026)
 
 Prueba real: «Haz click en el botón Load Sculptors Textures de la ventana de Blender de Quinn». Blender pinta su interfaz con OpenGL (UIA solo ve la barra de título), así que todo depende de ver la captura.

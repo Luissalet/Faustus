@@ -2,6 +2,7 @@
 import httpx
 import asyncio
 import copy
+import functools
 import time
 import json
 import logging
@@ -818,8 +819,8 @@ async def _lines_until_stall(lines, idle_s: float):
         except asyncio.TimeoutError:
             yield _STREAM_STALLED
             return
-        if _stream_line_is_activity(line):
-            last_activity = time.monotonic()
+        if _stream_line_is_activity(line) or last_activity is not None and line.startswith(": hoard "):
+            last_activity = time.monotonic()                # half way and paused by the model's queue: it goes on where it was
         yield line
 
 
@@ -2875,10 +2876,12 @@ def httpx_get_kimi_aware(url: str, headers: Optional[Dict], **kwargs):
 def httpx_post_kimi_aware(url: str, headers: Optional[Dict], *, _automatic_min_p=False, **kwargs):
     h = apply_kimi_code_headers(headers, url)
     if not _is_kimi_code_url(url):
-        response = httpx.post(url, headers=h, **kwargs)
+        from src import model_line
+        send = model_line.post_sync if is_sparks_url(url) else httpx.post
+        response = send(url, headers=h, **kwargs)
         if _automatic_min_p and response.status_code == 400 and _neutralize_rejected_automatic_min_p(kwargs.get("json"), url, response.status_code,
                                                response.text, automatic=_automatic_min_p):
-            response = httpx.post(url, headers=h, **kwargs)
+            response = send(url, headers=h, **kwargs)
         return response
     last = None
     for ua in _kimi_code_ua_candidates(url):
@@ -2902,11 +2905,13 @@ async def httpx_post_kimi_aware_async(client, url: str, headers: Optional[Dict],
                 logger.debug("non-streaming response evidence failed", exc_info=True)
     h = await apply_kimi_code_headers_async(client, headers, url)
     if not _is_kimi_code_url(url):
-        response = await client.post(url, headers=h, **kwargs)
+        from src import model_line
+        send = functools.partial(model_line.post, client) if is_sparks_url(url) else client.post
+        response = await send(url, headers=h, **kwargs)
         observe(response)
         if _automatic_min_p and response.status_code == 400 and _neutralize_rejected_automatic_min_p(kwargs.get("json"), url, response.status_code,
                                                response.text, automatic=_automatic_min_p):
-            response = await client.post(url, headers=h, **kwargs)
+            response = await send(url, headers=h, **kwargs)
             observe(response)
         return response
     last = None
@@ -5701,6 +5706,9 @@ async def _llm_call_async_impl(
         if provider == "copilot":
             from src.copilot import apply_request_headers
             apply_request_headers(h, messages_copy)
+        if is_sparks_url(url):
+            from src import model_line
+            h.update(model_line.headers(workload, prompt_type or ""))
         payload = {
             "model": model,
             "messages": messages_copy,
@@ -7045,13 +7053,16 @@ def _sparks_initial_wait(url: str) -> Optional[float]:
 
 
 async def _stream_llm_traced_source(url: str, model: str, *args, **kwargs):
-    source = _stream_llm_unbounded_source(url, model, *args, **kwargs)
     initial_wait = _sparks_initial_wait(url)
     if initial_wait is not None:
+        from src import model_line
         from src.first_token_deadline import bounded
-        async for chunk in bounded(source, initial_wait):
+        line = model_line.begin(kwargs.get("workload"))  # before the source: its task takes it along
+        source = _stream_llm_unbounded_source(url, model, *args, **kwargs)
+        async for chunk in bounded(source, initial_wait, waited=line.waited):
             yield chunk
     else:
+        source = _stream_llm_unbounded_source(url, model, *args, **kwargs)
         try:
             async for chunk in source:
                 yield chunk
@@ -7329,6 +7340,11 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
         if provider == "copilot":
             from src.copilot import apply_request_headers
             apply_request_headers(h, messages_copy)
+
+    if is_sparks_url(url):
+        from src import model_line
+        _line_call = model_line.waiting()
+        h.update(model_line.headers(_line_call.workload, prompt_type or _line_call.purpose) if _line_call is not None else model_line.headers(None, prompt_type or ""))
 
     # Connect budget from LLMConfig.CONNECT_TIMEOUT (env LLM_CONNECT_TIMEOUT).
     # The dead-host cooldown still bounds a genuinely unreachable upstream, so a
@@ -8461,6 +8477,10 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                 return
 
             _idle_cap = _stream_idle_cap()
+            from src import model_line
+            _line_wait = model_line.waiting()
+            if _line_wait is not None:
+                model_line.learn(target_url, model, getattr(r, "headers", None))
             async for line in _lines_until_stall(r.aiter_lines(), _idle_cap):
                 if line is _STREAM_STALLED:
                     # Leaving the context closes this upstream response. The
@@ -8472,6 +8492,13 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                     return
                 if not line:
                     continue
+                if line.startswith(":"):                            # a comment; the model's queue says the place in one
+                    _said = _line_wait.heard(line, model) if _line_wait is not None else None
+                    if _said:
+                        yield _said
+                    continue
+                if _line_wait is not None and _line_wait.state:
+                    _line_wait.answered()
 
                 # SSE allows "data:value" with no space after the colon; gating
                 # on "data: " silently dropped content + usage from providers
@@ -9169,14 +9196,18 @@ def _sparks_moved_url(url: str, endpoint_id: Optional[str], base: Optional[str])
 
 
 async def _stream_sparks_service(url, model, messages, **kwargs):
+    from src import model_line, sparks
     from src.first_token_deadline import meaningful
     from src.stream_recovery import temporary_service_outage
 
     endpoint_id = _endpoint_id_for_url(url)
     endpoint_base = _endpoint_base_by_id(endpoint_id)
     attempt = 0
+    away = ""
     while True:
         if attempt:
+            if not away:                                    # nobody there to say why: the model may be up with its queue down
+                await asyncio.to_thread(sparks.go_direct, endpoint_id)
             url, endpoint_base = _sparks_moved_url(url, endpoint_id, endpoint_base)
         pending = []
         started = False
@@ -9193,7 +9224,11 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
                 if (chunk.startswith("event: error") and not started
                         and temporary_service_outage(data)):
                     recover = True
+                    away = model_line.away_text(data)
                     break
+                if isinstance(data, dict) and data.get("reason") == "sparks_service_unavailable":
+                    yield chunk                             # its place in the model's queue: now, not with the first word
+                    continue
                 substantive = meaningful(chunk) or (isinstance(data, dict)
                     and data.get("type") == "tool_calls" and bool(data.get("calls")))
                 if substantive or chunk.startswith("event: error"):
@@ -9214,7 +9249,9 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
         attempt += 1
         yield "data: " + json.dumps({"type": "harness_check", "status": "auto_continue",
             "reason": "sparks_service_unavailable", "retry": attempt, "model": model,
-            "message": "Sparks no está disponible temporalmente; el mismo turno continuará cuando responda."}) + "\n\n"
+            **({"detail": f"{away}. El turno sigue cuando esté."} if away else {}),
+            "message": f"{away}. El turno sigue cuando esté." if away
+            else "Sparks no está disponible temporalmente; el mismo turno continuará cuando responda."}, ensure_ascii=False) + "\n\n"
         await _wait_for_sparks_service(attempt)
 
 
