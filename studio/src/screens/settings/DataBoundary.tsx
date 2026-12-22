@@ -25,7 +25,7 @@ function RouteRow({ route }: { route: DataRoute }) {
     {!!route.models?.length && <p className="fs-boundary__metadata">{t('Models')}: {route.models.join(', ')}</p>}
     {!!route.roles?.length && <p className="fs-boundary__metadata">{t('Configured use')}: {route.roles.map(role => t(ROLES[role] ?? role)).join(', ')}</p>}
     {!!route.user_override_count && <p className="fs-boundary__metadata">{t('User overrides')}: {route.user_override_count}</p>}
-    {uses.length > 0 && <details className="fs-boundary__uses"><summary>{t('Conversations using this destination')} ({uses.length})</summary>
+    {uses.length > 0 && <details className="fs-boundary__uses"><summary className="fs-sum">{t('Conversations using this destination')} ({uses.length})</summary>
       <ul>{uses.map(use => <li key={use.id}><span>{use.name}</span><span className="fs-boundary__metadata">{use.project_name || t('No project')}{use.archived ? ` · ${t('Archived')}` : ''} · {use.model}</span></li>)}</ul>
     </details>}
   </li>;
@@ -70,7 +70,7 @@ export function DataBoundarySection() {
     })}
     {report && <section className="fs-set__card"><div className="fs-set__card-head"><h3>{t('Local storage and report limits')}</h3></div>
       <ul className="fs-boundary__notes">{[...report.local, ...report.limits].map(note => <li key={note}>{t(note)}</li>)}</ul>
-      {report.projects.some(project => project.privacy_profile) && <details><summary>{t('Project privacy profiles')}</summary><ul className="fs-boundary__notes">{report.projects.filter(project => project.privacy_profile).map(project => <li key={project.id}>{project.name}: {t(PROFILES[project.privacy_profile!] ?? project.privacy_profile!)}</li>)}</ul></details>}
+      {report.projects.some(project => project.privacy_profile) && <details><summary className="fs-sum">{t('Project privacy profiles')}</summary><ul className="fs-boundary__notes">{report.projects.filter(project => project.privacy_profile).map(project => <li key={project.id}>{project.name}: {t(PROFILES[project.privacy_profile!] ?? project.privacy_profile!)}</li>)}</ul></details>}
     </section>}
   </div>;
 }

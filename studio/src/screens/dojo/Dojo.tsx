@@ -86,10 +86,10 @@ function AttemptView({ attempt, marks, lessons, allowUnscored, lang, mutate, bus
     {attempt.error && <p role="alert" className="dojo-error">{attempt.stop_reason === 'no_vision'
       ? t('The selected model does not accept images, so the exam images were not sent to it.') : attempt.error}</p>}
     {error && <p role="alert" className="dojo-error">{t('Could not load the attempt receipt.')}</p>}
-    {!!receipt?.images?.length && <details open><summary>{t('Exam images')} · {receipt.images.length}</summary>
+    {!!receipt?.images?.length && <details open><summary className="fs-sum">{t('Exam images')} · {receipt.images.length}</summary>
       <ul className="dojo-evidence">{receipt.images.map(image => <li key={image.input}><strong>{image.input}</strong> · {t(image.sent ? 'Sent to the model as an image' : 'Not sent to the model')}
         <br /><code title={image.sha256}>{image.sha256}</code></li>)}</ul></details>}
-    {receipt?.lesson_ids && <details open><summary>{t('Lessons received')}</summary>
+    {receipt?.lesson_ids && <details open><summary className="fs-sum">{t('Lessons received')}</summary>
       {receipt.lesson_ids.length > 0 && <ul className="dojo-evidence">{receipt.lesson_ids.map(id =>
         <li key={id}>{lessons.find(lesson => lesson.id === id)?.title ?? id}</li>)}</ul>}
       {receipt.studio_lessons?.length === 0 && receipt.lesson_ids.length === 0 && <p>{t('No lessons received.')}</p>}
@@ -106,23 +106,23 @@ function AttemptView({ attempt, marks, lessons, allowUnscored, lang, mutate, bus
     {latest && <MarkCard mark={latest} lang={lang} />}
     {marking && <MarkForm attempt={attempt.id} mark={latest} allowUnscored={allowUnscored}
       mutate={mutate} busy={busy} lang={lang} close={() => setMarking(false)} />}
-    {marks.length > 1 && <details><summary>{t('Earlier reviews')}</summary>
+    {marks.length > 1 && <details><summary className="fs-sum">{t('Earlier reviews')}</summary>
       {marks.slice(1).map(mark => <MarkCard key={mark.id} mark={mark} lang={lang} />)}</details>}
-    {(attempt.summary || receipt?.answer) && <details open><summary>{t('Attempt result')}</summary>
+    {(attempt.summary || receipt?.answer) && <details open><summary className="fs-sum">{t('Attempt result')}</summary>
       <p className="dojo-content">{copy(attempt.summary, lang) || receipt?.answer}</p></details>}
-    {attempt.checks.length > 0 && <details open><summary>{t('Automatic checks')}</summary>
+    {attempt.checks.length > 0 && <details open><summary className="fs-sum">{t('Automatic checks')}</summary>
       <ul className="dojo-checks">{attempt.checks.map((check, index) => <li key={index}>
         <span className="dojo-status" data-state={check.passed === null ? 'neutral' : check.passed ? 'passed' : 'failed'}>
           {t(check.passed === null ? 'Unavailable' : check.passed ? 'Passed' : 'Failed')}</span>
         {copy(check.label, lang)}
       </li>)}</ul></details>}
-    {(calls.length > 0 || !!attempt.tool_names?.length) && <details><summary>{t('Tool evidence')} · {calls.length || attempt.tool_names?.length}</summary>
+    {(calls.length > 0 || !!attempt.tool_names?.length) && <details><summary className="fs-sum">{t('Tool evidence')} · {calls.length || attempt.tool_names?.length}</summary>
       {!!attempt.tool_names?.length && <p className="dojo-content">{attempt.tool_names.join(', ')}</p>}
       {calls.map((call, index) => <details key={index} className="dojo-tool">
         <summary><code>{call.tool}</code> · {t(call.ok ? 'Succeeded' : 'Failed')} · {t(call.source === 'fixed_input' ? 'Fixed input' : 'Recorded observation')}</summary>
         <pre>{JSON.stringify({[t('Arguments')]: call.arguments, [t('Response')]: call.result}, null, 2)}</pre>
       </details>)}</details>}
-    {!!attempt.evidence?.length && <details><summary>{t('Source records')}</summary>
+    {!!attempt.evidence?.length && <details><summary className="fs-sum">{t('Source records')}</summary>
       <ul>{attempt.evidence.map(ref => <li key={ref}>{ref}</li>)}</ul></details>}
   </section>;
 }
@@ -400,7 +400,7 @@ export function DojoScreen() {
         </p>}
         <p className="dojo-content">{lesson.instruction}</p><p>{lesson.reason}</p><p className="dojo-meta">{lesson.evidence}</p>
       </article>)}
-      {stations.length > 0 && <details><summary>{t('Give a lesson')}</summary>
+      {stations.length > 0 && <details><summary className="fs-sum">{t('Give a lesson')}</summary>
         <LessonForm stations={stations} mutate={mutate} busy={busy} lang={lang} ruleLimit={data.studio_lesson_limit} />
       </details>}
     </div>}
@@ -411,7 +411,7 @@ export function DojoScreen() {
         return <article className="dojo-record" key={station.station_id}><h2>{copy(station.station, lang)}</h2>
           <ol className="dojo-ladder">{(['observe', 'full_review', 'sampling', 'review_others'] as const).map(stage =>
             <li key={stage} aria-current={stage === (history[0]?.stage ?? 'observe') ? 'step' : undefined}>{stageLabel(stage)}</li>)}</ol>
-          {history.map(grade => <details key={grade.id}><summary>{stageLabel(grade.previous_stage ?? 'observe')} → {stageLabel(grade.stage)} · {when(grade.created_at, lang)}</summary>
+          {history.map(grade => <details key={grade.id}><summary className="fs-sum">{stageLabel(grade.previous_stage ?? 'observe')} → {stageLabel(grade.stage)} · {when(grade.created_at, lang)}</summary>
             <p>{grade.reason}</p><GradeEvidence grade={grade} data={data} lang={lang} /></details>)}
           {data.proposals.filter(item => item.station_id === station.station_id && !history.some(grade => grade.parent === item.id)).map(proposal =>
             <div className="dojo-proposal" key={proposal.id}><h3>{t('Proposed grade')} · {stageLabel(proposal.stage)}</h3>
@@ -420,7 +420,7 @@ export function DojoScreen() {
             </div>)}
         </article>;
       })}
-      {stations.length > 0 && <details><summary>{t('Propose grade')}</summary><GradeForm data={data} stations={stations} mutate={mutate} busy={busy} lang={lang} /></details>}
+      {stations.length > 0 && <details><summary className="fs-sum">{t('Propose grade')}</summary><GradeForm data={data} stations={stations} mutate={mutate} busy={busy} lang={lang} /></details>}
     </div>}
   </section>;
 }

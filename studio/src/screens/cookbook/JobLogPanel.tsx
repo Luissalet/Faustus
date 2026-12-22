@@ -36,7 +36,7 @@ export function JobLogPanel({ task, say }: { task: Task; say: (m: string) => voi
 
   return (
     <details className="fs-ck__joblog" data-testid="cookbook-job-log" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>{t('Command and log')}</summary>
+      <summary className="fs-sum">{t('Command and log')}</summary>
       {state === 'missing' && <p className="fs-muted">{t('No log was recorded for this session (it predates job logs).')}</p>}
       {state === 'error' && <p className="fs-muted">{t('Could not read the log.')}</p>}
       {log && (

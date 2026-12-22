@@ -18,7 +18,7 @@ export function ArtifactInfo({id}:{id:string}) {
     return ()=>abort.abort();
   },[id,open,attempt]);
   return <details className="fs-act__artifact-info" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>{t('File provenance')}</summary>
+    <summary className="fs-sum">{t('File provenance')}</summary>
     {open && <>
       {error ? <p role="alert">{error} <button type="button" onClick={()=>setAttempt(n=>n+1)}>{t('Retry')}</button></p> : !info ? <p role="status">{t('Loading file provenance…')}</p> : <>
         <dl className="fs-act__facts">

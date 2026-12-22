@@ -24,7 +24,7 @@ export function McpAuditBadge({ findings }: { findings: McpAuditFinding[] }) {
 export function McpAuditFindings({ findings }: { findings: McpAuditFinding[] }) {
   if (!findings.length) return null;
   return <details className="fs-mcp-audit" data-testid="mcp-audit-findings">
-    <summary>{t('Review configuration findings')}</summary>
+    <summary className="fs-sum">{t('Review configuration findings')}</summary>
     <p className="fs-set__help">{t('These warnings do not prevent saving or using the server.')}</p>
     <ul className="fs-mcp-audit__findings">
       {findings.map((f, i) => {

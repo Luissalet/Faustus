@@ -422,7 +422,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (r: Im
             </p>
             {report.skipped.length ? (
               <details open>
-                <summary>{tn(report.skipped.length, '{n} skipped', '{n} skipped#')}</summary>
+                <summary className="fs-sum">{tn(report.skipped.length, '{n} skipped', '{n} skipped#')}</summary>
                 <ul>
                   {report.skipped.map((s, i) => (
                     <li key={i}>

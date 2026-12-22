@@ -72,7 +72,7 @@ export function ExampleActions({ parent, actions, archive, outputs, onChange }: 
   }
   return <section>
     <details>
-      <summary>{t('Compare procedures')}</summary>
+      <summary className="fs-sum">{t('Compare procedures')}</summary>
       <form className="fs-family-library" onSubmit={event => {
         event.preventDefault();
         void submit('family_compare_procedures', { example_id: parent, other: { uri: uri.trim(), revision: revision.trim() } });
@@ -83,7 +83,7 @@ export function ExampleActions({ parent, actions, archive, outputs, onChange }: 
       </form>
     </details>
     <details>
-      <summary>{t('Prepare a reading excerpt')}</summary>
+      <summary className="fs-sum">{t('Prepare a reading excerpt')}</summary>
       <form className="fs-family-library" onSubmit={event => {
         event.preventDefault();
         const button = (event.nativeEvent as SubmitEvent).submitter;

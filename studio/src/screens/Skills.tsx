@@ -507,7 +507,7 @@ export function SkillsScreen() {
           )}
           {audit.log.length > 0 && (
             <details className="fs-sk__audit-log" open={audit.status === 'running'}>
-              <summary>{tn(audit.log.length, '{n} log line', '{n} log lines')}</summary>
+              <summary className="fs-sum">{tn(audit.log.length, '{n} log line', '{n} log lines')}</summary>
               <div className="fs-sk__log fs-sk__log--audit">
                 {audit.log.slice(-40).map((l, i) => (
                   <div key={i} className="fs-sk__line">

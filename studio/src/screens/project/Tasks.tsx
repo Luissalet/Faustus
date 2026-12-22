@@ -71,8 +71,8 @@ export function TaskEditor({ projectId, taskId, onClose, onSaved }: {
       </form>}
       {error && <p role="alert" className="fs-notice">{error} {taskId !== 'new' && <Button variant="ghost" label={t('Reload task')} onClick={() => setRevision(value => value + 1)} />}</p>}
       {detail && <section className="fs-project-task-history" aria-label={t('History and clarifications')}><h3>{t('History and clarifications')}</h3>
-        {detail.task.origin_snapshot && <details><summary>{t('Previous history and evidence')}</summary><pre className="fs-project-workspace__source">{JSON.stringify(detail.task.origin_snapshot, null, 2)}</pre></details>}
-        {detail.edits?.slice().reverse().map(edit => <details key={edit.revision}><summary>#{edit.revision} · {edit.author} · {new Date(edit.created * 1000).toLocaleString()}</summary>
+        {detail.task.origin_snapshot && <details><summary className="fs-sum">{t('Previous history and evidence')}</summary><pre className="fs-project-workspace__source">{JSON.stringify(detail.task.origin_snapshot, null, 2)}</pre></details>}
+        {detail.edits?.slice().reverse().map(edit => <details key={edit.revision}><summary className="fs-sum">#{edit.revision} · {edit.author} · {new Date(edit.created * 1000).toLocaleString()}</summary>
           {Object.entries(edit.after).filter(([key, value]) => !edit.before || edit.before[key] !== value).map(([key, value]) => <article key={key}>
             <strong>{t(({title: 'Title', body: 'Description and objective', acceptance: 'Acceptance criteria', priority: 'Priority', owner: 'Assignee', kind: 'Type', status: 'Status', labels: 'Labels'} as Record<string, string>)[key] || key)}</strong>
             {edit.before && <p>{t('Before')}: {typeof edit.before[key] === 'object' ? JSON.stringify(edit.before[key]) : String(edit.before[key] ?? '')}</p>}<p>{t('After')}: {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')}</p>

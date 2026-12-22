@@ -255,7 +255,7 @@ function Detail({ lesson, onChange, onGone }: { lesson: api.Lesson; onChange: (l
       <Values lesson={lesson} act={act} busy={busy} />
       {lesson.questions.length === 0 && <Case lesson={lesson} act={act} busy={busy} />}
       <Side lesson={lesson} />
-      {lesson.dropped.length > 0 && <details className="fs-teach__dim"><summary>{tn(lesson.dropped.length, '{n} step left out', '{n} steps left out')}</summary><ul>{lesson.dropped.map((d) => <li key={d.n}>{d.n}. {d.why}</li>)}</ul></details>}
+      {lesson.dropped.length > 0 && <details className="fs-teach__dim"><summary className="fs-sum">{tn(lesson.dropped.length, '{n} step left out', '{n} steps left out')}</summary><ul>{lesson.dropped.map((d) => <li key={d.n}>{d.n}. {d.why}</li>)}</ul></details>}
       <Keep key={`${lesson.id}:${lesson.procedure.name}`} lesson={lesson} act={act} busy={busy} />
       {lesson.state === 'kept' && <Plan lesson={lesson} />}
     </article>

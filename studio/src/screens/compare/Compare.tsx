@@ -211,7 +211,7 @@ function PaneView({
               <>
                 {turn.thinking && (
                   <details className="fs-cmp__thinking">
-                    <summary>{t('Reasoning')}</summary>
+                    <summary className="fs-sum">{t('Reasoning')}</summary>
                     <pre>{turn.thinking}</pre>
                   </details>
                 )}

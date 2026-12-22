@@ -523,7 +523,7 @@ export function WorkflowsScreen() {
 
       {(mode === 'design' || !definition) && (
         <details className="fs-workflows__tools" open data-testid="workflows-build-section">
-          <summary>{t('Build, save and publish')}</summary>
+          <summary className="fs-sum">{t('Build, save and publish')}</summary>
           <div className="fs-workflows__tools-body">
             <BuildPanel definition={definition} selectedNodeId={selectedNodeId} onChange={editDefinition} onReplace={(next) => replaceDefinition(next)} />
             <LibraryPanel

@@ -138,7 +138,7 @@ function useRendered(mail: EmailFull, ctx: Ctx, allowRemote: boolean) {
       return { turns: null, html, held: s.heldImages };
     }
     const { top, quoted } = splitQuotedText(mail.body);
-    const html = textToHtml(top) + (quoted ? `<details class="fs-mail__fold" data-kind="quote"><summary>${t('Earlier messages')}</summary><div>${textToHtml(unquote(quoted))}</div></details>` : '');
+    const html = textToHtml(top) + (quoted ? `<details class="fs-mail__fold" data-kind="quote"><summary className="fs-sum">${t('Earlier messages')}</summary><div>${textToHtml(unquote(quoted))}</div></details>` : '');
     return { turns: null, html, held: 0 };
   }, [mail, ctx.folder, ctx.accountId, allowRemote]);
 }

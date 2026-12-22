@@ -37,7 +37,7 @@ function ReferenceCatalog({projectId,onUse}:{projectId:string;onUse:(file:File,r
       {links.map(link=><div key={link.id} className="fs-panel__row"><span>{link.label} · {t(REFERENCE_ROLES.find(item=>item.value===visualRole(link))!.label)}</span>
         <Button label={t('Attach')} disabled={busy||!link.enabled} onClick={()=>void action(async()=>{const image=await getImage(link.refId);const selected=await galleryAttachment(image.url,link.label+'.png',location.origin);if(!alive.current)return;await onUse(selected,visualRole(link));if(alive.current)setNotice(t('Reference attached to your draft.'));})}/>
         <Button label={t('Remove reference')} disabled={busy} onClick={()=>void action(async()=>{await removeContextRoot(projectId,link.id);if(alive.current)setReload(n=>n+1);})}/></div>)}
-      <details><summary>{t('Save a visual reference')}</summary>
+      <details><summary className="fs-sum">{t('Save a visual reference')}</summary>
         <label>{t('Reference name')}<input value={name} maxLength={49} placeholder="@personaje" disabled={busy} onChange={e=>setName(e.target.value)}/></label>
         <label>{t('Reference role')}<select value={role} disabled={busy} onChange={e=>setRole(e.target.value)}>{REFERENCE_ROLES.map(item=><option key={item.value} value={item.value}>{t(item.label)}</option>)}</select></label>
         <label>{t('Reference image')}<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/></label>

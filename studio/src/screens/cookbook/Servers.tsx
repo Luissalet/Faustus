@@ -269,7 +269,7 @@ export function Servers({ say }: { say: (m: string) => void }) {
         {!local && !isNew && <SshTrust key={k} host={s.host} port={s.port} disabled={dirty(s)} />}
         {!local && !isNew && key?.public_key && (
           <details className="fs-ck__keybox">
-            <summary>{t('Authorise the app’s SSH key on this server')}</summary>
+            <summary className="fs-sum">{t('Authorise the app’s SSH key on this server')}</summary>
             <p className="fs-muted">{t('Run this once in a terminal that can already reach the server:')}</p>
             <pre className="fs-ck__recipe-cmds">{copyCommand(s)}</pre>
             <CopyButton text={copyCommand(s)} say={say} />

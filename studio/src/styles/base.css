@@ -452,7 +452,7 @@
 }
 
 /* A disclosure that is only words still says that it opens. */
-.fs-app summary:not(:has(*))::before {
+.fs-app .fs-sum::before {
   content: '';
   display: inline-block;
   inline-size: 5px;
@@ -464,6 +464,6 @@
   vertical-align: 2px;
 }
 
-.fs-app details[open] > summary:not(:has(*))::before {
+.fs-app details[open] > .fs-sum::before {
   rotate: 45deg;
 }

@@ -45,7 +45,7 @@ export function SshTrust({host, port, disabled}: {host:string; port?:string; dis
   };
   const matches = state?.state === 'unpaired' && state.offered.some(k => k.fingerprint === fingerprint.trim());
   return <details className="fs-ck__keybox fs-ssh-trust">
-    <summary>{t('Verify the remote server identity')}</summary>
+    <summary className="fs-sum">{t('Verify the remote server identity')}</summary>
     <p className="fs-muted">{t('Faustus only connects to trusted SSH hosts. This is separate from the login key below.')}</p>
     <p><code>{host}{port ? `:${port}` : ''}</code></p>
     {disabled && <p>{t('Save the server changes before checking trust.')}</p>}

@@ -39,7 +39,7 @@ export function Properties({ note, onChange }: { note: ReadNote; onChange: (patc
 
   return (
     <details className="fs-brain__properties" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} data-testid="brain-properties">
-      <summary>{t('Properties')}</summary>
+      <summary className="fs-sum">{t('Properties')}</summary>
       <table className="fs-brain__prop-table">
         <tbody>
           {note.kind === 'memory' && (

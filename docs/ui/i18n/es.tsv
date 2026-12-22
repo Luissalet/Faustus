@@ -558,6 +558,7 @@ Ask	Preguntar
 Ask Faustus	Preguntar a Faustus
 Ask a real question. Research does several rounds of searching and reading before it answers.	Haz una pregunta de verdad. Research da varias rondas de búsqueda y lectura antes de contestar.
 Ask anything about this chat	Pregunta lo que quieras sobre este chat
+Ask each one	Consultar
 Ask for a synthesis	Pedir una síntesis
 Ask for approval	Preguntar
 Ask something worth several searches. Faustus plans, reads, reflects and writes a report with its sources.	Pregunta algo que merezca varias búsquedas. Faustus planifica, lee, reflexiona y escribe un informe con sus fuentes.
@@ -2755,6 +2756,7 @@ Integration saved.	Integración guardada.
 Integrations	Integraciones
 Integrations that were not available	Integraciones que no estaban disponibles
 Integrations: MCP servers, mail, calendar, search providers.	Integraciones: servidores MCP, correo, calendario, buscadores.
+Integrator	Integrador
 Intensity	Intensidad
 Intent	Intención
 Interface language	Idioma de la interfaz
@@ -7276,6 +7278,7 @@ context unknown	contexto desconocido
 conversation names	nombres de conversaciones
 conversations	conversaciones
 coordinator	coordinador
+Coordinator#seat	Coordinador
 correction	corrección
 corrections	correcciones
 cost {n}	coste {n}
@@ -7825,6 +7828,7 @@ teacher	profesor
 test attached	prueba adjunta
 tested — failed	probado — fallido
 tested — passed	probado — superado
+Tester	Probador
 tests ?	tests ?
 tests failed	pruebas fallidas
 tests ✓	tests ✓
@@ -10513,6 +10517,7 @@ Criteria failed	Criterios no cumplidos
 Criteria must be a JSON list of objects {"kind": …, "path": …}.	Los criterios deben ser una lista JSON de objetos {"kind": …, "path": …}.
 Criterion failed	Criterio no cumplido
 Criterion kind must be one of	El tipo de criterio debe ser uno de
+Critic	Crítico
 Does not render	No se genera
 Dry run: structural check only	Ensayo en seco: solo comprobación estructural
 Executed, not verified	Ejecutada, sin verificar
@@ -10897,6 +10902,7 @@ Find in People	Buscar en People
 Nobody in People matches that name.	Nadie en People coincide con ese nombre.
 Payment	Cobro
 In Ledger	En Ledger
+In pairs	En pareja
 Received	Cobrado
 No incoming movement of that amount	Ningún ingreso de ese importe
 Not checked yet	Aún sin comprobar
@@ -12038,6 +12044,7 @@ Annotate	Anotar
 Local web	Web local
 Annotate a document	Anotar un documento
 Document…	Documento…
+Doer	Ejecutor
 Stop picking (Esc)	Dejar de elegir (Esc)
 Pick an element of the page	Elegir un elemento de la página
 Reload the page	Recargar la página
@@ -12361,6 +12368,7 @@ Steps finished	Pasos terminados
 {n} steps	{n} pasos
 Code#work	Código
 Research#work	Investigación
+Researcher	Investigador
 Files and documents	Ficheros y documentos
 Operations#work	Operaciones
 Conversation#work	Conversación
@@ -12611,6 +12619,7 @@ Search the family memory	Consultar la memoria de la familia
 Offer the agent the family_memory_search tool. It is only offered while the Hub and the memory app answer, and it searches the chat's project or, outside a project, the active sphere. Read-only.	Ofrece al agente la herramienta family_memory_search. Solo se ofrece mientras el Hub y la app de memoria responden, y busca en el proyecto del chat o, fuera de un proyecto, en la esfera activa. Solo lectura.
 Apps that can read and send	Apps que pueden leer y enviar
 Apps use their existing sphere permissions. Changes here take effect immediately.	Las apps usan sus permisos de esfera actuales. Los cambios se aplican al instante.
+Architect	Arquitecto
 Four knowledge reads can be compared with, or answered by, the central memory of the app family. The local store is always the fallback.	Cuatro lecturas de conocimiento pueden compararse con la memoria central de la familia de apps o servirse desde ella. El almacén local es siempre el respaldo.
 where the lane has a real read, the central memory answers within a short deadline and the local store answers whenever it fails, is slow or finds nothing; elsewhere it behaves like Shadow.	donde el carril tiene lectura real, responde la memoria central dentro de un plazo corto y el almacén local responde siempre que falle, tarde o no encuentre nada; en los demás se comporta como Sombra.
 Real read available: with Central memory, this lane is answered by the central memory.	Lectura real disponible: con Memoria central, este carril lo responde la memoria central.
@@ -12892,6 +12901,7 @@ Choosing what to finish.	Elige qué terminar.
 It could not start: {why}.	No ha podido empezar: {why}.
 Next: {when}.	Próximo: {when}.
 Work that stopped	Parado
+Work together	Colaborar
 It works again.	Ya funciona.
 It writes a draft first	Escribe antes un borrador
 Running it now.	En marcha.
@@ -13258,6 +13268,7 @@ You were here {when}.	Estuviste aquí {when}.
 Character	Carácter
 Met#check	Se cumple
 Talk	Hablar
+Talk it over	Conversar
 Hold and talk	Mantén pulsado y habla
 All errands	Todos los encargos
 before {n}	antes {n}

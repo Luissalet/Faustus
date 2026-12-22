@@ -82,7 +82,7 @@ export function ApprovalInbox() {
     <details className="fs-approval-inbox__rules"><summary><span>{t('Remembered answers')} <span className="fs-approval-inbox__count">{data.rules.length}</span></span><ChevronDown size={18} aria-hidden="true" /></summary><p>{t('Only exact matches use a remembered answer. Other actions keep their current approval rules.')}</p>
     {!data.rules.length && <p>{t('No remembered answers.')}</p>}
     <ul className="fs-approval-inbox__list">{data.rules.map(rule => <li key={rule.pattern}>
-      <h3>{rule.title}</h3><details><summary>{t('Review the proposed action')}</summary><pre>{rule.preview}</pre></details>
+      <h3>{rule.title}</h3><details><summary className="fs-sum">{t('Review the proposed action')}</summary><pre>{rule.preview}</pre></details>
       <div className="fs-approval-inbox__actions"><label>{t('Always')} <select aria-label={t('Remembered answer for {tool}', { tool: rule.title })} disabled={busy} value={String(rule.granted)} onChange={event => void mutate('rules/' + rule.pattern, 'PUT', { granted: event.target.value === 'true' })}><option value="true">{t('Approve')}</option><option value="false">{t('Deny')}</option></select></label><Button disabled={busy} label={t('Forget')} onClick={() => void mutate('rules/' + rule.pattern, 'DELETE')} /></div>
     </li>)}</ul></details>
   </section>;

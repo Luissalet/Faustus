@@ -221,7 +221,7 @@ export function CoverageMap({ coverage }: { coverage: CoverageNode[] }) {
   for (const node of coverage) counts[node.status]++;
   return (
     <details className="fs-rs__coverage" data-testid="research-coverage-map">
-      <summary>
+      <summary className="fs-sum">
         {t('Coverage of the brief')} ·{' '}
         {t('{covered} covered, {thin} thin, {pending} not yet', { covered: counts.covered, thin: counts.insufficient, pending: counts.pending })}
       </summary>
@@ -304,7 +304,7 @@ export function SourceList({ sources, connectedProgress }: { sources: ResearchSo
   ));
   return (
     <details className="fs-rs__sources" data-testid="research-sources">
-      <summary>{connectedProgress ? t('Consulted sources ({n})', { n: sources.length }) : tn(sources.length, '{n} source', '{n} sources')}{officialCount > 0 ? ` · ${t('{n} official', { n: officialCount })}` : ''}</summary>
+      <summary className="fs-sum">{connectedProgress ? t('Consulted sources ({n})', { n: sources.length }) : tn(sources.length, '{n} source', '{n} sources')}{officialCount > 0 ? ` · ${t('{n} official', { n: officialCount })}` : ''}</summary>
       <OfficialOnlyFilter count={officialCount} checked={officialOnly} onChange={setOfficialOnly} />
       {groups ? groups.map(group => <section key={group.key}>
         <h4 className="fs-rs__source-heading"><ConnectedSourceLabel group={group} /></h4>

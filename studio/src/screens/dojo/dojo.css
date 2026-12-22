@@ -64,7 +64,7 @@
 .dojo :is(select, input, textarea) {
   min-width: 0; width: 100%; min-height: 36px; padding: var(--fs-space-2);
   border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); color: var(--fs-text-1);
-  background: var(--fs-canvas); font: inherit;
+  background: var(--fs-input); font: inherit;
 }
 .dojo textarea { resize: vertical; }
 .dojo summary { cursor: pointer; padding: var(--fs-space-2) 0; font-weight: 600; overflow-wrap: anywhere; }

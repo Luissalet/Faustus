@@ -123,7 +123,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     </div>
     {error && <p role="alert" className="fs-notice" data-tone="danger">{error}</p>}
     {objective?.status === 'paused' && generation?.active && <p role="status">{t('Pausing at the next safe point…')}</p>}
-    {objective && <details><summary>{t('Brief, linked work and results')}</summary>
+    {objective && <details><summary className="fs-sum">{t('Brief, linked work and results')}</summary>
       <p>{objective.context}</p><p><strong>{t('Expected deliverable')}</strong> {objective.deliverable || '—'}</p>
       <p className="fs-muted">{t('Time with objective active')}: {Math.floor(objective.active_seconds / 60)} min · {t('Revision')} {objective.revision}</p>
       <p className="fs-muted">{t('Pausing requests a generation safe point. Schedules keep their own state. Completion is explicit.')}</p>
@@ -139,7 +139,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     </details>}
     <Dialog open={editing} onOpenChange={setEditing} title={t('Conversation objective')} testId="objective-dialog" footer={<Button label={t('Save')} disabled={busy || !brief.statement.trim()} onClick={() => void mutate('save', {expected_revision: revision, brief})} />}>
       <div className="fs-conversation-objective__form">
-        <details><summary>{t('Start from a brief template')}</summary>
+        <details><summary className="fs-sum">{t('Start from a brief template')}</summary>
           <label>{t('Brief template')}<select value={templateId} onChange={e => setTemplateId(e.target.value)} data-testid="objective-template">
             <option value="">{t('Choose a template')}</option>
             {templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}

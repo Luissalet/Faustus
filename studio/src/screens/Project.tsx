@@ -1145,7 +1145,7 @@ export function ProjectScreen() {
                 re-fetch the chats and the whole prepended block. */}
             <ProjectSources project={project} links={links} statuses={linkStates} say={say} reload={loadLinks} />
           </div>
-          <details className="fs-panel fs-project-workspace__section"><summary>{t('What the model receives, literally')}</summary>
+          <details className="fs-panel fs-project-workspace__section"><summary className="fs-sum">{t('What the model receives, literally')}</summary>
           <p className="fs-panel__label">{t('What the model receives, literally')}</p>
           <p className="fs-prose" style={{ marginBlockEnd: 'var(--fs-space-3)' }}>
             {t('This block is what Faustus prepends to every conversation of this project. It was available in the API and no screen showed it: knowing what it knows before asking for anything is half of trusting it.')}
@@ -1166,8 +1166,8 @@ export function ProjectScreen() {
 
       {tab === 'settings' && (
         <div className="fs-project-workspace">
-          <details className="fs-panel fs-project-workspace__section" open={rawTab === 'reglas' || undefined}><summary>{t('Rules and instructions')}</summary><p className="fs-prose">{t('Standing guidance for the agent. Project instructions apply to every chat; file rules can apply to specific paths.')}</p><ProjectRules workspace={project.workspace ?? ''} say={say} /></details>
-          <details className="fs-panel fs-project-workspace__section" open={rawTab === 'repos' || params.get('focus') === 'repos' || undefined}><summary>{t('Repositories')}</summary><div className="fs-pj__brief">
+          <details className="fs-panel fs-project-workspace__section" open={rawTab === 'reglas' || undefined}><summary className="fs-sum">{t('Rules and instructions')}</summary><p className="fs-prose">{t('Standing guidance for the agent. Project instructions apply to every chat; file rules can apply to specific paths.')}</p><ProjectRules workspace={project.workspace ?? ''} say={say} /></details>
+          <details className="fs-panel fs-project-workspace__section" open={rawTab === 'repos' || params.get('focus') === 'repos' || undefined}><summary className="fs-sum">{t('Repositories')}</summary><div className="fs-pj__brief">
           <div className="fs-pj__card-head">
             <h3>{t('Repositories')}</h3>
             <Link
@@ -1183,7 +1183,7 @@ export function ProjectScreen() {
           <SourceControlPanel projectId={project.id} />
         </div>
 </details>
-          <details className="fs-panel fs-project-workspace__section"><summary>{t('Agent defaults')}</summary>            <section className="fs-pj__card">
+          <details className="fs-panel fs-project-workspace__section"><summary className="fs-sum">{t('Agent defaults')}</summary>            <section className="fs-pj__card">
               <div className="fs-pj__card-head">
                 <h3>{t('The agent here')}</h3>
                 <Button variant="ghost" size="sm" label={t('Change')} onClick={() => setTab('settings')} />

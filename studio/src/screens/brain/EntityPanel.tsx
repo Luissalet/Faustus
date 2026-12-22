@@ -190,7 +190,7 @@ export function EntityPanel({ entityId, onChanged }: { entityId: string; onChang
 
       {profile.history.length > 0 && (
         <details className="fs-brain__history">
-          <summary>{t('History ({n} closed)', { n: profile.history.length })}</summary>
+          <summary className="fs-sum">{t('History ({n} closed)', { n: profile.history.length })}</summary>
           <ul className="fs-brain__relations">
             {profile.history.map((rel) => (
               <li key={rel.id}>

@@ -99,8 +99,8 @@ function ErrandView({ errand, sat, before, lang }: { errand: Errand; sat?: Sat; 
       {sat.tokens && <span>{t('{input} input · {output} output tokens', {input: (sat.tokens.input ?? 0).toLocaleString(lang), output: (sat.tokens.output ?? 0).toLocaleString(lang)})}</span>}
       {sat.stopped && <span>{t(sat.stopped === 'time' ? 'Time limit' : 'Stopped')}</span>}
     </p>}
-    {sat?.answer && <details open><summary>{t('What it answered')}</summary><p className="dojo-content">{sat.answer}</p></details>}
-    {!!sat?.calls.length && <details><summary>{t('What it did')} · {sat.calls.length}</summary>
+    {sat?.answer && <details open><summary className="fs-sum">{t('What it answered')}</summary><p className="dojo-content">{sat.answer}</p></details>}
+    {!!sat?.calls.length && <details><summary className="fs-sum">{t('What it did')} · {sat.calls.length}</summary>
       {sat.calls.map((call, index) => <details key={index} className="dojo-tool">
         <summary><code>{call.app ? call.app + ' · ' : ''}{call.tool}</code>{call.ok === false && <> · {t('Failed#round')}</>}</summary>
         <pre>{typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments, null, 2)}{'\n\n'}{call.result}</pre>

@@ -207,7 +207,7 @@ export function NodeInspector({ node, nodes = [], profiles = [], warnings, onClo
       </div>
 
       <details className="fs-inspector__raw" open={!hasForm}>
-        <summary>{t('config (JSON) — changing the tool or model re-runs preflight and lint')}</summary>
+        <summary className="fs-sum">{t('config (JSON) — changing the tool or model re-runs preflight and lint')}</summary>
         <label className="fs-inspector__config-label" htmlFor="node-inspector-config">{t('config (JSON)')}</label>
         <textarea
           id="node-inspector-config"

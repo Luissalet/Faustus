@@ -11,6 +11,7 @@ export const en: Record<string, string> = {
   'Think#step': 'Think',
   'Filter#verb': 'Filter',
   'Keep#night': 'Keep',
+  'Coordinator#seat': 'Coordinator',
   'Keep#change': 'Keep',
   'to#hours': 'to',
   'Not tonight#action': 'Not tonight',

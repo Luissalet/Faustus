@@ -487,7 +487,7 @@ function SkillAuditPanel({ job }: { job: SkillAuditJob }) {
         <strong>{row.skill}</strong> — {t(row.result)}{row.error && <p className="fs-act__error">{row.error}</p>}
       </li>)}
     </ol> : <p className="fs-act__hint">{t('No skill results yet.')}</p>)}
-    {result && result.log.length > 0 && <details><summary>{t('Log')}</summary><pre className="fs-act__pre">{result.log.join('\n')}</pre></details>}
+    {result && result.log.length > 0 && <details><summary className="fs-sum">{t('Log')}</summary><pre className="fs-act__pre">{result.log.join('\n')}</pre></details>}
   </section>;
 }
 

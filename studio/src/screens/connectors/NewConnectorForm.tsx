@@ -111,7 +111,7 @@ export function NewConnectorForm({
       </Field>
       {preset.launch_profile_hint && (
         <details className="fs-modes__prompt">
-          <summary>{t('Launch profile hint (for a launch profile you create yourself)')}</summary>
+          <summary className="fs-sum">{t('Launch profile hint (for a launch profile you create yourself)')}</summary>
           <pre className="fs-set__pre">{JSON.stringify(preset.launch_profile_hint, null, 2)}</pre>
         </details>
       )}

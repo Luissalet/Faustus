@@ -802,7 +802,7 @@ export default function SideThreadsPanel({ sessionId, onNotice, onRegenerateTurn
                 {layerSummaryLine(preview)}
               </p>
               <details>
-                <summary>{t('Layer detail')}</summary>
+                <summary className="fs-sum">{t('Layer detail')}</summary>
                 <ul className="fs-st__layers">
                   {preview.layers.map((layer) => (
                     <li key={layer.layer}>

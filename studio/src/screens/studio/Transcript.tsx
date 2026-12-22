@@ -1454,7 +1454,7 @@ function CompactionInspector({ sessionId, role, content }: { sessionId: string; 
         if (next && event === null && !loading) load();
       }}
     >
-      <summary>{t('What was compacted')}</summary>
+      <summary className="fs-sum">{t('What was compacted')}</summary>
       {opened && (
         <div className="fs-ctx__compaction-body">
           {loading && <p className="fs-ctx__note">{t('Checking…')}</p>}
@@ -1566,7 +1566,7 @@ function ModelCallsInspector({ sessionId }: { sessionId: string }) {
         if (next && rows === null && !loading) load();
       }}
     >
-      <summary>{t('Model calls')}</summary>
+      <summary className="fs-sum">{t('Model calls')}</summary>
       {opened && (
         <div className="fs-ctx__compaction-body">
           {loading && <p className="fs-ctx__note">{t('Checking…')}</p>}
@@ -1814,7 +1814,7 @@ function PlanStepsCard({ steps, revision, warnings }: { steps: PlanStepView[]; r
   const visible = expanded ? steps : preview.shown;
   return (
     <details className="fs-studio__thinking" data-testid="plan-steps-card">
-      <summary>
+      <summary className="fs-sum">
         {t('Plan steps')} ({done}/{steps.length}){typeof revision === 'number' ? ` · rev ${revision}` : ''}
       </summary>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1928,7 +1928,7 @@ function AdviceCard({ advice }: { advice: AdvisorAdvice[] }) {
         ].filter(Boolean).join(' · ');
         return (
           <details key={`${a.trigger}-${i}`} className="fs-studio__thinking" data-testid="turn-advice-item" data-tone={a.ok ? undefined : 'danger'}>
-            <summary>
+            <summary className="fs-sum">
               {a.ok
                 ? a.noAdvice
                   ? t('Advice ({trigger}): nothing to add', { trigger })
@@ -1954,7 +1954,7 @@ function StrategyLine({ strategy }: { strategy: TurnStrategy }) {
   // collapsed body, not in the one line everyone sees.
   return (
     <details className="fs-studio__thinking" data-testid="turn-strategy">
-      <summary>
+      <summary className="fs-sum">
         {t('Strategy: {method} · {profile}{reason}', { method, profile, reason: '' })}
       </summary>
       {strategy.recipeId && <p className="fs-prose">{t('Active recipe: {id}', { id: strategy.recipeId })}</p>}
@@ -2017,7 +2017,7 @@ function ContextReceiptCard({ turn }: { turn: Turn }) {
   if (!receipts || receipts.length === 0) return null;
   return (
     <details className="fs-ctx__compaction" data-testid="context-receipts">
-      <summary>{t('Context used ({n}) — why', { n: receipts.length })}</summary>
+      <summary className="fs-sum">{t('Context used ({n}) — why', { n: receipts.length })}</summary>
       <ul className="fs-ctx__compaction-body">
         {receipts.slice(0, 40).map((r, i) => {
           const href = /^https?:\/\//i.test(r.ref) ? r.ref : '';
@@ -2599,7 +2599,7 @@ function CoverageMap({ coverage }: { coverage: CoverageItem[] }) {
   const pending = coverage.length - covered - insufficient;
   return (
     <details className="fs-studio__thinking" data-testid="research-coverage">
-      <summary>
+      <summary className="fs-sum">
         {t('Coverage map')} · {t('{covered} covered, {thin} thin, {pending} pending', { covered, thin: insufficient, pending })}
       </summary>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>

@@ -645,7 +645,7 @@ function Review({ flash, onBack, onChanged }: { flash: (m: string) => void; onBa
       </div>
       {data.rejected.length > 0 && (
         <details className="fs-exr__dropped">
-          <summary>
+          <summary className="fs-sum">
             {tn(data.rejected.length, '{n} correction the parser refused', '{n} corrections the parser refused')}
           </summary>
           <ul>

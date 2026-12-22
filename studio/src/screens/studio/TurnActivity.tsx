@@ -57,7 +57,7 @@ export function TurnActivity({ turn }: { turn: Turn }) {
 
   return (
     <details className="fs-turn-activity" data-testid="turn-activity">
-      <summary>{t('Activity')}{summary ? ` · ${summary}` : ''}</summary>
+      <summary className="fs-sum">{t('Activity')}{summary ? ` · ${summary}` : ''}</summary>
       <div className="fs-turn-activity__body">
         <p className="fs-turn-activity__key">
           {t('Models')}: {models.size}
