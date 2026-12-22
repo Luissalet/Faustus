@@ -3828,23 +3828,38 @@ class McpManager:
                 lines.append(f"  - {t['qualified_name']}: {desc}{args_hint}")
         return "\n".join(lines)
 
+    def _server_subjects(self) -> Dict[str, str]:
+        """What each app's connector is for, in a few words: its own subject and those of the apps it took in."""
+        from src.app_topics import TOPICS
+        try:
+            servers = self.app_servers()
+        except Exception as e:  # noqa: BLE001 - the listing works without it
+            logger.debug("subjects of the connectors not read: %s", e)
+            return {}
+        out: Dict[str, List[str]] = {}
+        for app, server_id in servers.items():
+            if app in TOPICS and len(out.setdefault(server_id, [])) < 3:
+                out[server_id].append(TOPICS[app][0])
+        return {server_id: "; ".join(subjects) for server_id, subjects in out.items()}
+
     def _scoped_tool_descriptions(
         self,
         by_server: Dict[str, List[Dict]],
         relevant_tools: Set[str],
         budget_tokens: int,
     ) -> str:
-        """One line per selected tool (grouped by server) + one line per
-        connected server with nothing selected this turn. Hard-capped at
+        """One line per selected tool (grouped by server) + what every other
+        connected server is for: the model can only look up what it knows is
+        there, and "Kafka's Hoard: 387 more tools" does not say that the
+        papers are in it. Hard-capped at
         ``budget_tokens`` (rough chars/4 estimate) so a turn that selected a
         lot of MCP tools still can't blow the window back up.
         """
+        chosen = any(t["qualified_name"] in relevant_tools for tools in by_server.values() for t in tools)
         lines = [
             "\n\nExternal MCP tools relevant to this turn (already sent as native "
             "function schemas — this is just a one-line reminder of what each "
-            "does). Other connected servers are summarized below; call "
-            "`lookup_tools` to search and load any of their tools by name or "
-            "description."
+            "does)." if chosen else "\n"
         ]
         char_budget = max(0, budget_tokens) * 4
         used = len(lines[0])
@@ -3872,12 +3887,19 @@ class McpManager:
                 if not _add(f"  - {t['qualified_name']}: {desc}"):
                     break
 
-        for server_name, server_tools in by_server.items():
-            represented = any(t["qualified_name"] in relevant_tools for t in server_tools)
-            if represented:
-                continue
-            n = len(server_tools)
-            _add(f"\n{server_name}: {n} more tool{'s' if n != 1 else ''} — call lookup_tools to load them")
+        rest = {name: tools for name, tools in by_server.items()
+                if not any(t["qualified_name"] in relevant_tools for t in tools)}
+        if rest:
+            about = self._server_subjects()
+            _add("\nOther connected servers, with how many tools each has. `lookup_tools` with the server's name loads them:")
+            apps = {name: tools for name, tools in rest.items() if not name.startswith("Built-in: ")}
+            for server_name, server_tools in apps.items():
+                what = about.get(server_tools[0]["server_id"], "")
+                if not _add(f"- {server_name}{': ' + what if what else ''} ({len(server_tools)})"):
+                    break
+            if len(rest) > len(apps):
+                _add("- Built-in: " + ", ".join(f"{name.partition(': ')[2]} ({len(tools)})"
+                                                 for name, tools in rest.items() if name not in apps))
 
         if len(lines) == 1:
             return ""

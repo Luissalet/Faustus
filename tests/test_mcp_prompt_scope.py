@@ -57,14 +57,30 @@ class TestScopedBlock:
         # Every other tool from server0/server1 must NOT get its own line.
         assert "mcp__server0__tool1:" not in block
         assert "mcp__server1__tool6:" not in block
-        # server2 had nothing selected: one "more tools" line, not 20 lines.
-        assert "Server 2: 20 more tools" in block
+        # server2 had nothing selected: one line with its count, not 20 lines.
+        assert "- Server 2 (20)" in block
         assert "mcp__server2__tool0" not in block
-        # server0/server1 are represented, so they get no "more tools" line
-        # even though only one of their 20 tools was selected.
-        assert "Server 0: 20 more tools" not in block
-        assert "Server 1: 20 more tools" not in block
+        # server0/server1 are represented, so they get no such line even
+        # though only one of their 20 tools was selected.
+        assert "Server 0 (20)" not in block
+        assert "Server 1 (20)" not in block
         assert "lookup_tools" in block
+
+    def test_an_app_says_what_it_is_for_and_builtin_servers_share_a_line(self, monkeypatch):
+        monkeypatch.setattr("src.settings.get_setting", _fake_get_setting())
+        mgr = _manager_with_servers(3, 20)
+        monkeypatch.setattr(mgr, "app_servers", lambda: {"kafka": "server2", "tantalus": "server1", "phileas": "server1"})
+        for number, name in ((0, "Built-in: Brain"),):
+            for tools in (mgr._connections, ):
+                tools[f"server{number}"]["name"] = name
+        monkeypatch.setattr(mgr, "_grouped_prompt_tools", lambda _map=None, _all=mgr._grouped_prompt_tools: {
+            {"Server 0": "Built-in: Brain"}.get(name, name): rows for name, rows in _all(_map).items()})
+        block = mgr.get_tool_descriptions_for_prompt({}, relevant_tools=set())
+        from src.app_topics import TOPICS
+        assert f"- Server 2: {TOPICS['kafka'][0]} (20)" in block
+        assert f"{TOPICS['tantalus'][0]}; {TOPICS['phileas'][0]} (20)" in block
+        assert "- Built-in: Brain (20)" in block
+        assert "already sent as native" not in block            # nothing was: the heading would be false
 
     def test_block_is_capped_at_the_budget(self, monkeypatch):
         monkeypatch.setattr("src.settings.get_setting", _fake_get_setting(budget=1500))

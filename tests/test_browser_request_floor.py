@@ -50,7 +50,8 @@ def test_the_floor_adds_route_level_browser_intent_before_expansion():
     assert "not relevant_tools" in block            # a caller-pinned scope is a ceiling
     assert "builtin_browser\" not in disabled_tools" in block
     assert "_research_turn" in block               # web research turns get the browser too
-    assert '"web_search" in set(_relevant_tools' in src[src.rindex("_research_turn = ", 0, floor):floor]
+    rule = src[src.rindex("_research_turn = ", 0, floor):floor]
+    assert "forced_tools" in rule and "_intent" in rule and "in set(_relevant_tools" not in rule   # `web_search` is in every set
 
 
 class _Mgr:

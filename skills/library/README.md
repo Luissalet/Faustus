@@ -260,3 +260,8 @@ investor or quote.
 
 `explain-with-diagram` answers a "how does X work" or "compare these" question with a picture inside the reply: an inline SVG diagram or a short HTML page (both run in Studio's sandboxed frame with the Run button) or a `chart` block, built only from values in the conversation.
 
+## Errands across the person's apps
+
+`errands-across-apps` says how to carry out one request that touches several apps: what is asked and from whom each part gets its data,
+which thing is the right one, what to do when two apps disagree, and how to check what was left. It has three worked errands with the
+reasons for each step. Faustus adds it by itself to a turn that crosses two or more apps (`src/family_work.py`), installed or not.

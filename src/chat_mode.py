@@ -62,7 +62,7 @@ _ALIASES = {
 #: authorization decision.
 PINNED_SETTINGS: Tuple[str, ...] = (
     # which tools carry a schema, and how
-    "agent_tool_exposure", "agent_tool_catalog", "agent_tool_schema_slim",
+    "agent_tool_exposure", "agent_app_kit", "agent_tool_catalog", "agent_tool_schema_slim",
     "agent_tool_preflight", "agent_sticky_toolset", "agent_sticky_toolset_max",
     "agent_context_tools_enabled",
     # optional context blocks

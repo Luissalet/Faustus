@@ -275,6 +275,10 @@ DEFAULT_SETTINGS = {
     # one-line catalog entries until the request or the model asks for them,
     # instead of carrying a full schema on every turn.
     "agent_tool_exposure": True,
+    # A request about what the person keeps in their apps carries the search over
+    # all of them and the first tools of the ones it is about
+    # (ToolIndex.app_kit, src/app_topics.py), with the rules of such work.
+    "agent_app_kit": True,
     # Mid-turn context pressure (src/context_compactor.apply_midturn_pressure):
     # each agent round spills fat/old tool results to data/context_overflow and
     # folds history so a long overnight turn stays under a soft ceiling instead

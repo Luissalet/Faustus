@@ -73,3 +73,49 @@ def test_topics_name_real_apps():
     from src import plugins
     assert set(app_topics.TOPICS) - set(plugins.load_plugins()) <= {"magellan"}
     assert tool_index.APP_TOPIC_FLOOR
+
+
+# -- the first tools of the apps a request is about ---------------------------------------------------------------------
+
+@pytest.fixture
+def kit(index, monkeypatch):
+    index._corpus["mcp"].update({"mcp__h1__hub_things": "Things of every app", "mcp__h1__hub_convert": "Turn into",
+                                 "mcp__family__proposal_open": "Open a proposal", "mcp__k1__docs_list": "Contratos y papeles archivados"})
+    index._app_servers["hoardhub"] = "h1"
+    monkeypatch.setattr(app_topics, "SHARED", {"convert": ("pantalla",), "propose": ("calendario pantalla",)})
+    monkeypatch.setattr(app_topics, "FIRST", {"kafka": ("docs_list", "deadlines_list", "gone_tool"), "gamerhoard": ("gamer_list",),
+                                              "convert": ("hub_convert",), "propose": ("proposal_open",)})
+    return index
+
+
+def test_the_apps_of_a_request_bring_their_first_tools_and_the_search_over_everything(kit):
+    assert kit.app_kit("factura y plazo de enero") == ["mcp__h1__hub_things", "mcp__k1__docs_list", "mcp__k1__deadlines_list"]
+
+
+def test_each_part_of_an_errand_brings_its_own_app(kit):
+    names = kit.app_kit("mira la factura con su plazo final. Apunta tambien la partida del juego nuevo")
+    assert names[0] == "mcp__h1__hub_things" and set(names[1:]) == {"mcp__k1__docs_list", "mcp__k1__deadlines_list", "mcp__g1__gamer_list"}
+
+
+def test_the_words_of_an_app_find_it_when_its_subjects_do_not(kit, monkeypatch):
+    monkeypatch.setattr(tool_index, "APP_WORDS_WEIGHT", 0.8)            # these toy vectors give no closeness at all
+    assert "mcp__k1__docs_list" in kit.app_kit("busca los contratos archivados sobre papeles")
+    assert kit._app_words("contratos archivados").keys() == {"k1"}
+
+
+def test_what_the_hub_does_for_any_app_comes_with_its_tools_and_faustus_itself_brings_nothing(kit):
+    assert kit.app_kit("la pantalla de siempre otra vez") == ["mcp__h1__hub_things", "mcp__h1__hub_convert", "mcp__family__proposal_open"]
+    assert kit.app_kit("mira en mi calendario cualquier cosa") == []
+    assert kit.app_kit("factura y plazo de enero", candidate_filter=lambda name: name.endswith("docs_list")) == ["mcp__k1__docs_list"]
+
+
+def test_every_first_tool_belongs_to_an_app_or_to_what_the_hub_does():
+    assert set(app_topics.FIRST) <= set(app_topics.TOPICS) | set(app_topics.SHARED) and set(app_topics.SHARED) <= set(app_topics.FIRST)
+    assert max(len(names) for names in app_topics.FIRST.values()) <= 6
+
+
+def test_a_turn_about_the_apps_carries_how_to_work_with_them_and_the_others_do_not():
+    from src import agent_loop
+    rules = agent_loop._domain_rules_for_tools({"mcp__h1__hub_things", "ask_user"})
+    assert len(rules) == 1 and rules[0].startswith("## The person's apps") and agent_loop._domain_rule_names_for_tools({"mcp__h1__hub_things"}) == ["family"]
+    assert agent_loop._domain_rules_for_tools({"ask_user", "update_plan", "web_search_x"}) == []

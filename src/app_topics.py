@@ -9,6 +9,10 @@ and English, let tool search find the app first and then look inside it
 one keeps its own line and points at its host.
 
 Whole requests are not copied here: a phrase names a subject the app covers.
+
+`FIRST` holds the tools the work with an app starts with: look for the thing, read it, add one. A request says «¿hasta cuándo
+tengo contrato?», which resembles no description of a tool; once the app is known, these are the ones that answer it. A name
+with no such tool in the connector is ignored, so a list here never breaks when an app changes.
 """
 from __future__ import annotations
 
@@ -128,4 +132,69 @@ TOPICS: Dict[str, Tuple[str, ...]] = {
                "library of printable models"),
     "writer": ("escribir una novela o un capítulo", "personajes y capítulos de mi novela", "revisar un manuscrito",
                "draft a chapter", "characters of my novel", "worldbuilding notes"),
+}
+
+#: What the Hub does for things of any app, by subject. The subjects point at the Hub's connector.
+SHARED: Dict[str, Tuple[str, ...]] = {
+    "convert": ("convertir una cosa en otra", "sacar una presentación de un artículo", "pasar una factura a las cuentas",
+                "rehacer lo que se quedó viejo", "turn one thing into another", "make a deck from an article",
+                "redo what is out of date"),
+    "propose": ("déjame los cambios propuestos y yo decido", "sugiere correcciones sin tocar el original",
+                "corrige las erratas y propónmelas", "leave me the changes as proposals", "suggest corrections without touching it"),
+    "decide": ("conservar o descartar los cambios propuestos", "deshacer unos cambios que conservé",
+               "keep or discard proposed changes", "undo changes I kept"),
+    "tonight": ("que se haga esta noche", "déjalo para esta noche y mañana lo miro", "have it done tonight",
+                "leave it for tonight"),
+    "open": ("abrir una aplicación que está cerrada", "open an app that is closed"),
+}
+
+#: The tools the work starts with, by app (or by what the Hub does), without the connector's prefix.
+FIRST: Dict[str, Tuple[str, ...]] = {
+    "convert": ("hub_convert", "hub_routes", "hub_stale", "hub_redo"),
+    "propose": ("proposal_open", "proposal_add", "proposal_ready"),
+    "decide": ("hub_proposals", "hub_proposal_get", "hub_proposal_decide", "hub_proposal_undo"),
+    "tonight": ("night_shift_queue",),
+    "open": ("hub_start_app",),
+    "argus": ("screen_search",),
+    "atlas": ("atlas_projects", "atlas_files_search", "atlas_project_create", "atlas_material_save"),
+    "babel": ("docs_search", "api_lookup", "api_check_code"),
+    "borges": ("library_search", "library_read"),
+    "cassandra": ("svc_status", "svc_incidents", "svc_why_down", "logs_search"),
+    "cicero": ("deck_list", "deck_get", "deck_from_markdown"),
+    "coase": ("coase_search", "coase_create_case", "market_search", "watchlists_list"),
+    "cookhoard": ("find_recipes", "get_recipe", "update_recipe", "shopping_list", "shopping_add_lines", "pantry_list"),
+    "cyrano": ("reading_create", "voice_profile_list", "transcript_create"),
+    "daguerre": ("photos_search",),
+    "darwin": ("darwin_find", "darwin_add"),
+    "diskhoard": ("disk_status", "disk_find"),
+    "drucker": ("drucker_engagements", "drucker_engagement_get"),
+    "echo": ("clip_recent", "clip_search"),
+    "funes": ("scribe_search", "minutes_get", "activity_search"),
+    "galton": ("galton_overview", "suites_list", "runs_list"),
+    "gamerhoard": ("gamer_list", "gamer_get", "gamer_add", "gamer_log_session"),
+    "gulliver": ("place_search", "model_list"),
+    "hermes": ("hermes_today", "hermes_search", "shipments_list", "trips_list", "watcher_list"),
+    "homehoard": ("home_find_item", "home_add_item", "home_item_details", "maintenance_list"),
+    "hypatia": ("subjects_list", "questions_search", "cards_add", "study_plan"),
+    "jobhunter": ("list_jobs", "get_application"),
+    "kafka": ("docs_list", "doc_get", "doc_add_text", "deadlines_list", "deadline_add"),
+    "ledger": ("add_entry", "search_entries", "subscriptions_list", "subscription_create"),
+    "links": ("list_links", "search_links", "read_link", "save_link"),
+    "lumiere": ("media_list", "project_list", "project_create"),
+    "magellan": ("magellan_search", "magellan_read"),
+    "mercator": ("posts_list", "crm_list"),
+    "midas": ("market_search", "watchlists_list"),
+    "mopple": ("mopple_known", "mopple_note", "mopple_library_search"),
+    "nightingale": ("data_list", "data_open"),
+    "people": ("find_people", "get_person", "upsert_person", "add_fact", "add_reminder", "commitment_add"),
+    "phidias": ("project_list", "project_create", "remodel_plan"),
+    "phileas": ("shipments_list", "trips_list", "track_number"),
+    "prometheus": ("sparks_overview", "models_list", "jobs_list"),
+    "seurat": ("model_list", "model_create"),
+    "shannon": ("shannon_check", "shannon_parts"),
+    "talos": ("svc_status", "activity_search", "disk_status"),
+    "tantalus": ("watcher_list", "watcher_create"),
+    "vitruvius": ("design_search", "app_project_list"),
+    "vulcan": ("models_search", "print_queue_add"),
+    "writer": ("wh_search", "wh_list_projects", "wh_list_writings", "wh_get_writing"),
 }

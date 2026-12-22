@@ -22,12 +22,14 @@ much better than nothing: 10/20 top-1 on the benchmark in
 """
 
 import logging
+import math
 import hashlib
 import os
 import re
 import threading
 import time
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 from typing import Callable, Dict, List, Optional, Set
 
@@ -166,6 +168,28 @@ APP_TOPIC_MARGIN = 0.06
 #: How much nearer it has to be when there is little to go on: a request of two
 #: words («sí, hazlo»), or one the tool descriptions found nothing for.
 APP_TOPIC_DOUBT = 0.1
+#: Apps whose first tools one request can bring.
+APP_KIT_APPS = 4
+#: What the words of an app add to the closeness of its subjects. Measured on the 41 apps with 135 written requests: the right
+#: app is among the chosen ones in 120 with both, 106 with the subjects alone, for 1.2 apps per request.
+APP_WORDS_WEIGHT = 0.4
+_COMMON_WORDS = frozenset(
+    "para como esta este estos estas pero cuando donde sobre entre desde hasta todo toda todos todas cada tiene tengo quiero hazme dame dime cosa "
+    "cosas puedo hacer haga hace hecho antes despues ahora luego mismo misma that this with from what when where have your they them their will "
+    "would should also into about then than been were which there here just only some more most other".split())
+_PART_RE = re.compile(r"(?:[.;:\n]+|,\s+(?=(?:y|e|pon|mete|apunta|añade|saca|guarda|haz|and|then|put|add|save|make|set)\b))\s*", re.IGNORECASE)
+
+
+def _word_stems(text: str) -> Set[str]:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(text or "").lower()) if not unicodedata.combining(c))
+    return {word[:6] for word in re.findall(r"[a-z]{4,}", plain) if word not in _COMMON_WORDS}
+
+
+def _request_parts(text: str) -> List[str]:
+    """The whole request and, when it orders several things, each of them (at most eight)."""
+    whole = " ".join(str(text or "").split())[:600]
+    parts = [part.strip() for part in _PART_RE.split(str(text or "")[:2400]) if len(re.findall(r"\w{4,}", part)) >= 2]
+    return [whole, *(p[:300] for p in parts if p != whole)][:9] if len(parts) > 1 else [whole]
 
 
 def tool_embed_model() -> str:
@@ -918,6 +942,14 @@ class ToolIndex:
             self._app_servers = dict(apps) if isinstance(apps, dict) else {}
         except Exception as e:  # noqa: BLE001 - search works without the app lane
             logger.debug("app topics not refreshed: %s", e)
+        if self._app_servers:
+            try:
+                for lane in self._lanes:
+                    if getattr(lane, "model", "") in APP_TOPIC_FLOOR:
+                        self._subject_table(lane)
+                self._app_words("")
+            except Exception as e:  # noqa: BLE001 - the first request computes them then
+                logger.debug("app subjects not prepared: %s", e)
         if changed:
             logger.info("Indexed %d MCP tools (%d changed)", len(docs), changed)
 
@@ -1072,22 +1104,134 @@ class ToolIndex:
             if getattr(lane, "model", "") not in APP_TOPIC_FLOOR:
                 continue
             try:
-                known = getattr(self, "_topic_vectors", None)
-                if known is None or known[0] != lane.name:
-                    from src.app_topics import OWN, TOPICS
-                    pairs = [(app, phrase) for app, phrases in {"": OWN, **TOPICS}.items() for phrase in phrases]
-                    known = (lane.name, [app for app, _ in pairs], np.asarray(lane.encode([p for _, p in pairs])))
-                    self._topic_vectors = known
-                near = known[2] @ np.asarray(lane.encode([query]))[0]
+                subjects, vectors = self._subject_table(lane)
+                near = vectors @ np.asarray(lane.encode([query]))[0]
             except Exception as e:  # noqa: BLE001 - never fail a turn over ranking
                 logger.debug("app topics unavailable: %s", e)
                 continue
             best: Dict[str, float] = {}
-            for app, score in zip(known[1], near):
+            for app, score in zip(subjects, near):
                 if (not app or app in servers) and float(score) > best.get(app, -1.0):
                     best[app] = float(score)
             return sorted(((score, app, servers.get(app, "")) for app, score in best.items()), reverse=True)
         return []
+
+    def _subject_table(self, lane) -> tuple:
+        """(whose subject each row is, their vectors): Faustus's own under "", the apps', and what the Hub does for all.
+
+        Kept on disk with the descriptions' vectors and computed while indexing, not in the first turn that asks."""
+        from src.app_topics import OWN, SHARED, TOPICS
+        pairs = [(app, phrase) for app, phrases in {"": OWN, **TOPICS, **SHARED}.items() for phrase in phrases]
+        key = (lane.name, tuple(pairs))
+        kept = getattr(self, "_topic_vectors", None)
+        if kept is None or kept[0] != key:
+            cache = getattr(lane.collection, "_cache", None)
+            cache = cache if hasattr(cache, "remember") else None
+            rows = [cache.lookup(phrase) if cache else None for _, phrase in pairs]
+            missing = [i for i, row in enumerate(rows) if row is None]
+            if missing:
+                for i, vector in zip(missing, np.asarray(lane.encode([pairs[i][1] for i in missing]))):
+                    rows[i] = vector
+            if cache:
+                for (_, phrase), row in zip(pairs, rows):
+                    cache.remember(phrase, row)
+                cache.save()
+            self._topic_vectors = kept = (key, [app for app, _ in pairs], np.stack(rows))
+        return kept[1], kept[2]
+
+    def app_kit(self, query: str, *, candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
+        """The tools the work of this request starts with, when it is about things the person keeps in their apps.
+
+        A request about those things says what the person wants, not what a tool does: «¿hasta cuándo tengo contrato en
+        el piso?» ranks a deadline editor above the search of the papers. So the apps are found first, one part of the
+        request at a time because an errand often crosses several, and each brings its first tools (`FIRST`); with any of
+        them comes the search over the things of every app. Empty when the request is about no app."""
+        servers = getattr(self, "_app_servers", None) or {}
+        lane = next((x for x in self._lanes if getattr(x, "model", "") in APP_TOPIC_FLOOR), None)
+        if not servers or lane is None or not str(query or "").strip():
+            return []
+        from src.app_topics import FIRST, SHARED
+        hub = servers.get("hoardhub", "")
+        parts = _request_parts(query)
+        try:
+            subjects, vectors = self._subject_table(lane)
+            near = vectors @ np.asarray(lane.encode(parts)).T
+        except Exception as e:  # noqa: BLE001 - never fail a turn over ranking
+            logger.debug("app kit unavailable: %s", e)
+            return []
+        floor = APP_TOPIC_FLOOR[lane.model]
+        found: Dict[str, float] = {}
+        shared: Dict[str, float] = {}
+        for column, part in enumerate(parts):
+            said = self._app_words(part)
+            best: Dict[str, float] = {}
+            for app, score in zip(subjects, near[:, column]):
+                best[app] = max(best.get(app, -1.0), float(score))
+            own = best.get("", -1.0)
+            least = floor + (APP_TOPIC_DOUBT if len(re.findall(r"\w{4,}", part)) < 3 else 0.0)
+            scores = {app: score + APP_WORDS_WEIGHT * said.get(servers[app], 0.0) for app, score in best.items() if app in servers}
+            top = max(scores.values(), default=-1.0)
+            for app, score in scores.items():
+                if score >= max(least, own, top - APP_TOPIC_MARGIN):
+                    found[app] = max(found.get(app, 0.0), score)
+            for name in SHARED if hub else ():
+                if best[name] >= max(floor, own):
+                    shared[name] = max(shared.get(name, 0.0), best[name])
+        apps: List[str] = []
+        for app in sorted(found, key=lambda name: -found[name]):        # one app per connector, the nearest one it holds
+            if servers[app] not in [servers[a] for a in apps] and len(apps) < APP_KIT_APPS:
+                apps.append(app)
+        if not apps and not shared:
+            return []
+        corpus = getattr(self, "_corpus", None) or {}
+        known_names = {**(corpus.get("mcp") or {}), **(corpus.get("builtin") or {})}
+        out: List[str] = []
+
+        def offer(name: str, *where: str) -> None:
+            for full in (*(f"mcp__{server}__{name}" for server in where), f"mcp__family__{name}", name):
+                if full in known_names:
+                    if full not in out and (candidate_filter is None or candidate_filter(full)):
+                        out.append(full)
+                    return
+
+        if hub:
+            offer("hub_things", hub)
+        for app in apps:
+            for name in FIRST.get(app, ()):
+                offer(name, servers[app])
+        for subject in sorted(shared, key=lambda name: -shared[name])[:2]:
+            for name in FIRST.get(subject, ()):
+                offer(name, hub, *(servers[app] for app in apps))       # a tool every app has: that of the nearest one
+        return out
+
+    def _app_words(self, text: str) -> Dict[str, float]:
+        """How much of the vocabulary of `text` is each connector's own, from 0 to 1.
+
+        The words of an app are those of its tools' names and descriptions, which carry what people call things in both
+        languages. A word many apps use says little; one that only the kitchen uses says a lot."""
+        corpus = (getattr(self, "_corpus", None) or {}).get("mcp") or {}
+        kept = getattr(self, "_word_table", None)
+        if kept is None or kept[0] != len(corpus) or kept[1] is not corpus:
+            table: Dict[str, Counter] = {}
+            size: Counter = Counter()
+            for server in set((getattr(self, "_app_servers", None) or {}).values()):
+                table[server] = Counter()
+            for name, doc in corpus.items():
+                server = name.split("__")[1] if name.count("__") >= 2 else ""
+                if server in table:
+                    table[server].update(_word_stems((doc.partition("\n")[2] or doc) + " " + name.rsplit("__", 1)[-1].replace("_", " ")))
+                    size[server] += 1
+            shared = Counter(stem for words in table.values() for stem in words)
+            self._word_table = kept = (len(corpus), corpus, table, size, shared)
+        _count, _corpus, table, size, shared = kept
+        stems = _word_stems(text)
+        out: Dict[str, float] = {}
+        for server, words in table.items():
+            told = sum(math.log((len(table) + 1) / shared[stem]) * min(1.0, 0.2 + 8 * words[stem] / size[server])
+                       for stem in stems if words[stem])
+            if told:
+                out[server] = told / (told + 2.0)
+        return out
 
     def _with_app_picks(self, query: str, names: List[str], k: int, *,
                         candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:

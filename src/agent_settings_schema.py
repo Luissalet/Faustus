@@ -536,6 +536,9 @@ GROUPS: list[dict[str, Any]] = [
                   "Narrow, heavy tools (code graph, swarms, boards, goals and similar) appear as one-line "
                   "catalog entries until your request or the model asks for them, which saves context on "
                   "every other turn. They stay callable and discoverable."),
+            _bool("agent_app_kit", "Bring the first tools of the apps a request is about",
+                  "A request about your papers, money, people, recipes, house or presentations carries the search over "
+                  "all your apps and the everyday tools of the ones it is about, with a short note on how to work with them."),
             _bool("tool_gate_own_context_trusted", "Your own context does not trigger approvals",
                   "Your skills, saved memory, local MCP tool descriptions and the compiled context "
                   "packet are your own material, so they do not make shell commands and other gated "
