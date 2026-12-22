@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+from bisect import bisect_left
 from dataclasses import dataclass, field as dataclass_field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1735,14 +1736,19 @@ def _update_session_history(session, summary: str,
 
 #: File/module paths: at least one path separator, word-ish segments.
 #: Matches both POSIX (``src/context_budget.py``) and Windows
-#: (``C:\Users\x\file.py``) forms the repo's own paths take.
-_PATH_RE = re.compile(r'(?:[A-Za-z]:[\\/]|\.{1,2}/|~/|/)?(?:[\w.\-]+[\\/]){1,}[\w.\-]+')
+#: (``C:\Users\x\file.py``) forms the repo's own paths take. Without a prefix it
+#: only starts where a run of word characters does: trying again from every
+#: letter of one endless word (pasted base64, minified text) finds nothing new
+#: and holds the whole server for minutes.
+_PATH_RE = re.compile(r'(?:[A-Za-z]:[\\/]|\.{1,2}/|~/|/|(?<![\w.\-]))(?:[\w.\-]+[\\/]){1,}[\w.\-]+')
 _URL_RE = re.compile(r'https?://[^\s)>\]"\']+')
 #: A run of 7-64 hex chars. Filtered afterwards for at least one a-f letter
 #: so a plain decimal number (all-digit) is never misread as a hash.
 _HASH_RE = re.compile(r'\b[0-9a-fA-F]{7,64}\b')
+#: The digits are bounded for the same reason: a line of numbers with commas and
+#: no spaces would be read to its end from every number.
 _NUMBER_UNIT_RE = re.compile(
-    r'\b\d[\d,]*(?:\.\d+)?\s?(?:tokens?|ms|s|secs?|seconds?|min|mins?|minutes?'
+    r'\b\d[\d,]{0,63}(?![\d,])(?:\.\d+)?\s?(?:tokens?|ms|s|secs?|seconds?|min|mins?|minutes?'
     r'|h|hrs?|hours?|KB|MB|GB|TB|px|%|USD|\$|GHz|MHz)\b',
     re.IGNORECASE,
 )
@@ -1763,9 +1769,15 @@ def extract_protected_strings(text: str) -> List[str]:
     consumed: List[Tuple[int, int]] = []
 
     def _take(pattern: "re.Pattern[str]", predicate=None, strip_trailing_punct=False) -> None:
+        # The spans of the earlier patterns never overlap each other, and neither
+        # do the matches of this one, so only the last claimed span that starts
+        # before a match ends can touch it.
+        claimed = sorted(consumed)
+        starts = [s for s, _ in claimed]
         for m in pattern.finditer(text):
             span = m.span()
-            if any(span[0] < e and s < span[1] for s, e in consumed):
+            before = bisect_left(starts, span[1])
+            if before and claimed[before - 1][1] > span[0]:
                 continue  # already claimed by an earlier, higher-priority pattern
             candidate = m.group(0)
             if strip_trailing_punct:

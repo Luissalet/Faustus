@@ -6,6 +6,10 @@ must never be paraphrased away, whatever an LLM-based summarizer would have
 done with them.
 """
 
+import time
+
+import pytest
+
 from src.context_compactor import (
     compact_with_integrity,
     extract_protected_strings,
@@ -160,3 +164,18 @@ class TestCompactWithIntegrity:
         compact_with_integrity(messages, session_id="s6", keep_recent=4)
         assert len(messages) == original_len
         assert messages[0] is original_first
+
+
+@pytest.mark.parametrize("piece", ["a", "ñ", "1,", "deadbeef/1+", "a/b "])
+def test_one_endless_word_does_not_hold_the_server(piece):
+    """A pasted base64, a minified file or a line of numbers has no spaces: reading it must grow with its size."""
+    text = (piece * 150_000)[:150_000]
+    started = time.process_time()
+    extract_protected_strings(text)
+    assert time.process_time() - started < 3
+
+
+def test_paths_and_numbers_are_still_found_next_to_an_endless_word():
+    text = "x" * 5_000 + r" in src/a/b.py and C:\one\two.txt, ../up/c.md took 1,234 ms of 2.5 GB"
+    found = extract_protected_strings(text)
+    assert found == ["src/a/b.py", r"C:\one\two.txt", "../up/c.md", "1,234 ms", "2.5 GB"]
