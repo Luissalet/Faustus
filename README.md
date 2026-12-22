@@ -144,7 +144,7 @@ Do a task once and Faustus learns to repeat it. In **Teach a task**, or by sayin
 
 ### Procedures
 
-What is solved three times the same way becomes a program with a check in every step. From then on a request that fits it is answered without a model. If a step does not hold, for example because a page or an app changed, the model goes on from that step and what it does becomes the next version, tested against the earlier cases. The same request solved in two ways, one of them when something is missing, becomes one program with a condition. An answer you call wrong is checked against the model the next time. Pages are read with rules learned from the good cases (structured data, selectors, text next to a label). Totals, counts, differences and days left are worked out too. All this also works while the model is unloaded. The Procedures screen shows each one's steps in words, how often it ran, the tokens it saved and its versions; you can edit it, rehearse it, turn it off or go back. See [procedures](docs/api/procedures.md).
+What is solved three times the same way becomes a program with a check in every step. From then on a request that fits it is answered without a model, also from an app's panel, on a schedule or while the model is unloaded. If a step does not hold, because a page or an app changed, the model goes on from there and what it does becomes the next version, tested against the earlier cases. Pages are read with rules learned from the good cases; totals, counts and days left are worked out. The Procedures screen shows the steps in words, the tokens saved and the versions; you can edit, rehearse, turn off or go back. See [procedures](docs/api/procedures.md).
 
 ### Voice
 
