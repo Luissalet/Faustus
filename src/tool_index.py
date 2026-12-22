@@ -31,7 +31,7 @@ import time
 import unicodedata
 from collections import Counter
 from functools import lru_cache
-from typing import Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import src.embedding_lanes as _lanes_mod
 from src.tool_index_examples import EXAMPLES as _TOOL_EXAMPLES
@@ -173,6 +173,9 @@ APP_KIT_APPS = 4
 #: What the words of an app add to the closeness of its subjects. Measured on the 41 apps with 135 written requests: the right
 #: app is among the chosen ones in 120 with both, 106 with the subjects alone, for 1.2 apps per request.
 APP_WORDS_WEIGHT = 0.4
+#: How much of its vocabulary has to be an app's own to go by the words alone, and how far behind the best one another app may be.
+APP_WORDS_ALONE = 0.6
+APP_WORDS_MARGIN = 0.06
 _COMMON_WORDS = frozenset(
     "para como esta este estos estas pero cuando donde sobre entre desde hasta todo toda todos todas cada tiene tengo quiero hazme dame dime cosa "
     "cosas puedo hacer haga hace hecho antes despues ahora luego mismo misma that this with from what when where have your they them their will "
@@ -1139,20 +1142,26 @@ class ToolIndex:
             self._topic_vectors = kept = (key, [app for app, _ in pairs], np.stack(rows))
         return kept[1], kept[2]
 
-    def app_kit(self, query: str, *, candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
+    def app_kit(self, query: str, *, candidate_filter: Optional[Callable[[str], bool]] = None, by_words: bool = False) -> List[str]:
         """The tools the work of this request starts with, when it is about things the person keeps in their apps.
 
         A request about those things says what the person wants, not what a tool does: «¿hasta cuándo tengo contrato en
         el piso?» ranks a deadline editor above the search of the papers. So the apps are found first, one part of the
         request at a time because an errand often crosses several, and each brings its first tools (`FIRST`); with any of
-        them comes the search over the things of every app. Empty when the request is about no app."""
+        them comes the search over the things of every app. Empty when the request is about no app.
+
+        ``by_words`` goes by the vocabulary of each app alone, without a vector: for a turn whose encoder is too busy to
+        answer. It asks for a clearer sign, so it stays silent more often."""
         servers = getattr(self, "_app_servers", None) or {}
         lane = next((x for x in self._lanes if getattr(x, "model", "") in APP_TOPIC_FLOOR), None)
-        if not servers or lane is None or not str(query or "").strip():
+        if not servers or (lane is None and not by_words) or not str(query or "").strip():
             return []
         from src.app_topics import FIRST, SHARED
-        hub = servers.get("hoardhub", "")
         parts = _request_parts(query)
+        if by_words:
+            found, shared = self._apps_by_words(parts, servers, FIRST, SHARED)
+            return self._first_tools(found, shared, servers, candidate_filter)
+        hub = servers.get("hoardhub", "")
         try:
             subjects, vectors = self._subject_table(lane)
             near = vectors @ np.asarray(lane.encode(parts)).T
@@ -1177,6 +1186,32 @@ class ToolIndex:
             for name in SHARED if hub else ():
                 if best[name] >= max(floor, own):
                     shared[name] = max(shared.get(name, 0.0), best[name])
+        return self._first_tools(found, shared, servers, candidate_filter)
+
+    def _apps_by_words(self, parts: Sequence[str], servers: Mapping[str, str], first: Mapping[str, Any],
+                       shared: Mapping[str, Sequence[str]]) -> Tuple[Dict[str, float], Dict[str, float]]:
+        """The apps, and what is asked of any of them, that the words of the request point at."""
+        app_of = {servers[app]: app for app in reversed([a for a in first if a in servers])}
+        found: Dict[str, float] = {}
+        asked: Dict[str, float] = {}
+        for part in parts:
+            said = {server: score for server, score in self._app_words(part).items() if server in app_of}
+            top = max(said.values(), default=0.0)
+            for server, score in said.items():
+                if score >= max(APP_WORDS_ALONE, top - APP_WORDS_MARGIN):
+                    found[app_of[server]] = max(found.get(app_of[server], 0.0), score)
+            stems = set(_word_stems(part))
+            for name, phrases in shared.items():
+                share = max((len(stems & set(told)) / len(told) for told in map(_word_stems, phrases) if len(told) > 1), default=0.0)
+                if share >= 0.6:
+                    asked[name] = max(asked.get(name, 0.0), share)
+        return found, asked
+
+    def _first_tools(self, found: Mapping[str, float], shared: Mapping[str, float], servers: Mapping[str, str],
+                     candidate_filter: Optional[Callable[[str], bool]]) -> List[str]:
+        """The first tools of these apps and of what is asked of any of them, the nearest first."""
+        from src.app_topics import FIRST
+        hub = servers.get("hoardhub", "")
         apps: List[str] = []
         for app in sorted(found, key=lambda name: -found[name]):        # one app per connector, the nearest one it holds
             if servers[app] not in [servers[a] for a in apps] and len(apps) < APP_KIT_APPS:

@@ -1226,6 +1226,16 @@ def _enrich_web_sources(sources: list) -> list:
     return out
 
 
+async def _kit_by_words(tool_idx: Any, query: str) -> Set[str]:
+    """The first tools of the apps a request names by their words, when the vectors do not arrive in time."""
+    try:
+        return set(await asyncio.wait_for(asyncio.to_thread(functools.partial(tool_idx.app_kit, query, by_words=True)),
+                                          timeout=_TOOL_SELECTION_TIMEOUT_SECONDS))
+    except Exception:  # noqa: BLE001 - the keyword selection still stands
+        logger.debug("[tool-rag] first tools of the apps by their words skipped", exc_info=True)
+        return set()
+
+
 def _beside_the_apps(retrieved: set, kit: set, query: str) -> Tuple[Set[str], Set[str]]:
     """What retrieval brought besides the first tools of the apps the request is about: ``(left out, listed without schema)``.
 
@@ -10694,6 +10704,8 @@ async def _stream_agent_loop_body(
                                 _app_kit = set(await asyncio.wait_for(
                                     asyncio.to_thread(tool_idx.app_kit, _retrieval_query),
                                     timeout=_TOOL_SELECTION_TIMEOUT_SECONDS)) - disabled_tools
+                            except asyncio.TimeoutError:
+                                _app_kit = await _kit_by_words(tool_idx, _retrieval_query) - disabled_tools
                             except Exception:  # noqa: BLE001 - what retrieval found still stands
                                 logger.debug("[tool-rag] first tools of the apps skipped", exc_info=True)
                             if _app_kit:
@@ -10717,6 +10729,8 @@ async def _stream_agent_loop_body(
                             _TOOL_SELECTION_TIMEOUT_SECONDS,
                         )
                         _relevant_tools = None
+                        if bool(get_setting("agent_app_kit", True)):
+                            _app_kit = await _kit_by_words(tool_idx, _retrieval_query) - disabled_tools
         except Exception as e:
             logger.warning(f"[tool-rag] Retrieval failed, using keyword fallback: {e}")
             _relevant_tools = None
@@ -10731,6 +10745,7 @@ async def _stream_agent_loop_body(
             _retrieval_query, match_substrings=True,
             pending_cancel=pending_cancel,
         ))
+        _relevant_tools |= _app_kit
         logger.info(f"[tool-rag] Keyword fallback selected: {sorted(_relevant_tools - ALWAYS_AVAILABLE)}")
         if _hot_seed is None:
             _hot_seed = set(_relevant_tools)
