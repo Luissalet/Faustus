@@ -442,7 +442,7 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   display: none;
 }
 
-.fs-palette__tool-context { display: block; color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-palette__tool-context { margin-inline-start: 12px; color: var(--fs-text-3); font-size: var(--fs-label-size); }
 .fs-project-picker { list-style: none; padding: 0; margin-block: var(--fs-space-4); }
 .fs-project-picker li + li { border-block-start: 1px solid var(--fs-border); }
 .fs-project-picker a { display: flex; align-items: center; gap: var(--fs-space-3); padding: var(--fs-space-2) var(--fs-space-3); color: var(--fs-text-1); text-decoration: none; }

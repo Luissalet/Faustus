@@ -19312,3 +19312,15 @@ Lo que Faustus tarda entre recibir la petición y llamar al modelo, y entre una 
 - **Arranque**: sin recogida de basura mientras se importa, y `chromadb` solo se carga si su servidor contesta.
 
 Pruebas: `tests/test_turn_overhead.py`, `tests/test_quick_routes.py`.
+
+## Al lado de la conversación y pantallas de Studio
+
+- **Al lado** (`studio/src/screens/beside/`, `docs/ui/beside.md`). Lo que Faustus toca se abre en su forma: papel, tabla, código con diferencias, página, imagen, PDF o pieza 3D. `Paper.tsx` coloca cada cambio en el texto y su motivo al margen; `useChangeKeys.ts` lleva J, K, A, X y Z (con Alt, también escribiendo). Sirve igual para sugerencias de documentos, cambios de ficheros del último turno y propuestas de las apps.
+- **Rutas**: `POST /api/workspace/undo_change` deshace un solo cambio con la revisión leída; `GET /api/workspace/raw` da los bytes de un fichero del espacio de trabajo; `/api/hoard/proposals…` pasa la bandeja de propuestas del Hub; `POST /api/documents/{id}/suggestions/decided` cuenta al gusto de la familia lo conservado y lo descartado.
+- **El documento abierto** (`_turn_targets_active_document` en `src/agent_loop.py`). Cuenta como pedido sobre él nombrar su título o pedir repasarlo, corregirlo o acortarlo. Sin inicio de sesión, el agente encuentra los documentos de la única persona que hay (`_owned_document_query`).
+- **Procedimientos y documentos** (`src/procedures/turn.py`). Un paso que toca un documento manda a la página el mismo aviso que el bucle del agente.
+- **Código en una respuesta** (`_scoped_fenced_tool_names`). Un bloque de Python, Bash, PowerShell o SQL dentro de una respuesta con texto es parte de la respuesta, no una llamada mal escrita.
+- **La conversación**. Los pasos se leen como frases (`studio/src/screens/studio/steps.ts`) y se pliegan al terminar; una pregunta se contesta con 1 a 9 (con Alt desde la caja de escribir). Volver a una conversación ya abierta enseña al momento lo que había y luego lo confirma (`openedBefore` en `Studio.tsx`).
+- **Pantallas**. Una línea de cabecera con el nombre, lo que hay y las acciones, y el contenido a todo el ancho. El detalle aparece al elegir algo. Reglas en `DESIGN.md`.
+- **Sin conexión** (`static/sw.js`, `studio/src/shell/useLine.ts`). Se guarda la última respuesta buena de las lecturas de `KEPT_READS` (160 como mucho) y se enseña cuando la red no contesta, con el aviso de cuándo se guardó.
+- **Pruebas.** `studio/checks/paper.check.mjs`, `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`, `tests/test_procedures_loop.py`, `tests/test_task24_fallback_and_result_format.py`.

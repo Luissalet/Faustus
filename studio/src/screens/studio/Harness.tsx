@@ -290,7 +290,7 @@ export function HarnessCard({
         </span>
         <span className="fs-trace__meta">
           {tn(summary.toolCalls, '{n} tool', '{n} tools')}
-          {summary.failedCalls ? ` · ${t(outcomeWords.failed, { n: summary.failedCalls })}` : ''}
+          {summary.failedCalls ? ` · ${outcomeWords.failed === '{n} failed' ? tn(summary.failedCalls, '{n} failed#step', '{n} failed#steps') : t(outcomeWords.failed, { n: summary.failedCalls })}` : ''}
           {summary.mutations.length ? ` · ${tn(summary.mutations.length, '{n} change', '{n} changes')}` : ''}
           {` · ${t(outcomeWords.stop)}`}
         </span>

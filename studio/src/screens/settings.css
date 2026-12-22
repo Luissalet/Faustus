@@ -46,6 +46,7 @@
 
 .fs-set__body {
   min-inline-size: 0;
+  max-inline-size: 940px;
 }
 
 .fs-set__find { display: flex; align-items: center; gap: var(--fs-space-2); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); padding: 8px; margin-block-end: var(--fs-space-3); color: var(--fs-text-2); }
@@ -296,45 +297,9 @@
   opacity: 0.6;
 }
 
-.fs-set__toggle input {
-  position: absolute;
-  opacity: 0;
-  inline-size: 1px;
-  block-size: 1px;
-}
-
+/* The input is the switch itself (base.css). */
 .fs-set__toggle-track {
-  position: relative;
-  inline-size: 34px;
-  block-size: 20px;
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-border-strong);
-  transition: background-color var(--fs-duration-fast) var(--fs-ease);
-}
-
-.fs-set__toggle-track::after {
-  content: '';
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  inline-size: 16px;
-  block-size: 16px;
-  border-radius: 50%;
-  background: #fff; /* guard-ok: the knob is white on both track colours by design */
-  transition: translate var(--fs-duration-fast) var(--fs-ease-spring);
-}
-
-.fs-set__toggle input:checked + .fs-set__toggle-track {
-  background: var(--fs-brand);
-}
-
-.fs-set__toggle input:checked + .fs-set__toggle-track::after {
-  translate: 14px 0;
-}
-
-.fs-set__toggle input:focus-visible + .fs-set__toggle-track {
-  outline: 2px solid var(--fs-brand);
-  outline-offset: 2px;
+  display: none;
 }
 
 /* Save bar */

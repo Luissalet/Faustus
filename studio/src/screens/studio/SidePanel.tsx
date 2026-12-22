@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { Button, IconButton, Menu, Popover, Skeleton } from '../../components';
-import { archiveDoc, docPdfUrl, getDoc, listDocVersions, renameDoc, restoreDocVersion, revealDoc, saveDoc, type DocVersion } from '../../adapters/documents';
+import { archiveDoc, docPdfUrl, getDoc, listDocVersions, renameDoc, restoreDocVersion, revealDoc, saveDoc, tellDecided, type DocVersion } from '../../adapters/documents';
 import { readWorkspaceFile } from '../../adapters/workspace';
 import FileTree from './FileTree';
 import { currentTurnSteps, markCounts, splitHidden, turnFileMarks } from './file-activity';
@@ -457,6 +457,9 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
   const active = placed.find((c) => c.id === marked)?.id ?? placed[0]?.id ?? null;
   const index = placed.findIndex((c) => c.id === active);
   const find = (id: string | null) => suggestions.find((sg) => sg.id === id);
+  const teach = (sgs: PendingSuggestion[], kept: boolean) => {
+    if (doc.id && sgs.length) tellDecided(doc.id, sgs[0].id, sgs.map((sg) => ({ find: sg.find, replace: sg.replace, reason: sg.reason, kept })));
+  };
   /** The next one takes the light when this one is settled. */
   const pass = () => setMarked((placed[index + 1] ?? placed[index - 1])?.id ?? null);
   const keepOne = (id: string | null) => {
@@ -464,6 +467,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     if (!sg || !id || saving) return;
     pass();
     setDecided((all) => [...all, { sgs: [sg], before: text }]);
+    teach([sg], true);
     applySuggestion(sg);
   };
   const discardOne = (id: string | null) => {
@@ -471,10 +475,12 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     if (!sg || !id || saving) return;
     pass();
     setDecided((all) => [...all, { sgs: [sg], before: null }]);
+    teach([sg], false);
     removeSuggestions([id]);
   };
   const discardAll = () => {
     setDecided((all) => [...all, { sgs: suggestions, before: null }]);
+    teach(suggestions, false);
     removeSuggestions(suggestions.map((sg) => sg.id));
   };
   /** The last decision, back: the text as it was and the suggestion waiting again. */
@@ -482,6 +488,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     const last = decided[decided.length - 1];
     if (!last || !doc.id || saving) return;
     setDecided((all) => all.slice(0, -1));
+    if (last.sgs[0]) tellDecided(doc.id, last.sgs[0].id, []);
     if (last.before !== null && last.before !== text) {
       setDraftText(doc.id, last.before, { record: true });
       if (!(await save(last.before, t("Agent's suggestion undone")))) return;
@@ -536,7 +543,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
             {suggestions.length > 0 && (
               <>
                 {!mobile && <Button size="sm" variant="ghost" label={t('Discard all')} disabled={saving} onClick={discardAll} testId="doc-discard-all" />}
-                <Button size="sm" label={t('Keep all')} disabled={saving} onClick={() => { setDecided((all) => [...all, { sgs: suggestions, before: text }]); void applyAllSuggestions(); }} testId="doc-keep-all" />
+                <Button size="sm" label={t('Keep all')} disabled={saving} onClick={() => { setDecided((all) => [...all, { sgs: suggestions, before: text }]); teach(suggestions, true); void applyAllSuggestions(); }} testId="doc-keep-all" />
               </>
             )}
             {dirty && <Button size="sm" variant="primary" icon={Save} label={t('Save')} loading={saving} onClick={() => void save()} testId="doc-save" />}

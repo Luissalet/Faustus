@@ -30,6 +30,9 @@ const LANGUAGES = ['markdown', 'text', 'python', 'javascript', 'typescript', 'ht
  * and for PDF-backed documents the pages with fields, annotations and
  * signatures.
  */
+/** On a phone a document opens to be read; on a desk, to be written. */
+const firstView = (): 'preview' | 'edit' => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'preview' : 'edit');
+
 export function DocumentScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -51,7 +54,7 @@ export function DocumentScreen() {
   const [language, setLanguage] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
-  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'preview' : 'edit'));
+  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>(firstView);
   const [find, setFind] = useState<{ open: boolean; q: string; r: string; at: number }>({ open: false, q: '', r: '', at: 0 });
   // Style check (lib/proseLint.ts): null = closed; recomputed from the text while open.
   const [styleOpen, setStyleOpen] = useState(false);
@@ -86,7 +89,7 @@ export function DocumentScreen() {
         syncSession(d.id, { content: d.content, version: d.versionCount });
         setTitle(d.title);
         setLanguage(d.language);
-        setView(isPdfDoc(d.content) ? 'pdf' : 'edit');
+        setView(isPdfDoc(d.content) ? 'pdf' : firstView());
         setConflict(null);
         setConflictDiff(false);
       })

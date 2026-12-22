@@ -5,22 +5,25 @@
   font-size: var(--fs-body-size);
   color: var(--fs-text-1);
   position: fixed;
-  inset-block-start: 12vh;
+  inset-block-start: max(8vh, 56px);
   inset-inline-start: 50%;
   translate: -50% 0;
   z-index: 60;
-  inline-size: min(560px, calc(100vw - var(--fs-space-5) * 2));
-  background: var(--fs-surface-3);
-  border: 1px solid var(--fs-border-strong);
-  border-radius: var(--fs-radius-panel);
-  box-shadow: var(--fs-shadow-overlay);
+  inline-size: min(620px, calc(100vw - 24px));
+  background: var(--hoard-grano), var(--hoard-cristal-denso);
+  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
+  backdrop-filter: var(--hoard-desenfoque-denso);
+  border: 0;
+  border-radius: var(--fs-radius-window);
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
   overflow: hidden;
   animation: fs-pop-in var(--fs-duration-fast) var(--fs-ease);
 }
 
 .fs-palette__input {
   inline-size: 100%;
-  padding: var(--fs-space-4);
+  min-block-size: 46px;
+  padding: 0 16px;
   /* The legacy stylesheet styles bare inputs, and this one is portalled
      outside the shell: state the whole box rather than inherit half of it. */
   border: 0;
@@ -34,6 +37,13 @@
   color: var(--fs-text-1);
   font: inherit;
   font-size: var(--fs-body-size);
+}
+
+.fs-app .fs-palette__input:focus,
+.fs-palette .fs-palette__input:focus {
+  border-color: var(--fs-border);
+  box-shadow: none;
+  outline: none; /* guard-ok: the dialog itself owns focus */
 }
 
 .fs-palette__input::placeholder {
@@ -53,9 +63,9 @@
 .fs-palette__partial button { flex: none; min-block-size: var(--fs-control-sm); }
 
 .fs-palette__list {
-  max-block-size: 320px;
+  max-block-size: min(560px, 64vh);
   overflow-y: auto;
-  padding: var(--fs-space-2);
+  padding: 6px;
   overscroll-behavior: contain;
 }
 
@@ -64,20 +74,21 @@
 }
 
 .fs-palette__group [cmdk-group-heading] {
-  padding: var(--fs-space-2) var(--fs-space-3);
-  font-size: var(--fs-f0);
-  font-weight: var(--fs-label-weight);
-  color: var(--fs-text-3);
+  padding: 6px 10px 4px;
+  font-size: var(--fs-caption-size);
+  font-weight: 500;
+  color: var(--fs-text-2);
 }
 
 .fs-palette__item {
   display: flex;
   align-items: center;
-  gap: var(--fs-space-3);
-  padding: var(--fs-space-2) var(--fs-space-3);
+  gap: 10px;
+  min-block-size: 32px;
+  padding: 0 10px;
   border-radius: var(--fs-radius-control);
-  color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
+  color: var(--fs-text-1);
+  font-size: var(--fs-body-size);
   cursor: pointer;
 }
 
@@ -121,7 +132,7 @@
 /* cmdk drives this attribute from both the keyboard and the pointer, so
    arrow keys and hover land on the same visual state. */
 .fs-palette__item[data-selected='true'] {
-  background: var(--fs-surface-2);
+  background: var(--fs-selected);
   color: var(--fs-text-1);
 }
 

@@ -160,7 +160,7 @@ function ProcessRow({ row, onStopped, onBusyChange }: { row: ProcRow; onStopped:
           </span>
         )}
       </div>
-      {row.label && <p className="fs-set__help">{row.label}</p>}
+      {row.label && <p className="fs-set__help">{t(row.label)}</p>}
       <div className="fs-proc__row-detail" title={row.cmdline || undefined}>
         {row.ports.length > 0 && (
           <span className="fs-proc__ports">

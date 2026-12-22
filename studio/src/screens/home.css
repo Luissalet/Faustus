@@ -9,6 +9,16 @@
   padding-block: 10px 20px;
   min-inline-size: 0;
 }
+
+/* What waits for you, right above where you write. */
+.fs-studio__scroll:has(> .fs-studio-start) {
+  display: grid;
+  align-content: end;
+}
+
+.fs-studio__scroll > .fs-studio-start {
+  inline-size: 100%;
+}
 .fs-studio-start__shortcuts { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; }
 .fs-studio-start__section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fs-studio-start__section-head a { color: var(--fs-text-3); font-size: var(--fs-label-size); text-decoration: none; }

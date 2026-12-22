@@ -1838,10 +1838,10 @@ export function SettingsScreen() {
           <h1 className="fs-screen__title" title={t('Find a setting or choose an area. Changes are saved in each section.')}>{t('Settings')}</h1>
         </div>
       </header>
-      {(section === 'agent' || section === 'security') && <GlobalApprovalControl variant="settings" />}
       <div className="fs-set__layout">
         <SettingsNavigation sections={SECTIONS.filter(s => (!s.admin || admin) && (localInstallation === false || (s.key !== 'account' && s.key !== 'users')))} section={section} onChange={setSection} />
         <div className="fs-set__body">
+          {(section === 'agent' || section === 'security') && <GlobalApprovalControl variant="settings" />}
           {section === 'general' && <AppearanceSection say={say} />}
           {section === 'device' && <ThisDeviceSection say={say} />}
           {section === 'models' && <ModelsSection endpoints={endpoints} onChanged={loadEps} say={say} onOpenOpenRouterPrefs={openOpenRouterPrefs} admin={admin} />}

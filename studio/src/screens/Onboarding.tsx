@@ -88,7 +88,7 @@ export default function OnboardingScreen() {
       title={t('One thing left before Faustus is ready')}
       body={status.finding?.detail ?? status.action.label}
       primaryAction={{
-        label: status.action.label,
+        label: t(status.action.label),
         onClick: () => navigate(status.action!.route),
       }}
     />

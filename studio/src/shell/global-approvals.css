@@ -12,8 +12,10 @@
 .fs-global-approvals__choices button span { font-size: var(--fs-f1); line-height: 1.45; color: var(--fs-text-2); }
 .fs-global-approvals__choices button[aria-checked=true] { border-color: var(--fs-brand); background: color-mix(in srgb, var(--fs-brand) 10%, transparent); }
 .fs-global-approvals__choices button:focus-visible { outline: 2px solid var(--fs-brand); outline-offset: 2px; }
-.fs-global-approvals--settings { margin-block: 12px 24px; }
-.fs-global-approvals--settings h2 { font-size: var(--fs-f3); margin-block: 0 8px; }
+.fs-global-approvals--settings { margin-block: 0 16px; }
+.fs-global-approvals--settings .fs-global-approvals__choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.fs-global-approvals--settings .fs-global-approvals__choices button { align-content: start; border-radius: var(--fs-radius-control); }
+.fs-global-approvals--settings h2 { font-size: var(--fs-body-size); margin-block: 0 4px; }
 .fs-global-approval-nav { margin-block: 8px; }
 @media (max-width: 767px) {
   .fs-global-approval-nav { flex: 1; margin: 0; min-width: 0; }

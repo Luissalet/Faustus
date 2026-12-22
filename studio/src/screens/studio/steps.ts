@@ -75,7 +75,7 @@ const WORDS: [RegExp, string][] = [
 const SHELL = /^(bash|powershell|python|run_code|run_shell)$/;
 const FILES = /^(read_file|write_file|create_file|edit_file|multi_edit|apply_patch|ls)$/;
 /** An argument worth showing as the object of the sentence, in this order. */
-const NAMED = ['title', 'name', 'query', 'q', 'pattern', 'path', 'file', 'url', 'question', 'prompt', 'text', 'uri', 'topic', 'subject', 'id'];
+const NAMED = ['title', 'name', 'query', 'q', 'pattern', 'path', 'paths', 'file', 'files', 'url', 'urls', 'question', 'prompt', 'text', 'uri', 'topic', 'subject', 'id'];
 
 function args(command: string): Record<string, unknown> | null {
   const raw = command.trim();
@@ -86,14 +86,14 @@ function args(command: string): Record<string, unknown> | null {
   } catch {
     // The rail keeps only the start of a long call: read the fields that did arrive whole.
     const out: Record<string, unknown> = {};
-    for (const m of raw.matchAll(/"([\w-]+)":\s*"((?:[^"\\]|\\.)*)"/g)) {
+    for (const m of raw.matchAll(/"([\w-]+)":\s*\[?\s*"((?:[^"\\]|\\.)*)"/g)) {
       try { out[m[1]] ??= JSON.parse(`"${m[2]}"`); } catch { /* a cut escape */ }
     }
     return Object.keys(out).length ? out : null;
   }
 }
 
-const one = (value: unknown): string => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : typeof value === 'number' ? String(value) : '';
+const one = (value: unknown): string => Array.isArray(value) ? value.map(one).filter(Boolean).slice(0, 3).join(', ') : typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : typeof value === 'number' ? String(value) : '';
 
 function named(input: Record<string, unknown> | null): string {
   if (!input) return '';
@@ -207,6 +207,8 @@ export function describeStep(step: Step): StepLine {
     const inner = input.arguments ?? input.args;
     input = inner && typeof inner === 'object' ? inner as Record<string, unknown> : input;
   }
+  // A step a procedure repeats carries the text of the call whole, under `content`.
+  if (input && Object.keys(input).length === 1 && typeof input.content === 'string') return describeStep({ ...step, tool, command: input.content });
   const known = VERBS[tool];
   const verb = say(known ?? WORDS.find(([word]) => word.test(tool))?.[1] ?? 'Use');
 

@@ -1124,7 +1124,7 @@ summary.fs-step__line:hover,
 
 .fs-studio__ask-option {
   display: grid;
-  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr);
+  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 12px;
   min-block-size: 32px;
@@ -1178,6 +1178,20 @@ label .fs-studio__ask-option-desc {
 
 .fs-studio__ask-own .fs-field {
   flex: 1;
+}
+
+/* A question already answered: what follows is its answer. */
+.fs-studio__asked {
+  margin: 0;
+  padding-inline-start: 11px;
+  border-inline-start: 2px solid var(--fs-brand);
+  color: var(--fs-text-1);
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .fs-studio__ask-option > kbd {
+    display: none;
+  }
 }
 
 /* A permission already answered: the record of a decision. */

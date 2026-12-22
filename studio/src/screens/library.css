@@ -561,20 +561,17 @@
   inline-size: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--fs-space-2);
 }
 
 .fs-lib__item {
   max-inline-size: none; /* base.css caps every li at 65ch; these are rows, not prose */
-  border: 1px solid var(--fs-border);
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
+  border-block-end: 1px solid var(--fs-border);
   /* Native rendering virtualization retains Find, keyboard navigation and
      expanded previews in the DOM. Remember measured heights after scrolling
      past a row instead of returning to a fixed placeholder every time. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-  transition: border-color var(--fs-duration-fast) var(--fs-ease), background-color var(--fs-duration-fast) var(--fs-ease);
+  contain-intrinsic-size: auto 38px;
+  transition: background-color var(--fs-duration-fast) var(--fs-ease);
 }
 
 @media print {
@@ -586,25 +583,19 @@
 }
 
 .fs-lib__item:hover {
-  border-color: var(--fs-border-strong);
+  background: var(--fs-highlight);
 }
 
 .fs-lib__item[data-selected] {
-  border-color: var(--fs-brand);
-  background: color-mix(in srgb, var(--fs-brand) 8%, var(--fs-surface-1));
+  background: var(--fs-selected);
 }
 
 .fs-lib__row {
   display: flex;
   align-items: center;
-  gap: var(--fs-space-2);
-  padding: var(--fs-space-2) var(--fs-space-3);
-}
-
-.fs-lib__cb {
-  accent-color: var(--fs-brand);
-  inline-size: 16px;
-  block-size: 16px;
+  gap: 6px;
+  min-block-size: 38px;
+  padding: 0 6px;
 }
 
 .fs-lib__main {
@@ -630,11 +621,11 @@
 
 .fs-lib__lang {
   flex: 0 0 auto;
-  inline-size: 36px;
-  block-size: 36px;
+  inline-size: 30px;
+  block-size: 22px;
   display: grid;
   place-items: center;
-  border-radius: var(--fs-radius-control);
+  border-radius: var(--fs-radius-sm);
   background: var(--fs-surface-2);
   color: var(--fs-text-3);
   font-family: var(--fs-font-code);
@@ -658,16 +649,18 @@
 .fs-lib__text {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 2px 14px;
   min-inline-size: 0;
 }
 
 .fs-lib__title {
+  flex: 0 1 auto;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
-  gap: var(--fs-space-2);
-  font-weight: 600;
+  gap: 8px;
+  font-weight: 500;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -681,12 +674,10 @@
 
 .fs-lib__badge {
   flex: 0 0 auto;
-  padding: 0 var(--fs-space-2);
-  border-radius: var(--fs-radius-pill);
-  background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
-  font-weight: 500;
+  font-size: var(--fs-label-size);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .fs-lib__badge[data-tone='warning'] {
@@ -695,6 +686,7 @@
 }
 
 .fs-lib__meta {
+  flex: 1 2 auto;
   font-size: var(--fs-label-size);
   color: var(--fs-text-3);
   overflow: hidden;
@@ -705,7 +697,7 @@
 .fs-lib__snippet,
 .fs-lib__preview {
   margin: 0;
-  padding: 0 var(--fs-space-3) var(--fs-space-3) calc(var(--fs-space-3) + 36px + var(--fs-space-3));
+  padding: 0 12px 12px 48px;
   font-family: var(--fs-font-code);
   font-size: var(--fs-code-size);
   line-height: 1.5;
@@ -715,6 +707,12 @@
 }
 
 .fs-lib__snippet {
+  margin-block-start: -4px;
+  padding-block-end: 9px;
+  font-family: var(--fs-font-ui);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   max-block-size: 3.2em;
   overflow: hidden;
   color: var(--fs-text-3);
@@ -950,4 +948,22 @@
 .fs-family-library__form .fs-search input {
   width: 100%;
   min-width: 0;
+}
+
+
+@media (max-width: 767px) {
+  .fs-lib__text {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+  }
+
+  .fs-lib__row {
+    min-block-size: 54px;
+  }
+
+  .fs-lib__preview,
+  .fs-lib__snippet {
+    padding-inline-start: 12px;
+  }
 }

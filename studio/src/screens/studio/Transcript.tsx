@@ -1020,13 +1020,33 @@ function QuestionCard({
       .filter((id): id is string => Boolean(id));
     onAnswer(picked.join('; '), pickedIds.length ? pickedIds : undefined);
   };
+  // 1 to 9 pick an option while nobody is typing, and Alt with the digit also from the message box.
+  const pick = useRef<(n: number) => void>(() => undefined);
+  pick.current = (n) => {
+    const option = ask.options[n];
+    if (!option || busy) return;
+    if (ask.multi) toggle(option.label);
+    else onAnswer(option.label, option.id ? [option.id] : undefined);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || !/^Digit[1-9]$/.test(event.code)) return;
+      const el = event.target as HTMLElement | null;
+      if (!event.altKey && el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
+      event.preventDefault();
+      pick.current(Number(event.code.slice(5)) - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <div className="fs-studio__ask" ref={rootRef} data-testid="studio-question" data-multi={ask.multi || undefined}>
       <p className="fs-studio__ask-title">{ask.multi ? t('Asks you — pick all that apply') : t('Asks you')}</p>
       <p className="fs-prose">{ask.question}</p>
       {ask.options.length > 0 && !ask.multi && (
         <div className="fs-studio__ask-options" role="group">
-          {ask.options.map((option) => (
+          {ask.options.map((option, i) => (
             <button
               key={option.label}
               type="button"
@@ -1036,7 +1056,8 @@ function QuestionCard({
               data-testid="studio-question-option"
             >
               <span className="fs-studio__ask-option-label">{option.label}</span>
-              {option.description && <span className="fs-studio__ask-option-desc">{option.description}</span>}
+              <span className="fs-studio__ask-option-desc">{option.description}</span>
+              {i < 9 && <kbd aria-hidden="true" title={`Alt+${i + 1}`}>{i + 1}</kbd>}
             </button>
           ))}
         </div>
@@ -2160,7 +2181,11 @@ function AssistantTurn({
   };
   // The tool call has already run and is in the rail; its fence is leftovers.
   const fences = useFenceRegex();
-  const body = citeToolResults(linkifyBoardIds(stripExecutedFences(turn.text, fences), boardKey, projectId), turn.steps);
+  const said = citeToolResults(linkifyBoardIds(stripExecutedFences(turn.text, fences), boardKey, projectId), turn.steps);
+  // A question is asked once: its card holds it, so the same words and the call that made it are not drawn again.
+  const asks = turn.ask && turn.ask.kind !== 'tool_approval' ? turn.ask.question.trim() : '';
+  const body = asks && said.trimEnd().endsWith(asks) ? said.trimEnd().slice(0, -asks.length).trimEnd() : said;
+  const steps = useMemo(() => (asks && turn.steps[turn.steps.length - 1]?.tool === 'ask_user' ? turn.steps.slice(0, -1) : turn.steps), [asks, turn.steps]);
   // A11Y-02: grouped, not per-token — see useGroupedStreamAnnouncement above.
   const streamAnnouncement = useGroupedStreamAnnouncement(body, turn.streaming);
   // ‹ 2/3 ›: flip between this answer and the ones a regenerate or an edit
@@ -2242,9 +2267,9 @@ function AssistantTurn({
             <span>{turn.speaker}</span>
           </p>
         )}
-        {((turn.thoughts && turn.thoughts.length > 0) || turn.steps.length > 0 || turn.thinking) && (
+        {((turn.thoughts && turn.thoughts.length > 0) || steps.length > 0 || turn.thinking) && (
           <ActivityTrail
-            steps={turn.steps}
+            steps={steps}
             thoughts={
               turn.thoughts && turn.thoughts.length > 0
                 ? turn.thoughts
@@ -2290,7 +2315,8 @@ function AssistantTurn({
         <MiniAppCards steps={turn.steps} />
         <ResponseSources sources={turn.sources} sessionId={sessionId} />
         {!turn.streaming && <MemoryChangesLine turn={turn} sessionId={sessionId} />}
-        {turn.ask && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}
+        {asks && !last && <p className="fs-studio__asked" data-testid="studio-question-answered">{asks}</p>}
+        {turn.ask && (!asks || last) && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}
         {!turn.ask && turn.approval && <AnsweredCard decision={turn.approval.decision} />}
         {loud && harness}
         {turn.note && (

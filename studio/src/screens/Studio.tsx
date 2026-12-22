@@ -2268,7 +2268,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             pinnedRef.current = true;
             panelDispatch({ type: 'turn-start' });
             setTurns((list) => [...(list ?? []), blankTurn('assistant')]);
-            setNotice({ text: t('This conversation was still working — picking it up live.'), tone: 'info' });
+            const again = t('This conversation was still working — picking it up live.');
+            setNotice({ text: again, tone: 'info' });
+            window.setTimeout(() => setNotice((now) => (now?.text === again ? null : now)), 4000);
           }
           if (event.type === 'steer') {
             const delivery = event.source === 'user'
