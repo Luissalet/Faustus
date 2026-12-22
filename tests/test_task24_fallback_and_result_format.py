@@ -89,6 +89,14 @@ def test_scoped_fence_distinguishes_example_request_from_mixed_action_request():
     ) == ["inspect_deliverable"]
 
 
+def test_an_answer_that_shows_its_code_is_not_a_call():
+    code = "```python\ndef percent(v):\n    return max(0, min(100, round(v)))\n```"
+    answer = "The three tests pass. The battery cut the figure instead of rounding it, so 3.599 V gave 49 %.\n\n" + code
+    offered = {"python", "bash", "read_file"}
+    assert agent_loop._scoped_fenced_tool_names(answer, offered) == []
+    assert agent_loop._scoped_fenced_tool_names("I run it:\n" + code, offered) == ["python"]
+
+
 @pytest.mark.parametrize(
     "user_request",
     [

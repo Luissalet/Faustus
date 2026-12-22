@@ -7464,6 +7464,10 @@ def _is_tool_documentation_request(user_request: str) -> bool:
     return True
 
 
+# Tools whose name is also the language of a code block.
+_CODE_FENCES = frozenset({"bash", "python", "powershell", "sql"})
+
+
 def _scoped_fenced_tool_names(
     response: str,
     offered_tool_names: Set[str],
@@ -7482,10 +7486,11 @@ def _scoped_fenced_tool_names(
         return []
     from src.tool_parsing import _TOOL_BLOCK_RE, _fenced_tool_call
 
+    told = len(re.findall(r"\w+", re.sub(r"```[\s\S]*?(?:```|$)", " ", response))) >= 12
     found = set()
     for match in _TOOL_BLOCK_RE.finditer(response):
         parsed = _fenced_tool_call(match)
-        if parsed and parsed[0] in offered_tool_names:
+        if parsed and parsed[0] in offered_tool_names and not (told and parsed[0] in _CODE_FENCES):
             found.add(parsed[0])
     # Some API models label the fence as "tool_name JSON". The ordinary
     # executor intentionally does not accept this noncanonical header; this
