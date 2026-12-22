@@ -190,6 +190,28 @@ def _word_stems(text: str) -> Set[str]:
     return {word[:6] for word in re.findall(r"[a-z]{4,}", plain) if word not in _COMMON_WORDS}
 
 
+#: What is answered out of what one knows or out of the message itself. Without accents and in lower case.
+_ON_THE_SPOT_RE = re.compile(r"""^\W*(?:(?:por\ favor|please|puedes|podrias|can\ you|could\ you|oye|ahora|now)\W+)*(?:
+    explica(?:me|nos|r)?\b | explain\b | (?:que|what)\ (?:es|son|is|are)\ (?!lo\b) | como\ funcionan?\b | (?:que|what)\ (?:opinas|piensas|do\ you\ think)\b
+  | (?:escrib[ea]|haz|hazme|escribeme|dame|dime|cuentame|crea|write|give\ me|tell\ me|make|create)(?:\ me)?\ (?:(?:un|una|unos|unas|el|la|a|an|the|some|tres|cinco|three|five|\d+)\ )?(?:\w+\ ){0,2}?
+      (?:funcion|function|script|regex|programa|program|consulta|query|poema|poem|chiste|joke|ideas?|sinonimos?|synonyms?|tabla\ comparando|table\ comparing)\b
+  | (?:traduce(?:me|lo)?|translate|corrige(?:me)?|proofread|correct|resume(?:me)?|summari[sz]e|reescribe|rewrite)\b[^:\n]{0,40}:\s*\S
+  | (?:refactori[sz]a|refactor|optimiza|optimi[sz]e|depura|debug)\ (?:this|the|esta|este|la|el)\ (?:following\ |siguiente\ )?(?:funcion|function|codigo|code|clase|class|consulta|query)\b
+  | (?:convierte|convert|cuanto\ (?:es|son)|how\ much\ is)\ (?:el\ |the\ )?\d
+  | (?:hola|buenas|gracias|hello|hi|thanks|thank\ you)\b[^.?!]{0,30}[.?!\s]*$ )""", re.X)
+#: A sign that it is about something of the person's all the same.
+_OF_THE_PERSON_RE = re.compile(r"\b(?:mis?|mi[oa]s?|nuestr[oa]s?|my|our|mine|tengo|tenemos|guarde|guardado|apunte|saved|hoard|proyecto|project)\b")
+
+
+def asked_on_the_spot(request: str) -> bool:
+    """Whether a request asks for an explanation, a piece of code, a translation of what it carries or a little talk.
+
+    Any app has a word in common with «explícame qué es la fotosíntesis», and its first tools then cost an ordinary turn
+    a couple of thousand tokens for nothing. Such a request brings an app only when its words name one clearly."""
+    text = " ".join("".join(c for c in unicodedata.normalize("NFKD", str(request or "").lower()) if not unicodedata.combining(c)).split())
+    return bool(_ON_THE_SPOT_RE.match(text)) and not _OF_THE_PERSON_RE.search(text[:400])
+
+
 def _request_parts(text: str) -> List[str]:
     """The whole request and, when it orders several things, each of them (at most eight)."""
     whole = " ".join(str(text or "").split())[:600]
@@ -1313,7 +1335,7 @@ class ToolIndex:
             return []
         from src.app_topics import FIRST, SHARED
         parts = _request_parts(query)
-        if by_words:
+        if by_words or asked_on_the_spot(query):
             found, shared = self._apps_by_words(parts, servers, FIRST, SHARED)
             return self._first_tools(found, shared, servers, candidate_filter)
         hub = servers.get("hoardhub", "")
