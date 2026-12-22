@@ -507,6 +507,27 @@ def test_with_the_model_away_a_page_waits_and_a_conversation_does_not(monkeypatc
     assert len(asked) == 1
 
 
+def test_the_wait_keeps_the_turn_of_the_person_and_gives_up_on_a_model_that_is_stuck(monkeypatch, tests_say):
+    from src import fresh_llm
+    from src.hoard_link import modelq
+    monkeypatch.setattr(maker, "AWAY_EVERY_S", 0.001)
+    turns = []
+
+    async def stuck(*a, **kw):
+        turns.append(modelq.current().get("turn"))
+        if len(turns) < 6:
+            raise HTTPException(503, "Modelo descargado")
+        raise asyncio.TimeoutError
+    monkeypatch.setattr(fresh_llm, "ask", stuck)
+
+    async def run():
+        modelq.open_turn("miniapps", "faustus")
+        return await maker.make("Un contador", by="person")
+    with pytest.raises(maker.MakerError, match="El modelo no contesta"):
+        asyncio.run(run())
+    assert len(turns) == 8 and all(turns) and len(set(turns)) == 8          # each time it asks as the person, whose turn runs out
+
+
 def test_what_was_asked_for_goes_on_after_a_restart(client, monkeypatch, tests_say):
     away = {"on": True}
 

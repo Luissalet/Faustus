@@ -23,7 +23,7 @@ from . import maker
 logger = logging.getLogger(__name__)
 KEEP = 60
 TRIES = 3                  # a request that was there each time Faustus fell is not started a fourth time; a tidy stop does not count
-OLD_S = 24 * 3600.0
+OLD_S = maker.AWAY_S
 _jobs: Dict[str, Dict[str, Any]] = {}
 _tasks: Dict[str, "asyncio.Task[Any]"] = {}
 

@@ -63,7 +63,7 @@ export default function MiniAppMaker() {
           <input type="file" accept=".html,text/html" hidden onChange={(e) => { void bring(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
       </form>
-      {job && <p className="fs-miniapps__now" role="status">{job.text}<small>{job.seconds} s</small></p>}
+      {job && <p className="fs-miniapps__now" role="status">{job.text}{job.step !== 'wait' && <small>{job.seconds} s</small>}</p>}
       {error && <p className="fs-pnl__why" data-tone="bad" role="alert">{error}</p>}
       {examples.length > 0 && (
         <details className="fs-miniapps__ready" open={first}><summary>{t('Ready-made')}<small>{examples.length}</small></summary><ul className="fs-miniapps__made" aria-label={t('Ready-made')}>

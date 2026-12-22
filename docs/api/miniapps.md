@@ -15,7 +15,7 @@ Code: `src/miniapps/` (its `__init__.py` says what each file is), `routes/miniap
 
 The model of the conversation passes on the person's words. A separate call writes the code with the guide of the kit (`guide.md`), the two finished apps nearest to the request and real samples of the other apps it talks about. The app is then used in a headless browser on a copy of its data (`probe.py`): everything that can be pressed is pressed, on a wide screen and on a phone, empty, and with the clock four hundred days ahead. What fails goes back to the model, up to three times, with the line that fails.
 
-If the model is away, the request waits and goes on by itself when it is back, for up to twelve hours, also if Faustus restarts in between; the page says when that will be, if it is known. In a conversation nothing waits, because there the model is already answering.
+If the model is away, the request waits and goes on by itself when it is back, for up to two weeks, also if Faustus restarts in between; the page says when that will be, if it is known. In a conversation nothing waits, because there the model is already answering.
 
 A change runs on a copy of the real data first. It cannot lose a list that holds something, and a control that disappears without having been asked for is put back. If it does not work, the app stays as it was. Each change is a version with the words that asked for it; going back can take the data back too.
 

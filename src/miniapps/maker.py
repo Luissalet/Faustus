@@ -63,7 +63,21 @@ class ModelAway(MakerError):
 
 EFFORT = ""                # how much the model thinks before writing: "" leaves it as the person has it
 AWAY_EVERY_S = 30.0
-AWAY_S = 12 * 3600.0
+AWAY_S = 14 * 24 * 3600.0  # asked for before a journey, it is there on coming back
+
+
+class ModelSlow(ModelAway):
+    """No answer in all the time it was given: it may be waiting in the queue, and it may be stuck."""
+
+
+def _still_asked() -> None:
+    """The person's turn lasts a quarter of an hour in the queue of the model, and they still want what they asked for."""
+    try:
+        from src.hoard_link import modelq
+        modelq._context.set({k: v for k, v in modelq._context.get().items() if k not in ("turn", "need")})  # noqa: SLF001
+        modelq.open_turn("miniapps", "faustus")
+    except Exception:  # noqa: BLE001 - without the queue it is asked all the same
+        logger.debug("miniapps: no queue to tell", exc_info=True)
 
 
 def language(text: str) -> str:
@@ -269,6 +283,8 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                     failed.append(str(exc))
                     logger.info("miniapps: the model of the turn did not take it (%s); asking the usual one", str(exc)[:200])
                     continue
+                if isinstance(exc, asyncio.TimeoutError) or getattr(exc, "status_code", 0) == 504:
+                    raise ModelSlow("El modelo no contesta" if lang != "en" else "The model does not answer") from exc
                 why = str(getattr(exc, "detail", None) or exc)
                 said = re.search(r"\(HTTP 503\)\.?\s*(\S.*)$", why, re.S)
                 if said or getattr(exc, "error_class", "") == "model_away" and getattr(exc, "status_code", 503) == 503:
@@ -323,16 +339,17 @@ class _Work:
 
     async def wait(self, messages: List[Dict[str, str]], away: ModelAway, step: str, text: str) -> str:
         """The model is away: say until when, and ask again until it is back."""
-        until = time.monotonic() + AWAY_S
-        while self.patient and time.monotonic() < until:
+        since, slow = time.monotonic(), 0
+        while self.patient and time.monotonic() < since + AWAY_S and slow < 3:
             await self.say("wait", f"{away}. " + self.tr("La hago en cuanto vuelva", "I will make it as soon as it is back"))
-            await asyncio.sleep(AWAY_EVERY_S)
+            await asyncio.sleep(min(300.0, AWAY_EVERY_S * (1 + (time.monotonic() - since) / 1800)))          # after some hours, every five minutes
+            _still_asked()
             try:
                 answer, self.model = await self.ask(messages)
                 await self.say(step, text)
                 return answer
             except ModelAway as again:
-                away = again
+                away, slow = again, slow + 1 if isinstance(again, ModelSlow) else 0
         raise away
 
     async def test(self, name: str, code: str, css: str, kept: Dict[str, Any], app_id: str, *, shots: Optional[Path] = None) -> Dict[str, Any]:
