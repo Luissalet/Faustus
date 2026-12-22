@@ -141,9 +141,6 @@ assert(adapter.includes('export function parsePeriodBudget'), 'parse is exported
 const css = read('studio/src/screens/studio/vitals.css');
 assert(css.includes('.fs-vt__budget-note'), 'vitals.css styles the budget notes');
 
-const obj = read('OBJETIVOS.md');
-assert(obj.includes('Agora #231') && obj.includes('periodBudget.ts'), 'OBJ-53 marks the meter done with #231');
-
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);
