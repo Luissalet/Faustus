@@ -134,14 +134,13 @@
   },
   "hypatia": {
    "name": "Hypatia",
-   "sample": [
-    {"tool": "questions_add", "args": {"subject": "Historia", "topic": "Edad Media", "create_missing": true, "questions": [{"type": "TEST", "prompt": "¿En qué año cayó Constantinopla?", "options": [{"id": "a", "text": "1453"}, {"id": "b", "text": "1492"}, {"id": "c", "text": "1212"}], "correct": ["a"], "explanation": "La tomaron los otomanos en 1453."}]}}
-   ],
+   "sample": [],
    "errands": [
     {"id": "asignatura", "es": "Vas a estudiar Biología. Crea la asignatura.", "en": "You are going to study Biology (Biología). Create the subject.",
      "check": {"tool": "subjects_list", "args": {}, "has": ["biolog"]}, "clicks": 3},
-    {"id": "tarjeta", "es": "Añade a Historia una pregunta: ¿en qué año llegó Colón a América? La respuesta es 1492.", "en": "Add a question to Historia: ¿en qué año llegó Colón a América? The answer is 1492.",
-     "check": {"tool": "questions_search", "args": {"q": "Colón"}, "has": ["col[oó]n"]}, "clicks": 7}
+    {"id": "tema", "es": "Prepara Historia: crea la asignatura y, dentro, un tema llamado «Edad Media».",
+     "en": "Get History (Historia) ready: create the subject and, inside it, a topic called “Edad Media”.",
+     "check": {"tool": "topics_list", "args": {"subject": "Historia"}, "has": ["edad media"]}, "clicks": 7}
    ]
   },
   "jobhunter": {
