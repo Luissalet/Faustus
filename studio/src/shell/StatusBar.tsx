@@ -1,4 +1,4 @@
-import { ListChecks, Moon } from 'lucide-react';
+import { CloudOff, ListChecks, Moon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { nightPlan, type NightPlan } from '../adapters/nightTurn';
@@ -6,7 +6,9 @@ import { locale, t, tn } from '../i18n';
 import { SparkVitals } from '../screens/studio/SparkVitals';
 import { SphereChip } from '../screens/studio/SphereChip';
 import { Vitals } from '../screens/studio/Vitals';
+import { relativeTime } from '../adapters/home';
 import { useChatActivity } from './activity';
+import { useLine } from './useLine';
 
 /**
  * The line at the foot of the window: what is running, when the night turn
@@ -40,6 +42,18 @@ export function StatusBar({ sphere }: { sphere: boolean }) {
       <Vitals busy={chats > 0} />
       <SparkVitals />
     </footer>
+  );
+}
+
+/** Said only while there is no line: what is on screen was kept on this device, and when. */
+export function LineNote() {
+  const { off, kept } = useLine();
+  if (!off) return null;
+  return (
+    <p className="fs-line-note" role="status" data-testid="line-note">
+      <CloudOff size={13} aria-hidden="true" />
+      <span>{kept ? t('No line. Kept {when}', { when: relativeTime(new Date(kept).toISOString()) }) : t('No line')}</span>
+    </p>
   );
 }
 
