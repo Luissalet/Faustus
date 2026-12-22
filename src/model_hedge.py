@@ -272,13 +272,12 @@ def _endpoint_rows(enabled_only: bool = True) -> List[Dict[str, Any]]:
         from src.endpoint_resolver import _endpoint_enabled_models
     except Exception:  # noqa: BLE001
         return []
-    db = SessionLocal()
     try:
-        query = db.query(ModelEndpoint)
-        if enabled_only:
-            query = query.filter(ModelEndpoint.is_enabled == True)  # noqa: E712
+        from src import endpoint_table
         out = []
-        for ep in query.all():
+        for ep in endpoint_table.rows(SessionLocal, ModelEndpoint):
+            if enabled_only and not ep.is_enabled:
+                continue
             base = str(getattr(ep, "base_url", "") or "")
             if not base or base.startswith("faustus-cli://"):
                 continue
@@ -293,8 +292,6 @@ def _endpoint_rows(enabled_only: bool = True) -> List[Dict[str, Any]]:
     except Exception as exc:  # noqa: BLE001
         logger.debug("[hedge] endpoint listing failed: %s", exc)
         return []
-    finally:
-        db.close()
 
 
 def global_service() -> Dict[str, Any]:

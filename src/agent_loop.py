@@ -1874,8 +1874,13 @@ def _refresh_live_mcp_schemas(mcp_schemas, manager, disabled_map=None):
     try:
         from src.step_snapshot import _without_loop_params
         from src.tool_schema_receipts import definition_hashes
-        live = {(schema.get("function") or {}).get("name"): schema
-                for schema in manager.get_all_openai_schemas(disabled_map or {})}
+        listing = getattr(type(manager), "get_all_openai_schemas", None)
+        if "only" in getattr(getattr(listing, "__code__", None), "co_varnames", ()):
+            offered_names = {(schema.get("function") or {}).get("name") for schema in mcp_schemas if isinstance(schema, dict)}
+            catalogue = manager.get_all_openai_schemas(disabled_map or {}, only=offered_names)
+        else:
+            catalogue = manager.get_all_openai_schemas(disabled_map or {})
+        live = {(schema.get("function") or {}).get("name"): schema for schema in catalogue}
     except Exception:  # noqa: BLE001 - an unreadable catalogue keeps the announced schemas
         logger.debug("[mcp-refresh] live catalogue unavailable", exc_info=True)
         return mcp_schemas
@@ -1888,7 +1893,8 @@ def _refresh_live_mcp_schemas(mcp_schemas, manager, disabled_map=None):
             continue
         try:
             current = _without_loop_params(offered, fresh["function"]) or offered
-            differs = definition_hashes(current)[1] != definition_hashes(dict(fresh["function"]))[1]
+            differs = (current != fresh["function"]
+                       and definition_hashes(current)[1] != definition_hashes(dict(fresh["function"]))[1])
         except Exception:  # noqa: BLE001
             differs = False
         if differs:
@@ -7831,12 +7837,14 @@ def _sticky_toolset(session_id: str, relevant: Set[str], hot: Optional[Set[str]]
                 0 if prev is None else len(prev[0]), sorted(set(optional or ()))[:8], len(out_relevant),
                 sorted(out_relevant - set(prev[0]))[:10] if prev is not None else [],
                 sorted(set(prev[0]) - out_relevant)[:10] if prev is not None else [])
-    _SESSION_TOOLSETS[session_id] = (frozenset(out_relevant),
-                                     None if out_hot is None else frozenset(out_hot))
+    kept = (frozenset(out_relevant), None if out_hot is None else frozenset(out_hot))
+    same = prev is not None and (frozenset(prev[0]), None if prev[1] is None else frozenset(prev[1])) == kept
+    _SESSION_TOOLSETS[session_id] = kept
     _SESSION_TOOLSETS.move_to_end(session_id)
     while len(_SESSION_TOOLSETS) > _SESSION_TOOLSETS_MAX:
         _SESSION_TOOLSETS.popitem(last=False)
-    _save_session_toolsets()
+    if not same:
+        _save_session_toolsets()
     return out_relevant, out_hot
 
 

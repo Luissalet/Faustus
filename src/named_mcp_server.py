@@ -56,9 +56,18 @@ _NEGATION_RE = re.compile(
     r"no|nunca|sin|excepto|salvo|en\s+(?:vez|lugar)\s+de|evita)\b[^.;:!?\n]{0,40}$", re.I)
 
 
-def connections(schemas: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+def _size(schema: Any) -> int:
+    try:
+        return len(json.dumps(schema, ensure_ascii=False, default=str))
+    except Exception:  # noqa: BLE001 - an unserialisable schema counts as large
+        return MAX_SCHEMA_CHARS
+
+
+def connections(schemas: Iterable[Mapping[str, Any]], *, sizes: bool = True) -> Dict[str, Dict[str, Any]]:
     """Connection id -> {name, identity, tools, chars}, from the schemas the
-    manager offers (`mcp__<id>__<tool>`, description `[MCP:<name> (<identity>)]`)."""
+    manager offers (`mcp__<id>__<tool>`, description `[MCP:<name> (<identity>)]`).
+    Without `sizes`, `chars` stays at 0: writing out thousands of schemas to
+    measure them is only worth it for a connection somebody picked."""
     out: Dict[str, Dict[str, Any]] = {}
     for schema in schemas or ():
         function = schema.get("function") if isinstance(schema, Mapping) else None
@@ -76,10 +85,8 @@ def connections(schemas: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any
             continue
         entry = out.setdefault(parts[1], {"name": name, "identity": identity, "tools": [], "chars": 0})
         entry["tools"].append(qualified)
-        try:
-            entry["chars"] += len(json.dumps(schema, ensure_ascii=False, default=str))
-        except Exception:  # noqa: BLE001 - an unserialisable schema counts as large
-            entry["chars"] += MAX_SCHEMA_CHARS
+        if sizes:
+            entry["chars"] += _size(schema)
     return out
 
 
@@ -109,7 +116,10 @@ def named_server_tools(text: str, schemas: Iterable[Mapping[str, Any]], *,
     """Connection id -> all its tool names, for each connection the request
     picks. Empty when the pick is ambiguous or does not fit the budget."""
     text = text or ""
-    found = connections(schemas)
+    if not re.search(_SERVER_WORD, text, re.I):
+        return {}  # `_mentions` needs one of these words next to the name
+    schemas = list(schemas or ())
+    found = connections(schemas, sizes=False)
     by_name: Dict[str, List[str]] = {}
     for cid, entry in found.items():
         by_name.setdefault(entry["name"].lower(), []).append(cid)
@@ -127,6 +137,10 @@ def named_server_tools(text: str, schemas: Iterable[Mapping[str, Any]], *,
         picked.append(cids[0])
     if not picked:
         return {}
+    for schema in schemas:
+        parts = str(((schema.get("function") if isinstance(schema, Mapping) else None) or {}).get("name") or "").split("__")
+        if len(parts) >= 3 and parts[1] in picked:
+            found[parts[1]]["chars"] += _size(schema)
     if sum(len(found[c]["tools"]) for c in picked) > max_tools or sum(found[c]["chars"] for c in picked) > max_chars:
         return {}
     return {cid: sorted(found[cid]["tools"]) for cid in picked}

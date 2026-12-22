@@ -67,27 +67,25 @@ def _configured_endpoint_kind(url: str) -> Optional[str]:
         return None
     try:
         from core.database import SessionLocal, ModelEndpoint
-        db = SessionLocal()
-        try:
-            rows = db.query(ModelEndpoint).filter(ModelEndpoint.is_enabled == True).all()
-            for ep in rows:
-                base = _normalize_base_for_compare(getattr(ep, "base_url", "") or "")
-                if not base:
-                    continue
-                if target != base and not target.startswith(base + "/"):
-                    continue
-                kind = (getattr(ep, "endpoint_kind", None) or "auto").strip().lower()
-                if kind in ("local", "api", "proxy"):
-                    return kind
-                if getattr(ep, "api_key", None):
-                    parsed = urlparse(base)
-                    host = (parsed.hostname or "").lower()
-                    path = (parsed.path or "").rstrip("/")
-                    if parsed.port != 11434 and "ollama" not in host and (path.endswith("/v1") or "/openai" in path):
-                        return "proxy"
-                return "auto"
-        finally:
-            db.close()
+        from src import endpoint_table
+        for ep in endpoint_table.rows(SessionLocal, ModelEndpoint):
+            if not ep.is_enabled:
+                continue
+            base = _normalize_base_for_compare(ep.base_url or "")
+            if not base:
+                continue
+            if target != base and not target.startswith(base + "/"):
+                continue
+            kind = (ep.endpoint_kind or "auto").strip().lower()
+            if kind in ("local", "api", "proxy"):
+                return kind
+            if ep.has_api_key:
+                parsed = urlparse(base)
+                host = (parsed.hostname or "").lower()
+                path = (parsed.path or "").rstrip("/")
+                if parsed.port != 11434 and "ollama" not in host and (path.endswith("/v1") or "/openai" in path):
+                    return "proxy"
+            return "auto"
     except Exception:
         return None
 
@@ -333,6 +331,17 @@ def _probe_failed(url: str, exc: Exception) -> None:
             pass
 
 
+#: How old an answer may be for a worker thread to use it while it is asked
+#: again. A turn prepares its request in threads, and two calls to the model
+#: server every few seconds were part of the wait before the first word.
+STALE_CONTEXT_OK_S = 300.0
+
+
+def _seen_lately(cache_key: Tuple[str, str]) -> bool:
+    recent = _local_context_recent.get(cache_key)
+    return bool(recent and recent[1] and time.monotonic() - recent[2] < STALE_CONTEXT_OK_S)
+
+
 def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool]:
     """Return (context_length, known). ``known`` is False only when the value is a
     bare DEFAULT_CONTEXT fallback (no endpoint report and not in the known table)."""
@@ -350,7 +359,7 @@ def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool
         if recent and time.monotonic() - recent[2] < LOCAL_CONTEXT_TTL_S:
             return recent[0], recent[1]
 
-    if _on_event_loop() and cache_key in _last_seen:
+    if cache_key in _last_seen and (_on_event_loop() or _seen_lately(cache_key)):
         # Expired, and this is the event loop: serve the last answer and let a thread refresh it.
         _refresh_in_background(endpoint_url, model)
         return _last_seen[cache_key]

@@ -2495,6 +2495,10 @@ def load_settings() -> dict:
     return _snapshot(_current()[0])
 
 
+#: The function above as defined, to tell it from a test's or a caller's double.
+_LOAD_SETTINGS = load_settings
+
+
 def settings_revision() -> int:
     """The revision a writer should hand back to `update_settings`."""
     return _current()[1]
@@ -2641,8 +2645,18 @@ def get_setting(key: str, default: Any = None) -> Any:
     function is the read seam the whole codebase (and a good number of tests)
     monkeypatches, and a reader that quietly bypassed it would answer from the
     real settings while everything else answered from the double.
+
+    While nobody has replaced that function, only the value asked for is
+    copied: a turn reads settings hundreds of times and the document has over
+    a thousand keys.
     """
-    return load_settings().get(key, default)
+    if load_settings is not _LOAD_SETTINGS:
+        return load_settings().get(key, default)
+    merged = _current()[0]
+    if key not in merged:
+        return default
+    value = merged[key]
+    return copy.deepcopy(value) if isinstance(value, (dict, list, set)) else value
 
 
 def is_setting_overridden(key: str) -> bool:

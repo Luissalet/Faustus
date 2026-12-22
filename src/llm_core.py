@@ -4626,20 +4626,13 @@ def _endpoint_id_for_url(url: str) -> Optional[str]:
         from src.database import SessionLocal, ModelEndpoint
     except Exception:
         return None
-    db = SessionLocal()
     try:
-        rows = db.query(ModelEndpoint).filter(ModelEndpoint.is_enabled == True).all()
-        for ep in rows:
-            if _model_list_base(getattr(ep, "base_url", "")) == target:
-                ep_id = getattr(ep, "id", None)
-                return str(ep_id) if ep_id else None
+        from src import endpoint_table
+        for ep in endpoint_table.rows(SessionLocal, ModelEndpoint):
+            if ep.is_enabled and _model_list_base(ep.base_url or "") == target:
+                return str(ep.id) if ep.id else None
     except Exception:
         return None
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass
     return None
 
 

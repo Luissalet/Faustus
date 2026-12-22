@@ -3265,11 +3265,31 @@ class McpManager:
                     safe_mode.record_mcp_connection(server_id, "error")
             return ok
 
-    def get_all_openai_schemas(self, disabled_map: Optional[Dict[str, set]] = None) -> List[Dict]:
+    def _schema_parts(self, server_id: str, tools: List[Dict], label: str) -> List[Tuple[str, str, str, Any]]:
+        """(name, qualified name, description, parameters) of a server's tools.
+
+        Kept until the server's list, its label or one of its tools is another
+        object: discovery replaces them, and a turn asks for the whole
+        catalogue several times.
+        """
+        cache = self.__dict__.setdefault("_schema_parts_cache", {})
+        mark = tuple(map(id, tools))
+        hit = cache.get(server_id)
+        if hit is not None and hit[0] is tools and hit[1] == label and hit[2] == mark:
+            return hit[3]
+        parts = [(tool["name"], f"mcp__{server_id}__{tool['name']}", f"[MCP:{label}] {tool['description']}",
+                  _safe_schema_cached(tool.get("input_schema", {"type": "object", "properties": {}})))
+                 for tool in tools]
+        cache[server_id] = (tools, label, mark, parts)
+        return parts
+
+    def get_all_openai_schemas(self, disabled_map: Optional[Dict[str, set]] = None,
+                               only: Optional[Set[str]] = None) -> List[Dict]:
         """Return all MCP tools in OpenAI function-calling format.
 
         Tool names are namespaced as mcp__{server_id}__{tool_name}.
         disabled_map: optional {server_id: set_of_disabled_tool_names} to filter out.
+        only: optional qualified names; the rest of the catalogue is skipped.
         """
         schemas = []
         browser_denied = builtin_browser_policy_disabled()
@@ -3286,23 +3306,20 @@ class McpManager:
             identity = conn.get("identity", "")
             label = f"{server_name} ({identity})" if identity else server_name
 
-            for tool in tools:
-                if tool["name"] in disabled or book.is_hidden(server_id, tool["name"]):
+            is_browser, hidden = server_id == BROWSER_MCP_SERVER_ID, book.hidden.get(server_id, ())
+            for name, qualified, description, parameters in self._schema_parts(server_id, tools, label):
+                if (only is not None and qualified not in only) or name in disabled or name in hidden:
                     continue
-                if server_id == BROWSER_MCP_SERVER_ID and _browser_tool_denied(tool["name"], browser_denied):
+                if is_browser and _browser_tool_denied(name, browser_denied):
                     continue
-                qualified = f"mcp__{server_id}__{tool['name']}"
-                schema = {
+                schemas.append({
                     "type": "function",
-                    "function": {
-                        "name": qualified,
-                        "description": f"[MCP:{label}] {tool['description']}",
-                        "parameters": _safe_schema_cached(tool.get("input_schema", {"type": "object", "properties": {}})),
-                    },
-                }
-                schemas.append(schema)
+                    "function": {"name": qualified, "description": description, "parameters": parameters},
+                })
 
         for server_id, tool in self._catalog_tools(disabled_map):
+            if only is not None and f"mcp__{server_id}__{tool['name']}" not in only:
+                continue
             schemas.append({
                 "type": "function",
                 "function": {
@@ -3326,14 +3343,15 @@ class McpManager:
         for server_id, tools in self._offered().items():
             server_name = self._display_name(server_id)
             disabled = (disabled_map or {}).get(server_id, set())
+            is_browser, prefix, folded = server_id == BROWSER_MCP_SERVER_ID, f"mcp__{server_id}__", book.hidden.get(server_id, ())
             for tool in tools:
-                hidden = book.is_hidden(server_id, tool["name"])
+                hidden = tool["name"] in folded
                 if hidden and not include_aliases:
                     continue
                 is_disabled = tool["name"] in disabled
-                if server_id == BROWSER_MCP_SERVER_ID and _browser_tool_denied(tool["name"], browser_denied):
+                if is_browser and _browser_tool_denied(tool["name"], browser_denied):
                     is_disabled = True
-                name = f"mcp__{server_id}__{tool['name']}"
+                name = prefix + tool["name"]
                 row = {
                     "server_id": server_id,
                     "server_name": server_name,
