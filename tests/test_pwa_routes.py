@@ -40,6 +40,39 @@ const fire = async (kind, e) => { on[kind]({ waitUntil: (p) => jobs.push(p), ...
 """
 
 
+_ELSEWHERE = r"""
+const on = {}, kept = new Map(); let up = true;
+globalThis.self = { addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://home.example' },
+  registration: { scope: 'https://home.example/', showNotification: async () => {} } };
+const store = () => ({ match: async (k) => kept.get(k)?.clone(), put: async (k, r) => { kept.set(k, r); }, delete: async (k) => kept.delete(k) });
+const one = store();
+globalThis.caches = { open: async () => one, keys: async () => [] };
+globalThis.fetch = async () => { if (!up) throw new TypeError('offline'); return new Response('the shell'); };
+const push = async (url) => { const jobs = []; on.push({ waitUntil: (p) => jobs.push(p), data: { json: () => ({ title: 'x', url, kind: 'house', id: 'relay' }) } }); await Promise.all(jobs); };
+const open = async (path) => { let out; on.fetch({ request: { url: 'https://home.example' + path, method: 'GET', mode: 'navigate' }, respondWith: (p) => { out = p; } }); const r = await out; return r.headers.get('location') || await r.text(); };
+(async () => {
+  (0, eval)(require('fs').readFileSync(0, 'utf8'));
+  const seen = [await open('/chat/7')];                       // nobody said anything: the shell
+  up = false; await push('https://other.example/');
+  seen.push(await open('/chat/7?a=1'));                       // this address is off: the other one, on the same page
+  up = true; seen.push(await open('/chat/7'));                // it answers again: here, and the other one is forgotten
+  up = false; seen.push(await open('/chat/7'));
+  await push('https://other.example/'); await push('/');      // back at home
+  seen.push(await open('/chat/7'));
+  console.log(JSON.stringify(seen));
+})();
+"""
+
+
+def test_the_icon_opens_faustus_where_it_goes_on_while_this_address_is_off():
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    out = subprocess.run(["node", "-e", _ELSEWHERE], input=client.get("/sw.js").text, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert out.returncode == 0, out.stderr
+    shell = "the shell"
+    assert json.loads(out.stdout) == [shell, "https://other.example/chat/7?a=1", shell, shell, shell]
+
+
 def test_sw_js_is_public_and_correctly_typed():
     resp = client.get("/sw.js")
     assert resp.status_code == 200

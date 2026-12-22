@@ -21,7 +21,7 @@
 //     their own (src/miniapps/host/sw.js): their pages are not this shell.
 //
 // Bump CACHE_NAME whenever this file's logic changes.
-const CACHE_NAME = 'faustus-v405-kept';
+const CACHE_NAME = 'faustus-v406-elsewhere';
 
 // The last good answer of what is read away from home, newest kept.
 const KEPT = 'faustus-kept';
@@ -67,6 +67,33 @@ async function readKept(request) {
   }
 }
 
+// Faustus may be going on in another machine while this address does not
+// answer. The notice that says so carries the other address: it is kept here,
+// apart from the shell, so the icon on the phone still opens Faustus.
+const ELSEWHERE = 'faustus-elsewhere';
+
+async function noteElsewhere(data) {
+  if (data.kind !== 'house' || data.id !== 'relay') return;
+  const cache = await caches.open(ELSEWHERE);
+  const url = new URL(data.url || '/', self.registration.scope);
+  if (url.origin === self.location.origin) await cache.delete('/elsewhere');
+  else await cache.put('/elsewhere', new Response(url.href));
+}
+
+// Where to go instead of here, or '' when this address answers (or nobody said
+// there was another one, which is always: then nothing is asked).
+async function elsewhere() {
+  const cache = await caches.open(ELSEWHERE);
+  const kept = await cache.match('/elsewhere');
+  if (!kept) return '';
+  const here = await Promise.race([
+    fetch('/api/health', { cache: 'no-store' }).then(res => res.ok, () => false),
+    new Promise(resolve => setTimeout(() => resolve(false), 4000)),
+  ]);
+  if (here) await cache.delete('/elsewhere');
+  return here ? '' : kept.text();
+}
+
 // The app shell and its entry. Everything else arrives on demand.
 const PRECACHE = [
   '/',
@@ -93,7 +120,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== KEPT && !k.startsWith('miniapps-')).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== KEPT && k !== ELSEWHERE && !k.startsWith('miniapps-')).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -115,6 +142,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate' && !url.pathname.startsWith('/static/')) {
     e.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
+        const other = await elsewhere();
+        if (other) return Response.redirect(new URL(url.pathname + url.search, other).href, 302);
         const cached = await cache.match('/');
         const network = fetch(e.request).then(res => {
           if (res && res.ok) cache.put('/', res.clone());
@@ -183,6 +212,7 @@ self.addEventListener('push', (e) => {
     .map((a, i) => ({ action: `a${i}`, title: String(a.title), url: String(a.url) }));
   const tag = data.kind ? `${data.kind}:${data.id ?? ''}` : undefined;
 
+  e.waitUntil(noteElsewhere(data).catch(() => {}));
   e.waitUntil(
     self.registration.showNotification(data.title || 'Faustus', {
       body: data.body || '',
