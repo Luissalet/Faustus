@@ -753,8 +753,8 @@ _DOMAIN_RULES = {
 - Look before you act. Read the thing itself, not only its line in a list: two can share a name, and one fact can differ between two apps. Then give both and say which one holds (what was signed, the most recent).
 - Several things in one request go each to its own app, once: see first whether it is already there. What one step gives (an address, a date, an amount) goes into the next.
 - To make one thing from another, `hub_convert` with its address keeps where it came from. Open what comes out and finish what is missing.
-- "Propose", "leave me the changes", "don't touch it yet": write through a proposal (`proposal_open`, the changes, `proposal_ready`). A plain order to change something is carried out, without asking again.
-- Go back with the tool that undoes (`hub_proposal_undo`, the app's own): writing the old version again loses what came later.
+- "Propose", "leave me the changes", "don't touch it yet": open a proposal in that app (`proposal_open`), write as always, and hand it over (`proposal_ready`): your writes wait there and nothing of theirs changes. A plain order to change something is carried out, without asking again.
+- Go back with the tool that undoes (`hub_proposal_undo`, the app's own, or `hub_undo_plan` and `hub_undo` for what you did): writing the old version again loses what came later.
 - "Tonight": `night_shift_queue` with the address of the thing, and nothing now.
 - A closed app is opened with `hub_start_app`. If it will not open, do the rest and say what is missing. Deleting, sending and paying have no way back: be sure which one it is, and never say that something was written, sent or paid if no tool did it.
 - Before the answer, read back in each app what you wrote. The answer says what is where, and what is not done.""",
@@ -14913,6 +14913,11 @@ async def _stream_agent_loop_body(
         # Catalog names are offered (one-liners) even when their full schema
         # was not loaded. They remain executable; lookup_tools promotes them.
         _tool_names_sent_set |= set(_deferred_tools) - set(disabled_tools or ())
+        try:
+            from src.tool_serve import work_with as _work_with
+            _work_with([str(_e.get("tool") or "") for _e in tool_events if isinstance(_e, dict)], _tool_names_sent_set)
+        except Exception:  # noqa: BLE001 - only the order of a later lookup depends on it
+            logger.debug("[tool-catalog] tools at hand not noted", exc_info=True)
         logger.info(
             "[agent-debug] round=%s model=%s _is_api_model=%s tools_sent=%s"
             " tool_names=%s %s %s",

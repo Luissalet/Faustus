@@ -145,6 +145,9 @@ SHARED: Dict[str, Tuple[str, ...]] = {
                "keep or discard proposed changes", "undo changes I kept"),
     "tonight": ("que se haga esta noche", "déjalo para esta noche y mañana lo miro", "have it done tonight",
                 "leave it for tonight"),
+    "undo": ("deshaz lo que acabas de hacer", "déjalo como estaba antes de que lo tocaras", "qué has cambiado hoy en mis cosas",
+             "undo what you just did", "put it back as it was before you touched it", "what have you changed in my things"),
+    "can": ("qué puedo hacer con esto", "cómo se hace y con qué aplicación", "what can I do with this", "which app does this"),
     "open": ("abrir una aplicación que está cerrada", "open an app that is closed"),
 }
 
@@ -154,6 +157,8 @@ FIRST: Dict[str, Tuple[str, ...]] = {
     "propose": ("proposal_open", "proposal_add", "proposal_ready"),
     "decide": ("hub_proposals", "hub_proposal_get", "hub_proposal_decide", "hub_proposal_undo"),
     "tonight": ("night_shift_queue",),
+    "undo": ("hub_changes", "hub_undo_plan", "hub_undo"),
+    "can": ("hub_can", "hub_can_start"),
     "open": ("hub_start_app",),
     "argus": ("screen_search",),
     "atlas": ("atlas_projects", "atlas_files_search", "atlas_project_create", "atlas_material_save"),

@@ -18,6 +18,7 @@ decides which names get a full schema this round.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -135,6 +136,35 @@ def resolve_bare_name(name: str) -> List[str]:
     suffix = f"__{bare}"
     matches = [n for n in connected_mcp_tool_names() if n.endswith(suffix)]
     return matches or [bare]
+
+
+#: The connectors this turn works with: those it has called, the last one first, and those it was only offered tools of.
+_AT_HAND: "contextvars.ContextVar[Tuple[Tuple[str, ...], Tuple[str, ...]]]" = contextvars.ContextVar("lookup_at_hand", default=((), ()))
+
+
+def _servers_of(names: Iterable[str]) -> Tuple[str, ...]:
+    return tuple(dict.fromkeys(n.split("__")[1] for n in names if str(n).startswith("mcp__") and str(n).count("__") >= 2))
+
+
+def work_with(called: Iterable[str], offered: Iterable[str] = ()) -> None:
+    """Note the tools a turn has called, in order, and the ones it has in front of it."""
+    _AT_HAND.set((_servers_of(reversed([str(n) for n in called or ()])), _servers_of(str(n) for n in offered or ())))
+
+
+def _nearest(choices: Sequence[str]) -> List[str]:
+    """Of the tools of several connectors with one short name, that of the only connector the turn works with, or nothing."""
+    for servers in _AT_HAND.get():
+        same = [name for name in choices if set(_servers_of([name])) & set(servers)]
+        if same:
+            return same if len(same) == 1 else []
+    return []
+
+
+def _app_label(name: str) -> str:
+    """Which app a connector tool belongs to, as its description says it."""
+    fn = (schema_for(name) or {}).get("function") or {}
+    said = re.match(r"^\[MCP:([^\]]+)\]", str(fn.get("description") or ""), re.IGNORECASE)
+    return said.group(1).split("(", 1)[0].strip() if said else ""
 
 
 def catalog_entry(name: str, *, detail: str = _DETAIL_CATALOG) -> Dict[str, Any]:
@@ -732,7 +762,12 @@ def serve(
         choices = [n for n in resolve_bare_name(requested) if _in_category(n) and is_permitted(
             n, disabled_tools=disabled, tool_policy=tool_policy, admin=admin)]
         if not str(requested).startswith("mcp__") and len(choices) > 1:
-            ambiguous.append({"requested": str(requested), "choices": sorted(set(choices))})
+            near = _nearest(choices)
+            if near:
+                exact_names.extend(near)
+                continue
+            ambiguous.append({"requested": str(requested), "choices": sorted(set(choices)),
+                              "apps": {n: label for n in sorted(set(choices))[:_CATEGORY_LIST_LIMIT] if (label := _app_label(n))}})
         else:
             exact_names.extend(choices)
 
@@ -766,7 +801,8 @@ def serve(
     }
     if ambiguous:
         payload["ambiguous"] = ambiguous
-        payload["hint"] = "More than one permitted connector has that tool. Request one of the qualified choices explicitly."
+        payload["hint"] = ("More than one permitted connector has that tool. Request one of the qualified choices explicitly: "
+                           "`apps` says which app each one belongs to.")
     elif not tools:
         payload["hint"] = (
             "No matching tools. Try a shorter action phrase "
