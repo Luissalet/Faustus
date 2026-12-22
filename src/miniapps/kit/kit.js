@@ -339,9 +339,11 @@
   function useTick(ms, on) { var f = useReducer(function (n) { return n + 1; }, 0)[1]; useEffect(function () { if (on === false) return; var t = setInterval(f, ms || 1000); return function () { clearInterval(t); }; }, [ms, on]); return Date.now(); }
   function useTimer(key, o) {
     o = o || {}; var total = o.seconds !== undefined ? Number(o.seconds) : o.minutes !== undefined ? Number(o.minutes) * 60 : 0;
-    var st = useValue('timer:' + key, { at: null, done: 0 }), s = st[0], set = st[1], running = !!s.at, goal = s.total || total;
+    var st = useValue('timer:' + key, { at: null, done: 0 }), s = st[0], set = st[1], running = !!s.at;
+    var other = total && s.total && total !== s.total, was = s.ended && other && !running ? 0 : s.done;      // another length was chosen: it counts from now, or from what a pause left
+    var goal = running || s.ended && !other ? s.total || total : total || s.total || 0;
     useTick(250, running);
-    var elapsed = s.done + (running ? (Date.now() - s.at) / 1000 : 0), over = goal > 0 && elapsed >= goal, told = useRef(false);
+    var elapsed = was + (running ? (Date.now() - s.at) / 1000 : 0), over = goal > 0 && elapsed >= goal, told = useRef(false);
     useEffect(function () {
       if (running && over && !told.current) {
         told.current = true; set({ at: null, done: goal, total: goal, ended: now() }); beep(2); toast(o.text || tr('Se acabó el tiempo', 'Time is up')); if (o.onEnd) o.onEnd();
@@ -350,7 +352,7 @@
     });
     var api = {
       total: goal, elapsed: Math.min(elapsed, goal || Infinity), left: Math.max(0, goal - elapsed), running: running, ended: over && !running, started: elapsed > 0,
-      start: function () { var d = over ? 0 : s.done; set({ at: Date.now(), done: d, total: total || goal }); if (total && (o.remind !== false)) remind(key, { seconds: (total || goal) - d, text: o.text || tr('Se acabó el tiempo', 'Time is up') + ': ' + boot.name }); },
+      start: function () { var d = over ? 0 : was; set({ at: Date.now(), done: d, total: total || goal }); if (total && (o.remind !== false)) remind(key, { seconds: (total || goal) - d, text: o.text || tr('Se acabó el tiempo', 'Time is up') + ': ' + boot.name }); },
       pause: function () { set({ at: null, done: elapsed, total: goal }); forget(key); },
       reset: function () { set({ at: null, done: 0 }); forget(key); },
       toggle: function () { return api.running ? api.pause() : api.start(); }
@@ -460,7 +462,7 @@
   function ListView(p) {
     var of = p.of || p.items || [], draw = p.item || p.render || (typeof p.children === 'function' ? p.children : Array.isArray(p.children) && typeof p.children[0] === 'function' ? p.children[0] : null);
     var st = useState(p.limit || 60), shown = Array.from(of).slice(0, st[0]), drag = useRef(null);
-    if (!of.length) return p.empty === undefined ? h(Empty, { title: tr('Nada todavía', 'Nothing yet') }) : typeof p.empty === 'string' ? h(Empty, { title: p.empty }) : p.empty;
+    if (!of.length) return p.empty === undefined ? h(Empty, { title: tr('Nada todavía', 'Nothing yet') }) : typeof p.empty === 'string' ? h('p', { class: 'k-nada' }, p.empty) : p.empty;
     var rows = shown.map(function (x, i) {
       var node = draw ? draw(x, i) : h(Item, { title: x.title || x.text || x.name || x.titulo || x.nombre || String(x) }), key = x && x.id !== undefined ? x.id : i;
       if (!p.reorder || !of.move) return h('li', { key: key }, node);
@@ -524,17 +526,19 @@
     var st = useState(''), go = function (e) { e.preventDefault(); var t = st[0].trim(); if (!t) return; st[1](''); p.onAdd(t); };
     return h('form', { class: 'k-anade', onSubmit: go }, h('input', { class: 'h-campo', value: st[0], placeholder: p.placeholder || tr('Añadir', 'Add'), 'aria-label': p.placeholder || p.label || tr('Añadir', 'Add'), autocomplete: 'off', enterkeyhint: 'done', onInput: function (e) { st[1](e.target.value); } }), p.children, h(Button, { submit: true, icon: 'plus', disabled: !st[0].trim() }, p.save || tr('Añadir', 'Add')));
   }
+  /** A control that says what it is for above it; inside a row of a list the row says it. */
+  function labelled(p, node) { return p.label ? h('div', { class: 'k-campo k-rotulo' }, h('span', { 'aria-hidden': 'true' }, p.label), node) : node; }
   function Choice(p) {
     var o = optionsOf(p.options), long = p.as === 'select' || o.length > 6 || o.reduce(function (t, x) { return t + String(x.label).length + 3; }, 0) > 52;
-    if (long) return h(Control, { type: 'choice', options: p.options, value: p.value, onChange: p.onChange, aria: p.label });
-    return h('div', { class: 'h-seg k-seg', role: 'group', 'aria-label': p.label }, o.map(function (x) { return h('button', { key: String(x.value), 'aria-pressed': String(x.value === p.value), onClick: function () { p.onChange(p.clear && x.value === p.value ? null : x.value); } }, x.icon && V.h(Icon, { name: x.icon, size: 14 }), x.label); }));
+    if (long) return labelled(p, h(Control, { type: 'choice', options: p.options, value: p.value, onChange: p.onChange, aria: p.label }));
+    return labelled(p, h('div', { class: 'h-seg k-seg', role: 'group', 'aria-label': p.label }, o.map(function (x) { return h('button', { key: String(x.value), 'aria-pressed': String(x.value === p.value), onClick: function () { p.onChange(p.clear && x.value === p.value ? null : x.value); } }, x.icon && V.h(Icon, { name: x.icon, size: 14 }), x.label); })));
   }
   function Check(p) { return h('label', { class: 'k-casilla' }, h('input', { type: 'checkbox', class: 'h-cas', checked: !!p.value, onChange: function (e) { p.onChange(e.target.checked); } }), h('span', { class: p.strike && p.value ? 'k-hecho' : undefined }, p.label || p.children)); }
   function Switch(p) { return h('label', { class: 'k-casilla k-entre' }, h('span', null, p.label || p.children), h('input', { type: 'checkbox', class: 'h-int', checked: !!p.value, onChange: function (e) { p.onChange(e.target.checked); } })); }
   function Slider(p) { var v = p.value === undefined || p.value === null ? p.min || 0 : p.value; return h('label', { class: 'k-desl' }, p.label && h('span', null, p.label), h('input', { type: 'range', class: 'h-des', min: p.min || 0, max: p.max === undefined ? 100 : p.max, step: p.step || 1, value: v, 'aria-label': p.label || p.aria, onInput: function (e) { p.onChange(Number(e.target.value)); } }), h('output', null, p.format ? p.format(v) : num(v) + (p.unit ? ' ' + p.unit : ''))); }
   function Stepper(p) {
     var v = Number(p.value) || 0, s = p.step || 1, go = function (d) { p.onChange(clamp(+(v + d).toFixed(6), p.min === undefined ? -Infinity : p.min, p.max === undefined ? Infinity : p.max)); };
-    return h('div', { class: cx('k-paso', p.big && 'k-paso-g'), role: 'group', 'aria-label': p.label }, h('button', { class: 'h-btn h-btn-i', 'aria-label': tr('Quitar', 'Less') + ' ' + s + (p.label ? ' ' + p.label : ''), disabled: p.min !== undefined && v <= p.min, onClick: function () { go(-s); } }, V.h(Icon, { name: 'minus' })), h('output', { 'data-look': p.big ? 'content' : undefined }, p.format ? p.format(v) : num(v)), h('button', { class: 'h-btn h-btn-i', 'aria-label': tr('Sumar', 'More') + ' ' + s + (p.label ? ' ' + p.label : ''), disabled: p.max !== undefined && v >= p.max, onClick: function () { go(s); } }, V.h(Icon, { name: 'plus' })));
+    return labelled(p, h('div', { class: cx('k-paso', p.big && 'k-paso-g'), role: 'group', 'aria-label': p.label }, h('button', { class: 'h-btn h-btn-i', 'aria-label': tr('Quitar', 'Less') + ' ' + s + (p.label ? ' ' + p.label : ''), disabled: p.min !== undefined && v <= p.min, onClick: function () { go(-s); } }, V.h(Icon, { name: 'minus' })), h('output', { 'data-look': p.big ? 'content' : undefined }, p.format ? p.format(v) : num(v)), h('button', { class: 'h-btn h-btn-i', 'aria-label': tr('Sumar', 'More') + ' ' + s + (p.label ? ' ' + p.label : ''), disabled: p.max !== undefined && v >= p.max, onClick: function () { go(s); } }, V.h(Icon, { name: 'plus' }))));
   }
   function Search(p) { return h('input', { type: 'search', class: 'h-campo', value: p.value || '', placeholder: p.placeholder || tr('Buscar', 'Search'), 'aria-label': p.placeholder || tr('Buscar', 'Search'), onInput: function (e) { p.onChange(e.target.value); } }); }
   function matches(text, q) { var f = function (s) { return String(s === undefined || s === null ? '' : typeof s === 'object' ? Object.values(s).join(' ') : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }, t = f(text); return f(q).split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; }); }

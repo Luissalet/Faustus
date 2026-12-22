@@ -78,6 +78,27 @@ run(Viajes);"""
     assert len(found["problems"]) == 1 and found["problems"][0].startswith("Dentro de un año, con los datos de hoy") and "línea 5" in found["problems"][0]
 
 
+def test_another_length_of_a_timer_counts_at_once():
+    from playwright.sync_api import sync_playwright
+    code = """function T() {
+  const [m, setM] = useValue('m', 25);
+  const t = useTimer('x', { minutes: m });
+  return html`<App title="T"><Clock of=${t} /><Choice label="Duración" options=${[25, 50]} value=${m} onChange=${setM} /></App>`;
+}
+run(T);"""
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        _ctx, page = probe._open(b, shell.compose("T", code), {"id": "t", "name": "T", "lang": "es", "data": {}}, kits.current(), calls=[], width=400, height=600, theme="dark")
+        says = lambda: page.locator(".k-reloj-n").inner_text()  # noqa: E731
+        for press in ("Empezar", "Pausa"):
+            page.get_by_role("button", name=press).click()
+        assert says() in ("25:00", "24:59")
+        page.get_by_role("button", name="50", exact=True).click()
+        page.wait_for_function("document.querySelector('.k-reloj-n').innerText.startsWith('50') || document.querySelector('.k-reloj-n').innerText.startsWith('49')")
+        assert page.get_by_text("Duración").is_visible()
+        b.close()
+
+
 def test_nothing_under_test_reaches_the_internet_or_another_app():
     found, raw = use("""function A() {
   const b = () => { fetch('https://example.com/x').catch(() => {}); callApp('kafka', 'deadline_add', { title: 'x' }); notify('hola'); toast('ya'); };

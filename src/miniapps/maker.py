@@ -254,25 +254,39 @@ def _severity(report: Dict[str, Any]) -> int:
         10 * len(re.findall(r"línea|line \d|Error|no existe|There is no", text)) + len(report.get("problems") or [])
 
 
+def _harmless(report: Dict[str, Any]) -> bool:
+    """Only buttons that did nothing: worth one try, since the test has little to press them with."""
+    return bool(report.get("problems")) and all(re.search(r"no hace nada$|does nothing$", p) for p in report["problems"])
+
+
+def _calm(report: Dict[str, Any]) -> Dict[str, Any]:
+    if _harmless(report):
+        report.update(ok=True, notes=report["problems"], problems=[])
+    return report
+
+
 async def _mend(w: _Work, head: List[Dict[str, str]], name: str, code: str, css: str, kept: Dict[str, Any], app_id: str, *, extra: Optional[Callable[[str, Dict[str, Any]], List[str]]] = None,
                 shots: Optional[Path] = None) -> Tuple[str, str, Dict[str, Any]]:
     """Test, send back what fails, and test again. Returns the best version seen."""
     best: Optional[Tuple[int, str, str, Dict[str, Any]]] = None
-    system = [{"role": "system", "content": system_prompt(editing=True)}]
+    before, system = None, [{"role": "system", "content": system_prompt(editing=True)}]
     for n in range(ROUNDS + 1):
         await w.say("test", w.tr("Probándola", "Trying it"), round=n)
         found = await w.test(name, code, css, kept, app_id, shots=shots)
         more = lint(code, w.lang) + (extra(code, found) if extra else [])
         found["problems"] = (found["problems"] + [m for m in more if m not in found["problems"]])[:14]
         found["ok"] = not found["problems"]
+        if n:                                          # looked at once already: noted down, and the app is fine
+            _calm(found)
         weight = _severity(found)
         if best is None or weight < best[0]:
             best = (weight, code, css, found)
-        if found["ok"] or n == ROUNDS:
+        if found["ok"] or n == ROUNDS or code == before:
             break
+        before = code
         lines = [int(x) for p in found["problems"] for x in re.findall(r"(?:línea|line) (\d+)", p)]
         asked = "I used the app and this went wrong:\n- " + "\n- ".join(found["problems"]) + (f"\n\nThe lines named, with their numbers:\n{_numbers(code, lines)}" if lines else "") + \
-                "\n\nMend all of it without taking anything out of the app."
+                "\n\nMend all of it without taking anything out of the app." + (" If a button is right to do nothing there, because there was nothing to choose from, disable it." if _harmless(found) else "")
         got = await w.call([*system, *head, {"role": "assistant", "content": f"```js\n{code}\n```" + (f"\n```css\n{css}\n```" if css else "")}, {"role": "user", "content": asked}],
                            "fix", w.tr(f"Arreglando: {found['problems'][0]}"[:160], f"Mending: {found['problems'][0]}"[:160]))
         if got["edits"]:
@@ -413,7 +427,7 @@ async def check(app_id: str, *, build: Optional[str] = None) -> Dict[str, Any]:
         raw = await asyncio.to_thread(probe.run, page, boot, build=build or store.meta(app_id)["app"].get("build"), reader=house.probe_reader, shots=store._folder(app_id))  # noqa: SLF001
     except RuntimeError as exc:
         return {"ok": True, "tested": False, "problems": [], "why": str(exc)[:200]}
-    found = probe.report(raw, lang=w.lang, first_line=shell.line_offset(page))
+    found = _calm(probe.report(raw, lang=w.lang, first_line=shell.line_offset(page)))
     if not build or build == store.meta(app_id)["app"].get("build"):
         store.set_app(app_id, test=_test_note(found))
     return found

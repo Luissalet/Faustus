@@ -46,12 +46,13 @@ async (opts) => {
   eye.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
   const done = new Set(), snap = () => JSON.stringify(kit.data());
   const press = async (e, label) => {
-    const before = snap(), errs = kit.problems.length; moved = 0; e.scrollIntoView({ block: 'center' }); e.click(); await wait(90);
+    const before = snap(), errs = kit.problems.length, on = e.checked; moved = 0; e.scrollIntoView({ block: 'center' }); e.click(); await wait(90);
     for (let n = 0; n < 3; n++) {
       const box = [...document.querySelectorAll('[role=dialog]')].pop(); if (!box) break;
       fill(box); await wait(30); const yes = [...box.querySelectorAll('button')].filter((b) => !b.disabled).filter((b) => b.classList.contains('h-btn-1') || b.classList.contains('h-lleno') || b.type === 'submit').pop();
       if (yes) { yes.click(); await wait(90); } if (document.body.contains(box)) { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(50); }
     }
+    if (e.checked !== on) moved++;
     const data = snap() !== before, fresh = kit.problems.slice(errs);
     fresh.forEach((p) => { p.after = label; });
     out.pressed.push({ label: label, does: fresh.length ? 'error' : data ? 'data' : moved ? 'page' : 'nothing' });

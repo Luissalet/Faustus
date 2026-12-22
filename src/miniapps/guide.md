@@ -56,6 +56,6 @@ Everything the person would miss goes in `useList` or `useValue`: it is saved, s
 
 ## What makes it good
 - It does what was asked, whole, and nothing that was not asked. The first thing on the page is what is used every day; settings go last, folded.
-- Texts in the language of the request, short, capital only at the start, no emoji, no exclamation marks, no sentence that explains the page. Buttons say what they do: «Añadir jugador».
+- Texts in the language of the request, short, capital only at the start, no emoji, no exclamation marks, no sentence that explains the page. Buttons say what they do: «Añadir jugador»; one that can do nothing now is `disabled`.
 - It has to make sense empty (say how to start), with one thing and with five hundred, and a year from now: no fixed years, no `list[0].x` without looking, no division by zero.
 - No styles unless something cannot be done with the kit. Then `var(--hoard-tinta)`, `--hoard-tinta-2`, `--hoard-tinta-3`, `--hoard-alza`, `--hoard-pozo`, `--hoard-acento`, `--hoard-bien`, `--hoard-peligro`, `--hoard-linea-suave`; never a fixed colour, a gradient or an external address (no CDN, no images or fonts from the internet).

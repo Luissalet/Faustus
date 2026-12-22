@@ -137,6 +137,10 @@ def run(page_html: str, boot: Dict[str, Any], *, build: Optional[str] = None, re
                 got = out["views"][name] = _use(page, press)
                 if any(p.get("kind") == "hung" for p in got["problems"]):
                     raise _Hung            # its page cannot even be closed: the whole browser goes
+                if shot and shots and press:
+                    page.evaluate("() => { document.querySelectorAll('[role=dialog]').forEach((d) => d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))); scrollTo(0, 0); }")
+                    page.wait_for_timeout(150)
+                    page.screenshot(path=str(shots / "check-used.png"))
                 ctx.close()
                 return got
             wide = look("wide", press=True, shot=True, width=900, height=720, theme="dark")
