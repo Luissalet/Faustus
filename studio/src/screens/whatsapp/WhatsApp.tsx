@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Loader2, MessageCircle, Search, Users } from 'lucide-react';
+import { Archive, ArrowLeft, CheckCheck, Loader2, MessageCircle, Search, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, IconButton, Skeleton, Toast } from '../../components';
 import {
@@ -457,7 +457,7 @@ function ChatPane({ chat, chats, onBack }: { chat: WaChat; chats: WaChat[]; onBa
           onClick={() => setSearchOpen((v) => !v)}
           testId="whatsapp-search"
         />
-        <Button size="sm" variant="ghost" label={t('Mark as read')} onClick={() => void markRead()} testId="whatsapp-mark-read" />
+        <Button size="sm" variant="ghost" icon={CheckCheck} label={t('Mark as read')} onClick={() => void markRead()} testId="whatsapp-mark-read" />
       </div>
 
       {searchOpen && (

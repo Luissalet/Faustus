@@ -127,6 +127,17 @@ const ROLE_NAME: Record<string, string> = {
   tester: 'Tester', reviewer: 'Reviewer', judge: 'Judge', integrator: 'Integrator',
 };
 const policyName = (id: string) => (POLICY_NAME[id] ? t(POLICY_NAME[id]) : id);
+const PROFILE_NAME: Record<string, string> = {
+  none: 'without tools',
+  read_only: 'read, without changing anything',
+  review: 'read and give a verdict',
+  scoped_write: 'write inside its own task',
+  integrator: 'join the work of the others',
+  full_with_gates: 'everything, asking you first when it matters',
+};
+
+const profileName = (id: string) => (PROFILE_NAME[id] ? t(PROFILE_NAME[id]) : id);
+
 const roleName = (id: string) => (ROLE_NAME[id] ? t(ROLE_NAME[id]) : id);
 
 function policyLine(policy: string): string {
@@ -214,7 +225,7 @@ function Setup({ config, routes, onOpened, say, spaceId }: {
           ))}
         </div>
         <p className="fs-muted">
-          {t('Whatever a seat asks for, this room grants at most {ceiling}: the ceiling is the policy’s, and the server lowers a profile and never raises one.', { ceiling })}
+          {t('The most anyone can do here: {ceiling}.', { ceiling: profileName(ceiling) })}
         </p>
       </div>
 
@@ -240,7 +251,7 @@ function Setup({ config, routes, onOpened, say, spaceId }: {
                     type="button"
                     className="fs-chip"
                     aria-pressed={seat.roles.includes(role.id)}
-                    title={t('{role} is {profile} by default', { role: roleName(role.id), profile: role.defaultProfile })}
+                    title={t('{role}: {profile}', { role: roleName(role.id), profile: profileName(role.defaultProfile) })}
                     onClick={() => toggleRole(index, role.id)}
                   >
                     {roleName(role.id)}

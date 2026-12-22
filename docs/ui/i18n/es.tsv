@@ -2118,6 +2118,7 @@ Everything starts here. Type, and this is a chat; the switches below decide how 
 Everything that came out of a conversation lives here, and this searches all of it.	Todo lo que salió de una conversación vive aquí, y esto lo busca entero.
 Everything that was found	Todo lo que se encontró
 Everything this project knows about, and how each piece is allowed to reach a chat. Linking a source is knowledge, not permission: only a work root can be written to.	Todo lo que este proyecto conoce, y cómo puede llegar cada pieza a un chat. Vincular una fuente es conocimiento, no permiso: sólo se puede escribir en una raíz de trabajo.
+everything, asking you first when it matters	todo, y te pregunta antes cuando importa
 Everywhere	En todas partes
 Evict from VRAM now (keep_alive 0)	Sacar de la VRAM ahora (keep_alive 0)
 Evidence	Evidencia
@@ -4634,6 +4635,7 @@ Reactivated.	Reactivado.
 Read	Leer
 Read aloud	Leer en voz alta
 Read aloud (TTS) and dictate (STT). "Browser" uses what your browser ships; "Local" a model on this machine; an endpoint, its API.	Leer en voz alta (TTS) y dictar (STT). «Navegador» usa lo que trae tu navegador; «Local» un modelo en esta máquina; un endpoint, su API.
+read and give a verdict	leer y dar un veredicto
 Read calendar events	Leer los eventos del calendario
 Read documents when a document API is enabled	Leer documentos cuando haya una API de documentos activa
 Read file	Leer fichero
@@ -4648,6 +4650,7 @@ Read the last reply	Leer la última respuesta
 Read the memory	Leer la memoria
 Read the source again and report what moved.	Vuelve a leer la fuente y cuenta qué ha cambiado.
 Read, reply and sort.	Leer, contestar y ordenar.
+read, without changing anything	leer, sin cambiar nada
 Read-only: pulling, loading and deleting models is for administrators.	Solo lectura: descargar, cargar y borrar modelos es de administradores.
 Readiness URL (optional)	URL de disponibilidad (opcional)
 Reading files	Leyendo ficheros
@@ -8459,6 +8462,7 @@ yours	tuyo
 {pot} (a view of it)	{pot} (una vista de ella)
 {rating}. Observed {age}s ago by {source}, and guaranteed for {ttl}s. Known: {epistemic}.	{rating}. Observado hace {age} s por {source}, y garantizado durante {ttl} s. Se sabe: {epistemic}.
 {role} is {profile} by default	{role} es {profile} por defecto
+{role}: {profile}	{role}: {profile}
 {rows} · ~{before} tok → ~{after} tok	{rows} · ~{before} tok → ~{after} tok
 {rule}: {actual} (target {target})	{rule}: {actual} (objetivo {target})
 {schedule} at {time}	{schedule} a las {time}
@@ -8827,6 +8831,7 @@ Reasons	Motivos
 How much the model reasons before answering, for this chat. /think auto|fast|think|deep does the same.	Cuánto razona el modelo antes de responder, en este chat. /think auto|fast|think|deep hace lo mismo.
 Reasoning for this chat: {label}.	Razonamiento de este chat: {label}.
 The model's reasoning, if it supports it: a mode for this chat (auto, fast, think, deep) or on/off.	Razonamiento del modelo, si lo soporta: un modo para este chat (auto, fast, think, deep) o on/off.
+The most anyone can do here: {ceiling}.	Lo máximo que puede hacer alguien aquí: {ceiling}.
 workers	trabajadores
 model calls	llamadas al modelo
 reduce	reducción
@@ -9999,6 +10004,7 @@ Could not renew.	No se pudo renovar.
 Could not forget.	No se pudo olvidar.
 Could not read the memory leases.	No se pudo leer qué datos han caducado.
 Job	Trabajo
+join the work of the others	juntar el trabajo de los demás
 It is still true: it comes back and replaces the newer fact	Sigue siendo cierto: vuelve y sustituye al dato más reciente
 {n} older fact could get an expiry date	{n} dato antiguo podría tener fecha de caducidad
 {n} older facts could get an expiry date	{n} datos antiguos podrían tener fecha de caducidad
@@ -12224,6 +12230,7 @@ Every open conversation of this server, those that wait for you first	Todas las 
 Pinned: the decisions of this server	Fijados: las decisiones de este servidor
 Search in this channel	Buscar en este canal
 Write in #{name} · use @ to call an agent	Escribe en #{name} · usa @ para llamar a un agente
+write inside its own task	escribir dentro de su tarea
 Reply in this thread · use @ to call an agent	Responde en este hilo · usa @ para llamar a un agente
 Proposed change to its instructions	Cambio propuesto a sus instrucciones
 Because of: {source}	Por: {source}
@@ -13192,6 +13199,7 @@ the answer does not use anything the tools answered	la respuesta no usa nada de 
 the model finished without a call to learn from	el modelo terminó sin usar ninguna herramienta
 What the model did does not give a correction	De lo que hizo el modelo no sale un arreglo
 without the check that failed the answer would not say what the model said	sin la comprobación que falló, la respuesta no diría lo que dijo el modelo
+without tools	sin herramientas
 Expected: {check}. Found: {found}	Se esperaba: {check}. Hay: {found}
 The model writes the answer: {why}	La respuesta la escribe el modelo: {why}
 the model wrote its tool calls wrong	el modelo escribió mal sus llamadas

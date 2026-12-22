@@ -589,6 +589,7 @@ export function EmailScreen() {
             </button>
           </nav>
 
+          <div className="fs-mail__rail">
           <div className="fs-mail__rail-group" role="group" aria-label={t('Triage')}>
             <span className="fs-mail__rail-title">{t('Triage')}</span>
             {TRIAGE.map((f) => (
@@ -612,6 +613,7 @@ export function EmailScreen() {
                 </button>
               ))}
             </div>
+          </div>
           </div>
         </aside>
 

@@ -88,20 +88,15 @@
   gap: var(--fs-space-1);
 }
 
-/* ── Fill the viewport: the shell's .fs-main pads all sides by
-   var(--fs-space-7) and scrolls; the screen itself becomes a column so the
-   panes can claim the rest of the height, with the chat list and bubbles
-   scrolling internally and the composer pinned at the pane's bottom. ── */
-
-/* Doubled class: projects.css's `.fs-screen { display: grid }` can land later
-   in the bundle than this file, and a single class would lose the toss. */
+/* The screen owns the whole main area (data-screen='editor' in the shell): the
+   list and the messages scroll inside, the composer stays at the bottom.
+   Doubled class: `.fs-screen { display: grid }` can land later in the bundle. */
 .fs-screen.fs-wa {
   display: flex;
   flex-direction: column;
-  /* The screen owns its height: the shell's main pads all four sides and
-     would otherwise scroll the whole page instead of the chat. */
-  block-size: calc(100dvh - 2 * var(--fs-space-7));
+  block-size: 100%;
   min-block-size: 0;
+  padding: 12px var(--fs-space-5) var(--fs-space-3);
 }
 
 .fs-wa > .fs-screen__head {
@@ -792,6 +787,7 @@
 
 .fs-wa__composer-input {
   flex: 1;
+  min-inline-size: 0;
   resize: none;
   padding: var(--fs-space-2) var(--fs-space-3);
   border-radius: var(--fs-radius-control);
@@ -884,6 +880,45 @@
   .fs-wa__pane--list {
     border-inline-end: none;
     padding-inline-end: 0;
+  }
+
+  .fs-wa__panes[data-open='list'] .fs-wa__pane--empty {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .fs-screen.fs-wa {
+    padding: var(--fs-space-2) var(--fs-space-3);
+  }
+
+  .fs-wa__head {
+    gap: var(--fs-space-1) var(--fs-space-2);
+  }
+
+  .fs-wa__setup--connected {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+
+  /* A conversation takes the whole phone: its own row has the way back. */
+  .fs-wa:has(> .fs-wa__panes[data-open='chat']) > .fs-wa__head {
+    display: none;
+  }
+
+  .fs-wa__pane-head {
+    flex-wrap: nowrap;
+  }
+
+  .fs-wa__pane-head > .fs-wa__pane-head-title {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .fs-wa__pane-head > .fs-btn > span,
+  .fs-wa__composer > .fs-btn > span {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 

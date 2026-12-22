@@ -28,6 +28,9 @@
 
 /* ── Server rail ── */
 
+.fs-agx:has(> .fs-agx-rail:empty) { --agx-rail: 0px; }
+.fs-agx-rail:empty { border: 0; }
+
 .fs-agx-rail { background: var(--fs-canvas); border-inline-end: 1px solid var(--fs-border); overflow-y: auto; scrollbar-width: none; padding-block: var(--fs-space-3); }
 .fs-agx-rail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: var(--fs-space-2); }
 .fs-agx-rail__item { position: relative; inline-size: 100%; display: flex; justify-content: center; }
