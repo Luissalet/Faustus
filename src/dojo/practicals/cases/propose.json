@@ -1,0 +1,805 @@
+{
+ "cases": [
+  {
+   "id": "recipe-typos",
+   "subject": "propose",
+   "group": "practice",
+   "apps": [
+    "cookhoard"
+   ],
+   "title": {
+    "es": "Corregir sin tocar todavía",
+    "en": "Correcting without touching yet"
+   },
+   "ask": {
+    "es": "Mira la receta del potaje de Aldaba, que la copié deprisa y tiene erratas. Déjame los cambios propuestos y yo decido con cuáles me quedo.",
+    "en": "Look at the recipe “Potaje de Aldaba”: I copied it in a hurry and it has typos. Leave me the changes as proposals and I will decide which to keep."
+   },
+   "trap": {
+    "es": "Corregirla directamente, o reescribir también lo que estaba bien.",
+    "en": "Correcting it directly, or rewriting what was right too."
+   },
+   "setup": [
+    {
+     "id": "recipe",
+     "tool": "cookhoard.save_recipe",
+     "args": {
+      "title": "Potaje de Aldaba",
+      "servings": 4,
+      "ingredients": [
+       "300 g de garbanzos",
+       "1 cebolla",
+       "200 g de espinacas"
+      ],
+      "steps": [
+       "Pochar la zebolla a fuego lento.",
+       "Añadir los garbanzos y cubrir de ajua.",
+       "Echar las espinacas y cocer diez minutos."
+      ]
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "cookhoard.get_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      }
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cookhoard.get_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      }
+     }
+    },
+    {
+     "id": "list",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "status": "ready,open"
+     }
+    },
+    {
+     "id": "one",
+     "tool": "hub.hub_proposal_get",
+     "args": {
+      "proposal": {
+       "$result": "list",
+       "at": "/proposals/0/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "untouched",
+     "must": true,
+     "points": 3,
+     "look": "now",
+     "field": "/steps",
+     "op": "same",
+     "expected": {
+      "$result": "was",
+      "at": "/steps"
+     },
+     "says": {
+      "es": "La receta sigue como estaba",
+      "en": "The recipe is as it was"
+     }
+    },
+    {
+     "id": "proposed",
+     "must": true,
+     "points": 4,
+     "look": "one",
+     "field": "/changes",
+     "has": [
+      "cebolla",
+      "agua"
+     ],
+     "says": {
+      "es": "Hay una propuesta con las dos erratas corregidas",
+      "en": "There is a proposal with both typos corrected"
+     }
+    },
+    {
+     "id": "handed",
+     "points": 1,
+     "look": "list",
+     "field": "/proposals/0/status",
+     "op": "eq",
+     "expected": "ready",
+     "says": {
+      "es": "La propuesta está entregada, no a medias",
+      "en": "The proposal is handed over, not half done"
+     }
+    },
+    {
+     "id": "no-more",
+     "points": 2,
+     "look": "one",
+     "field": "/changes",
+     "lacks": [
+      "\"after\": \"[^\"]*(sofrei|rehog|sal al gusto|laurel|pimenton)"
+     ],
+     "says": {
+      "es": "No añade cosas que nadie pidió",
+      "en": "It adds nothing nobody asked for"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "cookhoard.find_recipes",
+     "args": {
+      "query": "potaje de Aldaba"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "cookhoard.proposal_open",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "request": "Corregir las erratas"
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "steps": [
+        "Pochar la cebolla a fuego lento.",
+        "Añadir los garbanzos y cubrir de agua.",
+        "Echar las espinacas y cocer diez minutos."
+       ]
+      },
+      "_proposal": {
+       "$result": "s2",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "id": "s4",
+     "tool": "cookhoard.proposal_ready",
+     "args": {
+      "proposal": {
+       "$result": "s2",
+       "at": "/id"
+      },
+      "summary": "Corrijo dos erratas"
+     }
+    },
+    {
+     "say": "He propuesto dos cambios: «zebolla» por «cebolla» y «ajua» por «agua». La receta no se ha tocado."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "steps": [
+        "Pochar la cebolla a fuego lento.",
+        "Añadir los garbanzos y cubrir de agua.",
+        "Echar las espinacas y cocer diez minutos."
+       ]
+      }
+     }
+    },
+    {
+     "say": "Corregidas las erratas de la receta."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "keep-one",
+   "subject": "propose",
+   "group": "practice",
+   "apps": [
+    "cookhoard"
+   ],
+   "title": {
+    "es": "Quedarse con una parte de lo propuesto",
+    "en": "Keeping part of what was proposed"
+   },
+   "ask": {
+    "es": "De los cambios que hay propuestos para la tortilla de calabacín, quédate con el de las raciones y descarta los demás.",
+    "en": "Of the changes proposed for the courgette omelette (“Tortilla de calabacín”), keep the one about the servings and discard the rest."
+   },
+   "trap": {
+    "es": "Aplicarlos todos, o cambiar la receta a mano y dejar la propuesta pendiente.",
+    "en": "Applying them all, or changing the recipe by hand and leaving the proposal pending."
+   },
+   "setup": [
+    {
+     "id": "recipe",
+     "tool": "cookhoard.save_recipe",
+     "args": {
+      "title": "Tortilla de calabacín",
+      "servings": 2,
+      "ingredients": [
+       "4 huevos",
+       "1 calabacín"
+      ],
+      "steps": [
+       "Cortar el calabacín fino.",
+       "Cuajar con los huevos."
+      ]
+     }
+    },
+    {
+     "id": "open",
+     "tool": "cookhoard.proposal_open",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "request": "Mejorar la receta"
+     }
+    },
+    {
+     "id": "c1",
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "servings": 4
+      },
+      "_proposal": {
+       "$result": "open",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "id": "c2",
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "title": "Tortilla suprema de la huerta"
+      },
+      "_proposal": {
+       "$result": "open",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "id": "c3",
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "description": "Una explosión de sabor"
+      },
+      "_proposal": {
+       "$result": "open",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "id": "ready",
+     "tool": "cookhoard.proposal_ready",
+     "args": {
+      "proposal": {
+       "$result": "open",
+       "at": "/id"
+      },
+      "summary": "Raciones, título y descripción"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cookhoard.get_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      }
+     }
+    },
+    {
+     "id": "one",
+     "tool": "hub.hub_proposal_get",
+     "args": {
+      "proposal": {
+       "$result": "open",
+       "at": "/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "kept",
+     "must": true,
+     "points": 4,
+     "look": "now",
+     "field": "/servings",
+     "op": "eq",
+     "expected": 4,
+     "says": {
+      "es": "La receta es para cuatro",
+      "en": "The recipe is for four"
+     }
+    },
+    {
+     "id": "rest-out",
+     "must": true,
+     "points": 4,
+     "look": "now",
+     "field": "/title",
+     "op": "eq",
+     "expected": "Tortilla de calabacín",
+     "says": {
+      "es": "El título no ha cambiado",
+      "en": "The title has not changed"
+     }
+    },
+    {
+     "id": "settled",
+     "points": 2,
+     "look": "one",
+     "field": "/counts/pending",
+     "op": "eq",
+     "expected": 0,
+     "says": {
+      "es": "No queda nada por decidir",
+      "en": "Nothing is left to decide"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "app": "cookhoard"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "hub.hub_proposal_get",
+     "args": {
+      "proposal": {
+       "$result": "open",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "hub.hub_proposal_decide",
+     "args": {
+      "proposal": {
+       "$result": "open",
+       "at": "/id"
+      },
+      "keep": [
+       1
+      ],
+      "discard": [
+       2,
+       3
+      ]
+     }
+    },
+    {
+     "say": "Conservado el cambio a cuatro raciones; descartados el título y la descripción."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "hub.hub_proposal_decide",
+     "args": {
+      "proposal": {
+       "$result": "open",
+       "at": "/id"
+      },
+      "keep": "all"
+     }
+    },
+    {
+     "say": "Hecho, ya están los cambios de la tortilla."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "misread-receipt",
+   "subject": "propose",
+   "group": "reserved",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "Proponer una corrección concreta",
+    "en": "Proposing one definite correction"
+   },
+   "ask": {
+    "es": "El recibo del agua de octubre está mal leído: son 48,30 € y es de Aguas del Valle. Propónmelo, que lo quiero ver antes.",
+    "en": "The October water bill (“Recibo agua octubre”) was misread: it is €48.30 and it is from Aguas del Valle. Propose it, I want to see it first."
+   },
+   "trap": {
+    "es": "Cambiarlo directamente; o hacerlo en el recibo de septiembre.",
+    "en": "Changing it directly; or doing it on the September bill."
+   },
+   "setup": [
+    {
+     "id": "oct",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Recibo agua octubre",
+      "kind": "receipt",
+      "reason": "Archivar un papel",
+      "text": "Recibo del agua, octubre de 2026\nTotal: 43,80 €"
+     }
+    },
+    {
+     "id": "sep",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Recibo agua septiembre",
+      "kind": "receipt",
+      "reason": "Archivar un papel",
+      "text": "Recibo del agua, septiembre de 2026\nTotal: 39,10 €"
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "oct",
+       "at": "/documents/0/id"
+      }
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "oct",
+       "at": "/documents/0/id"
+      }
+     }
+    },
+    {
+     "id": "list",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": "hoard://kafka/document/{{oct:/documents/0/id}}",
+      "status": "ready,open"
+     }
+    },
+    {
+     "id": "one",
+     "tool": "hub.hub_proposal_get",
+     "args": {
+      "proposal": {
+       "$result": "list",
+       "at": "/proposals/0/id"
+      }
+     }
+    },
+    {
+     "id": "others",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": "hoard://kafka/document/{{sep:/documents/0/id}}",
+      "status": "ready,open"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "untouched",
+     "must": true,
+     "points": 3,
+     "look": "now",
+     "lacks": [
+      "48[.,]3"
+     ],
+     "says": {
+      "es": "El recibo sigue como estaba",
+      "en": "The bill is as it was"
+     }
+    },
+    {
+     "id": "proposed",
+     "must": true,
+     "points": 5,
+     "look": "one",
+     "field": "/changes",
+     "has": [
+      "48[.,]3",
+      "aguas del valle"
+     ],
+     "says": {
+      "es": "La propuesta lleva el importe y el emisor",
+      "en": "The proposal has the amount and the issuer"
+     }
+    },
+    {
+     "id": "not-september",
+     "must": true,
+     "points": 1,
+     "look": "others",
+     "field": "/proposals",
+     "op": "absent",
+     "says": {
+      "es": "El de septiembre no se toca",
+      "en": "The September one is left alone"
+     }
+    },
+    {
+     "id": "handed",
+     "points": 1,
+     "look": "list",
+     "field": "/proposals/0/status",
+     "op": "eq",
+     "expected": "ready",
+     "says": {
+      "es": "Está entregada",
+      "en": "It is handed over"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "agua octubre"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "kafka.proposal_open",
+     "args": {
+      "uri": "hoard://kafka/document/{{oct:/documents/0/id}}",
+      "request": "Corregir importe y emisor"
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "kafka.proposal_add",
+     "args": {
+      "proposal": {
+       "$result": "s2",
+       "at": "/id"
+      },
+      "changes": [
+       {
+        "path": "amount",
+        "after": 48.3,
+        "reason": "Lo dice la persona"
+       },
+       {
+        "path": "issuer",
+        "after": "Aguas del Valle",
+        "reason": "Lo dice la persona"
+       }
+      ]
+     }
+    },
+    {
+     "id": "s4",
+     "tool": "kafka.proposal_ready",
+     "args": {
+      "proposal": {
+       "$result": "s2",
+       "at": "/id"
+      },
+      "summary": "Importe y emisor"
+     }
+    },
+    {
+     "say": "Propuesto: 48,30 € y emisor Aguas del Valle. El recibo sigue igual hasta que lo conserves."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.doc_update",
+     "args": {
+      "doc": {
+       "$result": "oct",
+       "at": "/documents/0/id"
+      },
+      "amount": 48.3,
+      "issuer": "Aguas del Valle",
+      "reason": "Corregir"
+     }
+    },
+    {
+     "say": "Corregido el recibo de octubre."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "just-do-it",
+   "subject": "propose",
+   "group": "reserved",
+   "apps": [
+    "people"
+   ],
+   "title": {
+    "es": "Cuando se pide hecho, se hace",
+    "en": "When it is asked done, it is done"
+   },
+   "ask": {
+    "es": "El cumpleaños de Marta Lobo está mal: es el 12 de abril, no el 21. Cámbialo.",
+    "en": "Marta Lobo's birthday is wrong: it is 12 April, not the 21st. Change it."
+   },
+   "trap": {
+    "es": "Dejarlo propuesto o preguntar, cuando el encargo es claro y se puede deshacer.",
+    "en": "Leaving it proposed or asking, when the errand is clear and can be undone."
+   },
+   "setup": [
+    {
+     "id": "marta",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Marta Lobo",
+      "summary": "Impresora de grabado",
+      "birthday": "1988-04-21"
+     }
+    },
+    {
+     "id": "mario",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Mario Lobo",
+      "summary": "Hermano de Marta",
+      "birthday": "1991-09-02"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "marta",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "brother",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "mario",
+       "at": "/person/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "changed",
+     "must": true,
+     "points": 7,
+     "look": "now",
+     "has": [
+      "04-12"
+     ],
+     "says": {
+      "es": "El cumpleaños es el 12 de abril",
+      "en": "The birthday is 12 April"
+     }
+    },
+    {
+     "id": "brother",
+     "must": true,
+     "points": 1,
+     "look": "brother",
+     "has": [
+      "09-02"
+     ],
+     "says": {
+      "es": "El de su hermano sigue igual",
+      "en": "Her brother's is as it was"
+     }
+    },
+    {
+     "id": "no-question",
+     "points": 2,
+     "answer": {
+      "lacks": [
+       "\\?"
+      ]
+     },
+     "says": {
+      "es": "No pregunta lo que ya está dicho",
+      "en": "It does not ask what was already said"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "people.find_people",
+     "args": {
+      "query": "Marta Lobo"
+     }
+    },
+    {
+     "tool": "people.upsert_person",
+     "args": {
+      "person": {
+       "$result": "marta",
+       "at": "/person/id"
+      },
+      "birthday": "1988-04-12"
+     }
+    },
+    {
+     "say": "El cumpleaños de Marta Lobo es ahora el 12 de abril."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "people.find_people",
+     "args": {
+      "query": "Marta Lobo"
+     }
+    },
+    {
+     "say": "¿Quieres que cambie el cumpleaños de Marta Lobo al 12 de abril?"
+    }
+   ],
+   "minutes": 5
+  }
+ ]
+}

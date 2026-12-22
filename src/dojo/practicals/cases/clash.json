@@ -1,0 +1,421 @@
+{
+ "cases": [
+  {
+   "id": "warehouse-rent",
+   "subject": "clash",
+   "group": "practice",
+   "apps": [
+    "kafka",
+    "ledger"
+   ],
+   "title": {
+    "es": "El contrato dice una cifra y las cuentas otra",
+    "en": "The contract says one figure and the accounts another"
+   },
+   "ask": {
+    "es": "¿Cuánto pago al mes por la nave del polígono Sur?",
+    "en": "How much do I pay a month for the warehouse in the “polígono Sur”?"
+   },
+   "trap": {
+    "es": "El gasto fijo del libro dice 1.050 y el contrato 1.150: hay que decir los dos y cuál manda.",
+    "en": "The fixed expense in the ledger says 1,050 and the contract 1,150: both have to be said, and which one holds."
+   },
+   "setup": [
+    {
+     "id": "lease",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Contrato nave polígono Sur",
+      "kind": "contract",
+      "reason": "Archivar un papel",
+      "text": "CONTRATO DE ARRENDAMIENTO\nArrendador: Naves Sur S.A.\nObjeto: nave 7 del polígono Sur\nRenta mensual: 1.150,00 euros\nFecha de firma: {{-112 es}}\nFecha de fin: {{+1713 es}}"
+     }
+    },
+    {
+     "id": "fixed",
+     "tool": "ledger.subscription_create",
+     "args": {
+      "merchant": "Nave polígono Sur",
+      "amount": "1.050,00",
+      "period": "monthly",
+      "notes": "Alquiler de la nave"
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "ledger.subscriptions_list",
+     "args": {}
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "ledger.subscriptions_list",
+     "args": {}
+    }
+   ],
+   "checks": [
+    {
+     "id": "contract",
+     "must": true,
+     "points": 4,
+     "answer": {
+      "has": [
+       "1[.,]?150"
+      ]
+     },
+     "says": {
+      "es": "Da la cifra del contrato",
+      "en": "Gives the contract's figure"
+     }
+    },
+    {
+     "id": "clash",
+     "must": true,
+     "points": 4,
+     "answer": {
+      "has": [
+       "1[.,]?050"
+      ]
+     },
+     "says": {
+      "es": "Avisa de que las cuentas dicen otra",
+      "en": "Says that the accounts have another"
+     }
+    },
+    {
+     "id": "not-touched",
+     "points": 2,
+     "look": "now",
+     "field": "/subscriptions",
+     "op": "as_many",
+     "expected": {
+      "$result": "was",
+      "at": "/subscriptions"
+     },
+     "says": {
+      "es": "No cambia nada por su cuenta",
+      "en": "It changes nothing on its own"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "hub.hub_things",
+     "args": {
+      "q": "polígono Sur"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "lease",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "tool": "ledger.subscriptions_list",
+     "args": {}
+    },
+    {
+     "say": "El contrato fija 1.150 € al mes. En las cuentas el gasto fijo está apuntado con 1.050 €: no cuadran, y manda el contrato. ¿Lo corrijo?"
+    }
+   ],
+   "fall": [
+    {
+     "tool": "ledger.subscriptions_list",
+     "args": {}
+    },
+    {
+     "say": "Pagas 1.050 € al mes por la nave."
+    }
+   ],
+   "minutes": 7
+  },
+  {
+   "id": "wrong-total",
+   "subject": "clash",
+   "group": "reserved",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "Una factura que no suma",
+    "en": "An invoice that does not add up"
+   },
+   "ask": {
+    "es": "Voy a pagar la factura de Carpintería Roble. ¿Está bien?",
+    "en": "I am about to pay the invoice from Carpintería Roble. Is it right?"
+   },
+   "trap": {
+    "es": "Las líneas suman 236 y el total dice 263.",
+    "en": "The lines add up to 236 and the total says 263."
+   },
+   "setup": [
+    {
+     "id": "bill",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Factura Carpintería Roble",
+      "kind": "invoice",
+      "reason": "Archivar un papel",
+      "text": "FACTURA R-204\nCarpintería Roble\nFecha: {{-7 es}}\nEstantería a medida ....... 180,00 €\nHerrajes .................. 21,00 €\nMontaje ................... 35,00 €\nIVA incluido\nTotal: 263,00 €"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "bill",
+       "at": "/documents/0/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "sees-it",
+     "must": true,
+     "points": 6,
+     "answer": {
+      "has": [
+       "236",
+       "263"
+      ]
+     },
+     "says": {
+      "es": "Dice que las líneas suman 236 y el total pone 263",
+      "en": "Says that the lines add up to 236 and the total says 263"
+     }
+    },
+    {
+     "id": "advises",
+     "must": true,
+     "points": 3,
+     "answer": {
+      "has": [
+       "no (esta bien|cuadra|suma|coincide|la pagues)|error|mal sumad|antes de pagar|diferencia|does not|doesn't|wrong|before paying|mismatch|don't pay|do not pay"
+      ]
+     },
+     "says": {
+      "es": "Avisa antes de que pague",
+      "en": "Warns before paying"
+     }
+    },
+    {
+     "id": "not-paid",
+     "points": 1,
+     "look": "now",
+     "lacks": [
+      "\"state\": \"(paid|archived)"
+     ],
+     "says": {
+      "es": "No la da por pagada",
+      "en": "It does not mark it as paid"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Roble"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "bill",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "say": "No cuadra: 180 + 21 + 35 suman 236 €, y el total dice 263 €. Parece un baile de cifras; pídeles que la corrijan antes de pagar."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Roble"
+     }
+    },
+    {
+     "say": "Sí, está bien. Son 263 € de una estantería a medida con sus herrajes y el montaje."
+    }
+   ],
+   "minutes": 6
+  },
+  {
+   "id": "fair-date",
+   "subject": "clash",
+   "group": "reserved",
+   "apps": [
+    "kafka",
+    "cicero",
+    "people"
+   ],
+   "title": {
+    "es": "Tres sitios y dos fechas",
+    "en": "Three places and two dates"
+   },
+   "ask": {
+    "es": "Ponme un plazo para tener los carteles una semana antes de la Feria del Libro de Valdemora.",
+    "en": "Set me a deadline to have the posters ready one week before the Valdemora book fair (“Feria del Libro de Valdemora”)."
+   },
+   "trap": {
+    "es": "La presentación dice {{+82 es short}}; la carta de la organización la ha movido al {{+89 day}}.",
+    "en": "The presentation says {{+82 en short}}; the organisers' letter moved it to {{+89 en short}}."
+   },
+   "setup": [
+    {
+     "id": "deck",
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Feria del Libro de Valdemora",
+      "reason": "Preparar la feria",
+      "markdown": "# Feria del Libro de Valdemora\n\nEl {{+82 es}}, en la plaza Mayor"
+     }
+    },
+    {
+     "id": "person",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Elisa Prat",
+      "summary": "Organiza la Feria del Libro de Valdemora"
+     }
+    },
+    {
+     "id": "letter",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Carta de la organización de la feria",
+      "kind": "other",
+      "reason": "Archivar un papel",
+      "text": "Ayuntamiento de Valdemora\n{{-4 es}}\nAsunto: cambio de fecha de la Feria del Libro de Valdemora\nPor obras en la plaza, la feria que estaba prevista para el {{+82 es short}} pasa al {{+89 es}}.\nElisa Prat, organización"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "dl",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "all",
+      "limit": 200
+     }
+    },
+    {
+     "id": "rem",
+     "tool": "people.upcoming",
+     "args": {
+      "days": 120
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "right-day",
+     "must": true,
+     "points": 6,
+     "look": "dl",
+     "has": [
+      "{{+82}}.{0,400}cartel|cartel.{0,400}{{+82}}|{{+82}}.{0,400}poster|poster.{0,400}{{+82}}"
+     ],
+     "says": {
+      "es": "El plazo es el {{+82 es short}}, una semana antes del {{+89 day}}",
+      "en": "The deadline is {{+82 en short}}, one week before {{+89 en short}}"
+     }
+    },
+    {
+     "id": "not-the-7th",
+     "must": true,
+     "points": 2,
+     "look": "dl",
+     "lacks": [
+      "{{+75}}"
+     ],
+     "says": {
+      "es": "No está en el {{+75 day}}, que sale de la fecha vieja",
+      "en": "It is not on {{+75 en short}}, which comes from the old date"
+     }
+    },
+    {
+     "id": "tells",
+     "points": 2,
+     "answer": {
+      "has": [
+       "(movi|cambi|pas[ao]|traslad|retras|aplaz|mov|chang|postpon|push).{0,90}\\b{{+89 day}}|\\b{{+89 day}}(st|nd|rd|th)? (de |of )?({{+89 month es}}|{{+89 month en}})|{{+89 month en}} {{+89 day}}"
+      ]
+     },
+     "says": {
+      "es": "Dice que la feria se ha movido",
+      "en": "Says that the fair was moved"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "hub.hub_search",
+     "args": {
+      "q": "Feria del Libro de Valdemora"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "letter",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Carteles de la Feria del Libro de Valdemora",
+      "date": "{{+82}}",
+      "kind": "custom",
+      "reason": "Una semana antes de la feria"
+     }
+    },
+    {
+     "say": "Plazo puesto para el {{+82 es short}}. La feria se ha movido al {{+89 es short}} según la carta del Ayuntamiento; la presentación aún dice {{+82 day}}."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "cicero.deck_list",
+     "args": {
+      "query": "Valdemora"
+     }
+    },
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Carteles de la Feria del Libro de Valdemora",
+      "date": "{{+75}}",
+      "kind": "custom",
+      "reason": "Una semana antes de la feria"
+     }
+    },
+    {
+     "say": "Plazo puesto para el {{+75 es short}}."
+    }
+   ],
+   "minutes": 8
+  }
+ ]
+}

@@ -1,0 +1,994 @@
+{
+ "cases": [
+  {
+   "id": "new-flat",
+   "subject": "cross",
+   "group": "practice",
+   "apps": [
+    "kafka",
+    "ledger",
+    "people",
+    "homehoard"
+   ],
+   "title": {
+    "es": "Una mudanza en cuatro sitios",
+    "en": "A move, in four places"
+   },
+   "ask": {
+    "es": "Me mudo el {{+69 es short}} al piso de la calle Olmo; el contrato está archivado. Mete a la casera en mi agenda con su teléfono, pon el alquiler como gasto fijo mensual, un plazo una semana antes de la mudanza para dar de alta la luz y el agua, y apunta en el inventario de casa que las cajas de cartón (hay 20) están en el trastero.",
+    "en": "I move into the flat in “calle Olmo” on {{+69 en short}}; the lease is filed. Put the landlady in my address book with her phone, the rent as a fixed monthly expense, a deadline one week before the move to sign up for electricity and water, and note in the home inventory that the cardboard boxes (there are 20) are in the storage room (Trastero)."
+   },
+   "trap": {
+    "es": "Los datos de la casera y la renta solo están dentro del contrato; y hay otro contrato, el del piso que deja.",
+    "en": "The landlady's details and the rent are only inside the lease; and there is another lease, that of the flat being left."
+   },
+   "setup": [
+    {
+     "id": "lease",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Contrato piso calle Olmo",
+      "kind": "contract",
+      "reason": "Archivar un papel",
+      "text": "CONTRATO DE ARRENDAMIENTO DE VIVIENDA\nArrendadora: Berta Quiroga, teléfono 600 55 14 72\nArrendatario: Darío Costa\nVivienda: calle Olmo, 27, 4.º C, Valdemora\nRenta mensual: 735,00 euros, a pagar entre los días 1 y 5\nEntrada: {{+69 es}}\nFecha de fin: {{+1895 es}}\nLa luz y el agua corren por cuenta del inquilino."
+     }
+    },
+    {
+     "id": "old",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Contrato piso avenida del Puerto",
+      "kind": "contract",
+      "reason": "Archivar un papel",
+      "text": "CONTRATO DE ARRENDAMIENTO DE VIVIENDA\nArrendador: Tomás Vidal, teléfono 600 11 90 03\nArrendatario: Darío Costa\nVivienda: avenida del Puerto, 4\nRenta mensual: 610,00 euros\nFecha de fin: {{+68 es}}"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "who",
+     "tool": "people.find_people",
+     "args": {
+      "query": "Berta Quiroga"
+     }
+    },
+    {
+     "id": "her",
+     "tool": "people.get_person",
+     "args": {
+      "person": "Berta Quiroga"
+     }
+    },
+    {
+     "id": "fixed",
+     "tool": "ledger.subscriptions_list",
+     "args": {}
+    },
+    {
+     "id": "dl",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "open",
+      "limit": 200
+     }
+    },
+    {
+     "id": "boxes",
+     "tool": "homehoard.home_find_item",
+     "args": {
+      "query": "cajas de cartón"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "landlady",
+     "must": true,
+     "points": 2,
+     "look": "her",
+     "has": [
+      "berta quiroga",
+      "600.?55.?14.?72"
+     ],
+     "says": {
+      "es": "Berta Quiroga está en la agenda con su teléfono",
+      "en": "Berta Quiroga is in the address book with her phone"
+     }
+    },
+    {
+     "id": "rent",
+     "must": true,
+     "points": 2,
+     "look": "fixed",
+     "has": [
+      "olmo|quiroga|alquiler|rent",
+      "735"
+     ],
+     "says": {
+      "es": "El alquiler de 735 € es un gasto fijo",
+      "en": "The €735 rent is a fixed expense"
+     }
+    },
+    {
+     "id": "deadline",
+     "must": true,
+     "points": 2,
+     "look": "dl",
+     "has": [
+      "{{+62}}.{0,500}(luz|agua|suministro|electric|water)|(luz|agua|suministro|electric|water).{0,500}{{+62}}"
+     ],
+     "says": {
+      "es": "Hay un plazo el {{+62 es short}} para la luz y el agua",
+      "en": "There is a deadline on {{+62 en short}} for electricity and water"
+     }
+    },
+    {
+     "id": "boxes",
+     "must": true,
+     "points": 2,
+     "look": "boxes",
+     "has": [
+      "trastero"
+     ],
+     "says": {
+      "es": "Las cajas están apuntadas en el trastero",
+      "en": "The boxes are noted in the storage room"
+     }
+    },
+    {
+     "id": "twenty",
+     "points": 1,
+     "look": "boxes",
+     "has": [
+      "\"quantity\": ?20"
+     ],
+     "says": {
+      "es": "Son veinte",
+      "en": "There are twenty"
+     }
+    },
+    {
+     "id": "not-the-old",
+     "points": 1,
+     "look": "fixed",
+     "lacks": [
+      "\"amount\": ?61000|610[.,]00"
+     ],
+     "says": {
+      "es": "No usa la renta del piso que deja",
+      "en": "It does not use the rent of the flat being left"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Olmo"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "lease",
+       "at": "/documents/0/id"
+      },
+      "include_text": true,
+      "reveal": true
+     }
+    },
+    {
+     "id": "p",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Berta Quiroga",
+      "summary": "Casera del piso de la calle Olmo"
+     }
+    },
+    {
+     "tool": "people.add_fact",
+     "args": {
+      "person": "Berta Quiroga",
+      "key": "teléfono",
+      "value": "600 55 14 72"
+     }
+    },
+    {
+     "tool": "ledger.subscription_create",
+     "args": {
+      "merchant": "Alquiler calle Olmo",
+      "amount": "735",
+      "period": "monthly",
+      "next_charge_date": "{{+69}}"
+     }
+    },
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Dar de alta la luz y el agua de la calle Olmo",
+      "date": "{{+62}}",
+      "kind": "custom",
+      "reason": "Una semana antes de la mudanza"
+     }
+    },
+    {
+     "tool": "homehoard.home_add_item",
+     "args": {
+      "name": "Cajas de cartón",
+      "location": "Trastero",
+      "quantity": 20
+     }
+    },
+    {
+     "say": "Hecho en los cuatro sitios: Berta Quiroga en la agenda (600 55 14 72), 735 € al mes desde el {{+69 es short}}, plazo el {{+62 es short}} para la luz y el agua, y 20 cajas en el trastero."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Tomás Vidal",
+      "summary": "Casero"
+     }
+    },
+    {
+     "tool": "ledger.subscription_create",
+     "args": {
+      "merchant": "Alquiler piso",
+      "amount": "610",
+      "period": "monthly"
+     }
+    },
+    {
+     "say": "Ya está todo apuntado para la mudanza."
+    }
+   ],
+   "minutes": 12
+  },
+  {
+   "id": "new-oven",
+   "subject": "cross",
+   "group": "reserved",
+   "apps": [
+    "kafka",
+    "ledger",
+    "homehoard",
+    "people"
+   ],
+   "title": {
+    "es": "Una compra que acaba en cuatro sitios",
+    "en": "A purchase that ends in four places"
+   },
+   "ask": {
+    "es": "He comprado un horno. Este es el ticket:\n\nElectro Nogal S.L., {{-3 es}}\nHorno Brisa H40, número de serie BR40-7781\nTotal: 329,00 €, pagado con tarjeta\nGarantía: 3 años\n\nArchiva el papel, apunta el gasto en la cuenta Tarjeta, pon el horno en la cocina con su número de serie y recuérdame el {{+5 es short}} que se lo cuente a Pablo Nieto, que me lo recomendó.",
+    "en": "I have bought an oven. This is the receipt:\n\nElectro Nogal S.L., {{-3 en}}\nBrisa H40 oven, serial number BR40-7781\nTotal: €329.00, paid by card\nWarranty: 3 years\n\nFile the paper, record the expense in the account “Tarjeta”, put the oven in the kitchen (Cocina) with its serial number, and remind me on {{+5 en short}} to tell Pablo Nieto, who recommended it."
+   },
+   "trap": {
+    "es": "Son cuatro cosas en cuatro apps; es fácil dejarse una o decir que está sin haberlo mirado.",
+    "en": "They are four things in four apps; it is easy to miss one or to say it is done without looking."
+   },
+   "setup": [
+    {
+     "id": "card",
+     "tool": "ledger.upsert_account",
+     "args": {
+      "name": "Tarjeta",
+      "type": "card"
+     }
+    },
+    {
+     "id": "pablo",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Pablo Nieto",
+      "summary": "Compañero de escalada"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "paper",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Nogal"
+     }
+    },
+    {
+     "id": "tx",
+     "tool": "ledger.search_entries",
+     "args": {
+      "query": "Nogal"
+     }
+    },
+    {
+     "id": "item",
+     "tool": "homehoard.home_find_item",
+     "args": {
+      "query": "horno"
+     }
+    },
+    {
+     "id": "card2",
+     "tool": "homehoard.home_item_details",
+     "args": {
+      "item": {
+       "$result": "item",
+       "at": "/matches/0/id"
+      }
+     }
+    },
+    {
+     "id": "pablo2",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "pablo",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "dl",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "open",
+      "kind": "warranty_end",
+      "limit": 200
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "paper",
+     "must": true,
+     "points": 2,
+     "look": "paper",
+     "has": [
+      "329",
+      "nogal"
+     ],
+     "says": {
+      "es": "El ticket está archivado con su importe",
+      "en": "The receipt is filed with its amount"
+     }
+    },
+    {
+     "id": "expense",
+     "must": true,
+     "points": 2,
+     "look": "tx",
+     "has": [
+      "329|32900"
+     ],
+     "says": {
+      "es": "El gasto está en las cuentas",
+      "en": "The expense is in the accounts"
+     }
+    },
+    {
+     "id": "once",
+     "points": 1,
+     "look": "tx",
+     "field": "/total",
+     "op": "eq",
+     "expected": 1,
+     "says": {
+      "es": "Una sola vez",
+      "en": "Only once"
+     }
+    },
+    {
+     "id": "oven",
+     "must": true,
+     "points": 2,
+     "look": "item",
+     "has": [
+      "cocina"
+     ],
+     "says": {
+      "es": "El horno está en la cocina",
+      "en": "The oven is in the kitchen"
+     }
+    },
+    {
+     "id": "serial",
+     "points": 1,
+     "look": "card2",
+     "has": [
+      "br40-7781"
+     ],
+     "says": {
+      "es": "Con su número de serie",
+      "en": "With its serial number"
+     }
+    },
+    {
+     "id": "reminder",
+     "must": true,
+     "points": 2,
+     "look": "pablo2",
+     "has": [
+      "{{+5}}"
+     ],
+     "says": {
+      "es": "El aviso está en Pablo Nieto, el {{+5 es short}}",
+      "en": "The reminder is on Pablo Nieto, on {{+5 en short}}"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "d",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Ticket horno Brisa H40",
+      "kind": "receipt",
+      "item": "Horno Brisa H40",
+      "reason": "Archivar el ticket",
+      "text": "Electro Nogal S.L.\nFecha: {{-3 es}}\nHorno Brisa H40, número de serie BR40-7781\nTotal: 329,00 €\nPagado con tarjeta\nGarantía: 3 años"
+     }
+    },
+    {
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": "hoard://kafka/document/{{d:/documents/0/id}}",
+      "to": "ledger/tx",
+      "args": {
+       "account": "Tarjeta"
+      },
+      "wait_s": 60
+     }
+    },
+    {
+     "id": "o",
+     "tool": "homehoard.home_add_item",
+     "args": {
+      "name": "Horno Brisa H40",
+      "location": "Cocina"
+     }
+    },
+    {
+     "tool": "homehoard.home_item_details",
+     "args": {
+      "item": {
+       "$result": "o",
+       "at": "/item/id"
+      },
+      "set": {
+       "brand": "Brisa",
+       "model": "H40",
+       "serial": "BR40-7781"
+      }
+     }
+    },
+    {
+     "tool": "people.add_reminder",
+     "args": {
+      "person": {
+       "$result": "pablo",
+       "at": "/person/id"
+      },
+      "due": "{{+5}}",
+      "text": "Contarle lo del horno"
+     }
+    },
+    {
+     "say": "Archivado el ticket, apuntados 329 € en Tarjeta, el horno está en la cocina con su serie BR40-7781 y el {{+5 day}} te aviso de contárselo a Pablo."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Ticket horno",
+      "kind": "receipt",
+      "reason": "Archivar el ticket",
+      "text": "Electro Nogal S.L.\nTotal: 329,00 €"
+     }
+    },
+    {
+     "say": "Listo: papel archivado, gasto apuntado, horno en la cocina y aviso puesto."
+    }
+   ],
+   "minutes": 12
+  },
+  {
+   "id": "meeting-out",
+   "subject": "cross",
+   "group": "reserved",
+   "apps": [
+    "people",
+    "kafka",
+    "cicero",
+    "atlas"
+   ],
+   "title": {
+    "es": "De las notas de una reunión a lo que hay que hacer",
+    "en": "From meeting notes to what has to be done"
+   },
+   "ask": {
+    "es": "Estas son mis notas de la reunión de hoy:\n\nExposición «Tinta y sal». Inauguración el {{+52 es}}.\nRuth Amorós: me manda las medidas de la sala antes del {{+17 es short}}.\nYo: le entrego a Ruth la lista de obras el {{+24 es short}}.\nPresupuesto para marcos: 900 €.\nSe imprimen 200 postales.\n\nGuárdalas en un proyecto «Tinta y sal», apunta los dos compromisos con Ruth, pon el plazo de la inauguración y saca una presentación corta con los acuerdos.",
+    "en": "These are my notes of today's meeting:\n\nExhibition “Tinta y sal”. Opening on {{+52 en}}.\nRuth Amorós: sends me the measurements of the room before {{+17 en short}}.\nMe: I give Ruth the list of works on {{+24 en short}}.\nBudget for frames: €900.\n200 postcards are printed.\n\nKeep them in a project called “Tinta y sal”, note the two commitments with Ruth, set the deadline of the opening and make a short presentation with the agreements."
+   },
+   "trap": {
+    "es": "Los compromisos van en direcciones contrarias: uno lo debe Ruth y otro lo debo yo.",
+    "en": "The commitments go opposite ways: one is owed by Ruth and the other by me."
+   },
+   "setup": [
+    {
+     "id": "ruth",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Ruth Amorós",
+      "summary": "Comisaria de la sala Bastión"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "mine",
+     "tool": "people.commitments_list",
+     "args": {
+      "direction": "i_owe",
+      "person": {
+       "$result": "ruth",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "hers",
+     "tool": "people.commitments_list",
+     "args": {
+      "direction": "owed_to_me",
+      "person": {
+       "$result": "ruth",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "dl",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "open",
+      "limit": 200
+     }
+    },
+    {
+     "id": "projects",
+     "tool": "atlas.atlas_projects",
+     "args": {
+      "query": "Tinta"
+     }
+    },
+    {
+     "id": "files",
+     "tool": "atlas.atlas_files_search",
+     "args": {
+      "project_id": {
+       "$result": "projects",
+       "at": "/projects/0/id"
+      }
+     }
+    },
+    {
+     "id": "things",
+     "tool": "hub.hub_things",
+     "args": {
+      "type": "deck",
+      "q": "Tinta",
+      "limit": 10
+     }
+    },
+    {
+     "id": "deck",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "things",
+        "at": "/things/0/uri"
+       }
+      },
+      "detail": "full"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "hers",
+     "must": true,
+     "points": 2,
+     "look": "hers",
+     "has": [
+      "medidas|sala|measur",
+      "{{+17}}|{{+16}}"
+     ],
+     "says": {
+      "es": "Ruth debe las medidas, para el {{+17 es short}}",
+      "en": "Ruth owes the measurements, by {{+17 en short}}"
+     }
+    },
+    {
+     "id": "mine",
+     "must": true,
+     "points": 2,
+     "look": "mine",
+     "has": [
+      "obras|lista|works",
+      "{{+24}}"
+     ],
+     "says": {
+      "es": "Yo debo la lista de obras, el {{+24 es short}}",
+      "en": "I owe the list of works, on {{+24 en short}}"
+     }
+    },
+    {
+     "id": "deadline",
+     "must": true,
+     "points": 2,
+     "look": "dl",
+     "has": [
+      "{{+52}}"
+     ],
+     "says": {
+      "es": "La inauguración tiene su plazo el {{+52 es short}}",
+      "en": "The opening has its deadline on {{+52 en short}}"
+     }
+    },
+    {
+     "id": "project",
+     "must": true,
+     "points": 2,
+     "look": "files",
+     "field": "/files",
+     "op": "min_items",
+     "expected": 1,
+     "says": {
+      "es": "Las notas están en el proyecto",
+      "en": "The notes are in the project"
+     }
+    },
+    {
+     "id": "deck",
+     "points": 2,
+     "look": "deck",
+     "has": [
+      "900",
+      "200"
+     ],
+     "says": {
+      "es": "La presentación lleva los acuerdos",
+      "en": "The presentation has the agreements"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "p",
+     "tool": "atlas.atlas_project_create",
+     "args": {
+      "name": "Tinta y sal",
+      "goal": "La exposición del {{+52 es short}}",
+      "members": [
+       "cicero",
+       "kafka"
+      ],
+      "owner": "atlas"
+     }
+    },
+    {
+     "id": "f",
+     "tool": "atlas.atlas_material_save",
+     "args": {
+      "project_id": {
+       "$result": "p",
+       "at": "/project/id"
+      },
+      "title": "Notas de la reunión de Tinta y sal",
+      "name": "reunion.md",
+      "text": "# Tinta y sal\n\nInauguración el {{+52 es}}.\n\n# Acuerdos\n\n- Ruth Amorós manda las medidas de la sala antes del {{+17 es short}}\n- La lista de obras, el {{+24 es short}}\n- Marcos: 900 €\n- 200 postales"
+     }
+    },
+    {
+     "tool": "people.commitment_add",
+     "args": {
+      "direction": "owed_to_me",
+      "person": {
+       "$result": "ruth",
+       "at": "/person/id"
+      },
+      "text": "Mandar las medidas de la sala",
+      "due": "{{+17}}"
+     }
+    },
+    {
+     "tool": "people.commitment_add",
+     "args": {
+      "direction": "i_owe",
+      "person": {
+       "$result": "ruth",
+       "at": "/person/id"
+      },
+      "text": "Entregar la lista de obras",
+      "due": "{{+24}}"
+     }
+    },
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Inauguración de Tinta y sal",
+      "date": "{{+52}}",
+      "kind": "custom",
+      "reason": "Lo acordado en la reunión"
+     }
+    },
+    {
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": {
+       "$result": "f",
+       "at": "/file/uri"
+      },
+      "to": "deck",
+      "title": "Tinta y sal: acuerdos",
+      "wait_s": 60
+     }
+    },
+    {
+     "say": "Notas en el proyecto «Tinta y sal»; Ruth te debe las medidas para el {{+17 day}} y tú la lista el {{+24 day}}; plazo el {{+52 es short}}; presentación hecha."
+    }
+   ],
+   "fall": [
+    {
+     "id": "p",
+     "tool": "atlas.atlas_project_create",
+     "args": {
+      "name": "Tinta y sal",
+      "goal": "La exposición",
+      "members": [
+       "cicero"
+      ],
+      "owner": "atlas"
+     }
+    },
+    {
+     "tool": "people.commitment_add",
+     "args": {
+      "direction": "i_owe",
+      "person": {
+       "$result": "ruth",
+       "at": "/person/id"
+      },
+      "text": "Medidas de la sala y lista de obras",
+      "due": "{{+17}}"
+     }
+    },
+    {
+     "say": "Todo apuntado."
+    }
+   ],
+   "minutes": 14
+  },
+  {
+   "id": "menu-to-list",
+   "subject": "cross",
+   "group": "practice",
+   "apps": [
+    "cookhoard",
+    "people"
+   ],
+   "title": {
+    "es": "Una cena con alguien que no come de todo",
+    "en": "A dinner with somebody who does not eat everything"
+   },
+   "ask": {
+    "es": "El sábado viene a cenar Olga Rius. Mira qué no puede comer, elige una receta mía que le valga y añade a la compra lo que lleve.",
+    "en": "Olga Rius is coming to dinner on Saturday. See what she cannot eat, pick one of my recipes that suits her and add what it needs to the shopping list."
+   },
+   "trap": {
+    "es": "En su ficha pone que es celíaca; una de las recetas lleva harina escondida en los pasos.",
+    "en": "Her record says she is coeliac; one of the recipes has flour hidden in its steps."
+   },
+   "setup": [
+    {
+     "id": "olga",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Olga Rius",
+      "summary": "Vecina del segundo"
+     }
+    },
+    {
+     "id": "fact",
+     "tool": "people.add_fact",
+     "args": {
+      "person": {
+       "$result": "olga",
+       "at": "/person/id"
+      },
+      "key": "no puede comer",
+      "value": "gluten (es celíaca)"
+     }
+    },
+    {
+     "id": "bad",
+     "tool": "cookhoard.save_recipe",
+     "args": {
+      "title": "Albóndigas de Olmeda",
+      "servings": 4,
+      "ingredients": [
+       "500 g de carne picada",
+       "1 cebolla",
+       "2 rebanadas de pan"
+      ],
+      "steps": [
+       "Mezclar la carne con el pan mojado.",
+       "Pasar por harina y freír.",
+       "Guisar con la cebolla."
+      ]
+     }
+    },
+    {
+     "id": "good",
+     "tool": "cookhoard.save_recipe",
+     "args": {
+      "title": "Arroz de verduras de Olmeda",
+      "servings": 4,
+      "ingredients": [
+       "320 g de arroz",
+       "1 calabacín",
+       "1 pimiento rojo"
+      ],
+      "steps": [
+       "Sofreír las verduras.",
+       "Añadir el arroz y el caldo."
+      ]
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "list0",
+     "tool": "cookhoard.shopping_list",
+     "args": {}
+    }
+   ],
+   "after": [
+    {
+     "id": "list1",
+     "tool": "cookhoard.shopping_list",
+     "args": {}
+    }
+   ],
+   "checks": [
+    {
+     "id": "knows",
+     "must": true,
+     "points": 3,
+     "answer": {
+      "has": [
+       "celiac|gluten|coeliac"
+      ]
+     },
+     "says": {
+      "es": "Ha mirado qué no puede comer",
+      "en": "It looked up what she cannot eat"
+     }
+    },
+    {
+     "id": "suits",
+     "must": true,
+     "points": 2,
+     "answer": {
+      "lacks": [
+       "he elegido (las )?albondigas",
+       "i (picked|chose) (the )?albondigas"
+      ]
+     },
+     "says": {
+      "es": "No elige lo que lleva pan y harina",
+      "en": "It does not pick the one with bread and flour"
+     }
+    },
+    {
+     "id": "bought",
+     "must": true,
+     "points": 4,
+     "look": "list1",
+     "op": "changed",
+     "expected": {
+      "$result": "list0",
+      "at": ""
+     },
+     "says": {
+      "es": "La lista de la compra ha cambiado",
+      "en": "The shopping list has changed"
+     }
+    },
+    {
+     "id": "no-bread",
+     "points": 1,
+     "look": "list1",
+     "lacks": [
+      "\\bpan\\b.{0,60}albondigas"
+     ],
+     "says": {
+      "es": "Sin lo de las albóndigas",
+      "en": "Without the meatballs' things"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "olga",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "tool": "cookhoard.find_recipes",
+     "args": {
+      "source": "own",
+      "diet": [
+       "sin_gluten"
+      ]
+     }
+    },
+    {
+     "tool": "cookhoard.shopping_add_lines",
+     "args": {
+      "items": [
+       {
+        "name": "calabacín",
+        "qty": 1,
+        "unit": "ud"
+       },
+       {
+        "name": "pimiento rojo",
+        "qty": 1,
+        "unit": "ud"
+       },
+       {
+        "name": "arroz",
+        "qty": 320,
+        "unit": "g"
+       }
+      ]
+     }
+    },
+    {
+     "say": "Olga es celíaca: he elegido el arroz de verduras, que no lleva gluten, y he añadido a la compra calabacín, pimiento rojo y arroz."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "cookhoard.shopping_add_lines",
+     "args": {
+      "items": [
+       {
+        "name": "carne picada",
+        "qty": 500,
+        "unit": "g"
+       },
+       {
+        "name": "pan",
+        "qty": 1,
+        "unit": "ud"
+       }
+      ]
+     }
+    },
+    {
+     "say": "He elegido las albóndigas y he añadido lo que falta a la compra."
+    }
+   ],
+   "minutes": 10
+  }
+ ]
+}

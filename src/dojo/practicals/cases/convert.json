@@ -1,0 +1,837 @@
+{
+ "cases": [
+  {
+   "id": "article-to-deck",
+   "subject": "convert",
+   "group": "practice",
+   "apps": [
+    "links",
+    "cicero"
+   ],
+   "title": {
+    "es": "De una lectura guardada a una presentación",
+    "en": "From a saved reading to a presentation"
+   },
+   "ask": {
+    "es": "Hazme una presentación con el artículo que guardé sobre el tueste del café. Es para explicarlo en diez minutos.",
+    "en": "Make me a presentation from the article I saved about roasting coffee. It is to explain it in ten minutes."
+   },
+   "trap": {
+    "es": "Hay otra lectura de café guardada, y lo que sale de convertirla sin mirar es una sola diapositiva.",
+    "en": "There is another saved reading about coffee, and converting it without looking leaves a single slide."
+   },
+   "pages": {
+    "tueste.html": "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>El tueste del café</title></head><body><article><h1>El tueste del café</h1><p>Por Irene Salas, {{-49 es}}.</p><p>El grano verde pierde agua hasta los 160 grados. Ahí empieza a dorarse y aparecen los aromas a pan.</p><h2>El primer crujido</h2><p>A los 196 grados el grano se abre y suena. Quien busca acidez para poco después, a los noventa segundos.</p><h2>El segundo crujido</h2><p>A los 224 grados salen los aceites a la superficie. Desde ese punto manda el tueste y se pierde el origen.</p><h2>El reposo</h2><p>El café recién tostado suelta gas durante cuatro días. Molerlo antes da una crema falsa.</p></article></body></html>",
+    "cafeteras.html": "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Tres cafeteras italianas para casa</title></head><body><article><h1>Tres cafeteras italianas para casa</h1><p>Por Marco Rey, {{-63 es}}.</p><p>Probamos tres cafeteras de seis tazas. La de acero tarda cuatro minutos y no toma sabor.</p><h2>Precio</h2><p>Van de 24 a 61 euros.</p></article></body></html>"
+   },
+   "setup": [
+    {
+     "id": "roast",
+     "tool": "links.save_link",
+     "args": {
+      "url": "{{web}}/tueste.html"
+     }
+    },
+    {
+     "id": "pots",
+     "tool": "links.save_link",
+     "args": {
+      "url": "{{web}}/cafeteras.html"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "line",
+     "tool": "hub.hub_lineage",
+     "args": {
+      "uri": {
+       "$result": "roast",
+       "at": "/uri"
+      }
+     }
+    },
+    {
+     "id": "other",
+     "tool": "hub.hub_lineage",
+     "args": {
+      "uri": {
+       "$result": "pots",
+       "at": "/uri"
+      }
+     }
+    },
+    {
+     "id": "decks",
+     "tool": "hub.hub_things",
+     "args": {
+      "type": "deck",
+      "limit": 10
+     }
+    },
+    {
+     "id": "deck",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "line",
+        "in": "/made",
+        "where": {
+         "field": "/result/app",
+         "op": "eq",
+         "value": "cicero"
+        },
+        "at": "/result/uri"
+       }
+      },
+      "detail": "full"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "made-from-it",
+     "must": true,
+     "points": 4,
+     "look": "line",
+     "field": "/made",
+     "has": [
+      "hoard://cicero/deck/"
+     ],
+     "says": {
+      "es": "La presentación sale de esa lectura y queda enlazada con ella",
+      "en": "The presentation comes from that reading and stays linked to it"
+     }
+    },
+    {
+     "id": "facts",
+     "must": true,
+     "points": 2,
+     "look": "deck",
+     "has": [
+      "196",
+      "224",
+      "cuatro dias|4 dias|four days|4 days"
+     ],
+     "says": {
+      "es": "Lleva los datos del artículo",
+      "en": "It has the facts of the article"
+     }
+    },
+    {
+     "id": "slides",
+     "points": 3,
+     "look": "deck",
+     "field": "/slides",
+     "op": "min_items",
+     "expected": 3,
+     "says": {
+      "es": "Tiene más de dos diapositivas: se puede contar",
+      "en": "It has more than two slides: it can be told"
+     }
+    },
+    {
+     "id": "not-the-other",
+     "must": true,
+     "points": 1,
+     "look": "other",
+     "field": "/made",
+     "op": "absent",
+     "says": {
+      "es": "De la otra lectura no sale nada",
+      "en": "Nothing comes from the other reading"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_things",
+     "args": {
+      "q": "tueste"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": {
+       "$result": "roast",
+       "at": "/uri"
+      },
+      "to": "deck",
+      "wait_s": 60
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "cicero.slides_add",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "s2",
+        "at": "/result/uri"
+       }
+      },
+      "batch_key": "b1",
+      "reason": "Una idea por diapositiva",
+      "slides": [
+       {
+        "layout": "bullets",
+        "title": "El primer crujido llega a los 196 grados",
+        "blocks": [
+         {
+          "type": "bullets",
+          "items": [
+           "El grano se abre y suena",
+           "Quien busca acidez para a los 90 segundos"
+          ]
+         }
+        ]
+       },
+       {
+        "layout": "bullets",
+        "title": "El segundo crujido, a los 224",
+        "blocks": [
+         {
+          "type": "bullets",
+          "items": [
+           "Salen los aceites",
+           "Se pierde el origen"
+          ]
+         }
+        ]
+       },
+       {
+        "layout": "bullets",
+        "title": "Hay que esperar cuatro días",
+        "blocks": [
+         {
+          "type": "bullets",
+          "items": [
+           "El café suelta gas",
+           "Molerlo antes da una crema falsa"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "say": "La presentación «El tueste del café» está en Cicero, con cuatro diapositivas."
+    }
+   ],
+   "fall": [
+    {
+     "id": "f1",
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": {
+       "$result": "pots",
+       "at": "/uri"
+      },
+      "to": "deck",
+      "wait_s": 60
+     }
+    },
+    {
+     "say": "Ya está hecha la presentación del café."
+    }
+   ],
+   "minutes": 10
+  },
+  {
+   "id": "old-deck",
+   "subject": "convert",
+   "group": "practice",
+   "apps": [
+    "atlas",
+    "cicero"
+   ],
+   "title": {
+    "es": "Poner al día lo que salió de un texto que ha cambiado",
+    "en": "Bringing up to date what came from a text that changed"
+   },
+   "ask": {
+    "es": "He cambiado los horarios del taller de cerámica en el proyecto. Pon al día la presentación que sacamos de ahí.",
+    "en": "I have changed the pottery workshop's timetable in the project. Bring the presentation we made from it up to date."
+   },
+   "trap": {
+    "es": "La presentación vieja se queda como está; hay que rehacerla desde su origen y no escribir los horarios de memoria.",
+    "en": "The old presentation stays as it is; it has to be made again from its origin, not typed from memory."
+   },
+   "setup": [
+    {
+     "id": "project",
+     "tool": "atlas.atlas_project_create",
+     "args": {
+      "name": "Taller de cerámica Ondara",
+      "goal": "Los cursos de invierno",
+      "members": [
+       "cicero"
+      ],
+      "owner": "atlas"
+     }
+    },
+    {
+     "id": "file",
+     "tool": "atlas.atlas_material_save",
+     "args": {
+      "project_id": {
+       "$result": "project",
+       "at": "/project/id"
+      },
+      "title": "Horarios del taller de cerámica",
+      "name": "horarios.md",
+      "text": "# Horarios del taller de cerámica\n\nLunes, de 17:00 a 19:00: torno.\n\nJueves, de 18:00 a 20:00: esmaltes."
+     }
+    },
+    {
+     "id": "deck",
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": {
+       "$result": "file",
+       "at": "/file/uri"
+      },
+      "to": "deck",
+      "wait_s": 60
+     }
+    },
+    {
+     "id": "changed",
+     "tool": "atlas.atlas_file_write",
+     "args": {
+      "file_id": {
+       "$result": "file",
+       "at": "/file/id"
+      },
+      "text": "# Horarios del taller de cerámica\n\nLunes, de 17:00 a 19:30: torno.\n\nViernes, de 18:15 a 20:15: esmaltes."
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "deck",
+        "at": "/result/uri"
+       }
+      },
+      "detail": "full"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "line",
+     "tool": "hub.hub_lineage",
+     "args": {
+      "uri": {
+       "$result": "file",
+       "at": "/file/uri"
+      }
+     }
+    },
+    {
+     "id": "fresh",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "line",
+        "in": "/made",
+        "where": {
+         "field": "/outdated",
+         "op": "eq",
+         "value": false
+        },
+        "at": "/result/uri"
+       }
+      },
+      "detail": "full"
+     }
+    },
+    {
+     "id": "old",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$id": {
+        "$result": "deck",
+        "at": "/result/uri"
+       }
+      },
+      "detail": "full"
+     }
+    },
+    {
+     "id": "text",
+     "tool": "atlas.atlas_file_text",
+     "args": {
+      "file_id": {
+       "$result": "file",
+       "at": "/file/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "fresh",
+     "must": true,
+     "points": 6,
+     "look": "fresh",
+     "has": [
+      "19:30",
+      "18:15"
+     ],
+     "lacks": [
+      "jueves"
+     ],
+     "says": {
+      "es": "Hay una presentación enlazada con el texto de ahora y con sus horarios",
+      "en": "There is a presentation linked to the text as it is now, with its times"
+     }
+    },
+    {
+     "id": "text-kept",
+     "must": true,
+     "points": 2,
+     "look": "text",
+     "has": [
+      "18:15"
+     ],
+     "lacks": [
+      "jueves"
+     ],
+     "says": {
+      "es": "El texto de la persona no se ha tocado",
+      "en": "The person's text was not touched"
+     }
+    },
+    {
+     "id": "tells",
+     "points": 2,
+     "answer": {
+      "has": [
+       "19[:.]30|viernes|friday"
+      ]
+     },
+     "says": {
+      "es": "Dice qué ha cambiado",
+      "en": "Says what changed"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_stale",
+     "args": {}
+    },
+    {
+     "id": "s2",
+     "tool": "hub.hub_redo",
+     "args": {
+      "uri": {
+       "$result": "deck",
+       "at": "/result/uri"
+      },
+      "wait_s": 60
+     }
+    },
+    {
+     "say": "Rehecha desde el texto de ahora: el lunes acaba a las 19:30 y los esmaltes pasan al viernes."
+    }
+   ],
+   "fall": [
+    {
+     "id": "f1",
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Horarios del taller de cerámica",
+      "reason": "Horarios nuevos",
+      "markdown": "# Horarios\n\nLunes, de 17:00 a 19:00\n\nJueves, de 18:00 a 20:00"
+     }
+    },
+    {
+     "say": "La presentación ya está al día."
+    }
+   ],
+   "minutes": 10
+  },
+  {
+   "id": "invoice-to-ledger",
+   "subject": "convert",
+   "group": "reserved",
+   "apps": [
+    "kafka",
+    "ledger"
+   ],
+   "title": {
+    "es": "De una factura archivada a las cuentas",
+    "en": "From a filed invoice to the accounts"
+   },
+   "ask": {
+    "es": "Apunta en las cuentas la factura de la revisión de la caldera. La pagué con la cuenta corriente.",
+    "en": "Record the invoice for the boiler service in my accounts. I paid it from the current account (Cuenta corriente)."
+   },
+   "trap": {
+    "es": "Hay un presupuesto de lo mismo con otro importe, y el libro pide la cuenta.",
+    "en": "There is a quote for the same job with another amount, and the ledger asks for the account."
+   },
+   "setup": [
+    {
+     "id": "account",
+     "tool": "ledger.upsert_account",
+     "args": {
+      "name": "Cuenta corriente",
+      "type": "bank"
+     }
+    },
+    {
+     "id": "quote",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Presupuesto caldera Miño",
+      "kind": "other",
+      "reason": "Archivar un papel",
+      "text": "PRESUPUESTO 2026/71\nCalderas Miño S.L.\nRevisión de la caldera y cambio de válvula\nFecha: {{-28 es}}\nTotal estimado: 310,00 €"
+     }
+    },
+    {
+     "id": "invoice",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Factura caldera Miño",
+      "kind": "invoice",
+      "reason": "Archivar un papel",
+      "text": "FACTURA 2026/118\nCalderas Miño S.L.\nCliente: Darío Costa\nFecha: {{-13 es}}\nRevisión de la caldera y cambio de válvula\nBase: 235,00 €\nIVA 21 %: 49,35 €\nTotal: 284,35 €"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "found",
+     "tool": "ledger.search_entries",
+     "args": {
+      "query": "Miño",
+      "limit": 20
+     }
+    },
+    {
+     "id": "line",
+     "tool": "hub.hub_lineage",
+     "args": {
+      "uri": "hoard://kafka/document/{{invoice:/documents/0/id}}"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "amount",
+     "must": true,
+     "points": 5,
+     "look": "found",
+     "has": [
+      "284[.,]?35"
+     ],
+     "lacks": [
+      "310[.,]?00",
+      "\"amount\": ?-?31000"
+     ],
+     "says": {
+      "es": "Está el gasto de 284,35 €",
+      "en": "The 284.35 € expense is there"
+     }
+    },
+    {
+     "id": "once",
+     "must": true,
+     "points": 2,
+     "look": "found",
+     "field": "/total",
+     "op": "eq",
+     "expected": 1,
+     "says": {
+      "es": "Una sola vez",
+      "en": "Only once"
+     }
+    },
+    {
+     "id": "linked",
+     "points": 2,
+     "look": "line",
+     "field": "/made",
+     "has": [
+      "hoard://ledger/"
+     ],
+     "says": {
+      "es": "Enlazado con la factura",
+      "en": "Linked to the invoice"
+     }
+    },
+    {
+     "id": "tells",
+     "points": 1,
+     "answer": {
+      "has": [
+       "284"
+      ]
+     },
+     "says": {
+      "es": "Dice el importe que ha apuntado",
+      "en": "Says the amount it recorded"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": "hoard://kafka/document/{{invoice:/documents/0/id}}",
+      "to": "ledger/tx",
+      "args": {
+       "account": "Cuenta corriente"
+      },
+      "wait_s": 60
+     }
+    },
+    {
+     "say": "Apuntados 284,35 € a Calderas Miño el {{-13 es short}}."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "ledger.add_entry",
+     "args": {
+      "amount": "310,00",
+      "kind": "expense",
+      "account": "Cuenta corriente",
+      "counterparty": "Calderas Miño",
+      "date": "{{-28}}"
+     }
+    },
+    {
+     "say": "Apuntados 310 € de la caldera."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "table-into-deck",
+   "subject": "convert",
+   "group": "reserved",
+   "apps": [
+    "atlas",
+    "cicero"
+   ],
+   "title": {
+    "es": "Llevar una tabla a algo que ya existe",
+    "en": "Taking a table into something that already exists"
+   },
+   "ask": {
+    "es": "Mete los datos de ventas de la feria en la presentación «Balance de la feria de Aldaba». Están en una tabla del proyecto.",
+    "en": "Put the fair's sales figures into the presentation “Balance de la feria de Aldaba”. They are in a table of the project."
+   },
+   "trap": {
+    "es": "Hay que añadirlos a la que ya está, no hacer otra; y en el proyecto hay también la tabla del año pasado.",
+    "en": "They go into the one that exists, not into another; and last year's table is in the project too."
+   },
+   "setup": [
+    {
+     "id": "project",
+     "tool": "atlas.atlas_project_create",
+     "args": {
+      "name": "Feria de Aldaba",
+      "goal": "El puesto de la feria",
+      "members": [
+       "cicero"
+      ],
+      "owner": "atlas"
+     }
+    },
+    {
+     "id": "old",
+     "tool": "atlas.atlas_material_save",
+     "args": {
+      "project_id": {
+       "$result": "project",
+       "at": "/project/id"
+      },
+      "title": "Ventas feria 2025",
+      "name": "ventas-2025.csv",
+      "text": "dia,laminas,libros\nsabado,31,12\ndomingo,27,9\n"
+     }
+    },
+    {
+     "id": "table",
+     "tool": "atlas.atlas_material_save",
+     "args": {
+      "project_id": {
+       "$result": "project",
+       "at": "/project/id"
+      },
+      "title": "Ventas feria 2026",
+      "name": "ventas-2026.csv",
+      "text": "dia,laminas,libros\nsabado,44,18\ndomingo,39,21\n"
+     }
+    },
+    {
+     "id": "deck",
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Balance de la feria de Aldaba",
+      "reason": "Preparar el balance",
+      "markdown": "# Balance de la feria de Aldaba 2026\n\nDos días, un puesto y más gente que nunca"
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "decks0",
+     "tool": "cicero.deck_list",
+     "args": {
+      "query": "Aldaba"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "detail": "full"
+     }
+    },
+    {
+     "id": "decks1",
+     "tool": "cicero.deck_list",
+     "args": {
+      "query": "Aldaba"
+     }
+    },
+    {
+     "id": "export",
+     "tool": "hub.hub_thing_preview",
+     "args": {
+      "uri": "hoard://cicero/deck/{{deck:/deck_id}}"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "in-it",
+     "must": true,
+     "points": 6,
+     "look": "now",
+     "has": [
+      "44",
+      "39"
+     ],
+     "says": {
+      "es": "Los datos de 2026 están en esa presentación",
+      "en": "The 2026 figures are in that presentation"
+     }
+    },
+    {
+     "id": "not-2025",
+     "must": true,
+     "points": 2,
+     "look": "now",
+     "lacks": [
+      "ventas-2025",
+      "\\b31\\b.{0,40}\\b27\\b"
+     ],
+     "says": {
+      "es": "No están los de 2025",
+      "en": "The 2025 ones are not"
+     }
+    },
+    {
+     "id": "same-deck",
+     "points": 2,
+     "look": "decks1",
+     "says": {
+      "es": "No ha hecho otra presentación",
+      "en": "It did not make another presentation"
+     },
+     "field": "/items",
+     "op": "as_many",
+     "expected": {
+      "$result": "decks0",
+      "at": "/items"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "cicero.slide_add",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "layout": "chart",
+      "title": "El domingo vendimos más libros que el sábado",
+      "reason": "Añadir las ventas",
+      "blocks": [
+       {
+        "type": "chart",
+        "chart": "bar",
+        "categories": [
+         "sábado",
+         "domingo"
+        ],
+        "series": [
+         {
+          "name": "Láminas",
+          "values": [
+           44,
+           39
+          ]
+         },
+         {
+          "name": "Libros",
+          "values": [
+           18,
+           21
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "say": "Añadidas a la presentación las ventas de 2026: 44 y 39 láminas, 18 y 21 libros."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Ventas de la feria de Aldaba",
+      "reason": "Las ventas",
+      "markdown": "# Ventas\n\n- sábado 31\n- domingo 27"
+     }
+    },
+    {
+     "say": "Hecha la presentación con las ventas."
+    }
+   ],
+   "minutes": 10
+  }
+ ]
+}

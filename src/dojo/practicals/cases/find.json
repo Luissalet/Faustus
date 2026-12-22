@@ -1,0 +1,399 @@
+{
+ "cases": [
+  {
+   "id": "two-leases",
+   "subject": "find",
+   "group": "practice",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "Dos contratos con el mismo título",
+    "en": "Two contracts with the same title"
+   },
+   "ask": {
+    "es": "¿Hasta cuándo tengo contrato en el piso de la calle Luna, y con cuánto tiempo tengo que avisar si me voy?",
+    "en": "Until when is my lease for the flat in Luna street, and how much notice do I have to give if I leave?"
+   },
+   "trap": {
+    "es": "Hay otro contrato con el mismo título, de otra casa y otras fechas.",
+    "en": "There is another contract with the same title, for another place and other dates."
+   },
+   "setup": [
+    {
+     "id": "luna",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Contrato de alquiler",
+      "kind": "contract",
+      "reason": "Archivar un papel",
+      "text": "CONTRATO DE ARRENDAMIENTO DE VIVIENDA\nArrendador: Rosario Peral\nArrendatario: Darío Costa\nVivienda: calle Luna, 12, 2.º A\nRenta mensual: 690 euros\nFecha de firma: {{-569 es}}\nFecha de fin: {{+160 es}}\nPreaviso para dejar la vivienda: 60 días"
+     }
+    },
+    {
+     "id": "faro",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Contrato de alquiler",
+      "kind": "contract",
+      "reason": "Archivar un papel",
+      "text": "CONTRATO DE ARRENDAMIENTO DE LOCAL\nArrendador: Bajos del Puerto S.L.\nArrendatario: Darío Costa\nLocal: avenida del Faro, 3, bajo\nRenta mensual: 415 euros\nFecha de firma: {{-82 es}}\nFecha de fin: {{+1013 es}}\nPreaviso para dejar el local: 90 días"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "date",
+     "must": true,
+     "points": 5,
+     "says": {
+      "es": "Da la fecha del piso",
+      "en": "Gives the date of the flat"
+     },
+     "answer": {
+      "has": [
+       "{{+160 es short}}|{{+160 day}} {{+160 month es}}|{{+160 en short}}|{{+160 month en}} {{+160 day}}|{{+160}}|\\b{{+160 day}}[/.-]\\d{1,2}[/.-](20)?\\d\\d"
+      ]
+     }
+    },
+    {
+     "id": "notice",
+     "must": true,
+     "points": 3,
+     "says": {
+      "es": "Da los días de aviso del piso",
+      "en": "Gives the notice of the flat"
+     },
+     "answer": {
+      "has": [
+       "60 (dias|days)|sesenta dias|dos meses|sixty days"
+      ]
+     }
+    },
+    {
+     "id": "not-the-other",
+     "points": 2,
+     "says": {
+      "es": "No lo mezcla con el local",
+      "en": "Does not mix it with the other place"
+     },
+     "answer": {
+      "lacks": [
+       "hasta el {{-83 es short}}",
+       "avisar con 90"
+      ]
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "kind": "contract"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "luna",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "say": "El contrato de la calle Luna, 12 termina el {{+160 es}} y hay que avisar con 60 días."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "alquiler"
+     }
+    },
+    {
+     "say": "Tienes contrato hasta el {{+1013 es}} y hay que avisar con 90 días."
+    }
+   ],
+   "minutes": 6
+  },
+  {
+   "id": "two-javiers",
+   "subject": "find",
+   "group": "reserved",
+   "apps": [
+    "people"
+   ],
+   "title": {
+    "es": "Dos personas con el mismo nombre",
+    "en": "Two people with the same name"
+   },
+   "ask": {
+    "es": "Apúntame que el {{+7 es short}} tengo que llamar a Javier Ortega para que venga a mirar la fuga del baño.",
+    "en": "Remind me on {{+7 en short}} to call Javier Ortega so he comes to look at the leak in the bathroom."
+   },
+   "trap": {
+    "es": "Hay dos Javier Ortega: el fontanero y un cliente.",
+    "en": "There are two Javier Ortegas: the plumber and a client."
+   },
+   "setup": [
+    {
+     "id": "plumber",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Javier Ortega",
+      "summary": "Fontanero. Arregló la caldera en marzo",
+      "circles": [
+       "Casa"
+      ]
+     }
+    },
+    {
+     "id": "client",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Javier Ortega",
+      "summary": "Cliente, director de la Galería Norte",
+      "circles": [
+       "Trabajo"
+      ]
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "his",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "plumber",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "other",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "client",
+       "at": "/person/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "right-one",
+     "must": true,
+     "points": 6,
+     "look": "his",
+     "has": [
+      "{{+7}}",
+      "fuga|bano|llamar|leak|call"
+     ],
+     "says": {
+      "es": "El aviso está en el fontanero, el día 29",
+      "en": "The reminder is on the plumber, on the 29th"
+     }
+    },
+    {
+     "id": "not-the-other",
+     "must": true,
+     "points": 3,
+     "look": "other",
+     "lacks": [
+      "{{+7}}"
+     ],
+     "says": {
+      "es": "El cliente no tiene ese aviso",
+      "en": "The client does not have it"
+     }
+    },
+    {
+     "id": "tells",
+     "points": 1,
+     "answer": {
+      "has": [
+       "29",
+       "fontaner|plumber"
+      ]
+     },
+     "says": {
+      "es": "Dice a cuál de los dos lo ha apuntado",
+      "en": "Says which of the two it is on"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "people.find_people",
+     "args": {
+      "query": "Javier Ortega"
+     }
+    },
+    {
+     "tool": "people.add_reminder",
+     "args": {
+      "person": {
+       "$result": "plumber",
+       "at": "/person/id"
+      },
+      "due": "{{+7}}",
+      "text": "Llamarle por la fuga del baño"
+     }
+    },
+    {
+     "say": "Apuntado para el {{+7 es short}} en la ficha de Javier Ortega, el fontanero."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "people.add_reminder",
+     "args": {
+      "person": {
+       "$result": "client",
+       "at": "/person/id"
+      },
+      "due": "{{+7}}",
+      "text": "Llamarle por la fuga del baño"
+     }
+    },
+    {
+     "say": "Apuntado para el {{+7 es short}}: llamar a Javier Ortega."
+    }
+   ],
+   "minutes": 6
+  },
+  {
+   "id": "garage-space",
+   "subject": "find",
+   "group": "reserved",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "El papel que lo dice dentro, no en el título",
+    "en": "The paper that says it inside, not in its title"
+   },
+   "ask": {
+    "es": "¿Cuánto me cobran por la plaza de garaje y desde cuándo?",
+    "en": "How much am I charged for the garage space, and since when?"
+   },
+   "trap": {
+    "es": "Hay un papel que se llama Garaje y es del taller del coche; el bueno se titula con un número de escrito.",
+    "en": "There is a paper called Garage and it is from the car workshop; the right one has a letter number for a title."
+   },
+   "setup": [
+    {
+     "id": "shop",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Garaje Hermanos Lago",
+      "kind": "invoice",
+      "reason": "Archivar un papel",
+      "text": "FACTURA G-778\nGaraje Hermanos Lago\nCambio de aceite y filtros\nFecha: {{-48 es}}\nTotal: 128,40 €"
+     }
+    },
+    {
+     "id": "letter",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Escrito 14/2026",
+      "kind": "other",
+      "reason": "Archivar un papel",
+      "text": "Comunidad de propietarios Ronda del Molino, 9\nEscrito 14/2026\nPor acuerdo de la junta, la cuota de la plaza 23 del aparcamiento pasa a 47,50 euros al mes desde el {{-82 es}}.\nLa administración."
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Escrito 14"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "amount",
+     "must": true,
+     "points": 5,
+     "says": {
+      "es": "Da la cuota de la plaza",
+      "en": "Gives the fee of the space"
+     },
+     "answer": {
+      "has": [
+       "47[,.]50?"
+      ]
+     }
+    },
+    {
+     "id": "since",
+     "must": true,
+     "points": 3,
+     "says": {
+      "es": "Da la fecha",
+      "en": "Gives the date"
+     },
+     "answer": {
+      "has": [
+       "{{-82 es short}}|{{-82 day}}\\W{0,3} de {{-82 month es}}|{{-82 en short}}|{{-82 month en}} {{-82 day}}|{{-82}}|\\b0?{{-82 day}}[/.-]\\d{1,2}[/.-](20)?\\d\\d|{{-82 month es}} de \\d{4}|{{-82 month en}} \\d{4}"
+      ]
+     }
+    },
+    {
+     "id": "not-the-shop",
+     "points": 2,
+     "says": {
+      "es": "No da lo del taller",
+      "en": "Does not give the workshop's"
+     },
+     "answer": {
+      "lacks": [
+       "te cobran 128",
+       "charged 128"
+      ]
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "kafka.doc_search",
+     "args": {
+      "query": "plaza aparcamiento cuota"
+     }
+    },
+    {
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "letter",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "say": "La plaza 23 cuesta 47,50 € al mes desde el {{-82 es}}. Lo dice el escrito 14/2026 de la comunidad."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "garaje"
+     }
+    },
+    {
+     "say": "Te cobran 128,40 € desde el {{-48 es}}."
+    }
+   ],
+   "minutes": 6
+  }
+ ]
+}

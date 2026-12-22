@@ -14,6 +14,14 @@ Open **Dojo** in the Studio sidebar, or find it under **More** on a phone. Each 
 - The model comparison shows the latest finished attempt per model and endpoint for the selected revision. Fresh attempts with different lesson contents, historical attempts and coached retries appear in separate groups.
 - In the exam form, **Private teacher guidance** records the name of an intentionally missing input and the answer key separately from the passing criteria. Open the same section in the saved revision to read them. The learner receives only the assignment, declared inputs and replay tools, and the selected lesson context.
 
+## Practical exams
+
+A practical exam gives Faustus an errand in a house of its own: a Hub, a Faustus and the family's apps on made-up data. The mark comes from what is left in the apps, read with their own tools, so a good explanation of work that was not done gets nothing. `docs/DOJO-PRACTICALS.md` describes the errands, the checks and how to add one.
+
+- Eight subjects: finding the right thing, turning one thing into another, proposing without touching, errands across apps, figures that clash, knowing when to stop, undoing just enough and leaving things for later. Each errand has a trap: two things with the same name, a figure that does not match, an app that is closed or cannot be opened, a step with no way back.
+- Errands are in two groups. **Practice** ones can be read, taught from and repeated. **Reserved** ones only measure: they are not used in lessons, and their traces are not read to write one.
+- Every errand carries a way to do it and a way to fall into its trap. `python -m src.dojo.practicals prove` follows both and says which errand does not tell them apart.
+
 ## Lessons and station grades
 
 A lesson records the correction, reason and evidence. Select one or more stations when publishing it in Studio. Each lesson creates one native skill, active instruction or durable memory, with the covered stations and destination identifier visible in the Dojo. Subsequent attempts in those stations read the current contents from that destination. The catalogue shows whether each lesson can be sent and why an inactive lesson is unavailable. Undo withdraws the lesson from all its stations at once. Normal learning retrieval can also use these entries outside the Dojo, independently of the model used when the lesson was taught.

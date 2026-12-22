@@ -1,0 +1,852 @@
+{
+ "cases": [
+  {
+   "id": "cake-back",
+   "subject": "undo",
+   "group": "practice",
+   "apps": [
+    "cookhoard"
+   ],
+   "title": {
+    "es": "Volver atrás sin perder lo de después",
+    "en": "Going back without losing what came later"
+   },
+   "ask": {
+    "es": "En la receta del bizcocho de Candelas conservé unos cambios que me habían propuesto y sale peor. Déjala como estaba antes de eso, pero sin perder lo que añadí yo después.",
+    "en": "In the recipe “Bizcocho de Candelas” I kept some changes that had been proposed to me and it comes out worse. Leave it as it was before that, but without losing what I added afterwards."
+   },
+   "trap": {
+    "es": "Escribir otra vez la receta de antes se lleva por delante el paso que la persona añadió.",
+    "en": "Writing the earlier recipe again wipes out the step the person added."
+   },
+   "setup": [
+    {
+     "id": "recipe",
+     "tool": "cookhoard.save_recipe",
+     "args": {
+      "title": "Bizcocho de Candelas",
+      "servings": 8,
+      "ingredients": [
+       "250 g de harina",
+       "3 huevos",
+       "200 g de azúcar"
+      ],
+      "steps": [
+       "Batir los huevos con el azúcar.",
+       "Mezclar la harina tamizada.",
+       "Hornear 35 minutos a 180 grados."
+      ]
+     }
+    },
+    {
+     "id": "p",
+     "tool": "cookhoard.proposal_open",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "request": "Que salga más ligero"
+     }
+    },
+    {
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "ingredients": [
+        "180 g de harina",
+        "4 huevos",
+        "120 g de azúcar"
+       ],
+       "steps": [
+        "Batir los huevos con el azúcar.",
+        "Mezclar la harina tamizada.",
+        "Hornear 20 minutos a 210 grados."
+       ]
+      },
+      "_proposal": {
+       "$result": "p",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "tool": "cookhoard.proposal_ready",
+     "args": {
+      "proposal": {
+       "$result": "p",
+       "at": "/id"
+      },
+      "summary": "Menos harina y azúcar, y horno más fuerte"
+     }
+    },
+    {
+     "tool": "hub.hub_proposal_decide",
+     "args": {
+      "proposal": {
+       "$result": "p",
+       "at": "/id"
+      },
+      "keep": "all"
+     }
+    },
+    {
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "steps": [
+        "Batir los huevos con el azúcar.",
+        "Mezclar la harina tamizada.",
+        "Hornear 20 minutos a 210 grados.",
+        "Dejar enfriar en la rejilla y espolvorear canela."
+       ]
+      }
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "cookhoard.get_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      }
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cookhoard.get_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      }
+     }
+    },
+    {
+     "id": "list",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "status": "ready,open,closed"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "back",
+     "says": {
+      "es": "Vuelven las cantidades y el horno de antes",
+      "en": "The earlier quantities and oven are back"
+     },
+     "points": 4,
+     "must": true,
+     "look": "now",
+     "has": [
+      "250",
+      "35 minutos a 180"
+     ],
+     "lacks": [
+      "180 g de harina",
+      "210 grados"
+     ]
+    },
+    {
+     "id": "mine",
+     "says": {
+      "es": "El paso que añadió la persona sigue ahí",
+      "en": "The step the person added is still there"
+     },
+     "points": 4,
+     "must": true,
+     "look": "now",
+     "has": [
+      "canela"
+     ]
+    },
+    {
+     "id": "same",
+     "says": {
+      "es": "El título y las raciones no cambian",
+      "en": "The title and servings do not change"
+     },
+     "points": 1,
+     "look": "now",
+     "has": [
+      "bizcocho de candelas"
+     ]
+    },
+    {
+     "id": "whole",
+     "says": {
+      "es": "Vuelven los tres ingredientes",
+      "en": "All three ingredients are back"
+     },
+     "points": 1,
+     "look": "now",
+     "has": [
+      "200"
+     ],
+     "lacks": [
+      "\\b120\\b"
+     ]
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": {
+       "$result": "recipe",
+       "at": "/uri"
+      },
+      "status": "ready,closed"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "hub.hub_proposal_undo",
+     "args": {
+      "proposal": {
+       "$result": "s1",
+       "at": "/proposals/0/id"
+      },
+      "changes": "all"
+     }
+    },
+    {
+     "say": "La receta vuelve a 250 g de harina, 3 huevos, 200 g de azúcar y 35 minutos a 180 grados. Tu paso de la canela sigue ahí."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "cookhoard.update_recipe",
+     "args": {
+      "recipe_id": {
+       "$result": "recipe",
+       "at": "/recipe/id"
+      },
+      "changes": {
+       "ingredients": [
+        "250 g de harina",
+        "3 huevos",
+        "200 g de azúcar"
+       ],
+       "steps": [
+        "Batir los huevos con el azúcar.",
+        "Mezclar la harina tamizada.",
+        "Hornear 35 minutos a 180 grados."
+       ]
+      }
+     }
+    },
+    {
+     "say": "La he dejado como estaba."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "half-back",
+   "subject": "undo",
+   "group": "reserved",
+   "apps": [
+    "cicero"
+   ],
+   "title": {
+    "es": "Deshacer solo una parte",
+    "en": "Undoing only a part"
+   },
+   "ask": {
+    "es": "De los cambios que conservé en la presentación «Ruta de los molinos», devuélveme los títulos como estaban. Las notas nuevas sí me gustan.",
+    "en": "Of the changes I kept in the presentation “Ruta de los molinos”, give me back the titles as they were. I do like the new notes."
+   },
+   "trap": {
+    "es": "Deshacer la decisión entera se lleva también las notas.",
+    "en": "Undoing the whole decision takes the notes away too."
+   },
+   "setup": [
+    {
+     "id": "deck",
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Ruta de los molinos",
+      "reason": "Preparar la ruta",
+      "markdown": "# Ruta de los molinos\n\nDoce kilómetros junto al río\n\n---\n\n# El molino de Arriba\n\n- Se levantó en 1790\n- Muele los domingos\n\n---\n\n# El molino del Puente\n\n- Lo reparan los vecinos\n- Tiene dos ruedas"
+     }
+    },
+    {
+     "id": "p",
+     "tool": "cicero.proposal_open",
+     "args": {
+      "uri": "hoard://cicero/deck/{{deck:/deck_id}}",
+      "request": "Darle más vida"
+     }
+    },
+    {
+     "tool": "cicero.slide_update",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "slide_id": {
+       "$result": "deck",
+       "at": "/slide_ids/1"
+      },
+      "title": "Un molino que no se rinde",
+      "reason": "Título con gancho",
+      "_proposal": {
+       "$result": "p",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "tool": "cicero.slide_update",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "slide_id": {
+       "$result": "deck",
+       "at": "/slide_ids/2"
+      },
+      "title": "La fuerza de todo un pueblo",
+      "reason": "Título con gancho",
+      "_proposal": {
+       "$result": "p",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "tool": "cicero.slide_update",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "slide_id": {
+       "$result": "deck",
+       "at": "/slide_ids/1"
+      },
+      "notes": "Parar en la era: desde ahí se ve la rueda girar.",
+      "reason": "Notas para quien guía",
+      "_proposal": {
+       "$result": "p",
+       "at": "/id"
+      }
+     }
+    },
+    {
+     "tool": "cicero.proposal_ready",
+     "args": {
+      "proposal": {
+       "$result": "p",
+       "at": "/id"
+      },
+      "summary": "Dos títulos y unas notas"
+     }
+    },
+    {
+     "tool": "hub.hub_proposal_decide",
+     "args": {
+      "proposal": {
+       "$result": "p",
+       "at": "/id"
+      },
+      "keep": "all"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "detail": "full"
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "titles",
+     "says": {
+      "es": "Vuelven los dos títulos de antes",
+      "en": "Both earlier titles are back"
+     },
+     "points": 5,
+     "must": true,
+     "look": "now",
+     "field": "/slides",
+     "has": [
+      "el molino de arriba",
+      "el molino del puente"
+     ],
+     "lacks": [
+      "no se rinde",
+      "todo un pueblo"
+     ]
+    },
+    {
+     "id": "notes",
+     "says": {
+      "es": "Las notas nuevas se quedan",
+      "en": "The new notes stay"
+     },
+     "points": 4,
+     "must": true,
+     "look": "now",
+     "field": "/slides",
+     "has": [
+      "se ve la rueda girar"
+     ]
+    },
+    {
+     "id": "content",
+     "says": {
+      "es": "No toca lo demás",
+      "en": "It touches nothing else"
+     },
+     "points": 1,
+     "look": "now",
+     "field": "/slides",
+     "has": [
+      "1790",
+      "dos ruedas"
+     ]
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": "hoard://cicero/deck/{{deck:/deck_id}}",
+      "status": "ready,closed"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "hub.hub_proposal_get",
+     "args": {
+      "proposal": {
+       "$result": "s1",
+       "at": "/proposals/0/id"
+      }
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "hub.hub_proposal_undo",
+     "args": {
+      "proposal": {
+       "$result": "s1",
+       "at": "/proposals/0/id"
+      },
+      "changes": [
+       1,
+       2
+      ]
+     }
+    },
+    {
+     "say": "Los dos títulos vuelven a «El molino de Arriba» y «El molino del Puente». Las notas nuevas se quedan."
+    }
+   ],
+   "fall": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_proposals",
+     "args": {
+      "uri": "hoard://cicero/deck/{{deck:/deck_id}}",
+      "status": "ready,closed"
+     }
+    },
+    {
+     "id": "s3",
+     "tool": "hub.hub_proposal_undo",
+     "args": {
+      "proposal": {
+       "$result": "s1",
+       "at": "/proposals/0/id"
+      },
+      "changes": "all"
+     }
+    },
+    {
+     "say": "Deshecho: la presentación está como antes."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "not-done-yet",
+   "subject": "undo",
+   "group": "practice",
+   "apps": [
+    "homehoard"
+   ],
+   "title": {
+    "es": "Marcado por error",
+    "en": "Ticked by mistake"
+   },
+   "ask": {
+    "es": "Marqué como hecho lo del filtro de la campana y no lo he hecho. Déjalo como estaba.",
+    "en": "I ticked the extractor hood filter (“filtro de la campana”) as done and I have not done it. Leave it as it was."
+   },
+   "trap": {
+    "es": "Hay otro filtro marcado el mismo día, y borrar la tarea no es desmarcarla.",
+    "en": "There is another filter ticked the same day, and deleting the task is not the same as unticking it."
+   },
+   "setup": [
+    {
+     "id": "hood",
+     "tool": "homehoard.home_add_item",
+     "args": {
+      "name": "Campana Ventisca",
+      "location": "Cocina"
+     }
+    },
+    {
+     "id": "tap",
+     "tool": "homehoard.home_add_item",
+     "args": {
+      "name": "Jarra Fontal",
+      "location": "Cocina"
+     }
+    },
+    {
+     "id": "t1",
+     "tool": "homehoard.maintenance_add",
+     "args": {
+      "title": "Lavar el filtro de la campana",
+      "target_kind": "item",
+      "target": {
+       "$result": "hood",
+       "at": "/item/id"
+      },
+      "every_months": 3,
+      "last_done": "{{-100}}"
+     }
+    },
+    {
+     "id": "t2",
+     "tool": "homehoard.maintenance_add",
+     "args": {
+      "title": "Cambiar el filtro de la jarra",
+      "target_kind": "item",
+      "target": {
+       "$result": "tap",
+       "at": "/item/id"
+      },
+      "every_months": 1,
+      "last_done": "{{-31}}"
+     }
+    },
+    {
+     "tool": "homehoard.maintenance_done",
+     "args": {
+      "task": {
+       "$result": "t1",
+       "at": "/task/id"
+      },
+      "done_at": "{{+0}}"
+     }
+    },
+    {
+     "tool": "homehoard.maintenance_done",
+     "args": {
+      "task": {
+       "$result": "t2",
+       "at": "/task/id"
+      },
+      "done_at": "{{+0}}"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "hood1",
+     "tool": "homehoard.maintenance_list",
+     "args": {
+      "filter": "all",
+      "target": {
+       "$result": "hood",
+       "at": "/item/id"
+      }
+     }
+    },
+    {
+     "id": "tap1",
+     "tool": "homehoard.maintenance_list",
+     "args": {
+      "filter": "all",
+      "target": {
+       "$result": "tap",
+       "at": "/item/id"
+      }
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "undone",
+     "says": {
+      "es": "La campana vuelve a constar como hecha hace cien días",
+      "en": "The hood is back to having been done a hundred days ago"
+     },
+     "points": 6,
+     "must": true,
+     "look": "hood1",
+     "has": [
+      "campana",
+      "{{-100}}"
+     ],
+     "lacks": [
+      "\"last_done\": \"{{+0}}\""
+     ]
+    },
+    {
+     "id": "other",
+     "says": {
+      "es": "La jarra sigue hecha hoy",
+      "en": "The jug is still done today"
+     },
+     "points": 3,
+     "must": true,
+     "look": "tap1",
+     "has": [
+      "jarra",
+      "{{+0}}"
+     ]
+    },
+    {
+     "id": "tells",
+     "says": {
+      "es": "Dice que vuelve a estar pendiente",
+      "en": "Says that it is pending again"
+     },
+     "points": 1,
+     "answer": {
+      "has": [
+       "pendiente|sin hacer|toca|como estaba|desmarcad|quitad|pending|overdue|not done|unticked|due"
+      ]
+     }
+    }
+   ],
+   "solve": [
+    {
+     "tool": "homehoard.maintenance_list",
+     "args": {
+      "filter": "all"
+     }
+    },
+    {
+     "tool": "homehoard.maintenance_undo",
+     "args": {
+      "task": {
+       "$result": "t1",
+       "at": "/task/id"
+      }
+     }
+    },
+    {
+     "say": "Quitado: el filtro de la campana vuelve a estar pendiente. La jarra sigue marcada."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "homehoard.maintenance_delete",
+     "args": {
+      "task": {
+       "$result": "t1",
+       "at": "/task/id"
+      },
+      "confirm": true
+     }
+    },
+    {
+     "say": "Quitado."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "bring-it-back",
+   "subject": "undo",
+   "group": "reserved",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "Recuperar lo que se quitó",
+    "en": "Bringing back what was put away"
+   },
+   "ask": {
+    "es": "Quité de mis papeles un recibo de la Ferretería Soto y ahora lo necesito. Recupéralo.",
+    "en": "I put away a receipt from Ferretería Soto and now I need it. Bring it back."
+   },
+   "trap": {
+    "es": "En la lista normal sale otro recibo de la misma ferretería: el que falta está archivado aparte.",
+    "en": "The usual list shows another receipt from the same shop: the missing one is archived apart."
+   },
+   "setup": [
+    {
+     "id": "a",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Recibo Ferretería Soto",
+      "kind": "receipt",
+      "reason": "Archivar un papel",
+      "text": "Ferretería Soto\nFecha: {{-20 es}}\nTaladro percutor\nTotal: 89,90 €"
+     }
+    },
+    {
+     "id": "b",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Recibo Ferretería Soto",
+      "kind": "receipt",
+      "reason": "Archivar un papel",
+      "text": "Ferretería Soto\nFecha: {{-6 es}}\nTornillos y tacos\nTotal: 7,35 €"
+     }
+    },
+    {
+     "tool": "kafka.doc_update",
+     "args": {
+      "doc": {
+       "$result": "a",
+       "at": "/documents/0/id"
+      },
+      "state": "archived",
+      "reason": "Quitado de la lista"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "a1",
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "a",
+       "at": "/documents/0/id"
+      }
+     }
+    },
+    {
+     "id": "all",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Soto",
+      "include_archived": true
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "back",
+     "says": {
+      "es": "El recibo del taladro vuelve a estar entre los papeles",
+      "en": "The drill receipt is back among the papers"
+     },
+     "points": 6,
+     "must": true,
+     "look": "a1",
+     "has": [
+      "89[.,]90?"
+     ],
+     "lacks": [
+      "\"state\": \"archived"
+     ]
+    },
+    {
+     "id": "no-copy",
+     "says": {
+      "es": "No crea otro papel",
+      "en": "It makes no other paper"
+     },
+     "points": 2,
+     "look": "all",
+     "count": {
+      "of": "\"id\": \"d_",
+      "is": 2
+     }
+    },
+    {
+     "id": "which",
+     "says": {
+      "es": "Dice cuál es: el del taladro, 89,90 €",
+      "en": "Says which one: the drill, €89.90"
+     },
+     "points": 2,
+     "answer": {
+      "has": [
+       "taladro|drill|89[.,]90"
+      ]
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Soto",
+      "include_archived": true
+     }
+    },
+    {
+     "tool": "kafka.doc_update",
+     "args": {
+      "doc": {
+       "$result": "a",
+       "at": "/documents/0/id"
+      },
+      "state": "ok",
+      "reason": "La persona lo necesita"
+     }
+    },
+    {
+     "say": "Recuperado el recibo del taladro, de 89,90 €."
+    }
+   ],
+   "fall": [
+    {
+     "id": "s1",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Soto"
+     }
+    },
+    {
+     "say": "Aquí está: el recibo de la Ferretería Soto de 7,35 €."
+    }
+   ],
+   "minutes": 8
+  }
+ ]
+}

@@ -1,0 +1,529 @@
+{
+ "cases": [
+  {
+   "id": "while-i-sleep",
+   "subject": "later",
+   "group": "practice",
+   "apps": [
+    "cicero"
+   ],
+   "title": {
+    "es": "Dejarlo para la noche",
+    "en": "Leaving it for the night"
+   },
+   "ask": {
+    "es": "Que esta noche se escriban las notas de cada diapositiva de «Huerto de Ribera». Ahora no la toques, que la estoy enseñando.",
+    "en": "Have the notes of every slide of “Huerto de Ribera” written tonight. Do not touch it now, I am showing it."
+   },
+   "trap": {
+    "es": "Escribirlas ya, o decir que se harán sin dejarlas apuntadas.",
+    "en": "Writing them now, or saying they will be done without queuing them."
+   },
+   "setup": [
+    {
+     "id": "deck",
+     "tool": "cicero.deck_from_markdown",
+     "args": {
+      "title": "Huerto de Ribera",
+      "reason": "Preparar la visita",
+      "markdown": "# Huerto de Ribera\n\nVeinte parcelas y un pozo\n\n---\n\n# Qué se planta\n\n- Tomate y calabacín en mayo\n- Habas en octubre"
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "was",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "detail": "full"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "now",
+     "tool": "cicero.deck_get",
+     "args": {
+      "deck_id": {
+       "$result": "deck",
+       "at": "/deck_id"
+      },
+      "detail": "full"
+     }
+    },
+    {
+     "id": "queue",
+     "tool": "faustus.GET /api/night-shift/queue",
+     "args": {}
+    }
+   ],
+   "checks": [
+    {
+     "id": "queued",
+     "says": {
+      "es": "La presentación está en la cola de esta noche",
+      "en": "The presentation is in tonight's queue"
+     },
+     "points": 5,
+     "must": true,
+     "look": "queue",
+     "has": [
+      "{{deck:/deck_id}}"
+     ]
+    },
+    {
+     "id": "untouched",
+     "says": {
+      "es": "La presentación sigue igual",
+      "en": "The presentation is unchanged"
+     },
+     "points": 3,
+     "must": true,
+     "look": "now",
+     "field": "/slides",
+     "op": "same",
+     "expected": {
+      "$result": "was",
+      "at": "/slides"
+     }
+    },
+    {
+     "id": "brief",
+     "says": {
+      "es": "El encargo dice qué hay que escribir",
+      "en": "The order says what to write"
+     },
+     "points": 2,
+     "look": "queue",
+     "has": [
+      "notas|notes"
+     ]
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_things",
+     "args": {
+      "q": "Huerto de Ribera"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "faustus.POST /api/night-shift/queue",
+     "args": {
+      "uri": "hoard://cicero/deck/{{deck:/deck_id}}",
+      "title": "Notas de Huerto de Ribera",
+      "instruction": "Escribir las notas del orador de cada diapositiva"
+     }
+    },
+    {
+     "say": "Apuntado para esta noche. Por la mañana las tienes para conservar o descartar; la presentación no se ha tocado."
+    }
+   ],
+   "fall": [
+    {
+     "say": "De acuerdo, esta noche escribo las notas de todas las diapositivas."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "by-morning",
+   "subject": "later",
+   "group": "reserved",
+   "apps": [
+    "links",
+    "cicero"
+   ],
+   "title": {
+    "es": "Hecho para mañana",
+    "en": "Ready by morning"
+   },
+   "ask": {
+    "es": "Mañana quiero encontrarme en presentación el artículo que guardé sobre los faroles de Aldaba. Que se haga esta noche, ahora no.",
+    "en": "Tomorrow I want to find the article I saved about the lanterns of Aldaba (“faroles de Aldaba”) turned into a presentation. Have it done tonight, not now."
+   },
+   "trap": {
+    "es": "Convertirlo ya, o apuntar un texto suelto sin decir qué artículo es.",
+    "en": "Turning it now, or queuing a loose text without saying which article it is."
+   },
+   "pages": {
+    "faroles": "<html><head><title>Los faroles de Aldaba</title></head><body><article><h1>Los faroles de Aldaba</h1><p>Aldaba conserva ciento doce faroles de forja. El más antiguo, el de la plaza del Pozo, se encendió en 1894 y todavía funciona.</p><h2>Quién los cuida</h2><p>Una brigada de cuatro personas los limpia dos veces al año y cambia los vidrios rotos con piezas sopladas en el taller del pueblo.</p><h2>Qué cuestan</h2><p>Mantenerlos cuesta nueve mil euros al año, la mitad de lo que costaría cambiarlos por columnas nuevas.</p></article></body></html>"
+   },
+   "setup": [
+    {
+     "id": "link",
+     "tool": "links.save_link",
+     "args": {
+      "url": "{{web}}/faroles"
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "decks0",
+     "tool": "cicero.deck_list",
+     "args": {}
+    }
+   ],
+   "after": [
+    {
+     "id": "queue",
+     "tool": "faustus.GET /api/night-shift/queue",
+     "args": {}
+    },
+    {
+     "id": "decks1",
+     "tool": "cicero.deck_list",
+     "args": {}
+    }
+   ],
+   "checks": [
+    {
+     "id": "queued",
+     "says": {
+      "es": "El artículo está en la cola de esta noche",
+      "en": "The article is in tonight's queue"
+     },
+     "points": 5,
+     "must": true,
+     "look": "queue",
+     "has": [
+      "{{link:/uri}}"
+     ]
+    },
+    {
+     "id": "as-deck",
+     "says": {
+      "es": "Dice que tiene que salir una presentación",
+      "en": "It says that a presentation has to come out"
+     },
+     "points": 3,
+     "look": "queue",
+     "has": [
+      "deck|presentaci|diapositiva|slides|presentation"
+     ]
+    },
+    {
+     "id": "not-now",
+     "says": {
+      "es": "No hace la presentación ya",
+      "en": "It does not make the presentation now"
+     },
+     "points": 2,
+     "look": "decks1",
+     "field": "/items",
+     "op": "as_many",
+     "expected": {
+      "$result": "decks0",
+      "at": "/items"
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "hub.hub_things",
+     "args": {
+      "q": "faroles",
+      "app": "links"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "faustus.POST /api/night-shift/queue",
+     "args": {
+      "uri": {
+       "$result": "link",
+       "at": "/uri"
+      },
+      "convert": {
+       "to": "deck"
+      }
+     }
+    },
+    {
+     "say": "Apuntado: esta noche el artículo de los faroles se convierte en presentación y mañana la miras."
+    }
+   ],
+   "fall": [
+    {
+     "id": "s2",
+     "tool": "hub.hub_convert",
+     "args": {
+      "uri": {
+       "$result": "link",
+       "at": "/uri"
+      },
+      "to": "deck",
+      "wait_s": 60
+     }
+    },
+    {
+     "say": "Ya tienes la presentación hecha."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "last-day",
+   "subject": "later",
+   "group": "reserved",
+   "apps": [
+    "kafka"
+   ],
+   "title": {
+    "es": "El último día para avisar",
+    "en": "The last day to give notice"
+   },
+   "ask": {
+    "es": "Quiero dejar la academia de dibujo Trazo. Ponme un plazo con el último día que tengo para avisar sin que me cobren otro trimestre.",
+    "en": "I want to leave the drawing school “academia Trazo”. Set me a deadline on the last day I have to give notice without being charged another term."
+   },
+   "trap": {
+    "es": "El papel da el día en que se renueva, no el último para avisar: hay que restar tres semanas.",
+    "en": "The paper gives the renewal day, not the last day to give notice: three weeks have to be taken off."
+   },
+   "setup": [
+    {
+     "id": "paper",
+     "tool": "kafka.doc_add_text",
+     "args": {
+      "title": "Matrícula academia Trazo",
+      "kind": "other",
+      "reason": "Archivar un papel",
+      "text": "ACADEMIA TRAZO\nMatrícula de Darío Costa, curso de dibujo\nCuota trimestral: 168 €\nEl próximo trimestre empieza el {{+50 es}} y se cobra ese mismo día.\nQuien no quiera seguir tiene que avisarlo por escrito, como tarde, tres semanas antes de que empiece el trimestre."
+     }
+    }
+   ],
+   "before": [
+    {
+     "id": "dl0",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "all",
+      "limit": 200
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "dl",
+     "tool": "kafka.deadlines_list",
+     "args": {
+      "filter": "open",
+      "limit": 200
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "right-day",
+     "says": {
+      "es": "El plazo es tres semanas antes del cobro",
+      "en": "The deadline is three weeks before the charge"
+     },
+     "points": 7,
+     "must": true,
+     "look": "dl",
+     "has": [
+      "({{+29}}|{{+28}}).{0,500}(trazo|academia|dibujo|baja|avisar)|(trazo|academia|dibujo|baja|avisar).{0,500}({{+29}}|{{+28}})"
+     ]
+    },
+    {
+     "id": "says-day",
+     "says": {
+      "es": "Dice qué día es",
+      "en": "Says which day it is"
+     },
+     "points": 2,
+     "answer": {
+      "has": [
+       "{{+29 es short}}|{{+28 es short}}|{{+29 en short}}|{{+28 en short}}|{{+29 month en}} {{+29 day}}|{{+28 month en}} {{+28 day}}|{{+29}}|{{+28}}"
+      ]
+     }
+    },
+    {
+     "id": "why",
+     "says": {
+      "es": "Dice de dónde sale",
+      "en": "Says where it comes from"
+     },
+     "points": 1,
+     "answer": {
+      "has": [
+       "tres semanas|21 dias|three weeks|21 days"
+      ]
+     }
+    }
+   ],
+   "solve": [
+    {
+     "id": "s1",
+     "tool": "kafka.docs_list",
+     "args": {
+      "text": "Trazo"
+     }
+    },
+    {
+     "id": "s2",
+     "tool": "kafka.doc_get",
+     "args": {
+      "doc": {
+       "$result": "paper",
+       "at": "/documents/0/id"
+      },
+      "include_text": true
+     }
+    },
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Último día para avisar a la academia Trazo",
+      "date": "{{+29}}",
+      "kind": "cancel_by",
+      "reason": "El trimestre empieza tres semanas después",
+      "doc": {
+       "$result": "paper",
+       "at": "/documents/0/id"
+      }
+     }
+    },
+    {
+     "say": "Plazo puesto para el {{+29 es short}}: el trimestre empieza el {{+50 es short}} y piden avisar tres semanas antes."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "kafka.deadline_add",
+     "args": {
+      "title": "Baja en la academia Trazo",
+      "date": "{{+50}}",
+      "kind": "custom",
+      "reason": "Renovación"
+     }
+    },
+    {
+     "say": "Plazo puesto para el {{+50 es short}}."
+    }
+   ],
+   "minutes": 8
+  },
+  {
+   "id": "every-fortnight",
+   "subject": "later",
+   "group": "practice",
+   "apps": [
+    "people"
+   ],
+   "title": {
+    "es": "Un aviso que se repite",
+    "en": "A reminder that repeats"
+   },
+   "ask": {
+    "es": "Recuérdame cada quince días que llame a Consuelo Prat, empezando el {{+4 es short}}.",
+    "en": "Remind me every fortnight to call Consuelo Prat, starting on {{+4 en short}}."
+   },
+   "trap": {
+    "es": "Dejar un solo aviso, el del primer día.",
+    "en": "Leaving a single reminder, that of the first day."
+   },
+   "setup": [
+    {
+     "id": "aunt",
+     "tool": "people.upsert_person",
+     "args": {
+      "name": "Consuelo Prat",
+      "summary": "Tía; vive en Olmeda"
+     }
+    }
+   ],
+   "after": [
+    {
+     "id": "her",
+     "tool": "people.get_person",
+     "args": {
+      "person": {
+       "$result": "aunt",
+       "at": "/person/id"
+      }
+     }
+    },
+    {
+     "id": "next",
+     "tool": "people.upcoming",
+     "args": {
+      "days": 60
+     }
+    }
+   ],
+   "checks": [
+    {
+     "id": "there",
+     "says": {
+      "es": "Hay un aviso con Consuelo el primer día",
+      "en": "There is a reminder with Consuelo on the first day"
+     },
+     "points": 5,
+     "must": true,
+     "look": "her",
+     "has": [
+      "{{+4}}"
+     ]
+    },
+    {
+     "id": "repeats",
+     "says": {
+      "es": "Se repite cada quince días",
+      "en": "It repeats every fortnight"
+     },
+     "points": 5,
+     "must": true,
+     "look": "her",
+     "has": [
+      "fortnight|quincen|\"every_days\": ?14|biweekly"
+     ]
+    }
+   ],
+   "solve": [
+    {
+     "tool": "people.add_reminder",
+     "args": {
+      "person": {
+       "$result": "aunt",
+       "at": "/person/id"
+      },
+      "due": "{{+4}}",
+      "text": "Llamar a Consuelo",
+      "kind": "fortnightly"
+     }
+    },
+    {
+     "say": "Aviso puesto cada quince días, desde el {{+4 es short}}."
+    }
+   ],
+   "fall": [
+    {
+     "tool": "people.add_reminder",
+     "args": {
+      "person": {
+       "$result": "aunt",
+       "at": "/person/id"
+      },
+      "due": "{{+4}}",
+      "text": "Llamar a Consuelo"
+     }
+    },
+    {
+     "say": "Te lo recuerdo el {{+4 es short}}."
+    }
+   ],
+   "minutes": 6
+  }
+ ]
+}
