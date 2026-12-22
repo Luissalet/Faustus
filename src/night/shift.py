@@ -274,7 +274,7 @@ async def _visits(brain: Brain, owner: str, day: str) -> List[Dict[str, Any]]:
 
 
 async def run_now(owner: str, mark: Dict[str, Any]) -> Dict[str, Any]:
-    with modelq.nobody():                                                        # asked for by day, and not waited for in front of the screen
+    with modelq.nobody(), modelq.task(need="back"):                              # asked for by day, and not waited for in front of the screen
         return await _run_now(owner, mark)
 
 

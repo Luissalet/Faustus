@@ -68,7 +68,7 @@ def headers(workload: Optional[str] = None, purpose: str = "") -> Dict[str, str]
     own = said.get("task") if modelq._context.get().get("task") else ""        # noqa: SLF001 - the name of the route is not the function's
     task = own or purpose or _purpose(str(said.get("task") or "") or ("" if background else "chat"))
     if background and said.get("need") in (None, "person", "sight"):
-        with modelq.nobody():                                                    # a title, a memory: the person is not waiting for it
+        with modelq.nobody(), modelq.task(need="back"):                          # a title, a memory: the person is not waiting for it
             return modelq.headers(task=task, app=APP)
     return modelq.headers(task=task, app=APP)
 

@@ -55,8 +55,8 @@ def current() -> dict[str, Any]:
     c = dict(_context.get())
     if c.pop("job", None) and c.get("turn") and turn_age(str(c["turn"])) > JOB_S:
         del c["turn"]
-        if c.get("need") in (None, "person", "sight"):
-            c["need"] = "back"
+        if c.get("need") in ("person", "sight"):
+            del c["need"]
     where, auto = c.pop("where", None), c.pop("auto", None)
     if where and not c.get("task"):
         c["task"] = where
@@ -131,9 +131,9 @@ def open_turn(how: str = "page", app: str = "") -> str:
 
 
 def nobody() -> contextlib.AbstractContextManager[dict[str, Any]]:
-    """What is left running after the person has been answered: ``with modelq.nobody():``."""
-    now = {k: v for k, v in _context.get().items() if k not in ("turn", "need")}
-    return _replaced({**now, "need": "back"})
+    """What is left running after the person has been answered: ``with modelq.nobody():``. It is ``back``, without having said that it can wait
+    for a model that is not there (``task(need="back")`` says so)."""
+    return _replaced({k: v for k, v in _context.get().items() if k not in ("turn", "need")})
 
 
 @contextlib.contextmanager
