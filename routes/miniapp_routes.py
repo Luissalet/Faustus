@@ -388,9 +388,9 @@ def setup_miniapp_routes() -> APIRouter:
         return await run(house.preview, uri)
 
     @router.get(base + "/open")
-    async def open_(app_id: str, request: Request, uri: str = ""):
+    async def open_(app_id: str, request: Request, uri: str = "", phone: bool = False):
         require_admin(request)
-        return await run(house.where, uri)
+        return await run(house.where, uri, phone)
 
     @router.post(base + "/call")
     async def call(app_id: str, request: Request):

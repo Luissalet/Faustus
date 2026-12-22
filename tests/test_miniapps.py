@@ -483,6 +483,16 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
 
 
+def test_on_a_phone_a_thing_opens_where_the_phone_can_go(monkeypatch):
+    door = {"open": True, "url": "https://casa.example.ts.net:5199"}
+    monkeypatch.setattr(house, "_get", lambda path, *a, **kw: {"phone": door} if path == "/api/travel" else {"ok": True, "url": "http://127.0.0.1:5190/#/recipes/7"})
+    assert house.where("hoard://cookhoard/recipe/7")["url"].startswith("http://127.0.0.1:5190/")
+    assert house.where("hoard://cookhoard/recipe/7", True)["url"] == "https://casa.example.ts.net:5190/#/recipes/7"
+    door["open"] = False
+    with pytest.raises(panels.PanelError, match="ordenador"):
+        house.where("hoard://cookhoard/recipe/7", True)
+
+
 def test_the_queue_of_the_model_knows_that_a_person_waits(client, monkeypatch):
     from src.hoard_link import modelq
     said = []

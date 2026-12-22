@@ -113,8 +113,20 @@ def preview(uri: str) -> Dict[str, Any]:
     return walk(body)
 
 
-def where(uri: str) -> Dict[str, Any]:
-    return _get("/api/open", {"uri": uri})
+def where(uri: str, phone: bool = False) -> Dict[str, Any]:
+    """Where a thing opens. On a phone the address of this computer is nobody's: the one the Hub opened to it goes instead."""
+    found = _get("/api/open", {"uri": uri})
+    at = urllib.parse.urlsplit(str(found.get("url") or ""))
+    if phone and at.hostname in ("127.0.0.1", "localhost"):
+        try:
+            door = _get("/api/travel").get("phone") or {}
+        except panels.PanelError:
+            door = {}
+        out = urllib.parse.urlsplit(str(door.get("url") or ""))
+        if not door.get("open") or not out.hostname:
+            raise panels.PanelError("Solo se abre en el ordenador: el Hub no está abierto al móvil.", "miniapp.not_here")
+        found = {**found, "url": at._replace(scheme=out.scheme, netloc=f"{out.hostname}:{at.port}" if at.port else out.hostname).geturl()}
+    return found
 
 
 # -- tools and conversions --------------------------------------------------------------------------------------------
