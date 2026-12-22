@@ -776,7 +776,7 @@ const TOOL_WORDS: Record<string, string> = {
   glob: 'Find files',
   grep: 'Search in files',
   web_search: 'Search the web',
-  web_fetch: 'Open URL',
+  web_fetch: 'Open URL', page_fields: 'Open URL',
   fetch_url: 'Open URL',
   browser: 'Browser',
   create_document: 'Create document',

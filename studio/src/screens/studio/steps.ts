@@ -46,7 +46,7 @@ const VERBS: Record<string, string> = {
   bash: 'Run', powershell: 'Run', python: 'Run', run_code: 'Run', run_shell: 'Run',
   read_file: 'Read', view_tile: 'Look at', write_file: 'Write', create_file: 'Write', edit_file: 'Change', multi_edit: 'Change', apply_patch: 'Change',
   replace_across_files: 'Change', ls: 'List', glob: 'Find files', grep: 'Search', get_workspace: 'Look at',
-  web_search: 'Search the web', web_fetch: 'Open', fetch_url: 'Open', page_window: 'Open', page_find: 'Search', reach_read: 'Open', reach_search: 'Search the web',
+  web_search: 'Search the web', web_fetch: 'Open', page_fields: 'Open', fetch_url: 'Open', page_window: 'Open', page_find: 'Search', reach_read: 'Open', reach_search: 'Search the web',
   create_document: 'Create', edit_document: 'Change', update_document: 'Change', suggest_document: 'Propose', manage_documents: 'Document',
   generate_image: 'Draw', edit_image: 'Retouch', delegate_agents: 'Hand out', agent_message: 'Tell', ask_user: 'Ask', update_plan: 'Plan', todowrite: 'Plan',
   plan_task: 'Plan', manage_memory: 'Remember', family_memory_search: 'Look up', search_chats: 'Search', search_project_chats: 'Search',
@@ -223,7 +223,7 @@ export function describeStep(step: Step): StepLine {
   } else if (tool === 'delegate_agents') {
     const tasks = Array.isArray(input?.tasks) ? input.tasks.length : 0;
     object = tasks ? tn(tasks, '{n} task#', '{n} tasks#') : named(input);
-  } else if (tool === 'web_fetch' || tool === 'fetch_url') object = (one(input?.url) || command.trim()).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  } else if (tool === 'web_fetch' || tool === 'page_fields' || tool === 'fetch_url') object = (one(input?.url) || command.trim()).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   else object = named(input) || (input ? '' : command.trim().split('\n')[0]);
 
   // A tool nobody wrote a verb for keeps its own name, so «Use» never stands alone.
