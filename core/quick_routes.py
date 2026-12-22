@@ -31,6 +31,7 @@ def install() -> bool:
     if getattr(route, "_prepared_on_use", False):
         return True
     build, match = route.__init__, route.matches
+    inside = getattr(routing, "_get_scope_effective_route_context", lambda scope: None)
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **options: Any) -> None:
         if not path.startswith("/"):
@@ -59,7 +60,8 @@ def install() -> bool:
 
     def matches(self, scope):
         state = self.__dict__
-        if scope["type"] == "http" and "_fixed" in state and state.get("path") is not None:
+        # in a router within a router, the path of the route is only the end of the real one
+        if scope["type"] == "http" and "_fixed" in state and state.get("path") is not None and inside(scope) is None:
             path = scope.get("_quick_path")
             if path is None or path[0] != scope["path"] or path[1] != scope.get("root_path", ""):
                 path = scope["_quick_path"] = (scope["path"], scope.get("root_path", ""), get_route_path(scope))
