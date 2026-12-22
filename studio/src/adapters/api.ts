@@ -65,7 +65,8 @@ function line(kept: number | null): void {
   try { window.dispatchEvent(new CustomEvent(LINE_EVENT, { detail: { kept } })); } catch { /* no window to tell */ }
 }
 
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+/** `fresh`: what was kept on this device is no answer, and the read fails as it does with no line. */
+export async function getJson<T>(path: string, signal?: AbortSignal, fresh = false): Promise<T> {
   const response = await fetch(path, {
     signal,
     headers: { Accept: 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
@@ -73,6 +74,7 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
   });
   const kept = Number(response.headers?.get(KEPT_HEADER));
   line(kept > 0 ? kept : null);
+  if (fresh && kept > 0) throw new TypeError('Failed to fetch');
 
   if (!response.ok) {
     throw new ApiError(await responseReason(response, path), response.status);

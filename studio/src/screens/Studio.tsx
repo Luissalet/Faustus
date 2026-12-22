@@ -1474,8 +1474,11 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [turns]);
 
   const turnsFromHistory = useCallback(
-    async (sid: string, signal?: AbortSignal) => {
-      const result = await loadHistory(sid, signal);
+    async (sid: string, signal?: AbortSignal, opening = false) => {
+      // Only opening a conversation may show the copy kept on this device. A
+      // re-read replaces what is on screen: with the server gone in the middle
+      // of a turn, the older copy took away the question and the answer so far.
+      const result = await loadHistory(sid, signal, !opening);
       // A tool approval is stored as its own short assistant message ("Allow
       // this task to continue?") right before the real answer. Reading it
       // back as a bubble of its own is noise; the answer that follows is the
@@ -1610,7 +1613,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     setCatchingUp(Boolean(before));
     const epoch = runEpoch.current;
     const controller = new AbortController();
-    turnsFromHistory(sessionId, controller.signal)
+    turnsFromHistory(sessionId, controller.signal, true)
       .finally(() => { if (!controller.signal.aborted) setCatchingUp(false); })
       .then((result) => {
         if (controller.signal.aborted || visibleSession.current !== sessionId || runEpoch.current !== epoch || controllerRef.current) return;

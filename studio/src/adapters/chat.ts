@@ -1278,10 +1278,12 @@ export const sessionOrigins = (signal?: AbortSignal) => getJson<SessionOrigins>(
 export async function loadHistory(
   sessionId: string,
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<{ name: string; model: string; endpointUrl: string; history: HistoryMessage[] }> {
   const raw = await getJson<{ name?: string; model?: string; endpoint_url?: string; history?: unknown }>(
     `/api/history/${encodeURIComponent(sessionId)}`,
     signal,
+    fresh,
   );
   const history = asArray<Partial<HistoryMessage>>(raw.history)
     .map((m, index) => ({ m, index }))
