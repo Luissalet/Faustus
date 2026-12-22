@@ -1,7 +1,8 @@
 """src/surfaces.py -- what Pizarra (whiteboard) and Hoja (spreadsheet) share: the live link between the
 server and the Studio windows that show them.
 
-    events     one server-sent stream per chat (``/api/surfaces/events``): ``open`` (the agent made or opened
+    events     what each chat is told, through the one stream a browser keeps (``src/live_events.py``) or one of
+               its own (``/api/surfaces/events``): ``open`` (the agent made or opened
                a surface), ``patch`` / ``cells`` (an edit by someone else), ``cursor`` (where the agent is
                working, named and coloured like the App Dock's cursor) and ``meta``
     open state the surface the person has on screen in each chat, with their selection and view; refreshed by
@@ -19,7 +20,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from src import app_dock
+from src import app_dock, live_events
 
 STALE_S = 90.0
 CURSOR_STEP_S = 0.09
@@ -54,11 +55,11 @@ def actor_for(session_id: Optional[str]) -> Dict[str, str]:
 
 
 # -- the stream ---------------------------------------------------------------
-def subscribe(session: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> app_dock.Subscriber:
+def subscribe(session: str, loop: Optional[asyncio.AbstractEventLoop] = None, sub: Optional[app_dock.Subscriber] = None) -> app_dock.Subscriber:
     sid = str(session or "").strip()
     if not sid or len(sid) > 200:
         raise ValueError("`session` is required")
-    sub = app_dock.Subscriber(sid, loop or asyncio.get_running_loop())
+    sub = sub or app_dock.Subscriber(sid, loop or asyncio.get_running_loop())
     with _lock:
         _subs.setdefault(sid, []).append(sub)
     return sub
@@ -80,6 +81,7 @@ def has_host(session: str) -> bool:
 
 
 def emit(session: str, event: str, data: Optional[Dict[str, Any]] = None) -> int:
+    live_events.record("surface", str(session or ""), event, data)
     with _lock:
         subs = list(_subs.get(str(session or ""), []))
     for sub in subs:

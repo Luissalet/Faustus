@@ -27,6 +27,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+from src import live_events
+
 CALL_TIMEOUT_S = 45.0
 READY_WAIT_S = 4.0
 MAX_CONTEXT_CHARS = 2000
@@ -303,9 +305,9 @@ def actor_for(session_id: Optional[str]) -> Dict[str, str]:
 # ---------------------------------------------------------------------------
 # the event stream to the host
 # ---------------------------------------------------------------------------
-def subscribe(session: str, loop: Optional[asyncio.AbstractEventLoop] = None) -> Subscriber:
+def subscribe(session: str, loop: Optional[asyncio.AbstractEventLoop] = None, sub: Optional[Subscriber] = None) -> Subscriber:
     sid = _clean_session(session)
-    sub = Subscriber(sid, loop or asyncio.get_running_loop())
+    sub = sub or Subscriber(sid, loop or asyncio.get_running_loop())
     with _lock:
         _subscribers.setdefault(sid, []).append(sub)
     return sub
@@ -351,6 +353,7 @@ def has_host(session: str) -> bool:
 
 def emit(session: str, event: str, data: Optional[Dict[str, Any]] = None) -> int:
     """Send an event to every host of the session; returns how many received it."""
+    live_events.record("dock", str(session or ""), event, data)
     with _lock:
         subs = list(_subscribers.get(str(session or ""), []))
     for sub in subs:
@@ -504,6 +507,12 @@ def resolve(session: str, call_id: str, ok: bool, result: Any = None, error: Any
         payload = _err(str(e.get("code") or "error"), str(e.get("message") or "the app reported an error"),
                        **{k: v for k, v in e.items() if k not in ("code", "message")})
     return _settle(str(call_id), payload)
+
+
+def is_waiting(call_id: str) -> bool:
+    """Whether somebody still waits for the answer to a ``call``."""
+    with _lock:
+        return call_id in _pending
 
 
 def pending_count() -> int:

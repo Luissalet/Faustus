@@ -271,6 +271,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   /* what the agent and other windows do */
   useEffect(() => onSurfaceEvent((ev) => {
     const d = ev.data;
+    if (ev.event === 'missed') { blocks.current.clear(); setFetchTick((n) => n + 1); void reloadTabs().then(bump).catch(() => undefined); return; }
     if (d.kind !== 'hoja' || d.id !== sheetId) return;
     if (ev.event === 'cells') {
       if (d.origin === CLIENT_ID) return;

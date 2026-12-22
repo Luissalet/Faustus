@@ -134,6 +134,7 @@ import { LINE_BACK, lineIsOff } from '../shell/useLine';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
 import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
+import { needWhileHidden } from '../adapters/liveEvents';
 import { AppWindow, Cpu, PenTool, Bot } from 'lucide-react';
 import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
@@ -776,6 +777,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [panel, panelDispatch] = useChatPanel(sessionId,knobs.incognito);
   // App Dock: the agent's app_open opens the App tab; its calls and `changed` reach the framed page.
   useAppDockEvents(sessionId, () => panelDispatch({ type: 'open', tab: 'app' }));
+  // While it answers, what the agent opens has to find this window, also with nobody looking at it.
+  const answering = useRef(false); answering.current = busy;
+  useEffect(() => needWhileHidden(() => answering.current), []);
   // Whiteboard and spreadsheet: a surface the agent opens or creates shows up in its tab.
   useSurfaceEvents(sessionId, (kind, id, title, focus) => panelDispatch({ type: 'surface', kind, id, title, focus }));
   // Annotate: what the agent opens with annotate_open / review_open shows up in the Annotate tab.

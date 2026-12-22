@@ -256,6 +256,7 @@ _TIMEOUT_EXEMPT_PREFIXES = (
     "/api/research",        # multi-minute jobs
     "/api/app-dock/events",  # SSE: the host listens for the whole time the chat is open
     "/api/surfaces/events",  # SSE: Pizarra / Hoja windows listen while the chat is open
+    "/api/live/events",  # SSE: both of them, for all the chats a browser has open
     "/api/panels",  # panel_check opens a headless browser; loop cards run measuring commands N times
     "/api/miniapps",  # checking an app opens a headless browser
     "/api/loop-cards",
@@ -1412,6 +1413,9 @@ app.include_router(setup_delivery_routes())
 # App Dock (src/app_dock.py): a Hoard open beside the chat, the agent acting in it.
 from routes.app_dock_routes import setup_app_dock_routes
 app.include_router(setup_app_dock_routes())
+# The one connection of events of a browser, for every chat its windows show (src/live_events.py).
+from routes.live_events_routes import setup_live_events_routes
+app.include_router(setup_live_events_routes())
 # Modern web guidance (src/web_guidance.py): the vendored guides, searched and read.
 from routes.web_guidance_routes import setup_web_guidance_routes
 app.include_router(setup_web_guidance_routes())

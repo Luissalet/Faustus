@@ -236,6 +236,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     const target = frameRef.current?.contentWindow;
     if (target && origin) target.postMessage({ hoardDock: 1, ...message }, origin);
   }, [origin]);
+  const greet = useCallback(() => post({ type: 'dock/hello', host: 'faustus', theme: currentTheme(), locale: getLang(), session: sessionId }), [post, sessionId]);
 
   const settle = useCallback((ok: boolean) => {
     const pending = waiters.current;
@@ -248,6 +249,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     if (!sessionId || !origin) return;
     return registerFrame(sessionId, {
       post,
+      greet,
       isReady: () => readyRef.current,
       whenReady: ms => new Promise<boolean>(resolve => {
         if (readyRef.current) { resolve(true); return; }
@@ -256,7 +258,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
         waiters.current.push(done);
       }),
     });
-  }, [sessionId, origin, post]);
+  }, [sessionId, origin, post, greet]);
 
   // What the page says, only from the frame this tab made and from that page's own origin.
   useEffect(() => {
@@ -299,7 +301,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     setBridge('pending');
     window.clearTimeout(timer.current);
     if (sessionId) void postDockState({ session: sessionId, ready: false });
-    post({ type: 'dock/hello', host: 'faustus', theme: currentTheme(), locale: getLang(), session: sessionId });
+    greet();
     timer.current = window.setTimeout(() => { if (!readyRef.current) { setBridge('none'); settle(false); } },
       canvas ? CANVAS_HANDSHAKE_MS : HANDSHAKE_MS);
   };

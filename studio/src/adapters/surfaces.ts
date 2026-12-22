@@ -2,18 +2,18 @@ import { useEffect, useRef } from 'react';
 import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from './api';
 import type { Doc, Patch } from '../lib/pizarraModel';
 import type { Style } from '../lib/hojaModel';
+import { listen } from './liveEvents';
 import { getLang, t } from '../i18n';
 
 /**
- * Pizarra and Hoja (`/api/pizarra`, `/api/hoja`, `/api/surfaces/events`): the REST calls, and the one stream of
- * server events per chat (an edit by the agent, the agent's cursor, a surface opened by a tool) that the open
+ * Pizarra and Hoja (`/api/pizarra`, `/api/hoja`): the REST calls, and what the server tells the chat (an edit by the agent, the agent's cursor, a surface opened by a tool) that the open
  * surfaces subscribe to. The files and the rules are the server's (src/pizarra.py, src/hoja.py).
  */
 
 export interface SurfaceMeta { id: string; title: string; session_id?: string; project_id?: string; rev: number; updated: number; created: number; nodes?: number; edges?: number; tabs?: number; cells?: number }
 export interface SurfaceActor { id: string; name: string; color: string }
 export interface SurfaceEvent {
-  event: 'open' | 'patch' | 'cells' | 'cursor' | 'meta' | 'hello';
+  event: 'open' | 'patch' | 'cells' | 'cursor' | 'meta' | 'hello' | 'missed';
   data: Record<string, any>;
 }
 
@@ -119,24 +119,18 @@ export function onSurfaceEvent(fn: Listener): () => void {
 export const CLIENT_ID = Math.random().toString(36).slice(2, 10);
 
 /**
- * Keeps the chat's surface stream open while the chat is on screen. `onOpen` is called when the agent creates
- * or opens a whiteboard / sheet; edits and cursors go to whoever subscribed with `onSurfaceEvent`.
+ * Hears what happens in the chat's surfaces while it is on screen, over the one connection all the windows share
+ * (`liveEvents.ts`). `onOpen` is called when the agent creates or opens a whiteboard / sheet; edits and cursors go to
+ * whoever subscribed with `onSurfaceEvent`, and `missed` when some could not be told: what is shown has to be read again.
  */
 export function useSurfaceEvents(session: string | null, onOpen: (kind: 'pizarra' | 'hoja', id: string, title: string, focus: boolean) => void): void {
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
   useEffect(() => {
-    if (!session || typeof EventSource === 'undefined') return;
-    const source = new EventSource('/api/surfaces/events?session=' + encodeURIComponent(session));
-    const names: SurfaceEvent['event'][] = ['open', 'patch', 'cells', 'cursor', 'meta', 'hello'];
-    for (const name of names) {
-      source.addEventListener(name, (event) => {
-        let data: Record<string, any> = {};
-        try { data = JSON.parse((event as MessageEvent).data) ?? {}; } catch { /* ignore */ }
-        if (name === 'open' && (data.kind === 'pizarra' || data.kind === 'hoja')) openRef.current(data.kind, String(data.id), String(data.title || ''), data.focus !== false);
-        listeners.forEach((fn) => fn({ event: name, data }));
-      });
-    }
-    return () => source.close();
+    if (!session) return;
+    return listen(session, 'surface', (event, data) => {
+      if (event === 'open' && (data.kind === 'pizarra' || data.kind === 'hoja')) openRef.current(data.kind, String(data.id), String(data.title || ''), data.focus !== false);
+      listeners.forEach((fn) => fn({ event: event as SurfaceEvent['event'], data }));
+    });
   }, [session]);
 }
