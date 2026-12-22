@@ -17,7 +17,8 @@ from typing import Dict, Optional
 
 from sqlalchemy import func
 
-from .database import Session as DbSession, ChatMessage as DbChatMessage, Document as DbDocument, SessionLocal, utcnow_naive
+from .database import Session as DbSession, ChatMessage as DbChatMessage, Document as DbDocument, SessionWire as DbSessionWire, SessionLocal, utcnow_naive
+from .message_folds import FOLD_ID, FOLDED_INTO, fold_in_place, folded_metadata, folded_rows, metadata_of, open_metadata
 from .models import Session, ChatMessage
 from src.attachment_refs import persistable_message_content
 from src.upload_handler import reserve_message_upload_references
@@ -419,6 +420,175 @@ class SessionManager:
             return False
         finally:
             db.close()
+
+    def fold_messages(self, session_id: str, positions: list, summary: ChatMessage,
+                      rows: Optional[list] = None) -> bool:
+        """Put `summary` in the chat and stop sending the rows it stands for.
+
+        `positions` index `session.history`. No row is deleted, rewritten or
+        given a new id: the covered ones get a mark in their metadata
+        (core/message_folds.py) and the summary goes right after the last of
+        them. All of it is one transaction; False means nothing changed.
+
+        `rows`: the messages the summary was written from, in the order of
+        `positions`. Writing it takes a while, and if the chat was edited
+        meanwhile those positions hold something else: nothing is touched.
+        """
+        session = self.get_session(session_id)
+        history = session.history
+        if rows is not None:
+            now_there = [metadata_of(history[i]).get("_db_id") if 0 <= i < len(history) else None for i in positions]
+            if now_there != [metadata_of(row).get("_db_id") for row in rows]:
+                logger.warning("Session %s changed while it was being summarized", session_id)
+                return False
+        already = folded_rows(history)
+        positions = sorted({int(i) for i in positions} - already)
+        if not positions or positions[0] < 0 or positions[-1] >= len(history):
+            return False
+        ids = [(history[i].metadata or {}).get("_db_id") for i in positions]
+        at = positions[-1] + 1
+        if summary.metadata is None:
+            summary.metadata = {}
+        fold_id = str(summary.metadata.setdefault(FOLD_ID, uuid.uuid4().hex))
+
+        db = SessionLocal()
+        try:
+            db_session = db.query(DbSession).filter(DbSession.id == session_id).first()
+            if db_session is None:
+                logger.warning("Cannot summarize a missing session %s", session_id)
+                return False
+            stored = (
+                db.query(DbChatMessage.id, DbChatMessage.timestamp)
+                .filter(DbChatMessage.session_id == session_id)
+                .order_by(DbChatMessage.timestamp)
+                .all()
+            )
+            place = {row.id: i for i, row in enumerate(stored)}
+            if any(row_id not in place for row_id in ids):
+                logger.warning("Not summarizing session %s: a message is not stored yet", session_id)
+                return False
+
+            updates = {row_id: {"id": row_id} for row_id in ids}
+            for start in range(0, len(ids), 500):
+                chunk = ids[start:start + 500]
+                for row in db.query(DbChatMessage.id, DbChatMessage.meta_data).filter(DbChatMessage.id.in_(chunk)):
+                    meta = json.loads(row.meta_data) if row.meta_data else {}
+                    updates[row.id]["meta_data"] = json.dumps(
+                        folded_metadata(meta if isinstance(meta, dict) else {}, fold_id))
+
+            # The summary takes the instant after the last row it covers. Rows
+            # written together sit a microsecond apart: those behind it move on
+            # by one, only as far as the first gap.
+            now = utcnow_naive()
+            last = place[ids[-1]]
+            previous = (stored[last].timestamp or now) + timedelta(microseconds=1)
+            summary_time = previous
+            for row in stored[last + 1:]:
+                if row.timestamp is not None and row.timestamp > previous:
+                    break
+                previous += timedelta(microseconds=1)
+                updates.setdefault(row.id, {"id": row.id})["timestamp"] = previous
+            for keys in ({"id", "meta_data"}, {"id", "timestamp"}, {"id", "meta_data", "timestamp"}):
+                batch = [u for u in updates.values() if set(u) == keys]
+                if batch:
+                    db.bulk_update_mappings(DbChatMessage, batch)
+
+            summary_id = str(uuid.uuid4())
+            summary.metadata.setdefault("timestamp", _message_timestamp_iso(now))
+            db.add(DbChatMessage(
+                id=summary_id, session_id=session_id, role=summary.role,
+                content=persistable_message_content(summary.content, summary.metadata),
+                meta_data=json.dumps({k: v for k, v in summary.metadata.items() if k != "_db_id"}),
+                timestamp=summary_time,
+            ))
+            # A side thread remembers the position it was opened from.
+            db.query(DbSessionWire).filter(
+                DbSessionWire.source_session_id == session_id,
+                DbSessionWire.anchor_index >= at,
+            ).update({DbSessionWire.anchor_index: DbSessionWire.anchor_index + 1}, synchronize_session=False)
+            db_session.message_count = len(stored) + 1
+            db_session.updated_at = db_session.last_accessed = datetime.now(timezone.utc)
+            db.commit()
+        except Exception as e:
+            logger.error("Error summarizing session %s: %s", session_id, e)
+            db.rollback()
+            return False
+        finally:
+            db.close()
+
+        summary.metadata["_db_id"] = summary_id
+        fold_in_place(history, positions, summary, fold_id)
+        session.message_count = len(history)
+        try:
+            # Answers set aside by an edit remember a position too.
+            from src import chat_versions
+            chat_versions.move_cuts(session_id, at, 1)
+        except Exception as e:  # noqa: BLE001 - the chat itself is already saved
+            logger.debug("Saved versions of %s were not moved: %s", session_id, e)
+        logger.info("Session %s: %d messages covered by a summary, all kept", session_id, len(positions))
+        return True
+
+    def unfold_messages(self, session_id: str, position: int) -> int:
+        """Take out the summary at `position` and send its messages again.
+
+        The reverse of `fold_messages`, also in one transaction. Returns how
+        many messages came back; 0 means that row is not such a summary, or
+        that nothing could be written.
+        """
+        session = self.get_session(session_id)
+        history = session.history
+        if not 0 <= position < len(history):
+            return 0
+        own = metadata_of(history[position])
+        fold_id, summary_id, over = own.get(FOLD_ID), own.get("_db_id"), own.get(FOLDED_INTO)
+        if not fold_id or not summary_id:
+            return 0
+
+        def freed(meta):
+            # Under a summary that is itself covered, they pass to the one above.
+            return folded_metadata(meta, over) if over else open_metadata(meta)
+
+        db = SessionLocal()
+        try:
+            batch = []
+            for row in db.query(DbChatMessage.id, DbChatMessage.meta_data).filter(
+                DbChatMessage.session_id == session_id, DbChatMessage.meta_data.like(f"%{fold_id}%")
+            ):
+                meta = json.loads(row.meta_data)
+                if isinstance(meta, dict) and meta.get(FOLDED_INTO) == fold_id:
+                    batch.append({"id": row.id, "meta_data": json.dumps(freed(meta))})
+            if not batch:
+                return 0
+            db.bulk_update_mappings(DbChatMessage, batch)
+            db.query(DbChatMessage).filter(DbChatMessage.id == summary_id).delete()
+            db.query(DbSessionWire).filter(
+                DbSessionWire.source_session_id == session_id,
+                DbSessionWire.anchor_index >= position,
+            ).update({DbSessionWire.anchor_index: DbSessionWire.anchor_index - 1}, synchronize_session=False)
+            db_session = db.query(DbSession).filter(DbSession.id == session_id).first()
+            if db_session:
+                db_session.message_count = (
+                    db.query(DbChatMessage).filter(DbChatMessage.session_id == session_id).count())
+                db_session.updated_at = datetime.now(timezone.utc)
+            db.commit()
+        except Exception as e:
+            logger.error("Error taking a summary out of session %s: %s", session_id, e)
+            db.rollback()
+            return 0
+        finally:
+            db.close()
+
+        for message in history:
+            if metadata_of(message).get(FOLDED_INTO) == fold_id:
+                message.metadata = freed(message.metadata)
+        history.pop(position)
+        session.message_count = len(history)
+        try:
+            from src import chat_versions
+            chat_versions.move_cuts(session_id, position + 1, -1)
+        except Exception as e:  # noqa: BLE001 - the chat itself is already saved
+            logger.debug("Saved versions of %s were not moved: %s", session_id, e)
+        return len(batch)
 
     def replace_messages(self, session_id: str, messages: list) -> bool:
         """Replace a session's persisted and in-memory history atomically."""

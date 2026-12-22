@@ -5085,6 +5085,39 @@ aside.fs-panel {
   color: var(--fs-text-2);
 }
 
+/* A summary of earlier messages still in the chat: its heading opens them. */
+.fs-folded__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fs-space-1); }
+.fs-folded__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fs-space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fs-text-1);
+  font: inherit;
+  font-size: var(--fs-f2);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.fs-folded__heading:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 2px; }
+.fs-folded__heading svg { transition: transform 0.15s; }
+.fs-folded__heading[aria-expanded='true'] svg { transform: rotate(90deg); }
+.fs-folded__row + .fs-condensed { margin-block-start: var(--fs-space-1); }
+.fs-folded__row + .fs-condensed > summary { font-size: var(--fs-f1); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .fs-folded__heading svg { transition: none; } }
+
+/* The messages under an open summary, marked at the side. */
+.fs-studio__turn-row[data-folded]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -10px;
+  inline-size: 2px;
+  background: var(--fs-border-strong);
+}
+
 /* F3: CondenseDialog.tsx's own content, mirroring `.fs-explore` above. */
 .fs-condense-dialog {
   display: grid;

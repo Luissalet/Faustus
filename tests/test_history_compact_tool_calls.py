@@ -54,7 +54,7 @@ class _FakeSessionManager:
     def __init__(self, session):
         self.session = session
         self.saved = False
-        self.replaced_messages = None
+        self.covered = None
 
     def get_session(self, session_id):
         if session_id != self.session.id:
@@ -64,12 +64,11 @@ class _FakeSessionManager:
     def save_sessions(self):
         self.saved = True
 
-    def replace_messages(self, session_id, messages):
+    def fold_messages(self, session_id, positions, summary, rows=None):
         if session_id != self.session.id:
             return False
-        self.replaced_messages = list(messages)
-        self.session.history = list(messages)
-        self.session.message_count = len(messages)
+        self.covered = list(positions)
+        self.session.history.insert(max(positions) + 1, summary)
         return True
 
 
@@ -215,7 +214,8 @@ def test_registered_manual_compact_route_tolerates_none_content(monkeypatch):
     compact_prompt = captured["messages"][1]["content"]
     assert "ASSISTANT: None" not in compact_prompt
     assert "ASSISTANT: " in compact_prompt
-    assert manager.replaced_messages is not None
+    assert manager.covered == [0, 1]
+    assert len(manager.session.history) == 7
 
 
 def test_registered_manual_compact_route_uses_session_owner(monkeypatch):
@@ -232,7 +232,8 @@ def test_registered_manual_compact_route_uses_session_owner(monkeypatch):
     )
 
     assert response.status_code == 200
-    assert manager.replaced_messages is not None
+    assert manager.covered == [0, 1]
+    assert len(manager.session.history) == 7
     assert ("utility", "session-owner") in captured["resolve_calls"]
 
 
@@ -253,4 +254,4 @@ def test_registered_manual_compact_route_rejects_active_agent_run(monkeypatch):
     assert response.status_code == 409
     assert "active run" in response.text
     assert captured == {}
-    assert manager.replaced_messages is None
+    assert manager.covered is None

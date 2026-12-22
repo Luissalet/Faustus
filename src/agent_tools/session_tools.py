@@ -480,13 +480,17 @@ async def manage_session(content: str, session_id: Optional[str] = None, owner: 
                 forked_from=target_sid,
             )
             # Copy messages
-            history = source.get_context_messages()
+            # The stored rows, not the prompt: what a summary covers is copied too.
+            from core.message_folds import copied_metadata
+            history = [m for m in source.history
+                       if (m.metadata or {}).get("folded_into") or (m.metadata or {}).get("source") != "slash"]
             if keep_count > 0:
                 history = history[:keep_count]
             from core.models import ChatMessage as InMemoryMsg
             new_sess = _session_manager.get_session(new_sid)
-            for msg in history:
-                new_sess.add_message(InMemoryMsg(msg["role"], msg["content"]))
+            for msg, meta in zip(history, copied_metadata(history)):
+                kept = {k: v for k, v in (meta or {}).items() if k != "_db_id"}
+                new_sess.add_message(InMemoryMsg(msg.role, msg.content, metadata=kept or None))
             try:
                 from src.event_bus import fire_event
                 fire_event("session_created", owner)

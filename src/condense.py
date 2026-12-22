@@ -19,17 +19,12 @@ the same flat `{"error", "error_class"}` shape (`condense.<reason>`) via
 `CondenseError`, raised for every route (`routes/condense_routes.py`) to
 hand back verbatim.
 
-Undo: `condense()` embeds the FULL original rows (role/content/metadata,
-minus the DB-assigned `_db_id`) in the summary row's own
-`metadata["condensed_from"]`; `expand()` reads that back. CONTRATO_CABLES2
-mentions `src.chat_versions` as an optional extra safety net ("si la API lo
-permite sin cambios"); this module does not wire it in — that helper is
-shaped around SAVING A TRUNCATED TAIL for `/truncate`'s "keep_count" undo,
-not an arbitrary MID-history range, and stretching it to fit here would
-make `condensed_from` redundant with a second, differently-shaped copy of
-the same rows. `condensed_from` alone is a complete, exact undo already
-(round-tripped byte-for-byte by `test_condense.py`), so it stays the single
-mechanism.
+The rows stay in the chat, out of the prompt, like those of an automatic
+compaction (`core/message_folds.py`), so search, export and forks keep
+seeing them. Undo: `expand()` takes the summary out and the rows are sent
+again (`SessionManager.unfold_messages`). Ranges condensed before that kept
+the only copy of their rows in the summary's own
+`metadata["condensed_from"]`; `expand()` still rebuilds those.
 """
 from __future__ import annotations
 
@@ -128,6 +123,7 @@ def _validate_range(history: List[Any], start: Any, end: Any) -> None:
         raise CondenseError(
             "A condensed range must cover at least 2 rows", "condense.range_invalid", 400
         )
+    folded_ids = {_row_metadata(row).get("fold_id") for row in history} - {None}
     for row in history[start:end + 1]:
         meta = _row_metadata(row)
         if meta.get("condensed"):
@@ -136,9 +132,9 @@ def _validate_range(history: List[Any], start: Any, end: Any) -> None:
                 "condense.nested",
                 409,
             )
-        if meta.get("compacted"):
+        if meta.get("compacted") or meta.get("folded_into") in folded_ids:
             raise CondenseError(
-                "That range contains a row already folded by automatic compaction",
+                "That range contains messages a summary already covers — expand it first",
                 "condense.nested",
                 409,
             )
@@ -182,15 +178,12 @@ def preview(
 async def condense(
     session_manager, owner: Optional[str], session_id: str, start: int, end: int
 ) -> Dict[str, Any]:
-    """Summarize `history[start:end+1]` and replace it with ONE `system` row
-    carrying the summary plus a complete, exact record of what it replaced
-    (`metadata.condensed_from`) — `expand()`'s only input.
+    """Summarize `history[start:end+1]` into ONE `system` row right after it,
+    which the model reads instead of the range from then on. `removed` counts
+    the rows it no longer reads, less the summary.
 
-    Persists through `SessionManager.replace_messages` — the same durable
-    write `src.context_compactor._update_session_history` and
-    `routes/history/history_routes.py`'s version-restore already use — so a
-    condensed range is not a display-only trick; it actually shrinks what
-    every future turn resends.
+    Persists through `SessionManager.fold_messages`, the same durable write
+    `src.context_compactor._update_session_history` uses.
     """
     sess = _owned_session(session_manager, owner, session_id)
     if sess is None:
@@ -220,35 +213,24 @@ async def condense(
         raise CondenseError(f"Condense summary failed: {e}", "condense.summary_failed", 502) from e
     summary_text = _strip_template_header(summary_text)
 
-    # Complete, exact undo material — role/content/metadata, minus `_db_id`
-    # (a DB-assigned key `replace_messages` reissues fresh for every row it
-    # writes; carrying the old one forward would make a restored row look
-    # like it still had its original database identity).
-    condensed_from: List[Dict[str, Any]] = []
-    for row in rows:
-        meta = _row_metadata(row)
-        clean_meta = {k: v for k, v in meta.items() if k != "_db_id"} or None
-        condensed_from.append({"role": row.role, "content": row.content, "metadata": clean_meta})
-
     summary_msg = ChatMessage(
         role="system",
         content=f"[Condensed: turns {start + 1}–{end + 1}]\n{summary_text}",
         metadata={
             "condensed": True,
-            "condensed_from": condensed_from,
+            "summarized_count": len(rows),
             "range": [start, end],
             "model": sess.model,
             "created_at": datetime.now(timezone.utc).isoformat(),
         },
     )
 
-    new_history = history[:start] + [summary_msg] + history[end + 1:]
-    if not session_manager.replace_messages(session_id, new_history):
+    if not session_manager.fold_messages(session_id, list(range(start, end + 1)), summary_msg, rows=rows):
         raise CondenseError("Could not persist the condensed history", "condense.persist_failed", 500)
 
     tokens_after = estimate_tokens([{"role": "system", "content": summary_msg.content}])
     return {
-        "summary_index": start,
+        "summary_index": end + 1,
         "removed": len(rows) - 1,
         "tokens_before": tokens_before,
         "tokens_after": tokens_after,
@@ -258,8 +240,9 @@ async def condense(
 def expand(
     session_manager, owner: Optional[str], session_id: str, summary_index: int
 ) -> Dict[str, Any]:
-    """Restore the rows a condensed summary at `summary_index` replaced,
-    byte-for-byte (role/content/metadata) from its own
+    """Take out the summary at `summary_index` — condensed by hand or by a
+    compaction — and send its rows again. A range condensed before its rows
+    stayed in the chat is rebuilt byte-for-byte (role/content/metadata) from
     `metadata.condensed_from`. 404 `condense.not_condensed` when the row at
     that index is not a condensed summary at all (wrong index, already
     expanded, or never condensed)."""
@@ -276,6 +259,11 @@ def expand(
 
     row = history[summary_index]
     meta = _row_metadata(row)
+    if meta.get("fold_id"):
+        restored_rows = session_manager.unfold_messages(session_id, summary_index)
+        if not restored_rows:
+            raise CondenseError("Could not restore the condensed range", "condense.persist_failed", 500)
+        return {"restored": restored_rows}
     condensed_from = meta.get("condensed_from")
     if not isinstance(condensed_from, list) or not condensed_from:
         raise CondenseError(

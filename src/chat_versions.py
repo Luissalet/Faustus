@@ -166,6 +166,9 @@ def prefix_signature(messages: Any) -> str:
     h = hashlib.sha1()
     for m in (messages or []):
         d = _as_dict(m)
+        # A summary of earlier messages adds a row and changes none of them.
+        if isinstance(d.get("metadata"), dict) and d["metadata"].get("fold_id"):
+            continue
         h.update(d["role"].encode("utf-8", "replace"))
         h.update(b"\x00")
         h.update(_text(d.get("content")).encode("utf-8", "replace"))
@@ -271,6 +274,18 @@ def alternatives(session_id: str, history: Any) -> Dict[str, List[Dict[str, Any]
             "messages": len(msgs),
         })
     return out
+
+
+def move_cuts(session_id: str, first: int, by: int) -> None:
+    """A summary row came in or went out: cuts made at row `first` or later move with the rows."""
+    with _LOCK:
+        data = _load(session_id)
+        moved = [v for v in data.get("versions") or [] if int(v.get("keep_count") or 0) >= first]
+        if not moved:
+            return
+        for v in moved:
+            v["keep_count"] = int(v["keep_count"]) + by
+        _store(session_id, data)
 
 
 def drop(session_id: str, version_id: str) -> bool:

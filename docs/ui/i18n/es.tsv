@@ -6227,6 +6227,11 @@ Summarises the old messages into one.	Resume los mensajes antiguos en uno.
 Summarizing with {model}…	Resumiendo con {model}…
 Summarizing…	Resumiendo…
 Summary	Resumen
+{n} earlier message, summarised	{n} mensaje anterior, resumido
+{n} earlier messages, summarised	{n} mensajes anteriores, resumidos
+What the model reads instead	Lo que lee el modelo en su lugar
+Take the summary out	Quitar el resumen
+The model reads the messages again	El modelo vuelve a leer los mensajes
 Summary of {n} turn ({a}–{b})	Resumen de {n} turno ({a}–{b})
 Summary of {n} turns ({a}–{b})	Resumen de {n} turnos ({a}–{b})
 Sun	Dom

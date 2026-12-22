@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from bisect import bisect_left
 from dataclasses import dataclass, field as dataclass_field
 from typing import Any, Dict, List, Optional, Tuple
@@ -222,9 +223,9 @@ def _content_as_text(content: Any) -> str:
 # No arithmetic on indices can map a position in the prompt back to a row of
 # the durable transcript.  Instead the prompt builder stamps every message that
 # actually came from the history with its real history index, and compaction
-# deletes a row only when it carries that stamp *and* still matches the row it
-# names.  Without a provable mapping nothing is deleted: an uncompacted history
-# costs context, a wrongly deleted one is gone from the database for good.
+# covers a row with the summary only when it carries that stamp *and* still
+# matches the row it names.  Covered rows are never deleted: they stay in the
+# chat and stop being sent (core/message_folds.py).
 # ---------------------------------------------------------------------------
 
 HISTORY_INDEX_KEY = "_history_index"
@@ -262,6 +263,8 @@ def annotate_history_positions(session, context_messages: List[Dict]) -> int:
     if not isinstance(history, list) or not history or not context_messages:
         return 0
 
+    from core.message_folds import folded_rows
+    folded = folded_rows(history)
     pairs: List[Tuple[Dict, int]] = []
     cursor = 0
     for msg in context_messages:
@@ -270,6 +273,10 @@ def annotate_history_positions(session, context_messages: List[Dict]) -> int:
         role = msg.get("role")
         content = msg.get("content")
         while cursor < len(history):
+            if cursor in folded:
+                # "ok" said again today is not the "ok" a summary covers.
+                cursor += 1
+                continue
             entry = history[cursor]
             if getattr(entry, "role", None) == role and getattr(entry, "content", None) == content:
                 break
@@ -285,11 +292,10 @@ def annotate_history_positions(session, context_messages: List[Dict]) -> int:
 
 
 def _history_targets(older: List[Dict], kept: List[Dict]) -> List[Dict[str, Any]]:
-    """Rows compaction may delete: summarized AND no longer in the prompt.
+    """Rows the summary stands for: summarized AND no longer in the prompt.
 
     Built from the stamps only — never from index arithmetic — and explicitly
-    minus every row still present in the prompt we are about to send, so a
-    message the model is being shown right now can never be deleted.
+    minus every row still present in the prompt we are about to send.
     """
     kept_indices = {
         m.get(HISTORY_INDEX_KEY)
@@ -1512,7 +1518,7 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
     summary_msg = {
         "role": "system",
         # Marked so trim_for_context treats it as essential: the messages it
-        # stands in for have already been deleted from the transcript.
+        # stands in for are no longer sent.
         "metadata": {
             "compacted": True,
             "compaction_preserve": {
@@ -1557,7 +1563,7 @@ def _finish_compaction(session, messages, system_msgs, older, recent, summary, u
     except Exception:  # noqa: BLE001 - the log is diagnostic, never load-bearing
         logger.debug("maybe_compact: could not record compaction event", exc_info=True)
 
-    # Update the session history to match. The rows to delete are named
+    # Update the session history to match. The rows the summary covers are named
     # individually by the history stamps the prompt builder left on them
     # (see annotate_history_positions), minus everything still present in the
     # prompt we are about to send — never by adding an offset to a prompt
@@ -1643,18 +1649,17 @@ def _update_session_history(session, summary: str,
                             summarized_count: int = 0, *,
                             preserve_block: str = "",
                             compaction_preserve: Optional[Dict[str, Any]] = None) -> bool:
-    """Replace the summarized transcript rows with the compaction summary.
+    """Add the compaction summary to the chat and stop sending what it covers.
 
-    ``history_targets`` names each row to delete by its real index in
-    ``session.history`` together with a fingerprint of the row that occupied
-    that index when the prompt was built. Every target is verified before
-    anything is written, and one mismatch aborts the whole update: the
-    transcript may have been edited, forked or already compacted since, and
-    this deletes rows from the database (SessionManager.replace_messages).
+    Every message stays stored (SessionManager.fold_messages); only the prompt
+    of the next turns changes. ``history_targets`` names each covered row by its
+    real index in ``session.history`` together with a fingerprint of the row
+    that occupied that index when the prompt was built. Every target is verified
+    before anything is written, and one mismatch aborts the whole update: the
+    transcript may have been edited, forked or already compacted since.
 
-    Returns True when the history was rewritten. Refusing is cheap — the
-    conversation merely stays uncompacted; deleting the wrong rows is not
-    recoverable.
+    Returns True when the summary was added. Refusing is cheap — the
+    conversation merely stays uncompacted.
     """
     if not session or not hasattr(session, "history"):
         return False
@@ -1668,7 +1673,9 @@ def _update_session_history(session, summary: str,
         )
         return False
 
-    doomed = set()
+    from core.message_folds import FOLD_ID, fold_in_place, folded_rows
+    already = folded_rows(history)
+    covered = set()
     for target in history_targets:
         if not isinstance(target, dict):
             return False
@@ -1686,11 +1693,14 @@ def _update_session_history(session, summary: str,
                 "summarized from — leaving the transcript intact", index,
             )
             return False
-        doomed.add(index)
+        if index in already:
+            logger.warning("Compaction: history row %d is already covered by a summary", index)
+            return False
+        covered.add(index)
 
-    if not doomed:
+    if not covered:
         return False
-    if max(doomed) >= len(history) - 1:
+    if max(covered) >= len(history) - 1:
         # The newest row is never old context; a mapping that says otherwise
         # is a mapping we do not trust.
         logger.warning("Compaction: refusing to summarize away the newest history row")
@@ -1699,7 +1709,7 @@ def _update_session_history(session, summary: str,
     summary = normalize_compaction_summary(summary)
     if isinstance(preserve_block, str) and preserve_block:
         summary += "\n\n" + preserve_block
-    metadata = {"compacted": True, "summarized_count": summarized_count or len(doomed)}
+    metadata = {"compacted": True, "summarized_count": len(covered), FOLD_ID: uuid.uuid4().hex}
     if isinstance(compaction_preserve, dict):
         metadata["compaction_preserve"] = compaction_preserve
     summary_msg = ChatMessage(
@@ -1707,15 +1717,6 @@ def _update_session_history(session, summary: str,
         content=f"[Conversation summary]\n{summary}",
         metadata=metadata,
     )
-    new_history = []
-    inserted = False
-    for index, entry in enumerate(history):
-        if index in doomed:
-            if not inserted:
-                new_history.append(summary_msg)
-                inserted = True
-            continue
-        new_history.append(entry)
 
     try:
         from core.models import get_session_manager_instance
@@ -1723,9 +1724,13 @@ def _update_session_history(session, summary: str,
     except Exception:
         manager = None
     if manager and getattr(session, "id", None):
-        if manager.replace_messages(session.id, new_history):
-            return True
-    session.history = new_history
+        if not manager.fold_messages(session.id, sorted(covered), summary_msg):
+            return False
+        stored = manager.get_session(session.id)
+        if stored is not session:
+            session.history = stored.history
+        return True
+    fold_in_place(history, sorted(covered), summary_msg, metadata[FOLD_ID])
     return True
 
 

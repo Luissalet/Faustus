@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {Search, X} from 'lucide-react';
 import {IconButton} from '../../components';
-import {SCROLL_TO_TURN_EVENT, type Turn} from './model';
+import {foldedTitle, SCROLL_TO_TURN_EVENT, type Turn} from './model';
 import {t} from '../../i18n';
 
 export function navigationIndex(y:number, top:number, height:number, count:number) {
@@ -17,7 +17,9 @@ function searchableText(turn:Turn):string {
 }
 
 /** One keyboard stop, with a continuous pointer track even for very long chats. */
-export function MessageNavigator({turns,scrollRef,onJump,slot}:{turns:Turn[];scrollRef:RefObject<HTMLDivElement|null>;onJump:()=>void;
+export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot}:{turns:Turn[];scrollRef:RefObject<HTMLDivElement|null>;onJump:()=>void;
+  /** The whole chat, with what closed summaries cover: the search looks there too. */ all?:Turn[];
+  /** Opens the summaries over a message that is not on screen. */ onReveal?:(turn:Turn)=>void;
   /** Where the search key goes: the conversation's head. */ slot?:HTMLElement|null}) {
   const [active,setActive]=useState(0);
   const [preview,setPreview]=useState<number|null>(null);
@@ -37,6 +39,16 @@ export function MessageNavigator({turns,scrollRef,onJump,slot}:{turns:Turn[];scr
   const [matchAt,setMatchAt]=useState(0);
   const searchInputRef=useRef<HTMLInputElement>(null);
   useEffect(()=>{setMatchAt(0);},[query]);
+  // A match under a closed summary: go there once the summary has opened.
+  const waiting=useRef<string|null>(null);
+  const goNow=useRef<(index:number)=>void>(()=>{});
+  useEffect(()=>{
+    const index=waiting.current?turns.findIndex(turn=>turn.id===waiting.current):-1;
+    if(index<0)return;
+    waiting.current=null;
+    goNow.current(index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[key]);
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='f')return;
@@ -77,6 +89,7 @@ export function MessageNavigator({turns,scrollRef,onJump,slot}:{turns:Turn[];scr
   const hovered=preview===null?(focused?current:null):Math.min(preview,turns.length-1);
   const excerpt=(index:number)=>{
     const turn=turns[index];
+    if(turn.folded)return foldedTitle(turn.folded.count);
     return (turn.text.trim()||turn.attachments.map(a=>a.name).join(', ')||turn.steps.map(s=>s.label).join(', ')||t('Message without text')).replace(/\s+/g,' ').slice(0,240);
   };
   const go=(index:number)=>{
@@ -97,17 +110,21 @@ export function MessageNavigator({turns,scrollRef,onJump,slot}:{turns:Turn[];scr
     }
     scroll.scrollTo({top:Math.max(0,scroll.scrollTop+node.getBoundingClientRect().top-scroll.getBoundingClientRect().top-24),behavior:'instant'});
   };
+  goNow.current=go;
   const point=(y:number)=>{const bounds=rail.current!.getBoundingClientRect();return navigationIndex(y,bounds.top,bounds.height,turns.length);};
   // A mark per question, while there are few enough to aim at; past that, only where one is.
   const asked=turns.flatMap((turn,i)=>turn.role==='user'?[i]:[]);
   const marks=asked.length<=60?asked:[];
   const trimmedQuery=query.trim().toLowerCase();
-  const matches=trimmedQuery?turns.map((turn,i)=>searchableText(turn).includes(trimmedQuery)?i:-1).filter(i=>i!==-1):[];
+  const matches=trimmedQuery?all.filter(turn=>searchableText(turn).includes(trimmedQuery)):[];
   const jumpToMatch=(delta:number)=>{
     if(!matches.length)return;
     const next=((matchAt+delta)%matches.length+matches.length)%matches.length;
     setMatchAt(next);
-    go(matches[next]);
+    const index=turns.findIndex(turn=>turn.id===matches[next].id);
+    if(index>=0){go(index);return;}
+    waiting.current=matches[next].id;
+    onReveal?.(matches[next]);
   };
   const closeSearch=()=>{setSearchOpen(false);setQuery('');};
   return <nav className="fs-message-nav" aria-label={t('Message navigation')}>
@@ -148,7 +165,7 @@ export function MessageNavigator({turns,scrollRef,onJump,slot}:{turns:Turn[];scr
       <b aria-hidden="true" style={{top:`${current/(turns.length-1)*100}%`}}/>
     </div>
     {hovered!==null&&<div className="fs-message-nav__preview" aria-hidden="true" style={{top:`clamp(0px, ${hovered/(turns.length-1)*100}%, calc(100% - 130px))`}}>
-      <strong>{t(turns[hovered].role==='user'?'You':'Assistant')} · {hovered+1} / {turns.length}</strong>
+      <strong>{t(turns[hovered].role==='user'?'You':turns[hovered].folded?'Summary':'Assistant')} · {hovered+1} / {turns.length}</strong>
       <p>{excerpt(hovered)}</p>
     </div>}
   </nav>;

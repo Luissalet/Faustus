@@ -332,7 +332,8 @@ class Session(TimestampMixin, Base):
     origin_useful = Column(Integer, default=0)
 
     # Relationship to chat messages
-    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
+    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan",
+                            order_by="ChatMessage.timestamp")
     
     @property
     def is_active(self):

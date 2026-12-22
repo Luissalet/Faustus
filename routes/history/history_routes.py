@@ -642,6 +642,11 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
                 return {"status": "ok", "merged": False}
 
             idx1, idx2 = ai_indices[-2], ai_indices[-1]
+            from core.message_folds import folded_rows
+            if idx1 in folded_rows(session.history):
+                # The earlier answer is covered by a summary: joining them would
+                # take this one out of the conversation the model reads.
+                return {"status": "ok", "merged": False}
             msg1, msg2 = session.history[idx1], session.history[idx2]
 
             content1 = msg1.content if isinstance(msg1, ChatMessage) else msg1.get('content', '')
@@ -745,13 +750,13 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
 
             # Copy messages up to keep_count
             msgs_to_copy = source.history[:keep_count]
-            for msg in msgs_to_copy:
+            from core.message_folds import copied_metadata
+            for msg, meta in zip(msgs_to_copy, copied_metadata(msgs_to_copy)):
                 # Copy the metadata dict. Sharing it would let the fork's
                 # persistence (add_message -> _persist_message stamps
                 # _db_id/timestamp onto the dict) mutate the SOURCE session's
                 # in-memory messages, corrupting their _db_id and breaking
                 # edit/delete-by-id on the original conversation.
-                meta = dict(msg.metadata) if isinstance(msg.metadata, dict) else None
                 new_session.add_message(ChatMessage(msg.role, msg.content, meta))
             try:
                 from src.event_bus import fire_event
@@ -862,19 +867,25 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
             from src.llm_core import llm_call_async
             from src.endpoint_resolver import resolve_endpoint
 
-            if len(session.history) < 6:
+            # What an earlier summary covers is stored and no longer sent.
+            from core.message_folds import folded_rows
+            stored = list(session.history)
+            folded = folded_rows(stored)
+            positions = [i for i in range(len(stored)) if i not in folded]
+            active = [stored[i] for i in positions]
+            if len(active) < 6:
                 return {"status": "ok", "message": "Not enough messages to compact"}
 
             ctx_len = get_context_length(session.endpoint_url, session.model)
             messages_before = session.get_context_messages()
             used_before = estimate_tokens(messages_before)
             pct_before = round((used_before / ctx_len) * 100, 1) if ctx_len else 0
-            msg_count_before = len(session.history)
+            msg_count_before = len(messages_before)
 
             # Keep only last 4 messages, summarize the rest
             keep_count = 4
-            older = session.history[:-keep_count]
-            recent = session.history[-keep_count:]
+            older = active[:-keep_count]
+            recent = active[-keep_count:]
 
             # Build text to summarize
             convo_text = "\n".join(
@@ -890,7 +901,7 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
             compact_headers = util_headers if util_url else session.headers
 
             from src.context_compactor import SELF_SUMMARY_SYSTEM_PROMPT, normalize_compaction_summary
-            compaction_count = sum(1 for m in session.history if isinstance(m, ChatMessage) and "[Conversation summary" in (m.content or ""))
+            compaction_count = sum(1 for m in active if isinstance(m, ChatMessage) and "[Conversation summary" in (m.content or ""))
             sys_prompt = SELF_SUMMARY_SYSTEM_PROMPT.replace("{count}", str(len(older))).replace("{n}", str(compaction_count + 1))
             summary = await llm_call_async(
                 compact_url, compact_model,
@@ -903,76 +914,25 @@ def setup_history_routes(session_manager, upload_handler=None, *, include_compac
             )
             summary = normalize_compaction_summary(summary)
 
-            # Replace session history: summary as system message + recent messages
-            # System message holds the full summary for AI context
+            # The summary goes in; the messages it covers stay in the chat and
+            # stop being sent.
             system_summary = ChatMessage(
                 role="system",
                 content=f"[Conversation summary — {len(older)} earlier messages were compacted]\n\n{summary}",
-                metadata={"compacted": True, "hidden": True},
+                metadata={"compacted": True, "summarized_count": len(older)},
             )
-            # Visible assistant message just shows stats
-            summary_msg = ChatMessage(
-                role="assistant",
-                content=f"**Conversation compacted** — {len(older)} messages summarized, {len(recent)} kept.",
-                metadata={"compacted": True, "messages_removed": len(older)},
-            )
-            new_history = [system_summary, summary_msg] + list(recent)
-            session.history = new_history
-            session.message_count = len(session.history)
-            logger.info(f"Compact: session {session_id} history now has {len(session.history)} messages (was {msg_count_before})")
-
-            # Update DB: delete old messages, insert summary
-            db = SessionLocal()
-            try:
-                db_msgs = db.query(DbChatMessage).filter(
-                    DbChatMessage.session_id == session_id
-                ).order_by(DbChatMessage.timestamp).all()
-
-                # Delete all but the last keep_count
-                for m in db_msgs[:-keep_count]:
-                    db.delete(m)
-
-                # Insert system summary (hidden, for AI context) and visible summary
-                import json as _json
-                import uuid
-                from datetime import datetime, timezone
-                now = datetime.now(timezone.utc)
-                db_sys_summary = DbChatMessage(
-                    id=str(uuid.uuid4()),
-                    session_id=session_id,
-                    role="system",
-                    content=system_summary.content,
-                    meta_data=_json.dumps(system_summary.metadata),
-                    timestamp=now,
-                )
-                db.add(db_sys_summary)
-                db_summary = DbChatMessage(
-                    id=str(uuid.uuid4()),
-                    session_id=session_id,
-                    role="assistant",
-                    content=summary_msg.content,
-                    meta_data=_json.dumps(summary_msg.metadata),
-                    timestamp=now,
-                )
-                db.add(db_summary)
-
-                # Update session record
-                db_session = db.query(DbSession).filter(DbSession.id == session_id).first()
-                if db_session:
-                    db_session.message_count = len(session.history)
-                    db_session.updated_at = datetime.now(timezone.utc)
-                db.commit()
-            finally:
-                db.close()
+            if not session_manager.fold_messages(session_id, positions[:len(older)], system_summary, rows=older):
+                raise HTTPException(500, "Failed to save compacted history")
 
             session_manager.save_sessions()
 
-            used_after = estimate_tokens(session.get_context_messages())
+            messages_after = session_manager.get_session(session_id).get_context_messages()
+            used_after = estimate_tokens(messages_after)
             pct_after = round((used_after / ctx_len) * 100, 1) if ctx_len else 0
 
             return {
                 "status": "ok",
-                "message": f"Compacted: {msg_count_before} msgs → {len(session.history)} msgs ({pct_before}% → {pct_after}%)",
+                "message": f"Compacted: {msg_count_before} msgs → {len(messages_after)} msgs ({pct_before}% → {pct_after}%)",
                 "before": pct_before,
                 "after": pct_after,
             }

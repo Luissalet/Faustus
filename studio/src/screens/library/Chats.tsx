@@ -100,7 +100,7 @@ export function ChatsLibrary({ query, say, archived = false }: { query: string; 
     if (!(row.id in peek)) {
       try {
         const h = await loadHistory(row.id);
-        setPeek((cur) => ({ ...cur, [row.id]: h.history.slice(-6) }));
+        setPeek((cur) => ({ ...cur, [row.id]: h.history.filter((m) => !m.metadata.fold_id).slice(-6) }));
       } catch (e) {
         setPeek((cur) => ({ ...cur, [row.id]: (e as Error).message }));
       }
@@ -110,7 +110,7 @@ export function ChatsLibrary({ query, say, archived = false }: { query: string; 
   const copyChat = async (row: Row) => {
     try {
       const h = await loadHistory(row.id);
-      const text = h.history.map((m) => `${m.role === 'user' ? t('You') : h.model || t('Assistant')}: ${m.content}`).join('\n\n');
+      const text = h.history.filter((m) => !m.metadata.fold_id).map((m) => `${m.role === 'user' ? t('You') : h.model || t('Assistant')}: ${m.content}`).join('\n\n');
       await navigator.clipboard.writeText(text);
       say(t('Chat copied'));
     } catch (e) {

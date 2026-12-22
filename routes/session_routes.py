@@ -1715,7 +1715,13 @@ def setup_session_routes(
             raise HTTPException(404, f"Session {session_id} not found")
         _reject_compact_during_active_run(session_id)
 
-        history = list(session.history or [])
+        # Rows an earlier summary covers are still in the history; the model
+        # does not read them, so there is nothing left in them to compact.
+        from core.message_folds import folded_rows
+        stored = list(session.history or [])
+        folded = folded_rows(stored)
+        positions = [i for i in range(len(stored)) if i not in folded]
+        history = [stored[i] for i in positions]
         if len(history) < 6:
             raise HTTPException(400, "Not enough messages to compact")
 
@@ -1774,15 +1780,16 @@ def setup_session_routes(
                 "timestamp": utcnow_naive().isoformat(),
             },
         )
-        new_history = [summary_msg] + recent
-        if not session_manager.replace_messages(session_id, new_history):
+        # The older messages stay in the chat; the model gets the summary
+        # instead.
+        if not session_manager.fold_messages(session_id, positions[:len(older)], summary_msg, rows=older):
             raise HTTPException(500, "Failed to save compacted history")
 
         return {
             "ok": True,
             "summarized": len(older),
             "kept": len(recent),
-            "message_count": len(new_history),
+            "message_count": len(session_manager.get_session(session_id).history),
         }
 
     @router.post("/sessions/auto-sort")

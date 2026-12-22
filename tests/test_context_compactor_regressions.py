@@ -147,7 +147,7 @@ class TestCompactionDoesNotDeleteLiveMessages:
         )
         assert still_shown_but_deleted == []
 
-    def test_summarized_rows_are_the_ones_removed(self, compactor):
+    def test_summarized_rows_are_the_ones_no_longer_sent(self, compactor):
         history = _conversation()
         session = _Session(history)
         context_messages = session.get_context_messages()
@@ -157,17 +157,18 @@ class TestCompactionDoesNotDeleteLiveMessages:
         compacted, _ctx, was_compacted = compactor(session, messages)
 
         assert was_compacted is True
-        # Compaction still does its job: the older half is gone from the
-        # transcript and a summary row stands in its place.
-        assert len(session.history) < len(history)
+        # Compaction still does its job: the older half is no longer sent and a
+        # summary row stands for it. The chat keeps every message.
+        assert len(session.history) == len(history) + 1
+        assert all(m in session.history for m in history)
         assert any(
             isinstance(getattr(row, "content", None), str)
             and row.content.startswith("[Conversation summary]")
             for row in session.history
         )
-        removed = [m for m in history if m not in session.history]
+        removed = [m for m in history if (m.metadata or {}).get("folded_into")]
         assert removed, "compaction must still compact when the mapping is provable"
-        # Every removed row was part of the older half fed to the summarizer,
+        # Every covered row was part of the older half fed to the summarizer,
         # and none of them is still in the prompt.
         prompt_texts = {str(m.get("content")) for m in compacted}
         assert all(str(m.content) not in prompt_texts for m in removed)
@@ -235,34 +236,36 @@ class TestCompactionDoesNotDeleteLiveMessages:
         assert cc.apply_compaction_state(session, state) is True
         assert session.history == before
 
-    def test_deletion_goes_through_the_session_manager(self, compactor, monkeypatch):
+    def test_the_summary_goes_through_the_session_manager(self, compactor, monkeypatch):
         history = _conversation()
         session = _Session(history, session_id="s1")
         context_messages = session.get_context_messages()
         annotate_history_positions(session, context_messages)
         messages = _preface() + context_messages
 
-        replaced = {}
+        covered = {}
 
         class _Manager:
-            def replace_messages(self, session_id, new_history):
-                replaced["id"] = session_id
-                replaced["history"] = list(new_history)
+            def fold_messages(self, session_id, positions, summary):
+                covered.update(id=session_id, positions=list(positions), summary=summary)
                 return True
+
+            def get_session(self, session_id):
+                return session
 
         monkeypatch.setattr(
             core_models, "get_session_manager_instance", lambda: _Manager(), raising=False
         )
         compacted, _ctx, _was = compactor(session, messages)
 
-        assert replaced["id"] == "s1"
+        assert covered["id"] == "s1"
+        assert "Conversation summary" in covered["summary"].content
         shown = {
             str(m.get("content"))
             for m in compacted
             if m.get("role") in ("user", "assistant")
         }
-        persisted = {str(getattr(m, "content", "")) for m in replaced["history"]}
-        assert all(text in persisted for text in shown if text.startswith("HIST-"))
+        assert not {str(history[i].content) for i in covered["positions"]} & shown
 
 
 class TestAnnotateHistoryPositions:

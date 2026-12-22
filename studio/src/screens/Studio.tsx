@@ -126,7 +126,7 @@ import { Composition, nextText, type TextUpdate } from '../lib/composition';
 import { Composer, type Knobs } from './studio/Composer';
 import { QUEUE_CHANGED, Queued } from './studio/Queued';
 import { CoordinationStatus } from './studio/CoordinationStatus';
-  import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
+  import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, SCROLL_TO_TURN_EVENT, shownTurns, summariesOver, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
 import { besideAction } from './studio/output-files';
 import { autoOpenEnabled, isWideTab } from './studio/panel';
@@ -1515,6 +1515,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         turn.streaming = false;
         turn.attachments = atts;
         turn.dbId = typeof m.metadata._db_id === 'string' ? m.metadata._db_id : undefined;
+        if (typeof m.metadata.folded_into === 'string') turn.foldedInto = m.metadata.folded_into;
         if (m.role === 'user') {
           // A saved steer is a steer, never the reply to a pending send: the
           // two kinds of ids are kept apart by this flag.
@@ -1527,7 +1528,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           turn.metrics = metricsFrom(m.metadata);
           return restoreFromMetadata(turn, m.metadata);
         }
-        if (m.role === 'system') {
+        if (m.role === 'system' && typeof m.metadata.fold_id === 'string') {
+          turn.folded = { id: m.metadata.fold_id, count: Number(m.metadata.summarized_count) || 1 };
+        } else if (m.role === 'system') {
           // F3: `src/condense.py::condense`'s own metadata shape —
           // `range: [start, end]`, both 0-based and inclusive.
           const range = Array.isArray(m.metadata.range) ? (m.metadata.range as unknown[]) : null;
@@ -1688,6 +1691,24 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
+  /* Summaries of earlier messages: which ones are open, and what is drawn. */
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const shown = useMemo(() => (turns ? shownTurns(turns, openFolds) : turns), [turns, openFolds]);
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
+  const toggleFold = useCallback((id: string) => {
+    pinnedRef.current = false;
+    setOpenFolds((open) => {
+      const next = new Set(open);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const revealTurn = useCallback((turn: Turn) => {
+    const over = summariesOver(turns ?? [], turn);
+    if (over.length) setOpenFolds((open) => new Set([...open, ...over]));
+  }, [turns]);
+
   /* A project's agent activity links to the exact answer: ?m=<message id>. */
   useEffect(() => {
     const m = params.get('m');
@@ -1695,14 +1716,26 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const next = new URLSearchParams(params);
     next.delete('m');
     setParams(next, { replace: true });
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`.fs-turn[data-db-id="${CSS.escape(m)}"]`);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center' });
-      el.setAttribute('data-flash', '');
-      window.setTimeout(() => el.removeAttribute('data-flash'), 2400);
-    });
-  }, [params, setParams, turns]);
+    const wanted = turns.find((turn) => turn.dbId === m);
+    if (!wanted) return;
+    revealTurn(wanted);
+    pinnedRef.current = false;
+    // It may be under a summary or far from what is mounted: the transcript
+    // knows where every row is, and mounts it a frame or two later.
+    let tries = 0;
+    const look = () => {
+      if (tries === 1) {
+        const index = shownNow.current?.findIndex((turn) => turn.id === wanted.id) ?? -1;
+        if (index >= 0) scrollRef.current?.dispatchEvent(new CustomEvent(SCROLL_TO_TURN_EVENT, { detail: { index } }));
+      }
+      const el = tries > 1 ? document.querySelector<HTMLElement>(`.fs-turn[data-db-id="${CSS.escape(m)}"]`) : null;
+      if (el) {
+        el.setAttribute('data-flash', '');
+        window.setTimeout(() => el.removeAttribute('data-flash'), 2400);
+      } else if (tries++ < 60) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, [params, setParams, turns, revealTurn]);
 
   /* The palette's "Buscar conversaciones" lands on the filter. */
   useEffect(() => {
@@ -1901,6 +1934,17 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             const differentRow = mine.dbId
               ? mine.dbId !== theirs.dbId
               : mine.historyIndex !== undefined && mine.historyIndex !== theirs.historyIndex;
+            if (theirs.folded && !mine.folded) {
+              // The chat was summarized during the turn: what is older now
+              // sits under the summary, open if someone is reading it.
+              const older = out.slice(0, i + 1);
+              if (older.some((turn) => turn.pendingAdmission || turn.terminalRun)) break;
+              if (!pinnedRef.current) {
+                const id = theirs.folded.id;
+                setOpenFolds((open) => new Set([...open, id]));
+              }
+              return [...saved.slice(0, j + 1), ...out.slice(i + 1)];
+            }
             if (mine.role !== theirs.role || differentRow) break;
             out[i] = {
               ...mine,
@@ -3662,6 +3706,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     let after = 0;
     for (const turn of turns ?? []) {
       if (turn.condensed) after = Math.max(after, turn.condensed.to + 1);
+      if (turn.folded) after = Math.max(after, (turn.historyIndex ?? 0) + 1);
     }
     return after;
   }, [turns]);
@@ -4576,7 +4621,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {turns && turns.length > 0 && (
             <RichReply.Provider value={replyFromBlock}>
             <Transcript
-              turns={turns}
+              turns={shown ?? turns}
+              openFolds={openFolds}
+              onToggleFold={toggleFold}
               busy={busy}
               sessionId={sessionId}
               answerVersions={answerVersions}
@@ -4589,7 +4636,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {place && sessionId && <WhereYouWere key={sessionId} sessionId={sessionId} place={place} />}
         </div>
 
-        {turns&&<MessageNavigator key={sessionId||'new'} turns={turns} scrollRef={scrollRef} slot={headSlot} onJump={()=>{pinnedRef.current=false;}}/>}
+        {turns&&<MessageNavigator key={sessionId||'new'} turns={shown??turns} all={turns} onReveal={revealTurn} scrollRef={scrollRef} slot={headSlot} onJump={()=>{pinnedRef.current=false;}}/>}
         {/* OBJ-1 in the chat: the model of this turn does not fit next to what is loaded. */}
         <VramAdmissionDialog
           blocked={turns?.map((tn) => tn.vram).find((v) => v && v.ticket !== vramAnswered) ?? null}

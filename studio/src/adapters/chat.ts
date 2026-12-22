@@ -1262,9 +1262,10 @@ export const sessionOrigins = (signal?: AbortSignal) => getJson<SessionOrigins>(
 
 /**
  * F3 (CONTRATO_CABLES2): a `system` row is kept ONLY when it is a condensed
- * summary (`metadata.condensed === true`) — a row already folded by
- * automatic compaction (`metadata.compacted`) stays filtered out exactly
- * like before, and so does any other `system` row (there is nothing else to
+ * summary (`metadata.condensed === true`) or the summary of messages that are
+ * still in the chat (`metadata.fold_id`, `core/message_folds.py`). A summary
+ * from before those messages were kept has nothing to unfold and stays
+ * filtered out, and so does any other `system` row (there is nothing else to
  * show; the model's own system prompt never lives in `history`).
  *
  * `index` is assigned BEFORE the filter runs — the position in the SERVER's
@@ -1291,7 +1292,7 @@ export async function loadHistory(
       if (m.role === 'user' || m.role === 'assistant') return true;
       if (m.role === 'system') {
         const meta = (m.metadata && typeof m.metadata === 'object' ? m.metadata : {}) as Record<string, unknown>;
-        return meta.condensed === true;
+        return meta.condensed === true || (meta.compacted === true && Boolean(meta.fold_id));
       }
       return false;
     })

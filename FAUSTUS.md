@@ -19090,6 +19090,19 @@ Herramienta nueva `uncertainty_next_observation` (propuesta de investigación 42
 - **Límites.** Las observaciones se suponen independientes entre sí dado el diagnóstico; las repeticiones de una misma prueba se excluyen salvo `repeatable`. El coste se compara en bruto: no convierte minutos en dinero. Los intervalos de un mismo candidato no se pueden mezclar con distribuciones discretas. El modelo no inventa hipótesis: si la evidencia contradice a todas, solo avisa.
 - **Pruebas.** `tests/test_uncertainty_sensor.py` (12 casos: tres causas con cuatro pruebas, concentración del posterior y parada, intervalos numéricos, par indistinguible, priors, caso persistente, herramienta del chat y MCP).
 
+## Compactar no borra mensajes
+
+Resumir una conversación, sola o con `/compact`, cambia lo que se manda al modelo y nada más. Los mensajes resumidos siguen guardados con su identificador, y en Studio se leen al abrir la tarjeta «N mensajes anteriores, resumidos».
+
+- **La marca** (`core/message_folds.py`). El resumen lleva `fold_id` en sus metadatos y cada mensaje que cubre lleva `folded_into`. No hay columna nueva ni migración. `unsent_rows` dice qué filas no lee el modelo, y por ahí pasan el turno, regenerar, los hilos aparte, las salas y el webhook.
+- **Un solo sitio que escribe** (`SessionManager.fold_messages`), en una transacción: marca las filas y pone el resumen detrás de la última. Lo usan la compactación automática del chat, la del bucle de agente y la de mano. Los delegados, las tareas y el turno de noche componen su propio mensaje: lo que se resume ahí es solo lo que mandan. Si algún mensaje aún no está guardado, no cambia nada.
+- **Un mensaje solo está fuera mientras su resumen esté en la lista.** Editar, regenerar o bifurcar por encima del resumen devuelve los originales al modelo; «Versiones» lo deja como estaba.
+- **Buscar, exportar, bifurcar y las copias** leen las mismas filas de siempre. La búsqueda dentro de la conversación mira también lo que hay bajo un resumen cerrado y lo abre al ir.
+- **Conversaciones compactadas antes**: su resumen no lleva `fold_id` y se tratan como hasta ahora. Lo que se borró entonces no vuelve.
+- **Volver a una versión anterior**: no hay nada que deshacer en la base. Las filas cubiertas llevan además `source: slash`, que esas versiones ya no mandaban, con el valor propio en `folded_source`. Lo que esa versión compacte por su cuenta sí lo borra.
+- **Quitar el resumen** (`SessionManager.unfold_messages`, `POST /api/session/{id}/condense/{index}/expand`): lo quita y el modelo vuelve a leer los mensajes. Vale para los de compactar y para los de «Condensar hasta aquí» (`src/condense.py`), que marca las filas igual. Los tramos condensados con versiones anteriores llevan sus originales dentro del resumen y se reconstruyen de ahí.
+- **Pruebas.** `tests/test_compaction_keeps_messages.py`, `studio/checks/chat-folds.check.mjs`.
+
 ## Cuánto trabajo conserva una compactación
 
 Faustus mide cuántas instrucciones, citas y parejas de llamada y respuesta se conservan al resumir una conversación.

@@ -498,7 +498,8 @@ class NativeGroupBridge:
     # The member's own answer already carries what Studio draws (tool rail,
     # thinking, sources, timings); the room transcript keeps the same record.
     # Identity and edit markers stay with the member's session.
-    _NOT_COPIED = frozenset(("client_message_id", "edited", "interrupted", "forked_from", "condensed", "range"))
+    _NOT_COPIED = frozenset(("client_message_id", "edited", "interrupted", "forked_from", "condensed", "range",
+                             "fold_id", "folded_into", "folded_source"))
 
     def reply(self, turn, step, owner):
         member = next(p for p in turn["definition"]["participants"] if p["sessionId"] == step["member_id"])
@@ -616,7 +617,10 @@ class NativeGroupBridge:
         def event_id(message):
             meta = message.metadata or {}
             return next((key + ':' + str(meta[key]) for key in ('group_step_id', 'group_answer_id', 'group_turn_id') if meta.get(key)), '')
-        rows = list(parent.history)
+        # A summary of the room stands for the rows it covers here too.
+        from core.message_folds import folded_rows
+        folded = folded_rows(parent.history)
+        rows = [m for i, m in enumerate(parent.history) if i not in folded]
         start = next((i + 1 for i, m in enumerate(rows) if event_id(m) == cursor), 0) if cursor else 0
         parts = []
         if cursor and not start:

@@ -168,12 +168,12 @@ class Session:
         # (`routes.chat_helpers.save_empty_answer_record`) for the history and
         # for Auto; an empty assistant message is no part of the conversation
         # the model reads (some providers reject it outright).
-        messages = [
-            msg.to_dict()
-            for msg in self.history
-            if (msg.metadata or {}).get("source") != "slash"
-            and not (msg.metadata or {}).get("empty_answer")
-        ]
+        # Rows a summary stands for stay in the history and are left out here
+        # (core/message_folds.py).
+        from .message_folds import unsent_rows
+        history = list(self.history)
+        unsent = unsent_rows(history)
+        messages = [msg.to_dict() for i, msg in enumerate(history) if i not in unsent]
         # Imported Hoard histories keep their display metadata intact, while
         # native tool call/result pairs must be visible to the model protocol.
         from services.hoard_copilot import import_history_message

@@ -47,11 +47,12 @@ def test_preserved_restriction_survives_real_database_reopen(manager, deferred):
         assert len(session.history) == 3
         cc.apply_compaction_state(session, state)
     reopened = session_manager.SessionManager().get_session("continuity")
-    assert len(reopened.history) == 2
-    assert "Do not send any email." in reopened.history[0].content
-    assert reopened.history[0].content.count("Preserved (compaction-safe):") == 1
-    assert reopened.history[0].metadata["compaction_preserve"] == live[0]["metadata"]["compaction_preserve"]
-    assert reopened.history[-1].content == "Continue review."
+    assert [row.content for row in reopened.history[:2]] == ["Do not send any email. Review draft.", "Draft ready."]
+    summary = reopened.history[2]
+    assert "Do not send any email." in summary.content
+    assert summary.content.count("Preserved (compaction-safe):") == 1
+    assert summary.metadata["compaction_preserve"] == live[0]["metadata"]["compaction_preserve"]
+    assert [row["content"] for row in reopened.get_context_messages()] == [summary.content, "Continue review."]
 
 
 def test_changed_history_still_refuses_deferred_replacement(manager):

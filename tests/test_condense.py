@@ -163,19 +163,22 @@ def test_preview_rejects_a_range_that_contains_an_already_condensed_row(sm, monk
     _mk_session(sm, "s1", n_messages=8)  # msg-0..msg-7
     _fake_summary(monkeypatch)
     asyncio.run(condense(sm, "alice", "s1", 1, 3))
-    # History is now: msg-0, [condensed], msg-4..msg-7 (6 rows, condensed at index 1).
+    # The rows stay where they were and the summary comes after them, at index 4.
     with pytest.raises(CondenseError) as excinfo:
-        preview(sm, "alice", "s1", 0, 2)  # range [0,2] includes the condensed row at 1
+        preview(sm, "alice", "s1", 3, 5)
+    assert excinfo.value.error_class == "condense.nested"
+    with pytest.raises(CondenseError) as excinfo:
+        preview(sm, "alice", "s1", 0, 2)  # and [0,2] reaches into the rows it covers
     assert excinfo.value.error_class == "condense.nested"
     assert excinfo.value.status == 409
     assert "expand" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------
-# condense — replaces N rows with 1, keeps an exact undo record
+# condense — one summary the model reads instead of N rows, which stay in the chat
 # ---------------------------------------------------------------------------
 
-def test_condense_replaces_the_range_with_one_row_and_keeps_condensed_from(sm, monkeypatch):
+def test_condense_adds_one_row_and_keeps_the_range_in_the_chat(sm, monkeypatch):
     import asyncio
     from src.condense import condense
 
@@ -185,8 +188,8 @@ def test_condense_replaces_the_range_with_one_row_and_keeps_condensed_from(sm, m
 
     result = asyncio.run(condense(sm, "alice", "s1", 1, 3))
     assert result == {
-        "summary_index": 1,
-        "removed": 2,  # 3 rows -> 1
+        "summary_index": 4,
+        "removed": 2,  # the model reads 1 row instead of 3
         "tokens_before": result["tokens_before"],
         "tokens_after": result["tokens_after"],
     }
@@ -194,19 +197,17 @@ def test_condense_replaces_the_range_with_one_row_and_keeps_condensed_from(sm, m
     assert result["tokens_after"] > 0
 
     new_sess = sm.get_session("s1")
-    assert len(new_sess.history) == 4  # 6 - 3 + 1
-    summary_row = new_sess.history[1]
+    assert len(new_sess.history) == 7
+    summary_row = new_sess.history[4]
     assert summary_row.role == "system"
     assert summary_row.content == "[Condensed: turns 2–4]\nthe gist of turns 2-4"
     meta = summary_row.metadata
     assert meta["condensed"] is True
     assert meta["range"] == [1, 3]
     assert meta["model"] == "m1"
-    assert [(e["role"], e["content"]) for e in meta["condensed_from"]] == original[1:4]
-    # Untouched rows keep their exact place either side of the summary.
-    assert (new_sess.history[0].role, new_sess.history[0].content) == original[0]
-    assert (new_sess.history[2].role, new_sess.history[2].content) == original[4]
-    assert (new_sess.history[3].role, new_sess.history[3].content) == original[5]
+    assert meta["summarized_count"] == 3
+    assert [(m.role, m.content) for m in new_sess.history if m is not summary_row] == original
+    assert [m["content"] for m in new_sess.get_context_messages()] == ["msg-0", summary_row.content, "msg-4", "msg-5"]
 
 
 def test_condense_last_row_protected(sm, monkeypatch):
@@ -265,13 +266,6 @@ def _without_db_id(meta):
 
 
 def test_expand_restores_the_range_byte_for_byte(sm, monkeypatch):
-    """"Byte for byte" is role/content/metadata — `_db_id` is
-    `SessionManager.replace_messages`'s own bookkeeping, freshly reissued
-    for EVERY row on every replace (untouched rows included, since a
-    replace always rewrites the whole table), never part of a message's
-    actual content. `condense()` already drops it from `condensed_from` for
-    exactly this reason; this test does the same on both sides of the
-    comparison."""
     import asyncio
     from src.condense import condense, expand
 
@@ -284,12 +278,31 @@ def test_expand_restores_the_range_byte_for_byte(sm, monkeypatch):
     _fake_summary(monkeypatch)
     asyncio.run(condense(sm, "alice", "s1", 1, 3))
 
-    result = expand(sm, "alice", "s1", 1)
+    result = expand(sm, "alice", "s1", 4)
     assert result == {"restored": 3}
 
     restored_history = sm.get_session("s1").history
     restored = [(m.role, m.content, _without_db_id(m.metadata)) for m in restored_history]
     assert restored == original
+    from core.session_manager import SessionManager
+    reopened = SessionManager().get_session("s1").history
+    assert [(m.role, m.content, _without_db_id(m.metadata)) for m in reopened] == [
+        (role, content, {**meta, "timestamp": m.metadata["timestamp"]}) for (role, content, meta), m in zip(original, reopened)]
+
+
+def test_expand_rebuilds_a_range_condensed_by_an_earlier_version(sm):
+    """Those kept the only copy of the rows inside the summary."""
+    from src.condense import expand
+
+    _mk_session(sm, "s1", n_messages=3)
+    rows = sm.get_session("s1").history
+    kept = [{"role": "user", "content": "old question", "metadata": {"some": "meta"}},
+            {"role": "assistant", "content": "old answer", "metadata": None}]
+    summary = ChatMessage("system", "[Condensed: turns 2–3]\nthe gist",
+                          metadata={"condensed": True, "condensed_from": kept, "range": [1, 2]})
+    sm.replace_messages("s1", [rows[0], summary, *rows[1:]])
+    assert expand(sm, "alice", "s1", 1) == {"restored": 2}
+    assert [m.content for m in sm.get_session("s1").history] == ["msg-0", "old question", "old answer", "msg-1", "msg-2"]
 
 
 def test_expand_not_condensed_is_404(sm):
@@ -330,10 +343,10 @@ def test_condense_routes_end_to_end(client, sm, monkeypatch):
     assert r2.status_code == 200
     body = r2.json()
     assert set(body) == {"summary_index", "removed", "tokens_before", "tokens_after"}
-    assert body["summary_index"] == 1
+    assert body["summary_index"] == 4
     assert body["removed"] == 2
 
-    r3 = client.post("/api/session/s1/condense/1/expand", headers=_hdr("alice"))
+    r3 = client.post("/api/session/s1/condense/4/expand", headers=_hdr("alice"))
     assert r3.status_code == 200
     assert r3.json() == {"restored": 3}
 

@@ -203,7 +203,9 @@ def _is_slash(row_or_msg) -> bool:
     `chat_messages.metadata` JSON on a raw DB row) — UI chatter that never
     reaches the model, mirroring `core.models.Session.get_context_messages`.
     """
-    return _row_meta(row_or_msg).get("source") == "slash"
+    meta = _row_meta(row_or_msg)
+    # A message a summary covers keeps its own source aside (core/message_folds.py).
+    return (meta.get("folded_source") if meta.get("folded_into") else meta.get("source")) == "slash"
 
 
 def _history_rows(session_id: str) -> List[DbChatMessage]:
@@ -281,7 +283,10 @@ def _reference_block_for_db(session_id: str, name: str, depth: str) -> str:
     """DB-only convenience: load a session's (slash-filtered) transcript and
     render its `[Reference: ...]` block, for callers (`add_reference`,
     `wires_for`) that have no `SessionManager` handy."""
-    rows = [r for r in _history_rows(session_id) if not _is_slash(r)]
+    from core.message_folds import unsent_rows
+    rows = _history_rows(session_id)
+    unsent = unsent_rows(rows)
+    rows = [r for i, r in enumerate(rows) if i not in unsent]
     chain_titles = _chain_titles(session_id) if depth == "quote" else []
     return reference_block(SimpleNamespace(name=name, history=rows), depth, chain_titles)
 
@@ -1505,10 +1510,13 @@ def _branch_chain(
         # prompt without ever being able to delete a row because of them.
         return {"role": getattr(msg, "role", None), "content": getattr(msg, "content", None)}
 
-    if anchor_state == "ok":
-        own = [_fresh(m) for m in parent_history[: anchor_index + 1] if not _is_slash(m)]
-    else:
-        own = [_fresh(m) for m in parent_history if not _is_slash(m)]
+    # Anchored before a summary, the thread reads the original messages; after
+    # it, the summary, as the parent does.
+    from core.message_folds import unsent_rows
+    shared = parent_history[: anchor_index + 1] if anchor_state == "ok" else list(parent_history)
+    unsent = unsent_rows(shared)
+    own = [_fresh(m) for i, m in enumerate(shared) if i not in unsent]
+    if anchor_state != "ok":
         own.append({"role": "user", "content": _MISSING_ANCHOR_NOTE})
 
     result = upstream + own

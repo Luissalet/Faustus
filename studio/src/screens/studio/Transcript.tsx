@@ -28,7 +28,7 @@ import { writeClipboardText } from '../../lib/clipboard-write';
 import { safeExternal } from '../../lib/markdown';
 import { stripExecutedFences, toolFenceRegex } from '../../lib/fences';
 import { frameBatcher } from '../../lib/frame-batch';
-import { formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
+import { foldedTitle, formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
 import { locale, t, tn, useLang } from '../../i18n';
 import { commandGuardCardText } from '../../lib/command-guard-i18n';
 import { getDisplay } from '../../shell/display';
@@ -161,6 +161,9 @@ export interface TranscriptProps {
    *  own position (`turn.historyIndex`), the `summary_index` `POST
    *  .../condense/{index}/expand` expects. */
   onExpandCondensed?: (historyIndex: number) => void;
+  /** Summaries of earlier messages that are open: their messages follow them in `turns`. */
+  openFolds?: ReadonlySet<string>;
+  onToggleFold?: (id: string) => void;
   /** Lote 86: a `git_policy` chip opens the Source control panel. */
   onOpenSourceControl?: () => void;
   /** Lote 93: the project's board key ("FAU") — `FAU-12`-shaped ids in the
@@ -2073,7 +2076,7 @@ function CondensedTurn({
         <details className="fs-condensed">
           <summary className="fs-condensed__heading">{heading}</summary>
           <div className="fs-condensed__body">
-            <Said text={body} />
+            <Rich text={body} />
           </div>
         </details>
         {onExpand && !busy && (
@@ -2083,6 +2086,35 @@ function CondensedTurn({
             </span>
           </div>
         )}
+      </div>
+    </article>
+  );
+}
+
+/** A summary of earlier messages that are still in the chat (`turn.folded`):
+ *  the model reads it instead of them, and the person opens it to read them
+ *  right below, with everything a message can do. Taking the summary out gives
+ *  them back to the model. */
+function FoldedTurn({ turn, open, onToggle, onRemove }: { turn: Turn; open: boolean; onToggle?: () => void; onRemove?: () => void }) {
+  const count = turn.folded?.count ?? 0;
+  const body = turn.text.replace(/^\[(Conversation summary|Condensed:)[^\]]*\]\s*/, '');
+  return (
+    <article className="fs-turn fs-turn--condensed" data-nav-id={turn.id} data-testid="turn-folded">
+      <span className="fs-turn__node" aria-hidden="true" />
+      <div className="fs-turn__body">
+        <div className="fs-folded__row">
+          <button type="button" className="fs-folded__heading" aria-expanded={open} onClick={onToggle} disabled={!onToggle} data-testid="turn-folded-toggle">
+            <ChevronRight size={14} aria-hidden="true" />
+            {foldedTitle(count)}
+          </button>
+          {onRemove && <Button variant="ghost" size="sm" label={t('Take the summary out')} title={t('The model reads the messages again')} onClick={onRemove} testId="turn-folded-remove" />}
+        </div>
+        <details className="fs-condensed">
+          <summary className="fs-condensed__heading">{t('What the model reads instead')}</summary>
+          <div className="fs-condensed__body">
+            <Rich text={body} />
+          </div>
+        </details>
       </div>
     </article>
   );
@@ -2726,9 +2758,10 @@ function promptBefore(turns: Turn[], at: number): string {
  * being written, every delta makes a new `turns` array, and the fifteen other
  * rows on screen have nothing to do with it.
  */
-const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, sessionId, alternatives, modeNames, boardKey, projectId, acts }: {
+const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, sessionId, alternatives, modeNames, boardKey, projectId, acts, foldOpen, onToggleFold }: {
   turn: Turn; index: number; last: boolean; prompt: string; busy: boolean; enter: boolean; sessionId: string | null;
   alternatives?: AnswerVersion[]; modeNames: Map<string, string>; boardKey?: string; projectId?: string; acts: RowActs;
+  foldOpen: boolean; onToggleFold?: (id: string) => void;
 }) {
   const drawAssistant = (reply: Turn, lastReply: boolean) => (
     <AssistantTurn
@@ -2763,6 +2796,11 @@ const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, 
     return <UserTurn turn={turn} busy={busy} enter={enter} onEdit={acts.onEdit} onRegenerate={acts.onRegenerate} onDelete={acts.onDelete} onOpenFile={acts.onOpenFile}
       boardKey={boardKey} projectId={projectId} onOpenBoardIssue={acts.onOpenBoardIssue} />;
   }
+  if (turn.folded) {
+    const { id } = turn.folded;
+    return <FoldedTurn turn={turn} open={foldOpen} onToggle={onToggleFold ? () => onToggleFold(id) : undefined}
+      onRemove={acts.onExpandCondensed && !busy ? () => acts.onExpandCondensed?.(turn.historyIndex ?? index) : undefined} />;
+  }
   if (turn.role === 'system') {
     return <CondensedTurn turn={turn} busy={busy} onExpand={acts.onExpandCondensed ? () => acts.onExpandCondensed?.(turn.historyIndex ?? index) : undefined} />;
   }
@@ -2770,7 +2808,7 @@ const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, 
   return drawAssistant(turn, last);
 });
 
-export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue, onResume }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue, onResume, openFolds, onToggleFold }: TranscriptProps) {
   const quote = useQuoteSelection(onQuote, Boolean(onExplore));
 
   // CONTRATO_MODOS Lote B: fetched once, read-only — the mode CATALOG is
@@ -2820,7 +2858,10 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
 
   // Scrolls until the target turn stays put: rows measured on the way change
   // the total height, so a single scrollTo lands short in a long chat.
+  const settling = useRef(0);
   const settleOn = useCallback((index: number) => {
+    // The last place asked for wins over one still being settled.
+    const mine = ++settling.current;
     const el = scrollElRef.current;
     if (!el || turns.length === 0) return;
     const target = Math.max(0, Math.min(turns.length - 1, index));
@@ -2836,7 +2877,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
     el.addEventListener('wheel', stop, { once: true, passive: true });
     el.addEventListener('touchstart', stop, { once: true, passive: true });
     const step = () => {
-      if (cancelled) return;
+      if (cancelled || mine !== settling.current) return;
       if (last) {
         rowVirtualizer.scrollToIndex(target, { align: 'end' });
         el.scrollTop = el.scrollHeight;
@@ -2907,7 +2948,8 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
   // says "New messages" once something actually arrived after that;
   // unfolding a long tool card or scrolling up to reread also leaves the
   // bottom, and calling that "new messages" announced messages nobody sent.
-  const mark = transcriptMark(turns);
+  // Opening a summary brings old messages, not new ones.
+  const mark = transcriptMark(turns.some((turn) => turn.foldedInto) ? turns.filter((turn) => !turn.foldedInto) : turns);
   const markRef = useRef(mark);
   useEffect(() => {
     markRef.current = mark;
@@ -3003,6 +3045,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
             ref={rowVirtualizer.measureElement}
             data-index={index}
             className="fs-studio__turn-row"
+            data-folded={(turn.foldedInto && openFolds?.has(turn.foldedInto)) || undefined}
             style={{ transform: `translateY(${virtualItem.start}px)` }}
           >
             <TurnRow
@@ -3018,6 +3061,8 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
               boardKey={boardKey}
               projectId={projectId}
               acts={acts}
+              foldOpen={Boolean(turn.folded && openFolds?.has(turn.folded.id))}
+              onToggleFold={onToggleFold}
             />
           </div>
         );

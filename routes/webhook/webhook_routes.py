@@ -386,7 +386,10 @@ def setup_webhook_routes(
         # --- Send message and get response ---
         sess.add_message(ChatMessage("user", message))
 
-        messages = [{"role": m.role, "content": m.content} for m in sess.history]
+        from core.message_folds import unsent_rows
+        history = list(sess.history)
+        unsent = unsent_rows(history)
+        messages = [{"role": m.role, "content": m.content} for i, m in enumerate(history) if i not in unsent]
 
         reply = await llm_call_async(
             sess.endpoint_url, sess.model, messages,

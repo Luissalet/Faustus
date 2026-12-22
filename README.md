@@ -90,7 +90,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 
 ### Project knowledge and memory
 
-- Projects hold files, documents, sources, objectives and instructions. The context engine retrieves, ranks and budgets material from them, the history and the memory, and shows what each turn was built from. **What was compacted** shows what a summary kept of the conversation.
+- Projects hold files, documents, sources, objectives and instructions. The context engine retrieves, ranks and budgets material from them, the history and the memory, and shows what each turn was built from. **What was compacted** shows what a summary kept of the conversation. Compacting never deletes a message: the summary unfolds into the messages it covers, and search, export and forks still have them.
 - The second brain is a markdown vault of notes and typed entities with wiki links, backlinks, dated relations and graph and galaxy views, synced both ways with the filesystem. What you ratify wins over what agents filed, and a review lists contradictions and expired content. Other agents use the same store through the `brain` MCP server. See the [brain API](docs/api/brain.md).
 - Preview [grouped facts](docs/api/memory-pack-groups.md) from the learned rules, and [test memory retrieval](docs/api/bench.md#memoria-entre-sesiones) with fictional conversations.
 - Past fixes (`recall_fixes`) are ranked by relevance and by how well they held.

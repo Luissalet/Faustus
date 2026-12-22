@@ -17,9 +17,10 @@ por presupuesto, opera sobre mensajes ya filtrados por `build_chat_context`.
 `condense()` opera sobre `session.history` directamente, por índice de
 fila — manual, disparado por el usuario, y **persiste**: de verdad reduce
 lo que cada turno futuro tiene que reenviar, vía
-`SessionManager.replace_messages` (el mismo camino de escritura durable que
-usa `context_compactor._update_session_history` y el restore de versiones
-en `routes/history/history_routes.py`).
+`SessionManager.fold_messages` (el mismo camino de escritura durable que
+usa `context_compactor._update_session_history`). Los mensajes se quedan en
+la conversación, marcados (`core/message_folds.py`); lo que cambia es lo que
+lee el modelo.
 
 Ambos comparten el mismo prompt de auto-resumen, la misma resolución de
 modelo/endpoint y la misma puerta de privacidad: `condense()` llama a
@@ -36,7 +37,7 @@ leen igual de cara al modelo.
 - El rango cubre al menos 2 filas.
 - Ninguna fila del rango puede llevar ya `metadata.condensed` (ya
   condensada a mano) ni `metadata.compacted` (ya plegada por compactación
-  automática) — condensar una fila condensada anidaría resúmenes en
+  automática), ni estar cubierta por un resumen — condensar una fila condensada anidaría resúmenes en
   silencio; el arreglo es expandirla primero (`error_class:
   "condense.nested"`, 409).
 
@@ -44,22 +45,16 @@ Owner-scoped como `src.side_threads`: una sesión ajena responde
 exactamente igual que una inexistente (404). Errores planos: `{"error":
 str, "error_class": "condense.<motivo>"}` — nunca anidados bajo `detail`.
 
-## Deshacer: `condensed_from`
+## Deshacer
 
-`condense()` guarda las filas originales completas (role, content,
-metadata — sin `_db_id`, que `replace_messages` reasigna de nuevas en cada
-escritura) dentro de `metadata["condensed_from"]` de la propia fila de
-resumen. `expand()` no lee nada más: reconstruye esas filas tal cual y las
-reinserta donde estaba el resumen.
+`expand()` quita la fila de resumen y sus mensajes vuelven a mandarse al
+modelo (`SessionManager.unfold_messages`). Vale para cualquier resumen con
+`metadata.fold_id`: el de un rango condensado a mano y el de una
+compactación, sola o con `/compact`.
 
-CONTRATO_CABLES2 mencionaba `src.chat_versions` como red de seguridad
-opcional ("si la API lo permite sin cambios"). Este módulo no lo integra:
-`chat_versions` está pensado para guardar una COLA TRUNCADA (el undo de
-`/truncate` vía `keep_count`), no un rango arbitrario a mitad de la
-historia — forzarlo aquí dejaría `condensed_from` como una segunda copia
-redundante y con otra forma de las mismas filas. `condensed_from` ya es un
-deshacer completo y exacto (round-trip byte a byte, cubierto por
-`tests/test_condense.py`), así que se queda como el único mecanismo.
+Los rangos condensados con versiones anteriores guardaban la única copia de
+sus filas en `metadata["condensed_from"]`; `expand()` las reconstruye tal
+cual y las reinserta donde estaba el resumen.
 
 ## Rutas
 
@@ -77,8 +72,7 @@ rango y estima tokens (`src.model_context.estimate_tokens`), para que el
 `POST .../condense` es async: llama a `summarize_rows` (una llamada real al
 modelo de utilidad de la sesión). Si falla — el modelo, la red, la puerta
 de privacidad — no degrada en silencio: propaga `condense.summary_failed`
-(502) y la historia queda intacta (el `replace_messages` final nunca se
-alcanza).
+(502) y la historia queda intacta.
 
 `error_class` conocidos: `condense.not_found` (404), `condense.
 range_invalid` (400), `condense.nested` (409), `condense.summary_failed`
@@ -86,14 +80,15 @@ range_invalid` (400), `condense.nested` (409), `condense.summary_failed`
 
 ## Fila de resumen
 
-La fila que reemplaza el rango es `role="system"`, con `content` de la
+La fila va justo detrás del rango y es `role="system"`, con `content` de la
 forma `[Condensed: turns {start+1}–{end+1}]\n{resumen}` y
 `metadata`:
 
 ```json
 {
   "condensed": true,
-  "condensed_from": [{"role": "...", "content": "...", "metadata": null}, ...],
+  "summarized_count": 3,
+  "fold_id": "...",
   "range": [start, end],
   "model": "...",
   "created_at": "..."
@@ -101,6 +96,5 @@ forma `[Condensed: turns {start+1}–{end+1}]\n{resumen}` y
 ```
 
 `summary_index` en la respuesta de `POST .../condense` es el índice de esa
-fila en la NUEVA historia — igual a `start`, ya que todo lo anterior al
-rango no se mueve. Ese mismo índice es el que `POST .../condense/{index}/
+fila en la NUEVA historia — `end + 1`, porque el rango no se mueve. Ese mismo índice es el que `POST .../condense/{index}/
 expand` espera.

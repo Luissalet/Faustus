@@ -108,9 +108,7 @@ def test_manage_session_fork_reaches_uuid(monkeypatch):
         name = "Orig"
         endpoint_url = "http://x"
         model = "m"
-
-        def get_context_messages(self):
-            return []
+        history = []
 
     created = {}
 

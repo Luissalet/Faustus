@@ -5644,11 +5644,12 @@ def setup_chat_routes(
         messages = list(_inherited)
         if _regen_mode_block:
             messages.append({"role": "system", "content": _regen_mode_block})
+        from core.message_folds import unsent_rows
+        _before = history[:trigger_idx + 1]
+        _unsent = unsent_rows(_before)
         messages += [
             {"role": m.role, "content": m.content}
-            for m in history[:trigger_idx + 1]
-            if (m.metadata or {}).get("source") != "slash"
-            and not (m.metadata or {}).get("empty_answer")
+            for i, m in enumerate(_before) if i not in _unsent
         ]
         messages.append({"role": "system", "content": evidence_note})
 
