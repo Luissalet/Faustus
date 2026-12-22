@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from core import later
 from src import agent_runs, constants
 
 
@@ -77,6 +78,7 @@ def test_old_marker_reads_the_existing_exact_error_journal_without_writing(tmp_p
     run = asyncio.run(finish(error=True))
     from pathlib import Path
     path = Path(agent_runs._finished_marker_path())
+    later.drain()  # the marker goes to its file a moment after the turn
     markers = json.loads(path.read_text())
     del markers["owned"]["error"]  # Old product version's marker format.
     path.write_text(json.dumps(markers))
