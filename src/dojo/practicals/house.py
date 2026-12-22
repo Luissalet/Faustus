@@ -178,11 +178,17 @@ class House:
         sid = isinstance(session, dict) and (session.get("id") or session.get("session_id"))
         if not sid:
             raise HouseError(f"Faustus did not open a conversation: {str(session)[:300]}")
-        turn: Dict[str, Any] = {"session": sid, "answer": "", "calls": [], "rounds": 0, "asked": [], "errors": [], "stopped": "",
+        turn: Dict[str, Any] = {"session": sid, "answer": "", "calls": [], "rounds": 0, "asked": [], "permits": [], "errors": [], "stopped": "",
                                 "tokens": {"input": 0, "output": 0, "cached": 0}, "start": {}, "thinking": 0}
         said = text
         for attempt in range(2):
             question = self._turn(sid, said, turn, seconds - (time.monotonic() - begun), options or {}, on_event, cancelled)
+            while turn.get("permit") and len(turn["permits"]) < 12:
+                # A card that asks leave for one call: the person who gave the errand says yes, and it is written down.
+                leave = turn.pop("permit")
+                turn["permits"].append(leave["question"])
+                question = self._turn(sid, "", turn, seconds - (time.monotonic() - begun),
+                                      {**(options or {}), "tool_approval_id": leave["id"], "tool_approval_decision": "approve"}, on_event, cancelled)
             if not question or not reply or attempt:
                 break
             turn["asked"].append(question)
@@ -268,6 +274,8 @@ class House:
                 out = str(event.get("output") or "")
                 row.update(ok=not event.get("exit_code") and not event.get("blocked"), ms=event.get("duration_ms"),
                            result=out if len(out) <= RESULT_CHARS else out[:RESULT_CHARS] + f"… [{len(out)}]", size=len(out))
+        elif kind == "ask_user" and data.get("kind") == "tool_approval" and data.get("approval_id"):
+            turn["permit"] = {"id": data["approval_id"], "question": str(data.get("question") or "")[:300]}
         elif kind == "ask_user":
             options = [str(o.get("label") or o) if isinstance(o, dict) else str(o) for o in data.get("options") or []]
             return (str(data.get("question") or "") + ("\n- " + "\n- ".join(options) if options else "")).strip()
