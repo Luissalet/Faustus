@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from src import constants as constants_mod
@@ -515,6 +515,19 @@ def test_what_the_model_says_when_it_is_away(monkeypatch):
     monkeypatch.setattr(fresh_llm, "ask", gone)
     with pytest.raises(maker.ModelAway, match="^El modelo está descargado hasta las 7:00$"):
         asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+
+    async def queue(*a, **kw):
+        fault = HTTPException(status[0], status[1])
+        fault.error_class = "model_away"
+        raise fault
+    monkeypatch.setattr(fresh_llm, "ask", queue)
+    status = [503, "Modelo descargado, vuelve a las 7:00"]
+    with pytest.raises(maker.ModelAway, match="^Modelo descargado, vuelve a las 7:00$"):
+        asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+    status = [429, "Parado por ti en la cola"]
+    with pytest.raises(maker.MakerError, match="Parado por ti") as stopped:
+        asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+    assert not isinstance(stopped.value, maker.ModelAway)
 
 
 def test_on_a_phone_a_thing_opens_where_the_phone_can_go(monkeypatch):

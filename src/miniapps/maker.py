@@ -268,10 +268,11 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                     failed.append(str(exc))
                     logger.info("miniapps: the model of the turn did not take it (%s); asking the usual one", str(exc)[:200])
                     continue
-                away = re.search(r"\(HTTP 503\)\.?\s*(\S.*)$", str(exc), re.S)
-                if away:
-                    raise ModelAway(away.group(1).strip().rstrip(".")[:200]) from exc
-                raise MakerError(f"El modelo no contesta: {str(exc)[:300]}") from exc
+                why = str(getattr(exc, "detail", None) or exc)
+                said = re.search(r"\(HTTP 503\)\.?\s*(\S.*)$", why, re.S)
+                if said or getattr(exc, "error_class", "") == "model_away" and getattr(exc, "status_code", 503) == 503:
+                    raise ModelAway((said.group(1) if said else why).strip().rstrip(".")[:200]) from exc
+                raise MakerError(f"El modelo no contesta: {why[:300]}") from exc
         raise MakerError("El modelo no contesta")
     return ask
 
