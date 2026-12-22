@@ -93,6 +93,18 @@
   transition-duration: 0s;
 }
 
+/* An empty list already offers its first step: the same one in the heading steps back. */
+.fs-app .fs-screen:has(.fs-empty [data-variant='primary']) > .fs-screen__head [data-variant='primary'] {
+  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+  color: var(--fs-text-1);
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
+}
+
+.fs-app .fs-screen:has(.fs-empty [data-variant='primary']) > .fs-screen__head [data-variant='primary']:hover {
+  background: var(--hoard-reflejo), linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
+}
+
 .fs-btn[data-variant='ghost'] {
   padding-inline: 8px;
   color: var(--fs-text-2);
@@ -812,6 +824,15 @@ textarea.fs-field {
   block-size: auto;
   padding-block: 6px;
   line-height: 1.5;
+}
+
+/* A list to choose from keeps its arrow when it is drawn as a field. */
+select.fs-field:not([multiple]) {
+  padding-inline-end: 24px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--fs-text-2) 50%) calc(100% - 13px) 55% / 4px 4px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--fs-text-2) 50%) calc(100% - 9px) 55% / 4px 4px no-repeat,
+    var(--fs-input);
 }
 
 .fs-field:hover:not(:disabled) {

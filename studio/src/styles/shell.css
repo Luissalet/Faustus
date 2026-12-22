@@ -1044,6 +1044,11 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 
 /* ── Full-bleed screens (the image editor, the document editor, the Agora) ──
    They own their scrolling and hand over the whole height. */
+/* An editor fills its screen to the edge; the notice that takes its place does not. */
+.fs-main[data-screen='editor'] .fs-screen > .fs-empty:only-child {
+  padding: var(--fs-space-5);
+}
+
 .fs-main[data-screen='editor'] {
   overflow: hidden;
   display: grid;

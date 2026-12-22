@@ -973,3 +973,11 @@
     display: none;
   }
 }
+
+/* One card per row on a phone: a page as wide as the screen is mostly blank, so it shows its first lines. */
+@media (max-width: 767px) {
+  .fs-card__doc {
+    aspect-ratio: auto;
+    block-size: 128px;
+  }
+}

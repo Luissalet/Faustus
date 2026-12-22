@@ -116,6 +116,10 @@
   line-height: 1.5;
 }
 
+.fs-app :where(input):placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 .fs-app :where(input, textarea)::placeholder {
   color: var(--fs-text-3);
   opacity: 1;
@@ -130,6 +134,17 @@
     linear-gradient(-45deg, transparent 50%, var(--fs-text-2) 50%) calc(100% - 9px) 55% / 4px 4px no-repeat,
     linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
   box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
+}
+
+/* These screens give their lists the ground of their fields: the arrow stays on it. */
+.fs-app :is(.fs-coworkers, .fs-agt-view__head, .fs-brain__prop-table, .fs-docs__field, .dojo, .fs-family-library, .fs-epcap__pick, .fs-chat-team__editor,
+  .fs-studio__hoard-filter, .fs-annot__sources, .fs-hj-panel, .fs-thread-agent, .fs-teach__form, .tu, .fs-approval-inbox, .fs-voice,
+  .fs-render-panel__field, .fs-media-recipes) select:not([multiple]) {
+  padding-inline-end: 24px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fs-text-2) 50%), linear-gradient(-45deg, transparent 50%, var(--fs-text-2) 50%);
+  background-position: calc(100% - 13px) 55%, calc(100% - 9px) 55%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
 }
 
 .fs-app select option,
