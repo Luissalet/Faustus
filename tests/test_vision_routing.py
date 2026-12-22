@@ -44,7 +44,7 @@ def _no_probes(monkeypatch, ollama=None, llama=None, lmstudio=None, openai=None)
 def test_auto_asks_a_lan_openai_compatible_server_with_an_image_probe(monkeypatch):
     # vLLM on the Sparks answers none of the Ollama / LM Studio / llama.cpp
     # capability reports, and "deepseek-v4.1-flash" says nothing by its name.
-    endpoints = [_ep("sparks", "http://192.168.0.185:8888/v1/chat/completions",
+    endpoints = [_ep("sparks", "http://192.168.0.50:8888/v1/chat/completions",
                      ["deepseek-v4.1-flash", "text-only-model"])]
     monkeypatch.setattr(vr, "list_vision_endpoints", lambda owner: endpoints)
     monkeypatch.setattr(vr, "_gate_allows", lambda url, owner: True)
@@ -57,7 +57,7 @@ def test_auto_asks_a_lan_openai_compatible_server_with_an_image_probe(monkeypatc
 
 def test_the_default_endpoint_is_probed_before_the_others(monkeypatch):
     endpoints = [_ep("old-llamacpp", "http://127.0.0.1:8081/v1/chat/completions", ["old-27b"]),
-                 _ep("sparks", "http://192.168.0.185:8888/v1/chat/completions", ["deepseek-v4.1-flash"])]
+                 _ep("sparks", "http://192.168.0.50:8888/v1/chat/completions", ["deepseek-v4.1-flash"])]
     monkeypatch.setattr(vr, "list_vision_endpoints", lambda owner: endpoints)
     monkeypatch.setattr(vr, "_gate_allows", lambda url, owner: True)
     monkeypatch.setattr(vr, "_global_setting", lambda key, default="": {
@@ -77,7 +77,7 @@ def test_the_default_endpoint_is_probed_before_the_others(monkeypatch):
 
 
 def test_image_probe_saying_no_leaves_the_route_empty(monkeypatch):
-    endpoints = [_ep("sparks", "http://192.168.0.185:8888/v1/chat/completions", ["text-only-model"])]
+    endpoints = [_ep("sparks", "http://192.168.0.50:8888/v1/chat/completions", ["text-only-model"])]
     monkeypatch.setattr(vr, "list_vision_endpoints", lambda owner: endpoints)
     monkeypatch.setattr(vr, "_gate_allows", lambda url, owner: True)
     _no_probes(monkeypatch, openai={"text-only-model": False})
@@ -568,7 +568,7 @@ def test_sync_llm_call_puts_num_ctx_in_ollama_options(monkeypatch):
 def test_known_vision_models_counts_the_image_probe_of_a_network_server(monkeypatch):
     """glm-5.3-flash on the Sparks sees; nothing in its name says so. A cached probe
     answer marks it, and with none yet the probe starts in the background once."""
-    url = "http://192.168.0.236:8002/v1/chat/completions"
+    url = "http://192.168.0.51:8002/v1/chat/completions"
     monkeypatch.setattr(ch, "_openai_vision_cache", {})
     monkeypatch.setattr(vr, "_probe_started", {})
     started = []

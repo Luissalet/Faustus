@@ -44,5 +44,5 @@ def test_sparks_endpoint_is_recognised(monkeypatch):
     import src.settings as settings
     monkeypatch.setattr(settings, "load_settings", lambda: {"sparks_endpoints": {"glm53-tp3": "sparks-x"}})
     monkeypatch.setattr(llm_core, "_endpoint_id_for_url", lambda url: "sparks-x" if "8002" in url else "other")
-    assert llm_core.is_sparks_url("http://192.168.0.236:8002/v1")
+    assert llm_core.is_sparks_url("http://192.168.0.51:8002/v1")
     assert not llm_core.is_sparks_url("http://127.0.0.1:11434")

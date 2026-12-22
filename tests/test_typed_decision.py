@@ -462,16 +462,16 @@ def test_no_slot_is_named_on_an_unknown_server(monkeypatch, endpoint):
 
 # -- self-hosted servers on the local network (the Sparks) --------------------
 
-SPARK_URL = "http://192.168.0.236:8002/v1/chat/completions"
+SPARK_URL = "http://192.168.0.51:8002/v1/chat/completions"
 
 
 def test_lan_root_only_for_private_network_hosts():
     from src.background_job_guard import lan_root
-    assert lan_root("http://192.168.0.236:8002/v1") == "http://192.168.0.236:8002"
+    assert lan_root("http://192.168.0.51:8002/v1") == "http://192.168.0.51:8002"
     assert lan_root("http://10.0.0.5:8000/v1/chat/completions") == "http://10.0.0.5:8000"
     assert lan_root("http://100.101.2.3:8000/v1") == "http://100.101.2.3:8000"
     for url in ("https://api.example.com/v1", "http://8.8.8.8:80/v1", "http://127.0.0.1:8082/v1",
-                "http://192.168.0.236/v1", "http://169.254.1.1:80/v1", "", "not a url"):
+                "http://192.168.0.51/v1", "http://169.254.1.1:80/v1", "", "not a url"):
         assert lan_root(url) is None, url
 
 
@@ -485,8 +485,8 @@ def test_lan_server_residency_reads_v1_models(monkeypatch):
 
     monkeypatch.setattr(vram_admission, "ollama_root", lambda url: None)
     monkeypatch.setattr(vram_admission, "_get", _get)
-    assert bjg._resident_model_names("http://192.168.0.236:8002/v1") == ["glm-5.3-flash-nvfp4"]
-    assert seen == [("http://192.168.0.236:8002", "/v1/models")]
+    assert bjg._resident_model_names("http://192.168.0.51:8002/v1") == ["glm-5.3-flash-nvfp4"]
+    assert seen == [("http://192.168.0.51:8002", "/v1/models")]
     # a public provider is never probed
     seen.clear()
     assert bjg._resident_model_names("https://api.example.com/v1") is None

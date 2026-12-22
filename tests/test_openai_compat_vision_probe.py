@@ -50,9 +50,9 @@ def test_tokenize_answers_vision_without_any_completion(monkeypatch):
         raise AssertionError("no completion may be sent when /tokenize answers")
 
     monkeypatch.setattr("urllib.request.urlopen", vllm)
-    assert ch.openai_compat_supports_vision("http://192.168.0.236:8002/v1", "glm-5.3-flash-nvfp4") is True
-    assert seen and all(u == "http://192.168.0.236:8002/tokenize" for u in seen)
-    assert ch.openai_compat_supports_vision("http://192.168.0.236:8002", "glm-5.3-flash-nvfp4") is True
+    assert ch.openai_compat_supports_vision("http://192.168.0.51:8002/v1", "glm-5.3-flash-nvfp4") is True
+    assert seen and all(u == "http://192.168.0.51:8002/tokenize" for u in seen)
+    assert ch.openai_compat_supports_vision("http://192.168.0.51:8002", "glm-5.3-flash-nvfp4") is True
     assert len(seen) == 2  # cached
 
 

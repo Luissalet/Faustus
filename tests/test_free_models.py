@@ -4,7 +4,7 @@ from src import free_models
 
 def test_local_endpoint_models_are_free():
     assert free_models.is_free_model("qwen3:8b", "http://127.0.0.1:11434/v1")
-    assert free_models.is_free_model("deepseek", "http://192.168.0.185:8888/v1")
+    assert free_models.is_free_model("deepseek", "http://192.168.0.50:8888/v1")
 
 
 def test_cloud_models_are_free_only_as_free_variants_or_zero_price():

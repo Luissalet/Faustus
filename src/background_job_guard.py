@@ -53,7 +53,7 @@ def _resident_model_names(url: str) -> Optional[List[str]]:
 
 
 def lan_root(url: str) -> Optional[str]:
-    """`http://192.168.0.236:8002/v1` -> `http://192.168.0.236:8002` for a
+    """`http://192.168.0.51:8002/v1` -> `http://192.168.0.51:8002` for a
     self-hosted server on the local network (private IPv4 ranges and the
     100.64/10 range Tailscale uses), else None. A hostname is not resolved:
     a public provider is never probed."""

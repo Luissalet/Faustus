@@ -92,7 +92,7 @@ def test_resident_remote_sparks_do_not_wait_for_another_model_slot(monkeypatch):
         await lock.acquire()
         try:
             async def call():
-                async with llm_core._local_model_slot_gate('http://192.168.0.236:8002/v1', 'glm'):
+                async with llm_core._local_model_slot_gate('http://192.168.0.51:8002/v1', 'glm'):
                     return 'independent'
             assert await asyncio.wait_for(call(), timeout=0.5) == 'independent'
             assert lock.locked()  # It neither released nor replaced Spark 4's slot.

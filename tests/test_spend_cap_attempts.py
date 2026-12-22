@@ -206,8 +206,8 @@ def test_sync_call_gates_after_the_cache(api):
 def test_cli_and_local_are_never_paid_calls(cap):
     from src import model_context
     assert not spend_cap.is_paid_endpoint("faustus-cli://claude")
-    assert model_context.is_local_endpoint("http://192.168.0.236:8002/v1")
-    assert not spend_cap.is_paid_endpoint("http://192.168.0.236:8002/v1/chat/completions", "glm")
+    assert model_context.is_local_endpoint("http://192.168.0.51:8002/v1")
+    assert not spend_cap.is_paid_endpoint("http://192.168.0.51:8002/v1/chat/completions", "glm")
 
 
 # --- 4. receipts and stream frames -------------------------------------------

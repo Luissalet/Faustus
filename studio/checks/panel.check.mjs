@@ -128,16 +128,16 @@ const feed = (state, event, busy = true) => p.panelReducer(state, { type: 'event
   const raw = {
     type: 'tool_output',
     tool: 'mcp__builtin_browser__browser_navigate',
-    command: '{"url":"http://192.168.0.140:5000/editor"}',
-    output: '### Page\n- Page URL: http://192.168.0.140:5000/editor\n- Page Title: Silhouettes',
+    command: '{"url":"http://192.168.0.54:5000/editor"}',
+    output: '### Page\n- Page URL: http://192.168.0.54:5000/editor\n- Page Title: Silhouettes',
     screenshot: PNG,
-    browser_url: 'http://192.168.0.140:5000/editor',
+    browser_url: 'http://192.168.0.54:5000/editor',
     browser_title: 'Silhouettes — Editor de capas',
   };
   const decoded = chat.decode(raw, null);
   let s = feed(p.initialPanel, decoded);
   assert(s.frames.length === 1, 'the tool card screenshot becomes one frame');
-  assert(s.frames[0].url === 'http://192.168.0.140:5000/editor', 'the Browser tab shows the page URL, not a blank caption');
+  assert(s.frames[0].url === 'http://192.168.0.54:5000/editor', 'the Browser tab shows the page URL, not a blank caption');
   assert(s.frames[0].title === 'Silhouettes — Editor de capas', 'and the page title, not the MCP tool name');
   assert(!String(s.frames[0].title).includes('browser_navigate'), 'the tool name is not the caption');
 
@@ -145,7 +145,7 @@ const feed = (state, event, busy = true) => p.panelReducer(state, { type: 'event
     type: 'frame',
     frame: frameOf({
       src: PNG,
-      url: 'http://192.168.0.140:5000/editor',
+      url: 'http://192.168.0.54:5000/editor',
       title: 'Silhouettes — Editor de capas',
       tool: 'mcp__builtin_browser__browser_navigate',
     }),

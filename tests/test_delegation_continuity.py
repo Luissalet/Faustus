@@ -41,10 +41,10 @@ def test_endpoint_task_selects_its_configured_model_and_auth(monkeypatch):
     }]}))
     run = st.SubagentRun(0, parsed['tasks'][0])
     monkeypatch.setattr(er, 'resolve_endpoint_by_id', lambda *a, **k:
-                        ('http://192.168.0.237:8002/v1', 'configured-model-b', {'Authorization': 'destination-fixture'}))
-    url, headers = st._route_for(run, 'http://192.168.0.236:8002/v1', None,
+                        ('http://192.168.0.52:8002/v1', 'configured-model-b', {'Authorization': 'destination-fixture'}))
+    url, headers = st._route_for(run, 'http://192.168.0.51:8002/v1', None,
                                   {'Authorization': 'coordinator-fixture'})
-    assert url == 'http://192.168.0.237:8002/v1'
+    assert url == 'http://192.168.0.52:8002/v1'
     assert run.model_override == 'configured-model-b'
     assert headers == {'Authorization': 'destination-fixture'}
 
@@ -53,7 +53,7 @@ def test_unavailable_named_route_is_visible_in_worker_report(monkeypatch):
     import src.endpoint_resolver as er
     run = st.SubagentRun(0, {'name': 'reader', 'instruction': 'inspect the value', 'endpoint_id': 'gone'})
     monkeypatch.setattr(er, 'resolve_endpoint_by_id', lambda *a, **k: None)
-    assert st._route_for(run, 'http://192.168.0.236:8002/v1', None) == ('http://192.168.0.236:8002/v1', None)
+    assert st._route_for(run, 'http://192.168.0.51:8002/v1', None) == ('http://192.168.0.51:8002/v1', None)
     assert 'coordinator' in run.report()['route_note']
 
 
@@ -74,7 +74,7 @@ def worker(monkeypatch, tmp_path):
 
     sm = _SM()
     sm.sessions["parent"] = type("Parent", (), {
-        "endpoint_url": "http://192.168.0.236:8002/v1", "model": "configured-spark-model",
+        "endpoint_url": "http://192.168.0.51:8002/v1", "model": "configured-spark-model",
         "headers": None, "name": "parent",
     })()
     monkeypatch.setattr(ai, "get_session_manager", lambda: sm)
@@ -104,7 +104,7 @@ async def test_silent_worker_completes_on_inherited_spark_route(worker):
         "tasks": ["inspect the result"], "timeout_s": 0,
     }), {"session_id": "parent"})
     assert result["subagents"][0]["stop_reason"] == "complete"
-    assert calls == [("http://192.168.0.236:8002/v1", "configured-spark-model")]
+    assert calls == [("http://192.168.0.51:8002/v1", "configured-spark-model")]
 
 
 @pytest.mark.asyncio

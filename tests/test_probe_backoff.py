@@ -37,7 +37,7 @@ def test_two_refusals_pause_the_server_one_does_not():
 
 
 def test_only_refusals_count():
-    remote = "http://192.168.0.185:8888/v1"
+    remote = "http://192.168.0.50:8888/v1"
     for _ in range(3):
         pb.note_failure(DEAD, httpx.ReadTimeout("read timed out"))
         pb.note_failure(remote, httpx.ConnectTimeout("timed out"))
