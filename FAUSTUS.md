@@ -19353,8 +19353,6 @@ Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_pros
 - **Cómo escribe sus correos** (`src/mail_voice.py`). «Extraer de los enviados», en los ajustes del correo, mide sus últimos 400 mensajes enviados (sin citas, firmas ni avisos legales) y lo guarda como estilo de los borradores, con unas frases del modelo sobre el tono si hay modelo. Son medidas y palabras, nunca pasajes, para que una respuesta no lleve nada escrito a otra persona. Deja una copia en el Hub como voz de clase `mail`. Solo se calcula con ese botón.
 - **Pruebas.** `tests/test_prose_check.py`, `tests/test_mail_voice.py`.
 
-- **Pruebas.** `tests/test_prose_check.py`.
-
 ## Hablar a la casa desde Studio
 
 Mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`) o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
