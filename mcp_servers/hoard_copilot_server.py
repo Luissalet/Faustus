@@ -37,6 +37,10 @@ OPERATIONS = {
     "hoard_turn_start": ("POST", "/api/chat_stream", "Start the normal Faustus agent turn with Hoard context and optional uploaded attachment IDs; closing the observer leaves the run executing on the server.", {"session_id": {"type": "string"}, "message": {"type": "string"}, "context": CONTEXT, "client_message_id": {"type": "string"}, "attachments": {"type": "array", "items": {"type": "string"}}}),
     "hoard_turn_status": ("GET", "/turns/{session_id}/status", "Read the active or finished Faustus turn, including its terminal error, without starting or repeating it. Pass run_id to keep observing that exact turn.", {"session_id": {"type": "string"}, "run_id": {"type": "string"}}),
     "hoard_turn_stop": ("POST", "/api/chat/stop/{session_id}", "Stop the shared Faustus turn; pass run_id to select the exact turn. Without it, observe the current identity once before stopping. Domain changes already applied remain in their Hoard.", {"session_id": {"type": "string"}, "run_id": {"type": "string"}, "scope": {"type": "string", "enum": ["generation", "task", "work"]}}),
+    "hoard_turn_pause": ("POST", "/api/chat/pause/{session_id}", "Cut the answer being written and keep the turn ready to go on: what was written is saved and the next message continues it. A tool in flight ends its step first, and a turn waiting in the queue leaves it. Pass run_id to select the exact turn.", {"session_id": {"type": "string"}, "run_id": {"type": "string"}}),
+    "hoard_message_queue": ("POST", "/api/chat/steer/{session_id}", "Send a message to a conversation whose turn is running. mode queue (default) holds it until the turn ends and then sends it as a new one; mode steer gives it to the model now. Returns a receipt; 404 when nothing is running.", {"session_id": {"type": "string"}, "text": {"type": "string"}, "mode": {"type": "string", "enum": ["queue", "steer"]}, "run_id": {"type": "string"}}),
+    "hoard_message_receipts": ("GET", "/api/chat/steer/{session_id}/receipts", "Read what happened to the messages sent to a running turn: which still wait (queued), which were read (applied) and which were taken back (withdrawn).", {"session_id": {"type": "string"}}),
+    "hoard_message_take_back": ("DELETE", "/api/chat/steer/receipt/{receipt_id}", "Take back a queued message before it is sent, to drop it or to write it again. Returns its text; 409 once it is on its way.", {"receipt_id": {"type": "string"}}),
 }
 
 
@@ -78,6 +82,11 @@ async def call_tool(name, arguments):
         from urllib.parse import quote
         session_id = str(payload.pop("session_id"))
         path = path.replace("{session_id}", quote(session_id, safe=""))
+    if "{receipt_id}" in path:
+        from urllib.parse import quote
+        path = path.replace("{receipt_id}", quote(str(payload.pop("receipt_id")), safe=""))
+    if name == "hoard_message_queue":
+        payload.setdefault("mode", "queue")
     token = os.environ.get("FAUSTUS_TOKEN", "")
     token_file = os.environ.get("FAUSTUS_TOKEN_FILE", "")
     if token_file:
@@ -105,6 +114,10 @@ async def call_tool(name, arguments):
                 if observed.status_code != 404:
                     observed.raise_for_status()
                     run_id = observed.json().get("run_id")
+            if run_id:
+                headers = {**headers, "X-Odysseus-Run-Id": str(run_id)}
+        if name in ("hoard_turn_pause", "hoard_message_queue"):
+            run_id = payload.pop("run_id", None)
             if run_id:
                 headers = {**headers, "X-Odysseus-Run-Id": str(run_id)}
         if name == "hoard_attachment_upload":

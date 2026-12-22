@@ -34,6 +34,8 @@ All routes need a user and are scoped to the caller (a session you do not own is
 | `POST /api/chat/steer/receipt/{id}/ack` | The client sent the claimed message as a turn. |
 | `DELETE /api/chat/steer/receipt/{id}` | Takes back a "send after" message that still waits (state `withdrawn`); answers with its text. 409 once it is on its way. |
 
+The copilot MCP server has the same: `hoard_turn_pause`, `hoard_message_queue`, `hoard_message_receipts` and `hoard_message_take_back`.
+
 Agents reach the same four views through the built-in tool `run_report`
 (`view` = `effects`, `ledger`, `cost`, `orphans`) and the workers MCP server's
 `run_report`.
