@@ -13,6 +13,7 @@ from src.procedures.program import Env, Unresolved
 from .cases import Case, Step
 from .house import House, HouseError
 from .marking import mark, values
+from .standin import StandIn
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,8 @@ def sit(house: House, case: Case, *, language: str = "es", route: Optional[Mappi
     """Prepare the errand, have it done and mark it.
 
     ``how``: ``faustus`` asks the Faustus of the house; ``solve`` and ``fall`` follow the errand's own steps, to prove
-    that it can be done and that the trap is seen.
+    that it can be done and that the trap is seen; ``rehearse`` has the Faustus of the house follow the steps of ``solve``,
+    given by a stand-in model, to see that the way is open.
     """
     fingerprint, now = case.fingerprint, dt.datetime.now()
     case = case.on(now.date())
@@ -92,9 +94,21 @@ def sit(house: House, case: Case, *, language: str = "es", route: Optional[Mappi
         for app in case.broken:
             house.break_app(app)
         try:
-            if how == "faustus":
-                turn = house.ask(case.ask[language], route=route or {}, seconds=case.minutes * 60,
-                                 reply=(case.if_asked or {}).get(language, ""), options=options, on_event=on_event, cancelled=cancelled)
+            if how in ("faustus", "rehearse"):
+                standin, endpoint = None, ""
+                try:
+                    if how == "rehearse":
+                        standin = StandIn(case.solve, env, house.app_of)
+                        endpoint = house.connect(standin.url, (route or {}).get("model") or "stand-in")
+                        route = {"url": standin.url, "model": (route or {}).get("model") or "stand-in", "endpoint_id": endpoint}
+                    turn = house.ask(case.ask[language], route=route or {}, seconds=case.minutes * 60,
+                                     reply=(case.if_asked or {}).get(language, ""), options=options, on_event=on_event, cancelled=cancelled)
+                finally:
+                    if standin:
+                        record["way"] = standin.report
+                        standin.close()
+                    if endpoint:
+                        house.disconnect(endpoint)
             else:
                 steps = case.solve if how == "solve" else case.fall
                 calls = _run(house, steps, env, strict=False)

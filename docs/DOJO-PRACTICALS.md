@@ -10,11 +10,14 @@ The house is a folder. `familia.json` says its first port (`base`: the Hub; `bas
 python -m src.dojo.practicals list                                  the errands, by subject and group
 python -m src.dojo.practicals photo --house DIR                     keep the data of the apps: every errand starts from it
 python -m src.dojo.practicals prove --house DIR [ids]               do each errand by its own steps, then fall into its trap
+python -m src.dojo.practicals rehearse --house DIR [ids]            have Faustus follow those steps, given by a stand-in model
 python -m src.dojo.practicals sit   --house DIR [ids] --out FILE    ask each errand to the Faustus of the house
 python -m src.dojo.practicals report before=FILE after=FILE         marks by subject and group, and what changed
 ```
 
 `sit` takes `--url`, `--model` and `--endpoint` for the model that answers, `--language es|en`, and `--group` or `--subject` to choose. `--wait MINUTES` waits until the model answers a question, and `--skip-done` leaves out the errands already in the file, so a round that was cut goes on where it stopped. It writes one JSON line per errand with the mark, each check, the answer, every call with its arguments and result, the rounds, the tokens and what the first request of the turn was made of.
+
+`rehearse` needs no model: a small server answers as one and asks Faustus for each step of `solve` with the tools it offers, looking up once the one it does not see. For each step it says whether the tool was offered, had to be looked up or never arrived, so a tool that is refused, stopped or cut on the way shows before anybody blames the model. With `--url` and no `--endpoint`, `sit` gives Faustus the server of the model itself.
 
 Before each errand the apps it uses go back to the photo and the night queue of the house is emptied. Faustus is asked with its memory off and the conversation is deleted afterwards, so one attempt does not teach the next.
 

@@ -188,7 +188,7 @@ def faustus():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
-            self.reply([{"preset_id": "kafka", "server_id": "k1"}])
+            self.reply([{"preset_id": "kafka", "server": {"id": "k1"}}])
 
         def do_POST(self):  # noqa: N802
             body = self.rfile.read(int(self.headers["Content-Length"]))

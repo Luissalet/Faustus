@@ -78,11 +78,11 @@
         "$result": "line",
         "in": "/made",
         "where": {
-         "field": "/result/app",
+         "field": "/type",
          "op": "eq",
-         "value": "cicero"
+         "value": "deck"
         },
-        "at": "/result/uri"
+        "at": "/uri"
        }
       },
       "detail": "full"
@@ -347,11 +347,11 @@
         "$result": "line",
         "in": "/made",
         "where": {
-         "field": "/outdated",
+         "field": "/type",
          "op": "eq",
-         "value": false
+         "value": "deck"
         },
-        "at": "/result/uri"
+        "at": "/uri"
        }
       },
       "detail": "full"

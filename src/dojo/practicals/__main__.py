@@ -3,6 +3,7 @@
   list                                   the errands, by subject and group
   photo --house DIR                      keep the data of the apps as the state every errand starts from
   prove --house DIR [ids…]               each errand done by its own steps (must pass) and by its trap (must not)
+  rehearse --house DIR [ids…]            the Faustus of the house follows each errand's own steps, given by a stand-in model
   sit   --house DIR [ids…] --out FILE    each errand asked to the Faustus of the house; one JSON line per errand in FILE
         --url URL --model M --endpoint ID   the model that answers (by default, the one of the house)
         --wait MINUTES --skip-done          wait until the model answers a question; leave out the errands already in FILE
@@ -47,7 +48,7 @@ def report(files: list, language: str) -> int:
 
 def main(argv: list) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.dojo.practicals", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("order", choices=("list", "photo", "prove", "sit", "report"))
+    parser.add_argument("order", choices=("list", "photo", "prove", "rehearse", "sit", "report"))
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--house")
     parser.add_argument("--group", default="")
@@ -79,17 +80,22 @@ def main(argv: list) -> int:
     if a.wait and not rounds.wait_for_model(route["url"], route["model"], minutes=a.wait, tell=lambda why: print("waiting for the model:", why, flush=True)):
         print("the model did not answer")
         return 2
+    if a.order == "sit" and a.url and not a.endpoint:
+        route["endpoint_id"] = house.connect(a.url, a.model)
     if a.skip_done and a.out and Path(a.out).is_file():
         done = {(r["case"], r["fingerprint"]) for r in rounds.read(a.out) if r["state"] == "done"}
         cases = [c for c in cases if (c.id, c.fingerprint) not in done]
     wrong = 0
     for case in cases:
-        for how in (("solve", "fall") if a.order == "prove" else ("faustus",)):
+        for how in {"prove": ("solve", "fall"), "rehearse": ("rehearse",)}.get(a.order, ("faustus",)):
             record = sit(house, case, language=a.language, route=route, how=how)
             print(line(record), flush=True)
-            bad = record["state"] == "invalid" or (a.order == "prove" and record["passed"] != (how == "solve"))
+            bad = record["state"] == "invalid" or (a.order != "sit" and record["passed"] != (how in ("solve", "rehearse")))
+            for step in record.get("way") or []:
+                if a.full or bad or step["found"] != "offered":
+                    print(f"      {step['found'] or 'MISSING':9} {step['app']}.{step['tool']}  {(step.get('error') or step.get('result') or '')[:240]}")
             wrong += bad
-            if a.full or (bad and a.order == "prove" and record["state"] != "invalid"):
+            if a.full or (bad and a.order != "sit" and record["state"] != "invalid"):
                 for check in record.get("checks") or []:
                     print(f"      {'ok ' if check['passed'] else 'NO '} {check['id']}: {json.dumps(check['found'], ensure_ascii=False)[:300]}")
                 for error in (record.get("turn") or {}).get("errors") or []:
@@ -97,7 +103,7 @@ def main(argv: list) -> int:
             if a.out:
                 with open(a.out, "a", encoding="utf-8") as out:
                     out.write(json.dumps(record, ensure_ascii=False) + "\n")
-    return 1 if wrong and a.order == "prove" else 0
+    return 1 if wrong and a.order != "sit" else 0
 
 
 if __name__ == "__main__":

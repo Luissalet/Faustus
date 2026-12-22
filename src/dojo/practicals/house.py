@@ -140,7 +140,19 @@ class House:
         return (row.get("state") or (row.get("health") or {}).get("state")) == "running"
 
     # -- Faustus at work --------------------------------------------------------------------------------------------
-    def _app_of(self, tool: str) -> str:
+    def connect(self, url: str, model: str) -> str:
+        """Give Faustus the server where this model answers. Returns its id: the one it already had, if it knew it."""
+        base = url.split("/chat/completions")[0].rstrip("/")
+        answer = self.request(self.faustus + "/api/model-endpoints", {
+            "name": "Dojo", "base_url": base, "skip_probe": "true", "endpoint_kind": "local", "pinned_models": model}, form=True, timeout=60)
+        if not isinstance(answer, dict) or not answer.get("id"):
+            raise HouseError(f"Faustus does not take the server of the model: {str(answer)[:300]}")
+        return str(answer["id"])
+
+    def disconnect(self, endpoint: str) -> None:
+        self.request(f"{self.faustus}/api/model-endpoints/{endpoint}", method="DELETE", timeout=30)
+
+    def app_of(self, tool: str) -> str:
         """The app behind ``mcp__<server>__<tool>``."""
         server = tool.split("__")[1] if tool.startswith("mcp__") and tool.count("__") >= 2 else ""
         if not server:
@@ -149,9 +161,9 @@ class House:
             rows = self.request(self.faustus + "/api/app-connectors", timeout=30)
             for row in rows if isinstance(rows, list) else []:
                 preset = str(row.get("preset_id") or "")
-                for key in ("server_id", "mcp_server_id", "id"):
-                    if row.get(key):
-                        self._servers[str(row[key])] = "hub" if preset == "hoardhub" else preset
+                known = (row.get("server") or {}).get("id")
+                if known:
+                    self._servers[str(known)] = "hub" if preset == "hoardhub" else preset
             self._servers.setdefault(server, server)
         return self._servers[server]
 
@@ -246,7 +258,7 @@ class House:
         elif kind == "tool_start":
             name = str(event.get("tool") or "")
             turn["calls"].append({"id": event.get("call_id"), "tool": name.split("__", 2)[-1] if name.startswith("mcp__") else name,
-                                  "app": self._app_of(name), "args": event.get("full_command") or event.get("command") or "", "ok": None})
+                                  "app": self.app_of(name), "args": event.get("full_command") or event.get("command") or "", "ok": None})
             if on_event:
                 on_event(name.split("__", 2)[-1])
         elif kind == "tool_output":
