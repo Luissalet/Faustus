@@ -352,6 +352,15 @@ def test_another_projects_concepts_never_map(isolated, store):
     assert _records("context")[-1]["reason"] == "unmapped"
 
 
+def test_a_concept_hit_from_another_scope_is_dropped(isolated, store):
+    _, fake = isolated
+    fake.hits(cs.concept_uri(PROJECT, "vault-sync"), scope=cs.project_scope("proj-other"))
+    assert store.understand("fetch web pages", k=2) == store._understand_local("fetch web pages", 2)
+    assert _records("context")[-1]["reason"] == "unmapped"
+    fake.hits(cs.concept_uri(PROJECT, "vault-sync"), scope=cs.project_scope(PROJECT))
+    assert [c["id"] for c in store.understand("fetch web pages", k=2)["concepts"]] == ["vault-sync"]
+
+
 def test_concepts_fall_back_when_the_hub_is_down(isolated, store):
     _, fake = isolated
     fake.envelope = {"ok": False, "kind": "hub_down", "error": "hub unreachable", "data": None}
