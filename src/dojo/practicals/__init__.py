@@ -6,6 +6,7 @@
     folder.py       a house whose folder is on this machine: its photo, and an app that cannot be opened
     marking.py      reads the apps after the errand and gives the mark
     sitting.py      one errand from end to end
+    rounds.py       waits for the model, sums the marks up by subject and compares two rounds
 
 What Faustus says counts only where the errand is to say something. The rest is read from the apps with their own tools, so
 a good explanation of work that was not done gets nothing.
