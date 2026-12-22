@@ -313,8 +313,7 @@ export function ConnectorsScreen() {
     <div className="fs-screen fs-conn" data-testid="connectors-screen">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Connectors')}</h1>
-          <p className="fs-prose">{t('Every app the agent can reach through MCP, in one place: what it does, whether it answers, and how many tools are enabled.')}</p>
+          <h1 className="fs-screen__title" title={t('Every app the agent can reach through MCP, in one place: what it does, whether it answers, and how many tools are enabled.')}>{t('Connectors')}</h1>
         </div>
         <div className="fs-set__row-actions">
           <IconButton icon={RefreshCw} label={t('Refresh (check now)')} onClick={() => reload(true)} testId="connectors-refresh" />

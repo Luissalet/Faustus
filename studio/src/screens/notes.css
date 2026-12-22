@@ -61,7 +61,9 @@
 
 .fs-notes__grid {
   display: grid;
-  gap: var(--fs-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 8px;
   /* The screen's entrance animation leaves every child in its own stacking
      context; the grid sits above what follows it so an open card menu
      that hangs below the grid still receives the click. */

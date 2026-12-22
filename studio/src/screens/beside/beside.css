@@ -182,7 +182,7 @@
 .fs-paper__sheet h3 {
   margin: 0 0 12px;
   font-family: inherit;
-  font-size: 17px;
+  font-size: var(--fs-f3);
   font-weight: 600;
   line-height: 26px;
   text-wrap: balance;
@@ -190,7 +190,7 @@
 
 .fs-paper__sheet h1 {
   margin-block-end: 20px;
-  font-size: 21px;
+  font-size: var(--fs-f4);
   line-height: 28px;
 }
 
@@ -264,7 +264,7 @@
   background: var(--hoard-hoja-pozo);
   color: inherit;
   font-family: var(--fs-font-code);
-  font-size: 12.5px;
+  font-size: var(--fs-f1);
 }
 
 .fs-paper__sheet code {
@@ -285,7 +285,7 @@
   overflow-x: auto;
   color: inherit;
   font-family: var(--fs-font-ui);
-  font-size: 13px;
+  font-size: var(--fs-f2);
   line-height: 19px;
 }
 
@@ -447,8 +447,6 @@
   padding: 10px 8px 8px;
   border-radius: var(--fs-radius-window);
   background: var(--hoard-grano), var(--hoard-cristal-denso);
-  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
-  backdrop-filter: var(--hoard-desenfoque-denso);
   box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
 }
 
@@ -655,12 +653,12 @@
     padding: 26px 20px 40px;
     border-radius: 0;
     box-shadow: none;
-    font-size: 17px;
+    font-size: var(--fs-f3);
     line-height: 28px;
   }
 
   .fs-app .fs-paper__sheet[data-code] {
-    font-size: 12.5px;
+    font-size: var(--fs-f1);
     line-height: 19px;
   }
 
@@ -669,7 +667,7 @@
     margin: 0;
     padding: 22px 20px;
     border-radius: 0;
-    font-size: 17px;
+    font-size: var(--fs-f3);
     line-height: 28px;
   }
 

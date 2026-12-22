@@ -205,10 +205,7 @@ export function DeliveryScreen() {
     <div className="fs-screen fs-dlv" data-testid="delivery">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Delivery')}</h1>
-          <p className="fs-prose fs-dlv__lede">
-            {t('Pack the editable files, exports, data you may share, instructions and limitations of a job. Each editable and export is opened with a reader for its format before copying and again from the finished zip; the package is ready only when both pass.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Pack the editable files, exports, data you may share, instructions and limitations of a job. Each editable and export is opened with a reader for its format before copying and again from the finished zip; the package is ready only when both pass.')}>{t('Delivery')}</h1>
         </div>
         <div className="fs-dlv__row">
           <Button variant="primary" icon={Plus} label={t('New package')} onClick={() => { setCreating(true); setView('packages'); }} testId="delivery-new" />

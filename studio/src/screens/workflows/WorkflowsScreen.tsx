@@ -448,12 +448,9 @@ export function WorkflowsScreen() {
     <div className="fs-screen fs-workflows" data-testid="workflows-screen">
       <header className="fs-screen__head">
         <div className="fs-workflows__title">
-          <h1 className="fs-screen__title">
+          <h1 className="fs-screen__title" title={t('Design a plan, simulate it structurally, then authorize a real run — the same definition throughout.')}>
             <WorkflowIcon size={20} aria-hidden="true" /> {t('Workflows')}
           </h1>
-          <p className="fs-screen__sub">
-            {t('Design a plan, simulate it structurally, then authorize a real run — the same definition throughout.')}
-          </p>
         </div>
         <div className="fs-workflows__modes" role="tablist" aria-label={t('Mode')}>
           {(['design', 'simulate', 'execute', 'evaluate'] as const).map((m) => (

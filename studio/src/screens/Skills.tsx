@@ -386,10 +386,9 @@ export function SkillsScreen() {
     <div className="fs-screen fs-sk" data-testid="skills" data-selecting={selecting || undefined}>
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Skills')}</h1>
+          <h1 className="fs-screen__title" title={t('Procedures the assistant learned. Published ones join its requests when they fit.')}>{t('Skills')}</h1>
           <p className="fs-prose fs-sk__lede">
-            {skills ? `${tn(skills.length, '{n} skill', '{n} skills')} · ${tn(counts.published, '{n} published', '{n} published#')}${counts.attention ? ` · ${tn(counts.attention, '{n} needs attention', '{n} need attention')}` : ''}. ` : ''}
-            {t('Procedures the assistant learned. Published ones join its requests when they fit.')}
+            {skills ? `${tn(skills.length, '{n} skill', '{n} skills')} · ${tn(counts.published, '{n} published', '{n} published#')}${counts.attention ? ` · ${tn(counts.attention, '{n} needs attention', '{n} need attention')}` : ''}` : ''}
           </p>
         </div>
         <div className="fs-sk__head-actions">

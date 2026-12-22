@@ -1011,7 +1011,7 @@
 
 .fs-exp__detail-title {
   margin: 0;
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
 }
 
 .fs-exp__form {

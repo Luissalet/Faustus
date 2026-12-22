@@ -47,6 +47,9 @@ type Kind = 'all' | 'task' | 'render' | 'approval' | 'notification' | 'chat' | '
 // (`src/attention.py`'s module docstring has the full rationale) — kept as
 // explicit phrases rather than feeding the raw enum word through `t()`
 // directly, so every one of these gets a real, reviewable translation row.
+const KIND_WORD: Partial<Record<Kind, string>> = {
+  chat: 'Conversation', task: 'Task', render: 'Render', approval: 'Approval', notification: 'Notification', workflow: 'Workflow', question: 'Question', external: 'External',
+};
 const LIFECYCLE_LABEL: Record<AttentionRow['lifecycle'], string> = {
   queued: 'Queued', running: 'Running', waiting: 'waiting', finished: 'Finished', failed: 'Failed', cancelled: 'Cancelled',
 };
@@ -872,7 +875,7 @@ export function ActivityScreen() {
     return (
       <button type="button" className="fs-run fs-act__row" key={key} ref={(node) => { if (node) rowButtons.current.set(key, node); else rowButtons.current.delete(key); }} data-state={run.status} aria-current={key === currentId || undefined} onClick={() => open(run)} data-testid="activity-run">
         <span className="fs-run__kind" data-kind={run.kind}>
-          {run.kind === 'skill_audit' ? t('Skills audit') : t(run.kind)}
+          {run.kind === 'skill_audit' ? t('Skills audit') : t(KIND_WORD[run.kind] ?? run.kind)}
         </span>
         <span className="fs-run__main">
           <span className="fs-row__name">
@@ -888,7 +891,6 @@ export function ActivityScreen() {
             <span className="fs-run__detail fs-act__attention-reason">
               {t(att.reason)}
               {att.detail ? ` · ${att.detail}` : ''}
-              {att.since ? ` — ${relativeTime(att.since)}` : ''}
             </span>
           )}
           {/* CMP-05: lifecycle / wait cause / connection identity+age — three
@@ -896,7 +898,7 @@ export function ActivityScreen() {
               line above (see src/attention.py's module docstring). */}
           {att && (
             <span className="fs-act__attention-meta" data-health={att.connectionHealth}>
-              <span className="fs-act__lifecycle-badge" data-lifecycle={att.lifecycle}>{t(LIFECYCLE_LABEL[att.lifecycle])}</span>
+              {att.lifecycle !== 'finished' && <span className="fs-act__lifecycle-badge" data-lifecycle={att.lifecycle}>{t(LIFECYCLE_LABEL[att.lifecycle])}</span>}
               {WAIT_CAUSE_LABEL[att.waitCause] && <span className="fs-act__wait-badge">{t(WAIT_CAUSE_LABEL[att.waitCause]!)}</span>}
               {att.signal.ageS !== null && (
                 <span
@@ -924,9 +926,9 @@ export function ActivityScreen() {
               )}
             </span>
           )}
-          <span className="fs-row__meta">{[relativeTime(run.startedAt), duration(run.startedAt, run.finishedAt)].filter(Boolean).join(' · ')}</span>
           {(failed || run.stale) && <span className="fs-row__meta">{t('Last known activity')}</span>}
         </span>
+        <span className="fs-row__meta fs-act__when">{[relativeTime(run.startedAt), duration(run.startedAt, run.finishedAt)].filter(Boolean).join(' · ')}</span>
         {att?.unread && <span className="fs-act__unread-dot" aria-hidden="true" data-testid="activity-unread-dot" />}
         {/* CMP-05: "botón: aprobar / responder / abrir / reintentar /
             reconectar" — opens the SAME detail pane the row itself opens
@@ -959,8 +961,8 @@ export function ActivityScreen() {
     <div className="fs-screen fs-act" data-testid="activity">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Activity')}</h1>
-          <p className="fs-prose fs-act__lede">{waiting > 0 ? tn(waiting, '{n} thing is waiting for your decision.', '{n} things are waiting for your decision.') : t('Conversations, tasks, renders and approvals. Work continues when you leave a chat.')}</p>
+          <h1 className="fs-screen__title" title={t('Conversations, tasks, renders and approvals. Work continues when you leave a chat.')}>{t('Activity')}</h1>
+          {waiting > 0 && <p className="fs-prose fs-act__lede">{tn(waiting, '{n} thing is waiting for your decision.', '{n} things are waiting for your decision.')}</p>}
         </div>
         <div className="fs-act__head-actions">
           {/* CMP-05: MRU "último agente usado" — only shown when it is not
@@ -977,6 +979,9 @@ export function ActivityScreen() {
               testId="activity-mru-continue"
             />
           )}
+          {updatedAt && <p className="fs-act__freshness">{t('Last checked {time}', { time: new Date(updatedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}</p>}
+          <TracePanel />
+          <GatePanel />
           <Button variant="secondary" size="sm" icon={RefreshCw} label={t('Refresh')} loading={refreshing} onClick={() => void reload()} testId="activity-refresh" />
         </div>
       </header>
@@ -991,12 +996,7 @@ export function ActivityScreen() {
           {t('Could not refresh {what}. Any retained rows are last known activity, not current status. Use Refresh to try again.', { what: degraded.join(', ') })}
         </p>
       )}
-      {updatedAt && <p className="fs-act__freshness">{t('Last checked {time}', { time: new Date(updatedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}</p>}
-
       <QueuePanel items={queue} busyId={queueBusy} onPrioritize={(item) => void prioritizeQueued(item)} />
-
-      <TracePanel />
-      <GatePanel />
 
       <div className="fs-tabs" role="tablist" aria-label={t('Filter activity')}>
         {FILTERS.map((entry) => (
@@ -1357,12 +1357,7 @@ export function ActivityScreen() {
                 </>
               )}
             </section>
-          ) : (
-            <div className="fs-act__blank">
-              <ActivityIcon size={28} aria-hidden="true" />
-              <p className="fs-prose">{t('Pick a row to read what it produced, approve or deny what is waiting, or run it again.')}</p>
-            </div>
-          )}
+          ) : null}
         </div>
       </div>
 

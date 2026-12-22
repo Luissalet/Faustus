@@ -345,8 +345,7 @@ export function ProcessesScreen() {
     <div className="fs-screen fs-proc" data-testid="processes-screen">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Processes')}</h1>
-          <p className="fs-prose">{t('What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.')}</p>
+          <h1 className="fs-screen__title" title={t('What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.')}>{t('Processes')}</h1>
         </div>
         <div className="fs-set__row-actions">
           <label className="fs-proc__toggle">

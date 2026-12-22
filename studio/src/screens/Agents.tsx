@@ -127,10 +127,7 @@ export function AgentsScreen() {
     <div className="fs-screen fs-agents" data-testid="agents">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Agents')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {t('Who does the mechanical work, under what rules and with what knowledge.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Who does the mechanical work, under what rules and with what knowledge.')}>{t('Agents')}</h1>
         </div>
       </header>
       <LeasesCard />

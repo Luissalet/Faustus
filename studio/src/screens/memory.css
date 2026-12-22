@@ -6,8 +6,10 @@
 }
 
 .fs-memory__switches {
-  display: grid;
-  gap: var(--fs-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
 }
 
 .fs-memory__skills-link {
@@ -300,7 +302,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--fs-space-2);
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   font-weight: 600;
 }
 

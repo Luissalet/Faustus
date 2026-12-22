@@ -1982,10 +1982,7 @@ export function ContextScreen() {
     <div className="fs-screen fs-ctx" data-testid="context">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Context')}</h1>
-          <p className="fs-prose fs-ctx__lede">
-            {t('One compiler decides what the model is told. This is where you read that decision back: what went into a prompt, what did not, and why.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('One compiler decides what the model is told. This is where you read that decision back: what went into a prompt, what did not, and why.')}>{t('Context')}</h1>
         </div>
         {mode !== null && mode !== 'live' && (
           <p className="fs-notice" data-tone="warning" data-testid="context-mode-notice">

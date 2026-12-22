@@ -540,7 +540,7 @@ export function ResearchScreen() {
   const [editing, setEditing] = useState<Job | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Job | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
-  const [hint] = useState(() => HINTS[Math.floor(Math.random() * HINTS.length)]);
+  const [hint] = useState(() => t(HINTS[Math.floor(Math.random() * HINTS.length)]));
   const followers = useRef<Map<string, AbortController>>(new Map());
   const queryRef = useRef<HTMLTextAreaElement>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -829,8 +829,7 @@ export function ResearchScreen() {
     <div className="fs-screen fs-rs" data-testid="research">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Deep Research')}</h1>
-          <p className="fs-prose fs-rs__lede">{t('Ask something worth several searches. Faustus plans, reads, reflects and writes a report with its sources.')}</p>
+          <h1 className="fs-screen__title" title={t('Ask something worth several searches. Faustus plans, reads, reflects and writes a report with its sources.')}>{t('Deep Research')}</h1>
         </div>
         <div className="fs-inline">
           <Link className="fs-btn" data-variant="ghost" data-size="sm" to="/library?type=research">

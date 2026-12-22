@@ -1,14 +1,13 @@
 .dojo {
   --dojo-pad: var(--fs-space-5);
   min-width: 0;
-  width: min(100%, 1160px);
-  margin: 0 auto;
-  padding: var(--dojo-pad);
+  width: 100%;
+  padding: 0;
   color: var(--fs-text-1);
 }
 .dojo h1, .dojo h2, .dojo h3, .dojo p { margin: 0; }
-.dojo h1 { font-size: var(--fs-f4); letter-spacing: -.01em; }
-.dojo h2 { font-size: var(--fs-f4); letter-spacing: -.015em; }
+.dojo h1 { font-size: var(--fs-title-size); }
+.dojo h2 { font-size: var(--fs-title-size); }
 .dojo h3 { font-size: var(--fs-f3); overflow-wrap: anywhere; }
 .dojo p { line-height: 1.55; }
 .dojo-header, .dojo-section-heading, .dojo-mark-heading, .dojo-attempts-heading,
@@ -16,8 +15,9 @@
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: var(--fs-space-3);
 }
-.dojo-header > div { display: grid; gap: var(--fs-space-1); }
-.dojo-header p, .dojo-meta, .dojo-mark-heading p { color: var(--fs-text-2); }
+.dojo-header > div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.dojo-header p { color: var(--fs-text-3); font-size: var(--fs-label-size); }
+.dojo-meta, .dojo-mark-heading p { color: var(--fs-text-2); }
 .dojo-meta, .dojo-mark-heading p { font-size: var(--fs-f2); overflow-wrap: anywhere; }
 .dojo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2); }
 .dojo-tabs {

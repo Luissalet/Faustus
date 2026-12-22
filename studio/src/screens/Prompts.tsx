@@ -179,8 +179,7 @@ export function PromptsScreen() {
     <div className="fs-screen" data-testid="prompts">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Prompts')}</h1>
-          <p className="fs-prose">{t('Saved prompts and templates. Using one pastes it into a chat — nothing here sends by itself.')}</p>
+          <h1 className="fs-screen__title" title={t('Saved prompts and templates. Using one pastes it into a chat — nothing here sends by itself.')}>{t('Prompts')}</h1>
         </div>
         <div className="fs-screen__actions">
           <Button variant="secondary" size="sm" icon={Upload} label={t('Import')} onClick={() => setImportOpen(true)} />

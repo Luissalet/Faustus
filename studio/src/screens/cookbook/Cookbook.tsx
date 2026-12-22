@@ -88,11 +88,8 @@ export function CookbookScreen() {
     <div className="fs-screen fs-ck" data-testid="cookbook">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Cookbook')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {t('What fits this machine, what is already here, and the engines that serve it.')}
-            {live ? ` ${tn(live, '{n} session live.', '{n} sessions live.')}` : ''}
-          </p>
+          <h1 className="fs-screen__title" title={t('What fits this machine, what is already here, and the engines that serve it.')}>{t('Cookbook')}</h1>
+          {live > 0 && <p className="fs-prose">{tn(live, '{n} session live.', '{n} sessions live.')}</p>}
         </div>
         <ServerPicker />
       </header>

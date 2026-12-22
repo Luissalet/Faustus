@@ -107,6 +107,14 @@
   min-inline-size: 0;
 }
 
+.fs-au__layout:has(> .fs-au__pane > .fs-au__blank) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fs-au__pane:has(> .fs-au__blank) {
+  display: none;
+}
+
 .fs-au__pane {
   min-inline-size: 0;
   position: sticky;

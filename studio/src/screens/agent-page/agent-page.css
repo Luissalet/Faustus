@@ -25,7 +25,7 @@
 .fs-agp-rank { font-size: var(--fs-f0); font-weight: 600; padding: 1px 8px; border-radius: var(--fs-radius-pill); background: var(--fs-surface-3); color: var(--fs-text-2); }
 .fs-agp-avatar {
   position: relative; display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: var(--fs-radius-panel);
-  background: color-mix(in srgb, var(--agp-c) 22%, var(--fs-surface-2)); color: var(--agp-c); font-weight: 600; font-size: var(--fs-f4);
+  background: color-mix(in srgb, var(--agp-c) 22%, var(--fs-surface-2)); color: var(--agp-c); font-weight: 600; font-size: var(--fs-title-size);
   border: 2px solid var(--agp-c);
 }
 .fs-agp-dot { display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--fs-text-3); }

@@ -54,7 +54,9 @@ export default function Piece({ url, path }: { url: string; path: string }) {
       const key = new THREE.DirectionalLight(tone('--fs-text-1', 'white'), 2.1);
       key.position.set(middle.x + reach, middle.y + reach * 1.6, middle.z + reach * .9);
       scene.add(key);
-      const grid = new THREE.GridHelper(reach * 2.4, 24, tone('--fs-text-off', 'gray'), tone('--fs-border', 'gray'));
+      const grid = new THREE.GridHelper(reach * 2.4, 24, tone('--fs-text-off', 'gray'), tone('--fs-text-off', 'gray'));
+      grid.material.transparent = true;
+      grid.material.opacity = .22;
       grid.position.set(middle.x, box.min.y, middle.z);
       scene.add(grid);
       const camera = new THREE.PerspectiveCamera(34, 1, reach / 200, reach * 60);

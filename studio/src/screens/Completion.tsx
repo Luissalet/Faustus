@@ -974,10 +974,7 @@ export function CompletionScreen() {
     <div className="fs-screen fs-cmp" data-testid="completion">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Completion')}</h1>
-          <p className="fs-prose fs-cmp__lede">
-            {t('What each turn did beyond the literal ask, what it refused and why, and how it ended. A run that ran out of budget, a run that had nothing left worth doing and a run that stopped with work still open are three different endings here, and they never wear each other’s colours.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('What each turn did beyond the literal ask, what it refused and why, and how it ended. A run that ran out of budget, a run that had nothing left worth doing and a run that stopped with work still open are three different endings here, and they never wear each other’s colours.')}>{t('Completion')}</h1>
         </div>
         <div className="fs-inline">
           <Button

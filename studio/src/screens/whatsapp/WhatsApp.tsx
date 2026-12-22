@@ -625,8 +625,7 @@ export function WhatsAppScreen() {
     <div className="fs-screen fs-wa" data-testid="whatsapp-screen">
       <header className="fs-screen__head fs-wa__head">
         <div>
-          <h1 className="fs-screen__title">{t('WhatsApp')}</h1>
-          <p className="fs-prose">{t('Your own account through a local bridge: read what people wrote, answer from a chat, get a daily digest card.')}</p>
+          <h1 className="fs-screen__title" title={t('Your own account through a local bridge: read what people wrote, answer from a chat, get a daily digest card.')}>{t('WhatsApp')}</h1>
         </div>
         {status && <StatusPill status={status} />}
         {status && connected && <SetupPanel status={status} onChanged={reloadStatus} say={say} />}

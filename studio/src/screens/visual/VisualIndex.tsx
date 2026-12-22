@@ -158,8 +158,7 @@ export function VisualIndexScreen() {
     <div className="fs-vix" data-screen="visual-index">
       <header className="fs-vix__head">
         <div>
-          <h1>{t('Visual index')}</h1>
-          <p>{t('Search PDFs, pictures and web pages by what they look like: tables, diagrams, charts, scans.')}</p>
+          <h1 title={t('Search PDFs, pictures and web pages by what they look like: tables, diagrams, charts, scans.')}>{t('Visual index')}</h1>
         </div>
       </header>
 

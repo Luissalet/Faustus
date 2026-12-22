@@ -92,7 +92,9 @@
   grid-template-areas:
     'weekdays day'
     'grid day';
-  gap: var(--fs-space-3);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px var(--fs-space-3);
+  min-block-size: max(560px, calc(100dvh - 230px));
 }
 
 .fs-cal__weekdays {
@@ -109,7 +111,8 @@
   grid-area: grid;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 2px;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
 }
 
 .fs-cal__cell {

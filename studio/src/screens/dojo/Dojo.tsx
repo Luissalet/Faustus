@@ -297,7 +297,7 @@ export function DojoScreen() {
 
   return <section className="dojo" data-testid="dojo">
     <header className="dojo-header">
-      <div><h1>{t('Dojo')}</h1><p>{t('Exams, reviews and lessons for each station.')}</p></div>
+      <div><h1 title={t('Exams, reviews and lessons for each station.')}>{t('Dojo')}</h1></div>
       {section === 'exams' && <Button icon={Plus} variant="primary" label={t('New exam')} onClick={() => setCreating(!creating)} />}
     </header>
     <nav aria-label={t('Dojo sections')} className="dojo-tabs">

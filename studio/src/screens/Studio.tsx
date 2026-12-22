@@ -128,6 +128,7 @@ import { CoordinationStatus } from './studio/CoordinationStatus';
   import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
 import { autoOpenEnabled, isWideTab } from './studio/panel';
+import { LINE_BACK, lineIsOff } from '../shell/useLine';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
 import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
@@ -198,6 +199,9 @@ const PANE_KEY = 'faustus_studio_pane';
    document or a draft (see readLayoutFor/writeLayoutFor below and
    `setLayout`: neither touches sessionId, doc.id or any adapter save). */
 type StudioLayout = 'conversation' | 'document' | 'review';
+/** The conversations opened in this window, as they were when left: coming back is instant. */
+const openedBefore = new Map<string, { turns: Turn[]; title: string }>();
+
 const LAYOUT_KEY_PREFIX = 'faustus_studio_layout:';
 /* Sessions opened in Nobody mode, deleted when the mode ends or the page
    comes back. NOT the previous interface's key (`ody-incognito-sessions`):
@@ -906,6 +910,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const current = useMemo(() => sessions?.find((s) => s.id === sessionId) ?? null, [sessions, sessionId]);
   const isMobile = usePlatform() === 'mobile';
   /** The head's own place for the keys that belong to the transcript below (search, objective). */
+  /** Whose turns are on screen, and whether they are still the ones from the last visit. */
+  const turnsOf = useRef<string | null>(null);
+  const [catchingUp, setCatchingUp] = useState(false);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   /** On a phone the open panel puts its own key, with all its tabs, in the row of views. */
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
@@ -1284,6 +1291,16 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       .finally(() => { if (!controller.signal.aborted) setRoutesPending(false); });
     return () => controller.abort();
   }, [loadSessions]);
+  // The line is back: what failed without it is asked again, and a message waiting to go out goes.
+  useEffect(() => {
+    const back = () => {
+      setExecutionReload((n) => n + 1);
+      void listModels().then(setRoutes).catch(() => undefined);
+      void loadSessions().then(setSessions).catch(() => undefined);
+    };
+    window.addEventListener(LINE_BACK, back);
+    return () => window.removeEventListener(LINE_BACK, back);
+  }, [loadSessions]);
   useEffect(() => {
     if (sessionId && sessions && !sessions.some((s) => s.id === sessionId)) refreshSessions();
     // Only when another conversation is opened: a brand-new one is not in the list yet and does not need to be.
@@ -1536,6 +1553,15 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       .catch(() => undefined);
   }, []);
 
+  /* What was on screen when a conversation was last open here shows at once;
+     the saved history follows and replaces it. */
+  useEffect(() => {
+    if (busy || !sessionId || !turns?.length || turnsOf.current !== sessionId) return;
+    openedBefore.delete(sessionId);
+    openedBefore.set(sessionId, { turns, title });
+    if (openedBefore.size > 12) openedBefore.delete(openedBefore.keys().next().value as string);
+  }, [turns, title, busy, sessionId]);
+
   /* History: whenever the session in the URL changes — except the session
      this screen just created for a first message, whose stream is live. */
   useEffect(() => {
@@ -1547,6 +1573,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     }
     if (sessionId && freshRef.current === sessionId) {
       freshRef.current = null;
+      turnsOf.current = sessionId;
       return;
     }
     controllerRef.current?.abort();
@@ -1567,10 +1594,15 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       setRouteId(pickedRouteId());
       return;
     }
-    setTurns(null);
+    const before = openedBefore.get(sessionId);
+    turnsOf.current = sessionId;
+    setTurns(before?.turns ?? null);
+    if (before) { setTitle(before.title); pinnedRef.current = true; }
+    setCatchingUp(Boolean(before));
     const epoch = runEpoch.current;
     const controller = new AbortController();
     turnsFromHistory(sessionId, controller.signal)
+      .finally(() => { if (!controller.signal.aborted) setCatchingUp(false); })
       .then((result) => {
         if (controller.signal.aborted || visibleSession.current !== sessionId || runEpoch.current !== epoch || controllerRef.current) return;
         setTitle(result.name);
@@ -1578,7 +1610,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         // A send whose view closed before its response is settled here when
         // the saved history holds its client id.
         settleLandedOutbox(sessionId, result.turns);
-        pinnedRef.current = true;
+        if (!before) pinnedRef.current = true;
         if (result.model) {
           // The model list may still be loading (both requests leave at page
           // load): seen live, a conversation held on the 8081 llama-server
@@ -1598,7 +1630,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         refreshStaleWires(sessionId);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLoadError(t('Could not open this conversation.'));
+        if (!controller.signal.aborted && !before) setLoadError(t('Could not open this conversation.'));
       });
     void loadAgentProgress(sessionId, controller.signal).then((todos) => {
       if (controller.signal.aborted || !todos.length) return;
@@ -4626,7 +4658,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             brain={!knobs.noMemory && !knobs.incognito} onBrain={on => setKnobs(k => ({ ...k, noMemory: !on }))} />
         </Suspense>}
         <CoordinationStatus sessionId={sessionId} projectId={project?.id} busy={busy} />
-        {executionBlocked && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
+        {executionBlocked && !(executionFailed && lineIsOff()) && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
           {executionFailed ? t('Could not load project execution preferences. Your draft is kept; retry before sending.') : t('Loading project execution preferences… Your draft is kept.')}
           {executionFailed && <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setExecutionReload(value => value + 1)} />}
         </div>}
@@ -4645,7 +4677,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           busy={busy}
           pending={pending}
           preparing={preparingMessage}
-          sendBlocked={executionBlocked || (routesPending && !groupMode)}
+          sendBlocked={executionBlocked || (routesPending && !groupMode) || catchingUp}
           knobs={{ ...knobs, autonomyPreset: effectiveAutonomy }}
           onSetAutonomyPreset={value => pickExecution('autonomy_preset', value)}
           initialResponseTimeoutS={executionPicks.initial_response_timeout_s ?? executionDefaults.initial_response_timeout_s}

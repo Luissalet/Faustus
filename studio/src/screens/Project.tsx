@@ -885,8 +885,7 @@ export function ProjectScreen() {
         </div>
         <header className="fs-screen__head">
           <div>
-            <h1 className="fs-screen__title">{t('New project')}</h1>
-            <p className="fs-prose fs-pj__lede">{t('A project groups a folder, instructions, memory and conversations. The agent follows its manners inside that folder.')}</p>
+            <h1 className="fs-screen__title" title={t('A project groups a folder, instructions, memory and conversations. The agent follows its manners inside that folder.')}>{t('New project')}</h1>
           </div>
         </header>
         <div className="fs-panel">

@@ -187,10 +187,7 @@ export function AlternativesScreen() {
     <div className="fs-screen fs-alt" data-testid="alternatives">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Alternatives')}</h1>
-          <p className="fs-prose fs-alt__lede">
-            {t('Try more than one approach to the same task, each isolated from the other and from your own edits, then compare and apply the one you want — never a silent overwrite.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Try more than one approach to the same task, each isolated from the other and from your own edits, then compare and apply the one you want — never a silent overwrite.')}>{t('Alternatives')}</h1>
         </div>
         <div className="fs-inline">
           <label className="fs-alt__project-picker">

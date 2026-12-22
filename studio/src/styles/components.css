@@ -404,7 +404,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--fs-space-2);
-  padding: var(--fs-space-6) var(--fs-space-4);
+  padding: var(--fs-space-5) 0;
   color: var(--fs-text-2);
 }
 

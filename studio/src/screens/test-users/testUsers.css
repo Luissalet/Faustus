@@ -1,14 +1,14 @@
-.tu { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%; min-height: 0; color: var(--fs-text-1); font-size: .84rem; }
+.tu { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%; min-height: 0; color: var(--fs-text-1); font-size: var(--fs-f2); }
 .tu h1, .tu h2, .tu p, .tu ul, .tu ol, .tu figure { margin: 0; padding: 0; }
-.tu h1 { font-size: .95rem; font-weight: 600; padding: var(--fs-space-2) var(--fs-space-3); }
-.tu h2 { font-size: .95rem; font-weight: 600; }
+.tu h1 { font-size: var(--fs-f3); font-weight: 600; padding: var(--fs-space-2) var(--fs-space-3); }
+.tu h2 { font-size: var(--fs-f3); font-weight: 600; }
 .tu ul, .tu ol { list-style: none; max-width: none; }
 .tu > aside { border-right: 1px solid var(--fs-border); overflow: auto; padding: var(--fs-space-3) var(--fs-space-2); }
 .tu > aside > button { display: flex; justify-content: space-between; gap: var(--fs-space-2); width: 100%; min-height: 28px; align-items: center; padding: 0 var(--fs-space-3);
   border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tu > aside > button:hover { background: var(--fs-surface-1); }
 .tu > aside > button[aria-pressed="true"] { background: var(--fs-surface-2); font-weight: 600; }
-.tu small, .tu-quiet { color: var(--fs-text-2); font-weight: 400; font-size: .78rem; }
+.tu small, .tu-quiet { color: var(--fs-text-2); font-weight: 400; font-size: var(--fs-f1); }
 .tu-main { overflow: auto; min-width: 0; padding: var(--fs-space-4); display: grid; align-content: start; gap: var(--fs-space-3); }
 .tu-head { display: flex; align-items: center; gap: var(--fs-space-3); flex-wrap: wrap; }
 .tu-head h2 { flex: 1 1 auto; }
@@ -22,7 +22,7 @@
 .tu-errands > li { display: flex; align-items: center; gap: var(--fs-space-2); padding: 6px 0; border-top: 1px solid var(--fs-border); }
 .tu-errands > li > div { flex: 1 1 auto; min-width: 0; }
 .tu-errands > li[data-off] p { color: var(--fs-text-2); text-decoration: line-through; }
-.tu-link { border: 0; background: none; padding: 2px 0; color: var(--fs-text-1); font: inherit; font-size: .78rem; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.tu-link { border: 0; background: none; padding: 2px 0; color: var(--fs-text-1); font: inherit; font-size: var(--fs-f1); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 .tu-link .tu-quiet, .tu-visit [role=status] .tu-quiet { margin-left: 8px; display: inline-block; }
 .tu-notice { display: flex; align-items: center; gap: var(--fs-space-3); padding: 6px 10px; border: 1px solid var(--fs-border); border-radius: 5px; background: var(--fs-surface-1); overflow-wrap: anywhere; }
 .tu-filter { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -31,7 +31,7 @@
 .tu-findings > li { padding: 8px 0 8px 12px; border-top: 1px solid var(--fs-border); box-shadow: inset 3px 0 0 var(--fs-border); overflow-wrap: anywhere; }
 .tu-findings > li[data-level="1"] { box-shadow: inset 3px 0 0 var(--fs-danger); }
 .tu-findings > li[data-level="2"] { box-shadow: inset 3px 0 0 var(--fs-warning); }
-.tu-new { margin-left: 8px; font-size: .74rem; border: 1px solid var(--fs-border); border-radius: 3px; padding: 0 5px; }
+.tu-new { margin-left: 8px; font-size: var(--fs-f0); border: 1px solid var(--fs-border); border-radius: 3px; padding: 0 5px; }
 .tu-visit { display: grid; gap: var(--fs-space-3); min-width: 0; }
 .tu-film { width: 100%; max-width: 960px; max-height: 62vh; background: var(--fs-surface-2); border-radius: 2px; }
 .tu p.tu-snag { box-shadow: inset 3px 0 0 var(--fs-warning); padding-left: 12px; max-width: 75ch; line-height: 1.5; }

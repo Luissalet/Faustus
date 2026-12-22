@@ -625,8 +625,7 @@ export function CompareScreen() {
     <div className="fs-screen fs-cmp" data-testid="compare" data-running={running || undefined} data-panes={paneCount}>
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Compare')}</h1>
-          <p className="fs-prose fs-cmp__lede">{t(MODE_HELP[opts.mode])}</p>
+          <h1 className="fs-screen__title" title={t(MODE_HELP[opts.mode])}>{t('Compare')}</h1>
         </div>
         <div className="fs-inline">
           <Button variant="ghost" size="sm" icon={Trophy} label={t('Scoreboard')} onClick={() => setScoreOpen(true)} testId="compare-scoreboard" />

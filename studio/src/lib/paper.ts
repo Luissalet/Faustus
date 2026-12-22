@@ -206,6 +206,21 @@ export function refineChange(source: string, change: TextChange): TextChange[] {
   return same * 2 >= Math.max(gone.length, middle.after.length) && parts.length <= 8 ? parts : [middle];
 }
 
+/** A change in source code, line by line: what is alike at its two ends stays out, whole lines only. */
+export function refineLines(source: string, change: TextChange): TextChange[] {
+  const before = source.slice(change.start, change.end).split('\n');
+  const after = change.after.split('\n');
+  let head = 0;
+  while (head < before.length - 1 && head < after.length - 1 && before[head] === after[head]) head += 1;
+  let tail = 0;
+  while (tail < before.length - head - 1 && tail < after.length - head - 1 && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  const size = (lines: string[]) => lines.reduce((n, line) => n + line.length + 1, 0);
+  return [{
+    id: change.id, start: change.start + size(before.slice(0, head)), end: change.end - size(before.slice(before.length - tail)),
+    after: after.slice(head, after.length - tail).join('\n'),
+  }];
+}
+
 /** Changes in reading order without the ones that step on another: those cannot be shown in place. */
 export function layable(changes: TextChange[]): { laid: TextChange[]; loose: string[] } {
   const laid: TextChange[] = [];

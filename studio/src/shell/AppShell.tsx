@@ -13,7 +13,7 @@ import { Skeleton } from '../components';
 import { NotFound } from '../screens/NotFound';
 
 import { StatusPulse } from './StatusPulse';
-import { StatusBar } from './StatusBar';
+import { LineNote, StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
 import { followKeyLight } from './keyLight';
 import { BrandMark } from './BrandMark';
@@ -392,6 +392,7 @@ export function AppShell() {
         />
         {navMode === 'hidden' && <NavPeek />}
         <RouteStage />
+        <LineNote />
         {platform !== 'mobile' && <StatusBar sphere={navMode === 'hidden'} />}
         {paletteLoaded && (
           <Suspense fallback={null}>

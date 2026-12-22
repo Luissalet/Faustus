@@ -397,10 +397,8 @@ export function AutomationsScreen() {
     <div className="fs-screen fs-au" data-testid="automations" data-selecting={selecting || undefined}>
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Automations')}</h1>
-          <p className="fs-prose fs-au__lede">
-            {tasks ? `${tn(active, '{n} active', '{n} active#')} ${t('of {total}. Each one says when it fires and what it does.', { total: tasks.length })}` : t('Each one says when it fires and what it does.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Each one says when it fires and what it does.')}>{t('Automations')}</h1>
+          {tasks && tasks.length > 0 && <p className="fs-prose fs-au__lede">{t('{n} of {total} active', { n: active, total: tasks.length })}</p>}
         </div>
         <div className="fs-au__head-actions">
           {tasks && tasks.length > 0 && (

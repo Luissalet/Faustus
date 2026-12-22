@@ -18,7 +18,7 @@
 .fs-dlv__item-title { font-weight: 600; overflow-wrap: anywhere; }
 .fs-dlv__detail { display: grid; gap: var(--fs-space-3); min-inline-size: 0; }
 .fs-dlv__title-row { display: flex; gap: var(--fs-space-3); align-items: center; flex-wrap: wrap; }
-.fs-dlv__title { margin: 0; font-size: var(--fs-f4); overflow-wrap: anywhere; }
+.fs-dlv__title { margin: 0; font-size: var(--fs-title-size); overflow-wrap: anywhere; }
 .fs-dlv__block {
   display: grid; gap: var(--fs-space-3); min-inline-size: 0; padding: var(--fs-space-4);
   background: var(--fs-surface-1); border: 1px solid var(--fs-border); border-radius: 10px;

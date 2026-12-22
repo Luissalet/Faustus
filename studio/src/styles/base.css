@@ -66,6 +66,37 @@
   box-shadow: none;
 }
 
+/* A field with an icon in front is one control: the box is the wrapper's. */
+.fs-app :is([class*='__search'], .fs-set__find, .fs-docs__find):has(> svg):has(> input) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  block-size: auto;
+  min-block-size: var(--fs-control-md);
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--fs-radius-control);
+  background: var(--fs-input);
+  box-shadow: inset 0 0 0 1px var(--fs-line), 0 1px 0 var(--fs-border);
+  color: var(--fs-text-3);
+}
+
+.fs-app :is([class*='__search'], .fs-set__find, .fs-docs__find):has(> svg) > input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fs-text-1);
+  outline: none; /* guard-ok: the wrapper takes the ring (focus-within) */
+}
+
+.fs-app :is([class*='__search'], .fs-set__find, .fs-docs__find):has(> svg):focus-within {
+  box-shadow: inset 0 0 0 1px var(--fs-focus), 0 0 0 2px var(--fs-accent-veil);
+}
+
 /* ── Native controls, dressed once for every screen ──
    Zero-specificity descendants, so any component can still draw its own. */
 .fs-app :where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], input[type='date'], input[type='time'], input[type='datetime-local'], select, textarea) {

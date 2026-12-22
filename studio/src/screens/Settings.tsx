@@ -1835,10 +1835,7 @@ export function SettingsScreen() {
     <div className="fs-screen fs-set" data-testid="settings">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Settings')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {t('Find a setting or choose an area. Changes are saved in each section.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Find a setting or choose an area. Changes are saved in each section.')}>{t('Settings')}</h1>
         </div>
       </header>
       {(section === 'agent' || section === 'security') && <GlobalApprovalControl variant="settings" />}

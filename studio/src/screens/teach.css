@@ -1,13 +1,13 @@
 .fs-teach { display: grid; gap: var(--fs-space-4); align-content: start; }
-.fs-teach__dim { color: var(--fs-text-3); font-size: 12px; }
+.fs-teach__dim { color: var(--fs-text-3); font-size: var(--fs-f1); }
 .fs-teach__error { margin: 0; color: var(--fs-danger); }
 .fs-teach__form { display: flex; flex-wrap: wrap; gap: var(--fs-space-3); align-items: end; }
-.fs-teach__form label > span { display: block; margin-block-end: 4px; font-size: 12px; color: var(--fs-text-3); }
+.fs-teach__form label > span { display: block; margin-block-end: 4px; font-size: var(--fs-f1); color: var(--fs-text-3); }
 .fs-teach__form input, .fs-teach__form select { min-block-size: 30px; padding: 4px 8px; font: inherit; color: var(--fs-text-1); background: var(--fs-surface-1); border: 1px solid var(--fs-border-strong); border-radius: 5px; }
 .fs-teach__grow { flex: 1 1 240px; }
 .fs-teach__grow input { inline-size: 100%; }
 .fs-teach__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); }
-.fs-teach__bar h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.fs-teach__bar h2 { margin: 0; font-size: var(--fs-f3); font-weight: 600; }
 .fs-teach__bar > :last-child { margin-inline-start: auto; }
 .fs-teach__live { display: grid; gap: var(--fs-space-3); padding-block-end: var(--fs-space-4); border-block-end: 1px solid var(--fs-border); }
 .fs-teach__outline { margin: 0; padding-inline-start: 28px; }
@@ -24,11 +24,11 @@
 .fs-teach__block .fs-teach__bar > :last-child { margin-inline-start: 0; }
 .fs-teach__option { display: flex; gap: 8px; align-items: center; padding-block: 4px; }
 .fs-teach__table, .fs-teach__side { inline-size: 100%; border-collapse: collapse; }
-.fs-teach__table th, .fs-teach__side th { padding: 6px 8px; font-size: 12px; font-weight: 500; text-align: start; color: var(--fs-text-3); border-block-end: 1px solid var(--fs-border); }
+.fs-teach__table th, .fs-teach__side th { padding: 6px 8px; font-size: var(--fs-f1); font-weight: 500; text-align: start; color: var(--fs-text-3); border-block-end: 1px solid var(--fs-border); }
 .fs-teach__table td, .fs-teach__side td { padding: 6px 8px; vertical-align: top; border-block-end: 1px solid var(--fs-border); }
 .fs-teach__value { overflow-wrap: anywhere; }
 .fs-teach__seg { display: inline-flex; border: 1px solid var(--fs-border-strong); border-radius: 5px; overflow: hidden; }
-.fs-teach__seg button { block-size: 24px; padding: 0 10px; font: inherit; font-size: 12px; color: var(--fs-text-3); background: none; border: 0; border-radius: 0; cursor: pointer; }
+.fs-teach__seg button { block-size: 24px; padding: 0 10px; font: inherit; font-size: var(--fs-f1); color: var(--fs-text-3); background: none; border: 0; border-radius: 0; cursor: pointer; }
 .fs-teach__seg button[aria-pressed='true'] { color: var(--fs-text-1); background: var(--fs-surface-3, var(--fs-surface-2)); font-weight: 600; }
 .fs-teach__side { table-layout: fixed; }
 .fs-teach__cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--fs-space-3); }

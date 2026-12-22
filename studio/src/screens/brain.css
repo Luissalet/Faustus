@@ -260,12 +260,12 @@
   flex-wrap: wrap;
 }
 .fs-brain__note-title {
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   font-weight: 600;
   cursor: text;
 }
 .fs-brain__title-input {
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   font-weight: 600;
   background: var(--fs-surface-2);
   border: 1px solid var(--fs-border-strong);

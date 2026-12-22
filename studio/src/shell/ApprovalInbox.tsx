@@ -63,7 +63,7 @@ export function ApprovalInbox() {
   };
   const levels: Record<string, string> = { trivial: 'Trivial', low: 'Low', medium: 'Medium', high: 'High' };
   return <section className="fs-approval-inbox" data-testid="approval-inbox">
-    <header><h1>{t('Approval inbox')}</h1><p>{t('Pending decisions from conversations, assistants and automations.')}</p></header>
+    <header><h1 title={t('Pending decisions from conversations, assistants and automations.')}>{t('Approval inbox')}</h1></header>
     {error && <div className="fs-approval-inbox__error" role="alert"><p>{t(error)}</p><Button label={t('Retry')} onClick={() => void read()} /></div>}
     {!ready && !error && <p role="status">{t('Loading…')}</p>}
     {ready && data.pending.length === 0 && <div className="fs-approval-inbox__empty" role="status"><CheckCheck size={28} aria-hidden="true" /><h2>{t('No decisions are waiting.')}</h2><p>{t('New requests will appear here. You can keep working in your conversations.')}</p><NavLink to="/studio" className="fs-btn" data-variant="secondary">{t('Open Studio')}</NavLink></div>}

@@ -1,8 +1,8 @@
 .fs-vix {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4, 1rem);
-  padding: var(--space-4, 1rem);
+  gap: var(--fs-space-4);
+  padding: var(--fs-space-4);
   min-width: 0;
   max-width: 100%;
   overflow-x: hidden;
@@ -10,34 +10,34 @@
 
 .fs-vix__head h1 {
   margin: 0;
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
 }
 
 .fs-vix__head p,
 .fs-vix__meta,
 .fs-vix__hint {
   margin: 0.25rem 0 0;
-  color: var(--muted, var(--fg-muted, inherit));
+  color: var(--fs-text-2);
   max-width: 46rem;
 }
 
 .fs-vix__notice,
 .fs-vix__error {
   padding: 0.75rem 1rem;
-  border: 1px solid var(--border, var(--line, currentColor));
-  border-radius: var(--radius, 6px);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
   overflow-wrap: anywhere;
 }
 
 .fs-vix__error {
-  border-color: var(--danger, var(--red, currentColor));
-  background: var(--danger-bg, transparent);
+  border-color: var(--fs-danger);
+  background: var(--fs-danger-soft);
 }
 
 .fs-vix__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4, 1rem);
+  gap: var(--fs-space-4);
 }
 
 @media (max-width: 800px) {
@@ -48,10 +48,10 @@
 
 .fs-vix__panel {
   min-width: 0;
-  border: 1px solid var(--border, var(--line, currentColor));
-  border-radius: var(--radius, 6px);
-  padding: var(--space-3, 0.75rem);
-  background: var(--panel, transparent);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
+  padding: var(--fs-space-3);
+  background: var(--fs-surface-1);
 }
 
 .fs-vix__panel--wide {
@@ -60,7 +60,7 @@
 
 .fs-vix__panel h2 {
   margin: 0 0 0.75rem;
-  font-size: var(--fs-f3);
+  font-size: var(--fs-body-size);
 }
 
 .fs-vix__panel h3 {
@@ -108,13 +108,13 @@
   color: inherit;
   cursor: pointer;
   padding: 0.35rem 0.4rem;
-  border-radius: var(--radius, 4px);
+  border-radius: var(--fs-radius-control);
 }
 
 .fs-vix__link:hover,
 .fs-vix__link:focus-visible {
-  background: var(--hover, transparent);
-  outline: 2px solid var(--focus, currentColor);
+  background: var(--fs-highlight);
+  outline: 2px solid var(--fs-focus);
   outline-offset: 1px;
 }
 
@@ -137,14 +137,14 @@
 .fs-vix__badge {
   font-size: var(--fs-f1);
   padding: 0.05rem 0.4rem;
-  border: 1px solid var(--border, var(--line, currentColor));
+  border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   white-space: nowrap;
 }
 
 .fs-vix__badge[data-warn='yes'],
 .fs-vix__failed {
-  color: var(--danger, var(--red, inherit));
+  color: var(--fs-danger);
 }
 
 .fs-vix__label {
@@ -172,13 +172,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-3, 0.75rem);
+  gap: var(--fs-space-3);
 }
 
 .fs-vix__hits {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: var(--space-3, 0.75rem);
+  gap: var(--fs-space-3);
 }
 
 .fs-vix__hit {
@@ -186,8 +186,8 @@
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-  border: 1px solid var(--border, var(--line, currentColor));
-  border-radius: var(--radius, 6px);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
   padding: 0.5rem;
 }
 
@@ -196,7 +196,7 @@
   max-height: 340px;
   object-fit: contain;
   object-position: top left;
-  background: var(--panel, Canvas);
+  background: var(--fs-surface-1);
   border-radius: 4px;
 }
 
@@ -215,5 +215,5 @@
 }
 
 .fs-vix__reading[data-vision='no'] {
-  color: var(--muted, var(--fg-muted, inherit));
+  color: var(--fs-text-2);
 }

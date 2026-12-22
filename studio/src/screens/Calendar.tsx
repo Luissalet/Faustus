@@ -777,10 +777,7 @@ export function CalendarScreen() {
     <div className="fs-screen fs-cal" data-testid="calendar" data-view={view}>
       <header className="fs-screen__head fs-cal__head">
         <div>
-          <h1 className="fs-screen__title">{t('Calendar')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {t('Write below in your own words ("lunch with Marta on Friday at 2") or press N. Arrows move, T is today, and in the week you can drag.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Write below in your own words ("lunch with Marta on Friday at 2") or press N. Arrows move, T is today, and in the week you can drag.')}>{t('Calendar')}</h1>
         </div>
         <div className="fs-cal__tools">
           <IconButton icon={Search} label={t('Search events')} size="sm" data-on={searching || undefined} onClick={() => { setSearching((v) => !v); if (searching) setQuery(''); }} testId="cal-search-toggle" />

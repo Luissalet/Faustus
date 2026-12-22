@@ -5,7 +5,7 @@ import type { CanvasCheck, HarnessCheck, HarnessSummary } from '../../adapters/c
 import { commitFiles, commitProposal, fileDiff, restoreCheckpoint, revertFile } from '../../adapters/workspace';
 import { Rich } from '../rich';
 import { t, tn } from '../../i18n';
-import { harnessOutcomeWords } from './harness-status';
+import { harnessOutcomeWords, VERDICT_WORDS } from './harness-status';
 import { SavedEvidence } from './SavedEvidence';
 
 /**
@@ -314,7 +314,7 @@ export function HarnessCard({
 
       {(verdict || testsLine) && (
         <p className="fs-harness__line">
-          {verdict && <span>{t('Changes against what was claimed')}: <strong>{verdict}</strong>{summary.changeset?.confidence !== undefined ? ` (${Math.round(summary.changeset.confidence * 100)} %)` : ''}. </span>}
+          {verdict && <span title={summary.changeset?.confidence !== undefined ? `${t('Changes against what was claimed')}: ${verdict} (${Math.round(summary.changeset.confidence * 100)} %)` : undefined}>{VERDICT_WORDS[verdict] ? t(VERDICT_WORDS[verdict]) : verdict} </span>}
           {testsLine && <span>{testsLine}. </span>}
         </p>
       )}

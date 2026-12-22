@@ -146,8 +146,7 @@ export function LoopCardsScreen() {
     <div className="fs-screen fs-loop" data-testid="loops">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Loop cards')}</h1>
-          <p className="fs-prose fs-loop__lede">{t('Before improving something, find the loop: the number that says whether it got better, how much it moves by itself, and the smallest change that counts. A later measurement is only a win or a loss when it passes that threshold; anything else is noise.')}</p>
+          <h1 className="fs-screen__title" title={t('Before improving something, find the loop: the number that says whether it got better, how much it moves by itself, and the smallest change that counts. A later measurement is only a win or a loss when it passes that threshold; anything else is noise.')}>{t('Loop cards')}</h1>
         </div>
         <Button variant="primary" icon={Plus} label={t('New loop card')} testId="loop-new" onClick={() => setCreating((v) => !v)} />
       </header>

@@ -39,8 +39,6 @@
   min-inline-size: 0;
   border-inline-end: 1px solid var(--fs-line);
   background: var(--hoard-grano), var(--hoard-cristal);
-  -webkit-backdrop-filter: var(--hoard-desenfoque);
-  backdrop-filter: var(--hoard-desenfoque);
 }
 
 .fs-studio__sessions-head {
@@ -526,8 +524,12 @@
   gap: var(--fs-space-3);
   color: var(--fs-text-1);
   line-height: var(--fs-body-line);
-  max-inline-size: 72ch;
+  max-inline-size: 84ch;
   word-break: break-word;
+}
+
+.fs-turn .fs-rich {
+  max-inline-size: none;
 }
 
 .fs-rich p {
@@ -1516,8 +1518,6 @@ button.fs-studio__git-chip:hover {
     inline-size: min(84vw, 320px);
     translate: -104% 0;
     background: var(--hoard-grano), var(--hoard-cristal-denso);
-    -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
-    backdrop-filter: var(--hoard-desenfoque-denso);
     box-shadow: var(--fs-shadow-overlay);
     transition: translate var(--fs-duration-slow) var(--fs-ease-out);
   }
@@ -1598,8 +1598,6 @@ button.fs-studio__git-chip:hover {
     translate: none;
     border: 0;
     background: var(--fs-canvas);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     box-shadow: none;
     transition: none;
   }
@@ -1653,7 +1651,7 @@ button.fs-studio__git-chip:hover {
   .fs-app .fs-studio__input:focus,
   .fs-app .fs-studio__input:focus-visible {
     /* Under 16 px a phone zooms the page to the field it focuses. */
-    font-size: 16px;
+    font-size: var(--fs-f3);
   }
 
   .fs-studio__seg {
@@ -2036,8 +2034,8 @@ button.fs-studio__git-chip:hover {
   display: flex;
   align-items: flex-start;
   gap: var(--fs-space-3);
-  inline-size: min(100% - var(--fs-space-5) * 2, 860px);
-  margin: 0 auto var(--fs-space-3);
+  inline-size: min(100% - 40px, 720px);
+  margin: 0 auto 8px;
   animation: fs-rise var(--fs-duration-normal) var(--fs-ease-out) both;
 }
 
@@ -4497,13 +4495,13 @@ aside.fs-panel {
 .fs-studio__add-options > .fs-icon-btn { justify-content: flex-start; inline-size: 100%; min-block-size: 36px; border-radius: var(--fs-radius-control); }
 .fs-studio__model-control {
   min-inline-size: 0;
-  max-inline-size: 18ch;
+  max-inline-size: 28ch;
 }
 .fs-studio__model-control .fs-studio__chip--model {
   max-inline-size: 100%;
 }
 .fs-studio__model-control .fs-studio__chip--model span {
-  max-inline-size: 12ch;
+  max-inline-size: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

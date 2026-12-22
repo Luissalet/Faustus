@@ -617,10 +617,7 @@ export function StateMirrorScreen() {
     <div className="fs-screen fs-stm" data-testid="state-mirror">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('State Mirror')}</h1>
-          <p className="fs-prose fs-stm__lede">
-            {t('What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.')}>{t('State Mirror')}</h1>
         </div>
         <div className="fs-inline">
           <Button

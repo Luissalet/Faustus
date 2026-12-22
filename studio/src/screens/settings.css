@@ -78,7 +78,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--fs-space-2);
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   font-weight: 600;
   margin-block-end: var(--fs-space-1);
 }
@@ -1851,7 +1851,7 @@
   border: 1px solid var(--fs-border);
   background: var(--fs-surface-2);
   font-family: var(--fs-font-mono);
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   color: var(--fs-text-1);
   user-select: all;
 }

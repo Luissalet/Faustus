@@ -48,7 +48,7 @@
 .fs-rcp__item-title { font-weight: 600; overflow-wrap: anywhere; }
 
 .fs-rcp__detail { display: grid; gap: var(--fs-space-4); min-inline-size: 0; }
-.fs-rcp__title { margin: 0; font-size: var(--fs-f4); overflow-wrap: anywhere; }
+.fs-rcp__title { margin: 0; font-size: var(--fs-title-size); overflow-wrap: anywhere; }
 
 .fs-rcp__block {
   display: grid;

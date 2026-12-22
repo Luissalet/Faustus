@@ -248,6 +248,28 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   white-space: nowrap;
 }
 
+/* No line: a strip over the status line, or at the top of a phone. */
+.fs-line-note {
+  position: fixed;
+  inset-block-end: calc(var(--fs-status-h) + 8px);
+  inset-inline-start: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  translate: -50% 0;
+  padding: 5px 11px;
+  border-radius: var(--fs-radius-panel);
+  background: var(--hoard-cristal-denso);
+  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
+  backdrop-filter: var(--hoard-desenfoque-denso);
+  box-shadow: 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
+  color: var(--fs-accent-ink);
+  font-size: var(--fs-label-size);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .fs-status-bar > :is(a, button) {
   display: flex;
   align-items: center;
@@ -286,6 +308,10 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   margin: 0;
 }
 
+.fs-status-bar .fs-vitals:not(.fs-sparks)::before {
+  content: 'PC';
+}
+
 .fs-status-bar svg {
   flex: none;
 }
@@ -304,8 +330,8 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 }
 
 .fs-main__inner {
-  max-inline-size: 1180px;
-  padding: var(--fs-space-4) var(--fs-space-5) var(--fs-space-7);
+  max-inline-size: 1760px;
+  padding: 12px var(--fs-space-5) var(--fs-space-7);
 }
 
 /* Work screens with several columns take the window. */
@@ -805,6 +831,23 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 }
 
 /* ── Phone: one column, the tabs at the bottom ── */
+
+@media (max-width: 767px) {
+  .fs-shell:has(> .fs-line-note) {
+    padding-block-start: calc(24px + env(safe-area-inset-top));
+  }
+
+  .fs-line-note {
+    inset: 0 0 auto;
+    justify-content: center;
+    block-size: calc(24px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 0 0;
+    border-radius: 0;
+    translate: none;
+    background: var(--fs-well);
+    box-shadow: 0 1px 0 var(--fs-line);
+  }
+}
 
 @media (max-width: 767px) {
   .fs-shell,

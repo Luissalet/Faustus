@@ -31,6 +31,16 @@ const ARCHIVE_KINDS = [
  * not require remembering which subsystem made it. Filters live in the URL,
  * so a filtered view is a link.
  */
+/** The first lines of a document, on its own paper: the heading apart, the marks gone. */
+function DocPreview({ text }: { text: string }) {
+  if (!text) return <p className="fs-card__doc">{t('Document with no content yet.')}</p>;
+  const code = /^(\s*["']{3}|import |from |def |class |function |const |#!|<\?|\{)/.test(text);
+  if (code) return <p className="fs-card__doc" data-code>{text}</p>;
+  const [, head, rest] = /^#{1,3} +([^\n]+)\n*([\s\S]*)$/.exec(text) ?? [null, '', text];
+  const plain = (value: string) => value.replace(/^#{1,6} +/gm, '').replace(/(\*\*|__|`)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  return <p className="fs-card__doc">{head && <strong>{plain(head)}</strong>}{plain(rest)}</p>;
+}
+
 export function LibraryScreen() {
   const spotlight = useSpotlight();
   const [params, setParams] = useSearchParams();
@@ -100,10 +110,8 @@ export function LibraryScreen() {
     <div className="fs-screen" data-testid="library">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Library')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
-            {federated && artifacts && !degraded.length ? `${tn(artifacts.length, '{n} artefact', '{n} artefacts')}. ${t('Images and documents, whichever subsystem created them.')}` : t('Images and documents, whichever subsystem created them.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('Images and documents, whichever subsystem created them.')}>{t('Library')}</h1>
+          {federated && artifacts && !degraded.length && <p className="fs-prose">{tn(artifacts.length, '{n} artefact', '{n} artefacts')}</p>}
         </div>
         <label className="fs-search">
           <Search size={15} aria-hidden="true" />
@@ -201,12 +209,9 @@ export function LibraryScreen() {
                   height={artifact.height ?? undefined}
                 />
               ) : (
-                <p className="fs-card__doc">
-                  {artifact.subtitle || t('Document with no content yet.')}
-                </p>
+                <DocPreview text={artifact.subtitle ?? ''} />
               )}
               <div className="fs-card__body">
-                <span className="fs-card__kind">{artifact.kind}</span>
                 {artifact.kind === 'documento' ? (
                   <Link className="fs-card__title fs-link" to={`/documents/${encodeURIComponent(artifact.id.replace(/^doc-/, ''))}`} title={t('Open in the editor')}>
                     {artifact.title}

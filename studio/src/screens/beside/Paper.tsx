@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton } from '../../components';
 import { t } from '../../i18n';
-import { layable, paperBlocks, refineChange, type Mark, type PaperBlock, type TextChange } from '../../lib/paper';
+import { layable, paperBlocks, refineChange, refineLines, type Mark, type PaperBlock, type TextChange } from '../../lib/paper';
 import { Rich } from '../rich';
 import './beside.css';
 
@@ -92,7 +92,7 @@ export function Paper({ text, changes, current, onCurrent, onKeep, onDiscard, bu
 
   const { blocks, hidden, book } = useMemo(() => {
     const { laid, loose: over } = layable(changes);
-    const list = paperBlocks(text, laid.flatMap((c) => refineChange(text, c)), code);
+    const list = paperBlocks(text, laid.flatMap((c) => (code ? refineLines : refineChange)(text, c)), code);
     // A story is set like one: paragraphs run on, each with its first line in.
     const lines = list.filter((b) => b.kind === 'text');
     const story = !code && lines.length > 3 && list.every((b) => b.kind === 'text' || b.kind === 'heading' || b.kind === 'rule')

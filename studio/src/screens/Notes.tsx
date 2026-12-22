@@ -882,12 +882,12 @@ export function NotesScreen() {
       <header className="fs-screen__head fs-notes__head">
         <div>
           <h1 className="fs-screen__title">{archivedView ? t('Archived notes') : t('Notes')}</h1>
-          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
+          <p className="fs-prose">
             {notes
               ? archivedView
                 ? tn(notes.length, '{n} archived.', '{n} archived.#')
                 : `${tn(notes.length, '{n} note', '{n} notes')}${dueCount ? ` · ${t('{n} for today', { n: dueCount })}` : ''}.`
-              : t('Jottings, lists and reminders.')}
+              : ''}
           </p>
         </div>
         <div className="fs-notes__tools">

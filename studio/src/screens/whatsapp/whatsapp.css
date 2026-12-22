@@ -545,7 +545,7 @@
 .fs-wa__emoji-btn {
   border: none;
   background: transparent;
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   line-height: 1;
   cursor: pointer;
   padding: var(--fs-space-1);

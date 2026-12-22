@@ -1203,10 +1203,7 @@ export function DeltasScreen() {
     <div className="fs-screen fs-dlt" data-testid="deltas">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Deltas')}</h1>
-          <p className="fs-prose fs-dlt__lede">
-            {t('What changed between two revisions, whether it is what was asked for, and how well we know. Every finding carries how it was measured and how far that method can be trusted; what nobody checked says so, in its own place, rather than passing for what held.')}
-          </p>
+          <h1 className="fs-screen__title" title={t('What changed between two revisions, whether it is what was asked for, and how well we know. Every finding carries how it was measured and how far that method can be trusted; what nobody checked says so, in its own place, rather than passing for what held.')}>{t('Deltas')}</h1>
         </div>
         <div className="fs-inline">
           <Button

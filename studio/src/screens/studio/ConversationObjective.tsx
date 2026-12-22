@@ -11,6 +11,7 @@ import { TurnActivity } from './TurnActivity';
 import type { Turn } from './model';
 import type { ModelRoute } from '../../adapters/chat';
 import { t, useLang } from '../../i18n';
+import { lineIsOff } from '../../shell/useLine';
 import './conversation-objective.css';
 
 type Props = {
@@ -58,7 +59,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     const controller = new AbortController();
     setLoaded(false); setObjective(null); setEditing(false); setError('');
     const load = () => getObjective(sessionId, controller.signal).then(data => { setObjective(data.objective); setGeneration(data.generation ?? null); setLoaded(true); }).catch(exc => {
-      if (!controller.signal.aborted) { setError((exc as Error).message); setLoaded(true); }
+      if (!controller.signal.aborted) { if (!lineIsOff()) setError((exc as Error).message); setLoaded(true); }
     });
     void load();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 5000);

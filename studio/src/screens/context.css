@@ -47,7 +47,7 @@
 
 .fs-ctx__stat-value {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f4);
+  font-size: var(--fs-title-size);
   font-variant-numeric: tabular-nums;
   color: var(--fs-text-1);
 }

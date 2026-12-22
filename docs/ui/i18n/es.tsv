@@ -1078,6 +1078,7 @@ Compare deployments	Comparar despliegues
 Compare models (previous interface).	Comparar modelos (interfaz anterior).
 Compare plans	Comparar planes
 Compare task	Tarea de comparación
+Compare the three best e-bikes under 2000 € sold in Spain	Compara las tres mejores bicis eléctricas de menos de 2000 € que se venden en España
 Compare this saved view with its verified journal. Repair restores the saved state, not the original files or services.	Compara esta vista guardada con su historial verificado. La reparación restaura el estado guardado, no los archivos ni servicios originales.
 Compare two revisions	Comparar dos revisiones
 Compare two revisions against what you asked for.	Compara dos revisiones con lo que pediste.
@@ -2570,6 +2571,7 @@ How	Cómo
 How Faustus argues in this conversation — never what it is allowed to do. The content policy, the agent rules and your own instructions always win.	Cómo argumenta Faustus en esta conversación — nunca lo que puede hacer. La política de contenido, las reglas del agente y tus propias instrucciones siempre ganan.
 How OpenRouter should rank providers before falling back to its own default.	Cómo debe ordenar OpenRouter los proveedores antes de recurrir a su propio criterio.
 How carefully the agent works this turn. Never changes WHAT kind of task it thinks this is — only how much budget and review it gets.	Con cuánto cuidado trabaja el agente este turno. Nunca cambia QUÉ tipo de tarea cree que es — solo cuánto presupuesto y revisión recibe.
+How do I run a Postgres read replica on a Raspberry Pi 5?	¿Cómo monto una réplica de lectura de Postgres en una Raspberry Pi 5?
 How far each mode goes past the literal ask, and what it will spend on going there. Every mode requires verification: depth is negotiable, evidence is not.	Hasta dónde va cada modo más allá de lo pedido al pie de la letra, y cuánto gastará en llegar. Todos los modos exigen verificación: la profundidad se negocia, la evidencia no.
 How far it pushes when nothing overrides it. Depth, never permission.	Hasta dónde llega cuando nada lo cambia. Profundidad, nunca permiso.
 How far this turn may go before it must stop and check in.	Hasta dónde puede llegar este turno antes de tener que detenerse y avisar.
@@ -2742,6 +2744,7 @@ Invert mask	Invertir máscara
 Invert selection	Invertir selección
 Invert the selection (Ctrl+Alt+I)	Invertir la selección (Ctrl+Alt+I)
 Irreversible. Each wipe targets one category; pick exactly what you want gone.	Irreversible. Cada borrado apunta a una categoría; elige exactamente lo que quieres que desaparezca.
+Is intermittent fasting worth it for someone who lifts three times a week?	¿Compensa el ayuno intermitente si entrenas fuerza tres veces por semana?
 Is this what you meant?	¿Es esto lo que querías decir?
 Issue	Incidencia
 Issue a new URL	Emitir una URL nueva
@@ -3836,6 +3839,7 @@ Nothing	Nada
 Nothing about this is current. Everything below is being shown as it was, not as it is.	Nada de esto está vigente. Todo lo de abajo se muestra como estaba, no como está.
 Nothing answering on this machine's ports	Nada responde en los puertos de esta máquina
 Nothing archived	Nada archivado
+Nothing backs the changes it says.	Nada respalda los cambios que dice.
 Nothing blocked waiting for you. Pick up where you left off or start something.	Nada bloqueado esperándote. Continúa donde lo dejaste o empieza algo.
 Nothing cached here yet	Aún no hay nada en caché aquí
 Nothing came back; the detail above is the current answer.	No ha vuelto nada; el detalle de arriba es la respuesta de ahora.
@@ -4252,6 +4256,7 @@ Parameters	Parámetros
 Params	Parám.
 Parent folder	Carpeta padre
 Part of the request. A failure here is a request that was not met.	Parte de la petición. Un fallo aquí es una petición que no se cumplió.
+Part of what it says is backed by the changes.	Los cambios respaldan parte de lo que dice.
 Partial	Parcial
 Partial output	Resultado parcial
 Participants	Participantes
@@ -5059,6 +5064,7 @@ SSH: {label} (login: {login})	SSH: {label} (usuario: {login})
 Safe mode	Modo seguro
 Safe mode is on	El modo seguro está activo
 Said it changed these, and the checkpoint did not see it: {files}	Dice que cambió esto y el punto de control no lo vio: {files}
+said it would act and did not	dijo que actuaría y no lo hizo
 Same as IMAP	Igual que IMAP
 Same as coordinator	Igual que el coordinador
 Same chat, same tools	El mismo chat y sus herramientas
@@ -6788,6 +6794,7 @@ What are you trying to understand…	Qué intentas entender…
 What breaks if I touch this	Qué se rompe si toco esto
 What can be compared here	Qué se puede comparar aquí
 What changed between two revisions, whether it is what was asked for, and how well we know. Every finding carries how it was measured and how far that method can be trusted; what nobody checked says so, in its own place, rather than passing for what held.	Qué cambió entre dos revisiones, si es lo que se pidió, y con cuánta certeza lo sabemos. Cada hallazgo lleva cómo se midió y hasta dónde se puede fiar ese método; lo que nadie comprobó lo dice, en su propio sitio, en vez de pasar por lo que se mantuvo.
+What changed in the EU AI Act for open-weight models in 2026?	¿Qué cambió en 2026 el reglamento europeo de IA para los modelos abiertos?
 What counts as urgent: deadlines, people, subjects. This task tags the mail; pausing it stops the tagging.	Qué cuenta como urgente: plazos, personas, asuntos. Esta tarea etiqueta el correo; pausarla detiene el etiquetado.
 What do you want to	¿Qué quieres
 What do you want to do here? (optional)	¿Qué quieres hacer aquí? (opcional)
@@ -8193,6 +8200,7 @@ yours	tuyo
 {n} of {every} events	{n} de {every} eventos
 {n} of {m} did not answer the probe.	{n} de {m} no han respondido a la sonda.
 {n} of {m} participants found; the rest are not available.	{n} de {m} participantes encontrados; el resto no está disponible.
+{n} of {total} active	{n} de {total} activas
 {n} of {total} documents	{n} de {total} documentos
 {n} of {total} installed	{n} de {total} instalado
 {n} of {total} installed#	{n} de {total} instalados
@@ -9806,6 +9814,8 @@ Blocked — login	Bloqueada — inicio de sesión
 How long after its time a late or catch-up run is still allowed. Blank: it always runs.	Cuánto tiempo después de su hora se admite aún una ejecución tardía o de recuperación. En blanco: siempre se ejecuta.
 Last result	Último resultado
 No limit	Sin límite
+No line	Sin conexión
+No line. Kept {when}	Sin conexión. Guardado {when}
 Only within {n} min of its time	Solo dentro de {n} min desde su hora
 Run limits	Límites de ejecución
 Run window (minutes)	Ventana de ejecución (minutos)
@@ -10013,6 +10023,8 @@ Partial coverage: {turns} turns · {hits} hits · {sigs} signatures	Cobertura pa
 Publish to Hub bus	Publicar en el bus del Hub
 Reading the change chains	Leyendo las cadenas de cambios
 The change chains could not be read	No se pudieron leer las cadenas de cambios
+The changes are not the ones it says.	Los cambios no son los que dice.
+The changes are the ones it says.	Los cambios son los que dice.
 since {date}	desde {date}
 until {date}	hasta {date}
 earlier	antes
@@ -10196,6 +10208,7 @@ AI and models	IA y modelos
 Agent behaviour	Comportamiento del agente
 System and diagnostics	Sistema y diagnóstico
 Conversation settings	Ajustes de la conversación
+Conversation#kind	Conversación
 Project details	Detalles del proyecto
 Add to conversation	Añadir a la conversación
 Research is ready for your next message.	La investigación está lista para tu siguiente mensaje.
@@ -11457,6 +11470,7 @@ Effort	Esfuerzo
 Enter sends · Shift + Enter new line · @ mentions · paste or drop files · /tarea Title creates a task	Enter envía · Mayús + Enter salto de línea · @ menciona · pega o suelta ficheros · /tarea Título crea una tarea
 Go to that message	Ir a ese mensaje
 Goes back to open, for anyone to take	Vuelve a quedar abierto, para quien lo coja
+goes on by itself	sigue solo
 Goes to {name}	Pasa a {name}
 Has not come in yet	Aún no ha entrado
 How it joins	Cómo entra
@@ -12179,6 +12193,7 @@ Rules only	Solo reglas
 {n} reply	{n} respuesta
 {n} replies	{n} respuestas
 Part of a thread	Parte de un hilo
+part of the plan is left	queda parte del plan
 Start a thread from these messages	Abrir un hilo desde estos mensajes
 Start a thread from this message	Abrir un hilo desde este mensaje
 The thread keeps the link to where it began, and the channel shows how many answers it has.	El hilo conserva el enlace a su origen y el canal muestra cuántas respuestas tiene.
@@ -12450,6 +12465,7 @@ In enforce mode, commands without a classification require confirmation.	En modo
 The command guard requires a separate confirmation.	La guarda de comandos requiere una confirmación por separado.
 Skips general approvals. The command guard still applies.	Omite las aprobaciones generales. Se mantiene la protección frente a comandos peligrosos.
 its app	su app
+its changes to the canvas were refused	sus cambios en el lienzo se rechazaron
 The Hub is not answering, so the item cannot be opened now.	El Hub no responde, así que ahora no se puede abrir.
 This is not a family memory link.	Esto no es un enlace de la memoria de la familia.
 No app of the family owns this link.	Ninguna app de la familia es dueña de este enlace.
@@ -13031,6 +13047,7 @@ What the model did does not give a correction	De lo que hizo el modelo no sale u
 without the check that failed the answer would not say what the model said	sin la comprobación que falló, la respuesta no diría lo que dijo el modelo
 Expected: {check}. Found: {found}	Se esperaba: {check}. Hay: {found}
 The model writes the answer: {why}	La respuesta la escribe el modelo: {why}
+the model wrote its tool calls wrong	el modelo escribió mal sus llamadas
 it does not follow from the steps	no se deduce de los pasos
 the wording changes from one answer to the next	la redacción cambia de una respuesta a otra
 Earlier part summarised to make room	Lo anterior, resumido para hacer sitio

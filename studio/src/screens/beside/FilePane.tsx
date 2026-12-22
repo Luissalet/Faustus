@@ -158,11 +158,10 @@ export function FilePane({ file, draft, dispatch, onNotice, turns, busy }: {
     text += before.text.slice(at);
     const marks = pending.map((c): PaperChange => {
       const start = moved.get(c.id) as number;
-      const step = author?.turn.steps.find((s) => s.diff && same(s.diff.file, file?.path ?? '') && c.now.split('\n').some((line) => line.trim() && s.diff?.text.includes(`+${line}`)));
-      return { id: c.id, start, end: start + c.was.length, after: c.now, reason: step ? step.label : undefined };
+      return { id: c.id, start, end: start + c.was.length, after: c.now };
     });
     return { text, marks };
-  }, [before, changes, pending, kept, author, file]);
+  }, [before, changes, pending, kept]);
 
   const active = pending.find((c) => c.id === marked)?.id ?? pending[0]?.id ?? null;
   const index = pending.findIndex((c) => c.id === active);
@@ -309,7 +308,7 @@ export function FilePane({ file, draft, dispatch, onNotice, turns, busy }: {
         <Icon size={14} aria-hidden="true" />
         <strong className="fs-beside__title" title={data?.path ?? file.path}>{name}</strong>
         {pending.length > 0 && !busy && <span className="fs-beside__count" data-testid="file-changes">{tn(pending.length, '{n} change', '{n} changes')}</span>}
-        {data && !data.binary && !pending.length && <span className="fs-beside__state">{tn(data.lines, '{n} line', '{n} lines', { n: data.lines.toLocaleString(locale()) })}{data.truncated ? t(' · truncated') : ''}</span>}
+        {data && !data.binary && !bytes && !pending.length && <span className="fs-beside__state">{tn(data.lines, '{n} line', '{n} lines', { n: data.lines.toLocaleString(locale()) })}{data.truncated ? t(' · truncated') : ''}</span>}
         <span className="fs-beside__tools">
           {walking && (
             <>

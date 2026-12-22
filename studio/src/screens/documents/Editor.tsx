@@ -51,7 +51,7 @@ export function DocumentScreen() {
   const [language, setLanguage] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
-  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>('edit');
+  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'preview' : 'edit'));
   const [find, setFind] = useState<{ open: boolean; q: string; r: string; at: number }>({ open: false, q: '', r: '', at: 0 });
   // Style check (lib/proseLint.ts): null = closed; recomputed from the text while open.
   const [styleOpen, setStyleOpen] = useState(false);

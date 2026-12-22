@@ -348,8 +348,7 @@ export function PanelsScreen() {
     <div className="fs-screen fs-pnl" data-testid="panels">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Mini apps and panels')}</h1>
-          <p className="fs-prose fs-pnl__lede">{t('Your own pages. Describe one in a chat and Faustus builds it, tests it and keeps it in the sidebar; every change is saved as a version you can go back to.')}</p>
+          <h1 className="fs-screen__title" title={t('Your own pages. Describe one in a chat and Faustus builds it, tests it and keeps it in the sidebar; every change is saved as a version you can go back to.')}>{t('Mini apps and panels')}</h1>
         </div>
         <div className="fs-pnl__actions">
           <Button variant="secondary" icon={LayoutTemplate} label={t('From a template')} testId="panels-templates" onClick={() => setGallery((g) => !g)} />

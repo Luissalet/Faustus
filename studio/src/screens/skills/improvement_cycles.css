@@ -1,7 +1,7 @@
 .fs-cycles { color: var(--fs-text-1); min-width: 0; }
 .fs-cycles__intro { max-width: 72ch; margin-block: var(--fs-space-5, 20px) var(--fs-space-6, 24px); }
 .fs-cycles h2, .fs-cycles h3, .fs-cycles h4, .fs-cycles h5 { margin: 0 0 12px; font-weight: 600; }
-.fs-cycles h2 { font-size: var(--fs-f4); }
+.fs-cycles h2 { font-size: var(--fs-title-size); }
 .fs-cycles h3 { font-size: var(--fs-f3); }
 .fs-cycles h4 { font-size: var(--fs-f3); }
 .fs-cycles p { color: var(--fs-text-2); line-height: 1.55; max-width: 72ch; margin: 8px 0 16px; }
