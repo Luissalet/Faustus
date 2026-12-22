@@ -248,4 +248,5 @@ async def tell(app_id: str, text: str, *, owner: str = "", ask: Optional[maker.A
     else:
         ops, said = await _asked(app, kept, text, ask or maker._asker(owner, timeout=180.0, lang=app["lang"]))  # noqa: SLF001
     await asyncio.to_thread(data.write, app_id, ops, who="person")
+    store.touched(app_id, "told")                                # nobody has it open: its line and its picture are taken now
     return {"id": app_id, "name": app["name"], "said": said, "undo": _undo(kept, ops), "model": not found}

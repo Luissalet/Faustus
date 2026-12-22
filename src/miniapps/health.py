@@ -86,4 +86,9 @@ async def watch() -> None:
             await round_()
         except Exception:  # noqa: BLE001
             logger.exception("miniapps: the round failed")
+        try:
+            from . import things
+            await asyncio.to_thread(things.new_day)
+        except Exception:  # noqa: BLE001
+            logger.exception("miniapps: the new day")
         await asyncio.sleep(3600)

@@ -65,7 +65,7 @@ def things(q: fm.Query) -> List[Dict[str, Any]]:
             continue
         card = _card(a["id"])
         out.append(fm.thing(KIND, a["id"], a["name"], updated=_when(a["changed"], card.get("at")), created=_when(a["created"]),
-                            revision=f"{a['version']}.{card.get('seq', 0)}", summary=a["summary"] or a["description"]))
+                            revision=f"{a['version']}.{card.get('seq', 0)}" + (f".{card['turn']}" if card.get("turn") else ""), summary=a["summary"] or a["description"]))
     return out
 
 
@@ -175,16 +175,35 @@ def tell(app_id: str, what: str, title: str = "") -> bool:
 
 
 def shoot(app_id: str) -> bool:
-    """The app as it is now, at its own size, for its card."""
+    """The app as it is now, at its own size, for its card, with its live line. Taken again only because it is another day,
+    it is the same thing: a little different, and no more recent."""
     a = store.get(app_id, code=False)
-    folder, seq = store._folder(app_id), data.read(app_id)["seq"]  # noqa: SLF001
-    done = False
+    folder, seq, old = store._folder(app_id), data.read(app_id)["seq"], _card(app_id)  # noqa: SLF001
+    done: Dict[str, Any] = {}
     try:
         done = probe.picture(store.page(app_id), store.boot(app_id, mode="memory"), folder / "card.png", size=a["size"], build=store.meta(app_id)["app"].get("build"), reader=house.probe_reader)
     except Exception as exc:  # noqa: BLE001 - no browser: the last picture stays
         logger.info("miniapps: no picture of %s: %s", app_id, str(exc)[:200])
-    panels._write(folder / "card.json", json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"), "seq": seq, "version": a["version"], "picture": done}))  # noqa: SLF001
-    return done
+    now, same = datetime.now().astimezone(), bool(old.get("picture")) and (old.get("seq"), old.get("version")) == (seq, a["version"])
+    if isinstance(done.get("summary"), str) and done["summary"].strip() != a["summary"]:
+        store.set_app(app_id, summary=re.sub(r"\s+", " ", done["summary"]).strip()[:160])
+    panels._write(folder / "card.json", json.dumps({"at": old["at"] if same else now.isoformat(timespec="seconds"), "seq": seq, "version": a["version"], "day": now.date().isoformat(),  # noqa: SLF001
+                                                    "turn": int(old.get("turn") or 0) + 1 if same else 0, "picture": bool(done)}))
+    return bool(done)
+
+
+_DATED = re.compile(r"\b(?:now|today|same(?:Day|Week|Month|Year)|ago|when|daysBetween|weekStart|lastDays|monthDays|useTick|Date)\s*\(")
+
+
+def new_day() -> int:
+    """The ones that speak of today, or of this week, say another thing after midnight, also if nobody has opened them."""
+    today, count = datetime.now().astimezone().date().isoformat(), 0
+    for a in store.list_apps(drafts=False):
+        card = _card(a["id"])
+        if card.get("picture") and card.get("day") != today and _DATED.search(store.get(a["id"])["code"] or ""):
+            touched(a["id"], "day")
+            count += 1
+    return count
 
 
 def _name(app_id: str) -> str:
@@ -197,7 +216,7 @@ def _name(app_id: str) -> str:
 def _fresh(app_id: str) -> bool:
     """Its picture is of how it is now."""
     card = _card(app_id)
-    return bool(card.get("picture")) and card.get("seq") == data.read(app_id)["seq"] and card.get("version") == store.meta(app_id)["version"]
+    return bool(card.get("picture")) and card.get("day") == datetime.now().astimezone().date().isoformat() and card.get("seq") == data.read(app_id)["seq"] and card.get("version") == store.meta(app_id)["version"]
 
 
 def touched(app_id: str, what: str = "changed") -> None:

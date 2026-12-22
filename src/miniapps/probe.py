@@ -156,8 +156,8 @@ def run(page_html: str, boot: Dict[str, Any], *, build: Optional[str] = None, re
     return out
 
 
-def picture(page_html: str, boot: Dict[str, Any], path: Path, *, size: Any = (480, 720), build: Optional[str] = None, reader: Optional[Reader] = None) -> bool:
-    """The app as it is now, without touching anything."""
+def picture(page_html: str, boot: Dict[str, Any], path: Path, *, size: Any = (480, 720), build: Optional[str] = None, reader: Optional[Reader] = None) -> Dict[str, Any]:
+    """The app as it is now, without touching anything; `{summary}`, its live line."""
     from playwright.sync_api import sync_playwright
     with _one, sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -166,7 +166,7 @@ def picture(page_html: str, boot: Dict[str, Any], path: Path, *, size: Any = (48
             page.wait_for_function("() => document.querySelector('#app > *')", timeout=10_000)
             page.wait_for_timeout(700)
             page.screenshot(path=str(path))
-            return True
+            return {"summary": page.evaluate("() => (window.__MINIAPP__ || {}).summary")}
         finally:
             browser.close()
 

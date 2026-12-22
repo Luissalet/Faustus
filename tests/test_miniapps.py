@@ -636,7 +636,7 @@ def test_a_kept_app_is_told_at_once_and_its_picture_taken_once(monkeypatch):
     def picture(page, boot, path, **kw):
         shots.append(kw["size"])
         path.write_bytes(b"\x89PNG")
-        return True
+        return {"summary": "3 esta semana"}
     monkeypatch.setattr(probe, "picture", picture)
     REAL_TOUCHED(a, "kept")
     for _ in range(60):
@@ -644,8 +644,29 @@ def test_a_kept_app_is_told_at_once_and_its_picture_taken_once(monkeypatch):
         if len(told) > 1:
             break
     assert told == [("changed", "Lavadoras")] * 2 and shots == [[480, 720]] and things._fresh(a)
+    assert store.get(a)["summary"] == "3 esta semana"            # its line is right although nobody has opened it
     put(a, "cargas", {"id": "1"})
     assert not things._fresh(a)
+
+
+def test_the_next_day_the_line_changes_and_the_app_is_no_more_recent(family, monkeypatch):
+    a, b = app(state="saved", code=CODE.replace("return html", "const hoy = today(); return html", 1))["id"], app("Fija", state="saved")["id"]
+    assert "today(" in store.get(a)["code"]
+    monkeypatch.setattr(probe, "picture", lambda page, boot, path, **kw: path.write_bytes(b"\x89PNG") and {"summary": line})
+    line = "2 hoy"
+    things.shoot(a), things.shoot(b)
+    before = next(r for r in family("things").json()["things"] if r["title"] == "Lavadoras")
+    asked = []
+    monkeypatch.setattr(things, "touched", lambda app_id, what="changed": asked.append((app_id, what)))
+    assert things.new_day() == 0
+    for x in (a, b):
+        card = store._folder(x) / "card.json"
+        card.write_text(json.dumps({**json.loads(card.read_text(encoding="utf-8")), "day": "2026-12-01"}), encoding="utf-8")
+    assert things.new_day() == 1 and asked == [(a, "day")]           # the one that does not speak of days is left alone
+    line = "0 hoy"
+    things.shoot(a)
+    after = next(r for r in family("things").json()["things"] if r["title"] == "Lavadoras")
+    assert after["summary"] == "0 hoy" and after["updated"] == before["updated"] and after["revision"] != before["revision"]
 
 
 def test_when_and_how_it_is_told(family):
