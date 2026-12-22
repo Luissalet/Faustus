@@ -21,7 +21,8 @@ discarded, what already failed. `GET /pick` says which and why.
 **How a piece is made** (`make.py`): a brief with requirements that can be verified; then the text, or, when it completes
 one that exists, only the changes, each in its place (`edits.py`). A thing of an app is worked on through its tools with
 every call in propose mode. Then the piece's own checks (`checks.py`): it opens or compiles, nothing is left open, the rest of the
-text is the same letter by letter, figures and names that are not in the material, a look in the browser; and a rereading
+text is the same letter by letter, figures and names that are not in the material, a look in the browser, set phrases (`fam_prose`, when
+the shared code brings it; sent back twice at most, and never a reason to keep the piece from the person); and a rereading
 against the brief by a fresh call whose quotes have to be in the piece. Up to three corrections; what does not pass is
 not delivered.
 

@@ -43,6 +43,10 @@ def _apart(tmp_path, monkeypatch):
     async def look(page, image):
         return checks.row("looks", None, "sin navegador", "no browser")
     monkeypatch.setattr(checks, "look", look)
+
+    async def no_visits(brain, owner, day):
+        return []
+    monkeypatch.setattr(shift, "_visits", no_visits)        # they have their own tests
     from core.database import Base, engine, get_db_session, Document, Session, Note, ChatMessage
     Base.metadata.create_all(engine)
     yield
@@ -552,6 +556,27 @@ async def test_a_conversion_the_night_cut_goes_on_the_next_one_instead_of_starti
     assert around.jobs == 1 and shift.deliveries(OWNER)["pieces"][0]["kind"] == "conversion"
     with pytest.raises(ValueError, match="no way"):
         shift.queue(OWNER, {"uri": "hoard://papers/document/4", "convert": "audio"})
+
+
+async def test_set_phrases_are_sent_back_twice_and_never_keep_the_piece(monkeypatch):
+    import sys
+    import types
+    seen = []
+    rules = types.ModuleType("src.hoard_link.fam_prose")
+
+    def check(text, genre="general", lang=None):
+        seen.append(genre)
+        return {"verdict": "mixed", "findings": [{"grade": "fault", "quote": "En definitiva", "why": "cierre de molde", "hint": "quítalo"}, {"grade": "note", "quote": "x"}]}
+    rules.check = check
+    import src.hoard_link as kit
+    monkeypatch.setitem(sys.modules, "src.hoard_link.fam_prose", rules)
+    monkeypatch.setattr(kit, "fam_prose", rules, raising=False)
+    add_document()
+    model, _ = await night(monkeypatch, brief={**BRIEF, "title": "Informe del proyecto"}, changes=FILLED, reread=PASSED)
+    piece = shift.deliveries(OWNER)["pieces"][0]
+    assert seen == ["report"] * 3 and [c["ok"] for c in piece["checks"] if c["name"] == "prose"] == [None]
+    assert "«En definitiva»: quítalo" in [text for part, text in model.asked if part == "changes"][1]
+    assert checks.prose("x = 1", "python", "general") == [] and checks.genre_of("Carta al casero") == "mail" and checks.genre_of("La casa", kind="chapter") == "novel"
 
 
 def test_a_new_piece_can_be_kept_by_its_sections():

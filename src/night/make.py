@@ -218,6 +218,8 @@ async def _new(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
         rows = [checks.opens(text, language), *checks.clean(text, language), _long_enough(text, b)]
         if b["form"] == "deck":
             rows.append(_slides(text))
+        else:
+            rows += checks.prose(text, language, checks.genre_of(b["title"], b["form"]), attempt)
         page = checks.rendered(text, look_as, b["title"])
         store.write_file(piece["id"], "preview.html", page)
         rows.append(await checks.look(page, os.path.join(store.folder(piece["id"]), "preview.png")))
@@ -296,6 +298,7 @@ async def _complete(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dic
                            "nothing is left to write" if not left else f"left: {gaps.describe(left, 'en')}", [g.text or g.where for g in left[:6]]),
                 checks.row("rest", edits.untouched(base, result, changes), "el resto del texto sigue igual, letra a letra", "the rest of the text is the same, letter by letter")]
         rows += [r for r in checks.clean(new, language) if r["name"] in ("repeats", "voice")]
+        rows += checks.prose(new, language, checks.genre_of(b["title"]), attempt)
         page = checks.rendered(edits.dressed(base, changes) if language in ("markdown", "") else result, language, b["title"])
         rows.append(await checks.look(page, os.path.join(store.folder(piece["id"]), "preview.png")))
         findings += _failed(rows)
@@ -385,7 +388,8 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
         rows = [checks.row("changes", bool(changes), ("1 cambio en propuesta" if len(changes) == 1 else f"{len(changes)} cambios en propuesta") if changes else "no cambió nada",
                            ("1 proposed change" if len(changes) == 1 else f"{len(changes)} proposed changes") if changes else "it changed nothing"),
                 checks.row("finished", not left, "no queda nada por escribir" if not left else "quedan huecos", "nothing is left to write" if not left else "there are gaps left", left[:5]),
-                *[r for r in checks.clean(new, "markdown") if r["name"] in ("repeats", "voice")]]
+                *[r for r in checks.clean(new, "markdown") if r["name"] in ("repeats", "voice")],
+                *checks.prose(new, "markdown", checks.genre_of(b["title"], kind=str(cand.ref.get("kind") or "")), corrections)]
         findings = _failed(rows)
         if not findings:
             row, findings = await reread(brain, b, cand.material + _due(cand), new, checks.unsourced(new, cand.material))

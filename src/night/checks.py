@@ -123,6 +123,33 @@ def clean(text: str, language: str) -> List[Dict[str, Any]]:
     return out
 
 
+def genre_of(title: str, form: str = "", kind: str = "") -> str:
+    """The kind of writing, for the family's prose rules."""
+    if kind in ("chapter", "scene", "story", "manuscript", "book"):
+        return "novel"
+    if re.search(r"\b(carta|correo|respuesta|letter|mail|e-mail|reply)\b", title or "", re.I) or form == "reply":
+        return "mail"
+    return "report" if re.search(r"\b(informe|memoria|acta|report|minutes)\b", title or "", re.I) else "general"
+
+
+def prose(text: str, language: str, genre: str, attempt: int = 0) -> List[Dict[str, Any]]:
+    """What makes a text read as if a machine had written it, by the family's shared rules (`fam_prose`). It asks for a correction
+    twice at most, since a third pass makes a text worse, and after that it only says so: this never keeps a piece from the person."""
+    if (language or "markdown") not in ("markdown", "text", "plain"):
+        return []
+    try:
+        from src.hoard_link import fam_prose
+        seen = fam_prose.check(text, genre=genre)
+    except Exception:  # noqa: BLE001 - without the shared rules the piece goes on
+        return []
+    faults = [f for f in seen.get("findings") or [] if f.get("grade") == "fault"]
+    if not faults and seen.get("verdict") != "machine":
+        return [row("prose", True, "se lee natural", "it reads naturally")] if seen.get("verdict") != "short" else []
+    shown = faults or [f for f in seen.get("findings") or [] if f.get("grade") == "check"] or seen.get("findings") or []
+    said = list(dict.fromkeys(f"«{f.get('quote')}»: {f.get('hint') or f.get('why')}" for f in shown))[:8]
+    return [row("prose", False if attempt < 2 else None, "hay frases de molde", "some phrases read as if a machine had written them", said)]
+
+
 _FACT = re.compile(
     r"https?://[^\s)>\]\"']+|[\w.+-]+@[\w-]+\.[\w.]+|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|"
     r"(?<![\w.,])\d+(?:[.,]\d+)*(?:\s?(?:%|€|\$|£|km|kg|cm|mm|ms|gb|mb|h\b))?", re.I)
