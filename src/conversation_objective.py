@@ -11,6 +11,7 @@ from pathlib import Path
 import sqlite3
 import time
 import uuid
+from core import quick_sqlite
 
 
 class RevisionConflict(ValueError):
@@ -27,8 +28,9 @@ class ObjectiveStore:
         self.path = Path(path)
         self.clock = clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if quick_sqlite.ready(self.path, "objectives"):
+            return
         with self.connect() as db:
-            db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS objectives (
                     owner TEXT NOT NULL, session_id TEXT NOT NULL, id TEXT NOT NULL UNIQUE,
@@ -45,10 +47,12 @@ class ObjectiveStore:
                     objective_id TEXT NOT NULL, revision INTEGER NOT NULL, brief TEXT NOT NULL,
                     PRIMARY KEY(objective_id,revision));
             """)
+        quick_sqlite.mark_ready(self.path, "objectives")
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
+        quick_sqlite.tune(db, self.path)
         return db
 
     def _public(self, db, row):

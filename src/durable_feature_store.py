@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
 from src.contracts.base import now_iso
+from core import quick_sqlite
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,9 @@ class DurableFeatureStore:
         self.path = str(path)
         self._lock = threading.RLock()
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        self._init()
+        if not quick_sqlite.ready(self.path, "documents"):
+            self._init()
+            quick_sqlite.mark_ready(self.path, "documents")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -51,7 +54,7 @@ class DurableFeatureStore:
         connection = sqlite3.connect(self.path, timeout=10.0)
         try:
             connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA journal_mode=WAL")
+            quick_sqlite.tune(connection, self.path)
             connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("PRAGMA busy_timeout=10000")
             with connection:

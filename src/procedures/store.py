@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Set
 
 from src import constants
 from src.procedures.program import ORIGINS, STATUSES, ProcedureError, fold, normalise
+from core import quick_sqlite
 
 LOOSE_CASES = 1000
 CASES_KEPT = 12
@@ -49,8 +50,9 @@ def _db() -> Iterator[sqlite3.Connection]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=30)) as db, db:
         db.row_factory = sqlite3.Row
-        db.executescript(_SCHEMA)
-        if str(path) not in _READY:
+        quick_sqlite.tune(db, path)
+        if str(path) not in _READY or db.execute("PRAGMA schema_version").fetchone()[0] == 0:
+            db.executescript(_SCHEMA)
             if "session_id" not in {r["name"] for r in db.execute("PRAGMA table_info(cases)")}:
                 db.execute("ALTER TABLE cases ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
                 for r in db.execute("SELECT id, doc FROM cases").fetchall():

@@ -11,6 +11,7 @@ This is the single place that handles:
 import json
 import uuid
 import logging
+import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Optional
 
@@ -602,8 +603,19 @@ class SessionManager:
         finally:
             db.close()
 
+    #: Seconds between two writes of a chat's `last_accessed`. A turn reads its
+    #: session about ten times and each read used to commit.
+    TOUCH_EVERY_S = 30.0
+
     def _touch_session(self, session_id: str):
         """Update last_accessed timestamp."""
+        touched = self.__dict__.setdefault("_touched", {})
+        now = time.monotonic()
+        if now - touched.get(session_id, -self.TOUCH_EVERY_S) < self.TOUCH_EVERY_S:
+            return
+        if len(touched) > 2000:
+            touched.clear()
+        touched[session_id] = now
         db = SessionLocal()
         try:
             db_session = db.query(DbSession).filter(DbSession.id == session_id).first()

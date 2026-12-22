@@ -43,6 +43,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from core import quick_sqlite
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ def _db(path: Path, *, write: bool = False):
     conn.row_factory = sqlite3.Row
     try:
         if write:
+            quick_sqlite.tune(conn, path)
             conn.execute("BEGIN IMMEDIATE")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version == 0 and write:

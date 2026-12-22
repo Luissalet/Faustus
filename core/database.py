@@ -156,7 +156,28 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
     if isinstance(dbapi_connection, sqlite3.Connection):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        # With the write-ahead log a commit does not wait for the disk and a
+        # reader does not wait for a writer (`_use_write_ahead_log`).
+        if str(cursor.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+            cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.close()
+
+
+def _use_write_ahead_log() -> bool:
+    """Put the main database in WAL once its schema is ready. The mode stays in
+    the file. Where it cannot (a network folder), SQLite keeps the one it had."""
+    try:
+        with engine.connect() as conn:
+            mode = conn.execute(text("PRAGMA journal_mode")).scalar()
+            changed = str(mode).lower() != "wal"
+            if changed:
+                mode = conn.execute(text("PRAGMA journal_mode=WAL")).scalar()
+        if changed:
+            engine.dispose()  # connections opened before the change would keep waiting for the disk
+        return str(mode).lower() == "wal"
+    except Exception as e:  # noqa: BLE001 - the previous mode works too
+        logger.info("app.db keeps its journal mode: %s", e)
+        return False
 
 
 class EncryptedText(TypeDecorator):
@@ -3583,6 +3604,8 @@ def init_db():
                         sidecar,
                     )
         _run_formal_migrations(new_database=new_database)
+        if db_path is not None:
+            _use_write_ahead_log()
 
 
 # OPS-02 / QA-45: the sequence below used to run as bare calls, each one on

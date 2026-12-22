@@ -133,6 +133,11 @@ _load_from_disk()
 
 
 def _persist_ring() -> None:
+    from core import later
+    later.soon("notifications", _write_ring)
+
+
+def _write_ring() -> None:
     """Rewrite `notifications.jsonl` from the current ring. The ring is
     already bounded to `RING_SIZE`, so this is a small, cheap, atomic write —
     simpler and safer than an ever-appending log this module would then have

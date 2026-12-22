@@ -153,6 +153,11 @@ _EXTRA_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "httpx", "httpco
 
 def harden_handler(handler: logging.Handler) -> None:
     """Attach the redaction filter and formatter to one handler (idempotent)."""
+    targets = getattr(handler, "targets", None)
+    if isinstance(targets, list):  # core/background_logging.py: what writes is behind it
+        for target in targets:
+            harden_handler(target)
+        return
     if not any(isinstance(f, SecretRedactingFilter) for f in handler.filters):
         handler.addFilter(SecretRedactingFilter())
     if not isinstance(handler.formatter, SecretRedactingFormatter):

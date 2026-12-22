@@ -46,6 +46,7 @@ import uuid
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
 from core.log_safety import redact_secrets
+from core import quick_sqlite
 
 logger = logging.getLogger(__name__)
 
@@ -130,8 +131,7 @@ def _db() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(path, timeout=15.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
+        quick_sqlite.tune(conn, path)
         if path not in _initialized:
             with _init_lock:
                 conn.executescript(_SCHEMA)

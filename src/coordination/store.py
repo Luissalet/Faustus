@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .bindings import Binding, ProjectTemplate, CoordinationError, StaleBinding
+from core import quick_sqlite
 
 
 def filter_key(thread_ids=()) -> str:
@@ -39,6 +40,8 @@ class Store:
     def __init__(self, root):
         self.path = Path(root) / "coordination.sqlite3"
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if quick_sqlite.ready(self.path, "coordination"):
+            return
         with self.connect() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS bindings (
@@ -64,11 +67,13 @@ class Store:
                     delivered INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(owner,binding,task));
             """)
+        quick_sqlite.mark_ready(self.path, "coordination")
 
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=15)
         db.row_factory = sqlite3.Row
+        quick_sqlite.tune(db, self.path)
         try:
             with db:
                 yield db

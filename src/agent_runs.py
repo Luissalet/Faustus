@@ -350,8 +350,29 @@ def _record_finished_marker(session_id: str, run: "_Run") -> None:
     contract `_schedule_evict` next to it already follows)."""
     if run.status not in ("done", "error", "stopped"):
         return
+    entry = {
+        "run_id": run.run_id,
+        "status": run.status,
+        "finished_at": time.time(),
+        "label": run.label,
+        "model": run.model,
+    }
+    if run.status == "error":
+        error = _terminal_error(run.buffer)
+        if error is not None:
+            entry["error"] = error
+    path = _finished_marker_path()
+    _FINISHED_UNWRITTEN[(path, str(session_id))] = entry
+    from core import later
+    later.soon(f"finished:{path}:{session_id}", lambda: _write_finished_marker(path, str(session_id), entry))
+
+
+#: Markers recorded and still on their way to the file; a reader sees them too.
+_FINISHED_UNWRITTEN: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+
+def _write_finished_marker(path: str, session_id: str, entry: Dict[str, Any]) -> None:
     try:
-        path = _finished_marker_path()
         with _FINISHED_MARKER_LOCK:
             data: Dict[str, Any] = {}
             if os.path.isfile(path):
@@ -362,17 +383,7 @@ def _record_finished_marker(session_id: str, run: "_Run") -> None:
                         data = loaded
                 except (OSError, ValueError):
                     data = {}
-            data[str(session_id)] = {
-                "run_id": run.run_id,
-                "status": run.status,
-                "finished_at": time.time(),
-                "label": run.label,
-                "model": run.model,
-            }
-            if run.status == "error":
-                error = _terminal_error(run.buffer)
-                if error is not None:
-                    data[str(session_id)]["error"] = error
+            data[session_id] = entry
             # Bound the file — one entry per SESSION (overwritten on its next
             # run, not appended per-turn), but an instance that runs forever
             # still needs a cap; keep the newest, same shape as
@@ -382,6 +393,8 @@ def _record_finished_marker(session_id: str, run: "_Run") -> None:
                 data = dict(newest)
             from core.atomic_io import atomic_write_json
             atomic_write_json(path, data)
+            if _FINISHED_UNWRITTEN.get((path, session_id)) is entry:
+                _FINISHED_UNWRITTEN.pop((path, session_id), None)
     except Exception:  # noqa: BLE001 - see docstring
         logger.warning("[agent-run] could not record finished marker for %s", session_id, exc_info=True)
 
@@ -399,11 +412,12 @@ def finished_markers() -> Dict[str, Dict[str, Any]]:
     `src/attention.py` is the intended reader — see its `_default_finished_rows`."""
     try:
         path = _finished_marker_path()
+        unwritten = {sid: entry for (where, sid), entry in list(_FINISHED_UNWRITTEN.items()) if where == path}
         if not os.path.isfile(path):
-            return {}
+            return unwritten
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
+        return {**(data if isinstance(data, dict) else {}), **unwritten}
     except (OSError, ValueError):
         return {}
 

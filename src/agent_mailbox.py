@@ -62,6 +62,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
+from core import quick_sqlite
+
 logger = logging.getLogger(__name__)
 
 EVENT_TYPE = "faustus.agent.msg"
@@ -137,6 +139,7 @@ def _connect() -> sqlite3.Connection:
         os.makedirs(folder, exist_ok=True)
     conn = sqlite3.connect(path, timeout=5.0)
     conn.row_factory = sqlite3.Row
+    quick_sqlite.tune(conn, path)
     if path not in _initialized:
         conn.executescript(_SCHEMA)
         conn.commit()

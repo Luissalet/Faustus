@@ -331,17 +331,6 @@ def _probe_failed(url: str, exc: Exception) -> None:
             pass
 
 
-#: How old an answer may be for a worker thread to use it while it is asked
-#: again. A turn prepares its request in threads, and two calls to the model
-#: server every few seconds were part of the wait before the first word.
-STALE_CONTEXT_OK_S = 300.0
-
-
-def _seen_lately(cache_key: Tuple[str, str]) -> bool:
-    recent = _local_context_recent.get(cache_key)
-    return bool(recent and recent[1] and time.monotonic() - recent[2] < STALE_CONTEXT_OK_S)
-
-
 def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool]:
     """Return (context_length, known). ``known`` is False only when the value is a
     bare DEFAULT_CONTEXT fallback (no endpoint report and not in the known table)."""
@@ -359,7 +348,7 @@ def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool
         if recent and time.monotonic() - recent[2] < LOCAL_CONTEXT_TTL_S:
             return recent[0], recent[1]
 
-    if cache_key in _last_seen and (_on_event_loop() or _seen_lately(cache_key)):
+    if _on_event_loop() and cache_key in _last_seen:
         # Expired, and this is the event loop: serve the last answer and let a thread refresh it.
         _refresh_in_background(endpoint_url, model)
         return _last_seen[cache_key]
@@ -411,6 +400,26 @@ def budget_context_for_model(endpoint_url: str, model: str, *, fallback: int = 0
         return ctx if known else 0
     except Exception:
         return fallback
+
+
+#: How old a proven window may be for a turn to use it while it is asked again.
+STALE_CONTEXT_OK_S = 300.0
+
+
+def turn_context_for_model(endpoint_url: str, model: str, *, fallback: int = 0) -> int:
+    """`budget_context_for_model` for a request being prepared.
+
+    That runs in a worker thread, where an answer older than a few seconds is
+    asked again on the spot: two calls to the model server before every other
+    turn. Here a window proven a moment ago is used and asked again meanwhile;
+    a server restarted with another window is known from the next request on."""
+    key = (endpoint_url, model)
+    recent = _local_context_recent.get(key)
+    if recent and recent[1] and time.monotonic() - recent[2] < STALE_CONTEXT_OK_S:
+        if time.monotonic() - recent[2] >= LOCAL_CONTEXT_TTL_S:
+            _refresh_in_background(endpoint_url, model)
+        return recent[0]
+    return budget_context_for_model(endpoint_url, model, fallback=fallback)
 
 
 def _lookup_known(model: str) -> Optional[int]:

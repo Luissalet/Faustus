@@ -43,6 +43,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
+from core import quick_sqlite
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,8 @@ def _connect(path: Optional[Path] = None):
     conn = sqlite3.connect(str(target), timeout=5, isolation_level=None)
     conn.row_factory = sqlite3.Row
     try:
-        conn.executescript(_SCHEMA)
+        quick_sqlite.tune(conn, target)
+        quick_sqlite.ensure(conn, target, "checkpoints", _SCHEMA)
         yield conn
     finally:
         # Windows keeps the file locked until the connection is really closed.

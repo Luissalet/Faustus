@@ -2479,6 +2479,9 @@ async def _startup_event():
     # uvicorn installs its handlers after this module is imported, so the
     # redaction has to be re-applied to reach `uvicorn.access` and friends.
     install_secret_redaction()
+    if "pytest" not in sys.modules:
+        from core import background_logging
+        background_logging.install()
     # SEC-1: files written before this release still carry the umask/inherited
     # ACL they were created with. Fix the permissions, not the contents.
     from src.secret_files import harden_secret_files

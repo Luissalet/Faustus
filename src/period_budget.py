@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
+from core import quick_sqlite
 
 logger = logging.getLogger(__name__)
 
@@ -288,13 +289,15 @@ def _connect() -> sqlite3.Connection:
     path = db_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     conn = sqlite3.connect(path, timeout=5.0)
-    conn.execute(
+    quick_sqlite.tune(conn, path)
+    quick_sqlite.ensure(
+        conn, path, "usage",
         "CREATE TABLE IF NOT EXISTS usage ("
         " id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, provider TEXT NOT NULL,"
         " kind TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',"
         " usd REAL NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,"
-        " unpriced_tokens INTEGER NOT NULL DEFAULT 0, gpu_seconds REAL NOT NULL DEFAULT 0)")
-    conn.execute("CREATE INDEX IF NOT EXISTS usage_ts ON usage(ts)")
+        " unpriced_tokens INTEGER NOT NULL DEFAULT 0, gpu_seconds REAL NOT NULL DEFAULT 0);"
+        " CREATE INDEX IF NOT EXISTS usage_ts ON usage(ts);")
     return conn
 
 

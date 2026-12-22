@@ -11,6 +11,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from core import quick_sqlite
 
 
 # Characters a Faustus project name or folder cannot hold (services/projects.py, _NAME_RE).
@@ -135,6 +136,7 @@ class HoardCopilotStore:
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
+        quick_sqlite.tune(db, self.path)
         return db
 
     def project_store(self):

@@ -11852,9 +11852,9 @@ async def _stream_agent_loop_body(
                 DEFAULT_HARD_MAX,
                 budget_is_explicit as _budget_is_explicit,
             )
-            from src.model_context import budget_context_for_model
+            from src.model_context import turn_context_for_model
 
-            candidate_context = budget_context_for_model(
+            candidate_context = turn_context_for_model(
                 candidate_url,
                 candidate_model,
                 fallback=context_length,
