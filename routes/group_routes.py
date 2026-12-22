@@ -108,9 +108,10 @@ def setup_group_routes(coordinator):
         try:
             return {"groups": coordinator.store.list(user, **args)}
         except CouncilStoreError as error:
-            # The shared store cannot be read right now (the hub is away, or its first import has not finished):
-            # said as what it is, so a page can show it, instead of an unexplained failure.
-            raise HTTPException(503, f"Group rooms cannot be read right now: {error}") from error
+            # The shared store cannot be read right now (the hub is away, or its first import has not finished). It is
+            # a state of the house that pages ask about every few seconds, not a failure of this request: said beside
+            # the list, so that nobody takes an empty one for "there are no rooms".
+            return {"groups": [], "unavailable": str(error) or "the shared store is away"}
 
     @router.post("")
     def create(request: Request, body: GroupCreate):

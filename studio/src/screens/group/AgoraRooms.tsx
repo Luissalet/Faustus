@@ -62,6 +62,7 @@ export function AgoraRooms({ spaceId, projectId, selected, onSelect, emptyHint, 
     return () => c.abort();
   }, [say]);
 
+  const told = useRef('');
   useEffect(() => {
     const c = new AbortController();
     const load = () => listGroups(c.signal, projectId && !spaceId ? undefined : spaceId || undefined).then((all) => {
@@ -69,7 +70,12 @@ export function AgoraRooms({ spaceId, projectId, selected, onSelect, emptyHint, 
       setGroups(all.filter((g) => (projectId
         ? g.projectId === projectId || (spaceId !== null && (g.space_id || 'ecosystem') === spaceId)
         : (g.space_id || 'ecosystem') === spaceId)));
-    }).catch((error: Error) => { if (!c.signal.aborted) { setGroups([]); say(error.message, 'warn'); } });
+      told.current = '';
+    }).catch((error: Error) => {
+      if (c.signal.aborted) return;
+      setGroups((held) => held ?? []);                 // what is on screen stays; the reason is said once, not at every look
+      if (told.current !== error.message) { told.current = error.message; say(error.message, 'warn'); }
+    });
     void load();
     const timer = window.setInterval(load, 5000);
     return () => { c.abort(); window.clearInterval(timer); };

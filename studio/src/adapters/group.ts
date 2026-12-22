@@ -127,8 +127,13 @@ export async function updateGroup(state: GroupState, changes: Partial<GroupState
 export function groupOptions(signal?: AbortSignal): Promise<{ defaultRoute: ModelRoute | null }> {
   return getJson('/api/groups/config', signal);
 }
+/** The rooms live in the Hub, and it is not answering: what is on screen stays, it is not an empty list. */
+export class RoomsAway extends Error {
+  constructor() { super(t('The rooms are in the Hub, and it is not answering now.')); }
+}
 export async function listGroups(signal?: AbortSignal, spaceId?: string): Promise<GroupState[]> {
-  const result = await getJson<{ groups: GroupState[] }>('/api/groups' + (spaceId ? '?space_id=' + encodeURIComponent(spaceId) : ''), signal);
+  const result = await getJson<{ groups: GroupState[]; unavailable?: string }>('/api/groups' + (spaceId ? '?space_id=' + encodeURIComponent(spaceId) : ''), signal);
+  if (result.unavailable) throw new RoomsAway();
   for (const state of result.groups) saveGroupState(state); // Studio's synchronous navigation cache.
   return result.groups;
 }

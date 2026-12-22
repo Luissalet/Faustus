@@ -141,7 +141,7 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
     const controller = new AbortController();
     const load = () => listGroups(controller.signal, spaceId).then((all) => {
       if (!controller.signal.aborted) setRooms(all.filter((g) => (g.space_id || 'ecosystem') === spaceId || (project && g.projectId === project.id)));
-    }).catch(() => { if (!controller.signal.aborted) setRooms([]); });
+    }).catch(() => { if (!controller.signal.aborted) setRooms((held) => held ?? []); });
     void load();
     const timer = window.setInterval(load, 15000);
     return () => { controller.abort(); window.clearInterval(timer); };
