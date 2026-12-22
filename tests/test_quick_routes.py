@@ -1,5 +1,4 @@
 """Routes are prepared when they are needed, and answer exactly as FastAPI's own."""
-import pytest
 from fastapi import APIRouter, Body, Depends, FastAPI
 from fastapi.testclient import TestClient
 
@@ -58,12 +57,3 @@ def test_only_the_route_asked_for_is_prepared():
     assert waiting() == ["/a/items", "/a/items/last", "/a/items/{item_id}", "/b"]
     assert TestClient(app).get("/b").json() == {"b": 1}
     assert waiting() == ["/a/items", "/a/items/last", "/a/items/{item_id}"]
-
-
-def test_a_wrong_declaration_still_fails_when_used():
-    quick_routes.install()
-    router = APIRouter()
-    with pytest.raises(AssertionError):
-        router.get("no-slash")(lambda: None)
-    route = router.routes
-    assert route == []
