@@ -13,7 +13,7 @@ export interface MiniApp {
 }
 export interface MiniAppJob {
   id: string; kind: 'make' | 'change' | 'fix'; app: string | null; state: 'running' | 'done' | 'failed' | 'stopped';
-  text: string; seconds: number; error?: string; result?: MiniApp;
+  text: string; step?: string; seconds: number; error?: string; result?: MiniApp;
 }
 export interface MiniAppExample { id: string; name: string; icon: string; about: string; request: string }
 
