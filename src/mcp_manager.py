@@ -1351,6 +1351,9 @@ class McpManager:
         # EXIT them (anyio cancel scopes are task-bound), so each transport
         # lives in its own owner task and disconnect just asks it to leave.
         self._owner_tasks: Dict[str, Tuple[Any, Any]] = {}
+        # Owners of a connect that was given up (a timeout): already asked to
+        # leave, and waited for when everything is disconnected.
+        self._leaving: set = set()
         # Serialises crash-reconnects per server so two concurrent failing
         # calls do not both tear the same server down.
         self._reconnect_locks: Dict[str, Any] = {}
@@ -1816,12 +1819,17 @@ class McpManager:
                     logger.debug(f"MCP stdio teardown ({server_id}): {close_exc}")
                 _close_errlog()
 
+        def _give_up() -> None:
+            close_event.set()
+            self._leaving.add(task)
+            task.add_done_callback(self._leaving.discard)
+
         task = asyncio.create_task(_owner(), name=f"mcp-stdio-{server_id}")
         try:
             session, tools_result, init_result = await ready
         except asyncio.CancelledError:
             # The caller gave up (timeout / shutdown): take the owner down with us.
-            close_event.set()
+            _give_up()
             task.cancel()
             raise
         except BaseException:
@@ -1842,7 +1850,7 @@ class McpManager:
             # The owner is not registered yet: nobody else could ever release
             # it (a later connect would start a second child, and shutdown
             # would not know this one). Let it close its own transport.
-            close_event.set()
+            _give_up()
             if not isinstance(exc, asyncio.CancelledError):
                 with _suppress_all():
                     await asyncio.wait_for(task, timeout=_MCP_CLOSE_TIMEOUT_S)
@@ -2114,6 +2122,9 @@ class McpManager:
         ids = list(dict.fromkeys([*self._sessions, *self._connect_tasks, *self._owner_tasks, *self._stacks]))
         for sid in ids:
             await self.disconnect_server(sid)
+        if self._leaving:
+            # A server that was still closing after a timed-out connect: its process must not outlive the app.
+            await asyncio.wait(set(self._leaving), timeout=_MCP_CLOSE_TIMEOUT_S)
         await asyncio.to_thread(browser_lanes.release_all)       # shutdown: every browser lane goes back to the Hub
 
 

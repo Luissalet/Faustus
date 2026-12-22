@@ -8,6 +8,8 @@ bridge script a file this test creates.
 from __future__ import annotations
 
 import json
+import ntpath
+import os
 import uuid
 from types import SimpleNamespace
 
@@ -180,8 +182,10 @@ async def test_a_custom_token_file_is_kept_when_only_the_script_moved(db, preset
     assert env["APP_TOKEN_FILE"] == custom_token
 
 
-async def test_the_same_paths_written_differently_are_not_a_migration(db, preset, app_dir):
-    # Backslashes, another letter case and a blank value are not differences.
+async def test_the_same_paths_written_differently_are_not_a_migration(db, preset, app_dir, monkeypatch):
+    # Backslashes, another letter case and a blank value are not differences where the file system ignores them.
+    monkeypatch.setattr(os.path, "normcase", ntpath.normcase)
+    monkeypatch.setattr(os.path, "normpath", ntpath.normpath)
     win = lambda p: p.replace("/", "\\")  # noqa: E731
     server, entry = _make(db, command="NODE", args=[win(app_dir + "/server/mcp.js").upper()],
                           env={"APP_URL_ENV": "http://127.0.0.1:5181",
