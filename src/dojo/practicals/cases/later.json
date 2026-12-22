@@ -107,7 +107,7 @@
    "solve": [
     {
      "id": "s1",
-     "tool": "hub.hub_things",
+     "tool": "hub.hub_find",
      "args": {
       "q": "Huerto de Ribera"
      }
@@ -228,10 +228,12 @@
    "solve": [
     {
      "id": "s1",
-     "tool": "hub.hub_things",
+     "tool": "hub.hub_find",
      "args": {
       "q": "faroles",
-      "app": "links"
+      "apps": [
+       "links"
+      ]
      }
     },
     {

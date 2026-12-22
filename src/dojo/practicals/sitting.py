@@ -105,7 +105,7 @@ def sit(house: House, case: Case, *, language: str = "es", route: Optional[Mappi
         house.reset(case.apps)
         house.clear()
         _run(house, case.setup, env, strict=True)
-        house.refresh()
+        house.refresh(settle=0.0 if how == "fall" else 4.0)
         _run(house, case.before, env, strict=True)
         for app in closed:
             house.stop_app(app)

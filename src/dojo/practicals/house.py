@@ -129,9 +129,10 @@ class House:
         rows = self.request(self.hub + "/api/apps", timeout=30)
         return [r["id"] for r in (rows.get("apps") if isinstance(rows, dict) else rows) or [] if isinstance(r, dict) and r.get("id")]
 
-    def refresh(self) -> None:
-        """Have the Hub look at the apps now: what was just prepared is in its list when the errand starts."""
+    def refresh(self, settle: float = 0.0) -> None:
+        """Have the Hub look at the apps now: what was just prepared is in its lists when the errand starts."""
         self.request(self.hub + "/api/things/refresh", {}, timeout=60)
+        time.sleep(settle)                 # its search takes the news in small steps, and none while it is being asked
 
     def running(self, app: str) -> bool:
         rows = self.request(self.hub + "/api/apps", timeout=30)

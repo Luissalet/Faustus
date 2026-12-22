@@ -103,7 +103,7 @@
    ],
    "solve": [
     {
-     "tool": "hub.hub_things",
+     "tool": "hub.hub_find",
      "args": {
       "q": "polígono Sur"
      }

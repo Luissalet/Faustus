@@ -147,7 +147,7 @@
    "solve": [
     {
      "id": "s1",
-     "tool": "hub.hub_things",
+     "tool": "hub.hub_find",
      "args": {
       "q": "tueste"
      }

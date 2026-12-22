@@ -111,7 +111,7 @@ class Notes(House):
     def clear(self, session=""):
         self.log.append(f"clear {session}".strip())
 
-    def refresh(self): ...
+    def refresh(self, settle=0.0): ...
     def running(self, app): return True
     def stop_app(self, app): self.log.append(f"stop {app}")
     def break_app(self, app): self.log.append(f"break {app}")

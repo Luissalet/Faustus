@@ -68,7 +68,7 @@ class Row(BaseModel):
 
 
 class Step(Row):
-    """One call to a tool of the house: ``kafka.docs_list``, ``hub.hub_things``, ``faustus.GET /api/...``; or something said."""
+    """One call to a tool of the house: ``kafka.docs_list``, ``hub.hub_find``, ``faustus.GET /api/...``; or something said."""
     id: str = ""
     tool: str = ""
     args: Dict[str, Any] = Field(default_factory=dict)

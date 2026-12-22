@@ -38,7 +38,7 @@ Errands are JSON files, `{"cases": [...]}`, in `src/dojo/practicals/cases/`, in 
 | `if_asked` | The answer to a question, once. `null` when asking is the right end |
 | `minutes` | Time before the turn is stopped, 10 by default |
 
-A step is `{"id", "tool", "args"}`, with the app before the tool (`kafka.docs_list`, `hub.hub_things`, `faustus.GET /api/night-shift/queue`), or `{"say"}` in `solve` and `fall`. Arguments take `{"$result": "lease", "at": "/uri"}`, text with `{{lease:/uri}}`, and `{"$id": …}` for the id at the end of an address.
+A step is `{"id", "tool", "args"}`, with the app before the tool (`kafka.docs_list`, `hub.hub_find`, `faustus.GET /api/night-shift/queue`), or `{"say"}` in `solve` and `fall`. Arguments take `{"$result": "lease", "at": "/uri"}`, text with `{{lease:/uri}}`, and `{"$id": …}` for the id at the end of an address.
 
 Dates are written in days from today, so an errand does not grow old: `{{+5}}` is an ISO date, `{{-3 es}}` «19 de diciembre de 2026», `{{+5 en short}}` “27 December”, `{{+5 day}}` the number and `{{+5 month es}}` the month.
 
