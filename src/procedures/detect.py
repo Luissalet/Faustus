@@ -17,7 +17,7 @@ from src.procedures import match, store
 from src.procedures.compiler import MIN_CASES, PAGE_TOOLS, CannotCompile, Compiler
 from src.procedures.program import Phrase, ProcedureError, fold, number, said, same, walk
 from src.procedures.repair import correct, test
-from src.procedures.trace import WRONG, case_from, intent_words, leans_on_context, signature, useful
+from src.procedures.trace import WRONG, borrowed, case_from, intent_words, leans_on_context, signature, useful
 
 logger = logging.getLogger(__name__)
 MOST_CASES = 6
@@ -225,7 +225,7 @@ def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, A
     since, added, cut, turns = dt.datetime.now() - dt.timedelta(days=days), 0, 0, 0
     db = SessionLocal()
     used = ChatMessage.meta_data.like('%"tool_events"%')
-    ask, waiting = ("", ""), None
+    ask, waiting, talk = ("", ""), None, ""
 
     def keep(row: Optional[Tuple[Dict[str, Any], str]]) -> int:
         if row is None or store.has_source(owner, row[1]):
@@ -244,6 +244,7 @@ def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, A
             if session_id != ask[0] or role == "user":
                 if not (session_id == ask[0] and WRONG.match(str(content or ""))):
                     added += keep(waiting)               # the next thing the person said did not call it wrong
+                talk = f"{talk} {ask[1]}" if session_id == ask[0] else ""
                 waiting, ask = None, (session_id, str(content or "") if role == "user" else "")
             if role == "user" or not ask[1] or len(ask[1]) > 4000 or leans_on_context(ask[1]):
                 continue
@@ -261,8 +262,9 @@ def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, A
             cut += not whole
             case = case_from(ask[1], calls, str(content or ""), at=when.timestamp(), tokens=data.get("total_tokens") or 0,
                              seconds=data.get("total_time") or 0, model=str(data.get("model") or ""), trigger="history", session_id=session_id) if calls else None
-            if case:
+            if case and not borrowed(ask[1], calls, talk):
                 waiting = (case, f"message:{mid}")
+            talk = f"{talk} {str(content or '')[:20_000]}"[-200_000:]
         added += keep(waiting)
     finally:
         db.close()

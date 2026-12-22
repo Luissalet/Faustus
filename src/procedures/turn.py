@@ -17,7 +17,7 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Mapping, Optional
 from src.procedures import detect, match, pages as page_rules, repair, runner, store
 from src.procedures.compiler import PAGE_TOOLS
 from src.procedures.program import ProcedureError, said
-from src.procedures.trace import WRONG, Recorder, case_from, leans_on_context, request_text
+from src.procedures.trace import WRONG, Recorder, borrowed, case_from, leans_on_context, request_text
 
 logger = logging.getLogger(__name__)
 _WORK = ThreadPoolExecutor(max_workers=1, thread_name_prefix="procedures")
@@ -268,8 +268,12 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
     if review is not None:
         _WORK.submit(_quiet, _review, owner, review, request, list(recorder.calls), watch.text, session)
         return
-    if not leans_on_context(request) and not any(c["tool"] == "procedures_run" for c in recorder.calls):
-        case = case_from(request, _read_before(a["messages"], request, recorder.calls), watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
+    calls = _read_before(a["messages"], request, recorder.calls)
+    if leans_on_context(request) or (owed := borrowed(request, calls, _talk(a["messages"]))):
+        logger.debug("[procedures] '%s' is not a case: it leans on the conversation (%s)", request[:80], owed if not leans_on_context(request) else "")
+        return
+    if not any(c["tool"] == "procedures_run" for c in recorder.calls):
+        case = case_from(request, calls, watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
         if case:
             _WORK.submit(_quiet, detect.note, owner, case, compile_now=bool(_setting("agent_procedures_learn", True)))
 
@@ -332,6 +336,20 @@ def _correct(owner: str, proc: Mapping[str, Any], run: Mapping[str, Any], calls:
     return _next_version(owner, current, case, f"«{run['failed']['step']}»: {run['failed']['why'][:200]}", run["failed"]["step"])
 
 
+def _talk(messages: List[Mapping[str, Any]]) -> str:
+    """What was said before this request, and what the app it came from has open."""
+    from services.hoard_copilot import _CONTEXT_HEADER
+    last = max((i for i, m in enumerate(messages) if _asked(m)), default=0)
+    texts = [request_text(m.get("content")) for i, m in enumerate(messages)
+             if (i < last and (_asked(m) or m.get("role") == "assistant")) or (m.get("role") == "system" and str(m.get("content") or "").startswith(_CONTEXT_HEADER))]
+    return " ".join(texts)[-200_000:]
+
+
+def _asked(m: Mapping[str, Any]) -> bool:
+    meta = m.get("metadata")
+    return m.get("role") == "user" and not m.get("_harness_note") and not m.get("_agent_injected") and not (isinstance(meta, Mapping) and meta.get("trusted") is False)
+
+
 def _read_before(messages: List[Mapping[str, Any]], request: str, calls: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The calls of the turn, with the pages of the request that were read for the model before it was asked."""
     done, first = {str((c.get("args") or {}).get("url") or "") for c in calls}, []
@@ -345,7 +363,7 @@ def _read_before(messages: List[Mapping[str, Any]], request: str, calls: List[Di
 
 
 def _around_request(messages: List[Dict[str, Any]], data: Dict[str, Any], note: Dict[str, Any]) -> List[Dict[str, Any]]:
-    last = max((i for i, m in enumerate(messages) if m.get("role") == "user" and not m.get("_harness_note") and not m.get("_agent_injected")), default=len(messages))
+    last = max((i for i, m in enumerate(messages) if _asked(m)), default=len(messages))
     return [*messages[:last], data, *messages[last:], note]
 
 

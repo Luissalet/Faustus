@@ -171,6 +171,16 @@ async def test_a_doubtful_request_goes_to_the_model_with_the_procedure_on_offer(
 
 
 @pytest.mark.asyncio
+async def test_what_was_solved_for_the_thing_open_in_an_app_is_not_learned_for_any_other(monkeypatch, tmp_path):
+    from services.hoard_copilot import context_message
+    async with world(monkeypatch, tmp_path) as (_shop, model, ask):
+        for name in ("Taza azul", "Mantel de lino", "Vela grande", "Taza roja"):
+            opened = context_message({"origin": {"app_id": "shop"}, "view": {"selection": {"name": "Taza azul"}}})
+            await ask(f"¿Cuánto cuesta {name} en la tienda?", history=[opened, {"role": "user", "content": "hola"}, {"role": "assistant", "content": "¿Miramos la Taza roja?"}])
+        assert len(store.every("ada")) == 1 and model.asked == 9          # the item is in the request: it is learned whatever is open
+
+
+@pytest.mark.asyncio
 async def test_a_paused_run_goes_on_with_the_answer(monkeypatch, tmp_path):
     async with world(monkeypatch, tmp_path) as (shop, model, ask):
         procedures.create("ada", name="Pedir una taza", phrases=["pide {n} tazas"], params=[{"name": "n", "type": "number", "example": 2}], status="active",

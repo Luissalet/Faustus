@@ -12167,6 +12167,7 @@ export const es: Record<string, string> = {
   "what actually ran": "lo que realmente se ejecutó",
   "what follows “{text}”": "lo que sigue a «{text}»",
   "what problem does it solve?": "¿qué problema resuelve?",
+  "what the browser showed could not be found in the page on its own": "lo que enseñaba el navegador no se encuentra en la página por sí sola",
   "what these alternatives are trying to answer": "qué intentan responder estas alternativas",
   "when anything did not finish. The job gets its own": "cuando algo no terminó. El trabajo tiene su propio chat",
   "where the lane has a real read, the central memory answers within a short deadline and the local store answers whenever it fails, is slow or finds nothing; elsewhere it behaves like Shadow.": "donde el carril tiene lectura real, responde la memoria central dentro de un plazo corto y el almacén local responde siempre que falle, tarde o no encuentre nada; en los demás se comporta como Sombra.",

@@ -165,6 +165,27 @@ def request_text(content: Any) -> str:
     return re.sub(r"\s+", " ", str(content or "")).strip()
 
 
+_LOOKS = frozenset("browser_snapshot browser_take_screenshot browser_wait_for".split())
+
+
+def _browsed(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Going to an address with the browser and looking at it is reading a page, as long as nothing was pressed there."""
+    names = [s["tool"].rsplit("__", 1)[-1] if s["tool"].startswith("mcp__") and "__browser_" in s["tool"] else "" for s in steps]
+    if any(n and n != "browser_navigate" and n not in _LOOKS for n in names):
+        return steps
+    out: List[Dict[str, Any]] = []
+    for name, s in zip(names, steps):
+        text = s["payload"] if isinstance(s["payload"], str) else json.dumps(s["payload"], ensure_ascii=False) if s["payload"] is not None else ""
+        if name == "browser_navigate" and s["ok"] and s["args"].get("url"):
+            out.append({**s, "tool": "web_fetch", "args": {"url": s["args"]["url"]}, "effect": "read", "payload": text, "browsed": True})
+        elif name in _LOOKS and out and out[-1].get("browsed"):
+            out[-1]["payload"] = (out[-1]["payload"] + "\n" + text)[:MAX_PAYLOAD_CHARS]
+            out[-1]["ms"] += s["ms"]
+        else:
+            out.append(s)
+    return out
+
+
 def case_from(request: str, calls: Sequence[Mapping[str, Any]], answer: str, *, at: Optional[float] = None, tokens: int = 0, seconds: float = 0,
               model: str = "", trigger: str = "", session_id: str = "") -> Optional[Dict[str, Any]]:
     """A solved case, or None when the turn holds nothing that could be repeated."""
@@ -184,6 +205,7 @@ def case_from(request: str, calls: Sequence[Mapping[str, Any]], answer: str, *, 
             if call.get(key):
                 step[key] = call[key]
         steps.append(step)
+    steps = _browsed(steps)
     if not any(s["ok"] for s in steps) or not request.strip():
         return None
     return {"request": request_text(request), "steps": steps, "answer": (answer or "").strip(), "at": at or time.time(), "tokens": int(tokens or 0),
@@ -310,6 +332,24 @@ _POINTS = re.compile(r"\b(?:esto|eso|aqu[ií]|ah[ií]|aquello|est[ea]s?|es[ea]s?
 def leans_on_context(request: str) -> bool:
     """Whether the request only makes sense after something else: "y en Madrid?", "resume esto", "sigue"."""
     return len(request.split()) < 2 or bool(_FOLLOWS.match(request) or _POINTS.search(request))
+
+
+def borrowed(request: str, calls: Sequence[Mapping[str, Any]], before: str) -> str:
+    """A value the calls used that neither the request nor their own answers say and the conversation (or the open app) did.
+
+    "How much is it?" answered for the item talked about just before is not a case of "how much is it?".
+    """
+    before, known = fold(before), fold(request)
+    if not before:
+        return ""
+    for call in calls:
+        for _pointer, value in walk(call.get("args") or {}):
+            text = fold(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+            if len(text) < 4 or text in known or text not in before or re.fullmatch(r"[a-z_]+", str(value)):
+                continue
+            return str(value)[:80]
+        known += " " + fold(json.dumps(call.get("payload"), ensure_ascii=False, default=str))
+    return ""
 
 
 def intent_words(case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]]) -> Set[str]:

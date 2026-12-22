@@ -4,7 +4,7 @@ What Faustus solves three times the same way is kept as a program with a check i
 
 ## How a procedure is made
 
-1. Every solved turn that used tools leaves a **case**: the request, the raw arguments and answers of its calls, the final text and what it cost. A finished [assignment](../../src/assignments.py) made of app steps is a case too. A page of the request that was read before the model was asked counts as a call. Failed calls, repeated calls and readings that nothing used are left out, and so is a request that only makes sense after the previous one ("and in Madrid?").
+1. Every solved turn that used tools leaves a **case**: the request, the raw arguments and answers of its calls, the final text and what it cost. A finished [assignment](../../src/assignments.py) made of app steps is a case too. A page of the request that was read before the model was asked counts as a call, and going to an address with the browser and looking at it counts as reading that page. Failed calls, repeated calls and readings that nothing used are left out, and so is a request that only makes sense after the previous one ("and in Madrid?") or for what an app has open: a value the calls used that only the conversation or the open app said.
 2. Three cases with the same calls and alike requests are compiled. Every argument has to be explained in all of them by one readable reference: a constant, a **parameter** found in the request, a field of an **earlier result**, a day counted from today, or rules that read a page. If something is not explained nothing is compiled, and the reason is given.
 3. The program is replayed against the stored cases, with their own answers in place of the tools. It has to finish and say the same data in every one.
 

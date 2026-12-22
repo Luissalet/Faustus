@@ -586,6 +586,8 @@ class Compiler:
         for k, row in enumerate(rows):
             if self.fields.get(k):
                 row.update(tool="page_fields", args={"url": row["args"].get("url"), "fields": self.fields[k]})
+            elif any(s[k].get("browsed") for s in self.steps):
+                raise CannotCompile("what the browser showed could not be found in the page on its own")
         uses: Dict[str, List[Mapping[str, Any]]] = {}
         for ref in _result_refs([r["args"] for r in rows]) + _result_refs(answer):
             uses.setdefault(str(ref["$result"]), []).append(ref)

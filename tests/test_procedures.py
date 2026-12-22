@@ -221,6 +221,43 @@ def test_the_rule_that_holds_only_the_value_goes_before_the_block_around_it():
     assert pages.learn(seen, ["Taza", "Vela", "Olla"], kind="text")["rules"][0] == {"css": "h1"}
 
 
+def test_a_value_that_only_the_conversation_said_is_borrowed():
+    from src.procedures.trace import borrowed
+    calls = product(0, "Taza azul", [{"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4)["steps"]
+    assert borrowed("¿cuánto cuesta?", calls, "me gusta la Taza azul") == "Taza azul"
+    assert borrowed("¿cuánto cuesta Taza azul?", calls, "me gusta la Taza azul") == ""
+    assert borrowed("¿cuánto cuesta?", calls, "hola, qué tal") == ""
+
+
+def test_a_page_opened_in_the_browser_is_read_on_its_own_from_then_on(monkeypatch):
+    shown = {"a": ("Taza", "12,50"), "b": ("Vela", "8,95"), "c": ("Olla", "41,90")}
+    loads = {"ok": True}
+
+    def load(url, **_kw):
+        name, price = shown[url[-1]]
+        return {"ok": loads["ok"], "final_url": url, "text": f"<html><body><h1>{name}</h1><p class='price'>{price} €</p><p>Envío gratis</p></body></html>"}
+    monkeypatch.setattr(pages, "load", load)
+
+    def turn(i, key):
+        url, (name, price) = f"https://tienda.example/{key}", shown[key]
+        calls = [{"tool": "mcp__builtin_browser__browser_navigate", "args": {"url": url}, "state": "ok", "payload": f"Page URL: {url}"},
+                 {"tool": "mcp__builtin_browser__browser_snapshot", "args": {}, "state": "ok", "payload": f"- heading \"{name}\" [ref=e{i}1]\n- generic [ref=e{i}2]: {price} €"}]
+        return case_from(f"precio de {url}", calls, f"{name} cuesta {price} €.", at=NOW + i * 86400)
+    loads["ok"] = False
+    cases = [turn(i, k) for i, k in enumerate("abc")]
+    assert [len(c["steps"]) for c in cases] == [1, 1, 1]
+    detect.read_pages(cases)
+    with pytest.raises(CannotCompile, match="on its own"):
+        detect.compile_cases("ada", cases)
+    loads["ok"] = True
+    detect.read_pages(cases)
+    [step] = detect.compile_cases("ada", cases)["steps"]
+    assert step["tool"] == "page_fields" and step["effect"] == "read" and step["args"]["fields"]["price"]["rules"][0] == {"css": "p.price"}
+    pressed = case_from("precio de https://tienda.example/a", [{"tool": "mcp__builtin_browser__browser_navigate", "args": {"url": "https://tienda.example/a"}, "state": "ok", "payload": "x"},
+                                                               {"tool": "mcp__builtin_browser__browser_click", "args": {"target": "e1"}, "state": "ok", "payload": "y"}], "12,50 €")
+    assert [s["tool"].rsplit("__", 1)[-1] for s in pressed["steps"]] == ["browser_navigate", "browser_click"]
+
+
 def other_shop(i, name, cost):
     c = product(i, name, [], "x", 0, 0)
     c["steps"][2].update(tool="mcp__other__catalogue", args={"text": name}, payload={"hits": [{"title": name, "cost": cost}]})
