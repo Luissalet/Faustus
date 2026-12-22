@@ -366,11 +366,13 @@
   var away = function () { return boot.mode === 'local' ? Promise.reject(new Error(tr('Esta copia no está conectada a las demás apps', 'This copy is not connected to the other apps'))) : null; };
   function things(q) { q = Object.assign({ limit: 60 }, typeof q === 'string' ? { type: q } : q || {}); Object.keys(q).forEach(function (k) { if (q[k] === undefined || q[k] === null || q[k] === '') delete q[k]; }); return away() || http(boot.api + '/things', { query: q }).then(function (r) { return r.things || []; }); }
   function readThing(uri, as) { uri = uri && uri.uri || uri; return away() || http(boot.api + '/thing', { query: Object.assign({ uri: uri }, as ? { as: as } : {}) }).then(function (r) { return r.json !== undefined ? r.json : r.rows !== undefined ? r.rows : r.text !== undefined ? r.text : r; }); }
-  function callApp(app, tool, args) { return away() || http(boot.api + '/call', { body: { app: app, tool: tool, args: args || {} } }).then(function (r) { return r.result; }); }
+  function callApp(app, tool, args) { var two = typeof tool !== 'string' && /^([\w-]+)[./]([\w-]+)$/.exec(app); if (two) { args = tool; app = two[1]; tool = two[2]; } return away() || http(boot.api + '/call', { body: { app: app, tool: tool, args: args || {} } }).then(function (r) { return r.result; }); }
   function sendTo(what, to, o) { what = typeof what === 'string' ? (/^hoard:\/\//.test(what) ? { uri: what } : /^https?:\/\/\S+$/.test(what) ? { url: what } : { text: what }) : what && what.uri ? { uri: what.uri } : { json: what }; return away() || http(boot.api + '/send', { body: Object.assign({}, what, { to: to }, o || {}) }); }
   function askModel(prompt, o) { return away() || http(boot.api + '/ask', { body: Object.assign({ prompt: String(prompt) }, o || {}) }).then(function (r) { return r.json !== undefined && r.json !== null ? r.json : r.text; }); }
-  function notify(text, o) { return away() || http(boot.api + '/notify', { body: Object.assign({ text: text }, o || {}) }); }
-  function remind(key, o) { return boot.mode === 'server' ? http(boot.api + '/remind', { body: Object.assign({ key: String(key) }, o) }).catch(function () { /* the page still tells */ }) : Promise.resolve(); }
+  function notify(text, o) { var s = saying(text, o); text = s[0]; o = s[1]; return away() || http(boot.api + '/notify', { body: Object.assign({ text: text }, o || {}) }); }
+  function remind(key, o) {
+    if (key && typeof key === 'object') { o = key; key = o.key || o.text || o.title; } if (typeof o === 'string' || typeof o === 'number') o = typeof o === 'number' ? { minutes: o } : { at: o };
+    o = Object.assign({ text: String(key) }, o); if (!o.at && (o.when || o.date)) o.at = o.when || o.date; return boot.mode === 'server' ? http(boot.api + '/remind', { body: Object.assign({ key: String(key) }, o) }).catch(function () { /* the page still tells */ }) : Promise.resolve(); }
   function forget(key) { return boot.mode === 'server' ? http(boot.api + '/remind', { body: { key: String(key), off: true } }).catch(function () { /* nothing to stop */ }) : Promise.resolve(); }
   function openThing(uri) { uri = uri && uri.uri || uri; if (boot.mode !== 'server') toast(tr('Se abriría ', 'It would open ') + uri); else http(boot.api + '/open', { query: matchMedia('(pointer:coarse)').matches ? { uri: uri, phone: 1 } : { uri: uri } }).then(function (r) { if (r.url) window.open(r.url, '_blank', 'noopener'); }, function (e) { toast(e.message, { bad: true }); }); }
   function useLoad(fn, deps) {
@@ -395,8 +397,10 @@
 
   /* ---------- telling the person ---------- */
   var toasts = [], drawToasts = null, tn = 0;
+  /** What is said, when it comes inside an object: `toast({ text })`, `sure({ title, detail })`. */
+  function saying(x, o) { if (!x || typeof x !== 'object' || x.type || Array.isArray(x)) return [x, o || {}]; var rest = Object.assign({}, x, o || {}); delete rest.text; delete rest.title; return [x.text || x.title || x.message || '', rest]; }
   function toast(text, o) {
-    o = o || {}; var t = { n: ++tn, text: text, bad: o.bad, undo: o.undo && undoStack.length, action: o.action, run: o.run }; toasts = toasts.slice(-2).concat([t]); if (drawToasts) drawToasts();
+    o = saying(text, o); text = o[0]; o = o[1]; var t = { n: ++tn, text: text, bad: o.bad, undo: o.undo && undoStack.length, action: o.action, run: o.run }; toasts = toasts.slice(-2).concat([t]); if (drawToasts) drawToasts();
     setTimeout(function () { drop(t.n); }, o.ms || (o.undo ? 6000 : 4000)); return t;
   }
   function drop(n) { toasts = toasts.filter(function (t) { return t.n !== n; }); if (drawToasts) drawToasts(); }
@@ -412,8 +416,8 @@
   /* dialogs: sure() and askFor() answer with a promise */
   var dialogs = [], drawDialogs = null;
   function open(d) { return new Promise(function (ok) { d.n = ++tn; d.from = document.activeElement; d.done = function (v) { dialogs = dialogs.filter(function (x) { return x !== d; }); drawDialogs(); if (d.from && d.from.focus) d.from.focus(); ok(v); }; dialogs = dialogs.concat([d]); if (drawDialogs) drawDialogs(); }); }
-  function sure(text, o) { return open(Object.assign({ kind: 'sure', text: text }, o || {})); }
-  function askFor(title, fields, o) { return open(Object.assign({ kind: 'form', title: title, fields: fields }, o || {})); }
+  function sure(text, o) { var s = saying(text, o); return open(Object.assign({}, s[1], { kind: 'sure', text: s[0] })); }
+  function askFor(title, fields, o) { if (title && title.fields) { o = title; fields = title.fields; title = title.title; } return open(Object.assign({ kind: 'form', title: title, fields: fields }, o || {})); }
 
   /* ---------- pieces of the page ---------- */
   var cx = function () { return Array.prototype.filter.call(arguments, Boolean).join(' '); };
@@ -438,7 +442,7 @@
   function useKey(key, fn, off) {
     var f = useRef(fn); f.current = fn;
     useEffect(function () {
-      if (off || !key) return; var on = function (e) { if (e.ctrlKey || e.metaKey || e.altKey || dialogs.length || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return; if (key.length === 1 ? e.key.toLowerCase() === key.toLowerCase() : e.key === key) { if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return; e.preventDefault(); f.current(e); } };
+      if (off || !key) return; var on = function (e) { if (e.ctrlKey || e.metaKey || e.altKey || dialogs.length || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return; if ([].concat(key).some(function (k) { return k.length === 1 ? e.key.toLowerCase() === k.toLowerCase() : e.key === k; })) { if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return; e.preventDefault(); f.current(e); } };
       window.addEventListener('keydown', on); return function () { window.removeEventListener('keydown', on); };
     }, [key, off]);
   }

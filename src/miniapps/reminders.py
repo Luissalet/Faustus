@@ -48,7 +48,8 @@ def _when(at: Any, minutes: Any, seconds: Any) -> float:
     if isinstance(at, (int, float)):
         return float(at) / (1000 if at > 1e11 else 1)
     try:
-        return datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+        at = str(at)
+        return datetime.fromisoformat(f"{at}T09:00" if len(at) == 10 else at.replace("Z", "+00:00")).timestamp()         # a day alone: in the morning, and not at midnight
     except ValueError as exc:
         raise panels.PanelError("di cuándo: `at` (fecha y hora), `minutes` o `seconds`", "miniapp.bad_args") from exc
 

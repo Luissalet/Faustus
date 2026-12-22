@@ -210,3 +210,54 @@ def test_the_slips_of_whoever_writes_do_not_break_a_page():
             assert said in " ".join(w for w in text.split() if w not in ("↑", "↓")) and "NaN" not in text and "undefined" not in text and "[object" not in text, (body, text)
             ctx.close()
         b.close()
+
+
+def test_what_is_said_may_come_inside_an_object():
+    from playwright.sync_api import sync_playwright
+    sent = []
+    code = """function A() {
+  const [r, setR] = useState('');
+  useKey(['g', 'h'], () => setR('tecla'));
+  return html`<App title="A">
+    <Button onClick=${() => toast({ text: 'Guardado' })}>Uno</Button>
+    <Button onClick=${async () => setR(String(await sure({ title: '¿Seguro?', detail: 'No vuelve', yes: 'Sí' })))}>Dos</Button>
+    <Button onClick=${async () => setR(JSON.stringify(await askFor({ title: 'Nombre', fields: ['nombre'] })))}>Tres</Button>
+    <Button onClick=${() => { remind('Regar', 30); remind({ key: 'poda', text: 'Podar', when: '2030-01-02' }); callApp('cookhoard.shopping_add', { items: ['Pan'] }); notify({ text: 'Hola' }); }}>Cuatro</Button>
+    <Text>${r}</Text></App>`;
+}
+run(A);"""
+
+    def answer(route):
+        u = route.request.url
+        if "/kit/" in u:
+            body, kind = kits.body("1", u.split("/kit/")[1].split("/", 1)[1])
+            return route.fulfill(body=body, content_type=kind)
+        if u.endswith("/page"):
+            return route.fulfill(body=shell.serve(shell.compose("A", code), {"id": "a", "name": "A", "lang": "es", "mode": "server", "api": "/api/miniapps/a", "data": {}}, kits.current()), content_type="text/html")
+        if route.request.method == "POST":
+            sent.append((u.rsplit("/", 1)[1], json.loads(route.request.post_data)))
+        return route.fulfill(json={"ok": True, "result": {}, "seq": 0, "lists": {}, "gone": {}, "values": {}})
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        page = b.new_context().new_page()
+        page.route("**/*", answer)
+        page.goto("http://miniapp.test/apps/a/page")
+        page.get_by_role("button", name="Uno").click()
+        page.get_by_text("Guardado").wait_for()
+        page.get_by_role("button", name="Dos").click()
+        assert "No vuelve" in page.inner_text("[role=dialog]")
+        page.get_by_role("button", name="Sí").click()
+        page.get_by_text("true").wait_for()
+        page.get_by_role("button", name="Tres").click()
+        page.wait_for_function("document.activeElement.closest('[role=dialog]') && document.activeElement.tagName === 'INPUT'")
+        page.keyboard.type("Ana")
+        page.keyboard.press("Enter")
+        page.get_by_text('{"nombre":"Ana"}').wait_for()
+        page.keyboard.press("h")
+        page.get_by_text("tecla").wait_for()
+        page.get_by_role("button", name="Cuatro").click()
+        page.wait_for_timeout(300)
+        b.close()
+    said = [(what, {k: v for k, v in body.items() if k in ("key", "minutes", "at", "text", "app", "tool", "args")}) for what, body in sent if what in ("remind", "call", "notify")]
+    assert said == [("remind", {"key": "Regar", "text": "Regar", "minutes": 30}), ("remind", {"key": "poda", "text": "Podar", "at": "2030-01-02"}),
+                    ("call", {"app": "cookhoard", "tool": "shopping_add", "args": {"items": ["Pan"]}}), ("notify", {"text": "Hola"})]

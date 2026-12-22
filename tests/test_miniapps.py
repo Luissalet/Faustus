@@ -352,6 +352,9 @@ def test_a_notice_is_told_once_at_its_time_even_after_a_restart(monkeypatch):
     reminders.set_(a, "otra", minutes=5, text="No")
     reminders.set_(a, "otra", off=True)
     assert reminders.due_now(time.time() + 60) == 0 and reminders.due_now(time.time() + 400) == 1 and told == ["Tender ya"] and reminders.pending() == []
+    day = reminders.set_(a, "dia", at="2030-01-02", text="Podar")["due"]
+    assert datetime.fromtimestamp(day).isoformat() == "2030-01-02T09:00:00"
+    reminders.set_(a, "dia", off=True)
     reminders.set_(a, "vieja", at=time.time() - 3 * 86400, text="Tarde")
     assert reminders.due_now() == 0 and reminders.pending() == []
     with pytest.raises(panels.PanelError):
