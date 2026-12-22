@@ -7,6 +7,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button, EmptyState, Skeleton } from '../components';
 import * as api from '../adapters/panels';
 import { t, tn } from '../i18n';
+import { MiniAppRows, MiniAppView } from './miniapps/MiniApps';
+import MiniAppMaker from './miniapps/MiniAppMaker';
 import './panels.css';
 
 /**
@@ -346,7 +348,7 @@ export function PanelsScreen() {
     <div className="fs-screen fs-pnl" data-testid="panels">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title">{t('Panels')}</h1>
+          <h1 className="fs-screen__title">{t('Mini apps and panels')}</h1>
           <p className="fs-prose fs-pnl__lede">{t('Your own pages. Describe one in a chat and Faustus builds it, tests it and keeps it in the sidebar; every change is saved as a version you can go back to.')}</p>
         </div>
         <div className="fs-pnl__actions">
@@ -355,13 +357,15 @@ export function PanelsScreen() {
         </div>
       </header>
       {gallery && <TemplateGallery onClose={() => setGallery(false)} />}
+      <MiniAppMaker />
+      {panels && <MiniAppRows panels={panels} />}
       {panels === null && <Skeleton label={t('Reading the panels')} count={3} height="56px" />}
       {panels && panels.length === 0 && (
         <EmptyState icon={PanelsTopLeft} title={t('No panels yet')} body={t('Start a chat with "New panel" and say what the page should show or do, or create one from a template.')} />
       )}
       {panels && panels.length > 0 && (
         <ul className="fs-pnl__list" aria-label={t('Panels')}>
-          {panels.map((p, i) => <Row key={p.id} panel={p} index={i} total={panels.length} />)}
+          {panels.map((p, i) => (p.app ? null : <Row key={p.id} panel={p} index={i} total={panels.length} />))}
         </ul>
       )}
     </div>
@@ -381,6 +385,7 @@ export function PanelViewScreen() {
       </div>
     );
   }
+  if (panel.app) return <MiniAppView id={panel.id} />;
   return (
     <div className="fs-pnl fs-pnl--view" data-testid="panel-view">
       <header className="fs-pnl__bar">

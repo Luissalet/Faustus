@@ -25,7 +25,7 @@
   const strip = el('div', { hidden: true }), cont = el('div', { class: 'a-cont' });
   frame = el('iframe', { class: 'a-frame', title: app.name, allow: 'clipboard-write; camera; microphone' });
   cont.append(frame);
-  document.body.append(el('div', { class: 'a-bar' }, el('span', { style: 'display:contents', html: `<svg class="a-ic" viewBox="0 0 24 24" aria-hidden="true">${D.icon}</svg>` }), title, undoBtn, change, keep, own, more), strip, cont);
+  document.body.append(el('div', { class: 'a-bar', 'data-hoard-titlebar': true }, el('span', { style: 'display:contents', html: `<svg class="a-ic" viewBox="0 0 24 24" aria-hidden="true">${D.icon}</svg>` }), title, undoBtn, change, keep, own, more), strip, cont);
   if (chat) document.body.classList.add('in-chat');
   if (D.kit === false) { change.hidden = undoBtn.hidden = true; }
 
@@ -88,6 +88,7 @@
     const add = (text, run, bad) => items.push(el('button', { class: 'h-fila' + (bad ? ' h-btn-x' : ''), role: 'menuitem', type: 'button', onclick: () => { m.remove(); run(); } }, el('span', { class: 'h-crece' }, text)));
     if (D.kit !== false) { add(tr('Versiones', 'Versions'), () => show('versions')); add(tr('Datos', 'Data'), () => show('data')); add(tr('Código', 'Code'), () => show('code')); add(tr('Probar ahora', 'Try it now'), async () => { toast(tr('Probándola con una copia de tus datos', 'Trying it on a copy of your data')); try { const r = await api('/check', {}); app.test = r; toast(!r.tested ? tr('No hay navegador para probarla aquí', 'There is no browser to try it here') : r.ok ? tr('Funciona, hoy y dentro de un año', 'It works, today and a year from now') : r.problems[0]); } catch (e) { toast(e.message); } }); items.push(el('hr')); }
     add(tr('En el móvil', 'On the phone'), () => show('phone')); if (!chat && window.parent === window) add(theme() === 'dark' ? tr('Claro', 'Light') : tr('Oscuro', 'Dark'), () => { setTheme(theme() === 'dark' ? 'light' : 'dark'); try { localStorage.setItem('miniapp-theme', theme()); } catch (e) { /* private */ } });
+    if (!chat && window.parent === window) add(tr('Todas las miniapps', 'All the mini apps'), () => { location.href = '/apps/'; });
     add(tr('Cambiar el nombre', 'Rename'), () => show('rename'));
     if (D.kit !== false) { add(tr('Duplicar', 'Duplicate'), async () => { try { const r = await api('/duplicate', {}); toast(tr('Duplicada, sin los datos', 'Duplicated, without the data'), tr('Abrir', 'Open'), () => { location.href = '/apps/' + r.id; }); } catch (e) { toast(e.message); } }); add(tr('Descargar en un fichero', 'Download as a file'), () => { location.href = API + '/file'; }); items.push(el('hr')); if (app.state !== 'draft') add(tr('Quitar de la Mesa', 'Take off the Desk'), async () => { app = await api('/keep', { on: false }); paint(); toast(tr('Quitada de la Mesa', 'Taken off the Desk'), tr('Deshacer', 'Undo'), save); }); }
     add(tr('Eliminar', 'Delete'), async () => { try { await api('/remove', {}); up({ type: 'removed' }); document.body.replaceChildren(el('div', { class: 'h-vacio' }, el('b', {}, tr('Eliminada', 'Deleted')), btn(tr('Recuperar', 'Bring back'), async () => { await fetch(API + '/unremove', { method: 'POST', credentials: 'same-origin' }); location.reload(); }))); } catch (e) { toast(e.message); } }, true);
@@ -95,8 +96,9 @@
     const off = (e) => { if (e.type === 'keydown' && e.key !== 'Escape') { if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const a = [...m.querySelectorAll('button')], i = a.indexOf(document.activeElement); a[(i + (e.key === 'ArrowDown' ? 1 : -1) + a.length) % a.length].focus(); } return; } if (e.type === 'click' && m.contains(e.target)) return; m.remove(); more.focus(); removeEventListener('click', off, true); removeEventListener('keydown', off, true); removeEventListener('blur', off); };
     addEventListener('click', off, true); addEventListener('keydown', off, true); addEventListener('blur', off);
   }
-  function setTheme(t) { root.setAttribute('data-theme', t); toApp({ type: 'theme', theme: t }); }
-  let inner = 0; function fit() { if (!chat) return; const bar = 41 + (strip.hidden ? 0 : strip.offsetHeight), h = Math.max(120, Math.min(inner || 320, 900)); frame.style.flex = 'none'; frame.style.height = h + 'px'; up({ type: 'height', height: bar + h + (side ? side.offsetHeight : 0) }); }
+  const tint = () => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme() === 'light' ? '#f5f5f3' : '#2a2a29'; };
+  function setTheme(t) { root.setAttribute('data-theme', t); tint(); toApp({ type: 'theme', theme: t }); }
+  let inner = 0; function fit() { if (!chat) return; const bar = document.querySelector('.a-bar').offsetHeight + 1 + (strip.hidden ? 0 : strip.offsetHeight), h = Math.max(120, Math.min(inner || 320, 900)); frame.style.flex = 'none'; frame.style.height = h + 'px'; up({ type: 'height', height: bar + h + (side ? side.offsetHeight : 0) }); }
 
   addEventListener('message', (e) => {
     const m = e.data || {};
@@ -105,7 +107,7 @@
     } else if (window.parent !== window && e.source === window.parent && m.to === 'miniapphost') { if (m.type === 'theme') setTheme(m.theme); else if (m.type === 'reload') { api('').then((a) => { app = a; load(); }, () => {}); } else if (m.type === 'sync') toApp({ type: 'sync' }); }
   });
   let kept = null; try { kept = localStorage.getItem('miniapp-theme'); } catch (e) { /* private */ }
-  root.setAttribute('data-theme', Q.get('theme') || (chat ? 'dark' : kept || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark')));
+  root.setAttribute('data-theme', Q.get('theme') || (chat ? 'dark' : kept || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark'))); tint();
   load(); if (D.job) follow(D.job);
   if ('serviceWorker' in navigator && window.isSecureContext && !chat) navigator.serviceWorker.register('/apps/sw.js', { scope: '/apps/' }).catch(() => {});
 })();

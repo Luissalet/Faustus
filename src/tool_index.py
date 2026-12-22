@@ -1643,6 +1643,9 @@ class ToolIndex:
         if (cls._DELIVERABLE_INSPECTION_RE.search(ql)
                 and cls._DELIVERABLE_EXT_RE.search(ql)):
             selected.add("inspect_deliverable")
+        # «Hazme un contador de lavadoras» names no tool; an app the person has is named by its name.
+        from src.miniapps.words import tools_for as _miniapp_tools
+        selected |= _miniapp_tools(query)
         return selected
 
     def get_tools_for_query(

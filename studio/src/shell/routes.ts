@@ -144,7 +144,7 @@ export const TOOLS: Tool[] = [
   // Goldfish reviews: fresh workers review what the context-holding side wrote.
   { path: '/goldfish', label: 'Goldfish reviews', icon: Fish },
   // The user's own panels (their list lives in the sidebar group; this is the manager).
-  { path: '/panels', label: 'Panels', icon: PanelsTopLeft },
+  { path: '/panels', label: 'Mini apps and panels', icon: PanelsTopLeft },
 ];
 
 /**

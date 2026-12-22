@@ -10706,6 +10706,21 @@ async def _stream_agent_loop_body(
         except Exception as _family_err:  # noqa: BLE001 - selection must not fail on this
             logger.debug("family memory cue scan failed: %s", _family_err)
 
+    # The mini apps (src/miniapps/words.py): asking for one («hazme un contador de lavadoras») names no tool, and a
+    # conversation that has made one goes on talking about it («ponle un botón», «apunta otra»).
+    if not guide_only and _relevant_tools is not None and _retrieval_query:
+        try:
+            from src.miniapps.words import tools_for as _miniapp_tools
+            _about_apps = await run_preparation(_miniapp_tools, _retrieval_query, str(session_id or ""), pending_cancel=pending_cancel)
+            _about_apps = set(_about_apps or ()) - set(disabled_tools or ())
+            if _about_apps:
+                _relevant_tools.update(_about_apps)
+                if _hot_seed is not None:
+                    _hot_seed.update(_about_apps)
+                logger.info("[tool-rag] request is about a mini app: %s", sorted(_about_apps))
+        except Exception as _apps_err:  # noqa: BLE001 - selection must not fail on this
+            logger.debug("mini app cue scan failed: %s", _apps_err)
+
     # An image edit/generation request is held to its evidence like a coding
     # turn: "se ha añadido un bigote" with no image tool run is a false claim
     # (seen live, 3B), not an answer. Set by the media seeding below.

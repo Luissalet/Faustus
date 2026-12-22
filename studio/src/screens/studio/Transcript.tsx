@@ -102,6 +102,7 @@ const Harness = lazyChunk(() => import('./Harness'));
 const SubagentBoard = lazyChunk(() => import('./SubagentBoard'));
 
 import { approvalChoices, type Decision } from './approval-scopes';
+import MiniAppCards from '../miniapps/MiniAppCard';
 
 export type { Decision };
 
@@ -2286,6 +2287,7 @@ function AssistantTurn({
         {turn.images.map((url) => (
           <img key={url} className="fs-studio__image" src={url} alt={t('Generated image')} loading="lazy" />
         ))}
+        <MiniAppCards steps={turn.steps} />
         <ResponseSources sources={turn.sources} sessionId={sessionId} />
         {!turn.streaming && <MemoryChangesLine turn={turn} sessionId={sessionId} />}
         {turn.ask && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}

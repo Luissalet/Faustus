@@ -14,10 +14,11 @@
 //   - JS/CSS: network-first, so a new build shows up on a normal reload
 //     without a manual cache clear.
 //   - Everything else under /static: cache-first with a background refresh.
-//   - /api and non-GET: never cached.
+//   - /api and non-GET: never cached. The mini apps (/apps/...) have a worker of
+//     their own (src/miniapps/host/sw.js): their pages are not this shell.
 //
 // Bump CACHE_NAME whenever this file's logic changes.
-const CACHE_NAME = 'faustus-v402-push';
+const CACHE_NAME = 'faustus-v403-apps';
 
 // The app shell and its entry. Everything else arrives on demand.
 const PRECACHE = [
@@ -45,7 +46,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE_NAME && !k.startsWith('miniapps-')).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -53,8 +54,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
-  // Never touch API calls or non-GET.
-  if (url.pathname.startsWith('/api/') || e.request.method !== 'GET') return;
+  // Never touch API calls, the mini apps or non-GET.
+  if (url.pathname.startsWith('/api/') || /^\/apps(\/|$)/.test(url.pathname) || e.request.method !== 'GET') return;
 
   // Navigation: the shell, stale-while-revalidate. Every app route is served
   // the same HTML, so one cached copy answers all of them — a reload deep in
@@ -155,6 +156,11 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const target = new URL(url, self.registration.scope).href;
+      if (/^\/apps\//.test(new URL(target).pathname)) {
+        // A mini app has its own window: the one that is open, or a new one. Never in place of the conversation.
+        const open = list.find((client) => client.url && new URL(client.url).pathname === new URL(target).pathname);
+        return open ? open.focus() : clients.openWindow(target);
+      }
       for (const client of list) {
         // Any open Faustus tab/window is reused and navigated, rather than
         // piling up a new one every time a notification is tapped.
