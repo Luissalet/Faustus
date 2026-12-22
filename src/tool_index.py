@@ -658,6 +658,20 @@ def _anchor_terms(value: str) -> frozenset:
     return frozenset(out)
 
 
+@lru_cache(maxsize=8192)
+def _plain_phrase(value: str) -> str:
+    """Lower case, no accents, no punctuation."""
+    folded = unicodedata.normalize("NFKD", value.casefold())
+    return " ".join(re.findall(r"[^\W_]+", "".join(ch for ch in folded if not unicodedata.combining(ch))))
+
+
+@lru_cache(maxsize=1024)
+def _any_word(keywords: frozenset) -> "re.Pattern[str]":
+    """One pattern for "any of these, as whole words": hundreds of patterns a
+    turn did not fit in the cache of `re` and were compiled again each time."""
+    return re.compile("|".join(rf"\b{re.escape(kw)}\b" for kw in sorted(keywords)))
+
+
 @lru_cache(maxsize=20_000)
 def _opening_terms(text: str) -> frozenset:
     """`_anchor_terms` of a description's opening, kept between requests."""
@@ -1292,15 +1306,9 @@ class ToolIndex:
                 and re.match(r"\s*(?:read|leer|lee)\b", query, re.I)):
             return "read_file"
 
-        def normalized(value):
-            folded = unicodedata.normalize("NFKD", value.casefold())
-            return " ".join(re.findall(r"[^\W_]+", "".join(
-                ch for ch in folded if not unicodedata.combining(ch)
-            )))
-
-        phrase = normalized(query)
+        phrase = _plain_phrase(query)
         for name, examples in _TOOL_EXAMPLES.items():
-            if any(normalized(example) == phrase for example in examples):
+            if any(_plain_phrase(example) == phrase for example in examples):
                 return name
 
         wanted = _anchor_terms(query)
@@ -1627,10 +1635,7 @@ class ToolIndex:
         ql = (query or "").lower()
         selected: Set[str] = set()
         for keywords, tools in cls._KEYWORD_HINTS.items():
-            if any(
-                kw in ql if match_substrings else re.search(rf"\b{re.escape(kw)}\b", ql)
-                for kw in keywords
-            ):
+            if any(kw in ql for kw in keywords) if match_substrings else _any_word(frozenset(keywords)).search(ql):
                 selected.update(tools)
         # Inspection is a distinct intent from reading/editing a file. Keep
         # this tool conditional on both an inspection verb and a deliverable

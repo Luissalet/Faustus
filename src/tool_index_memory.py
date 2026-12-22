@@ -31,6 +31,7 @@ import logging
 import os
 import tempfile
 import threading
+from collections import OrderedDict
 import time
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -261,7 +262,9 @@ class CachingEmbedder:
         self._cache = cache
         self.model = getattr(client, "model", "") or cache.model
         self.url = getattr(client, "url", "local://fastembed")
-        self._lock = threading.RLock()
+        # The last requests: choosing the tools of one turn asks for its vector
+        # three or four times (the catalogue, the app subjects, each app).
+        self._recent: "OrderedDict[str, np.ndarray]" = OrderedDict()
 
     @property
     def client(self) -> Any:
@@ -280,14 +283,21 @@ class CachingEmbedder:
         texts = list(texts)
         if not texts:
             return np.array([], dtype=np.float32)
-        with self._lock:
-            vectors: List[Optional[np.ndarray]] = [self._cache.lookup(t) for t in texts]
-            missing = [i for i, v in enumerate(vectors) if v is None]
-            if missing:
-                fresh = _as_matrix(self._client.encode([texts[i] for i in missing], normalize_embeddings=True))
-                for row, i in enumerate(missing):
-                    vectors[i] = fresh[row]
-            out = np.vstack([v.reshape(1, -1) for v in vectors]).astype(np.float32)
+        # The cache has its own lock and the model may run from several threads:
+        # a request's query must not wait for the catalogue being embedded.
+        vectors: List[Optional[np.ndarray]] = [self._cache.lookup(t) for t in texts]
+        missing = [i for i, v in enumerate(vectors) if v is None]
+        if missing:
+            recent = self._recent.get(texts[0]) if len(texts) == 1 else None
+            fresh = (_as_matrix(recent) if recent is not None else
+                     _as_matrix(self._client.encode([texts[i] for i in missing], normalize_embeddings=True)))
+            for row, i in enumerate(missing):
+                vectors[i] = fresh[row]
+            if len(texts) == 1:
+                self._recent[texts[0]] = fresh[0]
+                while len(self._recent) > 32:
+                    self._recent.popitem(last=False)
+        out = np.vstack([v.reshape(1, -1) for v in vectors]).astype(np.float32)
         if normalize_embeddings:
             out = _normalise(out)
         return out
