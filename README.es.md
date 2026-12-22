@@ -149,6 +149,10 @@ Haz una tarea una vez y Faustus aprende a repetirla. En **Enseñar una tarea**, 
 
 Lo que se resuelve tres veces de la misma manera se convierte en un programa con una comprobación en cada paso. Desde entonces, una petición que encaja se contesta sin modelo, también desde el panel de una app, programada o con el modelo descargado. Si un paso no se cumple, porque ha cambiado una página o una app, el modelo sigue desde ahí y lo que hace pasa a ser la versión siguiente, probada con los casos anteriores. Las páginas se leen con reglas aprendidas de los casos buenos; los totales, recuentos y días que faltan se calculan. La pantalla Procedimientos enseña los pasos en palabras, los tokens ahorrados y las versiones; se puede editar, ensayar, apagar o volver atrás. Consulta los [procedimientos](docs/api/procedures.md).
 
+### Elegir las herramientas
+
+Con todas las apps conectadas hay miles de herramientas y en un turno caben unas pocas. Las elige en milisegundos, en la CPU, un modelo pequeño entrenado para eso: lee la petición, los mensajes anteriores, la app que tienes delante y lo que resolvió peticiones parecidas. Dice con cuánta seguridad, ofrece más herramientas cuando duda y ninguna cuando el mensaje solo pide una respuesta. Las de una app nueva se encuentran sin entrenar. El repositorio no incluye el modelo: lo entrena Pygmalion, y sin él las herramientas se eligen por palabras y descripciones. Ajustes → Herramientas lo enseña y deja probar una petición. Consulta [cómo se eligen](docs/api/tool_router.md).
+
 ### Voz
 
 En el menú **+** del chat, [Nota de voz](docs/ui/voice-notes.md) permite grabar o elegir un audio y recuperar la toma en el mismo hilo tras una desconexión. Transcribe, añade el texto al borrador y envía desde Studio.

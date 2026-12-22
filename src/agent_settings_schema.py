@@ -198,6 +198,10 @@ GROUPS: list[dict[str, Any]] = [
                   "After a tool-backed answer, check every significant figure against the tool results and "
                   "your message. Unsupported figures trigger one correction request, then are struck through "
                   "with a note. Off by default."),
+            _bool("agent_tool_router", "Trained tool router",
+                  "Choose the tools of each turn with a small model trained for it. It runs on the CPU in a few "
+                  "milliseconds and learns from the requests already solved here. Turn it off to go back to "
+                  "matching words and descriptions."),
             _bool("agent_tool_rerank", "Rerank tool candidates",
                   "Send your query and public built-in tool descriptions to your configured reranker "
                   "to improve tool selection. Private connector descriptions are never sent. Adds up "

@@ -188,6 +188,9 @@ _BUILTIN_SERVERS = {
     # What was solved three times the same way and now runs without a model (src/procedures): the chat's `procedures_*`
     # tools and `page_fields`, over the running Faustus.
     "procedures": ("mcp_servers/procedures_server.py", "Built-in: Procedures"),
+    # The small model that chooses the tools of a request (src/tool_router.py): ask it, see which one answers, change it.
+    # Over the running Faustus, which has the connected apps.
+    "tool_router": ("mcp_servers/tool_router_server.py", "Built-in: Tool router"),
     # A task the person shows once to Baird, rehearsed with another case and kept as a procedure (src/teach_mode/lessons.py).
     "teach": ("mcp_servers/teach_server.py", "Built-in: Teach a task"),
     # Reproducible delivery packages (src/delivery_package.py), the scope comparator (src/scope_compare.py) and the

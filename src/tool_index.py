@@ -30,10 +30,12 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from dataclasses import replace
 from functools import lru_cache
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import src.embedding_lanes as _lanes_mod
+from src import tool_router
 from src.tool_index_examples import EXAMPLES as _TOOL_EXAMPLES
 from src.embedding_lanes import (
     LANE_CUSTOM,
@@ -724,10 +726,24 @@ class ToolIndex:
     in-memory fastembed lane. Either way the public surface is the same.
     """
 
+    # An index put together by parts (a test, an adapter) has no router.
+    _router: Optional["tool_router.Router"] = None
+    _router_tools: Dict[str, "tool_router.Tool"] = {}
+    _catalogue: Optional["tool_router.Catalogue"] = None
+    last_route: Optional["tool_router.Route"] = None
+    _last_asked = ""
+
     def __init__(self, force_memory: bool = False, cache_path: Optional[str] = None):
         global _memory_lane_announced
         self._lanes = []
         self._backend = BACKEND_CHROMA
+        #: The trained router (src/tool_router.py), when there is one. It ranks
+        #: with its own encoder over the in-memory lane: comparing a request
+        #: with six thousand tools takes about a millisecond.
+        self._router = tool_router.get()
+        self._router_tools = {}
+        self._catalogue_lock = threading.Lock()
+        force_memory = force_memory or self._router is not None
         chroma_error: Optional[BaseException] = None
         if not force_memory:
             try:
@@ -736,7 +752,8 @@ class ToolIndex:
                 # get_chroma_client() raised: not installed / not reachable.
                 chroma_error = e
         if not self._lanes:
-            self._lanes = [self._build_memory_lane(cache_path)]
+            self._lanes = [self._build_router_lane(self._router, cache_path) if self._router is not None
+                           else self._build_memory_lane(cache_path)]
             self._backend = BACKEND_MEMORY
             if chroma_error is not None:
                 reason = (
@@ -771,6 +788,16 @@ class ToolIndex:
             "ToolIndex initialized (backend=%s, lanes=%s)",
             self._backend, [lane.name for lane in self._lanes],
         )
+
+    @staticmethod
+    def _build_router_lane(router, cache_path: Optional[str] = None):
+        """The in-memory lane over the router's encoder. Its vectors have a file
+        of their own: going back to the other embedder must not cost embedding
+        the whole catalogue again."""
+        from src.tool_index_memory import DEFAULT_CACHE_PATH, build_memory_lane
+
+        path = cache_path or os.path.join(os.path.dirname(DEFAULT_CACHE_PATH), "tool_router_index.json")
+        return build_memory_lane(instance_collection_name(), router.encoder, cache_path=path)
 
     @staticmethod
     def _build_memory_lane(cache_path: Optional[str] = None):
@@ -818,6 +845,7 @@ class ToolIndex:
             docs.append(doc_text)
             ids.append(f"builtin_{name}")
             metadatas.append({"tool_name": name, "tool_type": "builtin"})
+        lane_docs = self._router_texts("builtin", _builtin_router_tools) if self._router is not None else docs
 
         # Written before the lanes are touched: the lexical floor has to exist
         # precisely when the lanes are the thing that failed.
@@ -845,16 +873,18 @@ class ToolIndex:
             try:
                 lane.collection.upsert(
                     ids=ids,
-                    documents=docs,
-                    embeddings=lane.encode(docs),
+                    documents=lane_docs,
+                    embeddings=lane.encode(lane_docs),
                     metadatas=metadatas,
                 )
                 indexed = True
             except Exception as e:
                 logger.warning("Builtin tool indexing failed in %s lane: %s", lane.name, e)
+        self._catalogue = None
         if not indexed:
             self._healthy = False
             raise RuntimeError("Builtin tool indexing failed in all embedding lanes")
+        self._renew_catalogue()
         self._fingerprint = hashlib.sha256(
             ",".join(sorted(BUILTIN_TOOL_DESCRIPTIONS.keys())).encode()
         ).hexdigest()
@@ -890,8 +920,13 @@ class ToolIndex:
             return
 
         docs, ids, metadatas = self._mcp_listing(mcp_mgr, disabled_map)
-        wanted = dict(zip(ids, docs))
         self._set_corpus("mcp", dict(zip([m["tool_name"] for m in metadatas], docs)))
+        rows = _mcp_router_tools(mcp_mgr, disabled_map, metadatas, docs)
+        if rows:
+            tool_router.write_tools([*_builtin_router_tools(), *rows])
+        if self._router is not None:
+            docs = self._router_texts("mcp", lambda: rows)
+        wanted = dict(zip(ids, docs))
         meta_by_id = dict(zip(ids, metadatas))
 
         indexed = not ids
@@ -929,6 +964,7 @@ class ToolIndex:
                         embeddings=lane.encode(batch_docs),
                         metadatas=[meta_by_id[row_id] for row_id in batch],
                     )
+                    self._catalogue = None       # a request in between may have kept one without these
                 self._mcp_synced[lane.name] = dict(wanted)
                 changed = max(changed, len(gone) + len(fresh))
                 indexed = True
@@ -948,13 +984,95 @@ class ToolIndex:
         if self._app_servers:
             try:
                 for lane in self._lanes:
-                    if getattr(lane, "model", "") in APP_TOPIC_FLOOR:
+                    if self._subject_scale(lane):
                         self._subject_table(lane)
                 self._app_words("")
             except Exception as e:  # noqa: BLE001 - the first request computes them then
                 logger.debug("app subjects not prepared: %s", e)
+        self._renew_catalogue()
         if changed:
             logger.info("Indexed %d MCP tools (%d changed)", len(docs), changed)
+
+    # -- the router -----------------------------------------------------------
+
+    def _router_texts(self, kind: str, tools: Callable[[], List["tool_router.Tool"]]) -> List[str]:
+        """What the router reads of each tool of a section, in the listing's order."""
+        rows = tools()
+        self._router_tools = {**{n: t for n, t in self._router_tools.items() if bool(t.server) != (kind == "mcp")},
+                              **{t.id: t for t in rows}}
+        self._catalogue = None
+        return [t.text for t in rows]
+
+    def _routing_catalogue(self) -> "tool_router.Catalogue":
+        """The tools with their vectors. A request that arrives while they are being read uses what there is."""
+        found = self._catalogue
+        if found is None:
+            with self._catalogue_lock:
+                found = self._catalogue
+                if found is None:
+                    found = self._build_catalogue(known_only=True)
+                    if found.tools:
+                        self._catalogue = found
+        return found
+
+    def _renew_catalogue(self) -> None:
+        """Build it whole, phrases of the apps included, and only then put it in place: nobody waits for it."""
+        if self._router is None:
+            return
+        try:
+            self._catalogue = self._build_catalogue()
+        except Exception as e:  # noqa: BLE001 - the next request builds it with what is known
+            self._catalogue = None
+            logger.debug("routing catalogue not renewed: %s", e)
+
+    def _build_catalogue(self, known_only: bool = False) -> "tool_router.Catalogue":
+        tools, vectors = [], []
+        for name, vector in self._lanes[0].collection.vectors("tool_name"):
+            tool = self._router_tools.get(name)
+            if tool is not None:
+                tools.append(tool)
+                vectors.append(vector)
+        return tool_router.Catalogue(tools, np.vstack(vectors) if vectors else np.zeros((0, 1), np.float32),
+                                     self._router_topics({t.app for t in tools}, known_only))
+
+    def _router_topics(self, apps: Set[str], known_only: bool = False) -> Dict[str, List]:
+        """What people ask of each app, by the app's name as the router knows it. With `known_only`, nothing until it has been encoded."""
+        if known_only and getattr(self, "_topic_vectors", None) is None:
+            return {}
+        names = {t.server: t.app for t in self._router_tools.values() if t.server}
+        shown = {preset: names.get(server, "") for preset, server in (getattr(self, "_app_servers", None) or {}).items()}
+        shown[""] = ""
+        out: Dict[str, List] = {}
+        for preset, vector in zip(*self._subject_table(self._lanes[0])):
+            if preset in shown and (not preset or shown[preset]) and shown[preset] in apps:
+                out.setdefault(shown[preset], []).append(vector)
+        return out
+
+    def route(self, query: str, k: int = 8, *, candidate_filter: Optional[Callable[[str], bool]] = None,
+              around: Optional["tool_router.Around"] = None) -> Optional["tool_router.Route"]:
+        """The trained router's answer, or None when it is not in use."""
+        router = self._router
+        if router is None:
+            return None
+        try:
+            catalogue = self._routing_catalogue()
+            if not catalogue.tools:
+                return None
+            here = around or tool_router.around()
+            if here.app and here.app not in catalogue.apps:       # a preset id: the name its connector shows
+                server = (getattr(self, "_app_servers", None) or {}).get(here.app)
+                here = replace(here, app=next((t.app for t in self._router_tools.values() if server and t.server == server), ""))
+            return tool_router.route(router, catalogue, query, k, allowed=candidate_filter, here=here)
+        except Exception as e:  # noqa: BLE001 - the ranking of before still answers
+            logger.warning("tool router failed (%s: %s); using the plain ranking", type(e).__name__, e)
+            return None
+
+    def clear_picks(self, query: str) -> Set[str]:
+        """The tools the router offered for this request, when it was sure of them; none otherwise."""
+        routed = self.last_route if self._last_asked == query else None
+        if routed is None or routed.sure < tool_router.CLEAR or routed.talk >= tool_router.TALK_ONLY:
+            return set()
+        return set(routed.offer(8))
 
     def _mcp_listing(self, mcp_mgr, disabled_map):
         """(docs, ids, metadatas) for every enabled MCP tool."""
@@ -1007,6 +1125,9 @@ class ToolIndex:
     def retrieve(self, query: str, k: int = 8, *,
                  candidate_filter: Optional[Callable[[str], bool]] = None) -> List[str]:
         """Retrieve the top-K most relevant tool names for a query."""
+        routed = self.route(query, k, candidate_filter=candidate_filter)
+        if routed is not None:
+            return routed.names()
         filter_options = {"candidate_filter": candidate_filter} if candidate_filter is not None else {}
         rows = []
         lane_priority = {LANE_CUSTOM: 0, LANE_FASTEMBED: 1}
@@ -1104,7 +1225,7 @@ class ToolIndex:
         if not servers:
             return []
         for lane in self._lanes:
-            if getattr(lane, "model", "") not in APP_TOPIC_FLOOR:
+            if not self._subject_scale(lane):
                 continue
             try:
                 subjects, vectors = self._subject_table(lane)
@@ -1118,6 +1239,13 @@ class ToolIndex:
                     best[app] = float(score)
             return sorted(((score, app, servers.get(app, "")) for app, score in best.items()), reverse=True)
         return []
+
+    def _subject_scale(self, lane) -> Optional[Dict[str, float]]:
+        """How near is near between a request and the subjects of an app, with this lane's vectors; None when nobody measured it."""
+        model = getattr(lane, "model", "")
+        if model in APP_TOPIC_FLOOR:
+            return {"floor": APP_TOPIC_FLOOR[model], "margin": APP_TOPIC_MARGIN, "doubt": APP_TOPIC_DOUBT, "words": APP_WORDS_WEIGHT}
+        return self._router.settings.get("subjects") if self._router is not None and model == self._router.model else None
 
     def _subject_table(self, lane) -> tuple:
         """(whose subject each row is, their vectors): Faustus's own under "", the apps', and what the Hub does for all.
@@ -1153,8 +1281,11 @@ class ToolIndex:
         ``by_words`` goes by the vocabulary of each app alone, without a vector: for a turn whose encoder is too busy to
         answer. It asks for a clearer sign, so it stays silent more often."""
         servers = getattr(self, "_app_servers", None) or {}
-        lane = next((x for x in self._lanes if getattr(x, "model", "") in APP_TOPIC_FLOOR), None)
+        lane = next((x for x in self._lanes if self._subject_scale(x)), None)
         if not servers or (lane is None and not by_words) or not str(query or "").strip():
+            return []
+        routed = self.last_route if self._last_asked == query else None
+        if routed is not None and routed.talk >= tool_router.TALK_ONLY:
             return []
         from src.app_topics import FIRST, SHARED
         parts = _request_parts(query)
@@ -1168,7 +1299,8 @@ class ToolIndex:
         except Exception as e:  # noqa: BLE001 - never fail a turn over ranking
             logger.debug("app kit unavailable: %s", e)
             return []
-        floor = APP_TOPIC_FLOOR[lane.model]
+        scale = self._subject_scale(lane)
+        floor = scale["floor"]
         found: Dict[str, float] = {}
         shared: Dict[str, float] = {}
         for column, part in enumerate(parts):
@@ -1177,11 +1309,11 @@ class ToolIndex:
             for app, score in zip(subjects, near[:, column]):
                 best[app] = max(best.get(app, -1.0), float(score))
             own = best.get("", -1.0)
-            least = floor + (APP_TOPIC_DOUBT if len(re.findall(r"\w{4,}", part)) < 3 else 0.0)
-            scores = {app: score + APP_WORDS_WEIGHT * said.get(servers[app], 0.0) for app, score in best.items() if app in servers}
+            least = floor + (scale["doubt"] if len(re.findall(r"\w{4,}", part)) < 3 else 0.0)
+            scores = {app: score + scale["words"] * said.get(servers[app], 0.0) for app, score in best.items() if app in servers}
             top = max(scores.values(), default=-1.0)
             for app, score in scores.items():
-                if score >= max(least, own, top - APP_TOPIC_MARGIN):
+                if score >= max(least, own, top - scale["margin"]):
                     found[app] = max(found.get(app, 0.0), score)
             for name in SHARED if hub else ():
                 if best[name] >= max(floor, own):
@@ -1836,9 +1968,14 @@ class ToolIndex:
     ) -> Set[str]:
         """Get the set of tool names to include for a given user query."""
         base = set(always_include or ALWAYS_AVAILABLE)
+        routed = self.route(query, k + k // 2) if not (rerank_tools and owner) and k > 0 else None
+        self.last_route, self._last_asked = routed, query
         if rerank_tools and owner and k > 0:
             candidates = self.retrieve(query, k=min(32, max(k, k * 4)))
             retrieved = rerank_candidates(query, candidates, k=k, owner=owner)
+        elif routed is not None:
+            retrieved = routed.offer(k)
+            logger.info("[tool-router] %s talk=%.2f sure=%.2f %.0fms: %s", routed.app or "faustus", routed.talk, routed.sure, routed.ms, retrieved)
         else:
             retrieved = self.retrieve(query, k=k)
         base.update(retrieved)
@@ -2012,6 +2149,8 @@ def get_tool_index() -> Optional[ToolIndex]:
 
     idx = _tool_index
     if idx is not None and idx.healthy:
+        if getattr(idx, "_router", None) is not tool_router.get():
+            renew_soon()
         return idx
 
     now = time.monotonic()
@@ -2046,6 +2185,37 @@ def get_tool_index() -> Optional[ToolIndex]:
         return idx
     finally:
         _build_lock.release()
+
+
+_renewing = threading.Lock()
+
+
+def renew_soon() -> bool:
+    """Build the index again in the background and put it in place once it knows
+    every tool; the current one answers meanwhile. For a tool router that has
+    just been installed, changed or taken away."""
+    if not _renewing.acquire(blocking=False):
+        return False
+
+    def work() -> None:
+        global _tool_index
+        try:
+            with _build_lock:
+                fresh = _build_index()
+                from src.tool_utils import get_mcp_manager
+                manager = get_mcp_manager()
+                if manager is not None:
+                    from src.agent_loop import _load_mcp_disabled_map
+                    fresh.index_mcp_tools(manager, _load_mcp_disabled_map())
+                _tool_index = fresh
+            logger.info("Tool index renewed (%s)", fresh._router.model if fresh._router is not None else "no router")
+        except Exception as e:  # noqa: BLE001 - the one in place keeps answering
+            logger.warning("Tool index not renewed: %s: %s", type(e).__name__, e)
+        finally:
+            _renewing.release()
+
+    threading.Thread(target=work, name="tool-index-renew", daemon=True).start()
+    return True
 
 
 def reset_tool_index() -> None:
@@ -2084,6 +2254,41 @@ def tool_index_warmup_enabled(env: Optional[Dict[str, str]] = None) -> bool:
 #: purpose, when-to-use and the bilingual trigger words servers append; short
 #: enough that one verbose server cannot dominate the lexical floor.
 MCP_INDEX_DESC_CHARS = 1500
+
+
+def _builtin_router_tools() -> List["tool_router.Tool"]:
+    """Faustus's own tools as the router reads them."""
+    params: Dict[str, List[str]] = {}
+    try:
+        from src.tool_schemas import FUNCTION_TOOL_SCHEMAS
+        for entry in FUNCTION_TOOL_SCHEMAS:
+            fn = entry.get("function") if isinstance(entry, dict) else None
+            if isinstance(fn, dict) and fn.get("name"):
+                params[str(fn["name"])] = list(((fn.get("parameters") or {}).get("properties") or {}))
+    except Exception:  # noqa: BLE001 - names and descriptions are enough
+        logger.debug("tool router: native schemas unavailable", exc_info=True)
+    return [tool_router.Tool(name, text=tool_router.tool_text(name, desc, "", params.get(name, ()), _TOOL_EXAMPLES.get(name) or ()))
+            for name, desc in BUILTIN_TOOL_DESCRIPTIONS.items()]
+
+
+def _mcp_router_tools(mcp_mgr, disabled_map, metadatas, docs) -> List["tool_router.Tool"]:
+    """The connector tools of a listing, in its order, as the router reads them."""
+    known: Dict[str, "tool_router.Tool"] = {}
+    try:
+        for app, tools in (mcp_mgr._grouped_prompt_tools(disabled_map or {}) or {}).items():
+            for t in tools or []:
+                name = str(t.get("qualified_name") or "").strip()
+                params = list(((t.get("input_schema") or {}).get("properties") or {}))
+                known[name] = tool_router.Tool(name, app=str(app), server=name.split("__")[1] if name.count("__") >= 2 else str(app),
+                                               text=tool_router.tool_text(name, t.get("description") or "", str(app), params))
+    except Exception:  # noqa: BLE001 - a manager without a structured listing
+        logger.debug("tool router: structured listing unavailable", exc_info=True)
+    out = []
+    for meta, doc in zip(metadatas, docs):
+        name = meta["tool_name"]
+        out.append(known.get(name) or tool_router.Tool(name, app="", server=name.split("__")[1] if name.count("__") >= 2 else name,
+                                                       text=tool_router.tool_text(name, doc.split("\n", 1)[-1])))
+    return out
 
 
 def _mcp_index_docs(mcp_mgr, disabled_map):

@@ -12,11 +12,13 @@ built-in half of the catalogue through the existing
 `agent_loop.py` already consults, not a second one invented here.
 """
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
 from core.middleware import require_admin
+from src import tool_router_ops
 from src.contracts.base import now_iso
 from src.tool_authority import AUTHORITY
 from src.tool_footprint import (
@@ -114,6 +116,30 @@ def setup_tool_registry_routes():
                 return {str(r.id): str(r.name or "") for r in db.query(McpServer.id, McpServer.name).all()}
         except Exception:  # noqa: BLE001 - labels are a nicety; ids still identify sources
             return {}
+
+    async def _routing(work, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(work, *args, **kwargs)
+        except tool_router_ops.RouterError as error:
+            raise HTTPException(400, str(error)) from error
+
+    @router.post("/route")
+    async def route(request: Request, body: dict):
+        """Which tools a request needs (src/tool_router.py): {text, before?, app?, item?, limit?}. Runs nothing."""
+        require_admin(request)
+        return await _routing(tool_router_ops.call, "tool_route", body, _owner_of(request) or "")
+
+    @router.get("/router")
+    async def router_status(request: Request):
+        """The model that chooses the tools: which one, how many tools it knows, how many solved requests it remembers."""
+        require_admin(request)
+        return await _routing(tool_router_ops.status)
+
+    @router.post("/router/use")
+    async def router_use(request: Request, body: dict):
+        """Put a trained model in use: {folder}; without a folder, none."""
+        require_admin(request)
+        return await _routing(tool_router_ops.use, str(body.get("folder") or ""))
 
     @router.get("/footprint")
     def footprint(request: Request, model: str = "", top: int = DEFAULT_TOP,

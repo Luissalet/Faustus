@@ -1,7 +1,8 @@
 """Which procedure a request asks for, if any.
 
 A request that reads as one of a procedure's phrases, with believable values in its holes, runs it. One that only resembles it
-is left to the model, with the procedure offered as a tool. Nothing here is a guess by similarity of meaning: it compares words.
+is left to the model, with the procedure offered as a tool. What decides to run one is always its words; the meaning (the
+tool router's encoder, when there is one) only serves to offer it when no word matched.
 """
 from __future__ import annotations
 
@@ -119,6 +120,32 @@ def _named(proc: Mapping[str, Any], said: str) -> Optional[Match]:
         return Match(dict(proc), given, False, 1.0, str(exc))
 
 
+#: From this likeness on, a request in other words is close enough to offer the procedure.
+SAME_MEANING = 0.8
+
+
+def _by_meaning(active: Sequence[Mapping[str, Any]], request: str) -> List[Match]:
+    """The procedure a request means without sharing its words («lava lo blanco» for «pon la lavadora de {carga}»).
+    It is only offered: running one takes its phrase."""
+    rows = []
+    for proc in active:
+        said = {p["name"]: str(p.get("example") or p["name"]) for p in proc.get("params") or []}
+        for phrase in list(proc["phrases"])[:8] or [proc["name"]]:
+            rows.append((proc, _HOLE.sub(lambda hole: said.get(hole.group(1), hole.group(1)), phrase)))
+    try:
+        from src import tool_router
+        near = tool_router.alike(request, [phrase for _, phrase in rows])
+    except Exception:  # noqa: BLE001 - the words already had their say
+        near = None
+    if near is None:
+        return []
+    best: Dict[str, Match] = {}
+    for (proc, _phrase), likeness in zip(rows, near):
+        if likeness >= SAME_MEANING and likeness > getattr(best.get(proc["id"]), "score", 0.0):
+            best[proc["id"]] = Match(dict(proc), {}, False, float(likeness), "means the same in other words")
+    return sorted(best.values(), key=lambda m: -m.score)[:1]
+
+
 def find(owner: str, request: str) -> List[Match]:
     """One sure match, or up to two procedures worth offering, or nothing."""
     request = request_text(request)
@@ -165,4 +192,4 @@ def find(owner: str, request: str) -> List[Match]:
             shared = said & {_PLURAL.sub("", w) for phrase in [proc["name"], *proc["phrases"]] for w in _literal_words(phrase) if w not in STOP}
             if shared:
                 offers.append(Match(proc, {}, False, len(shared) / 10, "asked for by what it is about"))
-    return sorted(offers, key=lambda m: -m.score)[:2]
+    return sorted(offers, key=lambda m: -m.score)[:2] or _by_meaning(active, request)

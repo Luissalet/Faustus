@@ -10621,6 +10621,17 @@ async def _stream_agent_loop_body(
                 _floor_denied,
             )
 
+    # What surrounds the request, for the trained router (src/tool_router.py):
+    # what was said just before, the app in front, the tools used lately.
+    try:
+        from src import tool_router as _tool_router
+        _tool_router.set_around(**await run_preparation(
+            _tool_router.moment, messages, _last_user, owner or "", session_id or "", pending_cancel=pending_cancel))
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the router works with the message alone
+        logger.debug("[tool-router] surroundings unavailable", exc_info=True)
+
     # RAG-based tool selection: retrieve relevant tools for this query.
     # If caller provided a pre-computed set (e.g. task_scheduler), use that.
     _relevant_tools = set(relevant_tools) if relevant_tools is not None else None
@@ -10637,6 +10648,7 @@ async def _stream_agent_loop_body(
     _retrieved_tools: Set[str] = set()
     _app_kit: Set[str] = set()
     _quiet: Set[str] = set()
+    _clear_picks: Set[str] = set()          # the ones the tool router was sure of
     _names_a_plugin = False
     _sticky_mcp_kept: Set[str] = set()
     _t1 = time.time()
@@ -10719,11 +10731,14 @@ async def _stream_agent_loop_body(
                             except Exception:  # noqa: BLE001 - what retrieval found still stands
                                 logger.debug("[tool-rag] first tools of the apps skipped", exc_info=True)
                             if _app_kit:
-                                _aside, _quiet = _beside_the_apps(_retrieved_tools - ALWAYS_AVAILABLE - _app_kit, _app_kit, _retrieval_query)
+                                # The tool router read the request with what surrounds it (the app in front, the messages before): its picks stay.
+                                _aside, _quiet = (set(), set()) if getattr(tool_idx, "last_route", None) is not None else _beside_the_apps(
+                                    _retrieved_tools - ALWAYS_AVAILABLE - _app_kit, _app_kit, _retrieval_query)
                                 _relevant_tools = (_relevant_tools - _aside) | _app_kit
                                 _retrieved_tools -= _app_kit | _aside
                                 logger.info("[tool-rag] request about the person's apps; their first tools: %s; left out: %s",
                                             sorted(_app_kit), sorted(_aside | _quiet))
+                        _clear_picks = getattr(tool_idx, "clear_picks", lambda _q: set())(_retrieval_query)
                         if _hot_seed is None:
                             _hot_seed = set(_relevant_tools) - _quiet
                             _exposure_pool = set(_relevant_tools)
@@ -11643,7 +11658,7 @@ async def _stream_agent_loop_body(
                 if _hot_seed is not None and _exposure_pool:
                     _hot_seed, _exposure_demoted = _exposure.demote(
                         _hot_seed, _retrieval_query or _last_user or "",
-                        candidates=_exposure_pool, keep=set(forced_tools or ()) | _named | _app_kit)
+                        candidates=_exposure_pool, keep=set(forced_tools or ()) | _named | _app_kit | _clear_picks)
                     if _exposure_demoted:
                         logger.info("[tool-exposure] listed without schema: %s", sorted(_exposure_demoted))
         except Exception:  # noqa: BLE001 - exposure never breaks the turn
@@ -11662,7 +11677,7 @@ async def _stream_agent_loop_body(
             _sticky_optional = {
                 t for t in _retrieved_tools
                 if str(t).startswith("mcp__") and str(t).split("__")[1].lower() not in _q_words
-            } - _sticky_mcp_kept - _named
+            } - _sticky_mcp_kept - _named - _clear_picks
         _relevant_tools, _hot_seed = _sticky_toolset(
             session_id, set(_relevant_tools),
             None if _hot_seed is None else set(_hot_seed),

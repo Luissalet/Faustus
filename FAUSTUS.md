@@ -29,6 +29,8 @@ mismo capítulo se contradicen, manda la más reciente.
   Parakeet, comando, endpoint o el servicio `stt` de la familia (`services/speech_runtime.py`); dictado natural y
   conversación manos libres. La transcripción de la familia se pide primero al dueño registrado del servicio `stt` y, si
   no responde, al cliente común y a faster-whisper local.
+- **Elección de herramientas.** Un modelo pequeño entrenado para esto elige en milisegundos las de cada turno entre miles
+  (`src/tool_router.py`), con la búsqueda anterior de respaldo; lo reentrena Pygmalion y es opcional.
 - **Familia Hoard.** `plugins/<id>/plugin.json` es la copia que Faustus distribuye de cada manifiesto de app
   (`faustus-plugin.json` en la raíz de la app y `compatibility/<id>/faustus-plugin.json` por cada app absorbida); se
   pone al día con `python scripts/sync_family_plugins.py --apps-dir <carpeta de las apps> --write`. Conectores que se
@@ -54,7 +56,7 @@ mismo capítulo se contradicen, manda la más reciente.
 | [Investigación, web y documentos](#investigación-web-y-documentos) | 39 |
 | [Agentes, Ágora y trabajo en equipo](#agentes-ágora-y-trabajo-en-equipo) | 61 |
 | [Modelos, inferencia local y las Sparks](#modelos-inferencia-local-y-las-sparks) | 76 |
-| [Familia Hoard: apps, conectores y Hub](#familia-hoard-apps-conectores-y-hub) | 72 |
+| [Familia Hoard: apps, conectores y Hub](#familia-hoard-apps-conectores-y-hub) | 73 |
 | [Código, git, revisión y verificación](#código-git-revisión-y-verificación) | 71 |
 | [Seguridad, permisos y aprobaciones](#seguridad-permisos-y-aprobaciones) | 19 |
 | [Flujos, recetas, tareas programadas y automatización](#flujos-recetas-tareas-programadas-y-automatización) | 12 |
@@ -14093,6 +14095,46 @@ The SSE forwarding list omits some internal agent events. See the [panel integra
 - **The mechanism.** `scripts/sync_family_plugins.py --apps-dir <folder with the app repos> [--write] [--prune]` reads each app's `faustus-plugin.json` and each `compatibility/<id>/faustus-plugin.json` (one per absorbed app) and writes `plugins/<id>/plugin.json`. A root manifest is copied byte for byte, which is what the Hub's repository panel compares. A compatibility manifest is copied without the defaults that point at its own folder (`{COMPAT_DIR}/...`): inside Faustus that folder is not the owner's, so the owner's folder (`TALOS_DIR`, `VULCAN_DIR`...) stays a value the person sets. `FAUSTUS_ADDITIONS` adds keys an app does not declare yet; today only Silver's `data_language` (`["en", "es"]`, read by the search language hint). Without `--write` it only reports.
 - **Result.** 62 presets, the same 62 ids the Hub lists; `plugins.load_all()` loads them with no errors. `marketplace.json` (the clone catalogue) is unchanged.
 - **Tests.** `tests/test_plugins_hoard_family.py` now checks a sample of standalone members (service, port, launch hint, bridge) and every absorbed member against its owner, with the owner's folder never guessed; `tests/test_plugins.py` exempts compatibility identities and Kinect (its manifest declares no `identify` yet) from the scan check; `tests/test_connectors.py` checks Gepetto and Plato's as Vulcan identities.
+
+## Elegir las herramientas de un turno con un modelo propio — 22-12-2026
+
+**Qué.** Con todas las apps conectadas hay unas 5.750 herramientas. `src/tool_router.py` elige las de cada turno con un
+codificador pequeño entrenado para eso (`meaning`) y once señales más: palabras, nombre, app abierta, lo que acaba de
+usarse, lo que resolvió peticiones parecidas… Lee los mensajes anteriores cuando la petición es corta y parte las que
+piden dos cosas. Da `talk` (solo quiere conversar) y `sure` (con cuánta seguridad): segura, ofrece pocas; con dudas, más
+y con la búsqueda de antes de respaldo. Guía: [docs/api/tool_router.md](docs/api/tool_router.md).
+
+**Por qué.** La búsqueda anterior compara la petición con las descripciones usando un modelo de uso general: con miles de
+herramientas parecidas, la buena quedaba a menudo fuera de las ocho que recibe el modelo.
+
+**Dónde.** `src/tool_router.py`, `src/tool_router_memory.py` (peticiones resueltas, sin su texto), `src/tool_router_ops.py`,
+carril propio en `src/tool_index.py`, `src/agent_loop.py` (qué hay delante; una elección segura entra también en una
+conversación ya empezada), `src/procedures/match.py` (ofrece un procedimiento dicho con otras palabras), servidor MCP
+`mcp_servers/tool_router_server.py` (`tool_route`, `tool_router_status`, `tool_router_use`), rutas `/api/tools/route` y
+`/api/tools/router`, y Ajustes → Herramientas. Se apaga con `agent_tool_router`.
+
+**El modelo** no está en el repositorio: son cuatro ficheros en `<datos>/tool_router/`. Sin ellos se elige como antes.
+Pygmalion lo reentrena con un botón a partir de los encargos resueltos.
+
+**Cifras.** Contra el `main` de la víspera de integrarlo (f8f70785), con dos bancos que no se miraron hasta tener las dos
+medidas: 122 peticiones escritas a mano y 57 encargos largos del historial, de los que solo se sabe qué herramienta sirvió.
+
+| | Antes | Con el modelo |
+|---|---|---|
+| A mano: la herramienta buena entre las 5 primeras / 10 primeras | 53 % / 61 % | 75 % / 80 % |
+| A mano: está en lo que recibe el turno | 59 % (8 herramientas, 2.250 tokens) | 82 % (11 herramientas, 3.230 tokens) |
+| Encargos largos: entre las 5 / 10 primeras | 9 % / 11 % | 25 % / 37 % |
+| Encargos largos: está en lo que recibe el turno | 47 % (19,5 herramientas) | 60 % (24,3 herramientas) |
+| Tiempo por petición corta, mediana / p90 (CPU ARM64, alternadas) | 138 / 188 ms | 22 / 39 ms |
+| Tiempo por encargo de 2.500 letras | 1.447 ms | 181 ms |
+| Solo quiere conversar: no se añade ninguna herramienta | 5 de 25 | 11 de 25 |
+
+Que no se aparte nada de lo que elige el modelo se decidió después, con un banco ya visto (84 → 92 %).
+
+**Límites.** Las herramientas de una app que el modelo no vio al entrenarse se encuentran peor que las demás: entre las 5
+primeras, 51 % frente a 79 % en peticiones escritas por otro modelo. Las señales de lo pasado y de la app abierta pesan
+poco porque apenas hay datos con que ajustarlas. La primera lectura de todas las herramientas tarda minutos en una CPU
+ocupada; entretanto se elige como antes. Pruebas: `tests/test_tool_router.py`.
 
 # Código, git, revisión y verificación
 

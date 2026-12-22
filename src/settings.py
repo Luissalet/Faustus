@@ -802,6 +802,9 @@ DEFAULT_SETTINGS = {
     "agent_mcp_prompt_budget_tokens": 1500,
     "agent_mcp_prompt_full_listing": False,
     "agent_tool_rerank": False,
+    # The small trained model that says which tools a request needs
+    # (src/tool_router.py). Off: words and the general embedder, as before it.
+    "agent_tool_router": True,
     # ── Reliability harness (src/agent_harness.py and friends) ──
     # Claims-vs-evidence checks, syntax check, fabricated-path detection.
     "agent_harness_checks": True,

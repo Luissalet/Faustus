@@ -150,6 +150,10 @@ Do a task once and Faustus learns to repeat it. In **Teach a task**, or by sayin
 
 What is solved three times the same way becomes a program with a check in every step. From then on a request that fits it is answered without a model, also from an app's panel, on a schedule or while the model is unloaded. If a step does not hold, because a page or an app changed, the model goes on from there and what it does becomes the next version, tested against the earlier cases. Pages are read with rules learned from the good cases; totals, counts and days left are worked out. The Procedures screen shows the steps in words, the tokens saved and the versions; you can edit, rehearse, turn off or go back. See [procedures](docs/api/procedures.md).
 
+### Choosing the tools
+
+With every app connected there are thousands of tools and a turn takes a handful. A small model trained for that chooses them in milliseconds, on the CPU: it reads the request, the messages before it, the app in front and what solved similar requests. It says how sure it is, offers more tools when it is not, and offers none when the message only wants an answer. A new app's tools are found without training. The repository does not include the model: Pygmalion trains it, and without one tools are chosen by words and descriptions. Settings → Tools shows it and lets you try a request. See [choosing the tools](docs/api/tool_router.md).
+
 ### Voice
 
 From the chat **+** menu, [Voice note](docs/ui/voice-notes.md) records or opens audio. Recover the recording in the same thread after a disconnect, transcribe it and add it to the draft before sending.

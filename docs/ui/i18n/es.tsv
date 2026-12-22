@@ -13284,3 +13284,14 @@ Subject#exam	Materia
 What it answered	Qué contestó
 Whole errands in a practice house, with its own copy of the apps. The mark comes from what is left in each app, not from what the answer says.	Encargos enteros en una casa de prácticas, con su propia copia de las apps. La nota sale de lo que queda en cada app, no de lo que dice la respuesta.
 {n} seconds	{n} segundos
+By words and descriptions: there is no trained model in use.	Por palabras y descripciones: no hay un modelo entrenado en uso.
+Choose the tools of each turn with a small model trained for it. It runs on the CPU in a few milliseconds and learns from the requests already solved here. Turn it off to go back to matching words and descriptions.	Elige las herramientas de cada turno con un modelo pequeño entrenado para eso. Corre en el procesador en pocos milisegundos y aprende de las peticiones ya resueltas aquí. Si lo apagas, se vuelve a comparar palabras y descripciones.
+Conversation: no tools would be offered.	Conversación: no se ofrecería ninguna herramienta.
+See its tools	Ver sus herramientas
+Something went wrong.	Algo ha fallado.
+Tool choice	Elección de herramientas
+Trained model	Modelo entrenado
+Trained tool router	Elección de herramientas entrenada
+Try a request	Prueba una petición
+not offered	no se ofrece
+solved requests remembered	peticiones resueltas recordadas

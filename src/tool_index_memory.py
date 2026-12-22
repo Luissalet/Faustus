@@ -386,6 +386,11 @@ class MemoryCollection:
                 self._cache.remember(doc, row["embedding"])
         self._cache.save()
 
+    def vectors(self, field: str) -> List[tuple]:
+        """`(metadata[field], unit vector)` of every row."""
+        with self._lock:
+            return [(row["metadata"].get(field), row["embedding"]) for row in self._rows.values()]
+
     # -- chroma-shaped API ---------------------------------------------------
 
     def count(self) -> int:
