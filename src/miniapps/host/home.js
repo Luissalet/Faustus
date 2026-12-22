@@ -21,7 +21,7 @@
   const say = (t) => { now.replaceChildren(el('p', { class: 'a-bad', role: 'alert' }, t)); };
   function draw() {
     make_.disabled = text.disabled = !!job;
-    if (job) now.replaceChildren(el('div', { class: 'a-strip', role: 'status' }, el('span', {}, job.text || tr('Empezando', 'Starting')), el('small', {}, `${job.seconds || 0} s`), btn(tr('Parar', 'Stop'), stop, 'h-btn-s h-btn-0')), el('ul', { class: 'a-steps' }, (job.log || []).slice(0, -1).map((l) => el('li', {}, l.text, el('small', {}, `${l.at} s`)))));
+    if (job) now.replaceChildren(el('div', { class: 'a-strip', role: 'status' }, el('span', {}, job.request ? el('b', {}, job.request) : null, el('span', {}, `${job.text || tr('Empezando', 'Starting')}, ${job.seconds || 0} s`)), btn(tr('Parar', 'Stop'), stop, 'h-btn-s h-btn-0')), el('ul', { class: 'a-steps' }, (job.log || []).slice(0, -1).map((l) => el('li', {}, l.text, el('small', {}, `${l.at} s`)))));
     const row = (a, right, press) => el('li', {}, el(press ? 'button' : 'a', press ? { type: 'button', onclick: press } : { href: '/apps/' + encodeURIComponent(a.id) }, icon(a.icon), el('b', {}, a.name), el('span', {}, a.about || a.summary || a.description || ''), el('small', {}, right || '')));
     list.replaceChildren(...[
       apps.length ? el('ul', { class: 'a-apps' }, apps.map((a) => row(a, a.state === 'draft' ? tr('Sin guardar', 'Not saved') : ago(a.changed)))) : null,

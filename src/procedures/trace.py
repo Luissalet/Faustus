@@ -30,7 +30,8 @@ images auto_started_app structured_content web_sources extraction_quality durati
 source_type is_official look quality_note success step_snapshot""".split())
 #: Tools whose call is about the conversation, not about the request.
 _ASIDE = frozenset("""ask_user update_plan todowrite lookup_tools tool_search find_tools load_skill manage_skills manage_memory memory_leases
-procedures_list procedures_get procedures_compile procedures_run procedures_edit procedures_disable procedures_versions""".split())
+procedures_list procedures_get procedures_compile procedures_run procedures_edit procedures_disable procedures_versions
+miniapp_make miniapp_change miniapp_keep miniapp_list""".split())
 
 
 # ── results ──────────────────────────────────────────────────────────────

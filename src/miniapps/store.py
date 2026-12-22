@@ -101,6 +101,9 @@ def create(name: str, code: str, css: str = "", *, icon: str = "", description: 
     if not str(code or "").strip():
         raise _err("`code` is required")
     build = kits.pin()
+    taken = {a["name"].casefold() for a in list_apps(drafts=False)}
+    if name.casefold() in taken:                       # two with one name could not be told apart on the Desk nor in a sentence
+        name = next(n for n in (f"{name} {i}" for i in range(2, 1000)) if n.casefold() not in taken)
     if not app_id and panels._slug(name) in RESERVED:  # noqa: SLF001
         app_id = next(i for i in (f"{panels._slug(name)}-{n}" for n in range(1, 1000)) if not (panels.root() / i).exists())  # noqa: SLF001
     out = panels.create(name, shell.compose(name, code, css, lang), icon=icon or None, description=description, panel_id=app_id or None)

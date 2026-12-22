@@ -12,7 +12,7 @@ import logging
 import threading
 import time
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 from src import panels
 
@@ -21,6 +21,7 @@ from . import store
 logger = logging.getLogger(__name__)
 LATE_S = 24 * 3600.0
 _lock = threading.RLock()
+_wake: Optional[Tuple[asyncio.AbstractEventLoop, asyncio.Event]] = None
 
 
 def _path():
@@ -62,6 +63,8 @@ def set_(app_id: str, key: str, *, at: Any = None, minutes: Any = None, seconds:
             due = _when(at, minutes, seconds)
             rows.append({"app": app_id, "key": key, "due": due, "text": (text or name)[:300], "owner": owner})
         _save(rows)
+    if _wake is not None and not _wake[0].is_closed():
+        _wake[0].call_soon_threadsafe(_wake[1].set)          # one that is due in seconds does not wait for the next look
     return {"key": key, "due": None if off else rows[-1]["due"]}
 
 
@@ -111,11 +114,19 @@ def due_now(now: float = 0) -> int:
 
 async def watch() -> None:
     """Background task of the server. Looks at the clock often only while something is waiting."""
+    global _wake
+    changed = asyncio.Event()
+    _wake = (asyncio.get_running_loop(), changed)
     while True:
+        changed.clear()
         try:
             if pending():
                 await asyncio.to_thread(due_now)
         except Exception:  # noqa: BLE001
             logger.exception("miniapps: reminders")
         rows = pending()
-        await asyncio.sleep(max(1.0, min(15.0, min((float(r.get("due") or 0) for r in rows), default=0) - time.time())) if rows else 15.0)
+        pause = max(1.0, min(15.0, min((float(r.get("due") or 0) for r in rows), default=0) - time.time())) if rows else 15.0
+        try:
+            await asyncio.wait_for(changed.wait(), pause)
+        except asyncio.TimeoutError:
+            pass

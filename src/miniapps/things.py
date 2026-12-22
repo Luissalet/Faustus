@@ -11,16 +11,17 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src import panels
 from src.hoard_link import fam_materials as fm
 
-from . import data, probe, store
+from . import data, house, probe, store
 
 logger = logging.getLogger(__name__)
 KIND = "miniapp"
@@ -44,13 +45,24 @@ def _card(app_id: str) -> Dict[str, Any]:
         return {}
 
 
+def _when(*values: Any) -> str:
+    """The latest of some dates, in UTC. One without a zone is of this computer (`panels` writes them like that)."""
+    found = []
+    for v in values:
+        try:
+            found.append(datetime.fromisoformat(str(v or "")).astimezone(timezone.utc))
+        except ValueError:
+            continue
+    return max(found).isoformat(timespec="seconds") if found else ""
+
+
 def things(q: fm.Query) -> List[Dict[str, Any]]:
     out = []
     for a in store.list_apps(drafts=False):
         if q.id and a["id"] != q.id:
             continue
         card = _card(a["id"])
-        out.append(fm.thing(KIND, a["id"], a["name"], updated=max(str(a["changed"] or ""), str(card.get("at") or "")), created=a["created"],
+        out.append(fm.thing(KIND, a["id"], a["name"], updated=_when(a["changed"], card.get("at")), created=_when(a["created"]),
                             revision=f"{a['version']}.{card.get('seq', 0)}", summary=a["summary"] or a["description"]))
     return out
 
@@ -61,7 +73,21 @@ def _fields(rows: List[Dict[str, Any]]) -> List[str]:
         for k, v in r.items():
             if k not in ("id", "pos") and not isinstance(v, (dict, list)):
                 seen[k] = seen.get(k, 0) + 1
-    return sorted(seen, key=lambda k: -seen[k])[:7]
+    return sorted(seen, key=lambda k: (k == "at", -seen[k]))[:7]
+
+
+_INSTANT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d")
+
+
+def _said(value: Any) -> Any:
+    """A cell to be read: a moment without its seconds nor its zone, as this computer says it."""
+    if isinstance(value, str) and _INSTANT.match(value):
+        try:
+            when = datetime.fromisoformat(value)
+            return (when.astimezone() if when.tzinfo else when).strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            return value
+    return value
 
 
 def _tables(kept: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -69,7 +95,7 @@ def _tables(kept: Dict[str, Any]) -> List[Dict[str, Any]]:
     for name, rows in sorted(kept["lists"].items(), key=lambda p: -len(p[1]))[:3]:
         cols = _fields(rows[-200:])
         if cols:
-            out.append(fm.table(cols, [[r.get(c) for c in cols] for r in reversed(rows[-50:])], total=len(rows)))
+            out.append(fm.table(cols, [[_said(r.get(c)) for c in cols] for r in reversed(rows[-50:])], total=len(rows)))
     return out
 
 
@@ -79,6 +105,8 @@ def preview(ref: fm.Ref) -> Optional[List[Dict[str, Any]]]:
         folder, kept = store._folder(ref.id), data.read(ref.id)  # noqa: SLF001
     except panels.PanelError:
         return None
+    if not (folder / "card.json").is_file() and not (folder / "card.png").is_file():
+        shoot(ref.id)                                    # just kept: its first picture is taken now
     shot = next((f for f in (folder / "card.png", folder / "check.png") if f.is_file()), None)
     size = a["size"] if shot and shot.name == "card.png" else (900, 720)
     blocks = [fm.image(shot, alt=a["name"], width=size[0], height=size[1])] if shot else []
@@ -135,7 +163,7 @@ def shoot(app_id: str) -> bool:
     folder, seq = store._folder(app_id), data.read(app_id)["seq"]  # noqa: SLF001
     done = False
     try:
-        done = probe.picture(store.page(app_id), store.boot(app_id, mode="memory"), folder / "card.png", size=a["size"], build=store.meta(app_id)["app"].get("build"))
+        done = probe.picture(store.page(app_id), store.boot(app_id, mode="memory"), folder / "card.png", size=a["size"], build=store.meta(app_id)["app"].get("build"), reader=house.probe_reader)
     except Exception as exc:  # noqa: BLE001 - no browser: the last picture stays
         logger.info("miniapps: no picture of %s: %s", app_id, str(exc)[:200])
     panels._write(folder / "card.json", json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"), "seq": seq, "version": a["version"], "picture": done}))  # noqa: SLF001

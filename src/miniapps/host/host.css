@@ -11,7 +11,7 @@ body.h{display:flex;flex-direction:column;background:var(--hoard-base);padding:e
 .a-bar>.h-ins{margin-right:6px}
 .a-bar .h-btn-1{margin:0 4px}
 .a-ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.a-bar>.a-ic{margin-right:8px;color:var(--hoard-tinta-3)}
+.a-bar>span:first-child .a-ic{margin-right:8px;color:var(--hoard-tinta-3)}
 .a-cont{flex:1;min-height:0;display:flex;position:relative}
 .a-frame{flex:1;min-width:0;border:0;width:100%;height:100%;background:var(--hoard-base)}
 .a-strip{display:flex;align-items:center;gap:8px;min-height:36px;padding:3px 8px 3px 14px;flex:none;border-bottom:1px solid var(--hoard-linea);background:var(--hoard-acento-velo)}
@@ -19,6 +19,9 @@ body.h{display:flex;flex-direction:column;background:var(--hoard-base);padding:e
 .a-strip.bad{background:var(--hoard-peligro-velo)}
 .a-strip>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .a-strip small{color:var(--hoard-tinta-2)}
+.a-now .a-strip{align-items:start;padding:8px 8px 8px 14px;border-bottom:0;border-radius:4px}
+.a-now .a-strip b{display:block;font-weight:600}
+.a-now .a-strip span>span{color:var(--hoard-tinta-2)}
 .a-side{width:340px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--hoard-linea);background:var(--hoard-base);min-height:0}
 .a-side header{display:flex;align-items:center;height:40px;padding:0 6px 0 14px;font-weight:600;border-bottom:1px solid var(--hoard-linea);flex:none}
 .a-side header>span{flex:1}
@@ -52,7 +55,8 @@ body.h{display:flex;flex-direction:column;background:var(--hoard-base);padding:e
 .a-ask{display:grid;gap:8px;margin-bottom:14px}
 .a-ask textarea{min-height:58px;resize:none}
 .a-now:not(:empty){margin-bottom:14px}
-.a-now .a-steps{padding:8px 14px 0}
+.a-now .a-steps{padding:8px 14px 0;font-size:var(--hoard-f1)}
+.a-now .a-steps li:last-child{color:var(--hoard-tinta-3)}
 .a-bad{margin:0;color:var(--hoard-peligro-tinta)}
 .a-homebody h2{margin:20px 0 2px;font-size:var(--hoard-f1);font-weight:600;color:var(--hoard-tinta-2)}
 .a-apps{list-style:none;margin:0;padding:0}

@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import time
+from datetime import datetime, timezone
 
 import pytest
 from fastapi import FastAPI
@@ -478,6 +479,47 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     assert len(kept["lists"]["cargas"]) == 2 and "things:cookhoard/recipe" not in kept["values"]
     assert shell.is_app(family("material", uri=uri, type="design/html").json()["text"])
     assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
+
+
+def test_a_notice_due_in_seconds_is_told_in_seconds(monkeypatch):
+    a, told = app(state="saved")["id"], []
+    monkeypatch.setattr(reminders, "tell", lambda app_id, text, **kw: told.append((text, time.time())) or {})
+
+    async def run():
+        watching = asyncio.create_task(reminders.watch())
+        await asyncio.sleep(0.05)                        # nothing waits: it is asleep for a while
+        due = (await asyncio.to_thread(reminders.set_, a, "ya", seconds=1, text="Ya"))["due"]
+        for _ in range(40):
+            await asyncio.sleep(0.1)
+            if told:
+                break
+        watching.cancel()
+        return due
+    due = asyncio.run(run())
+    assert told and told[0][0] == "Ya" and told[0][1] - due < 1.6
+
+
+def test_when_and_how_it_is_told(family):
+    a = app(state="saved")["id"]
+    put(a, "cargas", {"id": "1", "tipo": "Blanca", "at": "2026-12-20T10:00:33.120"})
+    (store._folder(a) / "card.png").write_bytes(b"\x89PNG card")
+    row = family("things").json()["things"][0]
+    today = datetime.now(timezone.utc)
+    assert all(abs((datetime.fromisoformat(row[k].replace("Z", "+00:00")) - today).total_seconds()) < 60 for k in ("created", "updated"))      # `panels` writes the hour of this computer
+    assert family("things/preview", uri=things.uri(a)).json()["blocks"][2]["rows"] == [["Blanca", "2026-12-20 10:00"]]
+    again = app(state="saved")
+    assert again["name"] == "Lavadoras 2" and app()["name"] == "Lavadoras 3"            # two on the Desk are told apart
+    store.remove(a)
+    assert app(state="saved")["name"] == "Lavadoras"
+
+
+def test_a_button_with_nothing_to_choose_from_is_asked_about_once(tests_say):
+    tests_say[0].append({"ok": False, "problems": ["El botón «Otra» no hace nada"]})
+    ask = Script(ANSWER, ANSWER)
+    made = asyncio.run(maker.make("Cartas de ideas", ask=ask))
+    assert len(ask.seen) == 2 and "disable it" in ask.seen[1][-1]["content"]
+    note = store.meta(made["id"])["app"]["test"]
+    assert note["ok"] and not note.get("problems")
 
 
 def test_the_version_of_another_day_can_be_seen(family):
