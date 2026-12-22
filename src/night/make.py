@@ -326,7 +326,8 @@ async def _app(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str
     store.save_piece(piece)
     tools = _catalogue(app, cand)
     names = {t["name"]: family.only_reads(t) for t in tools}
-    listed = "\n".join(f"- {t['name']}: {re.sub(r'\s+', ' ', str(t.get('description') or ''))[:240]} "
+    said = {t["name"]: re.sub(r"\s+", " ", str(t.get("description") or ""))[:240] for t in tools}
+    listed = "\n".join(f"- {t['name']}: {said[t['name']]} "
                        f"{json.dumps((t.get('inputSchema') or {}).get('properties') or {}, ensure_ascii=False)[:500]}" for t in tools)
     talk: List[Dict[str, Any]] = [{"role": "user", "content": f"BRIEF\n{_brief_text(b)}{_due(cand)}\nWhat was left to do: {cand.missing}\n\n"
                                                                 f"THING\n{uri} (id {uri.rsplit('/', 1)[-1]}, proposal {ident})\n\nITS TEXT\n{sources.clip(cand.material, 40_000)}\n\nTOOLS\n{listed}"}]
