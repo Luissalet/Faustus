@@ -19337,3 +19337,13 @@ Pruebas: `tests/test_turn_overhead.py`, `tests/test_quick_routes.py`.
 - **Pantallas**. Una línea de cabecera con el nombre, lo que hay y las acciones, y el contenido a todo el ancho. El detalle aparece al elegir algo. Reglas en `DESIGN.md`.
 - **Sin conexión** (`static/sw.js`, `studio/src/shell/useLine.ts`). Se guarda la última respuesta buena de las lecturas de `KEPT_READS` (160 como mucho) y se enseña cuando la red no contesta, con el aviso de cuándo se guardó.
 - **Pruebas.** `studio/checks/paper.check.mjs`, `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`, `tests/test_procedures_loop.py`, `tests/test_task24_fallback_and_result_format.py`.
+
+## Lo que Faustus escribe no suena a máquina
+
+Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_prose`, `docs/commons/prose.md` del Hub) con `src/prose_check.py`. Sin modelo y en milisegundos.
+
+- **Un documento** que acaba de crear, cambiar o editar queda guardado, y el resultado de la herramienta trae `prose_check`: cada frase de molde con lo que hay que hacer. El mismo turno la corrige con `edit_document`. Solo se mira lo que ha escrito él; lo que el documento ya decía es de la persona.
+- **Un correo** (`send_email`, `reply_to_email`) no sale hasta haber pasado: la llamada vuelve con los sitios que hay que corregir. Las mismas palabras mandadas otra vez salen tal cual, porque son las que la persona ha dictado, y lo que ella ya ha aprobado no se vuelve a mirar.
+- **Dos vueltas como mucho** por documento o correo. Si el Hub guarda una voz de la persona para esa clase de escritura (`hub_voice`), la primera corrección trae cómo escribe.
+- **De noche**, las piezas pasan las mismas reglas (`src/night/checks.py`).
+- **Pruebas.** `tests/test_prose_check.py`.

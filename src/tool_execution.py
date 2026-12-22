@@ -1600,6 +1600,13 @@ async def _execute_tool_block_core(
                 "exit_code": 1, "blocked": True, "policy": "step_snapshot",
                 "step_snapshot": _step_verdict.observation(step_snapshot)})
 
+    # An email the person has not approved word by word goes over the prose rules first (src/prose_check.py), twice at most.
+    if exact_approval is None:
+        from src.prose_check import hold as _hold_prose
+        _prose_first = _hold_prose(str(getattr(block, "tool_type", "") or ""), str(getattr(block, "content", "") or ""), session_id)
+        if _prose_first is not None:
+            return f"{getattr(block, 'tool_type', None)}: not sent yet", _prose_first
+
     # Resolve one executable registration and its contract before any await.
     from src.run_causality import (capture_call, capture_effect_recorder,
                                    capture_email_intent_requirement)
@@ -1970,6 +1977,10 @@ async def _execute_tool_block_core(
                 _stamp_timing(output, _tool_started_at, started_wall=_tool_started_wall)
         except Exception:  # noqa: BLE001
             logger.debug("tool timing stamp skipped", exc_info=True)
+        # What it has just written for the person goes over the prose rules (src/prose_check.py): the places to correct, on the result.
+        from src.prose_check import stamp as _stamp_prose
+        _stamp_prose(str(getattr(block, "tool_type", "") or ""), str(getattr(block, "content", "") or ""),
+                     output[1] if isinstance(output, tuple) and len(output) > 1 else None, session_id)
         _typed_result = None
         try:
             from src.tool_result import normalize_tool_result
