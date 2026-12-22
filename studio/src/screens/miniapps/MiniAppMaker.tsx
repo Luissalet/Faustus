@@ -15,6 +15,7 @@ export default function MiniAppMaker() {
   const [job, setJob] = useState<api.MiniAppJob | null>(null);
   const [error, setError] = useState('');
   const [examples, setExamples] = useState<api.MiniAppExample[]>([]);
+  const [first, setFirst] = useState(false);          // with none of their own yet, the ready-made ones are what there is to see
   const alive = useRef(true);
   const go = async (app: api.MiniApp) => { await refreshPanels(); navigate(`/panels/${app.id}`); };
 
@@ -35,7 +36,7 @@ export default function MiniAppMaker() {
   useEffect(() => {
     alive.current = true;
     api.listExamples().then((rows) => { if (alive.current) setExamples(rows); }, () => undefined);
-    api.listMiniApps().then((r) => { const going = r.running.find((j) => j.kind === 'make'); if (going && alive.current) void follow(going); }, () => undefined);
+    api.listMiniApps().then((r) => { if (alive.current) setFirst(!r.apps.some((a) => a.state !== 'draft')); const going = r.running.find((j) => j.kind === 'make'); if (going && alive.current) void follow(going); }, () => undefined);
     return () => { alive.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -65,7 +66,7 @@ export default function MiniAppMaker() {
       {job && <p className="fs-miniapps__now" role="status">{job.text}<small>{job.seconds} s</small></p>}
       {error && <p className="fs-pnl__why" data-tone="bad" role="alert">{error}</p>}
       {examples.length > 0 && (
-        <ul className="fs-miniapps__made" aria-label={t('Ready-made')}>
+        <details className="fs-miniapps__ready" open={first}><summary>{t('Ready-made')}<small>{examples.length}</small></summary><ul className="fs-miniapps__made" aria-label={t('Ready-made')}>
           {examples.map((x) => (
             <li key={x.id}>
               <button type="button" title={x.request} data-testid={`miniapp-example-${x.id}`} onClick={() => { api.useExample(x.id).then(go, (e) => setError((e as Error).message)); }}>
@@ -73,7 +74,7 @@ export default function MiniAppMaker() {
               </button>
             </li>
           ))}
-        </ul>
+        </ul></details>
       )}
     </section>
   );

@@ -11,6 +11,10 @@ button.fs-miniapp__line { display: flex; align-items: center; gap: 10px; height:
 .fs-miniapps__bring:hover, .fs-miniapps__bring:focus-within { color: var(--fs-text-1); background: var(--fs-row); }
 .fs-miniapps__now { display: flex; gap: 10px; margin: 0; }
 .fs-miniapps__now small { color: var(--fs-text-2); font-variant-numeric: tabular-nums; }
+.fs-miniapps__ready > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; width: fit-content; list-style: none; cursor: pointer; font-weight: 600; }
+.fs-miniapps__ready > summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.fs-miniapps__ready[open] > summary::before { transform: rotate(45deg); }
+.fs-miniapps__ready > summary small { color: var(--fs-text-2); font-weight: 400; font-variant-numeric: tabular-nums; }
 .fs-miniapps__made { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 20px; list-style: none; margin: 0; padding: 0; }
 .fs-miniapps__made button { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 10px; align-items: center; width: 100%; height: auto; min-height: 44px; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--fs-line); border-radius: 0; background: none; box-shadow: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .fs-miniapps__made button:hover { background: var(--fs-row); }
