@@ -183,6 +183,7 @@ A workflow definition, this module’s canonical export, or an aigraphstudio-sha
 A working folder (cwd) is required for a program with a readiness check.	Se requiere una carpeta de trabajo (cwd) para un programa con comprobación de disponibilidad.
 A working folder is required for a server process.	Se requiere una carpeta de trabajo para un proceso de servidor.
 ACTIVE — {reason}. Chat, files and settings still work normally.	ACTIVO — {reason}. El chat, los archivos y los ajustes siguen funcionando con normalidad.
+Active#fs	Activas
 AGENTS.md written (no test runner detected) — edit it in the folder.	AGENTS.md escrito (sin tests detectados) — edítalo en la carpeta.
 AGENTS.md written (test command detected) — edit it in the folder.	AGENTS.md escrito (comando de tests detectado) — edítalo en la carpeta.
 AI providers	Proveedores de IA
@@ -392,6 +393,7 @@ All the categories above, in one go.	Todas las categorías de arriba, de una vez
 All {n} answered.	Los {n} han respondido.
 All {n} declared sources are built and reachable.	Las {n} fuentes declaradas están construidas y accesibles.
 All#f	Todas
+all#fs	todas
 Allow	Permitir
 Allow browser notifications	Permitir avisos del navegador
 Allow fallback providers	Permitir proveedores de reserva
@@ -472,6 +474,7 @@ Answering	Respondiendo
 Answers	Responde
 Anthropic.	Anthropic.
 Anti-pattern — this is what did not work	Antipatrón: esto es lo que no funcionó
+Anti-patterns	Antipatrones
 Any	Cualquiera
 Any capability	Cualquier capacidad
 Any confidence	Cualquier confianza
@@ -670,6 +673,7 @@ Available once a result lands.	Disponible cuando llegue un resultado.
 Available voices	Voces disponibles
 Average packet	Paquete medio
 Avg. latency (s)	Latencia media (s)
+AVOID	EVITAR
 Avoids token loops (1.05)	Evita bucles de tokens (1.05)
 Awaiting approval	Esperando aprobación
 Away reply	Respuesta de ausencia
@@ -704,6 +708,7 @@ Basic	Basic
 Basis	Base
 Batch	Batch
 Battle simulator, leagues and cups	Simulador de combates, ligas y copas
+Bcc	CCO
 Bearer (most common)	Bearer (lo más común)
 Bearer sends "Authorization: Bearer KEY"; Header sends the key under a header you name; Basic is user:pass; None for open APIs.	Bearer envía «Authorization: Bearer CLAVE»; Cabecera envía la clave bajo una cabecera que tú nombras; Basic es usuario:contraseña; Ninguna para APIs abiertas.
 Because	Porque
@@ -848,6 +853,7 @@ Capabilities and resources	Capacidades y recursos
 Capabilities: {list}	Capacidades: {list}
 Caps	Capac.
 Caption	Pie
+Captions, one per view	Rótulos, uno por vista
 Capture and change request added to your draft.	Captura y petición de cambio añadidas a tu borrador.
 Capture the screen (the image goes to the model)	Captura la pantalla (la imagen va al modelo)
 Captured	Capturado
@@ -859,6 +865,8 @@ Cases planned	Casos planificados
 Cases run	Casos ejecutados
 Category	Categoría
 Caveats	Advertencias
+Cc	CC
+Cc / Bcc	CC / CCO
 Center layer	Centrar capa
 Center on canvas	Centrar en el lienzo
 Central memory	Memoria central
@@ -917,6 +925,7 @@ Check decision	Comprobar decisión
 Check now	Comprobar ahora
 Check requirements	Comprobar requisitos
 Check segment times and text: ordered, non-overlapping, within 3 minutes.	Revisa los tiempos y el texto: ordenados, sin solapamientos y dentro de 3 minutos.
+check the address and try again.	revisa la dirección y prueba otra vez.
 Check the resource	Comprobar el recurso
 Check which facts a single search finds across six fictional conversations in Spanish. This local test uses no models or personal data.	Comprueba qué hechos recupera una sola búsqueda en seis conversaciones ficticias en español. La prueba se ejecuta en este equipo sin modelos ni datos personales.
 Check {name} connection	Comprobar conexión de {name}
@@ -1438,6 +1447,7 @@ Could not read your projects	No he podido leer tus proyectos
 Could not read {what}. The rest of the list is real.	No se ha podido leer {what}. El resto de la lista es real.
 Could not read {what}. What you see is real; that part is missing.	No se ha podido leer {what}. Lo que ves es real; eso falta.
 Could not record the decision.	No se pudo registrar la decisión.
+Could not record: {why}	No se ha podido grabar: {why}
 Could not recover it.	No he podido recuperarla.
 Could not refresh the models.	No he podido refrescar los modelos.
 Could not refresh {what}. Any retained rows are last known activity, not current status. Use Refresh to try again.	No se pudo actualizar: {what}. Las filas conservadas muestran la última actividad conocida, no su estado actual. Pulsa Actualizar para reintentarlo.
@@ -3508,6 +3518,7 @@ Needs (entry contract)	Necesita (contrato de entrada)
 Needs a paid account with its vendor.	Necesita una cuenta de pago con su proveedor.
 Needs a refresh	Necesita actualizarse
 Needs a relaunch	Necesita relanzar
+needs a restart	pide reiniciar
 Needs action	Requiere acción
 Needs an SMTP account under "Mail accounts".	Necesita una cuenta SMTP en «Cuentas de correo».
 Needs attention	Necesitan atención
@@ -4598,6 +4609,7 @@ Proposed by a human	Propuesto por un humano
 Proposed by the model	Propuesto por el modelo
 Proposed: {text}	Propone: {text}
 Proposing	Proponiendo
+Prospero opens the page, scrolls through it and records it with captions. It starts signed out.	Prospero abre la página, la recorre y la graba con rótulos. Empieza sin sesión iniciada.
 Proved	Demostrado
 Provenance	Procedencia
 Provenance graph: {n} nodes, {e} edges	Grafo de procedencia: {n} nodos, {e} aristas
@@ -4789,10 +4801,12 @@ Reconnect with Google	Reconectar con Google
 Reconnecting…	Reconectando…
 Record	Registrar
 Record a technical decision and why…	Registra una decisión técnica y por qué…
+Record another	Grabar otro recorrido
 Record it	Registrarlo
 Record or upload an audio file; the transcript and notes collect here.	Graba o sube un archivo de audio; la transcripción y las notas se recopilan aquí.
 Record that this was classified wrongly, and why.	Registra que esto se clasificó mal, y por qué.
 Record the refusal	Registrar el rechazo
+Record the tour	Grabar recorrido
 Record voice note	Grabar nota de voz
 Record#audio	Grabar
 Recorded against {ref}	Se anotará contra {ref}
@@ -4800,7 +4814,9 @@ Recorded rather than decided: when two sources disagree the mirror keeps both cl
 Recorded with no reference	Se anotará sin referencia
 Recorded, beside the original.	Registrado, junto al original.
 Recorded.	Anotado.
+Recording cancelled	Grabación cancelada
 Recording failed. Reconnect your microphone and retry.	Falló la grabación. Reconecta el micrófono y vuelve a intentarlo.
+Recording in Prospero	Grabando en Prospero
 Recording is too large. Try a shorter message.	La grabación es demasiado grande. Prueba un mensaje más corto.
 Recording needs a supported browser and microphone access.	Grabar requiere un navegador compatible y acceso al micrófono.
 Recover	Recuperar
@@ -6437,6 +6453,7 @@ This document has no tracks yet.	Este documento todavía no tiene pistas.
 This document links to	Este documento enlaza a
 This engine serves the default model. Stop it anyway?	Este motor sirve el modelo por defecto. ¿Detenerlo de todas formas?
 This folder already has an instructions file (`{existing}`). Here is a fresh draft for reference; nothing was written.	Esta carpeta ya tiene fichero de instrucciones (`{existing}`). Aquí va un borrador nuevo como referencia; no se ha escrito nada.
+This folder can be browsed but not chosen; go into one of its folders.	Esta carpeta se puede recorrer pero no elegir; entra en una subcarpeta.
 This folder has no subfolders.	Esta carpeta no tiene subcarpetas.
 This host has not been paired yet.	Este servidor aún no se ha emparejado.
 This identity will be used when you publish this repository.	Esta identidad se usará al publicar este repositorio.
@@ -7737,6 +7754,7 @@ nobody recorded why	nadie registró por qué
 none	ninguna
 none (no real contrast)	ninguna (sin contraste real)
 none — a root node	ninguno — un nodo raíz
+none#f	ninguna
 none: measures the running configuration	ninguno: mide la configuración en marcha
 not accepted	no aceptado
 not accepted by the comparison	no aceptado por la comparación
@@ -8488,6 +8506,8 @@ yours	tuyo
 {n} searches	{n} búsquedas
 {n} selected	{n} seleccionada
 {n} selected#	{n} seleccionadas
+{n} selected#f	{n} seleccionada
+{n} selected#fs	{n} seleccionadas
 {n} session	{n} sesión
 {n} session live.	{n} sesión en marcha.
 {n} sessions	{n} sesiones
@@ -8508,6 +8528,8 @@ yours	tuyo
 {n} steps · {status}	{n} pasos · {status}
 {n} sub-agent	{n} sub-agente
 {n} sub-agents	{n} sub-agentes
+{n} suggestion. Untick what you do not want to keep.	{n} sugerencia. Desmarca lo que no quieras guardar.
+{n} suggestions. Untick what you do not want to keep.	{n} sugerencias. Desmarca lo que no quieras guardar.
 {n} superseded decision	{n} decisión superada
 {n} superseded decisions	{n} decisiones superadas
 {n} symbol	{n} símbolo
@@ -8901,6 +8923,7 @@ Shadow — evaluate and log, never block	Sombra — evalúa y registra, nunca bl
 Enforce — refuse uncovered handoffs	Forzar — rechaza traspasos sin vía
 Engagements, proposals and deliverables	Encargos, propuestas y entregas
 Could not read the handoff lanes	No se han podido leer las vías de traspaso
+Could not read the jobs: {why}	No he podido leer los trabajos: {why}
 Loading handoff lanes	Cargando vías de traspaso
 Tools allow	Herramientas permitidas
 Tools deny	Herramientas denegadas
@@ -10049,6 +10072,7 @@ weights are paging into system memory over PCIe	parte del modelo se está leyend
 {n} orphaned runner	{n} proceso de modelo huérfano
 {n} orphaned runners	{n} procesos de modelo huérfanos
 {n}% free	{n}% libre
+{n}% harmful	{n} % dañina
 {n}% of system RAM in use	{n}% de la RAM del sistema en uso
 {n}% used	{n}% en uso
 resumed after a restart	retomado tras un reinicio
@@ -12904,6 +12928,7 @@ clipping	recorte
 Meeting minutes	Acta de reunión
 Copy family address	Copiar dirección de la familia
 Address copied	Dirección copiada
+Address of the app or page	Dirección de la app o página
 This note is no longer available.	Esta nota ya no está disponible.
 Back to notes	Volver a las notas
 Opened from the family: {title}	Abierto desde la familia: {title}
@@ -12991,6 +13016,7 @@ No free model: every endpoint here is billed.	Ningún modelo gratis: todos estos
 Zero-cost variant published by the provider	Variante sin coste publicada por el proveedor
 Copy SVG	Copiar SVG
 Download SVG	Descargar SVG
+Download the video	Descargar el vídeo
 Show the diagram	Ver el diagrama
 Fit to the window	Ajustar a la ventana
 The last change is not a valid diagram: this is the previous one.	El último cambio no es un diagrama válido: este es el anterior.
@@ -13321,6 +13347,7 @@ Slight	Leves
 {n} times back	{n} vueltas atrás
 without a model	sin modelo
 Video of the visit	Vídeo de la visita
+Video tour	Vídeo del recorrido
 Video#thing	Vídeo
 The snag	El atasco
 Steps of the visit	Pasos de la visita
@@ -13531,3 +13558,4 @@ not offered	no se ofrece
 solved requests remembered	peticiones resueltas recordadas
 It only opens on its own computer, which is not open to the phone.	Solo se abre en su ordenador, que no está abierto al móvil.
 Turn into: {what}	Convertir en: {what}
+First view\nWhat the page has\nResult	Vista inicial\nContenido de la página\nResultado

@@ -526,7 +526,7 @@ export function Workers({ agent: agentParam, runner: runnerParam }: WorkersProps
         </p>
       </form>
 
-      {error && <div className="fs-wk__error">No he podido leer los trabajos: {error}</div>}
+      {error && <div className="fs-wk__error">{t('Could not read the jobs: {why}', { why: error })}</div>}
       {jobs === null ? (
         <div className="fs-wk__list">
           <Skeleton label={t('Loading the jobs')} height="44px" count={2} radius="panel" />

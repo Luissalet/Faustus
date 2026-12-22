@@ -412,7 +412,7 @@ function SuggestionsDialog({ title, items, onClose, onSave }: { title: string; i
         if (!o) onClose();
       }}
       title={title}
-      description={items.length ? `${items.length} sugerencia${items.length === 1 ? '' : 's'}. Desmarca lo que no quieras guardar.` : t('Nothing came out worth saving.')}
+      description={items.length ? tn(items.length, '{n} suggestion. Untick what you do not want to keep.', '{n} suggestions. Untick what you do not want to keep.') : t('Nothing came out worth saving.')}
       testId="memory-suggestions"
       footer={
         <>
@@ -465,7 +465,7 @@ function RuleRow({ rule, injected, onFeedback, onDelete, onForget, onEdit, onPin
   return (
     <article className="fs-rule" data-status={rule.status} data-pinned={rule.pinned || undefined} data-suppressed={rule.suppressed || undefined} data-testid="rule-row">
       <div className="fs-rule__main">
-        {rule.status === 'anti_pattern' && <span className="fs-rule__avoid">EVITAR</span>}
+        {rule.status === 'anti_pattern' && <span className="fs-rule__avoid">{t('AVOID')}</span>}
         <span className="fs-rule__text">{rule.text}</span>
         {injected && <span className="fs-rule__chip" data-testid="rule-injected" title={t('Currently going into the prompt')}>{t('injected')}</span>}
       </div>
@@ -490,7 +490,7 @@ function RuleRow({ rule, injected, onFeedback, onDelete, onForget, onEdit, onPin
           </span>
           {rule.effectiveScore.toFixed(2)}
         </span>
-        {harm > 0 && <span className="fs-rule__harm">{harm} % dañina</span>}
+        {harm > 0 && <span className="fs-rule__harm">{t('{n}% harmful', { n: harm })}</span>}
         <span className="fs-rule__actions">
           <IconButton icon={ThumbsUp} label={t('This rule helped')} size="sm" onClick={() => onFeedback('helpful')} />
           <IconButton icon={ThumbsDown} label={t('This rule did harm')} size="sm" onClick={() => onFeedback('harmful')} />
@@ -688,13 +688,13 @@ function LearnedRules({ say }: { say: (text: string) => void }) {
 
       <div className="fs-rules__filters" role="group" aria-label={t('Filter rules')}>
         <button type="button" className="fs-chip" data-on={filter === 'all' || undefined} onClick={() => setFilter('all')}>
-          Todas · {all.length}
+          {t('All#f')} · {all.length}
         </button>
         <button type="button" className="fs-chip" data-on={filter === 'active' || undefined} onClick={() => setFilter('active')}>
-          Activas · {activeCount}
+          {t('Active#fs')} · {activeCount}
         </button>
         <button type="button" className="fs-chip" data-on={filter === 'anti' || undefined} onClick={() => setFilter('anti')}>
-          Antipatrones · {antiCount}
+          {t('Anti-patterns')} · {antiCount}
         </button>
       </div>
 
@@ -1661,7 +1661,7 @@ export function MemoryScreen({ embedded = false }: { embedded?: boolean } = {}) 
       {categories.length > 1 && (
         <div className="fs-memory__cats" role="group" aria-label={t('Category')}>
           <button type="button" className="fs-chip" data-on={category === 'all' || undefined} onClick={() => setCategory('all')}>
-            Todas · {memories?.length ?? 0}
+            {t('All#f')} · {memories?.length ?? 0}
           </button>
           {categories.map(([c, n]) => (
             <button key={c} type="button" className="fs-chip" data-on={category === c || undefined} onClick={() => setCategory(category === c ? 'all' : c)}>
@@ -1674,10 +1674,10 @@ export function MemoryScreen({ embedded = false }: { embedded?: boolean } = {}) 
       {selecting && (
         <div className="fs-memory__bulk" role="toolbar" aria-label={t('Selection')}>
           <span>
-            {selected.size} seleccionada{selected.size === 1 ? '' : 's'}
+            {tn(selected.size, '{n} selected#f', '{n} selected#fs')}
           </span>
           <button type="button" className="fs-memory__link" onClick={() => setSelected(selected.size === visible.length ? new Set() : new Set(visible.map((m) => m.id)))}>
-            {selected.size === visible.length ? 'ninguna' : 'todas'}
+            {selected.size === visible.length ? t('none#f') : t('all#fs')}
           </button>
           <span className="fs-memory__spacer" />
           <Button variant="danger" size="sm" icon={Trash2} label={t('Delete')} disabled={selected.size === 0} onClick={() => setConfirmBulk(true)} />
@@ -1773,7 +1773,7 @@ export function MemoryScreen({ embedded = false }: { embedded?: boolean } = {}) 
             <select className="fs-field fs-memory__session-select" value={extractSession} onChange={(e) => setExtractSession(e.target.value)} aria-label={t('Conversation')} size={8}>
               {sessions.slice(0, 60).map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} · {s.messageCount} mensajes
+                  {s.name} · {tn(s.messageCount, '{n} message', '{n} messages')}
                 </option>
               ))}
             </select>

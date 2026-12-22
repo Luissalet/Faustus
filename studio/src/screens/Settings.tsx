@@ -1115,7 +1115,7 @@ function RemindersSection({ settings, onSave, say }: { settings: Settings | null
     <section className="fs-set__section" aria-labelledby="fs-set-rem">
       <header className="fs-set__section-head">
         <div>
-          <h2 id="fs-set-rem" className="fs-set__title">Recordatorios</h2>
+          <h2 id="fs-set-rem" className="fs-set__title">{t('Reminders')}</h2>
           <p className="fs-prose">{t('Where the notes and calendar alerts arrive when they are due.')}</p>
         </div>
       </header>
@@ -1171,7 +1171,7 @@ function SystemSection({ settings, onSave, say, admin }: { settings: Settings | 
     <section className="fs-set__section" aria-labelledby="fs-set-sys">
       <header className="fs-set__section-head">
         <div>
-          <h2 id="fs-set-sys" className="fs-set__title">Sistema</h2>
+          <h2 id="fs-set-sys" className="fs-set__title">{t('System')}</h2>
           <p className="fs-prose">{t('Installation values; for administrators, the log, the backup and the wipes.')}</p>
         </div>
       </header>
@@ -1643,7 +1643,7 @@ function AgentSection({ settings, onSave, say }: { settings: Settings | null; on
                   <div className="fs-set__schema-text">
                     <label className="fs-set__label" htmlFor={`agset-${f.key}`}>
                       {t(f.label)}
-                      {f.restart_hint && <span className="fs-set__restart">reinicio</span>}
+                      {f.restart_hint && <span className="fs-set__restart">{t('needs a restart')}</span>}
                     </label>
                     <code className="fs-set__key">{f.key}</code>
                     {f.help && <p className="fs-set__help">{t(f.help)}</p>}

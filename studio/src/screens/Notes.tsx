@@ -533,7 +533,7 @@ function NoteCard({ note, index, count, archivedView, selecting, picked, onPick,
           )}
           {note.agentSessionId && !note.agentRun && (
             <button type="button" className="fs-note__tag fs-note__tag--agent" onClick={onOpenAgentChat}>
-              <Bot size={11} aria-hidden="true" /> agente
+              <Bot size={11} aria-hidden="true" /> {t('agent')}
             </button>
           )}
         </footer>

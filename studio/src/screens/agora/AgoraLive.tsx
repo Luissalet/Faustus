@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import {useCallback, useEffect, useRef} from 'react';
 
 /** Share resolved Studio tokens with the Hub frame, including live theme changes. */
@@ -30,5 +31,5 @@ export function AgoraLive({spaceId, className}: {spaceId: string; className?: st
       window.removeEventListener('message', ready);
     };
   }, [shareTheme]);
-  return <iframe ref={frame} className={className} title="En directo" onLoad={() => shareTheme()} src={'/api/hoard/agora/open?space_id=' + encodeURIComponent(spaceId) + '&embedded=1&live=1'} />;
+  return <iframe ref={frame} className={className} title={t('Live')} onLoad={() => shareTheme()} src={'/api/hoard/agora/open?space_id=' + encodeURIComponent(spaceId) + '&embedded=1&live=1'} />;
 }

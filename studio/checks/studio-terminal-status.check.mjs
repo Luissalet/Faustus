@@ -112,7 +112,7 @@ export function Harness({sessionId,fixture}) {
  const [routeId,setRouteId]=useState('');
  const controllerRef=useRef(null),runEpoch=useRef(0),visitRef=useRef(0),runIdRef=useRef(null),pinnedRef=useRef(false),freshRef=useRef(null),turnsOf=useRef(null),openedBefore=useRef(new Map()).current,setCatchingUp=()=>{};
  const rejoinRef=useRef(()=>{}),pendingSessionRoute=useRef(null),visibleSession=useRef(sessionId);visibleSession.current=sessionId;
- const uiEventRef=useRef(()=>{}),groupId=null,routes=[],knobs={autonomyPreset:'full'},executionPicks={};
+ const uiEventRef=useRef(()=>{}),groupId=null,reopen=0,routes=[],knobs={autonomyPreset:'full'},executionPicks={};
  const t=x=>x,pickedRouteId=()=>'',routeForSession=()=>null;
  // Following an external turn (26c3a805) shares this section; it stays idle
  // here (no follow mark), so the follow inputs are inert stand-ins. Since
