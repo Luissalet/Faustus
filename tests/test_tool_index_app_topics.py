@@ -103,6 +103,15 @@ def test_the_words_of_an_app_find_it_when_its_subjects_do_not(kit, monkeypatch):
     assert kit._app_words("contratos archivados").keys() == {"k1"}
 
 
+def test_words_that_only_one_app_uses_find_it_alone_and_say_where_what_any_app_does_is_asked(kit, monkeypatch):
+    asked = "la pantalla de siempre con los papeles archivados"
+    assert "mcp__k1__docs_list" in kit.app_kit(asked)
+    monkeypatch.setattr(tool_index, "APP_WORDS_ALONE", 2.0)
+    assert "mcp__k1__docs_list" in kit.app_kit(asked)                  # nothing says which app but its own words
+    monkeypatch.setattr(tool_index, "APP_WORDS_HINT", 2.0)
+    assert "mcp__k1__docs_list" not in kit.app_kit(asked)
+
+
 def test_what_the_hub_does_for_any_app_comes_with_its_tools_and_faustus_itself_brings_nothing(kit):
     assert kit.app_kit("la pantalla de siempre otra vez") == ["mcp__h1__hub_find", "mcp__h1__hub_convert", "mcp__family__proposal_open"]
     assert kit.app_kit("mira en mi calendario cualquier cosa") == []

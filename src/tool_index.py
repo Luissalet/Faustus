@@ -178,6 +178,8 @@ APP_WORDS_WEIGHT = 0.4
 #: How much of its vocabulary has to be an app's own to go by the words alone, and how far behind the best one another app may be.
 APP_WORDS_ALONE = 0.6
 APP_WORDS_MARGIN = 0.06
+#: And for the app of something that is asked of any of them (propose changes, undo), when nothing else says which one.
+APP_WORDS_HINT = 0.3
 _COMMON_WORDS = frozenset(
     "para como esta este estos estas pero cuando donde sobre entre desde hasta todo toda todos todas cada tiene tengo quiero hazme dame dime cosa "
     "cosas puedo hacer haga hace hecho antes despues ahora luego mismo misma that this with from what when where have your they them their will "
@@ -1364,6 +1366,15 @@ class ToolIndex:
             for name in SHARED if hub else ():
                 if best[name] >= max(floor, own):
                     shared[name] = max(shared.get(name, 0.0), best[name])
+        # The words that only one app uses count by themselves too: an encoder trained on tools can miss «la receta».
+        for app, share in self._apps_by_words(parts, servers, FIRST, {})[0].items():
+            found.setdefault(app, floor + scale["words"] * share)
+        if shared and not found:
+            # «Déjame los cambios propuestos» needs to know in which app: the one whose own words the request uses most.
+            said = {app: self._app_words(query).get(servers[app], 0.0) for app in FIRST if app in servers and servers[app] != hub}
+            nearest = max(said, key=lambda app: said[app], default="")
+            if nearest and said[nearest] >= APP_WORDS_HINT:
+                found[nearest] = said[nearest]
         return self._first_tools(found, shared, servers, candidate_filter)
 
     def _apps_by_words(self, parts: Sequence[str], servers: Mapping[str, str], first: Mapping[str, Any],
