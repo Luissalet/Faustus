@@ -127,13 +127,20 @@
 .fs-note--purple { background-color: color-mix(in srgb, #c678dd 16%, var(--fs-surface-1)); } /* guard-ok: note colour, stored with the note */
 
 .fs-note__head {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--fs-space-1);
 }
 
+.fs-note__head:has(> .fs-note__check) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
 .fs-note__grip {
+  position: absolute;
+  inset-inline-start: -13px;
   color: var(--fs-text-3);
   opacity: 0;
   transition: opacity var(--fs-duration-fast) var(--fs-ease);

@@ -86,7 +86,7 @@ export default function OnboardingScreen() {
     <EmptyState
       icon={Compass}
       title={t('One thing left before Faustus is ready')}
-      body={status.finding?.detail ?? status.action.label}
+      body={status.finding?.detail ? t(status.finding.detail) : status.action.label}
       primaryAction={{
         label: t(status.action.label),
         onClick: () => navigate(status.action!.route),

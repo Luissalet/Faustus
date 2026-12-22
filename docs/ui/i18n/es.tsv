@@ -473,6 +473,7 @@ Any confidence	Cualquier confianza
 Any endpoint	Cualquier endpoint
 Any engine	Cualquier motor
 Any evidence	Cualquier evidencia
+Any file#thing	Cualquier archivo
 Any model	Cualquier modelo
 Any of these can be one of Faustus's workers: the checkpoint before, the diff after, Faustus's own verification and the honest proof — around an agent Faustus did not write.	Cualquiera de estos puede ser uno de los workers de Faustus: el punto de control antes, la comparación después, la verificación de Faustus y la prueba honesta — alrededor de un agente que Faustus no escribió.
 Any priority	Cualquier prioridad
@@ -550,6 +551,7 @@ Arguments must be valid JSON.	Los argumentos deben ser JSON válido.
 Arrange	Ordenar
 Artifact	Artefacto
 As a worker	Como worker
+As far as it goes#depth	Hasta donde llegue
 As it appears in From:.	Como aparece en el De:.
 As itself	Como él mismo
 As one zip	En un solo zip
@@ -1036,6 +1038,7 @@ Code	Programar
 Code 	Programa 
 Code block	Bloque de código
 Code index	Índice de código
+Code#thing	Código
 Codex	Codex
 Codex agent	Agente Codex
 Color	Color
@@ -2161,6 +2164,7 @@ Experts are switched off in Settings	Los expertos están apagados en Ajustes
 Expires	Caduca
 Expires {time}	Caduca {time}
 Explain this repository to me as if I had just joined the team	Explícame este repositorio como si acabara de llegar al equipo
+Explore alternatives and produce variants worth comparing. The widest depth Faustus offers; still not one extra permission.	Explora alternativas y trae variantes que comparar. No tiene ni un permiso más que los otros.
 Explore from here	Explorar desde aquí
 Explore separately	Explorar aparte
 Explored 1 file	1 archivo explorado
@@ -2246,6 +2250,7 @@ Files	Ficheros
 Files and documents produced in this conversation. Open one to read or edit it alongside the chat.	Archivos y documentos creados en esta conversación. Abre uno para leerlo o editarlo junto al chat.
 Files changed	Ficheros modificados
 Files it names are not on disk any more	Los ficheros que nombra ya no están en disco
+Files made#source	Archivos hechos
 Files of every project, one copy for all apps	Los ficheros de cada proyecto, una sola copia para todas las apps
 Files, one per line	Ficheros, uno por línea
 Fill	Rellenar
@@ -5097,6 +5102,7 @@ Runs the action and whatever else this request needs. Asks again next turn.	Ejec
 Runs the router without recording anything in the log — see what it would choose before turning it on.	Ejecuta el router sin registrar nada en el log — mira qué elegiría antes de activarlo.
 Runs the skill on a task of its own, with the agent, and grades the result. Actions that touch the world stop and ask you first.	Ejecuta la skill con una tarea propia, con el agente, y califica el resultado. Las acciones que tocan el mundo se detienen y te preguntan antes.
 Runs without asking except for irreversible effects; higher budgets.	No pregunta salvo por efectos irreversibles; presupuestos más altos.
+Runs#source	Ejecuciones
 Runtime	Runtime
 Runtime buffers	Búferes en tiempo de ejecución
 Runtime: {runtime}	Motor: {runtime}
@@ -9658,6 +9664,7 @@ Only this action	Sólo esta acción
 Runs only the sealed action once. Does not authorize later actions.	Ejecuta sólo la acción exacta una vez. No autoriza acciones posteriores.
 You allowed only this action once.	Has autorizado sólo esta acción, una vez.
 Work coordination in Agora	Coordinación del trabajo en Ágora
+Work folder#source	Carpeta de trabajo
 Not configured	Sin configurar
 Coordination disabled	Coordinación desactivada
 Coordination unavailable	Coordinación no disponible
@@ -10942,6 +10949,7 @@ A comment stays on the version it was made on. Anchors: p3 or p3@x,y,w,h, t=00:0
 A review keeps every version of a deliverable, the comments on each one and the version that was delivered.	Una revisión guarda cada versión de un entregable, los comentarios de cada una y la versión que se entregó.
 Comments made on	Comentarios hechos sobre
 Deliver anyway	Entregar de todos modos
+Deliver the thing finished: tests, error handling, the documentation the change makes stale. No frontier search.	Lo entrega terminado: pruebas, errores tratados y la documentación al día.
 Deliverable	Entregable
 Fixed	Corregido
 Full path of the first version (optional)	Ruta completa de la primera versión (opcional)
@@ -11023,6 +11031,7 @@ manual steps	pasos manuales
 Delete recipe	Borrar receta
 Delete the recipe "{name}" with its tries and executions? Files it delivered are not touched.	¿Borrar la receta «{name}» con sus pruebas y ejecuciones? Los ficheros que entregó no se tocan.
 This computer (Talos)	Este ordenador (Talos)
+This computer#source	Este equipo
 Other computer over HDMI (Baird)	Otro ordenador por HDMI (Baird)
 Baird's screenshots of the other computer in that range become the steps. Only pictures: no window titles, keystrokes or clipboard, and nothing is done on that computer.	Las capturas de Baird del otro ordenador en ese intervalo se convierten en los pasos. Solo imágenes: sin títulos de ventana, teclas ni portapapeles, y en ese ordenador no se hace nada.
 Other observations of the same procedure (optional): a JSON list of Talos drafts or event lists. What changes between them becomes a parameter.	Otras observaciones del mismo procedimiento (opcional): una lista JSON de borradores de Talos o de listas de eventos. Lo que cambia entre ellas pasa a ser un parámetro.
@@ -11369,6 +11378,7 @@ Decide and close	Decidir y cerrar
 Decision recorded	Decisión registrada
 Decision: {text}	Decisión: {text}
 Deliberation rooms	Salas de deliberación
+Deliberations#source	Deliberaciones
 Disagrees	En desacuerdo
 Drag a card to To do, In progress or Done; review goes through its owner.	Arrastra una tarjeta a Pendiente, En curso o Hecho; a revisión la manda quien la lleva.
 Drives	Unidades
@@ -11590,12 +11600,14 @@ Answer quoting {name}	Responder citando a {name}
 Answering {name}	Respondiendo a {name}
 By name	Por nombre
 Do not quote it	No citarlo
+Do the asked thing and nothing adjacent to it. Minimum diff, strict scope envelope, stop the moment the core is proved.	Hace lo pedido y nada más, con los cambios justos, y para en cuanto está probado.
 Effort	Esfuerzo
 Enter sends · Shift + Enter new line · @ mentions · paste or drop files · /tarea Title creates a task	Enter envía · Mayús + Enter salto de línea · @ menciona · pega o suelta ficheros · /tarea Título crea una tarea
 Go to that message	Ir a ese mensaje
 Goes back to open, for anyone to take	Vuelve a quedar abierto, para quien lo coja
 goes on by itself	sigue solo
 Goes to {name}	Pasa a {name}
+Going further#depth	Un paso más
 Has not come in yet	Aún no ha entrado
 How it joins	Cómo entra
 It can be mentioned and given tasks from now on, and shows as invited until its first sign of life.	Desde ahora se le puede mencionar y dar tareas, y aparece como invitado hasta que dé señales de vida.
@@ -12006,6 +12018,7 @@ Source lookup	Búsqueda de fuentes
 Search terms and source lookup requests.	Términos de búsqueda y peticiones de consulta de fuentes.
 Text to speak.	Texto para convertir en voz.
 Audio to transcribe.	Audio para transcribir.
+Audio#thing	Audio
 Embeddings	Representaciones vectoriales
 Text fragments used for retrieval; local embedding fallback stays on this machine.	Fragmentos de texto para recuperar contexto. El motor local alternativo procesa los fragmentos en este equipo.
 Vectors, text fragments and metadata used for retrieval.	Vectores, fragmentos de texto y metadatos para recuperar contexto.
@@ -12412,6 +12425,8 @@ Open decision	Abrir decisión
 Some pending decisions could not be loaded.	No se han podido consultar todas las decisiones pendientes.
 Production decision history	Decisiones de producción registradas
 Production decision history could not be loaded.	No se ha podido consultar el registro de producción.
+Professional finish plus the near-equivalent cases and the high-return neighbours the work exposes. Bounded frontier.	Terminado y, además, los casos parecidos y los arreglos cercanos que salen por el camino.
+Professional#depth	Profesional
 Resolved debates and questions	Debates y preguntas resueltos
 Pending production decisions and the decisions already recorded	Decisiones de producción pendientes y decisiones ya registradas
 Development	Desarrollo
@@ -12758,6 +12773,7 @@ This file has no text preview.	Este archivo no tiene vista previa de texto.
 This file is empty.	Este fichero está vacío.
 Voice note	Nota de voz
 No audio was recorded. Try again or choose a file.	No se grabó audio. Inténtalo otra vez o elige un archivo.
+no auth.json yet — first run has not created an owner	Todavía no hay ninguna cuenta creada
 Could not start the microphone. Choose an audio file instead.	No se pudo abrir el micrófono. Elige un archivo de audio.
 This audio is too large. Choose a shorter clip.	El audio es demasiado grande. Elige un fragmento más corto.
 Could not transcribe. The recording is still here. Check your connection and voice settings, then retry.	No se pudo transcribir. Conservas la grabación. Comprueba la conexión y los ajustes de voz y vuelve a intentarlo.
@@ -13117,6 +13133,7 @@ Slight	Leves
 {n} times back	{n} vueltas atrás
 without a model	sin modelo
 Video of the visit	Vídeo de la visita
+Video#thing	Vídeo
 The snag	El atasco
 Steps of the visit	Pasos de la visita
 Nothing happens	No pasa nada
@@ -13128,6 +13145,7 @@ The walk was cut short: {error}	El recorrido se cortó: {error}
 Nothing found in the {n} sections walked.	Nada en las {n} secciones recorridas.
 new#finding	nuevo
 To see it, at {width} px: {how}	Para verlo, a {width} px: {how}
+To the letter#depth	Al pie de la letra
 working#test_users	en marcha
 {n} serious	{n} graves
 Errand saved.	Encargo guardado.
@@ -13171,6 +13189,7 @@ or {rule}	o {rule}
 {s} s, version {n}	{s} s, versión {n}
 The answer to “{where}” was called wrong. The model solves the next request and the two are compared.	La respuesta a «{where}» se dio por mala. La siguiente petición la resuelve el modelo y se comparan las dos.
 the answer was cut for its length	la respuesta se cortó por larga
+the answer was lost	la respuesta se perdió
 Answer if {condition}	Respuesta si {condition}
 Otherwise	Si no
 Otherwise (now the model writes it)	Si no (ahora la escribe el modelo)

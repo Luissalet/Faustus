@@ -442,7 +442,7 @@ export function DocumentScreen() {
       </header>
 
       {view !== 'pdf' && md && (
-        <div className="fs-docs__tools" role="toolbar" aria-label={t('Formatting')}>
+        <div className="fs-docs__tools" data-reading={view === 'preview' || undefined} role="toolbar" aria-label={t('Formatting')}>
           {(
             [
               ['bold', Bold, t('Bold (Ctrl+B)')],

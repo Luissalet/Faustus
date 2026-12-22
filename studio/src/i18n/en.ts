@@ -4,6 +4,19 @@
  * plural that English does not mark), which get a `#`-suffixed key here.
  */
 export const en: Record<string, string> = {
+  'Files made#source': 'Files made',
+  'Deliberations#source': 'Deliberations',
+  'This computer#source': 'This computer',
+  'Runs#source': 'Runs',
+  'Work folder#source': 'Work folder',
+  'Code#thing': 'Code',
+  'Video#thing': 'Video',
+  'Audio#thing': 'Audio',
+  'Any file#thing': 'Any file',
+  'To the letter#depth': 'To the letter',
+  'Professional#depth': 'Professional',
+  'Going further#depth': 'Going further',
+  'As far as it goes#depth': 'As far as it goes',
   '{n} active#': '{n} active',
   'Quote#text': 'Quote',
   '{n} failed#step': '{n} failed',

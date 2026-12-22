@@ -613,6 +613,10 @@
 }
 
 @media (max-width: 767px) {
+  .fs-docs__tools[data-reading] {
+    display: none;
+  }
+
   .fs-docs__body {
     flex-direction: column;
   }

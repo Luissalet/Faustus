@@ -210,11 +210,19 @@
 
 @media (max-width: 480px) {
   .fs-proc__row-main {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0 var(--fs-space-2);
+  }
+
+  .fs-proc__row > .fs-proc__row-detail {
+    flex-wrap: nowrap;
+    gap: var(--fs-space-2);
+    white-space: nowrap;
   }
 
   .fs-proc__cwd {
+    flex: 1 1 0;
+    min-inline-size: 0;
     max-inline-size: 100%;
   }
 }

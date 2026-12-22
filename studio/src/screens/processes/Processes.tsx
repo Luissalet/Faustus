@@ -164,9 +164,10 @@ function ProcessRow({ row, onStopped, onBusyChange }: { row: ProcRow; onStopped:
       <div className="fs-proc__row-detail" title={row.cmdline || undefined}>
         {row.ports.length > 0 && (
           <span className="fs-proc__ports">
-            {row.ports.map((p) => (
+            {row.ports.slice(0, 4).map((p) => (
               <span key={p} className="fs-chip fs-proc__port">:{p}</span>
             ))}
+            {row.ports.length > 4 && <span title={row.ports.slice(4).map((p) => `:${p}`).join(' ')}>{t('{n} more', { n: row.ports.length - 4 })}</span>}
           </span>
         )}
         {row.rss_mb != null && <span className="fs-proc__mem">{t('{n} MB', { n: Math.round(row.rss_mb) })}</span>}

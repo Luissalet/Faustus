@@ -7,6 +7,7 @@ import { matchesCombo } from '../adapters/settings';
 import { Menu, PanelsTopLeft, Plus, Search, Settings2 } from 'lucide-react';
 import { newPanelDraftHref, panelIcon, usePanels } from '../adapters/panels';
 import { Suspense, useEffect, useState } from 'react';
+import { useActiveTabInView } from './activeTab';
 import { lazyChunk, RouteErrorBoundary } from './lazyChunk';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Skeleton } from '../components';
@@ -196,6 +197,7 @@ function PanelsGroup() {
  */
 function RouteStage() {
   const { pathname, search } = useLocation();
+  useActiveTabInView(pathname + search);
   const editing = (pathname.startsWith('/library/edit') && /[?&](img|draft|new)=/.test(search)) || /^\/documents\/[^/]+/.test(pathname)
     // The Agora is a chat app: it owns the whole area, like Studio.
     || pathname === '/agora' || pathname === '/whatsapp';

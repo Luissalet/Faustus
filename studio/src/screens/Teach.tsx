@@ -297,7 +297,7 @@ export function TeachScreen() {
       <header className="fs-screen__head"><h1 className="fs-screen__title">{t('Teach a task')}</h1>
         <Button variant="ghost" size="sm" icon={RefreshCw} label={t('Reload')} onClick={() => void reload()} /></header>
       {error && <p role="alert" className="fs-teach__error">{error}</p>}
-      {all?.baird && <p role="alert" className="fs-teach__error">{t('Baird does not answer: {why}', { why: all.baird })}</p>}
+      {all?.baird && <p role="alert" className="fs-teach__error">{t('Baird does not answer: {why}', { why: t(all.baird) })}</p>}
       {all && <Watch current={all.current} pc={Boolean(all.pc)} onChange={() => void reload()} onLearned={(id) => { open(id); void reload(); }} />}
       {all === null && !error && <Skeleton label={t('Reading the lessons')} count={3} height="36px" />}
       {all && all.lessons.length === 0 && waiting.length === 0 && !live && <EmptyState icon={Eye} title={t('No tasks shown yet')} body={t('Write the page above and do the task there once.')} />}

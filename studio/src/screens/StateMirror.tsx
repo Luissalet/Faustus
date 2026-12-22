@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, Skeleton, Toast } from '../components';
 import * as api from '../adapters/stateMirror';
 import { t } from '../i18n';
+import { plainName } from '../i18n/names';
 import './stateMirror.css';
 
 /**
@@ -210,7 +211,7 @@ function ConflictCard({ conflict }: { conflict: api.Conflict }) {
             <b className="fs-stm__mono">{shownValue(claim.value)}</b>
             <div className="fs-stm__provenance">
               {t('{source} · {epistemic} · {at}', {
-                source: claim.source || t('an unnamed source'),
+                source: claim.source ? plainName(claim.source) : t('an unnamed source'),
                 epistemic: epistemicWord(claim.epistemic),
                 at: claim.observedAt || t('no time recorded'),
               })}
@@ -263,7 +264,7 @@ function Sources({ diagnostics, openConflicts }: {
         {diagnostics.sources.map((source) => (
           <div className="fs-stm__source" key={source.name}>
             <span className="fs-stm__card-top">
-              <b>{source.name}</b>
+              <b title={source.name}>{plainName(source.name)}</b>
               <span className="fs-spacer" />
               <Tag tone={tone(source.health)}>{word(source.health)}</Tag>
             </span>
@@ -421,7 +422,7 @@ function Detail({ entity, history, conflicts, busy, canRefresh, onRefresh, onClo
                     <Tag tone={api.epistemicReading(observation.epistemic).tone} icon={Eye}>
                       {epistemicWord(observation.epistemic)}
                     </Tag>
-                    <span>{observation.source}</span>
+                    <span>{plainName(observation.source)}</span>
                     <span className="fs-muted">
                       {observation.partial
                         ? t('{n} field(s) sampled', { n: Object.keys(observation.state).length })

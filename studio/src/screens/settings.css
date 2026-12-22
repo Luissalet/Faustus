@@ -310,8 +310,6 @@
 /* Save bar */
 
 .fs-set__save {
-  position: sticky;
-  bottom: var(--fs-space-3);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -324,6 +322,8 @@
 }
 
 .fs-set__save[data-dirty] {
+  position: sticky;
+  bottom: var(--fs-space-3);
   border-color: color-mix(in srgb, var(--fs-brand) 55%, var(--fs-border));
 }
 
@@ -835,6 +835,11 @@
   list-style: none;
   font-family: var(--fs-font-code);
   font-size: var(--fs-code-size);
+}
+
+.fs-set__card > .fs-btn,
+.fs-set > .fs-btn {
+  justify-self: start;
 }
 
 .fs-set__card--danger {

@@ -21,10 +21,10 @@
 .dojo-meta, .dojo-mark-heading p { font-size: var(--fs-f2); overflow-wrap: anywhere; }
 .dojo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2); }
 .dojo-tabs {
-  display: flex; flex-wrap: wrap; gap: var(--fs-space-3);
+  display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: var(--fs-space-3);
   border-bottom: 1px solid var(--fs-border); margin: var(--fs-space-4) 0 var(--fs-space-5);
 }
-.dojo-tabs button {
+.dojo-tabs button { flex: none;
   border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fs-text-2);
   padding: var(--fs-space-3) var(--fs-space-2); font: inherit; font-size: var(--fs-f2); cursor: pointer;
 }

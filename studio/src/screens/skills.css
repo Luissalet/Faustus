@@ -910,3 +910,17 @@
 .fs-hp__runs th, .fs-hp__runs td { text-align: start; padding: var(--fs-space-1) var(--fs-space-2); border-bottom: 1px solid var(--fs-border); overflow-wrap: anywhere; }
 .fs-hp__runs th { overflow-wrap: normal; white-space: nowrap; }
 .fs-hp__verdict { font-size: var(--fs-f2); display: grid; gap: var(--fs-space-1); }
+
+@media (max-width: 767px) {
+  .fs-sk__filters {
+    display: flex;
+    flex-wrap: nowrap;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .fs-sk__filters > * {
+    flex: none;
+  }
+}
