@@ -15,7 +15,7 @@ import logging
 import re
 import sys
 import time
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, Optional, Set
 
 import httpx
 
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 APP = "faustus"
 IN_LINE = ("waiting", "paused", "away")
 TELL_AFTER_S = 1.5         # a shorter wait is not worth a line in the conversation
+WAIT_LIMIT_S = 12 * 3600.0  # a night with the model put away fits in; what waits longer is said to have failed, not left there for days
 SILENCE_S = 60.0           # the queue speaks every few seconds; more than this without a word is a dead connection
 #: Files a call goes through on its way out: the one before them is the one that knows what it is for.
 _HELPERS = {"llm_core", "model_line", "fresh_llm", "llm_trace", "utility_model", "model_hedge", "runner", "tasks", "events", "base_events", "brain", "first_token_deadline",
@@ -105,6 +106,46 @@ def tool_options() -> Dict[str, Any]:
     return {"meta": said} if said else {}
 
 
+# ── what is waiting now ─────────────────────────────────────────────────────
+
+#: The run of an automation that everything called from here belongs to.
+_automation: contextvars.ContextVar[str] = contextvars.ContextVar("model_line_automation", default="")
+_in_line: Dict[int, str] = {}
+
+
+def automation(run_id: str) -> None:
+    """From here on, in this task, the calls are made by that run of an automation."""
+    _automation.set(str(run_id or ""))
+
+
+def _enter(call: Any, who: str) -> None:
+    _in_line[id(call)] = who
+
+
+def _leave(call: Any) -> None:
+    _in_line.pop(id(call), None)
+
+
+@contextlib.contextmanager
+def away() -> Iterator[None]:
+    """While nothing is asked because the model is not there."""
+    call = object()
+    _enter(call, _automation.get())
+    try:
+        yield
+    finally:
+        _leave(call)
+
+
+def automations_waiting() -> Set[str]:
+    """The runs of automations with a call that waits for the model at this moment."""
+    return {who for who in _in_line.values() if who}
+
+
+def gave_up() -> str:
+    return f"El modelo no ha vuelto en {round(WAIT_LIMIT_S / 3600)} h. Cárgalo y vuelve a intentarlo"
+
+
 # ── what the queue says ─────────────────────────────────────────────────────
 
 class Wait:
@@ -117,6 +158,7 @@ class Wait:
         self.since = 0.0            # since when, while it is there
         self.total = 0.0            # and what it was there before
         self.told = ""
+        self.who = _automation.get()
 
     def waited(self) -> float:
         return self.total + (time.monotonic() - self.since if self.state in IN_LINE else 0.0)
@@ -125,10 +167,14 @@ class Wait:
         if (state in IN_LINE) != (self.state in IN_LINE):
             self.total, self.since = self.waited(), time.monotonic()
         self.state = state
+        (_enter if state in IN_LINE else lambda call, _who: _leave(call))(self, self.who)
 
     def answered(self) -> None:
-        """The model is writing: from here on, the time counts."""
+        """The model is writing, or the call is over: from here on, the time counts."""
         self._now("")
+
+    def too_long(self) -> bool:
+        return self.state in IN_LINE and self.waited() > WAIT_LIMIT_S
 
     def heard(self, line: str, model: str = "") -> Optional[str]:
         """The event for the conversation when `line` says something new of the wait; None for any other line."""
@@ -146,7 +192,7 @@ class Wait:
 def event(text: str, *, model: str = "", attempt: int = 0) -> str:
     """A line of the conversation about the model's queue, on the road the notices of the Sparks already take."""
     return "data: " + json.dumps({"type": "harness_check", "status": "model_notice", "reason": "sparks_service_unavailable", "retry": attempt,
-                                  "model": model, "detail": text, "message": text}, ensure_ascii=False) + "\n\n"
+                                  "waiting": True, "model": model, "detail": text, "message": text}, ensure_ascii=False) + "\n\n"
 
 
 _wait: contextvars.ContextVar[Optional[Wait]] = contextvars.ContextVar("model_line_wait", default=None)
@@ -167,7 +213,7 @@ def away_text(raw: Any) -> str:
     """What the queue says when it will not be now, inside an error of a call: «Modelo descargado, vuelve a las 7:00», or that the person
     stopped it."""
     text = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
-    found = re.search(r"(Modelo descargado|El modelo (?:se está cargando|no responde)|Parado por ti en la cola)[^\"\\}]*", text)
+    found = re.search(r"(Modelo descargado|El modelo (?:se está cargando|no responde|no ha vuelto)|Parado por ti en la cola)[^\"\\}]*", text)
     return found.group(0).split(". ")[0].strip().rstrip(".") if found else ""
 
 
@@ -182,7 +228,7 @@ class _Reader:
     """The lines of the stream, put together; `patience` is how long the next one may take."""
 
     def __init__(self, timeout: Any):
-        self.whole, self.limit = modelq.Whole(), _seconds(timeout)
+        self.whole, self.limit, self.wait = modelq.Whole(), _seconds(timeout), Wait()
         self.waiting, self.done, self.error = False, False, None
 
     @property
@@ -193,10 +239,14 @@ class _Reader:
         note = modelq.note_of(line)
         if note is not None:
             self.waiting = note.get("state") in IN_LINE
+            self.wait._now(str(note.get("state") or ""))
+            if self.wait.too_long():
+                self.error, self.done = (504, {"error": {"code": "model_away", "message": gave_up()}}), True
             return
         if not line.startswith("data:"):
             return
         self.waiting = False
+        self.wait.answered()
         raw = line[5:].strip()
         if raw == "[DONE]":
             self.done = True
@@ -246,13 +296,16 @@ async def post(client: httpx.AsyncClient, url: str, *, headers: Optional[Dict[st
         if r.status_code != 200 or "text/event-stream" not in r.headers.get("content-type", ""):
             return httpx.Response(r.status_code, content=await r.aread(), headers={k: v for k, v in r.headers.items() if k.lower() in ("content-type", "retry-after")}, request=r.request)
         lines = r.aiter_lines()
-        while not reader.done:
-            try:
-                reader.line(await asyncio.wait_for(anext(lines), reader.patience))
-            except StopAsyncIteration:
-                break
-            except asyncio.TimeoutError as exc:
-                raise httpx.ReadTimeout("the model did not go on answering", request=r.request) from exc
+        try:
+            while not reader.done:
+                try:
+                    reader.line(await asyncio.wait_for(anext(lines), reader.patience))
+                except StopAsyncIteration:
+                    break
+                except asyncio.TimeoutError as exc:
+                    raise httpx.ReadTimeout("the model did not go on answering", request=r.request) from exc
+        finally:
+            reader.wait.answered()
         return reader.response(r.request)
 
 
@@ -268,10 +321,13 @@ def post_sync(url: str, *, headers: Optional[Dict[str, str]] = None, json: Any =
         _learn(url, json, r)
         if r.status_code != 200 or "text/event-stream" not in r.headers.get("content-type", ""):
             return httpx.Response(r.status_code, content=r.read(), headers={k: v for k, v in r.headers.items() if k.lower() in ("content-type", "retry-after")}, request=r.request)
-        for line in r.iter_lines():
-            reader.line(line)
-            if reader.done:
-                break
+        try:
+            for line in r.iter_lines():
+                reader.line(line)
+                if reader.done:
+                    break
+        finally:
+            reader.wait.answered()
         return reader.response(r.request)
 
 

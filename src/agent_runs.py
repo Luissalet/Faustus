@@ -150,6 +150,9 @@ class _Run:
                  "run_id", "last_key",
                  "lane", "queued_position", "log", "started_at", "label",
                  "phase", "phase_since", "last_event_at", "round", "tool", "detail", "loop",
+                 # Since when the turn waits for a model that is not there, or
+                 # for its place in the model's queue; None while it works.
+                 "waiting_since",
                  "model", "endpoint_url",
                  # OBS-02: canonical phase vocabulary, additive to `phase`
                  # (see the CANONICAL_PHASES block above) -- phase_raw is
@@ -217,6 +220,7 @@ class _Run:
         self.round: int = 1
         self.tool: Optional[str] = None
         self.detail: str = ""
+        self.waiting_since: Optional[float] = None
         # Plan -> act -> observe of this turn (src/agent_loop_state.py), set by start().
         self.loop: Optional[agent_loop_state.LoopState] = None
         # Which model on which endpoint, so the heartbeat can ask Ollama what
@@ -1140,6 +1144,7 @@ def _set_phase(run: _Run, phase: str, *, tool: Optional[str] = None, detail: Any
     if phase != run.phase or tool != run.tool:
         run.phase_since = now
     run.phase = phase
+    run.waiting_since = None
     run.last_event_at = now
     run.tool = tool
     run.detail = _brief(detail)
@@ -1245,7 +1250,14 @@ def _observe_activity(run: _Run, ev: str) -> None:
         # else leaves the phase alone except for the pre-tool checkpoint,
         # which reports its progress inside the existing tool phase.
         status = str(payload.get("status") or "")
-        if status == "checkpoint_running":
+        if payload.get("reason") == "sparks_service_unavailable":
+            # The model is put away, being loaded or busy with others: the turn
+            # waits, it does not work, until anything else happens in it.
+            since = run.waiting_since or time.time()
+            _set_phase(run, "waiting_model", detail=payload.get("detail") or payload.get("message"))
+            run.waiting_since = since
+            run.phase_canonical = "queued"
+        elif status == "checkpoint_running":
             _set_phase(run, "tool", tool=_brief(payload.get("tool"), 64) or run.tool,
                        detail=payload.get("label"))
         elif (status == "checkpoint" and payload.get("tool")) or payload.get("checkpoint_reason"):
@@ -1290,6 +1302,8 @@ def activity_snapshot(session_id: str) -> Optional[Dict[str, Any]]:
     }
     if run.percent is not None:
         snapshot["percent"] = run.percent
+    if run.waiting_since is not None:
+        snapshot["waiting_for"], snapshot["waiting_since"] = "model", run.waiting_since
     return snapshot
 
 

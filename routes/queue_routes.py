@@ -75,7 +75,8 @@ def _agent_run_items(request: Request, session_manager) -> List[Dict[str, Any]]:
             items.append({
                 "kind": "agent_run", "id": snap["run_id"], "session_id": sid,
                 "label": snap.get("label") or sid,
-                "status": "queued" if position else "running",
+                "status": "queued" if position or snap.get("waiting_for") else "running",
+                "waiting_for": snap.get("waiting_for"),     # "model": at the model's door, not in a line of ours
                 "position": position or None,
                 "priority": position or None,
                 "eta_seconds": None,

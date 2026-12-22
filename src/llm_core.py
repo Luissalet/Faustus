@@ -7084,8 +7084,11 @@ async def _stream_llm_traced_source(url: str, model: str, *args, **kwargs):
         from src.first_token_deadline import bounded
         line = model_line.begin(kwargs.get("workload"))  # before the source: its task takes it along
         source = _stream_llm_unbounded_source(url, model, *args, **kwargs)
-        async for chunk in bounded(source, initial_wait, waited=line.waited):
-            yield chunk
+        try:
+            async for chunk in bounded(source, initial_wait, waited=line.waited):
+                yield chunk
+        finally:
+            line.answered()
     else:
         source = _stream_llm_unbounded_source(url, model, *args, **kwargs)
         try:
@@ -8533,6 +8536,9 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                     _said = _line_wait.heard(line, model) if _line_wait is not None else None
                     if _said:
                         yield _said
+                    if _line_wait is not None and _line_wait.too_long():
+                        yield _stream_status_error_chunk(504, model_line.gave_up(), "", error_class="model_away", attempts=_attempt, retryable=False)
+                        return
                     continue
                 if _line_wait is not None and _line_wait.state:
                     _line_wait.answered()
@@ -9241,6 +9247,7 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
     endpoint_base = _endpoint_base_by_id(endpoint_id)
     attempt = 0
     away = told = ""
+    since = None
     while True:
         if attempt:
             if not away:                                    # nobody there to say why: the model may be up with its queue down
@@ -9284,16 +9291,22 @@ async def _stream_sparks_service(url, model, messages, **kwargs):
                 yield buffered
             return
         attempt += 1
+        since = since or time.monotonic()
+        if time.monotonic() - since > model_line.WAIT_LIMIT_S:
+            yield _stream_status_error_chunk(504, model_line.gave_up(), "", error_class="model_away", attempts=attempt, retryable=False)
+            return
         if away and away == told:                           # said once: it goes on being true
-            await _wait_for_sparks_service(attempt)
+            with model_line.away():
+                await _wait_for_sparks_service(attempt)
             continue
         told = away
         yield "data: " + json.dumps({"type": "harness_check", "status": "auto_continue",
-            "reason": "sparks_service_unavailable", "retry": attempt, "model": model,
+            "reason": "sparks_service_unavailable", "waiting": True, "retry": attempt, "model": model,
             **({"detail": f"{away}. El turno sigue cuando esté."} if away else {}),
             "message": f"{away}. El turno sigue cuando esté." if away
             else "Sparks no está disponible temporalmente; el mismo turno continuará cuando responda."}, ensure_ascii=False) + "\n\n"
-        await _wait_for_sparks_service(attempt)
+        with model_line.away():
+            await _wait_for_sparks_service(attempt)
 
 
 def _hedged_primary_stream(primary_stream, *, url, model, messages, kwargs,

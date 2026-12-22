@@ -12,6 +12,7 @@ from pydantic import BaseModel, field_validator
 
 from core.database import SessionLocal, ScheduledTask, TaskRun
 from core.constants import internal_api_base
+from src import model_line
 from src.auth_helpers import get_current_user
 from src.constants import DATA_DIR, EMAIL_URGENCY_CACHE_DIR
 from src.task_action_policy import (
@@ -398,6 +399,8 @@ def _run_to_dict(r: TaskRun) -> dict:
         "error": r.error,
         "tokens_used": r.tokens_used,
         "model": r.model,
+        # Started and stopped at the model's door: it is not working.
+        "waiting_for": "model" if r.status == "running" and str(r.id) in model_line.automations_waiting() else None,
     }
 
 

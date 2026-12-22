@@ -2460,6 +2460,9 @@ class TaskScheduler:
 
             task_type = task.task_type or "llm"
 
+            from src import model_line
+            model_line.automation(run_id)               # so that what waits for the model is told from what works
+
             from src.builtin_actions import TaskDeferred, TaskNoop
 
             # Cleared each run so an action task (no model) doesn't inherit a

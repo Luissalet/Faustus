@@ -17,7 +17,7 @@ from src.stdio_guard import guard
 server = Server("hoard-copilot")
 CONTEXT = {"type": "object", "description": "Hoard origin with app_id/data_space_id, native project, active objects and selection."}
 OPERATIONS = {
-    "hoard_activity": ("GET", "/api/chat/activity", "Read native chat and skill-audit activity, including active state and last terminal audit summaries; does not start work.", {}),
+    "hoard_activity": ("GET", "/api/chat/activity", "Read native chat and skill-audit activity, including active state and last terminal audit summaries; does not start work. A turn whose details say waiting_for: model, and the runs counted in waiting_automations, are waiting for the model since waiting_since, not working.", {}),
     "hoard_status_pulse": (
         "GET", "/api/chat/activity",
         "Read Studio's status pulse (idle, inferring or background). Pass the conversation visible in Studio as session_id; omit it when no conversation is open.",
@@ -48,13 +48,14 @@ def _pulse_view(activity: dict, session_id: str | None, agora_workers: int | Non
     running = set(activity.get("running") or ())
     queued = {sid for sid, position in (activity.get("queued") or {}).items() if position}
     waiting = set(activity.get("awaiting_approval") or ())
-    active = running - waiting - queued
-    phase = ((activity.get("details") or {}).get(session_id) or {}).get("phase")
+    details = activity.get("details") or {}
+    active = {sid for sid in running - waiting - queued if not (details.get(sid) or {}).get("waiting_for")}
+    phase = (details.get(session_id) or {}).get("phase")
     inferring = session_id in active and (not phase or phase in ("waiting_model", "thinking", "writing", "finishing"))
     background = (
         (active | set(activity.get("workers") or {})) - {session_id}
         or any(job.get("kind") == "skill_audit" and job.get("active") for job in activity.get("background_jobs") or ())
-        or activity.get("active_automations") or agora_workers
+        or (activity.get("active_automations") or 0) > (activity.get("waiting_automations") or 0) or agora_workers
     )
     return {
         "state": None if activity.get("unverified") else "inferring" if inferring else "background" if background else "idle",

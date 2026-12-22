@@ -283,3 +283,61 @@ def test_what_goes_in_with_the_token_of_the_house_says_that_a_person_is_behind()
     assert said["X-Hoard-Class"] == "person" and said["X-Hoard-Turn"].startswith("phone.faustus.") and not modelq.current().get("turn")
     with modelq.person_turn("page"):
         assert model_line.person_headers("approval")["X-Hoard-Turn"] == modelq.current()["turn"], "the turn that is already open"
+
+
+async def test_what_waits_for_the_model_is_told_from_what_works(queue, monkeypatch):
+    from src import agent_runs
+
+    monkeypatch.setattr(model_line, "TELL_AFTER_S", 0.0)
+    queue["wait"], queue["state"] = 0.4, "away"
+    run = agent_runs._Run()
+    monkeypatch.setitem(agent_runs._RUNS, "s1", run)
+    waiting = []
+
+    async def turn():
+        model_line.automation("run-7")
+        async for chunk in core.stream_llm(queue["url"], MODEL, SAY):
+            agent_runs._observe_activity(run, chunk)
+            waiting.append((agent_runs.activity_snapshot("s1").get("waiting_for"), model_line.automations_waiting()))
+
+    monkeypatch.setattr(core, "_sparks_initial_wait", lambda url: 5.0)
+    await asyncio.create_task(turn())
+    assert ("model", {"run-7"}) in waiting
+    assert waiting[-1] == (None, set())                       # it has written: nothing of it is left in the line
+    assert run.phase_canonical != "queued"
+
+
+async def test_a_turn_does_not_wait_for_days(queue, monkeypatch):
+    monkeypatch.setattr(core, "_sparks_initial_wait", lambda url: 5.0)
+    monkeypatch.setattr(model_line, "WAIT_LIMIT_S", 0.2)
+    queue["wait"], queue["state"] = 3.0, "away"
+    began = time.monotonic()
+    said = [c async for c in core.stream_llm(queue["url"], MODEL, SAY)]
+    assert time.monotonic() - began < 2.0
+    error = json.loads(said[-1].split("data: ", 1)[1])
+    assert error["error_class"] == "model_away" and error["retryable"] is False and "no ha vuelto" in error["text"]
+    assert model_line.automations_waiting() == set()
+
+    async with httpx.AsyncClient() as client:
+        answer = await model_line.post(client, queue["url"] + "/chat/completions", json={"model": MODEL, "messages": SAY}, timeout=5.0)
+    assert answer.status_code == 504 and "no ha vuelto" in model_line.away_text(answer.text)
+
+
+async def test_with_the_service_down_it_gives_up_too(monkeypatch):
+    calls = []
+
+    async def down(*args, **kwargs):
+        calls.append(1)
+        yield 'event: error\ndata: {"status": 503, "retryable": true, "text": "off"}\n\n'
+
+    async def no_time(attempt):
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(core, "stream_llm", down)
+    monkeypatch.setattr(core, "_wait_for_sparks_service", no_time)
+    monkeypatch.setattr(core, "_endpoint_id_for_url", lambda url: "")
+    monkeypatch.setattr(sparks, "go_direct", lambda endpoint: None)
+    monkeypatch.setattr(model_line, "WAIT_LIMIT_S", 0.12)
+    said = [c async for c in core._stream_sparks_service("http://x/v1", MODEL, SAY)]
+    assert len(calls) > 1 and '"waiting": true' in said[0]
+    assert json.loads(said[-1].split("data: ", 1)[1])["error_class"] == "model_away"
