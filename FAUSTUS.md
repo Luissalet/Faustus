@@ -19264,3 +19264,19 @@ El Hub aprende de cada decisión sobre un cambio propuesto (`docs/commons/taste.
 - **Herramientas** (del Hub): `hub_taste` lee lo de un sitio, `hub_taste_edit` apunta, corrige, pausa o borra una preferencia cuando la persona lo dice.
 - **Sin Hub** no hay nada que decir: no falla ni espera, y no se vuelve a preguntar durante un minuto.
 - **Pruebas.** `tests/test_family_taste.py`, `tests/test_night_turn.py`.
+
+## Tiempos de un turno y del arranque
+
+Lo que Faustus tarda entre recibir la petición y llamar al modelo, y entre una herramienta y la siguiente llamada, sale de repetir trabajo que no cambia. Dónde se evita:
+
+- **Definiciones de los conectores** (`McpManager._schema_parts`). Las partes fijas de cada herramienta se montan una vez por servidor. `get_all_openai_schemas(only=…)` da solo las que se piden. `_refresh_live_mcp_schemas` compara las ofrecidas con las vivas y solo calcula huellas de las que difieren.
+- **Ajustes** (`settings.get_setting`). Copia el valor pedido, no el documento entero. Quien sustituye `load_settings` sigue mandando.
+- **Endpoints guardados** (`src/endpoint_table.py`). Una lectura sirve a todos los que preguntan qué clase de dirección es una; se olvida al guardar o borrar uno, y al segundo por si lo cambió otro proceso. No lleva claves.
+- **Ventana del modelo** (`model_context.turn_context_for_model`). Con una respuesta de hace menos de cinco minutos no se pregunta al servidor antes del turno: se usa y se vuelve a preguntar mientras tanto.
+- **Índice de herramientas** (`tool_index_memory.CachingEmbedder`). La petición no espera al catálogo que se está indexando y se convierte en vector una sola vez.
+- **Bases pequeñas** (`core/quick_sqlite.py`). Las que se abren varias veces por turno van en WAL con una conexión de reserva abierta, para que cerrar la última no espere al disco. `app.db` también va en WAL. Quedan fuera `effect_outbox` (tiene que sobrevivir a un corte) y `memory_journal` (lo borrado no puede quedar en un fichero aparte).
+- **Fuera del hilo del turno**: los registros (`core/background_logging.py`, con la misma censura de secretos) y los apuntes de fin de turno (`core/later.py`).
+- **Rutas** (`core/quick_routes.py`). Cada ruta se prepara cuando una petición la necesita, y un texto fijo descarta las demás antes de probar su patrón. Mismas respuestas y mismo OpenAPI.
+- **Arranque**: sin recogida de basura mientras se importa, y `chromadb` solo se carga si su servidor contesta.
+
+Pruebas: `tests/test_turn_overhead.py`, `tests/test_quick_routes.py`.
