@@ -7,6 +7,7 @@ model reads it with the code of the app in front. The answer says what was writt
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from datetime import datetime
@@ -16,6 +17,7 @@ from src import panels
 
 from . import data, maker, store
 
+logger = logging.getLogger(__name__)
 _ORDER = re.compile(r"^\W*(?:(?:por favor|oye|venga|faustus|please)\W+)*(?:ap[uú]nt\w*|an[oó]t\w*|a[ñn][aá]d\w*|agr[eé]g\w*|s[uú]ma\w*|reg[ií]str\w*|m[eé]te\w*|pon(?:me|le|er)?|log|add|note(?:\s+down)?|record|put)\s+", re.I)
 _SMALL = set("un una uno unos unas el la los las lo de del al a en y e con por para mi mis tu ya hoy ahora mas otra otro que app miniapp lista the an of in to on into and my for with one another more now today list".split())
 _TO = set("en a al in to on into".split())
@@ -218,7 +220,6 @@ async def _asked(app: Dict[str, Any], kept: Dict[str, Any], text: str, ask: make
     holds += "".join(f"\n- value `{k}`: {json.dumps(v, ensure_ascii=False)[:400]}" for k, v in kept["values"].items() if not k.startswith(("things:", "seed:", "fold:")))
     messages = [{"role": "system", "content": _TOLD}, {"role": "user", "content": f"The app is «{app['name']}». Its code:\n```js\n{app['code'][:16_000]}\n```\n\nWhat it keeps now:\n{holds or 'nothing yet'}\n\n"
                                                                                    f"Now it is {datetime.now():%A %Y-%m-%dT%H:%M}.\n\nThe person says: {text}"}]
-    wrong = ""
     for _ in range(2):
         answer, _model = await ask(messages)
         value = fresh_llm.parse_json(answer)
@@ -231,7 +232,8 @@ async def _asked(app: Dict[str, Any], kept: Dict[str, Any], text: str, ask: make
         except (ValueError, AttributeError, TypeError) as exc:
             wrong = str(exc)
             messages += [{"role": "assistant", "content": answer[:3000] or "…"}, {"role": "user", "content": f"That cannot be written: {wrong}. Only the JSON, corrected."}]
-    raise panels.PanelError(f"no se ha podido apuntar: {wrong}"[:300], "miniapp.unclear")
+    logger.info("miniapps: %r could not be written in %s: %s", text[:200], app["id"], wrong)
+    raise panels.PanelError("No he sabido apuntarlo: dilo de otra manera / I could not work out how to note it: say it another way", "miniapp.unclear")
 
 
 async def tell(app_id: str, text: str, *, owner: str = "", ask: Optional[maker.Ask] = None) -> Dict[str, Any]:
@@ -239,7 +241,7 @@ async def tell(app_id: str, text: str, *, owner: str = "", ask: Optional[maker.A
     import asyncio
     text = " ".join(str(text or "").split())[:2000]
     if len(text) < 2:
-        raise panels.PanelError("di qué apunto", "miniapp.bad_args")
+        raise panels.PanelError("Di qué apunto / Say what to note", "miniapp.bad_args")
     app = await asyncio.to_thread(store.get, app_id)
     kept = await asyncio.to_thread(data.read, app_id)
     found = understood(kept, await asyncio.to_thread(_born, app_id, kept), app["name"], text)

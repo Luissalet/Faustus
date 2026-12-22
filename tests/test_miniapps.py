@@ -824,6 +824,8 @@ def test_what_is_not_clear_is_read_by_the_model_with_the_code_in_front(monkeypat
     assert now["lists"]["lavadoras"] == [{"tipo": "Color", "id": "a0"}] and "meta" not in now["values"]
     with pytest.raises(panels.PanelError, match="De qué tipo"):
         asyncio.run(tell.tell(made["id"], "apunta algo raro", ask=Script('{"ask": "¿De qué tipo?"}')))
+    with pytest.raises(panels.PanelError, match="dilo de otra manera"):
+        asyncio.run(tell.tell(made["id"], "apunta algo raro", ask=Script("hecho", "hecho")))
 
 
 def test_an_answer_without_code_is_asked_for_again_with_less_thinking(monkeypatch, tests_say):
