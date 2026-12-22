@@ -290,7 +290,12 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
       {ready
         ? <ChannelList guild={ready} view={view} onOpen={open} onAction={onAction} onMoveChannel={moveChannel} rooms={rooms} hidden={Boolean(server?.hidden)} embedded={Boolean(lockedSpace)} membersOpen={membersOpen}
             onJump={() => setDialog({ kind: 'jump' })} pendingDecisions={queue ? queue.counts[spaceId] ?? 0 : undefined} />
-        : <aside className="fs-agx-channels"><div className="fs-agx-channels__scroll"><Skeleton label={t('Loading channels')} count={8} height="28px" /></div></aside>}
+        : <aside className="fs-agx-channels"><div className="fs-agx-channels__scroll">
+            {error
+              // On a phone this column is the whole screen: it says what happened too.
+              ? <div className="fs-agx-channels__down"><EmptyState tone="error" title={t('The Agora is not answering')} body={error} primaryAction={{ label: t('Try again'), icon: RefreshCw, onClick: refresh }} /></div>
+              : <Skeleton label={t('Loading channels')} count={8} height="28px" />}
+          </div></aside>}
       <main className="fs-agx-main">
         <header className="fs-agx-main__head">
           <IconButton size="sm" icon={PanelLeft} label={t('Channels')} onClick={() => setChannelsOpen(!channelsOpen)} testId="agora-toggle-channels" />

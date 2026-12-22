@@ -455,7 +455,15 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 .fs-chat-workspace .fs-extract__panel { min-inline-size: 0; }
 .fs-studio[data-chat-tool] { --fs-side-col: minmax(360px, 44%); }
 .fs-chat-workspace .fs-empty { padding: var(--fs-space-3); gap: var(--fs-space-2); }
-.fs-conversation-options, .fs-chat-information__content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); max-inline-size: min(480px, calc(100vw - 40px)); padding: var(--fs-space-1); }
+/* The conversation's settings, a line each: the name, and the key with its value. */
+.fs-conversation-options { display: grid; }
+.fs-convset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: var(--fs-space-3); min-block-size: 34px; }
+.fs-convset + .fs-convset { border-block-start: 1px solid var(--fs-border); }
+.fs-convset:not(:has(> :nth-child(2))) { display: none; }
+.fs-convset > span:first-child { color: var(--fs-text-2); }
+.fs-app .fs-convset > button { justify-self: end; max-inline-size: 100%; }
+.fs-convset .fs-global-approvals__global { display: none; }
+.fs-chat-information__content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); max-inline-size: min(480px, calc(100vw - 40px)); padding: var(--fs-space-1); }
 .fs-chat-information__content .fs-studio__layout-switch { margin-inline-start: 0; }
 
 /* A screen that crashed or whose chunk vanished after a rebuild: the shell

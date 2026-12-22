@@ -1845,16 +1845,21 @@ button.fs-studio__git-chip:hover {
 
 .fs-studio__suggest-main code {
   font-family: inherit;
-  color: var(--fs-accent-ink);
+  color: var(--fs-text-1);
 }
 
 .fs-studio__suggest-help {
-  color: var(--fs-text-3);
-  font-size: var(--fs-f1);
-  white-space: nowrap;
+  min-inline-size: 0;
   overflow: hidden;
+  color: var(--fs-text-2);
   text-overflow: ellipsis;
-  max-inline-size: 50%;
+  white-space: nowrap;
+}
+
+/* A command: what to type, what it does, and its family at the edge. */
+[data-testid='studio-commands'] .fs-studio__suggest-item {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) auto;
 }
 
 .fs-studio__attachments {
@@ -3969,12 +3974,19 @@ aside.fs-panel {
 }
 
 .fs-studio__suggest-cat {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--fs-radius-pill);
-  background: color-mix(in srgb, var(--fs-surface-3) 70%, transparent);
   color: var(--fs-text-3);
   font-size: var(--fs-f0);
+}
+
+@media (max-width: 767px) {
+  [data-testid='studio-commands'] .fs-studio__suggest-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .fs-studio__suggest-cat {
+    display: none;
+  }
 }
 
 /* ── The hidden commands ── */
@@ -4532,9 +4544,11 @@ aside.fs-panel {
   background: var(--fs-surface-2);
 }
 .fs-studio__add-content { display: grid; gap: var(--fs-space-3); }
-.fs-studio__add-options { display: grid; gap: var(--fs-space-2); }
+.fs-studio__add-options { display: grid; }
 .fs-studio__add-options > .fs-studio__chip,
-.fs-studio__add-options > .fs-icon-btn { justify-content: flex-start; inline-size: 100%; min-block-size: 36px; border-radius: var(--fs-radius-control); }
+.fs-studio__add-options > .fs-icon-btn { justify-content: flex-start; inline-size: 100%; min-block-size: 32px; border-radius: var(--fs-radius-control); }
+/* A list of things to add, not a wall of keys: the frame comes with the pointer. */
+.fs-app .fs-studio__add-options > .fs-studio__chip:not([aria-pressed='true'], :hover, :focus-visible) { border-color: transparent; background: none; box-shadow: none; }
 .fs-studio__model-control {
   min-inline-size: 0;
   max-inline-size: 28ch;
@@ -4653,6 +4667,8 @@ aside.fs-panel {
    a wide stage they show only their icon (the label lives in the tooltip and
    the aria-label); the popover still spells everything out. */
 .fs-studio__chip--compact .fs-studio__chip-label { max-inline-size: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-convset .fs-studio__chip--compact .fs-studio__chip-label { display: inline; max-inline-size: none; }
+.fs-convset .fs-studio__chip-badge { display: none; }
 /* The badge is only for the collapsed chip: with its label showing, the
    label already says the same thing. */
 .fs-studio__chip-badge { display: none; font-size: var(--fs-f0); font-weight: 600; line-height: 1; }

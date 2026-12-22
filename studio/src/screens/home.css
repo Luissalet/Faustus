@@ -3,6 +3,7 @@
 
 .fs-studio-start {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   max-inline-size: 720px;
   margin-inline: auto;
@@ -13,6 +14,7 @@
 /* What waits for you, right above where you write. */
 .fs-studio__scroll:has(> .fs-studio-start) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: safe end;
 }
 
@@ -24,10 +26,10 @@
 .fs-studio-start__section-head a { color: var(--fs-text-3); font-size: var(--fs-label-size); text-decoration: none; }
 .fs-studio-start__section-head a:hover { color: var(--fs-text-1); }
 .fs-studio-start :is(h2, .fs-block__title) { color: var(--fs-text-2); font-size: var(--fs-label-size); font-weight: 500; line-height: 1.4; }
-.fs-studio-start__projects, .fs-studio-start__recent, .fs-studio-start .fs-block { display: grid; gap: 4px; }
+.fs-studio-start__projects, .fs-studio-start__recent, .fs-studio-start .fs-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .fs-studio-start__project { display: inline-flex; align-items: center; min-block-size: 28px; padding: 0 10px; border-radius: var(--fs-radius-control); background: var(--fs-highlight); color: var(--fs-text-1); text-decoration: none; overflow-wrap: anywhere; }
 .fs-studio-start__project:hover { background: var(--fs-selected); }
-.fs-studio-start__rows { display: grid; min-inline-size: 0; }
+.fs-studio-start__rows { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
 .fs-studio-start__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 30px; padding-inline: 8px; margin-inline: -8px; border-radius: var(--fs-radius-control); color: var(--fs-text-1); text-decoration: none; }
 .fs-studio-start__row:hover { background: var(--fs-highlight); }
 .fs-studio-start__row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }

@@ -933,20 +933,22 @@ export function Composer({
           <Popover placement="composer" className="fs-studio__conversation-options" testId="conversation-options" trigger={<button type="button" className="fs-studio__chip fs-studio__settings-key" title={t('Conversation settings')} aria-label={t('Conversation settings')} data-testid="conversation-options-trigger"><SlidersHorizontal size={13} aria-hidden="true" /><span>{t('Settings')}</span></button>}>
             <section className="fs-conversation-options" aria-label={t('Conversation settings')}>
 
-        {knobs.mode === 'agent' && (
-          <AutonomyPresetSelector
-            preset={knobs.autonomyPreset ?? 'supervised'}
-            onPick={(value) => onSetAutonomyPreset ? onSetAutonomyPreset(value) : setKnobs((k) => ({ ...k, autonomyPreset: value }))}
-            onReset={onSetAutonomyPreset ? () => onSetAutonomyPreset(null) : undefined}
-          />
-        )}
-        <BehaviorModeSelector modes={behaviorModes} activeId={behaviorModeId} onPick={onPickBehaviorMode} />
-        {chatModeChip}
-        {onSetInitialResponseTimeout && <InitialResponseSelector current={initialResponseTimeoutS} pick={initialResponseTimeoutPick} onPick={onSetInitialResponseTimeout} />}
-        <SessionConnectorsSelector sessionId={sessionId} />
-        <GlobalApprovalControl />
-        <StrategyProfileSelector profile={strategyProfile} onPick={pickStrategyProfile} />
-        <RecipeSelector recipeId={activeRecipeId} recipes={recipes} onPick={pickRecipe} />
+              {knobs.mode === 'agent' && (
+                <Choice label={t('Autonomy')}>
+                  <AutonomyPresetSelector
+                    preset={knobs.autonomyPreset ?? 'supervised'}
+                    onPick={(value) => onSetAutonomyPreset ? onSetAutonomyPreset(value) : setKnobs((k) => ({ ...k, autonomyPreset: value }))}
+                    onReset={onSetAutonomyPreset ? () => onSetAutonomyPreset(null) : undefined}
+                  />
+                </Choice>
+              )}
+              <Choice label={t('Permissions, in every chat')}><GlobalApprovalControl /></Choice>
+              <Choice label={t('Care per turn')}><StrategyProfileSelector profile={strategyProfile} onPick={pickStrategyProfile} /></Choice>
+              <Choice label={t('Recipe')}><RecipeSelector recipeId={activeRecipeId} recipes={recipes} onPick={pickRecipe} /></Choice>
+              <Choice label={t('Behaviour mode')}><BehaviorModeSelector modes={behaviorModes} activeId={behaviorModeId} onPick={onPickBehaviorMode} /></Choice>
+              <Choice label={t('Context it takes')}>{chatModeChip}</Choice>
+              <Choice label={t('Connectors')}><SessionConnectorsSelector sessionId={sessionId} /></Choice>
+              <Choice label={t('Wait for the first word')}>{onSetInitialResponseTimeout && <InitialResponseSelector current={initialResponseTimeoutS} pick={initialResponseTimeoutPick} onPick={onSetInitialResponseTimeout} />}</Choice>
             </section>
           </Popover>
   );
@@ -1008,8 +1010,8 @@ export function Composer({
               <span className="fs-studio__suggest-main">
                 <code>{t(command.usage)}</code>
               </span>
-              <span className="fs-studio__suggest-cat">{t(command.category)}</span>
               <span className="fs-studio__suggest-help">{t(command.help)}</span>
+              <span className="fs-studio__suggest-cat">{t(command.category)}</span>
             </li>
           ))}
         </ul>
@@ -1444,6 +1446,11 @@ export const AUTONOMY_PRESET_CHOICES: { value: AutonomyPreset; label: string; de
     detail: 'Only read tools are offered. Tool permissions stay unchanged.' },
 ];
 
+/** One setting of the conversation: what it is, and the key that holds its value. */
+function Choice({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="fs-convset"><span>{label}</span>{children}</div>;
+}
+
 function AutonomyPresetSelector({ preset, onPick, onReset }: { preset: AutonomyPreset; onPick: (value: AutonomyPreset) => void; onReset?: () => void }) {
   const current = AUTONOMY_PRESET_CHOICES.find((c) => c.value === preset) ?? AUTONOMY_PRESET_CHOICES[0];
   return (
@@ -1483,7 +1490,7 @@ function InitialResponseSelector({ current, pick, onPick }: { current?: number; 
   const value = draft.trim() ? Number(draft) : null;
   const valid = value === null || Number.isFinite(value) && value >= 5 && value <= 900;
   return <Popover placement="composer" trigger={<button type="button" className="fs-studio__chip fs-studio__chip--compact" data-testid="studio-initial-wait" aria-label={`${t('Initial response wait')}${current == null ? '' : `: ${current}s`}`} title={t('Applies to the next turn, including preparation and queue.')}>
-    <Timer size={14} aria-hidden="true" /><span className="fs-studio__chip-label">{t('Initial wait')}{current == null ? '' : ` · ${current}s`}</span>{current != null && <span className="fs-studio__chip-badge">{current}</span>}
+    <Timer size={14} aria-hidden="true" /><span className="fs-studio__chip-label">{current == null ? t('Automatic') : `${current} s`}</span>{current != null && <span className="fs-studio__chip-badge">{current}</span>}
   </button>}>
     <p>{t('Applies to the next turn, including preparation and queue.')}</p>
     <label>{t('Seconds')}<input className="fs-field" type="number" min={5} max={900} value={draft} placeholder={current == null ? t('Automatic') : String(current)} onChange={event => setDraft(event.target.value)} data-testid="studio-initial-wait-input" /></label>

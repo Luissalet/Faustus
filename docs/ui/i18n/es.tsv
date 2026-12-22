@@ -4321,6 +4321,7 @@ Permission answered	Permiso respondido
 Permission receipt	Recibo de permiso
 Permission: {state}	Permiso: {state}
 Permissions	Permisos
+Permissions, in every chat	Permisos, en todos los chats
 Persona	Persona
 Persona for {model}	Personaje para {model}
 Persona name	Nombre del personaje
@@ -6768,6 +6769,7 @@ WSL	WSL
 Wait for it	Esperar
 Wait for the current turn to finish before delegating.	Espera a que termine el turno actual antes de delegar.
 Wait for the delegation to finish before repeating a worker.	Espera a que termine la delegación antes de repetir un worker.
+Wait for the first word	Espera a la primera palabra
 Waiting for approval	Esperando aprobación
 Waiting for capacity	Esperando capacidad
 Waiting for its turn	Esperando su turno
@@ -11074,6 +11076,7 @@ Brainstorm	Lluvia de ideas
 Brief or notes to write from	Encargo o notas de las que partir
 CONTEST	REBATIR
 Cards	Tarjetas
+Care per turn	Esmero en cada turno
 Chats stuck without a measurement	Chats atascados sin medida
 Checked	Marcadas
 Choose a run, or start a new review.	Elige una revisión o empieza una nueva.
@@ -12716,6 +12719,7 @@ Dictate (hold to talk)	Dictar (mantén pulsado para hablar)
 All documents	Todos los documentos
 Below the relevance threshold	Por debajo del umbral de relevancia
 Context full	Sin espacio en el contexto
+Context it takes	Contexto que lleva
 Copy citation	Copiar cita
 Copy included excerpt	Copiar parte incluida
 Could not copy the citation.	No se ha podido copiar la cita.
@@ -13179,3 +13183,4 @@ Make it	Hacerla
 Bring one from a file	Traer una de un archivo
 Ready-made	Ya hechas
 You were here {when}.	Estuviste aquí {when}.
+Character	Carácter

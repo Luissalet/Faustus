@@ -520,3 +520,9 @@
   color: var(--fs-accent, inherit);
   font-weight: 600;
 }
+
+.fs-palette__sep {
+  block-size: 1px;
+  margin-block: 4px;
+  background: var(--fs-border);
+}

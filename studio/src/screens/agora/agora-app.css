@@ -716,3 +716,5 @@ button.fs-agx-quote:hover span { color: var(--fs-text-1); }
 @media (prefers-reduced-motion: reduce) {
   .fs-agx-work__chevron, .fs-agx-steps__bar > i { transition: none; }
 }
+.fs-agx-channels__down { display: none; padding: var(--fs-space-3); }
+@media (max-width: 767px) { .fs-agx-channels__down { display: block; } }
