@@ -6,7 +6,7 @@ import json
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from src import procedures
-from src.procedures.program import Env, ProcedureError, normalise, resolve
+from src.procedures.program import Env, ProcedureError, inputs_for, normalise, resolve
 from src.procedures.schemas import PROCEDURE_TOOL_SCHEMAS, TOOLS
 
 def _case_row(case: Mapping[str, Any]) -> Dict[str, Any]:
@@ -85,6 +85,23 @@ async def call(tool: str, args: Mapping[str, Any], *, owner: str, ctx: Optional[
     proc = store.get(owner, _needs(str(args.get("id") or "").strip()))
     return await procedures.run(owner, proc["id"], args.get("inputs") or {}, mode=str(args.get("mode") or "run"), session_id=session, workspace=workspace,
                                 executor=executor, trigger=trigger)
+
+
+def for_schedule(owner: str, prompt: Any) -> str:
+    """The prompt of a `run_procedure` task, looked at when it is made: a wrong name or a missing input is said now, not that night."""
+    if isinstance(prompt, str):
+        try:
+            prompt = json.loads(prompt) if prompt.strip().startswith("{") else {"procedure": prompt.strip()}
+        except ValueError as exc:
+            raise ProcedureError('The prompt is {"procedure": id or name, "inputs": {parameter: value}}') from exc
+    ref, inputs = str((prompt or {}).get("procedure") or "").strip(), (prompt or {}).get("inputs") or {}
+    if not ref or not isinstance(inputs, Mapping):
+        raise ProcedureError('Say which one: {"procedure": id or name, "inputs": {parameter: value}}')
+    proc = procedures.get(owner, ref)
+    if proc["status"] == "disabled":
+        raise ProcedureError(f"'{proc['name']}' is off")
+    inputs_for(proc, resolve(inputs, Env({})))
+    return json.dumps({"procedure": proc["id"], "inputs": dict(inputs)}, ensure_ascii=False)
 
 
 async def scheduled_entry(owner: str, prompt: str = "", **_kwargs: Any) -> Tuple[str, bool]:

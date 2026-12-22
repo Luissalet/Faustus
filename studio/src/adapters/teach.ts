@@ -12,7 +12,7 @@ export interface DidStep {
   value?: unknown;
   keys?: string;
   url?: string;
-  secret?: boolean;
+  secret?: boolean; unread?: boolean;
   commit?: boolean;
   said?: string[];
   source?: { name?: string };

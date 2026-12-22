@@ -617,6 +617,14 @@ def setup_task_routes(task_scheduler) -> APIRouter:
     def _is_admin(user: str | None) -> bool:
         return owner_has_admin_task_privileges(user)
 
+    def _procedure_prompt(user: str | None, prompt: str | None) -> str:
+        from src.procedures import ProcedureError
+        from src.procedures.ops import for_schedule
+        try:
+            return for_schedule(user or "", prompt or "")
+        except ProcedureError as exc:
+            raise HTTPException(400, str(exc))
+
     def _require_admin_for_task_action(user: str | None, task_type: str | None, action: str | None) -> None:
         if is_admin_only_task_action(task_type, action) and not _is_admin(user):
             raise HTTPException(403, f"Action '{action}' requires admin privileges")
@@ -648,6 +656,8 @@ def setup_task_routes(task_scheduler) -> APIRouter:
         # uses subprocess.run(shell=True) and ssh_command / run_script run
         # arbitrary commands.
         _require_admin_for_task_action(user, req.task_type, req.action)
+        if req.task_type == "action" and req.action == "run_procedure":
+            req.prompt = _procedure_prompt(user, req.prompt)
         if req.trigger_type == "schedule" and not req.schedule:
             raise HTTPException(400, "Schedule is required for schedule-triggered tasks")
         if req.trigger_type == "schedule" and req.schedule == "cron" and not req.cron_expression:
@@ -909,6 +919,8 @@ def setup_task_routes(task_scheduler) -> APIRouter:
             next_task_type = req.task_type if req.task_type is not None else task.task_type
             next_action = req.action if req.action is not None else task.action
             _require_admin_for_task_action(user, next_task_type, next_action)
+            if next_task_type == "action" and next_action == "run_procedure" and req.prompt is not None:
+                req.prompt = _procedure_prompt(user, req.prompt)
 
             # #263: validated before anything is changed. Only the fields the
             # body actually names are touched (`null` clears them).

@@ -44,7 +44,7 @@ def invoice(*, said=(), supplier="Eléctrica Norte", amount="45,20", day="2026-1
                 step(3, "select", "Proveedor", "combobox", value=supplier, options=["Elige…", "Eléctrica Norte", "Aguas del Sur", "Papelería Sol"]),
                 step(4, "type", "Concepto", value="Luz diciembre"), step(5, "type", "Importe", value=amount), step(6, "type", "Vence", value=day),
                 step(7, "check", "Domiciliada", "checkbox"),
-                step(8, "click", "Guardar", "button", commit=True, proof=["Factura 3 guardada"],
+                step(8, "click", "Guardar", "button", commit=True, proof=["Nueva factura Factura 3 guardada"],
                      requests=[{"method": "POST", "url": "http://127.0.0.1:21191/api/invoices", "status": 201, "sent": sent, "answer": {"id": 3}}]),
                 step(9, "click", "Buscar", "button", idle=True)]}
 
@@ -361,3 +361,28 @@ def test_a_figure_is_copied_as_the_person_wrote_it_when_the_page_writes_it_in_an
     env = Env({"proveedor": "x", "concepto": "y"}, {read["id"]: {"text": "Importe: 51.00 € (IVA incluido)\nVence el 31/01/2027"}})
     wrote = {s["args"]["target"]["name"]: resolve(s["args"], env)["value"] for s in plan["steps"] if s["args"]["action"] == "type" and s["args"]["target"]["name"] in ("Importe", "Vence")}
     assert wrote == {"Importe": "51,00", "Vence": "2027-01-31"}
+
+
+def test_a_kept_task_goes_on_a_schedule_only_if_it_can_run_then(family):
+    from src.procedures.ops import for_schedule
+    from src.tools.system import do_manage_tasks
+    made = procedures.create("luis", name="Apunta el plazo", params=[{"name": "plazo", "type": "text", "required": True}, {"name": "fecha", "type": "date", "required": True}],
+                             steps=[{"tool": "mcp__kafka__deadline_add", "args": {"title": {"$input": "plazo"}, "date": {"$input": "fecha"}}, "effect": "write"}], status="active")
+    inputs = {"plazo": "Caldera", "fecha": {"$date": 30}}
+    assert json.loads(for_schedule("luis", {"procedure": "apunta el plazo", "inputs": inputs})) == {"procedure": made["id"], "inputs": inputs}
+    for wrong, said in (({"procedure": "otra", "inputs": inputs}, "otra"), ({"procedure": made["id"], "inputs": {"plazo": "Caldera"}}, "Missing: fecha"),
+                        ({"procedure": made["id"], "inputs": {**inputs, "importe": 3}}, "importe"), ("{mal", "inputs")):
+        with pytest.raises(procedures.ProcedureError, match=said):
+            for_schedule("luis", wrong)
+    asked = {"action": "create", "action_name": "run_procedure", "schedule": "monthly", "scheduled_day": 1, "params": {"procedure": "Apunta el plazo", "inputs": {"plazo": "Caldera"}}}
+    assert asyncio.run(do_manage_tasks(json.dumps(asked), owner="luis")) == {"error": "Missing: fecha", "exit_code": 1}
+
+
+def test_what_a_window_did_not_let_read_is_asked():
+    window = {"title": "Terminal", "app": "gestor"}
+    demo = {"id": "demo-20261222-000000-abce", "title": "Apuntar un pedido", "language": "es", "surface": "pc", "said": [], "windows": [window],
+            "steps": [{**step(1, "type", "Pedido", unread=True), "window": window}, {**step(2, "click", "Guardar", "button", commit=True), "window": window}]}
+    asked = understand.build(demo, tools={})["questions"]
+    assert asked == [{"id": "typed:1", "options": [], "question": "No se puede leer lo que escribiste en «Pedido». ¿Qué era?"}]
+    plan = understand.build(demo, tools={}, answers={"typed:1": "A-204"})
+    assert plan["questions"] == [] and plan["params"][0]["example"] == "A-204" and plan["steps"][0]["args"]["value"] == {"$input": "pedido"}

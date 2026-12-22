@@ -80,4 +80,6 @@ def render(out: Mapping[str, Any]) -> str:
         body = {**body, "next": "Show the person the rehearsal beside what they did and ask whether it is right; then keep it with a name."}
     elif "pairs" in out and out["questions"]:
         body = {**body, "next": "Ask the person all the questions at once, then call answer."}
+    elif "pairs" in out and out["state"] == "kept":
+        body = {**body, "next": "It runs when the person asks for it. On a schedule: manage_tasks create, task_type action, action_name run_procedure, params {procedure, inputs}."}
     return json.dumps(body, ensure_ascii=False, indent=1, default=str)

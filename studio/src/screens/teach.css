@@ -3,7 +3,7 @@
 .fs-teach__error { margin: 0; color: var(--fs-danger); }
 .fs-teach__form { display: flex; flex-wrap: wrap; gap: var(--fs-space-3); align-items: end; }
 .fs-teach__form label > span { display: block; margin-block-end: 4px; font-size: var(--fs-f1); color: var(--fs-text-3); }
-.fs-teach__form input, .fs-teach__form select { min-block-size: 30px; padding: 4px 8px; font: inherit; color: var(--fs-text-1); background: var(--fs-surface-1); border: 1px solid var(--fs-border-strong); border-radius: 5px; }
+.fs-teach__form input, .fs-teach__form select, .fs-teach__block input:not([type]) { min-block-size: 30px; padding: 4px 8px; font: inherit; color: var(--fs-text-1); background: var(--fs-surface-1); border: 1px solid var(--fs-border-strong); border-radius: 5px; }
 .fs-teach__grow { flex: 1 1 240px; }
 .fs-teach__grow input { inline-size: 100%; }
 .fs-teach__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); }

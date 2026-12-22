@@ -27,7 +27,7 @@ A model, when there is one, gives the name, the purpose and the ways of asking, 
 | `learn` | the same with an earlier demonstration (`demo_id`); with `id`, add it as a second example of that lesson |
 | `answer` | `answers: {question id: reply}`, `values: {field: "param" \| "constant"}` |
 | `try` `go_on` | rehearse with `inputs`; answer a rehearsal that stopped to ask |
-| `keep` `discard` | give it its `name` and `phrases`; from then on it runs by asking for it («register the invoice of…», «do the invoices thing with this one»), with `procedures_run`, or scheduled (`run_procedure`). Two procedures cannot share a name |
+| `keep` `discard` | give it its `name` and `phrases`; from then on it runs by asking for it («register the invoice of…», «do the invoices thing with this one»), with `procedures_run`, or scheduled: from its screen, or in the chat with `manage_tasks` (`action_name: "run_procedure"`, `params: {procedure, inputs}`; a date may be `{"$date": 14}`, that many days after each run). The inputs are checked when the task is made. Two procedures cannot share a name |
 
 ## Routes
 

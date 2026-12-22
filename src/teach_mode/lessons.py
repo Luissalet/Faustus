@@ -21,7 +21,7 @@ from src.teach_mode import persistence, understand
 logger = logging.getLogger(__name__)
 APP = "baird"
 KIND = "lesson"
-_SLIM = ("n", "at", "action", "target", "value", "keys", "secret", "commit", "url", "window", "shots", "said", "dialog", "idle", "corrected")
+_SLIM = ("n", "at", "action", "target", "value", "keys", "secret", "unread", "commit", "url", "window", "shots", "said", "dialog", "idle", "corrected")
 
 
 class LessonError(ProcedureError):

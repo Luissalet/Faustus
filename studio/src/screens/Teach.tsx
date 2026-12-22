@@ -22,7 +22,7 @@ const say = (label: api.Label) => (getLang() === 'es' ? label.es : label.en) ?? 
 function didText(s: api.DidStep): string {
   const name = s.target?.name || s.target?.role || '';
   const row = s.target?.of && s.target.row ? ` (${s.target.row[0]})` : '';
-  const value = s.secret ? '•••' : api.plain(s.value);
+  const value = s.secret ? '•••' : s.unread ? '…' : api.plain(s.value);
   switch (s.action) {
     case 'open': return t('Open {url}', { url: s.url ?? '' });
     case 'type': return t('Type “{value}” in “{name}”', { value, name });
@@ -92,6 +92,7 @@ function Questions({ lesson, act }: { lesson: api.Lesson; act: Act }) {
     <form className="fs-teach__block" data-testid="teach-questions" onSubmit={(e) => { e.preventDefault(); void act('answer', { answers }); }}>
       {lesson.questions.map((q) => (
         <fieldset key={q.id}><legend>{q.question}</legend>
+          {q.options.length === 0 && <input aria-label={q.question} value={answers[q.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} />}
           {q.options.map((o) => <label key={o} className="fs-teach__option"><input type="radio" name={q.id} checked={answers[q.id] === o} onChange={() => setAnswers({ ...answers, [q.id]: o })} />{o}</label>)}
         </fieldset>
       ))}

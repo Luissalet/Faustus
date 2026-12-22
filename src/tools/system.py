@@ -432,6 +432,20 @@ async def do_manage_tasks(content: str, owner: Optional[str] = None) -> Dict:
             elif raw_prompt and "topic" not in params and args.get("action_name") == "news_brief":
                 params["topic"] = raw_prompt
             args["prompt"] = json.dumps(params, ensure_ascii=False)
+    if args.get("action_name") == "run_procedure" and action in ("create", "edit"):
+        from src.procedures import ProcedureError
+        from src.procedures.ops import for_schedule
+        params = args.get("params") if isinstance(args.get("params"), dict) else {}
+        params = {k: params.get(k, args.get(k)) for k in ("procedure", "inputs") if params.get(k, args.get(k)) is not None}
+        if action == "create" or params or args.get("prompt"):
+            try:
+                args["prompt"] = for_schedule(owner or "", params or args.get("prompt") or "")
+            except ProcedureError as exc:
+                return {"error": str(exc), "exit_code": 1}
+        args["task_type"] = "action"
+        if action == "create" and not args.get("name"):
+            from src import procedures
+            args["name"] = procedures.get(owner or "", json.loads(args["prompt"])["procedure"])["name"]
     if args.get("description") and not args.get("prompt"):
         args["prompt"] = args["description"]
     if args.get("time") and not args.get("scheduled_time"):

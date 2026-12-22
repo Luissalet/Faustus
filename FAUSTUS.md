@@ -19216,6 +19216,8 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 - **Ensayar.** `procedures.run(mode="rehearse")` con los pasos de pantalla en `demo_try` de Baird, que solo sabe ensayar y así lo declara. Los pasos de herramienta dicen qué harían.
 - **Guardar.** Es un procedimiento con `origin="demonstration"`: se pide por su nombre o frase, con `procedures_run`, o se programa con `run_procedure`.
 - **Superficies.** `teach_task` en el chat y en el MCP `teach`; `/api/teach/lessons`; pantalla `/teach`.
+- **Programarla.** Desde `/teach` o en el chat, con `manage_tasks` (`action_name: run_procedure`, `params: {procedure, inputs}`). Los datos se comprueban al crear la tarea, también por la ruta: un nombre que no existe o un dato que falta se dice entonces. Una fecha puede ser `{"$date": 14}`, esos días después de cada vez.
+- **Lo que no se puede leer.** Un paso `unread` (una ventana que no deja leer lo escrito) se pregunta antes de ensayar.
 - **Ventanas del PC.** Los pasos llevan su ventana (`surface: "pc"`). La persona pulsa el atajo de Windows que enseña Baird al grabar y en cada repetición; el ensayo solo localiza los controles.
 - **Fila elegida y panel.** Una fila pulsada en la lista es el dato del botón que se pulsa después en el panel de al lado. El identificador del registro no se guarda nunca: se reconoce por su papel en la llamada y se busca por el nombre de la fila, o se repite en pantalla.
 - **Límites.** En una ejecución de verdad, tras leer una página, el primer paso que escribe puede pedir aprobación, también si está programada.

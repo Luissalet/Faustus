@@ -511,7 +511,7 @@ def id_lookup(ident: str, cells: Sequence[str], answers: Sequence[Tuple[str, Any
 # ── The plan ─────────────────────────────────────────────────────────────
 
 def _stable(lines: Sequence[str], values: "Values") -> List[str]:
-    """What a screen said that will be said again with other data: the longest run of words without figures nor values."""
+    """What a screen said that will be said again with other data: a run of words without figures nor values, the one that says it was saved or the longest."""
     out = []
     known = [fold(v["value"]) for v in values.kinds.values() if isinstance(v.get("value"), str) and len(str(v["value"])) >= 3]
     for line in lines:
@@ -521,7 +521,7 @@ def _stable(lines: Sequence[str], values: "Values") -> List[str]:
         for value in known:
             text = text.replace(value, "\n")
         runs = [r.strip(" .,:;-–·()«»\"'") for r in re.split(r"[\n\d]+|[^\w\sñ]", text)]
-        best = max(runs, key=len, default="")
+        best = max(runs, key=lambda r: (bool(_SAVED.search(r)), len(r)), default="")
         if len(best) >= 4 and best not in out:
             out.append(best)
     return out
@@ -586,6 +586,14 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
         sent = [r for r in step.get("requests") or () if r["method"] not in ("GET", "HEAD", "OPTIONS")]
         if step.get("commit") and sent and not any(_changes(r, tools.get(step["window"].get("service")) or ()) for r in sent):
             steps[i] = {**step, "commit": False}
+    questions: List[Dict[str, Any]] = []
+    for i, step in enumerate(steps):        # some windows do not let what is typed in them be read
+        if step.get("unread") and not step.get("secret"):
+            name = str((step.get("target") or {}).get("name") or _t(lang, "esa ventana", "that window"))
+            steps[i] = {**step, "value": str(answers.get(f"typed:{step['n']}") or "")}
+            if not steps[i]["value"]:
+                questions.append({"id": f"typed:{step['n']}", "options": [], "question": _t(lang, f"No se puede leer lo que escribiste en «{name}». ¿Qué era?",
+                                                                                          f"What you typed in “{name}” cannot be read. What was it?")})
     values = Values(demo, others, answers, choices)
     values.signin = set().union(*(_Screen._login(part) for part in segments(steps)))
     values.pages = [{"n": s["n"], "text": s["text"], "origin": s["window"].get("origin")} for s in demo.get("steps") or () if s.get("text")]
@@ -599,7 +607,6 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
         source = chosen_row(steps, step) if step.get("commit") else None
         if source is not None and source is not step and -source["n"] in values.kinds:
             values.kinds.setdefault(-step["n"], values.kinds[-source["n"]])
-    questions: List[Dict[str, Any]] = []
     program: List[Dict[str, Any]] = []
     origin: Dict[str, List[int]] = {}
     replaced: List[Dict[str, Any]] = []

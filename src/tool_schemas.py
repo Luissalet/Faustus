@@ -1205,7 +1205,7 @@ FUNCTION_TOOL_SCHEMAS = [
                         "summarize_emails", "draft_email_replies", "extract_email_events",
                         "classify_events", "learn_sender_signatures", "daily_brief",
                         "test_skills", "audit_skills", "check_email_urgency",
-                        "weather_report", "news_brief", "watch_page", "mail_digest", "whatsapp_digest"
+                        "weather_report", "news_brief", "watch_page", "mail_digest", "whatsapp_digest", "run_procedure"
                     ],
                                     "description": "Built-in action (for task_type=action). weather_report / news_brief / watch_page / mail_digest take their params as a JSON object in `prompt`."},
                     "trigger_type": {"type": "string", "enum": ["schedule", "event"],
@@ -1220,12 +1220,13 @@ FUNCTION_TOOL_SCHEMAS = [
                     "trigger_event": {"type": "string", "enum": ["session_created", "message_sent", "document_created", "memory_added", "research_completed", "email_received", "skill_added"],
                                       "description": "Event name (for trigger_type=event)"},
                     "trigger_count": {"type": "integer", "description": "Fire every N events (for trigger_type=event)"},
-                    "params": {"type": "object", "description": "Parameters for the built-in watcher actions, as an object (preferred over writing JSON into prompt): weather_report {place, when}, news_brief {topic, hours}, watch_page {url, mode, text}, mail_digest {hours, unread_only}.",
+                    "params": {"type": "object", "description": "Parameters for the built-in watcher actions, as an object (preferred over writing JSON into prompt): weather_report {place, when}, news_brief {topic, hours}, watch_page {url, mode, text}, mail_digest {hours, unread_only}. run_procedure {procedure, inputs}: a saved procedure at its hour; a date input may be {\"$date\": 14}, that many days after each run.",
                                "properties": {
                                    "place": {"type": "string"}, "when": {"type": "string", "enum": ["today", "tomorrow", "week"]},
                                    "topic": {"type": "string"}, "hours": {"type": "integer"},
                                    "url": {"type": "string"}, "mode": {"type": "string", "enum": ["availability", "text", "change"]}, "text": {"type": "string"},
-                                   "unread_only": {"type": "boolean"}, "language": {"type": "string"}, "chat": {"type": "string"}}},
+                                   "unread_only": {"type": "boolean"}, "language": {"type": "string"}, "chat": {"type": "string"},
+                                   "procedure": {"type": "string", "description": "Its id or name"}, "inputs": {"type": "object"}}},
                     "pin_to_home": {"type": "boolean", "description": "Show this task's latest result as a card on the Home screen (default false). Use true for recurring reports the user wants to see at a glance: weather, briefings, digests, watches."},
                     "output_target": {"type": "string", "description": "Where results go. Defaults to 'session' (results land in a dedicated chat session the user reads) — this is the right choice for 'summarize for me' / 'send to me'. Do NOT go hunting for the user's email address; only use an email MCP tool name here if the user explicitly asked to be emailed AND an address is already known."}
                 },
