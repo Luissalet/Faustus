@@ -61,6 +61,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Leave a conversation while the server keeps its turn running. See queue position, current activity, tool use and approval requests. When a running turn is still available after a disconnect, Studio can reconnect and replay events after its last cursor. Stop and steering can target a specific turn.
 - Stop an answer with Esc and go on later from where it stopped. While Faustus works, steer it with Enter or queue the next message with Alt+Enter, where you can edit it, take it out or send it at once.
 - Branch a side thread from any passage and wire references, documents and notes into a turn explicitly.
+- Go on with a long conversation without your own model server reading it again: what a chat has in front stays the same from turn to turn, what changes goes at the end, and when you start to write in a chat the server had let go of, it is read during those seconds instead of after you send.
 - Read a long answer or tool output at five levels of detail (full, key sentences, key idea, one line per section, topics) with a slider or the keys 1-5, and open the original of any fragment. The `text_fold` MCP server offers `fold_text` and `fold_read`.
 - Search and navigate with **Ctrl+K**. English and Spanish, themes, density, adjustable text and reduced motion.
 - Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app.
