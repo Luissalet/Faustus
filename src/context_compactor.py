@@ -458,6 +458,21 @@ def extractive_digest(rows: List[Dict[str, Any]], *, max_chars: int = _EXTRACT_T
     return "\n".join(head + [f"- … {dropped} earlier message(s) left out …"] + kept)
 
 
+def _with_excerpts_if_thin(summary: str, older: List[Dict[str, Any]]) -> str:
+    """The summary, with quotes of what it replaces when it says next to nothing.
+
+    The folded messages leave the saved conversation, so a model that answers
+    the request for a summary with "All right." would take a thousand messages
+    with it. A long stretch told in a couple of lines keeps the quotes too.
+    """
+    if len(summary.strip()) >= 300 or sum(len(_content_as_text(r.get("content"))) for r in older) < 12_000:
+        return summary
+    from src.compaction_guard import guard_compaction_summary
+    excerpts, _report = guard_compaction_summary(
+        extractive_digest(older), "\n".join(_content_as_text(r.get("content")) for r in older))
+    return f"{summary.strip()}\n\nQuoted excerpts of those messages:\n{excerpts}" if excerpts.strip() else summary
+
+
 def _sanitize_tool_messages(msgs: List[Dict]) -> List[Dict]:
     """Repair tool-call adjacency after the history was trimmed.
 
@@ -1461,6 +1476,7 @@ async def maybe_compact(
 
     if not summary.strip() or before != tuple(_text_fingerprint(row) for row in source):
         return refresh_compaction_approvals(source), context_length, False
+    summary = _with_excerpts_if_thin(summary, older)
     return _finish_compaction(
         session, messages, system_msgs, older, recent, summary, used,
         context_length, owner, persist, compaction_state, split_point,

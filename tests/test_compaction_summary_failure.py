@@ -95,3 +95,22 @@ class TestCompactionSummaryFailure:
         # The older half must survive the failed summary call.
         for older in ("OLDER-1", "OLDER-2", "OLDER-3"):
             assert older in contents
+
+
+@pytest.mark.parametrize("answer,quoted", [("All right.", True), ("The person planned the trip to the coast. " * 12, False)])
+def test_a_summary_that_says_nothing_does_not_take_the_messages_with_it(monkeypatch, answer, quoted):
+    """The folded messages leave the saved conversation: «All right.» stood for a thousand of them."""
+    async def _answer(*a, **k):
+        return answer
+
+    monkeypatch.setattr(cc, "get_context_length", lambda url, model: 100)
+    monkeypatch.setattr(cc, "estimate_tokens", lambda msgs: 10000)
+    monkeypatch.setattr(cc, "llm_call_async", _answer)
+    monkeypatch.setattr(cc, "resolve_endpoint", lambda *a, **k: (None, None, None))
+    monkeypatch.setattr(cc, "_update_session_history", lambda *a, **k: True)
+    talk = [{"role": ("user", "assistant")[i % 2], "content": f"Paid bill number {i} at the harbour office. " * 4} for i in range(200)]
+    out, _ctx, compacted = asyncio.run(maybe_compact(
+        session=None, endpoint_url="http://local/v1/chat/completions", model="local-model", messages=talk, headers={}))
+    summary = next(m["content"] for m in out if m["role"] == "system")
+    assert compacted and answer.strip() in summary
+    assert ("- USER: Paid bill number 0 at" in summary) == quoted
