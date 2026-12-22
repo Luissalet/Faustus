@@ -5789,6 +5789,16 @@ def setup_chat_routes(
         return {"objective": objective_store().get(owner, session_id), "run_id": run_id,
                 "rejoined": False, "client_message_id": objective["continuation_id"]}
 
+    @router.post("/api/chat/prepare/{session_id}")
+    async def chat_prepare(request: Request, session_id: str) -> Dict[str, Any]:
+        """The person has started to write in this chat: have its server read
+        it ahead (src/read_ahead.py). Answers at once and never fails a turn."""
+        _verify_session_owner(request, session_id)
+        if agent_runs.is_active(session_id):
+            return {"reading": "working"}
+        from src import read_ahead
+        return {"reading": read_ahead.begin(session_id)}
+
     @router.post("/api/chat/pause/{session_id}")
     async def chat_pause(request: Request, session_id: str) -> Dict[str, Any]:
         _verify_session_owner(request, session_id)

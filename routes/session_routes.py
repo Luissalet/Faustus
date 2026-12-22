@@ -263,7 +263,9 @@ def _stop_runs_for_deleted_sessions(session_ids=None) -> int:
         return 0
     ids = list(agent_runs.active_session_ids()) if session_ids is None else list(session_ids)
     stopped = 0
+    from src import read_ahead
     for sid in ids:
+        read_ahead.forget(sid)
         try:
             if agent_runs.stop_for_session(sid, reason="session_deleted"):
                 stopped += 1

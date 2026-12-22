@@ -7359,6 +7359,9 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
         if provider == "copilot":
             from src.copilot import apply_request_headers
             apply_request_headers(h, messages_copy)
+        if session_id and _is_self_hosted_openai_compatible(url) and not _is_local_ollama_target(url):
+            from src import read_ahead
+            read_ahead.remember(session_id, target_url, model, h, payload)
 
     if is_sparks_url(url):
         from src import model_line

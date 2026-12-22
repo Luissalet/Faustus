@@ -10,7 +10,8 @@ model's server read all of it again: 25 seconds in a chat of 100,000 tokens.
   calls it like any other. Elsewhere it goes at the end of the list.
 - ``always``: elsewhere too, described in the text of the request, and the
   model runs it through `use_tool`, which is in the list from the start.
-- ``off``: at the end of the list, always.
+- ``off`` (the default, until it is measured with the model in use): at the
+  end of the list, always.
 
 `use_tool` exists only between Faustus and the model. A call to it becomes the
 call it stands for as soon as it arrives (`unwrap_stream`), so permissions,
@@ -32,11 +33,11 @@ HERE, BY_TEXT = "here", "use_tool"
 def wanted() -> str:
     """The setting: ``auto``, ``always`` or ``off``."""
     from src.chat_mode import get_setting  # pinned per chat while its turn runs
-    value = get_setting("agent_late_tools", "auto")
+    value = get_setting("agent_late_tools", "off")
     if isinstance(value, bool):
         return "always" if value else "off"
-    value = str(value or "auto").strip().lower()
-    return value if value in ("auto", "always", "off") else "auto"
+    value = str(value or "off").strip().lower()
+    return value if value in ("auto", "always") else "off"
 
 
 def way(endpoint_url: Optional[str], model: Optional[str]) -> str:

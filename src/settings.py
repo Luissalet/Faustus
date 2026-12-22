@@ -240,10 +240,15 @@ DEFAULT_SETTINGS = {
     # What a chat has at the start of its requests stays the same from turn to
     # turn; what changes goes at the end, beside the date (src/prompt_layout.py).
     "agent_steady_prompt": True,
-    # Tools that reach a chat after its first turn (src/late_tools.py): "auto"
-    # declares them where they arrive if the server reads them there, "always"
-    # also describes them in the text elsewhere, "off" adds them to the list.
-    "agent_late_tools": "auto",
+    # When the person starts to write in a chat the server may have let go of,
+    # its last request is read again ahead of the message (src/read_ahead.py).
+    "agent_read_ahead": True,
+    # Tools that reach a chat after its first turn (src/late_tools.py): "off"
+    # adds them to the list, "auto" declares them where they arrive if the
+    # server reads them there, "always" also describes them in the text
+    # elsewhere. Off until measured with the model in use: it changes where
+    # the model finds a tool, not only what its server reads again.
+    "agent_late_tools": "off",
     # Each agent chat keeps its rounds on one llama-server slot (`id_slot`)
     # so an early change in a long prompt costs the tokens after it, not the
     # whole prompt on another slot (src/llama_slots.py).

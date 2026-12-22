@@ -3117,3 +3117,18 @@ export function routeForSession(routes: ModelRoute[], model: string, endpointUrl
   const same = routes.filter((r) => r.model === model);
   return (want && same.find((r) => base(r.endpointUrl) === want)) || same[0] || null;
 }
+
+/** When each chat was last read ahead from this tab. */
+const readAhead = new Map<string, number>();
+
+/**
+ * The person has started to write in this chat: its server reads it again
+ * now if it had let go of it, instead of after the message is sent
+ * (`src/read_ahead.py`). Once every 90 seconds at most; nothing waits for it.
+ */
+export function prepareChat(sessionId: string): void {
+  const now = Date.now();
+  if (now - (readAhead.get(sessionId) ?? -Infinity) < 90_000) return;
+  readAhead.set(sessionId, now);
+  void fetch(`/api/chat/prepare/${encodeURIComponent(sessionId)}`, { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+}

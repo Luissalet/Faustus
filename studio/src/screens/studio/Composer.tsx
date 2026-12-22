@@ -61,7 +61,7 @@ import { createFileDropSession, isFileDrag } from '../../lib/file-drop';
 import {REFERENCE_ROLES} from '../../lib/image-references';
 import {MediaRecipes} from './MediaRecipes';
 import { createAttachmentUploads, type PendingAttachment } from '../../lib/attachment-uploads';
-import type { ContextOverrides, DocContextRef } from '../../adapters/chat';
+import { prepareChat, type ContextOverrides, type DocContextRef } from '../../adapters/chat';
 import { ContextPanel, pruneOverrides } from './ContextPanel';
 import { COMPOSER_CONTEXT_EVENT, type ComposerContextDetail } from '../../lib/docSession';
 import { addMaterial } from '../../adapters/sideThreads';
@@ -741,6 +741,7 @@ export function Composer({
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const el = event.target;
     setArmed(false);
+    if (sessionId && el.value) prepareChat(sessionId);
     setDraft(el.value);
     scheduleAutosize();
     refreshSuggestions(el.value, el.selectionStart ?? el.value.length);

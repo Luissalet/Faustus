@@ -525,11 +525,14 @@ GROUPS: list[dict[str, Any]] = [
             _bool("agent_steady_prompt", "Keep the start of a chat's requests the same",
                   "Rules and tools stay where they were, new ones are added after them and what "
                   "changes every turn goes at the end, so the server only reads what is new."),
+            _bool("agent_read_ahead", "Read a chat again while you write",
+                  "When you start to write in a long chat, your own server reads it again if it had let "
+                  "go of it, so the answer does not wait for that after you send. Never on paid services."),
             _select("agent_late_tools", "Tools that arrive after a chat's first turn",
-                    "auto = declared beside the request when the server reads them there, so a long chat is "
-                    "never read again because of one; always = elsewhere too, described in the text and run "
-                    "through one fixed tool; off = added to the chat's tool list.",
-                    ["auto", "always", "off"]),
+                    "off = added to the chat's tool list; auto = declared beside the request when the server "
+                    "reads them there, so a long chat is never read again because of one; always = elsewhere "
+                    "too, described in the text and run through one fixed tool.",
+                    ["off", "auto", "always"]),
             _select("agent_step_snapshot_mode", "Check each call against its step",
                     "enforce = a call is refused when its tool was disabled or blocked after the step "
                     "announced it, or when an MCP server changed the tool's schema in the meantime; "
