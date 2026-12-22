@@ -51,6 +51,8 @@ const SOURCE_ICON: Record<SearchSource, typeof Brain> = {
   settings: SlidersHorizontal,
 };
 
+const SETTINGS = { path: '/settings', label: 'Settings', icon: SlidersHorizontal };
+
 /** The hit's title with the query's words marked. */
 function Highlighted({ text, query }: { text: string; query: string }) {
   const ranges = matchRanges(text, query);
@@ -125,14 +127,14 @@ export function CommandPalette() {
   const onBar = new Set(MOBILE_DESTINATIONS.map((place) => place.path));
   const personal = platform === 'mobile' ? toolsIn('personal') : [];
   const places = platform === 'mobile'
-    ? [...DESTINATIONS.filter((place) => !onBar.has(place.path)), ...personal, { path: '/settings', label: 'Settings', icon: SlidersHorizontal }, ...MOBILE_DESTINATIONS]
+    ? [...DESTINATIONS.filter((place) => !onBar.has(place.path)), ...personal, SETTINGS, ...MOBILE_DESTINATIONS]
     : DESTINATIONS;
   const shown = new Set(personal.map((tool) => tool.path));
   const visibleTools = (query.trim() ? TOOLS.filter(tool => tool.path !== '/creator' || creatorAvailable) : contextual).filter((tool) => !shown.has(tool.path));
   // A place whose name begins like what is typed goes before everything that merely mentions it.
   const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const typed = plain(query.trim());
-  const named = typed.length < 2 || typed.startsWith('/') ? [] : [...new Map([...places, ...visibleTools].map((place) => [place.path, place])).values()]
+  const named = typed.length < 2 || typed.startsWith('/') ? [] : [...new Map([...places, SETTINGS, ...visibleTools].map((place) => [place.path, place])).values()]
     .filter((place) => plain(t(place.label)).split(/\s+/).some((word, i, all) => all.slice(i).join(' ').startsWith(typed))).slice(0, 4);
   const isNamed = new Set(named.map((place) => place.path));
   const [types, setTypes] = useState<SearchSource[]>([]);
@@ -336,7 +338,7 @@ export function CommandPalette() {
           <Command.Item value={t('Help and tours')} onSelect={() => { setOpen(false); useShell.getState().setTour(tourForPath(pathname, search)?.id ?? 'demo'); }} className="fs-palette__item">
             {t('Help and tours')}
           </Command.Item>
-          {platform !== 'mobile' && <Command.Item value={`${t('Settings')} ${t('configuration')}`} onSelect={() => go('/settings')} className="fs-palette__item">
+          {platform !== 'mobile' && !isNamed.has(SETTINGS.path) && <Command.Item value={`${t('Settings')} ${t('configuration')}`} onSelect={() => go('/settings')} className="fs-palette__item">
             {t('Settings')}
           </Command.Item>}
           {platform !== 'mobile' && (
