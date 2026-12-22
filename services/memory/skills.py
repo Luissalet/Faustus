@@ -147,10 +147,14 @@ def connected_tool_names() -> set:
         if manager is None:
             return set()
         names = set()
+        connected: dict = {}
         for tool in manager.get_all_tools():
             if tool.get("is_disabled"):
                 continue
-            if manager.get_server_status(tool["server_id"]).get("status") != "connected":
+            server_id = tool["server_id"]
+            if server_id not in connected:
+                connected[server_id] = manager.get_server_status(server_id).get("status") == "connected"
+            if not connected[server_id]:
                 continue
             names.add(tool["name"])
             names.add(tool.get("qualified_name") or tool["name"])

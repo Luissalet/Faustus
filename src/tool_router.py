@@ -32,7 +32,7 @@ import re
 import threading
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -202,6 +202,9 @@ class Encoder:
         self._threads = threads or max(1, min(4, (os.cpu_count() or 4) // 2))
         self._lock = threading.Lock()
         self._session = self._tokenizer = None
+        # The last few texts: a turn asks for the same words when it ranks the
+        # tools and when it looks for the apps they are about.
+        self._recent: "OrderedDict[str, np.ndarray]" = OrderedDict()
 
     def _ready(self):
         with self._lock:
@@ -228,6 +231,22 @@ class Encoder:
         texts = [str(t) for t in texts]
         if not texts:
             return np.zeros((0, self.get_sentence_embedding_dimension()), dtype=np.float32)
+        if not normalize_embeddings or len(texts) > 8:
+            return self._encode(texts, normalize_embeddings, batch)
+        with self._lock:
+            known = {t: self._recent[t] for t in texts if t in self._recent}
+        missing = [t for t in dict.fromkeys(texts) if t not in known]
+        if missing:
+            known.update(zip(missing, self._encode(missing, True, batch)))
+        with self._lock:
+            for t in texts:
+                self._recent[t] = known[t]
+                self._recent.move_to_end(t)
+            while len(self._recent) > 64:
+                self._recent.popitem(last=False)
+        return np.vstack([known[t] for t in texts])
+
+    def _encode(self, texts: List[str], normalize_embeddings: bool, batch: int) -> np.ndarray:
         session, tokenizer = self._ready()
         coded = [e.ids for e in tokenizer.encode_batch(texts)]
         order = sorted(range(len(texts)), key=lambda i: len(coded[i]))

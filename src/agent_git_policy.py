@@ -240,7 +240,7 @@ def before_turn(workspace: str, session_id: str, owner: Optional[str]) -> Option
     workspace = str(workspace or "").strip()
     if not workspace:
         return None
-    repo_root = git_panel.repo_toplevel(workspace)
+    repo_root = git_panel.known_toplevel(workspace)
     if not repo_root:
         return None
     repo_id = git_panel.compute_repo_id(repo_root)

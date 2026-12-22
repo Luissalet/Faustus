@@ -1630,6 +1630,33 @@ def repo_toplevel(path: str, *, timeout: float = GIT_TIMEOUT_DEFAULT) -> Optiona
     return os.path.realpath(top) if top else None
 
 
+_known_tops: Dict[str, tuple] = {}
+
+
+def known_toplevel(path: str) -> Optional[str]:
+    """`repo_toplevel`, asking git again only when the nearest `.git` above
+    `path` is another one. A turn looks at its folder before the model is
+    called, and starting a process for it takes tens of milliseconds."""
+    if not path or not os.path.isdir(path):
+        return None
+    here = os.path.realpath(path)
+    while not os.path.exists(os.path.join(here, ".git")):
+        up = os.path.dirname(here)
+        if up == here:
+            here = ""
+            break
+        here = up
+    hit = _known_tops.get(path)
+    if hit is not None and hit[0] == here:
+        return hit[1]
+    top = repo_toplevel(path)
+    if bool(top) == bool(here):          # git agrees with the folders; if not, it is asked every time
+        if len(_known_tops) >= 512:
+            _known_tops.clear()
+        _known_tops[path] = (here, top)
+    return top
+
+
 # ---------------------------------------------------------------------------
 # Owner's linked folders (Lote 82) -- where a new repo may be created/cloned
 # ---------------------------------------------------------------------------

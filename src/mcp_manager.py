@@ -3366,7 +3366,13 @@ class McpManager:
             label = f"{server_name} ({identity})" if identity else server_name
 
             is_browser, hidden = server_id == BROWSER_MCP_SERVER_ID, book.hidden.get(server_id, ())
-            for name, qualified, description, parameters in self._schema_parts(server_id, tools, label):
+            parts = self._schema_parts(server_id, tools, label)
+            if only is None and not disabled and not hidden and not is_browser:
+                schemas += [{"type": "function", "function": {"name": qualified, "description": description,
+                                                              "parameters": parameters}}
+                            for _name, qualified, description, parameters in parts]
+                continue
+            for name, qualified, description, parameters in parts:
                 if (only is not None and qualified not in only) or name in disabled or name in hidden:
                     continue
                 if is_browser and _browser_tool_denied(name, browser_denied):
@@ -3399,33 +3405,22 @@ class McpManager:
         result = []
         browser_denied = builtin_browser_policy_disabled()
         book = self.alias_book()
+        kept = self.__dict__.setdefault("_tool_rows_cache", {})
         for server_id, tools in self._offered().items():
             server_name = self._display_name(server_id)
-            disabled = (disabled_map or {}).get(server_id, set())
-            is_browser, prefix, folded = server_id == BROWSER_MCP_SERVER_ID, f"mcp__{server_id}__", book.hidden.get(server_id, ())
-            for tool in tools:
-                hidden = tool["name"] in folded
-                if hidden and not include_aliases:
-                    continue
-                is_disabled = tool["name"] in disabled
-                if is_browser and _browser_tool_denied(tool["name"], browser_denied):
-                    is_disabled = True
-                name = prefix + tool["name"]
-                row = {
-                    "server_id": server_id,
-                    "server_name": server_name,
-                    "name": tool["name"],
-                    "qualified_name": name,
-                    "description": tool.get("description", ""),
-                    "input_schema": tool.get("input_schema") or {},
-                    "annotations": tool.get("annotations"),
-                    "is_disabled": is_disabled,
-                }
-                if hidden:
-                    row["alias_of"] = book.catalog_name(name)
-                elif name in book.former:
-                    row["former_names"] = [label for _, label in book.former[name]]
-                result.append(row)
+            disabled = frozenset((disabled_map or {}).get(server_id) or ())
+            denied = browser_denied if server_id == BROWSER_MCP_SERVER_ID else frozenset()
+            if denied or include_aliases:
+                result += self._tool_rows(server_id, server_name, tools, disabled, denied, book, include_aliases)
+                continue
+            # Made once while nothing it is made from is another object: a turn
+            # asks for the whole list a dozen times. Whoever asks gets copies.
+            mark = (server_name, disabled, tuple(map(id, tools)))
+            hit = kept.get(server_id)
+            if hit is None or hit[0] is not tools or hit[1] is not book or hit[2] != mark:
+                hit = kept[server_id] = (tools, book, mark, self._tool_rows(
+                    server_id, server_name, tools, disabled, denied, book, False), list(tools))
+            result += [row.copy() for row in hit[3]]
         for server_id, tool in self._catalog_tools(disabled_map):
             result.append({
                 "server_id": server_id,
@@ -3438,6 +3433,34 @@ class McpManager:
                 "is_disabled": False,
             })
         return result
+
+    @staticmethod
+    def _tool_rows(server_id: str, server_name: str, tools: List[Dict], disabled: Any, denied: Any, book: Any,
+                   include_aliases: bool) -> List[Dict]:
+        """One server's rows of `get_all_tools`."""
+        rows = []
+        prefix, folded = f"mcp__{server_id}__", book.hidden.get(server_id, ())
+        for tool in tools:
+            hidden = tool["name"] in folded
+            if hidden and not include_aliases:
+                continue
+            name = prefix + tool["name"]
+            row = {
+                "server_id": server_id,
+                "server_name": server_name,
+                "name": tool["name"],
+                "qualified_name": name,
+                "description": tool.get("description", ""),
+                "input_schema": tool.get("input_schema") or {},
+                "annotations": tool.get("annotations"),
+                "is_disabled": tool["name"] in disabled or bool(denied and _browser_tool_denied(tool["name"], denied)),
+            }
+            if hidden:
+                row["alias_of"] = book.catalog_name(name)
+            elif name in book.former:
+                row["former_names"] = [label for _, label in book.former[name]]
+            rows.append(row)
+        return rows
 
     async def list_tools_page(self, server_id: str, cursor: Optional[str] = None) -> Dict[str, Any]:
         """TOOL-03: one page of ``tools/list`` for ``server_id``, live off the
