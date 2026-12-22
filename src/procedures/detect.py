@@ -120,9 +120,12 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
     steps = useful(case)
     if not steps or all(_OPEN_ENDED.match(s["tool"]) for s in steps):
         return None
-    key = signature(steps)
     if source and store.has_source(owner, source):
         return None
+    ordered = _known_order(owner, case["request"], steps)
+    if ordered is not steps:
+        case, steps = {**case, "steps": ordered}, ordered
+    key = signature(steps)
     if compile_now and (taught := _new_wording(owner, case, steps)):
         return taught
     kept = dict(case)
@@ -133,6 +136,36 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
     if made is None:
         logger.debug("[procedures] not compiled (%s): %s", key[:80], why)
     return made
+
+
+def _known_order(owner: str, request: str, steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Readings that do not depend on each other come in any order: they are put in the order already seen."""
+    parts = [signature([s]) for s in steps]
+    if len(parts) < 2 or any(s["effect"] != "read" for s in steps):
+        return steps
+    seen = [*store.loose_signatures(owner), *(signature(_as_read(p["steps"])) for p in store.every(owner))]
+    if " > ".join(parts) in seen:
+        return steps
+    for other in seen:
+        theirs = other.split(" > ")
+        if sorted(theirs) != sorted(parts):
+            continue
+        left, order = list(range(len(steps))), []
+        for part in theirs:
+            order.append(next(i for i in left if parts[i] == part))
+            left.remove(order[-1])
+        moved_up = [(i, j) for n, j in enumerate(order) for i in order[n + 1:] if i < j]
+        if not any(_uses(steps[j], steps[i], request) for i, j in moved_up):
+            return [steps[i] for i in order]
+    return steps
+
+
+def _uses(step: Mapping[str, Any], earlier: Mapping[str, Any], request: str) -> bool:
+    """Whether a call was made with something an earlier one answered."""
+    given = {fold(v) for _p, v in walk(earlier["payload"]) if not isinstance(v, bool) and v not in (None, "")}
+    whole = fold(earlier["payload"]) if isinstance(earlier["payload"], str) else ""
+    return any(len(t) > 1 and t not in fold(request) and (t in given or t in whole)
+               for t in (fold(v) for _p, v in walk(step["args"]) if not isinstance(v, bool) and v is not None))
 
 
 # ── another way of asking ────────────────────────────────────────────────

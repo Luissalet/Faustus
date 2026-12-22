@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from src.procedures.figures import worked_out
 from src.procedures.program import Phrase, ProcedureError, Unresolved, answer_text, at, fold, number, walk
 from src.procedures.trace import NUMBER, STOP, Said, numbers_in
 
@@ -140,7 +141,7 @@ def _source(c: "Compiler", b: int, text: str, said: Sequence[Said]) -> Optional[
     ref = c._from_results(wanted, len(c.ids), "")
     if ref is None:
         ref = c._from_results([text.lower() if i == b else s for i, s in enumerate(said)], len(c.ids), "") if text != text.lower() else None
-    return ref
+    return ref if ref is not None else worked_out(c, b, text, said)
 
 
 def _filled(c: "Compiler", b: int, text: str, said: Sequence[Said], values: Dict[str, Any], strict: bool = True) -> Tuple[str, List[Any]]:
@@ -162,7 +163,7 @@ def _filled(c: "Compiler", b: int, text: str, said: Sequence[Said], values: Dict
         if hole is None:
             name = next((n for n, r in values.items() if r == ref), "")
             if not name:
-                hint = ref.get("after") or (ref["at"] if isinstance(ref.get("at"), str) else (ref.get("at") or [""])[0])
+                hint = _reckoning(ref) or ref.get("after") or (ref["at"] if isinstance(ref.get("at"), str) else (ref.get("at") or [""])[0])
                 name = re.sub(r"\W+", "_", fold(str(hint).split("/")[-1])).strip("_") or "value"
                 name = f"v_{name}" if name[0].isdigit() else name
                 base, n = name, 2
@@ -180,7 +181,7 @@ def _filled(c: "Compiler", b: int, text: str, said: Sequence[Said], values: Dict
 _IN_SPANISH = {"price": "precio", "amount": "importe", "stock": "existencias", "name": "nombre", "title": "título", "date": "fecha", "time": "hora",
                "status": "estado", "state": "estado", "url": "enlace", "link": "enlace", "address": "dirección", "city": "ciudad", "count": "cantidad",
                "quantity": "cantidad", "available": "disponible", "category": "categoría", "description": "descripción", "updated": "actualizado",
-               "query": "búsqueda", "size": "tamaño", "temperature": "temperatura", "day": "día", "weight": "peso", "brand": "marca", "model": "modelo"}
+               "query": "búsqueda", "size": "tamaño", "temperature": "temperatura", "day": "día", "weight": "peso", "brand": "marca", "model": "modelo", "difference": "diferencia", "days": "días", "average": "media"}
 
 
 def _heading(word: str, spanish: bool) -> str:
@@ -189,7 +190,14 @@ def _heading(word: str, spanish: bool) -> str:
     return word[:1].upper() + word[1:]
 
 
+def _reckoning(ref: Mapping[str, Any]) -> str:
+    """What a figure that was worked out is called."""
+    return ("total" if "$sum" in ref or ref.get("of") == "sum" else "difference" if "$minus" in ref else "days" if "$days" in ref else str(ref.get("of") or ""))
+
+
 def _label(ref: Mapping[str, Any], spanish: bool) -> str:
+    if _reckoning(ref):
+        return _heading(_reckoning(ref), spanish)
     spot = ref.get("at") if isinstance(ref.get("at"), str) else (ref.get("at") or [""])[0]
     return _heading(ref.get("$input") or ref.get("after") or str(spot).rstrip("/").split("/")[-1], spanish)
 

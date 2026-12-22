@@ -39,6 +39,14 @@ export function value(v: unknown): Piece[] {
   if ('$input' in o) return [{ input: String(o.$input) }];
   if ('$date' in o) return [day(Number(o.$date) || 0)];
   if ('$text' in o) return (o.$text as unknown[]).flatMap(value);
+  const parts = (o.$sum ?? o.$minus) as unknown[] | undefined;
+  if (parts) return parts.flatMap((x, i) => (i ? [o.$sum ? ' + ' : ' − ', ...value(x)] : value(x)));
+  if ('$days' in o) return [o.since ? t('days since') : t('days until'), ' ', ...value(o.$days)];
+  if ('of' in o) {
+    const field = o.of === 'count' ? last(o.in) : last(o.at);
+    const what = o.of === 'count' ? t('how many {field}', { field }) : o.of === 'sum' ? t('the sum of {field}', { field }) : t('the average of {field}', { field });
+    return [{ from: String(o.$result), text: what }];
+  }
   if ('$result' in o) {
     const from = String(o.$result);
     if ('after' in o) return [{ from, text: t('what follows “{text}”', { text: String(o.after) }) }];

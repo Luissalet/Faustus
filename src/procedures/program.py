@@ -262,8 +262,24 @@ class Env:
         return self.results[sid]
 
 
-def pick_item(payload: Any, spec: Mapping[str, Any], env: Env) -> Any:
-    """The item of a list a ``$result`` with ``in`` points at."""
+def _figure(value: float) -> Any:
+    return int(value) if value == int(value) else round(value, 4)
+
+
+def _over_list(payload: Any, spec: Mapping[str, Any], env: Env) -> Any:
+    """How many items, or the sum or average of one of their figures."""
+    items, of = _items(payload, spec, env), spec["of"]
+    if of == "count":
+        return len(items)
+    row = [n for i in items if (n := number(first_at(i, spec.get("at") or "")[1])) is not None]
+    if of not in ("sum", "average"):
+        raise ProcedureError("of is count, sum or average")
+    if of == "average" and not row:
+        raise Unresolved("there is nothing to average")
+    return _figure(sum(row) / (len(row) if of == "average" else 1))
+
+
+def _items(payload: Any, spec: Mapping[str, Any], env: Env) -> List[Any]:
     found, items = first_at(payload, spec.get("in") or "")
     if not found or not isinstance(items, list):
         raise Unresolved(f"there is no list at {spec.get('in') or '/'}")
@@ -271,6 +287,12 @@ def pick_item(payload: Any, spec: Mapping[str, Any], env: Env) -> Any:
     for cond in ([where] if isinstance(where, Mapping) else where or []):
         wanted = resolve(cond.get("value"), env)
         items = [i for i in items if (got := first_at(i, cond.get("field") or ""))[0] and _compare(cond.get("op") or "eq", got[1], wanted)]
+    return items
+
+
+def pick_item(payload: Any, spec: Mapping[str, Any], env: Env) -> Any:
+    """The item of a list a ``$result`` with ``in`` points at."""
+    items = _items(payload, spec, env)
     order = spec.get("pick") or {}
     if order:
         rated = [(number(first_at(i, order.get("by") or "")[1]), i) for i in items]
@@ -299,8 +321,19 @@ def resolve(value: Any, env: Env) -> Any:
         return convert(env.now + dt.timedelta(days=int(value["$date"] or 0)), str(value.get("format") or "%Y-%m-%d"))
     if "$text" in value:
         return "".join(FORMATS["text"](resolve(part, env)) for part in value["$text"])
+    if "$sum" in value or "$minus" in value:
+        row = [number(resolve(v, env)) for v in value.get("$sum") or value["$minus"]]
+        if any(n is None for n in row):
+            raise Unresolved("one of the figures to work out is not a number")
+        total = sum(row) if "$sum" in value else row[0] - sum(row[1:])
+        return convert(_figure(total), str(value.get("as") or ""))
+    if "$days" in value:
+        gap = (_day(resolve(value["$days"], env)) - env.now.date()).days
+        return convert(-gap if value.get("since") else gap, str(value.get("as") or ""))
     if "$result" in value:
         payload = env.result(str(value["$result"]))
+        if "of" in value:
+            return convert(_over_list(payload, value, env), str(value.get("as") or ""))
         if "in" in value:
             payload = pick_item(payload, value, env)
         if "after" in value:

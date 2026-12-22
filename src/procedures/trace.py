@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextvars
 import functools
+import datetime as dt
 import json
 import re
 import time
@@ -302,12 +303,22 @@ def useful(case: Mapping[str, Any]) -> List[Dict[str, Any]]:
     for i, s in enumerate(steps):
         last[_call_key(s)] = i
     steps = [s for i, s in enumerate(steps) if last[_call_key(s)] == i or s["effect"] != "read"]
-    needs, kept = _Needs(case.get("answer") or "", case["request"]), []
-    for s in reversed(steps):
-        gives = needs.take(s["payload"])
-        if gives or s["effect"] != "read" or (s is steps[-1] and len(steps) == 1):
-            kept.append(s)
-            needs.want(s["args"])
+    sums: List[int] = []                               # calls whose figures the answer added up, counted or compared
+    for _again in range(3):
+        needs, kept = _Needs(case.get("answer") or "", case["request"]), []
+        for i in range(len(steps) - 1, -1, -1):
+            s = steps[i]
+            gives = needs.take(s["payload"])
+            if gives or s["effect"] != "read" or i in sums or len(steps) == 1:
+                kept.append(s)
+                needs.want(s["args"])
+        left = {round(n, 2) for n in needs.numbers & numbers_in(case.get("answer") or "")} if len(steps) > 1 else set()
+        from src.procedures.figures import reckoned
+        more = next((i for i in range(len(steps) - 1, -1, -1) if left and i not in sums and not any(steps[i] is k for k in kept)
+                     and left & reckoned(steps[i]["payload"], dt.datetime.fromtimestamp(float(case.get("at") or time.time())))), None)
+        if more is None:
+            break
+        sums.append(more)
     if not kept and steps:
         kept = [steps[-1]]
     return kept[::-1]

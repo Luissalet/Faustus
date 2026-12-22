@@ -48,6 +48,7 @@ Values, at any depth of `args`:
 - `{"$result": "search", "at": "/items/0/id"}`; a list in `at` is "the first that exists".
 - `{"$result": "search", "in": "/items", "where": {...}, "pick": {"by": "/price", "order": "min"}, "at": "/id"}`: one item of a list.
 - `{"$result": "read", "after": "Total:", "kind": "money"}`: what follows those words in a text. `kind`: `money number date url id word line`.
+- Figures worked out: `{"$result": "expenses", "in": "/rows", "of": "sum", "at": "/amount"}` (`count`, `sum` or `average` of a list, also with `where`), `{"$sum": [a, b]}`, `{"$minus": [a, b]}` and `{"$days": date}` (days until it; `"since": true`, days since). They are learned when the answers add up, count or compare what the tools gave.
 - `{"$date": 1, "format": "%Y-%m-%d"}`: days from today. `{"$text": [...]}`: parts joined.
 - Text with `{{what}}`, `{{product:/price|es}}`, `{{today+1|%d/%m}}`. In the answer also `{{#each search:/items limit 5}}{{#}}. {{./name}}{{else}}Nothing found{{/each}}` and `values: {name: reference}`.
 

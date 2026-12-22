@@ -258,6 +258,39 @@ def test_a_page_opened_in_the_browser_is_read_on_its_own_from_then_on(monkeypatc
     assert [s["tool"].rsplit("__", 1)[-1] for s in pressed["steps"]] == ["browser_navigate", "browser_click"]
 
 
+def test_a_total_a_count_a_difference_and_the_days_left_are_worked_out_without_a_model():
+    def spent(i, what, rows, limit, until):
+        day = (dt.datetime.fromtimestamp(NOW + i * 86400) + dt.timedelta(days=until)).strftime("%Y-%m-%d")
+        total = sum(rows)
+        return case(i, f"cuánto llevo gastado en {what}", [
+            {"tool": "mcp__l__budgets", "args": {"name": what}, "payload": {"id": f"b-{what[:2]}{i}", "limit": limit, "spent": total, "renews": day}},
+            {"tool": "mcp__l__expenses", "args": {"budget": f"b-{what[:2]}{i}"}, "payload": {"rows": [{"amount": r, "shop": f"Tienda {n}"} for n, r in enumerate(rows)]}}],
+            f"Llevas {total:.2f} € en {len(rows)} compras. Te quedan {limit - total:.2f} € y se renueva en {until} días.".replace(".", ","). replace(", Te", ". Te").replace("días,", "días."))
+    proc = detect.compile_cases("ada", [spent(0, "comida", [20.5, 31.25, 7], 300, 11), spent(1, "ocio", [12, 9.75], 80, 4), spent(2, "transporte", [1.5, 1.5, 1.5, 22.4, 3], 60, 19)])
+    values = proc["answer"].get("values") or {}
+    assert not proc["answer"].get("write"), proc["meta"]
+    assert any("$minus" in v for v in values.values()) and any("$days" in v for v in values.values()) and any(v.get("of") == "count" for v in values.values())
+    run = repair.replay(proc, spent(3, "salud", [40, 2.5], 100, 30), {proc["params"][0]["name"]: "salud"}, spent(3, "salud", [40, 2.5], 100, 30)["steps"])
+    assert run["answer"] == "Llevas 42,50 € en 2 compras. Te quedan 57,50 € y se renueva en 30 días."
+
+
+def test_a_call_whose_figures_were_only_added_up_was_of_use():
+    c = case(0, "cuántas citas tengo mañana", [{"tool": "mcp__c__events", "args": {"day": "2026-01-02"}, "payload": {"events": [{"t": "a1"}, {"t": "b1"}, {"t": "c1"}]}},
+                                              {"tool": "mcp__c__weather", "args": {}, "payload": {"sky": "raso"}}], "Tienes 3 citas.")
+    assert [s["tool"] for s in useful(c)] == ["mcp__c__events"]
+
+
+def test_two_readings_made_at_once_count_the_same_in_any_order():
+    def day(i, city, sky, events, turned):
+        steps = [{"tool": "mcp__w__forecast", "args": {"city": city}, "payload": {"city": city, "sky": sky}},
+                 {"tool": "mcp__c__agenda", "args": {"place": city}, "payload": {"first": events}}]
+        return case(i, f"cómo se presenta el día en {city}", steps[::-1] if turned else steps, f"En {city} el cielo estará {sky} y lo primero es {events}.")
+    made = [detect.note("ada", c) for c in (day(0, "Murcia", "despejado", "dentista", False), day(1, "Vigo", "cubierto", "reunión", True), day(2, "Soria", "nublado", "mercado", False))]
+    assert made[:2] == [None, None] and [s["id"] for s in made[2]["steps"]] == ["forecast", "agenda"]
+    linked = product(0, "Taza azul", [{"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4)
+    assert detect._uses(linked["steps"][2], linked["steps"][0], linked["request"]) and not detect._uses(linked["steps"][1], linked["steps"][0], linked["request"])
+
+
 def other_shop(i, name, cost):
     c = product(i, name, [], "x", 0, 0)
     c["steps"][2].update(tool="mcp__other__catalogue", args={"text": name}, payload={"hits": [{"title": name, "cost": cost}]})
