@@ -18,6 +18,7 @@ ledger (``src/exec_ledger.py``, ``steer_*`` rows, ``ref`` = receipt id):
     dropped       it will not be delivered; ``reason`` says why and the text is
                   kept
     redelivered   a dropped message was carried into the context of a later turn
+    withdrawn     the person took it back before anything read it
 
 ``applied`` is written only by the place that did the thing (the loop event, the
 client acknowledgement); ``queued`` and ``drained`` never claim delivery.
@@ -41,8 +42,12 @@ LIVE_STATES = ("queued", "drained", "handed_off")
 _EVENT_FOR_STATE = {
     "queued": "steer_queued", "drained": "steer_drained", "handed_off": "steer_drained",
     "applied": "steer_applied", "dropped": "steer_dropped", "redelivered": "steer_redelivered",
+    "withdrawn": "steer_dropped",
 }
-_TEXT_MAX = 4000
+#: What one message may weigh. A long request typed while a turn works is kept
+#: whole, line breaks included: cutting it would change what was asked.
+TEXT_MAX = 100_000
+_TEXT_MAX = TEXT_MAX
 
 
 def new_receipt_id() -> str:
@@ -209,7 +214,7 @@ def carry_block(session_id: str, *, owner: Optional[str] = None) -> Optional[str
 
 __all__ = [
     "CARRY_PREFIX", "acknowledge", "claim_send_after", "LIVE_STATES", "carry_block", "drop_unsent", "get", "live", "new_receipt_id", "queued",
-    "receipts", "recover_after_restart", "transition", "undelivered",
+    "receipts", "recover_after_restart", "transition", "undelivered", "withdraw", "TEXT_MAX",
 ]
 
 
@@ -226,6 +231,18 @@ def claim_send_after(session_id: str, *, owner: Optional[str] = None) -> List[Di
                       owner=rec.get("owner", ""), mode="send_after", reason="given to the client to send as a new turn"):
             out.append({"receipt_id": rec["receipt_id"], "text": rec.get("text", ""), "source": rec.get("source", "user")})
     return out
+
+
+def withdraw(receipt_id: str, *, owner: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The person takes back a "send after" message nothing has read yet, to
+    drop it or to write it again. Returns the receipt with its text; None once
+    it is on its way. It is not ``dropped``: no later turn carries it."""
+    rec = get(receipt_id, owner=owner)
+    if rec is None or rec.get("mode") != "send_after" or rec["state"] != "queued":
+        return None
+    transition(receipt_id, "withdrawn", session_id=rec.get("session_id", ""), run_id=rec.get("run_id", ""),
+               owner=rec.get("owner", ""), mode="send_after", reason="taken back by the person")
+    return get(receipt_id, owner=owner)
 
 
 def acknowledge(receipt_id: str, *, owner: Optional[str] = None) -> Optional[Dict[str, Any]]:

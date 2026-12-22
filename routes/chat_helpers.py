@@ -1627,6 +1627,7 @@ def save_empty_answer_record(
     thinking_time: float | None = None,
     finish_reason: str | None = None,
     stopped: bool = False,
+    paused: bool = False,
     incognito: bool = False,
 ) -> Optional[dict[str, Any]]:
     """Keep a durable record of a turn that reasoned but never answered.
@@ -1639,8 +1640,8 @@ def save_empty_answer_record(
 
     This saves an assistant message with EMPTY content - no text is invented as
     if the model had said it - whose metadata says what happened:
-    `empty_answer: true`, `empty_answer_reason` (`length` | `stopped` |
-    `other`), `finish_reason`, the reasoning (`thinking`) and the
+    `empty_answer: true`, `empty_answer_reason` (`length` | `paused` |
+    `stopped` | `other`), `finish_reason`, the reasoning (`thinking`) and the
     `think_mode` the turn ran with. The prompt never carries it
     (`Session.get_context_messages` leaves it out); the history keeps it, Studio
     shows the reasoning with a short note, and `src.think_mode.prior_signals`
@@ -1648,7 +1649,8 @@ def save_empty_answer_record(
 
     Nothing is saved for an incognito session (nothing new may persist there),
     nor for a turn that neither reasoned nor ran out of tokens (a plain empty
-    reply keeps its old behaviour). Best effort: a failure is logged and
+    reply keeps its old behaviour) unless the person paused it: then the record
+    is what says, after a reload, why nothing follows their message. Best effort: a failure is logged and
     swallowed. Returns `{"id", "reason"}` when a row was saved, else None.
     """
     turn_mode = getattr(sess, "_turn_think_mode", None)
@@ -1658,7 +1660,7 @@ def save_empty_answer_record(
         pass
     fr = str(finish_reason or "").strip().lower()
     reasoned = bool(str(thinking or "").strip())
-    if incognito or not (reasoned or fr == "length"):
+    if incognito or not (reasoned or paused or fr == "length"):
         return None
     try:
         md = dict(last_metrics) if last_metrics else {}
@@ -1675,7 +1677,7 @@ def save_empty_answer_record(
                     md["run_id"] = _run
             except Exception:  # noqa: BLE001
                 pass
-        reason = "length" if fr == "length" else ("stopped" if stopped else "other")
+        reason = "paused" if paused else "length" if fr == "length" else ("stopped" if stopped else "other")
         md["empty_answer"] = True
         md["empty_answer_reason"] = reason
         if fr:
@@ -1684,6 +1686,8 @@ def save_empty_answer_record(
             md["finish_reason"] = "stopped"
         if stopped:
             md["stopped"] = True
+        if paused:
+            md["paused"] = True
         if isinstance(turn_mode, dict) and turn_mode.get("mode") and "think_mode" not in md:
             md["think_mode"] = {k: v for k, v in turn_mode.items() if v is not None}
         _stamp_thinking_leak(md, last_metrics, False, thinking=thinking)

@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from core.models import ChatMessage
 from src.request_models import ChatRequest
+from src.stream_pause import until_paused
 from src.llm_core import (
     _normalize_http_status,
     llm_call_async,
@@ -3942,13 +3943,14 @@ def setup_chat_routes(
                             logger.debug("[context-engine] chat receipt skipped: %s", _ce_receipt_err)
 
                     # ── Chat mode: call stream_llm directly, NO tools, NO document access ──
+                    _chat_pause: Dict[str, Any] = {"paused": False}
                     try:
                         while True:
                             _chat_got_done = False
                             _chat_interrupted = False
                             _chat_generation_start = len(full_response)
                             _chat_thinking_start = len(thinking_response)
-                            async for chunk in stream_llm_with_fallback(
+                            async for chunk in until_paused(stream_llm_with_fallback(
                                 _foreground_candidates,
                                 messages,
                                 temperature=ctx.preset.temperature,
@@ -3967,7 +3969,8 @@ def setup_chat_routes(
                                 candidate_route_descriptors=_foreground_route_descriptors,
                                 gen_overrides=_gen_overrides or None,
                                 abort_when=lambda: agent_runs.peek_steers(session),
-                            ):
+                            ), lambda: agent_runs.take_pause_request(session), _chat_pause,
+                                closing=('data: {"type": "paused"}\n\n', "data: [DONE]\n\n")):
                                 if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                                     try:
                                         data = json.loads(chunk[6:])
@@ -4044,6 +4047,8 @@ def setup_chat_routes(
                                             data["endpoint_id"] = _actual_route.get("endpoint_id")
                                             data["endpoint_label"] = _actual_route.get("endpoint_label")
                                             yield f'data: {json.dumps(data)}\n\n'
+                                        elif data.get("type") == "paused":
+                                            yield chunk
                                         elif data.get("type") == "finish":
                                             _chat_finish_reason = str(data.get("finish_reason") or "").strip().lower() or _chat_finish_reason
                                         elif data.get("type") == "usage":
@@ -4341,6 +4346,8 @@ def setup_chat_routes(
                                         if _thinking_span[0] and not _metrics_to_save.get("thinking_time"):
                                             _metrics_to_save["thinking_time"] = round(
                                                 max(1.0, _thinking_span[1] - _thinking_span[0]), 1)
+                                        if _chat_pause["paused"]:
+                                            _metrics_to_save["paused"] = True
                                         # With a packet, the preface's memory/document
                                         # blocks were never sent: the packet's own
                                         # receipt rows say what the model saw instead.
@@ -4393,6 +4400,7 @@ def setup_chat_routes(
                                             thinking_time=(round(max(1.0, _thinking_span[1] - _thinking_span[0]), 1)
                                                            if _thinking_span[0] else None),
                                             finish_reason=_chat_finish_reason, incognito=incognito,
+                                            paused=bool(_chat_pause["paused"]),
                                         )
                                         if _empty_rec:
                                             _chat_done_saved = True
@@ -4501,6 +4509,7 @@ def setup_chat_routes(
                     # ── Agent mode: full agent loop with tools ──
                     _agent_rounds = 0
                     _agent_tool_calls = 0
+                    _turn_paused = False
                     _answered_by = None  # set if the selected model failed and a fallback answered
                     _requested_model = sess.model
                     _actual_model = None
@@ -4898,6 +4907,8 @@ def setup_chat_routes(
                                             )
                                         elif data.get("type") == "tool_start":
                                             _agent_tool_calls += 1
+                                        elif data.get("type") == "paused":
+                                            _turn_paused = True
                                         yield chunk
                                     elif data.get("type") == "fallback":
                                         # Selected model failed; a fallback answered.
@@ -5042,8 +5053,10 @@ def setup_chat_routes(
                                     if _cleaned != full_response:
                                         full_response = _cleaned
                                         yield f'data: {json.dumps({"type": "response_replace", "text": full_response})}\n\n'
-                                    _response_to_save = full_response or _ended_on_question or "Done."
+                                    _response_to_save = full_response or _ended_on_question or ("" if _turn_paused else "Done.")
                                     _metrics_to_save = dict(last_metrics or {})
+                                    if _turn_paused:
+                                        _metrics_to_save["paused"] = True
                                     if thinking_response.strip() and not _metrics_to_save.get("thinking"):
                                         _metrics_to_save["thinking"] = thinking_response.strip()
                                     _terminal_saved = True
@@ -5101,6 +5114,7 @@ def setup_chat_routes(
                                         sess, session_manager, session, last_metrics,
                                         thinking=thinking_response or str((last_metrics or {}).get("thinking") or ""),
                                         finish_reason=last_finish_reason(last_metrics), incognito=incognito,
+                                        paused=_turn_paused,
                                     )
                                     if _empty_rec:
                                         _terminal_saved = True
@@ -5809,10 +5823,10 @@ def setup_chat_routes(
             if isinstance(_steer_body, dict) else ""
         )
         if _mode == "queue":
-            receipt = agent_runs.queue_send_after_receipt(session_id, _text[:4000],
+            receipt = agent_runs.queue_send_after_receipt(session_id, _text[:agent_runs.STEER_TEXT_MAX],
                                                           expected_run_id=_expected_run_id, owner=_steer_owner)
         else:
-            receipt = agent_runs.queue_steer_receipt(session_id, _text[:4000],
+            receipt = agent_runs.queue_steer_receipt(session_id, _text[:agent_runs.STEER_TEXT_MAX],
                                                      expected_run_id=_expected_run_id, owner=_steer_owner,
                                                      client_steer_id=_client_steer_id)
         if receipt is None:
@@ -5844,6 +5858,21 @@ def setup_chat_routes(
         if session_id in tool_approval_store.pending_session_ids(owner=_claim_owner):
             return {"messages": [], "blocked": "approval_pending"}
         return {"messages": steering_journal.claim_send_after(session_id, owner=_claim_owner)}
+
+    # A "send after" message taken back while it still waits: to drop it, or to
+    # edit it (the answer carries its text). 409 once it is on its way.
+    @router.delete("/api/chat/steer/receipt/{receipt_id}")
+    async def chat_steer_withdraw(request: Request, receipt_id: str) -> Dict[str, Any]:
+        from src import steering_journal
+        _owner = str(effective_user(request) or "")
+        rec = steering_journal.get(receipt_id, owner=_owner)
+        if rec is None:
+            raise HTTPException(404, "No message with this receipt")
+        _verify_session_owner(request, rec.get("session_id", ""))
+        rec = steering_journal.withdraw(receipt_id, owner=_owner)
+        if rec is None:
+            raise HTTPException(409, "This message is already on its way")
+        return {"ok": True, "receipt": rec}
 
     @router.post("/api/chat/steer/receipt/{receipt_id}/ack")
     async def chat_steer_ack(request: Request, receipt_id: str) -> Dict[str, Any]:

@@ -32,6 +32,7 @@ import os
 from typing import Any, AsyncGenerator, Callable, Iterable, List, Dict, NamedTuple, Optional, Sequence, Set, Tuple, TYPE_CHECKING
 from urllib.parse import urlparse
 
+from src.stream_pause import until_paused
 from src.llm_core import (
     dedupe_model_candidates,
     stream_llm,
@@ -8848,6 +8849,7 @@ def _empty_response_fallback(
     full_response: str,
     round_reasoning: str,
     tool_events: list,
+    language: str = "en",
 ) -> tuple:
     """Return (final_response, sse_chunk_or_none) for the end-of-loop empty-response guard.
 
@@ -8864,7 +8866,8 @@ def _empty_response_fallback(
         return full_response, None
     if round_reasoning.strip():
         return round_reasoning, None
-    _error_msg = "The model returned an empty response. Please try again or switch to a different model."
+    _error_msg = ("El modelo no ha contestado nada. Reinténtalo o cambia de modelo." if language == "es" else
+                  "The model returned an empty response. Please try again or switch to a different model.")
     return _error_msg, f'data: {json.dumps({"delta": _error_msg})}\n\n'
 
 
@@ -9292,7 +9295,9 @@ async def _stream_agent_loop_body(
     worker are steered mid-task.
     ``pending_pause`` (UX-04, optional, sync): checked right after
     ``pending_user_messages`` at the same safe point (top of a round, between
-    rounds — never mid tool call or mid write). Returning True ends the turn
+    rounds — never mid tool call or mid write) and while the model answers,
+    whose stream it cuts keeping what was written (``src/stream_pause.py``;
+    a half-received tool call is never run). Returning True ends the turn
     right there with a ``paused`` event and ``stop_reason == "paused"``, the
     same way an ``ask_user`` question ends it with ``awaiting_user`` — nothing
     is fed back, no new round starts. Resuming is an ordinary next chat
@@ -15362,7 +15367,7 @@ async def _stream_agent_loop_body(
             yield "data: " + json.dumps(_panel_tools) + "\n\n"
         _inference_started_monotonic = time.monotonic()
         _stream_deadline_state = {"expired": False}
-        async for chunk in _iterate_main_inference_until(_observe_main_inference_awaits(_refuse_repeated_calls_after_reset(stream_llm_with_fallback(
+        async for chunk in _iterate_main_inference_until(until_paused(_observe_main_inference_awaits(_refuse_repeated_calls_after_reset(stream_llm_with_fallback(
             _candidates,
             round_messages,
             temperature=temperature,
@@ -15379,6 +15384,7 @@ async def _stream_agent_loop_body(
             candidate_route_descriptors=_candidate_route_descriptors,
             gen_overrides=_round_overrides or None,
         ), _turn_native_calls, messages), functools.partial(_pending_main_active_observe, _pending_main_usage, round_num)),
+                pending_pause, _stream_deadline_state),
                 _turn_deadline_monotonic, _stream_deadline_state):
             if not _round_first_event_logged:
                 _round_first_event_logged = True
@@ -16171,17 +16177,22 @@ async def _stream_agent_loop_body(
                             round_num, len(_steer_interrupted))
                 break
 
-        if _stream_deadline_state["expired"]:
+        _pause_cut = bool(_stream_deadline_state.get("paused"))
+        if _stream_deadline_state["expired"] or _pause_cut:
             # An incomplete provider stream is not a completed model turn.
             # Keep only user-visible text already received; never parse or run
             # tool calls that were buffered before the stream completed.
-            _turn_ceiling_hit = True
             _elapsed_s = round(time.monotonic() - _turn_started_monotonic, 1)
-            logger.warning(
-                "[agent] turn wall-clock ceiling (%ss) reached during inference at round %s (elapsed=%ss)",
-                _turn_max_seconds, round_num, _elapsed_s,
-            )
-            _ledger.notes.append(f"turn_wall_clock_ceiling@{round_num}:{_elapsed_s}s")
+            if _pause_cut:
+                logger.info("[agent] round %s: paused while the model was answering (%d chars kept)",
+                            round_num, len(round_response))
+            else:
+                _turn_ceiling_hit = True
+                logger.warning(
+                    "[agent] turn wall-clock ceiling (%ss) reached during inference at round %s (elapsed=%ss)",
+                    _turn_max_seconds, round_num, _elapsed_s,
+                )
+                _ledger.notes.append(f"turn_wall_clock_ceiling@{round_num}:{_elapsed_s}s")
             _finalize_round_usage()
             _main_active_credit = max(0, time.monotonic() - _inference_started_monotonic)
             _budget_ledger.add_active_seconds(_main_active_credit)
@@ -16207,6 +16218,11 @@ async def _stream_agent_loop_body(
             round_endpoint_ids.append(_round_actual_endpoint_id)
             round_endpoint_labels.append(_round_actual_endpoint_label)
             yield f"data: {json.dumps({'type': 'response_replace', 'text': full_response})}\n\n"
+            if _pause_cut:
+                _ledger.stop_reason = "paused"
+                yield "data: " + json.dumps({"type": "paused", "round": round_num}) + "\n\n"
+                _awaiting_user = False
+                break
             for _rk, _rpayload in _end_turn_with_advisory(
                 reason="turn_wall_clock_ceiling",
                 round_num=round_num, session_id=session_id, owner=owner,
@@ -21873,9 +21889,13 @@ async def _stream_agent_loop_body(
     ):
         full_response = ""
         yield f"data: {json.dumps({'type': 'response_replace', 'text': ''})}\n\n"
-    full_response, _fallback_chunk = _empty_response_fallback(
-        full_response, round_reasoning, tool_events
-    )
+    _fallback_chunk = None
+    if _ledger.stop_reason != "paused":
+        # A turn the person paused is empty because they said so: neither an
+        # error to announce nor its half-made reasoning to pass off as an answer.
+        full_response, _fallback_chunk = _empty_response_fallback(
+            full_response, round_reasoning, tool_events, _ledger.language
+        )
     if _fallback_chunk:
         yield _fallback_chunk
 

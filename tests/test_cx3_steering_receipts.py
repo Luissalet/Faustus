@@ -186,3 +186,32 @@ async def test_routes_return_receipts_and_hand_off_send_after(routes):
     assert (await ack(_Req(), rid))["receipt"]["state"] == "applied"
     states = {r["receipt_id"]: r["state"] for r in (await listing(_Req(), "h1"))["receipts"]}
     assert states[rid] == "applied"
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_message_can_be_taken_back_and_no_later_turn_carries_it():
+    run, release = await _live("s-back")
+    rid = agent_runs.queue_send_after_receipt("s-back", "and then the tests", owner="alice")["receipt_id"]
+    kept = agent_runs.queue_send_after_receipt("s-back", "and the docs", owner="alice")["receipt_id"]
+    assert sj.withdraw(rid, owner="bob") is None
+    rec = sj.withdraw(rid, owner="alice")
+    assert rec["state"] == "withdrawn" and rec["text"] == "and then the tests"
+    assert sj.withdraw(rid, owner="alice") is None
+    release.set()
+    await asyncio.wait_for(run.task, 5)
+    assert [m["receipt_id"] for m in sj.claim_send_after("s-back", owner="alice")] == [kept]
+    assert sj.withdraw(kept, owner="alice") is None      # handed to the client: too late
+    assert rid not in [r["receipt_id"] for r in sj.undelivered("s-back")]
+
+
+@pytest.mark.asyncio
+async def test_a_long_message_with_line_breaks_is_kept_whole():
+    run, release = await _live("s-long")
+    text = "first line\n\n    indented = 1\n" + "x" * 9000
+    after = agent_runs.queue_send_after_receipt("s-long", text, owner="alice")["receipt_id"]
+    now = agent_runs.queue_steer_receipt("s-long", text, owner="alice")["receipt_id"]
+    assert sj.get(after)["text"] == text and sj.get(now)["text"] == text
+    assert agent_runs.take_steers("s-long")[0]["text"] == text
+    assert sj.get(now)["state"] == "drained"
+    release.set()
+    await asyncio.wait_for(run.task, 5)

@@ -1519,22 +1519,31 @@ class _Lane:
     def positions(self) -> Dict[str, int]:
         return {r.run_id: i + 1 for i, r in enumerate(self.waiting)}
 
-    async def acquire(self, run: _Run) -> None:
+    async def acquire(self, run: _Run) -> bool:
+        """Wait for a slot; True when one was taken (and has to be released).
+        A run paused while it waits leaves the queue without one: it goes on
+        only to its first safe point, which ends it before it asks a model."""
         limit = self.limit
         if limit <= 0:
-            return
+            return False
         cond = self._condition()
         self.waiting.append(run)
         try:
             async with cond:
                 while True:
+                    if run.pause_requested:
+                        self.waiting.remove(run)
+                        run.queued_position = 0
+                        self._broadcast_positions()
+                        cond.notify_all()
+                        return False
                     if self.active < limit and self.waiting and self.waiting[0] is run:
                         self.waiting.pop(0)
                         self.active += 1
                         run.queued_position = 0
                         _publish(run, "data: " + json.dumps({"type": "queue_status", "queued": False, "position": 0, "lane": self.name}) + "\n\n")
                         self._broadcast_positions()
-                        return
+                        return True
                     pos = self.waiting.index(run) + 1 if run in self.waiting else 0
                     if pos != run.queued_position:
                         run.queued_position = pos
@@ -1559,6 +1568,12 @@ class _Lane:
                 r.queued_position = pos
                 _publish(r, "data: " + json.dumps({"type": "queue_status", "queued": True, "position": pos,
                                                    "lane": self.name, "active": self.active}) + "\n\n")
+
+    async def nudge(self) -> None:
+        """Have every waiting run look again at whether it still waits."""
+        cond = self._condition()
+        async with cond:
+            cond.notify_all()
 
     async def prioritize(self, run_id: str) -> bool:
         """ACT-05: move a still-waiting run to the front of this lane's FIFO
@@ -1665,8 +1680,7 @@ async def _drain(session_id: str, run: _Run, agen: AsyncGenerator[str, None],
             if prev_task is not None and not prev_task.done():
                 await asyncio.wait({prev_task})
             if lane is not None:
-                await lane.acquire(run)
-                acquired = lane.limit > 0
+                acquired = await lane.acquire(run)
             async for event in agen:
                 yield event
         finally:
@@ -2025,6 +2039,14 @@ def request_pause(session_id: str, expected_run_id: Optional[str] = None) -> boo
     if expected_run_id and run.run_id != expected_run_id:
         return False
     run.pause_requested = True
+    lane = _LANES.get(run.lane) if run.queued_position > 0 else None
+    if lane is not None:
+        # Nothing of its own is running yet: it leaves the queue now instead of
+        # waiting for its turn only to stop.
+        try:
+            asyncio.get_running_loop().create_task(lane.nudge())
+        except RuntimeError:
+            pass
     return True
 
 
@@ -2039,6 +2061,10 @@ def take_pause_request(session_id: str) -> bool:
     return True
 
 
+#: One limit for the queue, its receipt and the route (src/steering_journal.py).
+STEER_TEXT_MAX = 100_000
+
+
 def queue_steer_receipt(session_id: str, text: str, source: str = "user",
                         expected_run_id: Optional[str] = None,
                         owner: str = "", client_steer_id: str = "") -> Optional[Dict[str, Any]]:
@@ -2047,7 +2073,7 @@ def queue_steer_receipt(session_id: str, text: str, source: str = "user",
     session run instead of a delegated worker). Returns a receipt that says
     what happened to it so far -- ``queued`` means accepted into the queue,
     not read -- or None when nothing was queued."""
-    text = " ".join(str(text or "").split()).strip()
+    text = str(text or "").strip()
     if not text:
         return None
     run = _RUNS.get(session_id)
@@ -2056,14 +2082,14 @@ def queue_steer_receipt(session_id: str, text: str, source: str = "user",
     if expected_run_id and run.run_id != expected_run_id:
         return None
     source = "supervisor" if source == "supervisor" else "user"
-    entry: Dict[str, Any] = {"text": text[:4000], "source": source}
+    entry: Dict[str, Any] = {"text": text[:STEER_TEXT_MAX], "source": source}
     if client_steer_id:
         # The client's own name for this instruction, echoed in its stream
         # event and saved message so the client can tell it from same words.
         entry["client_steer_id"] = client_steer_id
     run.steer_queue.append(entry)
-    receipt = _journal_steer(session_id, run, text[:4000], source, "steer", owner)
-    run.steer_receipts.append({"id": receipt["receipt_id"], "text": text[:4000], "state": "queued", "owner": owner})
+    receipt = _journal_steer(session_id, run, text[:STEER_TEXT_MAX], source, "steer", owner)
+    run.steer_receipts.append({"id": receipt["receipt_id"], "text": text[:STEER_TEXT_MAX], "state": "queued", "owner": owner})
     return receipt
 
 
@@ -2134,7 +2160,7 @@ def queue_send_after_receipt(session_id: str, text: str, source: str = "user",
                              expected_run_id: Optional[str] = None, owner: str = "") -> Optional[Dict[str, Any]]:
     """Hold a message for delivery as a NEW turn once this one ends. The
     receipt is ``queued`` until the client claims and sends it."""
-    text = " ".join(str(text or "").split()).strip()
+    text = str(text or "").strip()
     if not text:
         return None
     run = _RUNS.get(session_id)
@@ -2143,8 +2169,8 @@ def queue_send_after_receipt(session_id: str, text: str, source: str = "user",
     if expected_run_id and run.run_id != expected_run_id:
         return None
     source = "supervisor" if source == "supervisor" else "user"
-    run.send_after_queue.append({"text": text[:4000], "source": source})
-    return _journal_steer(session_id, run, text[:4000], source, "send_after", owner)
+    run.send_after_queue.append({"text": text[:STEER_TEXT_MAX], "source": source})
+    return _journal_steer(session_id, run, text[:STEER_TEXT_MAX], source, "send_after", owner)
 
 
 def queue_send_after(session_id: str, text: str, source: str = "user",

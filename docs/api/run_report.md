@@ -32,6 +32,7 @@ All routes need a user and are scoped to the caller (a session you do not own is
 | `GET /api/chat/steer/{session_id}/receipts` | Every message sent to a live run and its state. |
 | `POST /api/chat/steer/{session_id}/claim` | Hands the client the "send after" messages whose run has ended (none while a run is active or a card is pending). |
 | `POST /api/chat/steer/receipt/{id}/ack` | The client sent the claimed message as a turn. |
+| `DELETE /api/chat/steer/receipt/{id}` | Takes back a "send after" message that still waits (state `withdrawn`); answers with its text. 409 once it is on its way. |
 
 Agents reach the same four views through the built-in tool `run_report`
 (`view` = `effects`, `ledger`, `cost`, `orphans`) and the workers MCP server's
