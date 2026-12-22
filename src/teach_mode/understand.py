@@ -844,6 +844,14 @@ def _place(step: Mapping[str, Any]) -> Tuple[Any, ...]:
     return (window.get("origin"), window.get("path")) if window.get("origin") else (window.get("app"), window.get("title"))
 
 
+_KEYS = {"es": {"enter": "Intro", "shift": "Mayús", "win": "Windows", "space": "Espacio", "delete": "Supr", "backspace": "Retroceso", "tab": "Tabulador"}, "en": {"win": "Windows"}}
+
+
+def keys_said(keys: Any, lang: str) -> str:
+    """``ctrl+enter`` as the keyboard has it written: Ctrl+Intro."""
+    return "+".join(_KEYS[lang].get(k, k[:1].upper() + k[1:]) for k in str(keys or "").split("+"))
+
+
 def outline(step: Mapping[str, Any], values: Values) -> Dict[str, str]:
     """The step in a sentence, with the parameter's name instead of the value of that day."""
     target = step.get("target") or {}
@@ -854,10 +862,10 @@ def outline(step: Mapping[str, Any], values: Values) -> Dict[str, str]:
     row = f" ({{{anchor['param']}}})" if anchor.get("param") else ""
     es = {"open": f"Abre {step.get('url', '')}", "click": f"Pulsa «{name}»{row}", "dblclick": f"Doble clic en «{name}»{row}", "rightclick": f"Clic derecho en «{name}»{row}",
           "type": f"Escribe «{shown}» en «{name}»", "select": f"Elige «{shown}» en «{name}»", "check": f"Marca «{name}»{row}", "uncheck": f"Desmarca «{name}»{row}",
-          "key": f"Pulsa {step.get('keys', '')}", "file": f"Adjunta «{shown}» en «{name}»", "drag": f"Arrastra «{(step.get('source') or {}).get('name', '')}» a «{name}»"}
+          "key": f"Pulsa {keys_said(step.get('keys'), 'es')}", "file": f"Adjunta «{shown}» en «{name}»", "drag": f"Arrastra «{(step.get('source') or {}).get('name', '')}» a «{name}»"}
     en = {"open": f"Opens {step.get('url', '')}", "click": f"Presses “{name}”{row}", "dblclick": f"Double-clicks “{name}”{row}", "rightclick": f"Right-clicks “{name}”{row}",
           "type": f"Types “{shown}” in “{name}”", "select": f"Chooses “{shown}” in “{name}”", "check": f"Ticks “{name}”{row}", "uncheck": f"Unticks “{name}”{row}",
-          "key": f"Presses {step.get('keys', '')}", "file": f"Attaches “{shown}” to “{name}”", "drag": f"Drags “{(step.get('source') or {}).get('name', '')}” to “{name}”"}
+          "key": f"Presses {keys_said(step.get('keys'), 'en')}", "file": f"Attaches “{shown}” to “{name}”", "drag": f"Drags “{(step.get('source') or {}).get('name', '')}” to “{name}”"}
     if step.get("secret"):
         return {"es": f"Escribes tú «{name}»", "en": f"You type “{name}”"}
     if kind.get("kind") == "read":

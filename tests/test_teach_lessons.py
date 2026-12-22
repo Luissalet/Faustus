@@ -277,6 +277,7 @@ def test_a_task_in_the_windows_of_the_computer_names_its_window_in_every_step():
     assert all(a["surface"] == "pc" and a["window"] == window for a in args) and [a["action"] for a in args] == ["type", "type", "select", "type", "check", "click"]
     assert args[3]["secret"] is True and "value" not in args[3] and not any(a.get("optional") for a in args)     # it signs, it is not a way in
     assert args[-1]["commit"] and {p["name"] for p in plan["params"]} == {"concepto", "importe", "proveedor"}
+    assert understand.outline(step(7, "key", keys="ctrl+enter"), understand.Values({}, (), {}, {})) == {"es": "Pulsa Ctrl+Intro", "en": "Presses Ctrl+Enter"}
 
 
 def test_a_run_that_needs_the_person_says_so_in_the_chat(family):

@@ -19,6 +19,9 @@ const WHY: Record<string, string> = {
 };
 const say = (label: api.Label) => (getLang() === 'es' ? label.es : label.en) ?? label.en ?? label.es ?? '';
 
+const KEYS_ES: Record<string, string> = { enter: 'Intro', shift: 'Mayús', space: 'Espacio', delete: 'Supr', backspace: 'Retroceso', tab: 'Tabulador' };
+const keysSaid = (keys: string) => keys.split('+').map((k) => (k === 'win' ? 'Windows' : (getLang() === 'es' && KEYS_ES[k]) || k.charAt(0).toUpperCase() + k.slice(1))).join('+');
+
 function didText(s: api.DidStep): string {
   const name = s.target?.name || s.target?.role || '';
   const row = s.target?.of && s.target.row ? ` (${s.target.row[0]})` : '';
@@ -29,7 +32,7 @@ function didText(s: api.DidStep): string {
     case 'select': return t('Choose “{value}” in “{name}”', { value, name });
     case 'check': return t('Tick “{name}”', { name: name + row });
     case 'uncheck': return t('Untick “{name}”', { name: name + row });
-    case 'key': return t('Press {keys}', { keys: s.keys ?? '' });
+    case 'key': return t('Press {keys}', { keys: keysSaid(s.keys ?? '') });
     case 'file': return t('Attach “{value}” to “{name}”', { value, name });
     case 'drag': return t('Drag “{value}” to “{name}”', { value: s.source?.name ?? '', name });
     default: return t('Press “{name}”', { name: name + row });
