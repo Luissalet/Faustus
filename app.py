@@ -249,6 +249,7 @@ _TIMEOUT_EXEMPT_PREFIXES = (
     "/api/app-dock/events",  # SSE: the host listens for the whole time the chat is open
     "/api/surfaces/events",  # SSE: Pizarra / Hoja windows listen while the chat is open
     "/api/panels",  # panel_check opens a headless browser; loop cards run measuring commands N times
+    "/api/miniapps",  # checking an app opens a headless browser
     "/api/loop-cards",
     "/api/loop-improve",  # improvement runs and the prompt mirror read and write job files
     "/api/goldfish",
@@ -560,6 +561,8 @@ if AUTH_ENABLED:
             # The Hub's front page also shows the night's pieces and carries the person's decision on them.
             auth_header = request.headers.get("authorization", "")
             _night = path == "/api/night-shift" or path.startswith("/api/night-shift/")
+            # ...and the mini apps: the Desk lists them, shows them and asks for new ones.
+            _night = _night or path == "/api/miniapps" or path.startswith(("/api/miniapps/", "/api/family/things", "/api/family/material"))
             if ((_night or request.method == "GET" and path == "/api/family/fleet") and auth_header.startswith("Bearer ")
                     and not auth_header.startswith("Bearer ody_")):
                 from src import hoard_hub as _hub_credential
@@ -1410,6 +1413,9 @@ app.include_router(setup_annotation_routes())
 # User panels (src/panels.py) and Loop Cards (src/loop_card.py).
 from routes.panel_routes import setup_panel_routes
 app.include_router(setup_panel_routes())
+# Mini apps (src/miniapps): made from a sentence, used in the conversation, in their own window and on the phone.
+from routes.miniapp_routes import setup_miniapp_routes
+app.include_router(setup_miniapp_routes())
 from routes.loop_card_routes import setup_loop_card_routes
 app.include_router(setup_loop_card_routes())
 # Draft with an elephant, review with goldfish (src/goldfish.py).
@@ -2976,6 +2982,11 @@ async def _startup_event():
     _supervisor.spawn(_artifact_manifest_backfill(), name="artifact-manifest-backfill")
     from src.media_scheduler import scheduler_loop as _media_loop
     _supervisor.spawn(_media_loop(), name="media-continuation")
+    # Mini apps: the notices they leave for later, and the weekly round that keeps the saved ones opening.
+    from src.miniapps.health import watch as _miniapp_round
+    from src.miniapps.reminders import watch as _miniapp_reminders
+    _supervisor.spawn(_miniapp_round(), name="miniapp-round")
+    _supervisor.spawn(_miniapp_reminders(), name="miniapp-reminders")
 
     if _tasks_inprocess not in ("0", "false", "no", "off", ""):
         from src.night.shift import loop as _night_loop

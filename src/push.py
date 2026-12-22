@@ -623,6 +623,8 @@ _URL_BY_KIND = {
     # What stopped after failing the same way opens its last attempt.
     "request_stalled": lambda e: f"/studio?s={e.get('session_id')}" if e.get("session_id") else "/studio",
     "reminder": lambda e: "/notes",
+    # A notice of a mini app opens that app (src/miniapps/reminders.py).
+    "miniapp": lambda e: str((e.get("data") or {}).get("url") or "/panels"),
     # A mention or a question in the Agora opens its conversation (src/agora_watch.py names the place).
     "agora_mention": lambda e: _agora_url(e),
     "agora_question": lambda e: _agora_url(e),

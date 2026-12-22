@@ -196,6 +196,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Studio on this origin. Inline script is the point of it; it may load libraries from the
         # usual public CDNs and call any HTTPS API (the owner's own page, like any app they open).
         is_panel_page = path.startswith("/api/panels/") and path.endswith("/page")
+        # A mini app (routes/miniapp_routes.py): /apps/{id} is its window, framed by the conversation, and /apps/{id}/page the app.
+        # It asks nothing of the internet: what a saved app needs is in its folder and in the kit it was tested with.
+        is_miniapp = path.startswith("/apps/")
 
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -229,6 +232,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "worker-src 'self' blob:; "
                 "connect-src 'self' https: wss:; "
                 "frame-ancestors 'self'"
+            )
+        elif is_miniapp:
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self)"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+                "font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; "
+                "connect-src 'self'; frame-src 'self'; frame-ancestors 'self'"
             )
         elif is_report:
             response.headers["Content-Security-Policy"] = (

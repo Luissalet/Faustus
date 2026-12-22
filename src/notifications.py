@@ -52,7 +52,7 @@ RING_SIZE = 200
 #: deliberate choice, not a drift.
 KINDS = (
     "turn_finished", "turn_error", "approval_pending", "approval_resolved",
-    "task_finished", "reminder",
+    "task_finished", "reminder", "miniapp",
 )
 
 _lock = threading.RLock()

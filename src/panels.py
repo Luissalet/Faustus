@@ -10,6 +10,10 @@ Layout, one folder per panel under DATA_DIR/panels/<id>/:
     panel.db              the panel's own SQLite database (faustus.db, src/panel_db.py)
     actions.json          its server actions, run now or on a schedule (faustus.actions, src/panel_actions.py)
     actions_state.json    the last runs of those actions
+    files/                pictures a mini app keeps
+
+A panel whose panel.json has an `app` part is a mini app: written with a kit from one sentence, tested and
+kept by src/miniapps. Everything here works the same for it.
 
 The page is served on Faustus' own origin (GET /api/panels/{id}/page) inside an iframe.
 `faustus-panel.js` (served by routes/panel_routes.py, see PANEL_HELPER_JS) gives it
@@ -101,7 +105,10 @@ def _read_meta(d: Path) -> Dict[str, Any]:
 
 
 def _public(meta: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: meta.get(k) for k in ("id", "name", "icon", "description", "order", "version", "created", "updated")}
+    out = {k: meta.get(k) for k in ("id", "name", "icon", "description", "order", "version", "created", "updated")}
+    if isinstance(meta.get("app"), dict):       # a mini app (src/miniapps/store.py)
+        out["app"] = meta["app"]
+    return out
 
 
 def _check_html(html: Any) -> str:

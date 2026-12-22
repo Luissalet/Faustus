@@ -1,0 +1,167 @@
+"""The kit of the mini apps in a real browser: what is promised to the apps already made.
+
+Every finished app that comes with Faustus (patterns/ and examples/) is used as `probe.py` uses a new one: everything
+pressed, on a phone, empty and four hundred days later. A change of the kit that breaks one of them breaks this test:
+that is the contract that lets an app of today open in a year.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from src import constants as constants_mod
+from src.miniapps import data, kits, probe, shell, store
+
+FINISHED = sorted([*(probe.JS.parent.parent / "patterns").glob("*.js"), *(probe.JS.parent.parent / "examples").glob("*.js")])
+THINGS = [{"uri": f"hoard://demo/x/{i}", "app": "demo", "app_name": "Demo", "kind": "x", "type": "x", "title": t, "summary": "uno"} for i, t in enumerate(("Lentejas", "Paella", "Tortilla", "Gazpacho"))]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def browser():
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            pw.chromium.launch(headless=True).close()
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"no browser: {str(exc).splitlines()[0][:120]}")
+
+
+def reader(what, args):
+    return {"ok": True, "things": THINGS} if what == "things" else {"ok": True, "json": {"title": "Lentejas"}} if what == "thing" else {"ok": True, "result": {"items": []}}
+
+
+def use(code, name="Prueba", kept=None, **kw):
+    page = shell.compose(name, code)
+    raw = probe.run(page, {"id": "prueba", "name": name, "lang": "es", "data": kept or {}}, reader=reader, **kw)
+    return probe.report(raw, first_line=shell.line_offset(page)), raw
+
+
+@pytest.mark.parametrize("path", FINISHED, ids=lambda p: p.stem)
+def test_a_finished_app_keeps_working_today_and_in_a_year(path):
+    found, raw = use(path.read_text(encoding="utf-8"), path.stem)
+    assert found["problems"] == [] and len(raw["views"]) == 4 and any(p["does"] == "data" for p in found["pressed"])
+
+
+def test_each_fault_is_said_with_its_place():
+    found, _ = use("""function Mal() {
+  const xs = useList('xs');
+  const [n, setN] = useState(0);
+  return html`<App title="Mal">
+    <Button onClick=${() => xs.ad({ a: 1 })}>Sumar</Button>
+    <Button onClick=${() => { n + 1; }}>Nada</Button>
+    <Button onClick=${() => { while (true) { n; } }}>Colgar</Button>
+    <Text>Suma ${undefined + 1}</Text>
+    <Tarjeta>hola</Tarjeta>
+    <div style="width:700px">ancho</div>
+  </App>`;
+}
+run(Mal);""")
+    text = "\n".join(found["problems"])
+    for part in ("Al pulsar «Sumar»: Uncaught TypeError: xs.ad is not a function (línea 5)", "Bucle sin fin en la línea 7", "«Nada» no hace nada", "No existe el componente <Tarjeta>", "se lee «NaN", "En el móvil: se sale"):
+        assert part.lower() in text.lower(), (part, text)
+    assert "Uncaught SyntaxError" in use("function A() { return 1;; ]\nrun(A);")[0]["problems"][0]
+
+
+def test_the_test_of_time():
+    code = """function Viajes() {
+  const v = useList('viajes');
+  if (!v.length) return html`<App title="Viajes"><Empty title="Sin viajes" /></App>`;
+  const proximo = v.find(x => x.dia >= today());
+  return html`<App title="Viajes"><Big value=${daysBetween(now(), proximo.dia)} label=${proximo.nombre} /></App>`;
+}
+run(Viajes);"""
+    from datetime import date, timedelta
+    kept = {"lists": {"viajes": [{"id": "1", "nombre": "Lisboa", "dia": (date.today() + timedelta(days=40)).isoformat()}]}, "values": {}, "seq": 1}
+    found, raw = use(code, kept=kept)
+    assert raw["views"]["wide"]["problems"] == []
+    assert len(found["problems"]) == 1 and found["problems"][0].startswith("Dentro de un año, con los datos de hoy") and "línea 5" in found["problems"][0]
+
+
+def test_nothing_under_test_reaches_the_internet_or_another_app():
+    found, raw = use("""function A() {
+  const b = () => { fetch('https://example.com/x').catch(() => {}); callApp('kafka', 'deadline_add', { title: 'x' }); notify('hola'); toast('ya'); };
+  return html`<App title="A"><Button onClick=${b}>Enviar</Button></App>`;
+}
+run(A);""")
+    assert [c["what"] for c in raw["calls"]] == ["outside", "call", "notify"] and "internet" in found["problems"][0]
+
+
+def test_a_file_saved_to_disk_opens_without_faustus_keeps_its_changes_and_saves_itself(tmp_path, monkeypatch):
+    from playwright.sync_api import sync_playwright
+    monkeypatch.setattr(constants_mod, "DATA_DIR", str(tmp_path / "data"))
+    a = store.create("Riegos", (probe.JS.parent.parent / "patterns" / "contador.js").read_text(encoding="utf-8"), state="saved")["id"]
+    data.write(a, [{"l": "riegos", "k": "1", "t": "put", "v": {"planta": "Ficus", "at": "2026-12-20T10:00:00+01:00"}}])
+    f = tmp_path / "Riegos.html"
+    f.write_text(store.single_file(a), encoding="utf-8")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        ctx = b.new_context(accept_downloads=True, offline=True)
+        page = ctx.new_page()
+        faults = []
+        page.on("pageerror", lambda e: faults.append(str(e)))
+        page.goto(f.as_uri())
+        page.get_by_role("button", name="Cactus").click()
+        page.wait_for_timeout(400)
+        page.reload()
+        page.wait_for_selector(".k-item")
+        assert page.locator(".k-item").count() == 2 and faults == []
+        with page.expect_download() as down:
+            page.get_by_label("Guardar en un fichero").click()
+        text = open(down.value.path(), encoding="utf-8").read()
+        b.close()
+    monkeypatch.setattr(constants_mod, "DATA_DIR", str(tmp_path / "otro"))
+    back = store.bring(text)
+    assert sorted(i["planta"] for i in data.read(back["id"])["lists"]["riegos"]) == ["Cactus", "Ficus"]
+
+
+def test_two_windows_and_a_cut_network(tmp_path):
+    """The kit against a server that comes and goes: what is done without it goes up later, once."""
+    from playwright.sync_api import sync_playwright
+    page_html = shell.compose("Riegos", (probe.JS.parent.parent / "patterns" / "contador.js").read_text(encoding="utf-8"))
+    state = {"seq": 0, "items": {}, "down": False, "posts": 0}
+
+    def answer(route):
+        u = route.request.url
+        if "/kit/" in u:
+            body, kind = kits.body("1", u.split("/kit/")[1].split("/", 1)[1])
+            return route.fulfill(body=body, content_type=kind)
+        if u.endswith("/page"):
+            return route.fulfill(body=shell.serve(page_html, {"id": "riegos", "name": "Riegos", "lang": "es", "mode": "server", "api": "/api/miniapps/riegos", "data": {}}, kits.current()), content_type="text/html")
+        if "/data" not in u:
+            return route.fulfill(json={"ok": True})
+        if state["down"]:
+            return route.abort()
+        since = 0
+        if route.request.method == "POST":
+            sent = json.loads(route.request.post_data)
+            since = sent["since"]
+            state["posts"] += len(sent["ops"])
+            for op in sent["ops"]:
+                state["seq"] += 1
+                state["items"][op["k"]] = (op["v"], state["seq"])
+        else:
+            since = int(u.split("since=")[1])
+        route.fulfill(json={"ok": True, "seq": state["seq"], "lists": {"riegos": [v for v, s in state["items"].values() if s > since]}, "gone": {}, "values": {}, "changed": True})
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        ctx = b.new_context()
+        ctx.route("**/*", answer)
+        one, two = ctx.new_page(), ctx.new_page()
+        for p in (one, two):
+            p.goto("http://miniapp.test/apps/riegos/page")
+            p.wait_for_selector(".k-app")
+        one.get_by_role("button", name="Ficus").click()
+        two.wait_for_selector(".k-item", timeout=6000)
+        state["down"] = True
+        one.get_by_role("button", name="Cactus").click()
+        one.wait_for_timeout(600)
+        assert one.locator(".k-item").count() == 2 and state["posts"] == 1
+        one.close()
+        state["down"] = False
+        three = ctx.new_page()
+        three.goto("http://miniapp.test/apps/riegos/page")        # opened again: what was left is still there and goes up
+        three.wait_for_function("document.querySelectorAll('.k-item').length === 2")
+        three.wait_for_timeout(800)
+        assert state["posts"] == 2 and len(state["items"]) == 2
+        b.close()

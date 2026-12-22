@@ -74,7 +74,8 @@ def setup_panel_routes() -> APIRouter:
     @router.get("/api/panels")
     async def list_panels(request: Request):
         guard(request)
-        return {"panels": panels.list_panels()}
+        # A mini app is here too once the person keeps it; its drafts live only in their conversation.
+        return {"panels": [p for p in panels.list_panels() if (p.get("app") or {}).get("state") != "draft"]}
 
     @router.post("/api/panels")
     async def create_panel(request: Request):
@@ -292,6 +293,10 @@ def setup_panel_routes() -> APIRouter:
     async def page(panel_id: str, request: Request):
         guard(request)
         try:
+            if (panels.get(panel_id, with_html=False).get("app")):
+                from src.miniapps import store
+                theme = "light" if request.query_params.get("theme") == "light" else "dark"
+                return HTMLResponse(await asyncio.to_thread(store.served, panel_id, theme=theme), headers={"Cache-Control": "no-store"})
             return HTMLResponse(panels.page_html(panel_id), headers={"Cache-Control": "no-store"})
         except panels.PanelError as exc:
             return _fail(exc)
