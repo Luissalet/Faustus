@@ -9737,7 +9737,9 @@ El ámbito de Writer del trabajador confinado admite `wh_document_import` con `{
 
 ## Pruebas y migraciones del esquema
 
-La copia que se toma antes de migrar el esquema de una base de datos va a `backups/pre-migration` junto a la carpeta de datos de esa base (`<repo>/backups` para el `<repo>/data/app.db` por defecto), o a la carpeta que se indique con `ODYSSEUS_BACKUP_DIR` / `FAUSTUS_BACKUP_DIR`. Antes se calculaba desde la raíz del repo aunque la base fuera otra, y cada prueba que arrancaba una base temporal dejaba su copia entre las de la base real. No va dentro de `data/` porque la copia programada archiva todos los `.db` que haya allí.
+La copia que se toma antes de migrar el esquema de una base de datos va a `backups/pre-migration` junto a la carpeta de datos de esa base (`<repo>/backups` para el `<repo>/data/app.db` por defecto), o a la carpeta que se indique con `ODYSSEUS_BACKUP_DIR` / `FAUSTUS_BACKUP_DIR`. Antes se calculaba desde la raíz del repo aunque la base fuera otra, y cada prueba que arrancaba una base temporal dejaba su copia entre las de la base real. No va dentro de `data/` porque la copia programada archiva todos los `.db` que haya allí. Cuando una migración acaba bien se borran las copias de más de dos días, y siempre quedan las dos últimas. Si el disco no tiene sitio para el doble de la base, no se hace la copia y se dice en el registro.
+
+**Volver a un código anterior.** Un código anterior ve que la última lista de pasos apuntada no es la suya y los repite todos; el de su índice de mensajes puede tardar horas con una base grande. Con Faustus parado, `DELETE FROM schema_migrations WHERE applied_at = (SELECT MAX(applied_at) FROM schema_migrations)` en `app.db` deja como última su propia lista: arranca como siempre y con todo lo escrito desde entonces.
 
 El conftest de las pruebas descarta una carpeta de datos, de copias o una `DATABASE_URL` exportadas que apunten al `data/` o `backups/` del repo, y la sesión usa una base y una carpeta de datos temporales. Toma además una instantánea, solo de metadatos y sin abrir la base, de `data/app.db` y de `backups/pre-migration`; `tests/test_repo_data_untouched.py` falla si a esas alturas aparece un fichero nuevo o cambia la fecha o el tamaño de `app.db`, y la sesión termina en fallo si ocurre después. Si falla mientras alguien usa a la vez el Faustus que corre desde ese repo, la causa puede ser ese Faustus escribiendo su propia base. Las copias que ya había no se tocan.
 
@@ -19207,7 +19209,7 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 ## Índice de búsqueda de mensajes
 
 - **Filas localizables** (`core/database.py`). `chat_messages_fts_ids` dice qué fila del índice tiene cada mensaje. Antes, buscarla obligaba a leer el índice entero: una vez por mensaje al migrar (más de tres minutos sin acabar con 98.000 mensajes y 1,6 GB; ahora la migración completa tarda 3 s) y otra por cada mensaje editado o borrado.
-- **Se rehace sola.** Cada migración compara índice y mensajes en una pasada, añade lo que falta y quita lo repetido o huérfano. Cambiar solo los metadatos de un mensaje ya no toca el índice.
+- **Se rehace sola.** Cada migración compara índice y mensajes en una pasada, añade lo que falta y quita lo repetido o huérfano. Va entera en una transacción: si falla o se corta, siguen el índice y los disparadores de antes, y los mensajes nuevos se siguen encontrando. Cambiar solo los metadatos de un mensaje ya no toca el índice.
 - **Pruebas.** `tests/test_chat_fts_migration.py`.
 
 ## Índice de herramientas en el arranque
