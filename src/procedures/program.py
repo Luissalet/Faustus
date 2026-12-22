@@ -61,7 +61,7 @@ class Phrase(str):
 
     def __new__(cls, pattern: str, **values: Any) -> "Phrase":
         made = super().__new__(cls, pattern.format(**values))
-        made.pattern, made.values = pattern, values
+        made.pattern, made.values = pattern, {k: v if isinstance(v, (int, float)) else str(v) for k, v in values.items()}
         return made
 
 

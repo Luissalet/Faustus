@@ -320,7 +320,7 @@ function Detail({ id, onChanged, onGone }: { id: string; onChanged: () => void; 
       <div className="fs-prc__row">
         <h2>{proc.name}</h2>
         <span className="fs-prc__grow" />
-        <Button variant="secondary" size="sm" icon={Power} label={proc.status === 'active' ? t('Turn off') : t('Turn on')} onClick={() => void act(api.setStatus(id, proc.status === 'active' ? 'disabled' : 'active'))} />
+        <Button variant="secondary" size="sm" icon={Power} label={proc.status === 'active' ? t('Disable') : t('Enable')} onClick={() => void act(api.setStatus(id, proc.status === 'active' ? 'disabled' : 'active'))} />
         <Button variant="ghost" size="sm" icon={Trash2} label={t('Delete')} onClick={() => { if (window.confirm(t('Delete “{name}” with its versions, cases and runs?', { name: proc.name }))) void api.remove(id).then(onGone).catch((e) => setError(message(e))); }} />
       </div>
       <Facts proc={proc} />

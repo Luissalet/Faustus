@@ -128,6 +128,8 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
     key = signature(steps)
     if compile_now and (taught := _new_wording(owner, case, steps)):
         return taught
+    if _solved(owner, case):
+        return None
     kept = dict(case)
     kept["id"] = store.add_case(owner, kept, key, source=source)
     if not compile_now:
@@ -136,6 +138,15 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
     if made is None:
         logger.debug("[procedures] not compiled (%s): %s", key[:80], why)
     return made
+
+
+def _solved(owner: str, case: Mapping[str, Any]) -> bool:
+    """Whether a procedure, also one that is off, already answers this request with these calls."""
+    for proc in store.every(owner):
+        read = next((got for phrase in proc["phrases"] if (got := match.reads(proc, phrase, case["request"])) is not None), None)
+        if read is not None and test(proc, [{**case, "inputs": read}])["passed"] == 1:
+            return True
+    return False
 
 
 def _known_order(owner: str, request: str, steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -261,7 +272,7 @@ def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, A
     ask, waiting, talk = ("", ""), None, ""
 
     def keep(row: Optional[Tuple[Dict[str, Any], str]]) -> int:
-        if row is None or store.has_source(owner, row[1]):
+        if row is None or store.has_source(owner, row[1]) or _solved(owner, row[0]):
             return 0
         note(owner, row[0], source=row[1], compile_now=False)
         return 1
@@ -295,7 +306,7 @@ def scan_history(owner: str, *, days: int = 60, most: int = 5000) -> Dict[str, A
             cut += not whole
             case = case_from(ask[1], calls, str(content or ""), at=when.timestamp(), tokens=data.get("total_tokens") or 0,
                              seconds=data.get("total_time") or 0, model=str(data.get("model") or ""), trigger="history", session_id=session_id) if calls else None
-            if case and not borrowed(ask[1], calls, talk):
+            if case and not borrowed(ask[1], useful(case), talk, unseen=True):
                 waiting = (case, f"message:{mid}")
             talk = f"{talk} {str(content or '')[:20_000]}"[-200_000:]
         added += keep(waiting)

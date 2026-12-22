@@ -346,18 +346,19 @@ def leans_on_context(request: str) -> bool:
     return len(request.split()) < 2 or bool(_FOLLOWS.match(request) or _POINTS.search(request))
 
 
-def borrowed(request: str, calls: Sequence[Mapping[str, Any]], before: str) -> str:
+def borrowed(request: str, calls: Sequence[Mapping[str, Any]], before: str, unseen: bool = False) -> str:
     """A value the calls used that neither the request nor their own answers say and the conversation (or the open app) did.
 
-    "How much is it?" answered for the item talked about just before is not a case of "how much is it?".
+    "How much is it?" answered for the item talked about just before is not a case of "how much is it?". ``unseen`` is for a stored
+    turn, where what an app had open is no longer known: any such value counts.
     """
     before, known = fold(before), fold(request)
-    if not before:
+    if not before and not unseen:
         return ""
     for call in calls:
         for _pointer, value in walk(call.get("args") or {}):
             text = fold(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
-            if len(text) < 4 or text in known or text not in before or re.fullmatch(r"[a-z_]+", str(value)):
+            if len(text) < 4 or text in known or not (unseen or text in before) or re.fullmatch(r"[a-z_]+|\d{4}-\d\d-\d\d.*", str(value)):
                 continue
             return str(value)[:80]
         known += " " + fold(json.dumps(call.get("payload"), ensure_ascii=False, default=str))

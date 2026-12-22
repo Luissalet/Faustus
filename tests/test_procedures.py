@@ -223,10 +223,11 @@ def test_the_rule_that_holds_only_the_value_goes_before_the_block_around_it():
 
 def test_a_value_that_only_the_conversation_said_is_borrowed():
     from src.procedures.trace import borrowed
-    calls = product(0, "Taza azul", [{"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4)["steps"]
+    calls = useful(product(0, "Taza azul", [{"id": "p2", "name": "Taza azul"}], "p2", 12.5, 4))
     assert borrowed("¿cuánto cuesta?", calls, "me gusta la Taza azul") == "Taza azul"
     assert borrowed("¿cuánto cuesta Taza azul?", calls, "me gusta la Taza azul") == ""
     assert borrowed("¿cuánto cuesta?", calls, "hola, qué tal") == ""
+    assert borrowed("¿cuánto cuesta?", calls, "", unseen=True) == "Taza azul" and borrowed("¿cuánto cuesta Taza azul?", calls, "", unseen=True) == ""
 
 
 def test_a_page_opened_in_the_browser_is_read_on_its_own_from_then_on(monkeypatch):
@@ -383,3 +384,8 @@ def test_the_stored_conversations_teach_except_what_was_called_wrong(monkeypatch
     db.commit()
     assert detect.scan_history("ada") == {"turns": 4, "added": 3, "cut": 0} and detect.scan_history("ada")["added"] == 0
     assert [p["name"] for p in detect.compile_all("ada")["compiled"]] == ["Cuánto cuesta …"]
+    db.query(database.ChatMessage).update({"id": "again-" + database.ChatMessage.id})
+    db.commit()
+    assert detect.scan_history("ada")["added"] == 0                 # what a procedure already answers is not collected again
+    procedures.set_status("ada", store.every("ada")[0]["id"], "disabled")
+    assert detect.scan_history("ada")["added"] == 0

@@ -17,7 +17,7 @@ from typing import Any, AsyncGenerator, Callable, Dict, List, Mapping, Optional
 from src.procedures import detect, match, pages as page_rules, repair, runner, store
 from src.procedures.compiler import PAGE_TOOLS
 from src.procedures.program import ProcedureError, said
-from src.procedures.trace import WRONG, Recorder, borrowed, case_from, leans_on_context, request_text
+from src.procedures.trace import WRONG, Recorder, borrowed, case_from, leans_on_context, request_text, useful
 
 logger = logging.getLogger(__name__)
 _WORK = ThreadPoolExecutor(max_workers=1, thread_name_prefix="procedures")
@@ -285,14 +285,13 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
     if review is not None:
         _WORK.submit(_quiet, _review, owner, review, request, list(recorder.calls), watch.text, session)
         return
-    calls = _read_before(a["messages"], request, recorder.calls)
-    if leans_on_context(request) or (owed := borrowed(request, calls, _talk(a["messages"]))):
-        logger.debug("[procedures] '%s' is not a case: it leans on the conversation (%s)", request[:80], owed if not leans_on_context(request) else "")
+    if leans_on_context(request) or any(c["tool"] == "procedures_run" for c in recorder.calls):
         return
-    if not any(c["tool"] == "procedures_run" for c in recorder.calls):
-        case = case_from(request, calls, watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
-        if case:
-            _WORK.submit(_quiet, detect.note, owner, case, compile_now=bool(_setting("agent_procedures_learn", True)))
+    case = case_from(request, _read_before(a["messages"], request, recorder.calls), watch.text, tokens=tokens, seconds=took, model=model, trigger=trigger, session_id=session)
+    if case and (owed := borrowed(request, useful(case), _talk(a["messages"]))):
+        logger.debug("[procedures] '%s' is not a case: '%s' was only said in the conversation", request[:80], owed)
+    elif case:
+        _WORK.submit(_quiet, detect.note, owner, case, compile_now=bool(_setting("agent_procedures_learn", True)))
 
 
 def _quiet(work: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
