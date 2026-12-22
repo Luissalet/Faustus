@@ -138,7 +138,7 @@ const STATE_LABEL: Record<ConnectorState, string> = {
 const STATE_TONE: Record<ConnectorState, 'ok' | 'warn' | 'bad' | 'muted'> = {
   orphaned: 'warn',
   unconfigured: 'muted',
-  app_off: 'warn',
+  app_off: 'muted', // closed is not broken
   connecting: 'warn',
   available: 'ok',
   error: 'bad',

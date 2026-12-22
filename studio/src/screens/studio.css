@@ -2108,6 +2108,13 @@ button.fs-studio__git-chip:hover {
   min-inline-size: 0;
 }
 
+/* One line, also on a phone: there it says what is wrong and what to do. */
+@media (max-width: 480px) {
+  .fs-model-away__then {
+    display: none;
+  }
+}
+
 .fs-studio__notice-text {
   flex: 1;
   margin: 0;

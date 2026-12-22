@@ -24,7 +24,7 @@ export function ModelAway({ endpointId, model, held, onLoad, onBack }: { endpoin
   const then = held ? t('What you write stays here.') : t('What you send is answered when it is back.');
   return (
     <div className="fs-studio__notice fs-model-away" role="status" data-state={state} data-testid="model-away">
-      <span>{state === 'loading' ? t('The model is being loaded.') : t('The model is unloaded.')} {then}</span>
+      <span>{state === 'loading' ? t('The model is being loaded.') : t('The model is unloaded.')}<span className="fs-model-away__then"> {then}</span></span>
       {state === 'away' && <Button size="sm" label={t('Load the model')} onClick={onLoad} testId="model-away-load" />}
     </div>
   );

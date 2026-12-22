@@ -3858,6 +3858,7 @@ export const es: Record<string, string> = {
   "Folder path": "Ruta de la carpeta",
   "Folder to run in (optional)": "Carpeta donde ejecutar (opcional)",
   "Folder: `{ws}`": "Carpeta: `{ws}`",
+  "Folder: {path}": "Carpeta: {path}",
   "Folders": "Carpetas",
   "Folders allowed for good": "Carpetas permitidas para siempre",
   "Folders outside the workspace the agent may read; one per line or comma-separated.": "Carpetas fuera del workspace que el agente puede leer; una por línea o separadas por comas.",

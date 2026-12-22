@@ -35,9 +35,9 @@ export function ColoursNote() {
     if (answered()) return;
     let alive = true;
     void (async () => {
-      const [pref] = await Promise.all([getJson<{ value?: unknown }>(PREF).catch(() => null), appearanceRead]);
+      const [pref, read] = await Promise.all([getJson<{ value?: unknown }>(PREF).catch(() => null), appearanceRead]);
       // Without an answer from the server nobody knows whether it was said already.
-      if (!alive || !pref) return;
+      if (!alive || !pref || !read) return;
       if (pref.value) { try { window.localStorage.setItem(KEY, String(pref.value)); } catch { /* private mode */ } return; }
       const theme = getTheme();
       if (theme.name === 'studio' || !theme.colors) answer('worn');

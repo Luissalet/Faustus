@@ -102,6 +102,7 @@
 
 .fs-agents__leases-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--fs-space-2);
 }

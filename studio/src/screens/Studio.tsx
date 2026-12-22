@@ -1272,7 +1272,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       const res = await pickNative('folder', workspace);
       if (res.status === 'ok' && res.path) {
         setWorkspace(res.path);
-        say(`Carpeta: ${res.path}`);
+        say(t('Folder: {path}', { path: res.path }));
       } else if (res.status === 'unavailable') {
         setWsOpen(true);
       } else if (res.detail) {

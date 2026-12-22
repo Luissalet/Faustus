@@ -2522,6 +2522,7 @@ Focus a window	Enfocar una ventana
 Folder	Carpeta
 Folder path	Ruta de la carpeta
 Folder: `{ws}`	Carpeta: `{ws}`
+Folder: {path}	Carpeta: {path}
 Folders	Carpetas
 Folders allowed for good	Carpetas permitidas para siempre
 Folders outside the workspace the agent may read; one per line or comma-separated.	Carpetas fuera del workspace que el agente puede leer; una por línea o separadas por comas.
