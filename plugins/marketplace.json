@@ -34,7 +34,7 @@
     {"id": "prospero", "repository_url": "https://github.com/Luissalet/ProsperosHoard.git", "required": false},
     {"id": "pygmalion", "repository_url": "https://github.com/Luissalet/PygmalionsHoard.git", "required": false},
     {"id": "scheherazade", "repository_url": "https://github.com/Luissalet/ScheherazadesHoard.git", "required": false},
-    {"id": "tantalus", "repository_url": "https://github.com/Luissalet/TantalusHoard.git", "required": false},
+    {"id": "tantalus", "repository_url": "https://github.com/Luissalet/HermesHoard.git", "required": false},
     {"id": "vitruvius", "repository_url": "https://github.com/Luissalet/VitruviusHoard.git", "required": false},
     {"id": "vulcan", "repository_url": "https://github.com/Luissalet/VulcanHoard.git", "required": false},
     {"id": "writer", "repository_url": "https://github.com/Luissalet/Writers-Hoard-Desktop.git", "required": false}

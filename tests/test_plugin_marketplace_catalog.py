@@ -56,7 +56,7 @@ def test_verified_home_and_story_repositories_are_optional_catalog_entries():
     assert entries["scheherazade"] == {"id": "scheherazade",
         "repository_url": "https://github.com/Luissalet/ScheherazadesHoard.git", "required": False}
     assert entries["tantalus"] == {"id": "tantalus",
-        "repository_url": "https://github.com/Luissalet/TantalusHoard.git", "required": False}
+        "repository_url": "https://github.com/Luissalet/HermesHoard.git", "required": False}
     assert entries["phileas"] == {"id": "phileas",
         "repository_url": "https://github.com/Luissalet/PhileasHoard.git", "required": False}
 
