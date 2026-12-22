@@ -208,7 +208,14 @@ def _is_browser_connection(server_id: str) -> bool:
     (which restarts the SHARED connection specifically) is deliberately NOT
     gated by this — a session-scoped call must never restart another
     session's or the shared browser's process."""
-    return server_id == BROWSER_MCP_SERVER_ID or server_id.startswith(BROWSER_MCP_SERVER_ID + ":")
+    return server_id == BROWSER_MCP_SERVER_ID or _is_chat_browser(server_id)
+
+
+def _is_chat_browser(server_id: str) -> bool:
+    """A browser that belongs to one chat. It comes and goes with its turns,
+    and what it offers is in no listing: not in the prompt, the schemas or the
+    tool index, which only have the shared browser's."""
+    return server_id.startswith(BROWSER_MCP_SERVER_ID + ":")
 
 
 @contextmanager
@@ -1485,30 +1492,35 @@ class McpManager:
         the host's connector already offers (src/mcp_family.py)."""
         from src import mcp_family
 
-        offered = self._offered()
-        key = (self._generation, tuple((sid, id(tools), len(tools)) for sid, tools in offered.items()),
-               tuple(self._display_name(sid) for sid in offered))
+        configured = {sid: tools for sid, tools in self._offered().items() if not self.is_builtin(sid)}
+        names = {sid: self._display_name(sid) for sid in configured}
+        listed = tuple((sid, id(tools), len(tools), names[sid]) for sid, tools in configured.items())
+        key = (self._generation, listed)
         cached = self._alias_cache
         if cached is not None and cached[0] == key:
             return cached[1]
-        book = mcp_family.EMPTY
+        book, made_from = mcp_family.EMPTY, None
         try:
             from src import connector_sidecar, plugins
 
             loaded = plugins.load_plugins()
             absorbed = mcp_family.absorbed_from(loaded)
-            configured = {sid: tools for sid, tools in offered.items() if not self.is_builtin(sid)}
             if len(configured) > 1:
-                names = {sid: self._display_name(sid) for sid in configured}
                 linked = {row.get("server_id"): row.get("preset_id")
                           for row in connector_sidecar.list_connectors(redact=True)}
                 presets = mcp_family.presets_for(names, linked, loaded)
-                book = mcp_family.build(configured, names, presets, absorbed,
-                                        preferred=[sid for sid in linked if sid])
-                book = mcp_family.add_common(book, configured, names, presets)
+                preferred = [sid for sid in linked if sid]
+                # The generation also moves for what the book is not made from.
+                made_from = (listed, presets, absorbed, preferred)
+                if cached is not None and cached[2] is not None and cached[2] == made_from:
+                    book = cached[1]
+                else:
+                    book = mcp_family.build(configured, names, presets, absorbed, preferred=preferred)
+                    book = mcp_family.add_common(book, configured, names, presets)
         except Exception:  # noqa: BLE001 - without aliases the catalogue is only longer
             logger.warning("could not work out the aliases of folded connectors", exc_info=True)
-        self._alias_cache = (key, book)
+        # The definitions stay alive with the book, so an identity is not used twice.
+        self._alias_cache = (key, book, made_from, list(configured.values()))
         return book
 
     def app_servers(self) -> Dict[str, str]:
@@ -1690,7 +1702,7 @@ class McpManager:
             if res:
                 if server_id in self._saved_tools:
                     self._saved_names[server_id] = name
-                self._generation += 1
+                self._listing_moved(server_id)
             return res
         except Exception as e:
             logger.error(f"Failed to connect MCP server {name} ({server_id}): {e}")
@@ -2129,6 +2141,7 @@ class McpManager:
             except Exception as e:
                 logger.warning(f"Error closing MCP server {server_id}: {e}")
 
+        known = server_id in self._sessions or server_id in self._tools or server_id in self._connections
         self._sessions.pop(server_id, None)
         self._tools.pop(server_id, None)
         self._connections.pop(server_id, None)
@@ -2138,8 +2151,19 @@ class McpManager:
             connector_skills.drop(server_id)
         except Exception:  # noqa: BLE001
             pass
-        self._generation += 1
+        if not known:
+            return
+        self._listing_moved(server_id)
         logger.info(f"MCP server disconnected: {server_id}")
+
+    def _listing_moved(self, server_id: str) -> None:
+        """What the servers offer has changed: whoever keeps something made
+        from it makes it again. Every turn closes its chat's browser, most
+        often one that was never opened, and with thousands of tools connected
+        that remade the aliases, the index and the router's catalogue before
+        each request: three seconds of every turn."""
+        if not _is_chat_browser(server_id):
+            self._generation += 1
 
     async def disconnect_all(self):
         """Disconnect from all MCP servers, including ones still connecting."""
@@ -2450,6 +2474,8 @@ class McpManager:
         if self._sessions.get(server_id) is not session:
             logger.info(f"MCP server {server_id}: tools/list_changed refresh outlived its session; dropped")
             return
+        if tools and tools == self._tools.get(server_id):
+            return  # it says so out of habit: the same definitions stay, and so does what was made from them
         self._tools[server_id] = tools
         conn = self._connections.get(server_id)
         if isinstance(conn, dict):
@@ -3817,7 +3843,7 @@ class McpManager:
 
         cache_key = (
             frozenset((k, frozenset(v)) for k, v in (disabled_map or {}).items()),
-            len(self._tools),
+            sum(not _is_chat_browser(sid) for sid in self._tools),
             self._generation,
             id(self.alias_book()),
             # The browser policy (toggle / code-execution opt-in) is read

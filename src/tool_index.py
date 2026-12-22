@@ -784,6 +784,7 @@ class ToolIndex:
         )
         self._fingerprint = ""
         self._mcp_generation = -1
+        self._mcp_indexed: Optional[tuple] = None  # the listing the index and the router were made from
         # What each lane holds for MCP tools right now (id -> indexed text).
         self._mcp_synced: Dict[str, Dict[str, str]] = {}
         self._healthy = True
@@ -926,8 +927,15 @@ class ToolIndex:
             return
 
         docs, ids, metadatas = self._mcp_listing(mcp_mgr, disabled_map)
-        self._set_corpus("mcp", dict(zip([m["tool_name"] for m in metadatas], docs)))
         rows = _mcp_router_tools(mcp_mgr, disabled_map, metadatas, docs)
+        listing = (tuple(ids), tuple(docs), tuple(rows), id(self._router))
+        if ids and self._mcp_indexed == listing and self._apps_of(mcp_mgr) == getattr(self, "_app_servers", None):
+            # The generation moved and the listing did not: a server that came
+            # back with the tools it had.
+            self._mcp_generation = gen
+            return
+        self._mcp_indexed = None
+        self._set_corpus("mcp", dict(zip([m["tool_name"] for m in metadatas], docs)))
         if rows:
             tool_router.write_tools([*_builtin_router_tools(), *rows])
         if self._router is not None:
@@ -982,12 +990,10 @@ class ToolIndex:
             logger.warning("MCP tool indexing failed in all embedding lanes")
             return
         self._mcp_generation = gen
-        try:
-            apps = mcp_mgr.app_servers() if hasattr(mcp_mgr, "app_servers") else {}
-            self._app_servers = dict(apps) if isinstance(apps, dict) else {}
-        except Exception as e:  # noqa: BLE001 - search works without the app lane
-            logger.debug("app topics not refreshed: %s", e)
-        if self._app_servers:
+        apps = self._apps_of(mcp_mgr)
+        if apps is not None:
+            self._app_servers = apps
+        if getattr(self, "_app_servers", None):
             try:
                 for lane in self._lanes:
                     if self._subject_scale(lane):
@@ -996,8 +1002,20 @@ class ToolIndex:
             except Exception as e:  # noqa: BLE001 - the first request computes them then
                 logger.debug("app subjects not prepared: %s", e)
         self._renew_catalogue()
+        if len(self._mcp_synced) == len(self._lanes):
+            self._mcp_indexed = listing
         if changed:
             logger.info("Indexed %d MCP tools (%d changed)", len(docs), changed)
+
+    @staticmethod
+    def _apps_of(mcp_mgr) -> Optional[Dict[str, str]]:
+        """App -> the connector that offers its tools; None when it cannot be read."""
+        try:
+            apps = mcp_mgr.app_servers() if hasattr(mcp_mgr, "app_servers") else {}
+            return dict(apps) if isinstance(apps, dict) else {}
+        except Exception as e:  # noqa: BLE001 - search works without the app lane
+            logger.debug("app topics not refreshed: %s", e)
+            return None
 
     # -- the router -----------------------------------------------------------
 

@@ -48,6 +48,25 @@ def test_a_generation_bump_with_the_same_tools_embeds_nothing(monkeypatch, tmp_p
     assert {row["id"] for row in index.corpus_rows()} >= {"mcp__h__a", "mcp__h__b"}
 
 
+def test_nothing_is_made_again_from_the_same_listing(monkeypatch, tmp_path):
+    index, _encoded = _index(monkeypatch, tmp_path)
+    made = []
+    monkeypatch.setattr(index, "_renew_catalogue", lambda: made.append("catalogue"))
+    mgr = Mgr({"mcp__h__a": "read the calendar", "mcp__h__b": "send a note"})
+    index.index_mcp_tools(mgr)
+    mgr._generation += 1
+    index.index_mcp_tools(mgr)
+    assert made == ["catalogue"] and index._mcp_generation == mgr._generation
+    mgr.tools["mcp__h__b"] = "send a note to somebody"
+    mgr._generation += 1
+    index.index_mcp_tools(mgr)
+    assert made == ["catalogue"] * 2
+    mgr.app_servers = lambda: {"kafka": "h"}                    # the same tools, and now it is known whose they are
+    mgr._generation += 1
+    index.index_mcp_tools(mgr)
+    assert made == ["catalogue"] * 3 and index._app_servers == {"kafka": "h"}
+
+
 def test_only_the_changed_tool_is_embedded_and_a_removed_one_is_dropped(monkeypatch, tmp_path):
     index, encoded = _index(monkeypatch, tmp_path)
     mgr = Mgr({"mcp__h__a": "read the calendar", "mcp__h__b": "send a note"})

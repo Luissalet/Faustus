@@ -89,9 +89,27 @@ def _required(schema: Any) -> Set[str]:
     return {str(x) for x in got} if isinstance(got, (list, tuple)) else set()
 
 
+#: Shapes already worked out, by schema object. Discovery replaces a tool's
+#: schema and nobody edits it; the entry keeps the object alive.
+_SHAPES: Dict[int, Tuple[Any, str]] = {}
+_SHAPES_MAX = 20000
+
+
 def shape(schema: Any) -> str:
     """What a caller may send, as text to compare: two schemas that only word
     their parameters differently have the same shape."""
+    hit = _SHAPES.get(id(schema))
+    if hit is not None and hit[0] is schema:
+        return hit[1]
+    text = _shape(schema)
+    if isinstance(schema, dict) and schema:
+        if len(_SHAPES) >= _SHAPES_MAX:
+            _SHAPES.clear()
+        _SHAPES[id(schema)] = (schema, text)
+    return text
+
+
+def _shape(schema: Any) -> str:
     bare = _bare(schema) if isinstance(schema, Mapping) else {}
     bare.setdefault("type", "object")
     bare.setdefault("properties", {})
