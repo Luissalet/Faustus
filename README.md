@@ -52,6 +52,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 ### Chat and a persistent workbench
 
 - Open connected apps and live project canvases in the App tab beside a conversation. Use the same canvas with the agent, and undo its source edits from the tab when available. The `app_dock` MCP server offers `app_open`, `app_view` and `app_act`.
+- Ask for a small app with a sentence: a laundry counter, a wheel with your recipes, a scoreboard for tonight's game. Faustus makes it, tries it and gives it to you working in the conversation. Saved, it opens in its own window, on the Desk of the Hub and on the phone, keeps its data, also without a network, and reads and writes in your other apps. Changing it is asking for it, with versions and a way back. See [mini apps](docs/api/miniapps.md).
 - Switch between local and API models per conversation; connect cloud providers through guided setup with connection testing. **Free models only** in the model picker keeps what costs nothing per token: every model served on this machine or network, and the `:free` variants of cloud gateways. Agents get the same list from `GET /api/models?free_only=true`.
 - Paste screenshots, upload attachments and reference workspace files with `@`.
 - Read generated documents beside the chat, edit them and save with conflict detection.

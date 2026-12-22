@@ -205,6 +205,15 @@ matching `agent-desktop-semantic-contract` entry in
 `docs/adaptations/provenance.json` (added by the integration lote that
 also wrote this note).
 
+## Kit of the mini apps
+
+In `src/miniapps/kit/`, served to every mini app and copied into the ones downloaded as a file:
+
+- Preact 10.29.8 (`vendor.js`): Copyright (c) 2015-present Jason Miller, MIT, in `licenses/Preact-MIT-LICENSE.txt`.
+- htm 3.1.1 (`vendor.js`): Copyright 2018 Google Inc., Apache License 2.0, in `licenses/htm-Apache-2.0.txt`.
+- Lucide 1.94.0 (224 of its icons in `icons.js`): Copyright (c) Lucide Icons and Contributors, ISC, in `licenses/Lucide-ISC-LICENSE.txt`.
+- Literata and Radio Canada (`fonts/`): SIL Open Font License 1.1, in `src/miniapps/kit/fonts/OFL.txt`.
+
 ## Fonts
 
 - Fira Code, Inter, Literata and Radio Canada, in `static/fonts/`: SIL Open Font License 1.1.

@@ -19221,6 +19221,20 @@ De 01:30 a 07:30 (hora local, se cambia en Ajustes) Faustus termina hasta tres c
 - **Límites.** En una ejecución de verdad, tras leer una página, el primer paso que escribe puede pedir aprobación, también si está programada.
 - **Pruebas.** `tests/test_teach_lessons.py`.
 
+## Miniapps: pequeñas apps hechas con una frase
+
+Paquete `src/miniapps/`; guía de uso y contrato en `docs/api/miniapps.md`. Una miniapp es un panel de usuario (`src/panels.py`) escrito con un kit: la carpeta, las versiones y la base son las del panel, y lo suyo va en la clave `app` de `panel.json`.
+
+- **Kit** (`kit/`). Preact con htm, 224 iconos, el tema de la casa y componentes y datos en un solo fichero sin compilar. El modelo escribe de 40 a 140 líneas de JavaScript con `guide.md` delante. Cada app se queda con la versión del kit con la que se probó, en `panels/_kits/<build>`.
+- **Hacerla** (`maker.py`). Una llamada aparte escribe el código con la guía, dos apps terminadas parecidas y muestras reales de las apps de las que habla la petición (`house.py`). `probe.py` la usa en un navegador sin ventana sobre una copia de los datos: pulsa todo, en ancho y en móvil, vacía y cuatrocientos días después. Lo que falla vuelve al modelo con su línea, hasta tres veces.
+- **Cambiarla.** Se prueba con una copia de los datos de verdad. No puede perder una lista con cosas ni un botón que nadie ha pedido quitar; si no funciona, la app se queda como estaba.
+- **Datos** (`data.py`). Listas y valores en `panel.db`, con cada cambio anotado: se pueden leer o dejar como estaban en cualquier momento. Dos dispositivos a la vez conservan los dos cambios y sin red esperan en el dispositivo.
+- **Durar** (`health.py`). Ronda semanal, y al cambiar el kit, sobre copias; pasa al kit nuevo solo la que funciona con él. Descarga en un fichero que abre sin Faustus y se puede traer de vuelta.
+- **Familia** (`things.py`). Las guardadas contestan las rutas de materiales como `hoard://faustus/miniapp/<id>`, con una foto de cómo están ahora. El Hub las enseña en la Mesa y las abre en su ventana.
+- **Elegir la herramienta** (`words.py`). «Hazme un contador» no nombra ninguna: la forma de la petición, el nombre de las apps que ya hay y la conversación donde se hizo una bastan para ofrecerlas, también con el índice frío.
+- **Superficies.** `miniapp_make|change|list|data|keep` en el chat y en el MCP `panels`; `/api/miniapps`; la tarjeta de la conversación (`studio/src/screens/miniapps/`), la pantalla «Miniapps y paneles», la ventana `/apps/<id>` y la lista `/apps/`.
+- **Pruebas.** `tests/test_miniapps.py` y `tests/test_miniapps_kit.py`.
+
 ## Procedimientos: lo resuelto tres veces corre sin modelo
 
 Paquete `src/procedures/`; contrato completo en `docs/api/procedures.md`. Se construye sobre lo que ya había: las comprobaciones y los punteros son los de `src/assignments.py` (con cuatro operaciones más: `type`, `between`, `min_items`, `matches`), la clasificación de resultados es la de `src/recipe_execution.py`, y los pasos pasan por el despachador normal.
