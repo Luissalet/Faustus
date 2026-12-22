@@ -5915,6 +5915,7 @@ That is not a review result	Eso no es un resultado de revisión
 That is not a theme JSON.	Eso no es un JSON de tema.
 That is not valid JSON.	Eso no es JSON válido.
 That message is not loaded — try Load older messages.	Ese mensaje no está cargado — prueba «Cargar mensajes anteriores».
+That model is no longer there.	Ese modelo ya no está.
 That path is outside the project workspace — it was not linked.	Esa ruta está fuera del workspace del proyecto — no se enlazó.
 That path will not do as a working folder (it does not exist, is a file, or is a protected root).	Esa ruta no vale como carpeta de trabajo (no existe, es un fichero, o es una raíz protegida).
 That reference name is already used in this project.	Ese nombre de referencia ya se usa en este proyecto.
@@ -6010,6 +6011,7 @@ the connection was cut	se cortó la conexión
 The connection was not confirmed. Refresh the model list before retrying.	No se ha confirmado la conexión. Actualiza la lista de modelos antes de volver a intentarlo.
 The control could not be saved	No se pudo guardar el control
 the conversation did not fit	la conversación no cabía
+The conversation does not fit in this model.	La conversación no cabe en este modelo.
 The conversations, with their folders, and the export that takes a whole folder as a zip.	Las conversaciones, con sus carpetas, y la exportación que se lleva una carpeta entera en zip.
 The corpus answered degraded for at least one scene — lexical only, or a scene whose model call failed. Read the labels below accordingly.	El corpus respondió degradado en al menos una escena — solo léxico, o una escena cuya llamada al modelo falló. Lee las etiquetas de abajo con eso en cuenta.
 The curator failed.	El curador ha fallado.
@@ -6119,6 +6121,8 @@ The model of this conversation. Local or remote, one list.	El modelo de esta con
 The model reads the conversation and proposes what would be worth saving.	El modelo lee la conversación y propone lo que valdría la pena guardar.
 The model returned no style rules.	El modelo no devolvió reglas de estilo.
 the model server came back	volvió el servidor del modelo
+The model server does not answer.	El servidor del modelo no contesta.
+The model server failed while answering.	El servidor del modelo ha fallado al contestar.
 The model that summarises each provider’s results	El modelo que resume los resultados de cada buscador
 The model turns it into a schedule and a prompt, and you get to correct both before it runs.	El modelo la convierte en un horario y un prompt, y puedes corregir los dos antes de que corra.
 The model writes the alert from the note, in the voice you give it.	El modelo redacta el aviso a partir de la nota, con la voz que le digas.
@@ -6159,7 +6163,10 @@ the project objective is not available	el objetivo del proyecto no está disponi
 The project of this conversation: folder, instructions and memory.	El proyecto de esta conversación: carpeta, instrucciones y memoria.
 The project's tests run after every turn that changes files.	Los tests del proyecto corren tras cada turno que cambia archivos.
 The provenance graph is turned off	El grafo de procedencia está apagado
+The provider asks to go slower.	El proveedor pide ir más despacio.
+The provider does not accept the key.	El proveedor no acepta la clave.
 The provider returned no models. Check API access before connecting.	El proveedor no devolvió modelos. Comprueba el acceso a la API antes de conectar.
+The provider says there is no balance left.	El proveedor dice que no queda saldo.
 The question could not be answered.	No se pudo responder a la pregunta.
 The quoted text no longer occurs unambiguously in the document — this comment was not silently reattached elsewhere. Find the passage and either resolve or delete it by hand.	La cita ya no aparece de forma inequívoca en el documento — este comentario no se ha reubicado en otro sitio en silencio. Busca el pasaje y resuélvelo o elimínalo a mano.
 The recipient is missing.	Falta el destinatario.
@@ -13306,3 +13313,4 @@ Trained tool router	Elección de herramientas entrenada
 Try a request	Prueba una petición
 not offered	no se ofrece
 solved requests remembered	peticiones resueltas recordadas
+It only opens on its own computer, which is not open to the phone.	Solo se abre en su ordenador, que no está abierto al móvil.

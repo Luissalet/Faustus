@@ -443,6 +443,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The provider's own words, for whoever has to look into it. */
+.fs-turn__error > p > small {
+  display: block;
+  color: var(--fs-text-2);
+  font-size: var(--fs-f0);
+}
+
 /* The turn in flight: what it is doing, since when, and how fast. */
 .fs-studio__waiting {
   display: flex;

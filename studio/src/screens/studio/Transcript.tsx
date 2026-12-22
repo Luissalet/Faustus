@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Fragment, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { createPortal } from 'react-dom';
-import { Button, describeError, ExecutionTimeline, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
+import { Button, describeError, ExecutionTimeline, errorInWords, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
 import { TurnActivity } from './TurnActivity';
 import { TurnLoop } from '../../components/agentloop/TurnLoop';
 import { DebatePanel } from '../group/DebatePanel';
@@ -2419,10 +2419,13 @@ function AssistantTurn({
             ? { ...describeError(turn.errorClass), message: turn.error }
             : friendlyError(turn.error);
           const said = t(friendly.message);
+          const words = errorInWords(friendly.message);
           return (
             <div className="fs-turn__error" role="alert" data-testid="turn-error">
               <AlertTriangle size={14} aria-hidden="true" />
-              <p>{friendly.category && friendly.title !== said && <strong>{friendly.title}. </strong>}{said}</p>
+              {words
+                ? <p>{words}<small>{said}</small></p>
+                : <p>{friendly.category && friendly.title !== said && <strong>{friendly.title}. </strong>}{said}</p>}
               {!busy && !turn.streaming && <Button size="sm" icon={RefreshCw} label={friendly.category === 'cancelled' ? t('Resume') : t('Retry')} onClick={onRegenerate} testId="turn-retry" />}
             </div>
           );
