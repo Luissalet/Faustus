@@ -2701,7 +2701,8 @@ class McpManager:
         call_options = {"timeout_s": timeout_s} if timeout_s is not None else {}
         conversation = _CONVERSATION.get()
         if conversation and _takes_meta(session) and self._is_family(server_id):
-            call_options["meta"] = {"hoard/agent": "faustus", "hoard/session": conversation}
+            # The second pair is the name some joined apps gave it before the first was the family's.
+            call_options["meta"] = {"hoard/agent": "faustus", "hoard/session": conversation, "agent_id": "faustus", "session_id": conversation}
         captured_connection = deepcopy(connection_scope())
         captured_connection_present = server_id in self._connections
         captured_oauth = self._oauth_providers.get(server_id)
