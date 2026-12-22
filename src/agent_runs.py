@@ -371,18 +371,29 @@ def _record_finished_marker(session_id: str, run: "_Run") -> None:
 _FINISHED_UNWRITTEN: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
 
+def _read_finished_markers(path: str) -> Dict[str, Dict[str, Any]]:
+    """The marker file. While it is being replaced, Windows refuses to open it for an instant: that is not an empty file."""
+    for pause in (0.005, 0.01, 0.02, 0.05, None):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except PermissionError:
+            if pause is None:
+                raise
+            time.sleep(pause)
+    return {}
+
+
 def _write_finished_marker(path: str, session_id: str, entry: Dict[str, Any]) -> None:
     try:
         with _FINISHED_MARKER_LOCK:
-            data: Dict[str, Any] = {}
-            if os.path.isfile(path):
-                try:
-                    with open(path, "r", encoding="utf-8") as f:
-                        loaded = json.load(f)
-                    if isinstance(loaded, dict):
-                        data = loaded
-                except (OSError, ValueError):
-                    data = {}
+            try:
+                data = _read_finished_markers(path)
+            except ValueError:
+                data = {}
             data[session_id] = entry
             # Bound the file — one entry per SESSION (overwritten on its next
             # run, not appended per-turn), but an instance that runs forever
@@ -410,16 +421,12 @@ def finished_marker(session_id: str) -> Optional[Dict[str, Any]]:
 def finished_markers() -> Dict[str, Dict[str, Any]]:
     """Every durable finished-run marker on record, `{session_id: {...}}`.
     `src/attention.py` is the intended reader — see its `_default_finished_rows`."""
+    path = _finished_marker_path()
+    unwritten = {sid: entry for (where, sid), entry in list(_FINISHED_UNWRITTEN.items()) if where == path}
     try:
-        path = _finished_marker_path()
-        unwritten = {sid: entry for (where, sid), entry in list(_FINISHED_UNWRITTEN.items()) if where == path}
-        if not os.path.isfile(path):
-            return unwritten
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return {**(data if isinstance(data, dict) else {}), **unwritten}
+        return {**_read_finished_markers(path), **unwritten}
     except (OSError, ValueError):
-        return {}
+        return unwritten
 
 
 _PROGRESS_PREFIX = 'data: {"type": "tool_progress"'

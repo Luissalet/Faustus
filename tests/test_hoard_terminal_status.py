@@ -372,3 +372,22 @@ def test_mcp_stop_passes_one_native_identity_and_preserves_the_native_result(mon
     if case != "explicit_stale":
         assert calls[0][1] == "http://127.0.0.1:64214/api/hoard-copilot/turns/owned/status"
     assert "run_id" in mcp.OPERATIONS["hoard_turn_stop"][3]
+
+
+def test_a_marker_file_that_cannot_be_opened_for_an_instant_is_not_an_empty_one(monkeypatch):
+    import builtins
+    old = asyncio.run(finish())
+    later.drain()
+    path, real, refused = agent_runs._finished_marker_path(), builtins.open, []
+
+    def busy(file, *a, **k):
+        if str(file) == path and len(refused) < 2:
+            refused.append(file)
+            raise PermissionError(13, "being replaced")
+        return real(file, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", busy)
+    assert agent_runs.finished_markers()["owned"]["run_id"] == old.run_id and len(refused) == 2
+    refused.clear()
+    agent_runs._write_finished_marker(path, "other", {"run_id": "1" * 32, "status": "done"})
+    assert set(agent_runs.finished_markers()) >= {"owned", "other"}
