@@ -288,3 +288,29 @@ def test_the_studio_chip_check_passes():
                             capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ALL OK" in result.stdout
+
+
+def test_a_long_answer_of_the_hub_is_read_whole():
+    """The tools of a large app are more than a megabyte: cut short they were no JSON, and the app looked as if it had none."""
+    tools = [{"name": f"tool_{n}", "description": "x" * 1000} for n in range(1500)] + [{"name": "proposal_open"}]
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            raw = json.dumps({"ok": True, "tools": tools}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        where = {"url": f"http://127.0.0.1:{server.server_port}", "token_file": ""}
+        status, body, _ = hoard_hub._call("GET", "/api/apps/writer/tools", timeout=10, where=where)
+        assert status == 200 and len(body["tools"]) == 1501
+    finally:
+        server.shutdown()
+        server.server_close()

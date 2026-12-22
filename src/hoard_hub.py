@@ -151,6 +151,11 @@ def hub_location() -> Dict[str, Any]:
 
 # ── talking to it ───────────────────────────────────────────────────────────
 
+#: The most that is read of an answer. The tools of the largest app of the family are already 1.4 MB: cut short, they are not
+#: JSON any more and the app looks as if it had none.
+MAX_ANSWER = 64_000_000
+
+
 def _call(method: str, path: str, body: Optional[dict] = None, *,
           timeout: float = TIMEOUT_S, where: Optional[Dict[str, Any]] = None) -> Tuple[Optional[int], Any, Dict[str, Any]]:
     """``(status, json, location)``; status None when nothing answered. ``where`` names another address for the hub
@@ -167,11 +172,11 @@ def _call(method: str, path: str, body: Optional[dict] = None, *,
     req = urllib.request.Request(where["url"] + path, data=data, method=method, headers=headers)
     try:
         with _opener.open(req, timeout=timeout) as resp:
-            raw = resp.read(1_000_000)
+            raw = resp.read(MAX_ANSWER)
             status = resp.status
     except urllib.error.HTTPError as exc:
         try:
-            raw = exc.read(1_000_000)
+            raw = exc.read(MAX_ANSWER)
         except Exception:  # noqa: BLE001
             raw = b""
         status = exc.code
