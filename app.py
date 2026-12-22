@@ -2107,6 +2107,11 @@ async def serve_procedures(request: Request):
     """Studio Procedures: what was solved three times the same way and now runs without a model."""
     return await serve_index(request)
 
+@app.get("/setup")
+async def serve_setup(request: Request):
+    """Studio Setup: the first steps, reachable again from its own address."""
+    return await serve_index(request)
+
 @app.get("/teach")
 async def serve_teach(request: Request):
     """Studio Teach: a task shown once to Baird, what the person did beside what the procedure would do."""
