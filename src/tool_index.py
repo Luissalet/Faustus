@@ -1999,7 +1999,8 @@ class ToolIndex:
         With ``k=0``, only what its words ask for, without looking for likeness."""
         base = set(always_include or ALWAYS_AVAILABLE)
         routed = self.route(query, k + k // 2) if not (rerank_tools and owner) and k > 0 else None
-        self.last_route, self._last_asked = routed, query
+        if k > 0:
+            self.last_route, self._last_asked = routed, query
         if rerank_tools and owner and k > 0:
             candidates = self.retrieve(query, k=min(32, max(k, k * 4)))
             retrieved = rerank_candidates(query, candidates, k=k, owner=owner)
