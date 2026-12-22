@@ -57,6 +57,26 @@ def test_a_big_index_is_checked_in_one_pass_and_repaired(base):
     assert in_step(base)
 
 
+@pytest.mark.parametrize("step", ["_index_chat_messages", "_scrub_legacy_chat_message_fts_media"])
+def test_a_failure_half_way_leaves_the_index_of_before_working(base, monkeypatch, step):
+    base.execute("INSERT INTO chat_messages VALUES ('a', 's', 'user', 'manzana', NULL)")
+    base.commit()
+    real = getattr(db, step)
+
+    def fails(*args):
+        real(*args)
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(db, step, fails)
+    db._migrate_chat_messages_fts()
+    base.execute("INSERT INTO chat_messages VALUES ('b', 's', 'user', 'pera', NULL)")
+    base.commit()
+    assert found(base, "manzana") == ["a"] and found(base, "pera") == ["b"]
+    monkeypatch.setattr(db, step, real)
+    db._migrate_chat_messages_fts()
+    assert in_step(base)
+
+
 def test_the_triggers_follow_every_change(base):
     db._migrate_chat_messages_fts()
     base.execute("INSERT INTO chat_messages VALUES ('a', 's', 'user', 'manzana', NULL)")

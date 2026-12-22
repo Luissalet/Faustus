@@ -19,6 +19,8 @@ This module is the missing piece, generic across every SQLite store:
    plans and databases created during this startup skip the copy.
 3. **Restore on failure.** If any step raises and a backup was taken, every
    pooled connection is released and the file is restored from that backup.
+4. **Copies that do not pile up.** Once a migration has finished, copies older
+   than two days go away, always keeping the last two.
 
 Steps themselves are still whatever `core/database.py` (or any other store)
 already does — this does not rewrite forty existing migrations, it wraps
@@ -30,6 +32,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +45,8 @@ from sqlalchemy.engine import Engine
 logger = logging.getLogger(__name__)
 
 SCHEMA_MIGRATIONS_TABLE = "schema_migrations"
+KEEP_COPIES = 2
+KEEP_COPIES_S = 2 * 86400
 
 Step = Tuple[str, Callable[[], None]]
 
@@ -133,7 +139,7 @@ def _wal_safe_copy(src: Path, dst: Path) -> None:
         with dst_conn:
             src_conn.backup(dst_conn)
     except Exception:
-        dst.write_bytes(src.read_bytes())
+        shutil.copyfile(src, dst)               # never the whole database in memory
     finally:
         for conn in (src_conn, dst_conn):
             try:
@@ -167,9 +173,32 @@ def _backup_before_migration(db_path: Path) -> Path:
     """A crash-safe copy of the live file, taken before any step runs."""
     staging = _pre_migration_dir(db_path)
     staging.mkdir(parents=True, exist_ok=True)
+    for cut in staging.glob(f"{db_path.stem}.*.pre-migration.part"):       # one that a power cut left half written
+        cut.unlink(missing_ok=True)
+    size, free = db_path.stat().st_size, shutil.disk_usage(staging).free
+    if free < 2 * size:                         # a full disk would stop the migration too
+        raise OSError(f"{free // 2**20} MB free, and the database takes {size // 2**20} MB")
     dest = staging / f"{db_path.stem}.{int(time.time() * 1000)}.pre-migration.db"
-    _wal_safe_copy(db_path, dest)
+    partial = dest.with_suffix(".part")
+    try:
+        _wal_safe_copy(db_path, partial)
+        partial.replace(dest)
+    finally:
+        partial.unlink(missing_ok=True)
     return dest
+
+
+def _drop_old_copies(latest: Path) -> None:
+    """Keep the last `KEEP_COPIES` and every recent one; a migration cut half way leaves two."""
+    stem = re.escape(latest.name.split(".", 1)[0])
+    copies = sorted((int(m[1]), p) for p in latest.parent.iterdir()
+                    if (m := re.fullmatch(stem + r"\.(\d+)\.pre-migration\.db", p.name)))
+    for made_ms, copy in copies[:-KEEP_COPIES]:
+        if time.time() - made_ms / 1000 > KEEP_COPIES_S:
+            try:
+                copy.unlink()
+            except OSError as e:
+                logger.warning("[migrations] could not remove the old copy %s: %s", copy, e)
 
 
 def _restore(engine: Engine, db_path: Path, backup_path: Path) -> None:
@@ -264,6 +293,8 @@ def run(
             f"INSERT OR REPLACE INTO {SCHEMA_MIGRATIONS_TABLE} "
             "(version, checksum, applied_at, steps) VALUES (:v, :c, :a, :s)"
         ), {"v": version, "c": checksum, "a": _now_iso(), "s": len(steps)})
+    if backup_path is not None:
+        _drop_old_copies(backup_path)
     logger.info("[migrations:%s] applied %d step(s), version=%s", name, len(steps), version)
     return {"ok": True, "applied": True, "name": name, "version": version,
             "steps": len(steps), "backup": str(backup_path) if backup_path else None}

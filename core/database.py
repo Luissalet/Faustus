@@ -3736,6 +3736,10 @@ def _migrate_chat_messages_fts():
     so finding a row by `message_id` read the whole index: once per message in
     this backfill (hours with a 1.6 GB database) and once per message edited or
     deleted in the triggers.
+
+    One transaction from the first change to the last: if it fails or is cut
+    half way, the index and the triggers of before are still there, and the
+    messages written from then on are still found.
     """
     if not DATABASE_URL.startswith("sqlite"):
         return
@@ -3745,7 +3749,7 @@ def _migrate_chat_messages_fts():
         return
     conn = None
     try:
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path, isolation_level=None)       # the transaction below is ours
         fts_content_expr_new = (
             "CASE WHEN instr(COALESCE(new.content, ''), ';base64,') > 0 "
             "OR instr(COALESCE(new.content, ''), 'data:image/') > 0 "
@@ -3767,50 +3771,59 @@ def _migrate_chat_messages_fts():
                 INSERT INTO chat_messages_fts(rowid, content, message_id, session_id, role)
                 VALUES ({own_row.format("new")}, {fts_content_expr_new}, new.id, new.session_id, new.role);
         """
-        conn.executescript(
-            f"""
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            """
             CREATE VIRTUAL TABLE IF NOT EXISTS chat_messages_fts USING fts5(
                 content,
                 message_id UNINDEXED,
                 session_id UNINDEXED,
                 role UNINDEXED
-            );
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS chat_messages_fts_ids (
                 rid INTEGER PRIMARY KEY,
                 message_id TEXT NOT NULL UNIQUE
-            );
-
-            DROP TRIGGER IF EXISTS chat_messages_fts_ai;
-            DROP TRIGGER IF EXISTS chat_messages_fts_ad;
-            DROP TRIGGER IF EXISTS chat_messages_fts_au;
+            )
             """
         )
+        for name in ("ai", "ad", "au"):
+            conn.execute(f"DROP TRIGGER IF EXISTS chat_messages_fts_{name}")
         _index_chat_messages(conn, fts_content_expr_cm)
         _scrub_legacy_chat_message_fts_media(conn)
-        conn.commit()
-        conn.executescript(
+        conn.execute(
             f"""
-            CREATE TRIGGER IF NOT EXISTS chat_messages_fts_ai
+            CREATE TRIGGER chat_messages_fts_ai
             AFTER INSERT ON chat_messages BEGIN
                 DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("new")};
                 {write_new}
-            END;
-
-            CREATE TRIGGER IF NOT EXISTS chat_messages_fts_ad
+            END
+            """
+        )
+        conn.execute(
+            f"""
+            CREATE TRIGGER chat_messages_fts_ad
             AFTER DELETE ON chat_messages BEGIN
                 DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("old")};
                 DELETE FROM chat_messages_fts_ids WHERE message_id = old.id;
-            END;
-
-            CREATE TRIGGER IF NOT EXISTS chat_messages_fts_au
+            END
+            """
+        )
+        conn.execute(
+            f"""
+            CREATE TRIGGER chat_messages_fts_au
             AFTER UPDATE OF id, content, session_id, role ON chat_messages BEGIN
                 DELETE FROM chat_messages_fts WHERE rowid = {own_row.format("old")};
                 DELETE FROM chat_messages_fts_ids WHERE message_id = old.id;
                 {write_new}
-            END;
+            END
             """
         )
-    except Exception as e:
+        conn.execute("COMMIT")
+    except Exception as e:                      # closing without the COMMIT undoes all of it
         logging.getLogger(__name__).warning(f"chat_messages FTS migration failed: {e}")
     finally:
         try:
@@ -3853,16 +3866,18 @@ def _scrub_legacy_chat_message_fts_media(conn) -> None:
         return
 
     try:
-        rows = conn.execute(
+        with_media = conn.execute(
             """
-            SELECT id, session_id, role, content
+            SELECT id
             FROM chat_messages
             WHERE instr(COALESCE(content, ''), ';base64,') > 0
                OR instr(COALESCE(content, ''), 'data:image/') > 0
                OR instr(COALESCE(content, ''), 'data:audio/') > 0
             """
-        )
-        for message_id, session_id, role, content in rows.fetchall():
+        ).fetchall()
+        for (message_id,) in with_media:        # one at a time: together they are most of a big database
+            session_id, role, content = conn.execute(
+                "SELECT session_id, role, content FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
             row = conn.execute("SELECT rid FROM chat_messages_fts_ids WHERE message_id = ?", (message_id,)).fetchone()
             if row is None:
                 continue
