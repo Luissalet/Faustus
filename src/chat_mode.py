@@ -63,7 +63,8 @@ _ALIASES = {
 PINNED_SETTINGS: Tuple[str, ...] = (
     # which tools carry a schema, and how
     "agent_tool_exposure", "agent_app_kit", "agent_tool_catalog", "agent_tool_schema_slim",
-    "agent_tool_preflight", "agent_sticky_toolset", "agent_sticky_toolset_max",
+    "agent_tool_preflight", "agent_sticky_toolset", "agent_sticky_toolset_max", "agent_steady_prompt",
+    "agent_late_tools",
     "agent_context_tools_enabled",
     # optional context blocks
     "agent_repo_map", "agent_repo_map_tokens",

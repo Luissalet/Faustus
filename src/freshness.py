@@ -28,7 +28,8 @@ is not already loaded, too slow or not sure enough.
 from __future__ import annotations
 
 import re
-from typing import List
+from collections import OrderedDict
+from typing import List, Optional
 
 __all__ = ["looks_time_sensitive", "freshness_reasons", "freshness_assessment", "decide_freshness",
            "decision_verdict", "FRESHNESS_QUESTION"]
@@ -321,3 +322,23 @@ def decision_verdict(decision) -> "bool | None":
         return None
     value = getattr(decision, "value", None)
     return (value == "yes") if value in ("yes", "no") else None
+
+
+# ── A chat that searched keeps its web tools ─────────────────────────────
+
+_KEEP_WEB_MAX = 512
+_keeps_web: "OrderedDict[str, None]" = OrderedDict()
+
+
+def keep_web(session_id: Optional[str]) -> None:
+    """This chat turned web search on by itself for one of its questions."""
+    if not session_id:
+        return
+    _keeps_web[str(session_id)] = None
+    _keeps_web.move_to_end(str(session_id))
+    while len(_keeps_web) > _KEEP_WEB_MAX:
+        _keeps_web.popitem(last=False)
+
+
+def web_stays(session_id: Optional[str]) -> bool:
+    return str(session_id or "") in _keeps_web

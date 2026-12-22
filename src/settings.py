@@ -237,6 +237,13 @@ DEFAULT_SETTINGS = {
     # start of the prompt, so a new list re-reads it all); a turn that needs
     # more widens it up to this many tools, past that it starts over.
     "agent_sticky_toolset": True,
+    # What a chat has at the start of its requests stays the same from turn to
+    # turn; what changes goes at the end, beside the date (src/prompt_layout.py).
+    "agent_steady_prompt": True,
+    # Tools that reach a chat after its first turn are described at the end of
+    # the request and run through `use_tool`, so its tool list never grows
+    # (src/late_tools.py). Off until it is measured with the model in use.
+    "agent_late_tools": False,
     # Each agent chat keeps its rounds on one llama-server slot (`id_slot`)
     # so an early change in a long prompt costs the tokens after it, not the
     # whole prompt on another slot (src/llama_slots.py).

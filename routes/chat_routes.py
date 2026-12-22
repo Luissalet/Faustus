@@ -2413,6 +2413,8 @@ def setup_chat_routes(
                 else:
                     use_web = "true"
                 logger.info("[freshness] time-sensitive question: web search enabled for this turn")
+                from src.freshness import keep_web as _keep_web
+                _keep_web(session)
             # The typed decision (not the keyword rule) explicitly ruled this
             # turn NOT time-sensitive: tell the intent classifier so its own,
             # keyword-only freshness pass doesn't re-add the "web" domain
@@ -3297,7 +3299,13 @@ def setup_chat_routes(
             if allow_bash is not None and str(allow_bash).lower() != "true":
                 disabled_tools.add("bash")
             _explicit_web_intent = _explicit_web_intent or bool(_tool_intent and _tool_intent.category == "web")
-            if is_web_search_explicitly_denied(allow_web_search) or not _search_enabled:
+            # A chat that turned it on by itself keeps the two tools while the
+            # person leaves the switch alone: "and who scored?" needs them as
+            # much as the question before, and taking them out changes the
+            # tool list, so the model's server reads the whole chat again.
+            from src.freshness import web_stays as _web_stays
+            if is_web_search_explicitly_denied(allow_web_search) or not (
+                    _search_enabled or (allow_web_search in (None, "") and _web_stays(session))):
                 disabled_tools.update(WEB_TOOL_NAMES)
             # Reading the project's own published source has a switch of its
             # own (src/origin_policy.py). The person's explicit "off" for the

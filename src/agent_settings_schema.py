@@ -522,6 +522,12 @@ GROUPS: list[dict[str, Any]] = [
             _bool("agent_sticky_toolset", "Keep a chat's tools from turn to turn",
                   "The tool list sits at the start of the prompt; keeping it the same between turns "
                   "lets a local server reuse its cached prompt instead of reading it all again."),
+            _bool("agent_steady_prompt", "Keep the start of a chat's requests the same",
+                  "Rules and tools stay where they were, new ones are added after them and what "
+                  "changes every turn goes at the end, so the server only reads what is new."),
+            _bool("agent_late_tools", "Use later tools without changing a chat's tool list",
+                  "A tool that arrives after the first turn is described at the end of the request and "
+                  "run through one fixed tool, so a long chat is never read again because of it."),
             _select("agent_step_snapshot_mode", "Check each call against its step",
                     "enforce = a call is refused when its tool was disabled or blocked after the step "
                     "announced it, or when an MCP server changed the tool's schema in the meantime; "

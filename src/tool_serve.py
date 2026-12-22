@@ -35,6 +35,22 @@ _ONE_LINER_LIMIT = 160
 _CATALOG_LIMIT = 80
 _ELLIPSIS = "…"
 
+#: How a listed tool is used, by transport: as text, through native calls, and
+#: through native calls with a tool list that does not grow (src/late_tools.py).
+CATALOG_INTRO = (
+    "These tools are available this turn, but their full schemas are not loaded "
+    f"(to save context). Call them with a fenced block, or call `{LOOKUP_TOOL}` "
+    "with `query` or `names` to load native schemas for the next round:")
+NATIVE_CATALOG_INTRO = (
+    f"These tools are available this turn, but their schemas are not loaded. Call `{LOOKUP_TOOL}` with "
+    "`names` (or a `query`) and you can call them in the next step:")
+LATE_CATALOG_INTRO = (
+    f"These tools are available too. Call `{LOOKUP_TOOL}` with `names` (or a `query`) to read the definition of "
+    "the one you need, then run it with `use_tool`:")
+READY_HINT = (
+    "These tools are callable this turn. Use their function names and arguments. "
+    "Native function schemas load on the next round.")
+
 _DETAIL_SCHEMA = "schema"
 _DETAIL_CATALOG = "catalog"
 
@@ -231,10 +247,7 @@ def compact_catalog_block(
         return ""
     extra = f"\n- …and {skipped} more. Call `{LOOKUP_TOOL}` with a query to search them." if skipped else ""
     return (
-        "## More tools (catalog)\n"
-        "These tools are available this turn, but their full schemas are not loaded "
-        f"(to save context). Call them with a fenced block, or call `{LOOKUP_TOOL}` "
-        "with `query` or `names` to load native schemas for the next round:\n"
+        "## More tools (catalog)\n" + CATALOG_INTRO + "\n"
         + "\n".join(rows)
         + extra
     )
@@ -824,10 +837,7 @@ def serve(
             '(e.g. "send email", "git commit", "list files").'
         )
     else:
-        payload["hint"] = (
-            "These tools are callable this turn. Use their function names and arguments. "
-            "Native function schemas load on the next round."
-        )
+        payload["hint"] = READY_HINT
     return payload
 
 

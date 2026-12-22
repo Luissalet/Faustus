@@ -1259,6 +1259,11 @@ def _is_family_turn(names: set) -> bool:
     return any(_finds_for_every_app(name) for name in names)
 
 
+#: Headings of the rules that come with some tools (src/prompt_layout.py).
+_TOOL_RULE_HEADINGS = frozenset(
+    text.strip().split("\n", 1)[0].strip() for text in (*_DOMAIN_RULES.values(), _LINK_RULES))
+
+
 def _domain_rules_for_tools(tool_names: set) -> list[str]:
     names = set(tool_names or set())
     rules = []
@@ -2320,7 +2325,8 @@ def _detect_admin_intent(messages: List[Dict]) -> bool:
             if isinstance(content, list):
                 content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
             content_lower = _request_text_without_attached_files(content).lower()
-            return bool(_ADMIN_KEYWORDS_RE.search(_URL_RE.sub(" ", content_lower)))
+            from src.spanish_all import without_spanish_all
+            return bool(_ADMIN_KEYWORDS_RE.search(_URL_RE.sub(" ", without_spanish_all(content_lower))))
     return False
 
 
@@ -3839,12 +3845,15 @@ def _classify_agent_request(messages: List[Dict], last_user: str, *,
         r"\b(correos?|env[ií]a(?:le|selo)?|m[aá]ndale|contesta(?:le)?|responde(?:le)?|reenv[ií]a(?:le)?)\b",
     ):
         domains.add("email")
+    from src.spanish_all import without_spanish_all
+    _todo_list = without_spanish_all(q) == q
     if has(
         r"\b(notes?|to-dos?|checklists?|tasks?|task list|remind me|reminders?|buy|pickup|pick up)\b",
         # English "todo/todos" as a task list — but NOT Spanish "todo lo posible"
         # ("everything possible"), which used to route coding follow-ups into
         # notes_calendar_tasks and skip the files domain.
-        r"\btodos?\b(?!\s+(?:lo|la|el|los|las|esto|eso|aquel|aquella|cuanto|cuánto)\b)",
+        # nor "¿qué tal va todo?" (`without_spanish_all`).
+        *([r"\btodos?\b(?!\s+(?:lo|la|el|los|las|esto|eso|aquel|aquella|cuanto|cuánto)\b)"] if _todo_list else []),
         # LANG-02: nota/apunta/anota (take a note), recuerda(me)/aviso (remind).
         r"\b(notas?|apunta(?:lo|me)?|an[oó]ta(?:lo|me)?|recu[eé]rda(?:me)?|av[ií]same|pendientes? de la compra|lista de la compra)\b",
         # Seen live: «¿Qué tareas tengo pendientes?» matched only the project
@@ -6900,7 +6909,12 @@ def _build_system_prompt(
         except Exception as _integ_err:
             logger.debug(f"Integration prompt injection skipped: {_integ_err}")
 
-    _mcp_desc_message = _mcp_tool_description_message(mcp_mgr, mcp_disabled_map, relevant_tools)
+    # On a native route it says "already sent as schemas": only of those that
+    # are. Where they can also come at the end, only what each app has.
+    _mcp_desc_message = _mcp_tool_description_message(
+        mcp_mgr, mcp_disabled_map,
+        relevant_tools if not compact else set() if session_id and get_setting("agent_late_tools", False)
+        and get_setting("agent_steady_prompt", True) else _prompt_tools)
 
     # Assistant configuration is keyed by the canonical chat, never by the
     # shared base-prompt cache. Re-read it for interactive and scheduled turns.
@@ -7830,6 +7844,9 @@ _SESSION_TOOLSETS_MAX = 256
 #: selects 30-33 tools, so 28 (the first value) made most follow-up turns
 #: that needed anything new start over and re-read the prompt (26-09).
 _STICKY_TOOLSET_MAX = 48
+#: When what a turn picks by itself is close to the limit or past it, a chat
+#: may still keep a quarter more from its earlier turns.
+_STICKY_TOOLSET_SHARE = 4
 
 
 def _sticky_toolset(session_id: str, relevant: Set[str], hot: Optional[Set[str]],
@@ -7885,7 +7902,11 @@ def _sticky_toolset(session_id: str, relevant: Set[str], hot: Optional[Set[str]]
                 cap = int(get_setting("agent_sticky_toolset_max", _STICKY_TOOLSET_MAX) or _STICKY_TOOLSET_MAX)
             except (TypeError, ValueError):
                 cap = _STICKY_TOOLSET_MAX
-            if len(union) <= max(1, cap):
+            # What counts is what carries a schema, and a folder alone brings
+            # more than fifty: a chat may keep some of its own besides them.
+            size = len(union if hot is None else (prev_hot or prev_relevant) | hot)
+            own = len(relevant if hot is None else hot)
+            if size <= max(1, cap, own + own // _STICKY_TOOLSET_SHARE):
                 out_relevant = union
                 if hot is not None:
                     out_hot = (prev_hot or set()) | hot
@@ -7925,6 +7946,40 @@ def _session_toolsets_path() -> str:
     except Exception:  # pragma: no cover
         DATA_DIR = os.path.join(os.getcwd(), "data")
     return os.path.join(DATA_DIR, "session_toolsets.json")
+
+
+def _keep_in_toolset(session_id: str, names: Set[str]) -> None:
+    """Tools a turn looked up stay with the chat, like the ones it was given."""
+    kept = _SESSION_TOOLSETS.get(session_id)
+    if kept is None or names <= (kept[0] if kept[1] is None else kept[1]):
+        return
+    _SESSION_TOOLSETS[session_id] = (kept[0] | names, None if kept[1] is None else kept[1] | names)
+    _save_session_toolsets()
+
+
+def _likeness_only(query: str, retrieved: Set[str], domains) -> Set[str]:
+    """Of the built-in tools retrieval brought, the ones the request does not ask for.
+
+    Eight tools come with every request, the closest ones, whether or not any
+    of them is close: «gracias, ponme tres puntos para la reunión» brought
+    `agora_write`, `miniapp_make` and `desktop_focus_window`. On a follow-up
+    turn each new one changed the tool list, and with it the whole prompt."""
+    found = {str(name) for name in retrieved if not str(name).startswith("mcp__")}
+    if not found:
+        return set()
+    for domain in domains:
+        found -= _DOMAIN_TOOL_MAP.get(str(domain), set()) | _DOMAIN_HOT_TOOLS.get(str(domain), set())
+    try:
+        from src.tool_index import ALWAYS_AVAILABLE, get_tool_index
+        found -= set(ALWAYS_AVAILABLE)
+        index = get_tool_index()
+        if index is None or not found:
+            return set()
+        found -= index.get_tools_for_query(query, 0)
+        return found - index.plainly_meant(query, found)
+    except Exception:  # noqa: BLE001 - then they count as asked for
+        logger.debug("[tool-rag] evidence not read", exc_info=True)
+        return set()
 
 
 def _load_session_toolsets() -> None:
@@ -10649,6 +10704,11 @@ async def _stream_agent_loop_body(
     _app_kit: Set[str] = set()
     _quiet: Set[str] = set()
     _clear_picks: Set[str] = set()          # the ones the tool router was sure of
+    # What likeness brought, closest first; the built-in ones the request does
+    # not ask for, and the companions that only came because of them.
+    _ranked_tools: Tuple[str, ...] = ()
+    _likeness: Set[str] = set()
+    _likeness_companions: Set[str] = set()
     _names_a_plugin = False
     _sticky_mcp_kept: Set[str] = set()
     _t1 = time.time()
@@ -10720,6 +10780,7 @@ async def _stream_agent_loop_body(
                             timeout=_TOOL_SELECTION_TIMEOUT_SECONDS,
                         )
                         logger.info(f"[tool-rag] Retrieved tools for query: {sorted(_relevant_tools - ALWAYS_AVAILABLE)}")
+                        _ranked_tools = tuple(getattr(_relevant_tools, "ranked", ()))
                         _retrieved_tools = set(_relevant_tools)
                         if bool(get_setting("agent_app_kit", True)) and hasattr(tool_idx, "app_kit"):
                             try:
@@ -10739,6 +10800,9 @@ async def _stream_agent_loop_body(
                                 logger.info("[tool-rag] request about the person's apps; their first tools: %s; left out: %s",
                                             sorted(_app_kit), sorted(_aside | _quiet))
                         _clear_picks = getattr(tool_idx, "clear_picks", lambda _q: set())(_retrieval_query)
+                        _likeness = await run_preparation(
+                            _likeness_only, _retrieval_query, _retrieved_tools, _intent.get("domains") or (),
+                            pending_cancel=pending_cancel) - _clear_picks
                         if _hot_seed is None:
                             _hot_seed = set(_relevant_tools) - _quiet
                             _exposure_pool = set(_relevant_tools)
@@ -11345,9 +11409,8 @@ async def _stream_agent_loop_body(
                 r"mergea|mergear|fusiona|subir|sube|sincroniza|stage|checkout|repositorio|repo|"
                 r"github|release|changelog|labels|etiquetas)\b",
                 _git_context, re.IGNORECASE))
-            _git_selected_action = bool(
-                set(_relevant_tools) & (set(_GIT_TOOL_NAMES) - _git_read)
-            )
+            _git_actions = set(_relevant_tools) & (set(_GIT_TOOL_NAMES) - _git_read)
+            _git_selected_action = bool(_git_actions)
             import os as _os_git
             _dot_git = _os_git.path.join(workspace, ".git")
             _has_repo = _os_git.path.isdir(_dot_git) or _os_git.path.isfile(_dot_git)
@@ -11366,9 +11429,13 @@ async def _stream_agent_loop_body(
                 _git_add -= set(disabled_tools)
                 if _git_add - set(_relevant_tools):
                     logger.info("[tool-floor] git tools offered: %s", sorted(_git_add - set(_relevant_tools)))
+                    if not _git_intent and _git_actions <= _likeness:
+                        # «mira en mis notas» brought `git_fetch`, and with it
+                        # eighteen git schemas: the actions are only listed.
+                        _likeness_companions |= _git_add - set(_relevant_tools) - (_git_read if _has_repo else set())
                     _relevant_tools.update(_git_add)
                     if _hot_seed is not None:
-                        _hot_seed |= _git_add
+                        _hot_seed |= _git_add - _likeness_companions
         except Exception as _git_floor_err:  # noqa: BLE001
             logger.debug("[tool-floor] git floor skipped: %s", _git_floor_err)
 
@@ -11382,9 +11449,11 @@ async def _stream_agent_loop_body(
                 _fam_add = set(_family) - set(disabled_tools) - set(_relevant_tools)
                 if _fam_add:
                     logger.info("[tool-floor] companion tools offered: %s", sorted(_fam_add))
+                    if set(_relevant_tools) & _family <= _likeness:
+                        _likeness_companions |= _fam_add
                     _relevant_tools.update(_fam_add)
                     if _hot_seed is not None:
-                        _hot_seed |= _fam_add
+                        _hot_seed |= _fam_add - _likeness_companions
 
     _catalog_tools = {t for t in (catalog_tools or ()) if t not in disabled_tools}
     if relevant_tools:
@@ -11666,18 +11735,34 @@ async def _stream_agent_loop_body(
     # Same tools as the previous turn of this chat when they still cover
     # this one (see `_sticky_toolset`): the tool list is rendered at the top
     # of the prompt, so a different list costs a full reprocess every turn.
+    _near_tools: Set[str] = set()
+    _late_tools = bool(session_id) and not guide_only and bool(get_setting("agent_steady_prompt", True)) \
+        and bool(get_setting("agent_late_tools", False))
     if (_relevant_tools is not None and not relevant_tools and not guide_only and session_id
             and bool(get_setting("agent_sticky_toolset", True))):
-        _sticky_optional: Set[str] = set()
+        if _needs_admin:
+            # They came with the request; the next turns keep them like the rest.
+            _admin_now = _ADMIN_TOOLS - set(disabled_tools or ())
+            _relevant_tools = set(_relevant_tools) | _admin_now
+            if _hot_seed is not None:
+                _hot_seed = set(_hot_seed) | _admin_now
+        _sticky_optional: Set[str] = (
+            (_likeness | _likeness_companions) - _named - set(forced_tools or ()) - set(_workspace_tool_floor or ())
+            - (_WORKSPACE_TERMINUS_TOOLS if workspace else set()))
         if not _names_a_plugin:
             # A server the message names outright ("the issue on github")
             # is a strong signal, not a weak retrieval pick: its tools may
             # widen the set on a follow-up like any other request.
             _q_words = set(re.findall(r"[a-z0-9_\-]{3,}", str(_retrieval_query or _last_user or "").lower()))
-            _sticky_optional = {
+            _sticky_optional |= {
                 t for t in _retrieved_tools
                 if str(t).startswith("mcp__") and str(t).split("__")[1].lower() not in _q_words
             } - _sticky_mcp_kept - _named - _clear_picks
+        if _late_tools and session_id not in _SESSION_TOOLSETS:
+            # Nor on the first turn: what is only close to a request comes with
+            # it, and a new chat starts with what every chat has.
+            _relevant_tools = set(_relevant_tools) - _sticky_optional
+            _hot_seed = None if _hot_seed is None else set(_hot_seed) - _sticky_optional
         _relevant_tools, _hot_seed = _sticky_toolset(
             session_id, set(_relevant_tools),
             None if _hot_seed is None else set(_hot_seed),
@@ -11685,6 +11770,20 @@ async def _stream_agent_loop_body(
             optional=_sticky_optional,
             catalog_tools=_catalog_tools,
         )
+        # What was left out is still told to the model, at the end of the
+        # prompt: with its definition when it can be run from there
+        # (`agent_late_tools`), and with one line otherwise.
+        if bool(get_setting("agent_tool_catalog", True)) and not _lean:
+            _left_out = _sticky_optional - _likeness_companions - set(_relevant_tools) - set(disabled_tools or ())
+            if _late_tools and _left_out:
+                from src import late_tools as _late
+                _near_tools = set(await run_preparation(
+                    _late.that_fit, [n for n in _ranked_tools if n in _left_out], pending_cancel=pending_cancel))
+                if _hot_seed is None:
+                    _hot_seed = set(_relevant_tools)
+                _relevant_tools = set(_relevant_tools) | _near_tools
+                _hot_seed = set(_hot_seed) | _near_tools
+            _catalog_tools = set(_catalog_tools) | (_left_out - _near_tools)
     if not guide_only and _catalog_tools and _relevant_tools is not None:
         # Freeze the hot selection before adding catalog-only availability.
         # Lookup promotion later in the turn remains hot for subsequent rounds.
@@ -13272,6 +13371,9 @@ async def _stream_agent_loop_body(
 
         schemas = _local_mcp_schemas(route_mcp_schemas, route_schema_tools, _last_user)
         return _filter_route_tool_schemas(schemas)
+
+    # Tools whose definition this turn already read from `lookup_tools`.
+    _looked_up: Set[str] = set()
 
     def _promote_tool_names(names):
         """Keep permission-checked promotions hot across rounds and routes."""
@@ -15055,6 +15157,11 @@ async def _stream_agent_loop_body(
             # request and its argument snapshot must not follow source mutations.
             from copy import deepcopy as _copy_prepared_tools
             candidate_tools = _copy_prepared_tools(candidate_tools)
+            _steady = (index == 0 and bool(session_id) and bool(candidate_tools) and state["is_api_model"]
+                       and not guide_only and bool(get_setting("agent_steady_prompt", True)))
+            # What the turn may call. The list that goes out can be shorter:
+            # the rest is described in the request (src/late_tools.py).
+            offered_tools = candidate_tools
             state["tools"] = candidate_tools
             candidate_messages = state["messages"]
             request_messages = state.get("request_messages")
@@ -15076,6 +15183,16 @@ async def _stream_agent_loop_body(
                     pending_cancel=pending_cancel,
                 )
             state["request_messages"] = request_messages
+            if _steady:
+                try:
+                    from src import prompt_layout as _layout
+                    from src.tool_index import ALWAYS_AVAILABLE as _every_chat
+                    request_messages, candidate_tools = _layout.place(
+                        session_id, request_messages, candidate_tools,
+                        rules=_TOOL_RULE_HEADINGS, first=_every_chat, new_turn=round_num == 1,
+                        late=_late_tools, told=_looked_up, near=_near_tools)
+                except Exception:  # noqa: BLE001 - it goes out as it was
+                    logger.warning("[prompt-layout] skipped", exc_info=True)
             _last_route_request_messages = request_messages
             _last_route_context_length = _route_context_lengths.get(
                 (candidate_url, candidate_model), state["context_length"],
@@ -15088,7 +15205,7 @@ async def _stream_agent_loop_body(
             try:
                 from src.tool_schema_receipts import capture_candidate, capture_argument_schemas
                 state["argument_snapshot"] = capture_argument_schemas(
-                    candidate_tools, candidate_index=index, round_num=round_num,
+                    offered_tools, candidate_index=index, round_num=round_num,
                     text_only=bool(state.get("text_only_transport")),
                 )
                 state["schema_receipt"] = capture_candidate(
@@ -15109,7 +15226,7 @@ async def _stream_agent_loop_body(
                     from src.tool_security import owner_is_admin_or_single_user as _snap_is_admin
                     import sys as _snap_sys
                     state["step_snapshot"] = capture_step(
-                        candidate_tools, session_id=session_id,
+                        offered_tools, session_id=session_id,
                         run_id=str(_hopts.get("run_id") or session_id or ""),
                         round_num=round_num, candidate_index=index, owner=owner,
                         is_admin=bool(_snap_is_admin(owner)), disabled_tools=disabled_tools,
@@ -15402,7 +15519,8 @@ async def _stream_agent_loop_body(
             yield "data: " + json.dumps(_panel_tools) + "\n\n"
         _inference_started_monotonic = time.monotonic()
         _stream_deadline_state = {"expired": False}
-        async for chunk in _iterate_main_inference_until(until_paused(_observe_main_inference_awaits(_refuse_repeated_calls_after_reset(stream_llm_with_fallback(
+        from src.late_tools import unwrap_stream as _unwrap_late_calls
+        async for chunk in _iterate_main_inference_until(until_paused(_observe_main_inference_awaits(_refuse_repeated_calls_after_reset(_unwrap_late_calls(stream_llm_with_fallback(
             _candidates,
             round_messages,
             temperature=temperature,
@@ -15418,7 +15536,7 @@ async def _stream_agent_loop_body(
             candidate_request_factory=_candidate_request,
             candidate_route_descriptors=_candidate_route_descriptors,
             gen_overrides=_round_overrides or None,
-        ), _turn_native_calls, messages), functools.partial(_pending_main_active_observe, _pending_main_usage, round_num)),
+        )), _turn_native_calls, messages), functools.partial(_pending_main_active_observe, _pending_main_usage, round_num)),
                 pending_pause, _stream_deadline_state),
                 _turn_deadline_monotonic, _stream_deadline_state):
             if not _round_first_event_logged:
@@ -15854,6 +15972,9 @@ async def _stream_agent_loop_body(
                         if _apply_candidate_compaction(candidate_index):
                             yield f'data: {json.dumps({"type": "compacted", "context_length": _last_route_context_length})}\n\n'
                         native_tool_calls = data.get("calls", [])
+                        _used_after_lookup = {str(c.get("name") or "") for c in native_tool_calls} & _looked_up
+                        if _used_after_lookup:
+                            _keep_in_toolset(session_id, _used_after_lookup)
                         logger.info(f"Agent round {round_num}: received {len(native_tool_calls)} native tool call(s)")
                     elif data.get("type") == "finish":
                         # Provider stop reason for this round (emitted by
@@ -20331,6 +20452,9 @@ async def _stream_agent_loop_body(
                 _promoted = set(_td_audit.resolved)
                 if _promoted:
                     _promote_tool_names(_promoted)
+                    _looked_up |= _promoted
+                    if not _late_tools:
+                        _keep_in_toolset(session_id, _promoted)  # they are in its list now
                     logger.info("[tool-catalog] lookup_tools promoted for next round: %s", sorted(_promoted))
                 elif _lt_query:
                     logger.info(

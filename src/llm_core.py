@@ -3108,7 +3108,9 @@ def _apply_strict_tool_schemas(payload: Dict, url: str) -> None:
     tools = []
     for tool in payload["tools"]:
         function = tool.get("function") if isinstance(tool, dict) else None
-        if isinstance(function, dict) and tool.get("type") == "function" and isinstance(function.get("parameters"), dict):
+        # The arguments of `use_tool` are those of another tool: nothing to compile.
+        if (isinstance(function, dict) and tool.get("type") == "function" and function.get("name") != "use_tool"
+                and isinstance(function.get("parameters"), dict)):
             tool = dict(tool, function=dict(function))
             tool["function"].setdefault("strict", True)
         tools.append(tool)

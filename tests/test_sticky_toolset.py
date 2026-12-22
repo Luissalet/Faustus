@@ -93,3 +93,38 @@ def test_a_covered_turn_keeps_the_same_full_schemas():
     al._sticky_toolset("s", {"a", "b", "c"}, {"a"}, set())
     out, hot = al._sticky_toolset("s", {"a", "b"}, {"a", "b"}, set())
     assert out == {"a", "b", "c"} and hot == {"a"}
+
+
+def test_everything_in_spanish_is_not_a_to_do_list():
+    from src.spanish_all import without_spanish_all as clean
+    assert "todo" not in clean("hola, ¿qué tal va todo?") and "todo" not in clean("pon todo en mayúsculas")
+    for text in ("add a todo to buy milk", "my todos", "apunta en mi todo comprar pan", "what's on my todo list"):
+        assert clean(text) == text
+    assert not al._detect_admin_intent([{"role": "user", "content": "Hola, ¿qué tal va todo?"}])
+    assert al._detect_admin_intent([{"role": "user", "content": "Show my todos"}])
+    domains = lambda text: al._classify_agent_request([], text)["domains"]
+    assert not domains("Hola, ¿qué tal va todo?") and "notes_calendar_tasks" in domains("add a todo to buy milk")
+
+
+def test_what_is_only_the_closest_is_not_asked_for(monkeypatch):
+    class Index:
+        def get_tools_for_query(self, query, k):
+            assert k == 0
+            return {"manage_notes"}
+
+        def plainly_meant(self, query, names):
+            return {"git_status"} & set(names)
+
+    monkeypatch.setattr("src.tool_index.get_tool_index", lambda: Index())
+    retrieved = {"manage_notes", "git_status", "swarm_map", "mcp__kitchen__menu", "ask_user", "manage_calendar"}
+    assert al._likeness_only("q", retrieved, {"notes_calendar_tasks"}) == {"swarm_map"}
+    monkeypatch.setattr("src.tool_index.get_tool_index", lambda: None)
+    assert al._likeness_only("q", retrieved, ()) == set()
+
+
+def test_a_big_own_selection_still_keeps_some_of_the_chat():
+    al._SESSION_TOOLSETS.clear()
+    folder = {f"f{n}" for n in range(60)}
+    al._sticky_toolset("big", folder | {"notes"}, None, set())
+    out, _ = al._sticky_toolset("big", folder | {"calendar"}, None, set())
+    assert {"notes", "calendar"} <= out

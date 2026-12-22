@@ -707,6 +707,12 @@ def _opening_terms(text: str) -> frozenset:
     return _anchor_terms(" ".join(re.split(r"[.!?\n]", text, maxsplit=2)[:2]))
 
 
+class PickedTools(set):
+    """The tools of a request; ``ranked``, the ones found by likeness, closest first."""
+
+    ranked: tuple = ()
+
+
 class ToolIndexUnavailable(RuntimeError):
     """No embedder at all (fastembed missing/broken): nothing can index tools."""
 
@@ -1609,6 +1615,27 @@ class ToolIndex:
         "internet": "web_search", "buscar": "web_search", "busqueda": "web_search",
     }
 
+    #: Cosine distance under which a tool is what was asked for, and not just
+    #: the closest one. Over 157 requests written by hand it adds the tool of
+    #: "show the git status" or "haz commit" and nothing to 70 of plain talk.
+    MEANT_DISTANCE = 0.45
+
+    def plainly_meant(self, query: str, names) -> Set[str]:
+        """Of the tools found by likeness, the ones the request really means."""
+        words = set(re.findall(r"[a-z0-9]+", str(query or "").lower()))
+        out = {name for name in names if set(str(name).lower().split("_")) <= words}
+        try:
+            lane = self._lanes[0]
+            rows = lane.collection.query(
+                query_embeddings=lane.encode([query]), n_results=min(12, lane.count()),
+                include=["metadatas", "distances"])
+            for meta, distance in zip(rows["metadatas"][0], rows["distances"][0]):
+                if float(distance) < self.MEANT_DISTANCE and meta.get("tool_name") in names:
+                    out.add(meta["tool_name"])
+        except Exception as e:  # noqa: BLE001 - the words still count
+            logger.debug("tool index: distances unavailable (%s)", e)
+        return out
+
     def _strong_lexical_anchor(self, query: str) -> str:
         """One near-literal tool intent that a weak embedding may miss.
 
@@ -1946,7 +1973,8 @@ class ToolIndex:
         cls, query: str, *, match_substrings: bool = False,
     ) -> Set[str]:
         """Return deterministic keyword hints with caller-selected matching semantics."""
-        ql = (query or "").lower()
+        from src.spanish_all import without_spanish_all
+        ql = without_spanish_all((query or "").lower())
         selected: Set[str] = set()
         for keywords, tools in cls._KEYWORD_HINTS.items():
             if any(kw in ql for kw in keywords) if match_substrings else _any_word(frozenset(keywords)).search(ql):
@@ -1966,7 +1994,9 @@ class ToolIndex:
         self, query: str, k: int = 8, always_include: Optional[Set[str]] = None,
         *, owner: Optional[str] = None, rerank_tools: bool = False,
     ) -> Set[str]:
-        """Get the set of tool names to include for a given user query."""
+        """Get the set of tool names to include for a given user query.
+
+        With ``k=0``, only what its words ask for, without looking for likeness."""
         base = set(always_include or ALWAYS_AVAILABLE)
         routed = self.route(query, k + k // 2) if not (rerank_tools and owner) and k > 0 else None
         self.last_route, self._last_asked = routed, query
@@ -1977,7 +2007,7 @@ class ToolIndex:
             retrieved = routed.offer(k)
             logger.info("[tool-router] %s talk=%.2f sure=%.2f %.0fms: %s", routed.app or "faustus", routed.talk, routed.sure, routed.ms, retrieved)
         else:
-            retrieved = self.retrieve(query, k=k)
+            retrieved = self.retrieve(query, k=k) if k > 0 else []
         base.update(retrieved)
         # Keyword-based force-include for common intents. Match on word
         # boundaries, not raw substrings, so short hints like "fix", "line",
@@ -2055,7 +2085,9 @@ class ToolIndex:
             base.add("manage_contact")
         if contact_only_signal and "manage_contact" in base:
             base.discard("manage_memory")
-        return base
+        picked = PickedTools(base)
+        picked.ranked = tuple(name for name in retrieved if name in base)
+        return picked
 
 
 # ── Singleton ──

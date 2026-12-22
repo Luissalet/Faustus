@@ -19373,6 +19373,22 @@ Lo que Faustus tarda entre recibir la petición y llamar al modelo, y entre una 
 
 Pruebas: `tests/test_turn_overhead.py`, `tests/test_quick_routes.py`.
 
+### Lo que el servidor del modelo no vuelve a leer
+
+El servidor aprovecha lo que ya leyó hasta el primer cambio, y las instrucciones y la lista de herramientas van delante de toda la conversación: una línea distinta ahí obliga a leerla entera. `src/prompt_layout.py` ordena la petición justo antes de mandarla, sin quitar ni cambiar ningún dato (ajuste `agent_steady_prompt`, encendido):
+
+- **Lo que un chat tiene delante no cambia de un turno a otro.** Las reglas que vinieron con una herramienta se quedan con el chat, como la herramienta. Se guarda en `data/prompt_layout.json`, así que sobrevive a un reinicio.
+- **Lo de ahora va al final, junto a la fecha**: el catálogo de herramientas sin esquema, el tablero, los repositorios, la estrategia del turno, el plan aprobado, lo que hay en la carpeta y las reglas que llegan después.
+- **Las herramientas nuevas van detrás de las que ya había.**
+- **Una nota del arnés se queda donde se añadió.** Como mensaje de sistema, `llm_core` la juntaba con el principio y cada nota hacía releer el trabajo entero del turno.
+- El principio se rehace si cambian las instrucciones, el modo o la carpeta, si el chat pierde una herramienta, o cuando leer una vez lo que hay detrás cuesta menos que releer cinco turnos lo acumulado al final.
+
+**Qué herramientas cambian la lista.** La búsqueda por parecido trae siempre las ocho más cercanas, aunque ninguna lo esté. En los turnos siguientes, las que la petición no pide ni con sus palabras ni de cerca (`_likeness_only`, `ToolIndex.plainly_meant`) se nombran al final con una línea y su esquema queda a un `lookup_tools`; las que solo venían de acompañantes de una de ellas (dieciocho de git por un `git_fetch`) no llevan esquema tampoco en el primero. Las de administración y las que se buscan en un turno se quedan con el chat. Si la frescura encendió la búsqueda web en un chat, sus dos herramientas siguen mientras la persona no toque el interruptor. «Todo» en una frase en español ya no cuenta como una lista de tareas (`src/spanish_all.py`): «¿qué tal va todo?» traía el calendario, las notas y doce herramientas de administración.
+
+**Sin que la lista crezca nunca** (`src/late_tools.py`, ajuste `agent_late_tools`, apagado hasta medirlo con el modelo que se use). Lo que llega después del primer turno se define al final de la petición, o en la respuesta de `lookup_tools`, y el modelo lo ejecuta con `use_tool`, que está en la lista desde el principio; con poca conversación detrás va a la lista, que cuesta menos. Las más cercanas a cada petición (hasta 8.000 caracteres de definiciones) vienen con ella y se van con ella, también en el primer turno, así que un chat nuevo empieza con lo mismo que los demás. `use_tool` solo existe entre Faustus y el modelo: al llegar se convierte en la llamada de verdad, así que permisos, tarjetas, registros y pantalla ven la herramienta real.
+
+Pruebas: `tests/test_prompt_layout.py`, `tests/test_late_tools.py`, `tests/test_sticky_toolset.py`.
+
 ## Al lado de la conversación y pantallas de Studio
 
 - **Al lado** (`studio/src/screens/beside/`, `docs/ui/beside.md`). Lo que Faustus toca se abre en su forma: papel, tabla, código con diferencias, página, imagen, PDF o pieza 3D. `Paper.tsx` coloca cada cambio en el texto y su motivo al margen; `useChangeKeys.ts` lleva J, K, A, X y Z (con Alt, también escribiendo). Sirve igual para sugerencias de documentos, cambios de ficheros del último turno y propuestas de las apps.
