@@ -39,6 +39,7 @@ def _apart(tmp_path, monkeypatch):
     monkeypatch.setattr(brain_mod, "POLL_S", 0.01)
     monkeypatch.setattr(brain_mod, "person_active", lambda: False)
     family._proposers.clear()
+    shift._stop.clear()
 
     async def look(page, image):
         return checks.row("looks", None, "sin navegador", "no browser")
@@ -397,6 +398,26 @@ async def test_it_drops_the_call_when_the_person_starts_a_turn_and_makes_it_agai
     brain = brain_mod.Brain(OWNER, deadline=time.time() + 30)
     monkeypatch.setattr(brain, "_url", lambda: None)
     assert await brain.yielding(slow) == "done" and len(calls) == 2
+
+
+async def test_resting_tonight_ends_the_turn_that_waits_for_the_person(monkeypatch):
+    import asyncio
+    monkeypatch.setattr(brain_mod, "person_active", lambda: True)
+    monkeypatch.setattr(brain_mod.Brain, "usable", lambda self: "")
+    monkeypatch.setattr(brain_mod, "QUIET_S", 1.0)
+    _start, end, _inside = shift.window()
+    day = shift.day_of(end)
+    shift._launch(OWNER, shift.run(OWNER, day, time.time() + 600))
+    for _ in range(200):
+        if (store.night(OWNER, day) or {}).get("waiting_for") == "person":
+            break
+        await asyncio.sleep(0.01)
+    assert shift.running(OWNER) and shift.deliveries(OWNER)["state"] == "working"
+    shift.tonight(OWNER, "skip")
+    await asyncio.wait_for(shift._running[OWNER], 5)
+    assert store.night(OWNER, day)["state"] == "skipped" and not shift.running(OWNER) and shift.overview(OWNER)["next"]["skipped"]
+    assert shift.deliveries(OWNER)["state"] == "skipped"
+    assert shift.tonight(OWNER, "resume")["night"]["state"] == "planning"
 
 
 async def test_it_stops_at_the_hour_and_when_the_budget_is_spent(monkeypatch):

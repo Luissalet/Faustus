@@ -198,7 +198,7 @@ async def _run(owner: str, day: str, end: float, *, limit: int = 0, max_tokens: 
         ready += made + len(await _visits(brain, owner, date))
         night["state"] = "done" if ready else "empty"
     except Stopped as exc:
-        night.update({"state": {"window": "done", "off": "stopped", "budget": "budget"}.get(exc.reason, "waiting_model"), "reason": exc.detail})
+        night.update({"state": {"window": "done", "off": _stop.get(owner, "stopped"), "budget": "budget"}.get(exc.reason, "waiting_model"), "reason": exc.detail})
         logger.info("night %s: stopped (%s): %s", day, exc.reason, exc.detail)
     except asyncio.CancelledError:
         night.update({"state": "interrupted"})
@@ -451,8 +451,9 @@ def tonight(owner: str, action: str, *, minutes: int = 0, max_pieces: int = 0) -
     now = time.time()
     _start, end, _inside = window(now)
     day = day_of(end)
-    if action == "stop" and running(owner):
-        _stop[owner] = "stopped"
+    going = store.night(owner, day) if running(owner) else None
+    if running(owner) and (action == "stop" or action == "skip" and going and going["state"] in ("planning", "working")):
+        _stop[owner] = "skipped" if action == "skip" else "stopped"          # the turn that goes on ends within seconds, and says so itself
     elif action in ("skip", "stop"):
         night = store.night(owner, day) or {"owner": store.owner_key(owner), "day": day, "started": None, "tokens": 0, "plan": [], "left_out": [], "ends": end}
         store.save_night({**night, "state": "skipped" if action == "skip" else "stopped"})
