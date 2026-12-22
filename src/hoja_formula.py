@@ -25,6 +25,7 @@ from src import hoja_format as F
 
 MAX_ROW = 1_048_576
 MAX_COL = 16_384
+MAX_SPILL = 200_000
 
 
 # ---------------------------------------------------------------------------
@@ -46,8 +47,9 @@ class Err:
         return hash(self.code)
 
 
-DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRC = (Err(c) for c in ("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#CIRC!"))
-ERRORS = {e.code: e for e in (DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRC)}
+DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRC, CALC, SPILL = (
+    Err(c) for c in ("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#CIRC!", "#CALC!", "#SPILL!"))
+ERRORS = {e.code: e for e in (DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRC, CALC, SPILL)}
 
 
 class ErrExc(Exception):
@@ -131,7 +133,7 @@ _SHEET = r"(?:'(?:[^']|'')+'|[A-Za-z_À-ɏ][\w.À-ɏ]*)!"
 _CELL = r"\$?[A-Za-z]{1,3}\$?\d{1,7}"
 _REF_RE = re.compile(rf"(?:{_SHEET})?(?:{_CELL}(?::{_CELL})?|\$?[A-Za-z]{{1,3}}:\$?[A-Za-z]{{1,3}}(?![\w(])|\$?\d{{1,7}}:\$?\d{{1,7}}(?![\w(]))")
 _NAME_RE = re.compile(r"[A-Za-z_À-ɏ\\][\w.À-ɏ]*")
-_ERR_RE = re.compile(r"#(?:DIV/0!|N/A|NAME\?|NULL!|NUM!|REF!|VALUE!|CIRC!)", re.I)
+_ERR_RE = re.compile(r"#(?:DIV/0!|N/A|NAME\?|NULL!|NUM!|REF!|VALUE!|CIRC!|CALC!|SPILL!)", re.I)
 _OPS = ("<>", "<=", ">=", "=", "<", ">", "+", "-", "*", "/", "^", "&")
 
 TRUE_NAMES = {"TRUE", "VERDADERO"}
@@ -164,6 +166,10 @@ def tokenize(src: str, semi: bool) -> List[Tuple[str, Any]]:
             i = j + 1
             continue
         if ch == "#":
+            if out and out[-1][0] == "ref" and ":" not in out[-1][1] and not src[i - 1].isspace():
+                out.append(("hash", ch))          # D1#: the whole block the formula of D1 fills
+                i += 1
+                continue
             m = _ERR_RE.match(src, i)
             if not m:
                 raise FormulaSyntax("bad error literal")
@@ -217,7 +223,9 @@ def tokenize(src: str, semi: bool) -> List[Tuple[str, Any]]:
         if ch == "%":
             out.append(("pct", ch)); i += 1; continue
         if ch == "{":
-            raise FormulaSyntax("array constants are not supported")
+            rows, i = _array_constant(src, i, semi)
+            out.append(("arr", rows))
+            continue
         for op in _OPS:
             if src.startswith(op, i):
                 out.append(("op", op)); i += len(op); break
@@ -226,10 +234,63 @@ def tokenize(src: str, semi: bool) -> List[Tuple[str, Any]]:
     return out
 
 
+def _array_constant(src: str, start: int, semi: bool) -> Tuple[Tuple[Tuple[Any, ...], ...], int]:
+    """``{1,2;3,4}`` (or ``{1\\2;3\\4}`` where the comma is the decimal mark) -> its rows and where it ends."""
+    rows: List[List[Any]] = [[]]
+    item, quoted, had_text = "", False, False
+    i = start + 1
+
+    def close() -> None:
+        nonlocal item, had_text
+        text = item.strip()
+        up = text.upper()
+        if had_text:
+            value: Any = item
+        elif up in TRUE_NAMES or up in FALSE_NAMES:
+            value = up in TRUE_NAMES
+        elif up in ERRORS:
+            value = ERRORS[up]
+        else:
+            try:
+                number = float(text.replace(",", ".") if semi else text)
+            except ValueError:
+                raise FormulaSyntax(f"an array holds numbers, texts and TRUE/FALSE, not {text[:20]!r}") from None
+            value = int(number) if number.is_integer() else number
+        rows[-1].append(value)
+        item, had_text = "", False
+
+    while i < len(src):
+        ch = src[i]
+        if quoted:
+            if ch == '"' and src[i + 1:i + 2] == '"':
+                item += '"'
+                i += 1
+            elif ch == '"':
+                quoted = False
+            else:
+                item += ch
+        elif ch == '"':
+            quoted, had_text, item = True, True, ""
+        elif ch == "}":
+            close()
+            if len({len(row) for row in rows}) != 1:
+                raise FormulaSyntax("every row of an array needs the same number of values")
+            return tuple(tuple(row) for row in rows), i + 1
+        elif ch == ";":
+            close()
+            rows.append([])
+        elif ch == "\\" or (ch == "," and not semi):
+            close()
+        elif not (had_text and ch.isspace()):
+            item += ch
+        i += 1
+    raise FormulaSyntax("missing }")
+
+
 # ---------------------------------------------------------------------------
 # parser -> AST tuples
 #   ('num', v) ('str', s) ('bool', b) ('err', Err) ('ref', sheet, r0, c0, r1, c1, (ar0, ac0, ar1, ac1))
-#   ('un', op, x) ('bin', op, a, b) ('pct', x) ('call', NAME, [args]) ('name', text)
+#   ('un', op, x) ('bin', op, a, b) ('pct', x) ('call', NAME, [args]) ('name', text) ('arr', rows)
 # ---------------------------------------------------------------------------
 def _unquote_sheet(s: str) -> str:
     return s[1:-1].replace("''", "'") if s.startswith("'") else s
@@ -339,9 +400,8 @@ class Parser:
 
     def postfix(self):
         a = self.atom()
-        while self.peek()[0] == "pct":
-            self.take()
-            a = ("pct", a)
+        while self.peek()[0] in ("pct", "hash"):
+            a = ("pct", a) if self.take()[0] == "pct" else ("call", "ANCHORARRAY", [a])
         return a
 
     def atom(self):
@@ -358,6 +418,8 @@ class Parser:
             return _ref_node(val)
         if kind == "name":
             return ("name", val)
+        if kind == "arr":
+            return ("arr", val)
         if kind == "(":
             node = self.comparison()
             if self.take()[0] != ")":
@@ -415,7 +477,10 @@ _ES = {
     "COLUMNAS": "COLUMNS", "INDIRECTO": "INDIRECT", "PAGO": "PMT", "VF": "FV", "VA": "PV", "VNA": "NPV", "TIR": "IRR",
     "TASA": "RATE", "SLN": "SLN", "PAGOINT": "IPMT", "PI": "PI", "ABS": "ABS", "EXP": "EXP", "LN": "LN", "LOG": "LOG",
     "LOG10": "LOG10", "FACT": "FACT", "MAX": "MAX", "MIN": "MIN", "NPER": "NPER", "CONCAT": "CONCAT", "DESVESTA": "STDEV",
-    "SUBTOTALES": "SUBTOTAL", "MIN.A": "MIN", "N": "N", "T": "T", "ESPAR": "ISEVEN", "ESIMPAR": "ISODD",
+    "DESREF": "OFFSET", "FILTRAR": "FILTER", "ORDENAR": "SORT", "ORDENARPOR": "SORTBY", "UNICOS": "UNIQUE", "ÚNICOS": "UNIQUE",
+    "SECUENCIA": "SEQUENCE", "MATRIZALEAT": "RANDARRAY", "TRANSPONER": "TRANSPOSE", "APILARV": "VSTACK", "APILARH": "HSTACK",
+    "TOMAR": "TAKE", "EXCLUIR": "DROP", "ELEGIRCOLS": "CHOOSECOLS", "ELEGIRFILAS": "CHOOSEROWS", "ENCOL": "TOCOL", "ENFILA": "TOROW",
+    "DIVIDIRTEXTO": "TEXTSPLIT", "SUBTOTALES": "SUBTOTAL", "MIN.A": "MIN", "N": "N", "T": "T", "ESPAR": "ISEVEN", "ESIMPAR": "ISODD",
 }
 FUNCS: Dict[str, Callable] = {}
 LAZY: Dict[str, Callable] = {}
@@ -427,12 +492,17 @@ def canonical_name(name: str) -> str:
 
 
 def detect_semi(src: str) -> bool:
-    """A ``;`` outside quotes means the Spanish style (``;`` between arguments, ``,`` as the decimal mark)."""
-    inq = False
+    """A ``;`` outside quotes means the Spanish style (``;`` between arguments, ``,`` as the decimal mark). Inside
+    an array constant ``;`` separates rows in both styles; there it is ``\\`` between columns that tells."""
+    inq = inarr = False
     for ch in src:
         if ch == '"':
             inq = not inq
-        elif ch == ";" and not inq:
+        elif inq:
+            continue
+        elif ch in "{}":
+            inarr = ch == "{"
+        elif (ch == ";" and not inarr) or (ch == "\\" and inarr):
             return True
     return False
 
@@ -489,6 +559,10 @@ def unparse(node, parent_prec: int = 0) -> str:
         return node[1]
     if k == "ref":
         return ref_text(node)
+    if k == "arr":
+        return "{" + ";".join(",".join(_constant_text(v) for v in row) for row in node[1]) + "}"
+    if k == "call" and node[1] == "ANCHORARRAY" and len(node[2]) == 1 and node[2][0][0] == "ref":
+        return ref_text(node[2][0]) + "#"
     if k == "un":
         return node[1] + unparse(node[2], 6)
     if k == "pct":
@@ -500,6 +574,16 @@ def unparse(node, parent_prec: int = 0) -> str:
     if k == "call":
         return node[1] + "(" + ",".join(unparse(a) for a in node[2]) + ")"
     raise ValueError(k)
+
+
+def _constant_text(v: Any) -> str:
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, Err):
+        return v.code
+    if isinstance(v, str):
+        return '"' + v.replace('"', '""') + '"'
+    return F.general(v) if isinstance(v, int) else repr(float(v))
 
 
 def canonical(formula: str) -> str:
@@ -525,7 +609,7 @@ def refs(node) -> List[Tuple[Optional[str], int, int, int, int]]:
 
 
 def volatile(node) -> bool:
-    return any(n[0] == "call" and n[1] in ("TODAY", "NOW", "RAND", "RANDBETWEEN", "INDIRECT", "OFFSET") for n in walk(node))
+    return any(n[0] == "call" and n[1] in ("TODAY", "NOW", "RAND", "RANDBETWEEN", "RANDARRAY", "INDIRECT", "OFFSET") for n in walk(node))
 
 
 def transform_refs(node, fn: Callable[[Tuple], Optional[Tuple]]):
@@ -611,8 +695,25 @@ def to_matrix(v: Any) -> List[List[Any]]:
     return [[v]]
 
 
+def spill_block(v: Any) -> Optional[List[List[Any]]]:
+    """The rows a result fills when it is more than one value; None when one cell holds it."""
+    if isinstance(v, Rng):
+        if v.rows * v.cols > MAX_SPILL:
+            return [[SPILL]]
+        v = v.matrix()
+    if not isinstance(v, list):
+        return None
+    m = to_matrix(v)
+    if not m or not m[0] or (len(m) == 1 and len(m[0]) == 1):
+        return None
+    width = max(len(row) for row in m)
+    if len(m) * width > MAX_SPILL:
+        return [[SPILL]]
+    return [[final_value(row[j]) if j < len(row) else NA for j in range(width)] for row in m]
+
+
 def scalar(v: Any) -> Any:
-    """A range or array in a scalar place: its top-left cell (a sheet would spill; Hoja does not)."""
+    """A range or array in a scalar place: its top-left cell."""
     if isinstance(v, Rng):
         return v.ctx.cell(v.tab, v.r0, v.c0)
     if isinstance(v, list):
@@ -773,6 +874,8 @@ def evaluate(node, ctx) -> Any:
         return node[1]
     if k == "err":
         return node[1]
+    if k == "arr":
+        return [list(row) for row in node[1]]
     if k == "blank":
         return None
     if k == "name":
@@ -808,12 +911,96 @@ def evaluate(node, ctx) -> Any:
             f = FUNCS.get(name)
             if f is None:
                 return NAME
-            return f(ctx, *[evaluate(a, ctx) for a in node[2]])
+            args = [evaluate(a, ctx) for a in node[2]]
+            if name in _PER_VALUE:
+                return _per_value(f, ctx, args, _PER_VALUE[name])
+            return f(ctx, *args)
     except ErrExc as exc:
         return exc.err
     except RecursionError:
         return CIRC
     raise ValueError(k)
+
+
+#: Functions that take one value: given a range or an array in that place they answer one result per value, as in
+#: ``SUMPRODUCT(--(LEN(A1:A9)>3))`` or ``COUNTIF(A:A, UNIQUE(A:A))``. The value says which arguments (None: all).
+_PER_VALUE: Dict[str, Optional[Tuple[int, ...]]] = {
+    **{name: None for name in (
+        "ABS", "SIGN", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "CEILING", "FLOOR", "INT", "MOD", "QUOTIENT", "POWER", "SQRT",
+        "EXP", "LN", "LOG", "LOG10", "FACT", "LEN", "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "PROPER", "TRIM", "CLEAN", "FIND",
+        "SEARCH", "SUBSTITUTE", "REPLACE", "REPT", "TEXT", "VALUE", "NUMBERVALUE", "EXACT", "CHAR", "CODE", "DAY", "MONTH",
+        "YEAR", "WEEKDAY", "WEEKNUM", "EDATE", "EOMONTH", "DAYS", "DATEDIF", "DATE", "HOUR", "MINUTE", "SECOND", "TIME",
+        "DATEVALUE", "ISBLANK", "ISNUMBER", "ISTEXT", "ISLOGICAL", "ISERROR", "ISERR", "ISNA", "ISEVEN", "ISODD", "NOT")},
+    **{name: (0,) for name in ("VLOOKUP", "HLOOKUP", "XLOOKUP", "MATCH", "RANK")},
+    **{name: (1,) for name in ("COUNTIF", "SUMIF", "AVERAGEIF", "LARGE", "SMALL", "PERCENTILE", "QUARTILE")},
+    "COUNTIFS": tuple(range(1, 40, 2)), **{name: tuple(range(2, 40, 2)) for name in ("SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS")},
+}
+
+
+_WHOLE_RESULT = frozenset({"FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "RANDARRAY", "TRANSPOSE", "VSTACK", "HSTACK", "TAKE", "DROP",
+                           "CHOOSECOLS", "CHOOSEROWS", "TOCOL", "TOROW", "TEXTSPLIT", "ANCHORARRAY"})
+
+
+def _many(node) -> bool:
+    """Whether this part of a formula gives several values, told from how it is written."""
+    k = node[0]
+    if k == "ref":
+        return (node[2], node[3]) != (node[4], node[5])
+    if k == "arr":
+        return True
+    if k in ("un", "pct"):
+        return _many(node[-1])
+    if k == "bin":
+        return _many(node[2]) or _many(node[3])
+    if k == "call":
+        if node[1] in _WHOLE_RESULT:
+            return True
+        places = _PER_VALUE.get(node[1], ()) if node[1] not in ("IF", "IFERROR", "IFNA") else None
+        return any(_many(a) for i, a in enumerate(node[2]) if places is None or i in places)
+    return False
+
+
+def works_on_many(ast) -> bool:
+    """A formula that computes value by value over a range: a file has to mark it, or the program that opens it
+    takes one cell of each range."""
+    if ast[0] == "ref":
+        return _many(ast)
+    return any(n[0] not in ("ref", "arr") and _many(n) for n in walk(ast))
+
+
+def _broadcast(mats: Dict[int, List[List[Any]]]) -> Tuple[int, int]:
+    rows, cols = max(len(m) for m in mats.values()), max(len(m[0]) for m in mats.values())
+    if rows * cols > MAX_SPILL:
+        raise ErrExc(VALUE)
+    return rows, cols
+
+
+def _at(m: List[List[Any]], i: int, j: int) -> Any:
+    """Element (i, j) of a matrix stretched along its single row or column; ``#N/A`` past its end."""
+    row = m[i] if len(m) > 1 and i < len(m) else m[0] if len(m) == 1 else None
+    if row is None:
+        return NA
+    return row[j] if len(row) > 1 and j < len(row) else row[0] if len(row) == 1 else NA
+
+
+def _per_value(f: Callable, ctx, args: List[Any], places: Optional[Tuple[int, ...]]) -> Any:
+    mats = {i: to_matrix(a) for i, a in enumerate(args) if is_matrix(a) and (places is None or i in places)}
+    mats = {i: m for i, m in mats.items() if m and m[0]}
+    if not mats:
+        return f(ctx, *args)
+    if all(len(m) == 1 and len(m[0]) == 1 for m in mats.values()):
+        return f(ctx, *[mats[i][0][0] if i in mats else a for i, a in enumerate(args)])
+    rows, cols = _broadcast(mats)
+    out = []
+    for i in range(rows):
+        row = []
+        for j in range(cols):
+            try:
+                row.append(scalar(f(ctx, *[_at(mats[k], i, j) if k in mats else a for k, a in enumerate(args)])))
+            except ErrExc as exc:
+                row.append(exc.err)
+        out.append(row)
+    return out
 
 
 def final_value(v: Any) -> Any:
@@ -1418,13 +1605,34 @@ def f_minifs(ctx, rng, *a):
 def f_if(ctx, args):
     if len(args) < 2:
         raise ErrExc(VALUE)
+    test = evaluate(args[0], ctx)
+    if is_matrix(test):
+        def pick(ok, yes, no):
+            return yes if to_bool(ok) else no
+        return _each([test, evaluate(args[1], ctx), evaluate(args[2], ctx) if len(args) > 2 else False], pick)
     try:
-        cond = to_bool(evaluate(args[0], ctx))
+        cond = to_bool(test)
     except ErrExc as e:
         return e.err
     if cond:
         return evaluate(args[1], ctx)
     return evaluate(args[2], ctx) if len(args) > 2 else False
+
+
+def _each(values: List[Any], fnc: Callable) -> List[List[Any]]:
+    """`fnc` over several values stretched to the same shape."""
+    mats = {i: to_matrix(v) for i, v in enumerate(values)}
+    rows, cols = _broadcast(mats)
+    out = []
+    for i in range(rows):
+        row = []
+        for j in range(cols):
+            try:
+                row.append(fnc(*[_at(mats[k], i, j) for k in range(len(values))]))
+            except ErrExc as exc:
+                row.append(exc.err)
+        out.append(row)
+    return out
 
 
 @fn("IFS", lazy=True)
@@ -1440,13 +1648,17 @@ def f_ifs(ctx, args):
 
 @fn("IFERROR", lazy=True)
 def f_iferror(ctx, args):
-    v = scalar(evaluate(args[0], ctx))
+    v = evaluate(args[0], ctx)
+    if is_matrix(v):
+        return _each([v, evaluate(args[1], ctx)], lambda x, other: other if isinstance(x, Err) else x)
     return evaluate(args[1], ctx) if isinstance(v, Err) else v
 
 
 @fn("IFNA", lazy=True)
 def f_ifna(ctx, args):
-    v = scalar(evaluate(args[0], ctx))
+    v = evaluate(args[0], ctx)
+    if is_matrix(v):
+        return _each([v, evaluate(args[1], ctx)], lambda x, other: other if x == NA else x)
     return evaluate(args[1], ctx) if v == NA else v
 
 
@@ -2078,6 +2290,8 @@ def f_row(ctx, args):
     if not args:
         return ctx.cur_pos[0]
     n = args[0]
+    if n[0] == "ref" and n[4] > n[2] and n[4] < MAX_ROW:
+        return [[r] for r in range(n[2], n[4] + 1)]
     return n[2] if n[0] == "ref" else VALUE
 
 
@@ -2086,6 +2300,8 @@ def f_column(ctx, args):
     if not args:
         return ctx.cur_pos[1]
     n = args[0]
+    if n[0] == "ref" and n[5] > n[3] and n[5] < MAX_COL:
+        return [list(range(n[3], n[5] + 1))]
     return n[3] if n[0] == "ref" else VALUE
 
 
@@ -2102,6 +2318,273 @@ def f_indirect(ctx, text, a1=True):
         raise ErrExc(REF)
     r0, c0, r1, c1 = pr
     return ctx.cell(tab, r0, c0) if (r0, c0) == (r1, c1) else Rng(ctx, tab, r0, c0, r1, c1)
+
+
+@fn("ANCHORARRAY", lazy=True)
+def f_anchorarray(ctx, args):
+    """``D1#``: what the formula of D1 fills (``ctx.block`` knows it)."""
+    n = args[0] if args else ("blank",)
+    tab = (ctx.resolve_tab(n[1]) if n[1] else ctx.cur_tab) if n[0] == "ref" else None
+    if tab is None:
+        return REF
+    rows, cols = ctx.block(tab, n[2], n[3])
+    return ctx.cell(tab, n[2], n[3]) if (rows, cols) == (1, 1) else Rng(ctx, tab, n[2], n[3], n[2] + rows - 1, n[3] + cols - 1)
+
+
+@fn("SINGLE")
+def f_single(ctx, v):
+    """What another program writes for one value taken from a range."""
+    return scalar(v)
+
+
+@fn("OFFSET", lazy=True)
+def f_offset(ctx, args):
+    if len(args) < 3:
+        return VALUE
+    n = args[0]
+    if n[0] == "ref":
+        tab, base = (ctx.resolve_tab(n[1]) if n[1] else ctx.cur_tab), n[2:6]
+    else:
+        v = evaluate(n, ctx)
+        if not isinstance(v, Rng):
+            return v if isinstance(v, Err) else VALUE
+        tab, base = v.tab, (v.r0, v.c0, v.r1, v.c1)
+    try:
+        given = [None if a[0] == "blank" else _int_arg(evaluate(a, ctx)) for a in args[1:5]] + [None] * 4
+        r0, c0 = base[0] + (given[0] or 0), base[1] + (given[1] or 0)
+        height = given[2] if given[2] is not None else base[2] - base[0] + 1
+        width = given[3] if given[3] is not None else base[3] - base[1] + 1
+    except ErrExc as e:
+        return e.err
+    if height < 0:
+        r0, height = r0 + height + 1, -height
+    if width < 0:
+        c0, width = c0 + width + 1, -width
+    if tab is None or not height or not width or r0 < 1 or c0 < 1 or r0 + height - 1 > MAX_ROW or c0 + width - 1 > MAX_COL:
+        return REF
+    return ctx.cell(tab, r0, c0) if height == width == 1 else Rng(ctx, tab, r0, c0, r0 + height - 1, c0 + width - 1)
+
+
+# -- results of several cells ---------------------------------------------------------------
+def sort_key(v: Any):
+    """Numbers, then texts, then TRUE/FALSE, then errors; blanks last."""
+    if v is None or v == "":
+        return (4, 0)
+    if isinstance(v, Err):
+        return (3, v.code)
+    if isinstance(v, bool):
+        return (2, int(v))
+    if isinstance(v, (int, float)):
+        return (0, v)
+    return (1, str(v).lower())
+
+
+def _ordered(items: List[Any], keys: List[List[Any]], orders: List[int]) -> List[Any]:
+    """`items` by several keys, the first one deciding; blanks stay last whatever the direction."""
+    order = list(range(len(items)))
+    for values, way in reversed(list(zip(keys, orders))):
+        filled = [i for i in order if values[i] not in (None, "")]
+        filled.sort(key=lambda i: sort_key(values[i]), reverse=way < 0)
+        order = filled + [i for i in order if values[i] in (None, "")]
+    return [items[i] for i in order]
+
+
+def _flip(m: List[List[Any]]) -> List[List[Any]]:
+    return [list(row) for row in zip(*m)]
+
+
+def _some(m: List[List[Any]]) -> List[List[Any]]:
+    if not m or not m[0]:
+        raise ErrExc(CALC)
+    return m
+
+
+@fn("FILTER")
+def f_filter(ctx, rng, include, if_empty=None):
+    m, keep = to_matrix(rng), to_matrix(include)
+    if len(keep) == len(m) and len(keep[0]) == 1:
+        out = [row for row, k in zip(m, keep) if to_bool(k[0])]
+    elif len(keep) == 1 and len(keep[0]) == len(m[0]):
+        at = [j for j, k in enumerate(keep[0]) if to_bool(k)]
+        out = [[row[j] for j in at] for row in m] if at else []
+    else:
+        raise ErrExc(VALUE)
+    if not out:
+        if if_empty is None:
+            raise ErrExc(CALC)
+        return if_empty
+    return out
+
+
+@fn("SORT")
+def f_sort(ctx, rng, index=1, order=1, by_col=False):
+    m = to_matrix(rng)
+    across = by_col is not None and to_bool(by_col)
+    m = _flip(m) if across else m
+    idx = [_int_arg(v) for v in (all_values(index) if is_matrix(index) else [1 if index is None else index])]
+    ways = [_int_arg(v) for v in (all_values(order) if is_matrix(order) else [1 if order is None else order])]
+    if any(not 1 <= i <= len(m[0]) for i in idx):
+        raise ErrExc(VALUE)
+    out = _ordered(m, [[row[i - 1] for row in m] for i in idx], [ways[min(k, len(ways) - 1)] for k in range(len(idx))])
+    return _flip(out) if across else out
+
+
+@fn("SORTBY")
+def f_sortby(ctx, rng, *by):
+    m = to_matrix(rng)
+    keys, ways = [], []
+    k = 0
+    while k < len(by):
+        keys.append(all_values(by[k]))
+        k += 1
+        ways.append(1)
+        if k < len(by) and not is_matrix(by[k]):
+            ways[-1] = _int_arg(by[k], 1)
+            k += 1
+    if not keys:
+        raise ErrExc(VALUE)
+    if all(len(v) == len(m) for v in keys):
+        return _ordered(m, keys, ways)
+    if all(len(v) == len(m[0]) for v in keys):
+        return _flip(_ordered(_flip(m), keys, ways))
+    raise ErrExc(VALUE)
+
+
+@fn("UNIQUE")
+def f_unique(ctx, rng, by_col=False, once=False):
+    m = to_matrix(rng)
+    across = by_col is not None and to_bool(by_col)
+    m = _flip(m) if across else m
+    if isinstance(rng, Rng):             # a whole column brings the blanks after its data
+        while len(m) > 1 and all(v is None for v in m[-1]):
+            m = m[:-1]
+    seen: Dict[Any, List[Any]] = {}
+    for row in m:
+        entry = seen.setdefault(tuple(sort_key(v) for v in row), [row, 0])
+        entry[1] += 1
+    out = _some([row for row, n in seen.values() if n == 1 or once is None or not to_bool(once)])
+    return _flip(out) if across else out
+
+
+@fn("SEQUENCE")
+def f_sequence(ctx, rows=1, cols=1, start=1, step=1):
+    r, c = _int_arg(rows, 1), _int_arg(cols, 1)
+    if r < 1 or c < 1 or r * c > MAX_SPILL:
+        raise ErrExc(VALUE)
+    first, by = to_num(1 if start is None else start), to_num(1 if step is None else step)
+    return [[_tidy(first + (i * c + j) * by) for j in range(c)] for i in range(r)]
+
+
+@fn("RANDARRAY")
+def f_randarray(ctx, rows=1, cols=1, lo=0, hi=1, whole=False):
+    r, c = _int_arg(rows, 1), _int_arg(cols, 1)
+    if r < 1 or c < 1 or r * c > MAX_SPILL:
+        raise ErrExc(VALUE)
+    a, b = to_num(0 if lo is None else lo), to_num(1 if hi is None else hi)
+    if whole is not None and to_bool(whole):
+        return [[int(a + math.floor(ctx.random() * (b - a + 1))) for _ in range(c)] for _ in range(r)]
+    return [[a + ctx.random() * (b - a) for _ in range(c)] for _ in range(r)]
+
+
+@fn("TRANSPOSE")
+def f_transpose(ctx, rng):
+    return _flip(to_matrix(rng))
+
+
+def _stack(parts: List[List[List[Any]]]) -> List[List[Any]]:
+    width = max(len(m[0]) for m in parts)
+    return [list(row) + [NA] * (width - len(row)) for m in parts for row in m]
+
+
+@fn("VSTACK")
+def f_vstack(ctx, *a):
+    return _stack([to_matrix(v) for v in a])
+
+
+@fn("HSTACK")
+def f_hstack(ctx, *a):
+    return _flip(_stack([_flip(to_matrix(v)) for v in a]))
+
+
+def _slice(n: Any, size: int, take: bool) -> slice:
+    k = _int_arg(n)
+    if take:
+        return slice(0, k) if k >= 0 else slice(max(0, size + k), size)
+    return slice(k, size) if k >= 0 else slice(0, max(0, size + k))
+
+
+def _cut(rng, rows, cols, take: bool):
+    m = to_matrix(rng)
+    if rows is not None:
+        m = _some(m[_slice(rows, len(m), take)])
+    if cols is not None:
+        m = _some([row[_slice(cols, len(row), take)] for row in m])
+    return m
+
+
+@fn("TAKE")
+def f_take(ctx, rng, rows=None, cols=None):
+    return _cut(rng, rows, cols, True)
+
+
+@fn("DROP")
+def f_drop(ctx, rng, rows=None, cols=None):
+    return _cut(rng, rows, cols, False)
+
+
+def _places(args: Sequence[Any], size: int) -> List[int]:
+    out = []
+    for v in (x for a in args for x in (all_values(a) if is_matrix(a) else [a])):
+        i = _int_arg(v)
+        if i == 0 or abs(i) > size:
+            raise ErrExc(VALUE)
+        out.append(i - 1 if i > 0 else size + i)
+    return out
+
+
+@fn("CHOOSECOLS")
+def f_choosecols(ctx, rng, *cols):
+    m = to_matrix(rng)
+    at = _places(cols, len(m[0]))
+    return [[row[j] for j in at] for row in m]
+
+
+@fn("CHOOSEROWS")
+def f_chooserows(ctx, rng, *rows):
+    m = to_matrix(rng)
+    return [m[i] for i in _places(rows, len(m))]
+
+
+def _flat(rng, ignore, by_col) -> List[Any]:
+    m = to_matrix(rng)
+    skip = _int_arg(ignore, 0)
+    values = [v for row in (_flip(m) if by_col is not None and to_bool(by_col) else m) for v in row]
+    out = [v for v in values if not (skip in (1, 3) and v in (None, "")) and not (skip in (2, 3) and isinstance(v, Err))]
+    if not out:
+        raise ErrExc(CALC)
+    return out
+
+
+@fn("TOCOL")
+def f_tocol(ctx, rng, ignore=0, by_col=False):
+    return [[v] for v in _flat(rng, ignore, by_col)]
+
+
+@fn("TOROW")
+def f_torow(ctx, rng, ignore=0, by_col=False):
+    return [_flat(rng, ignore, by_col)]
+
+
+@fn("TEXTSPLIT")
+def f_textsplit(ctx, text, col_sep, row_sep=None, skip_empty=False):
+    def cut(s: str, seps: Any) -> List[str]:
+        marks = [to_str(x) for x in (all_values(seps) if is_matrix(seps) else [seps])]
+        parts = re.split("|".join(re.escape(x) for x in marks if x), s) if any(marks) else [s]
+        return [p for p in parts if p] if skip_empty is not None and to_bool(skip_empty) else parts
+    lines = cut(to_str(text), row_sep) if row_sep is not None else [to_str(text)]
+    rows = [cut(line, col_sep) if col_sep is not None else [line] for line in lines]
+    width = max(len(r) for r in rows) if rows else 0
+    return _some([r + [NA] * (width - len(r)) for r in rows])
 
 
 # -- financial ----------------------------------------------------------------------------
@@ -2220,6 +2703,10 @@ class Ctx:
     def bounds(self, tab: str) -> Tuple[int, int]: ...
     def iter_range(self, tab: str, r0: int, c0: int, r1: int, c1: int) -> Iterator[Tuple[int, int, Any]]: ...
     def resolve_tab(self, name: str) -> Optional[str]: ...
+
+    def block(self, tab: str, r: int, c: int) -> Tuple[int, int]:
+        """Rows and columns the formula of a cell fills."""
+        return 1, 1
 
     def today(self) -> _dt.date:
         return _dt.date.today()

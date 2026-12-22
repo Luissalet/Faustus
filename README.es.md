@@ -111,6 +111,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - En Investigación → Web, [lee una página dinámica](docs/api/reach-browser.md) en una visita, espera a un selector CSS y consulta los cambios. La misma operación está disponible en Reach y MCP con `browse_and_extract`.
 
 - Investiga con seguimiento de fuentes, comprobación de citas y exportación de informes; las respuestas enseñan los enlaces a las fuentes junto a lo que afirman.
+- Trabaja con Faustus en la misma hoja de cálculo: fórmulas en español o inglés que llenan las celdas que necesitan, filtros por lista, desplegables, resúmenes que siguen a los datos y gráficos, con ida y vuelta a `.xlsx`.
 - Escribe y edita documentos y expórtalos como ficheros fuente, HTML, PDF o DOCX. Los informes de investigación también se exportan como Markdown, texto y JSON.
 - Notas, tareas y calendarios; correo por IMAP/SMTP y calendarios por CalDAV.
 - Conexiones de mensajería para leer y enviar en servicios de chat de equipo. Consulta las [conexiones de canales](docs/api/channel_connections.md).

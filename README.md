@@ -112,6 +112,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - In Research → Web, [read a dynamic page](docs/api/reach-browser.md) in one visit, wait for a CSS selector and check what changed. The same operation is available through Reach and MCP `browse_and_extract`.
 
 - Research with source tracking, citation checks and report export; answers show source links beside their claims.
+- Work with Faustus on the same spreadsheet: formulas that fill the cells they need, filters by list, drop-downs, summaries that follow their data and charts, to and from `.xlsx`.
 - Write and edit documents and export them as source files, HTML, PDF or DOCX. Research reports also export to Markdown, text and JSON.
 - Notes, tasks and calendars; email through IMAP/SMTP and calendars through CalDAV.
 - Messaging connections for reading and sending in team chat services. See [channel connections](docs/api/channel_connections.md).

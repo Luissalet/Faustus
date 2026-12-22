@@ -64,16 +64,22 @@ export async function uploadBoardAsset(id: string, blob: Blob): Promise<string> 
 /* ── the stream ── */
 
 /* -- Hoja -- */
-export interface HojaChartData { id: string; type: 'line' | 'bar' | 'pie' | 'scatter'; title: string; at: string | null; w: number; h: number; categories: string[]; series: { name: string | null; values: (number | null)[] }[] }
-export interface HojaFilter { range: string; rg: number[]; col: number; values?: string[] | null; where?: string | null }
+export interface HojaChartData { id: string; type: 'line' | 'bar' | 'pie' | 'scatter'; title: string; at: string | null; w: number; h: number; categories: string[]; series: { name: string | null; values: (number | null)[] }[]; legend?: boolean; x_title?: string; y_title?: string }
+export interface HojaFilterCol { col: number; values?: string[] | null; where?: string | null }
+export interface HojaFilter extends HojaFilterCol { range: string; rg: number[]; by?: HojaFilterCol[] }
+/** What a range accepts; `options` are the values of a list, read from where the rule says. */
+export interface HojaRule { id: string; range: string; rg: number[]; type: 'list' | 'number' | 'integer' | 'date' | 'text' | 'formula'; strict: boolean; options?: string[]; values?: unknown[]; source?: string; min?: number; max?: number; formula?: string; message?: string }
+export interface HojaColumnValues { range: string; column: string; header: string; total: number; values: { value: string; shown: string; count: number; on: boolean }[] }
 export interface HojaTab {
   id: string; name: string; used: [number, number]; cols: Record<string, number>; rows: Record<string, number>;
   freeze: { rows: number; cols: number }; filter: HojaFilter | null; hidden: number[]; cf: Record<string, unknown>[]; charts: HojaChartData[];
+  merges?: [number, number, number, number][]; dv?: HojaRule[]; pivot?: { tab: string; range: string } | null;
 }
-export type HojaCellRow = [number, number, unknown, string, string | null, number, Record<string, unknown> | null];
+/** Row, column, value, as shown, formula, style, overlay; and for a cell another one's formula fills, that cell and its formula. */
+export type HojaCellRow = [number, number, unknown, string, string | null, number, Record<string, unknown> | null, string?, string?];
 export interface HojaWindow { rev: number; tab: string; cells: HojaCellRow[]; styles: Record<string, Style> }
 export interface HojaChanges { tabs: Record<string, { cells?: [number, number][]; full?: boolean }>; struct: boolean }
-export interface HojaEditResult extends HojaChanges { rev: number; results: string[]; error?: { code: string; message: string } }
+export interface HojaEditResult extends HojaChanges { rev: number; results: string[]; error?: { code: string; message: string; cell?: string } }
 const sid = (id: string) => encodeURIComponent(id);
 export const listSheets = (session: string) => request<{ sheets: SurfaceMeta[] }>('/api/hoja?session=' + encodeURIComponent(session));
 export const createSheet = (session: string, title = '', project = '', csv?: string) => post<SurfaceMeta>('/api/hoja', { title, session, project, ...(csv ? { csv } : {}) });
@@ -81,6 +87,8 @@ export const getSheet = (id: string) => request<{ meta: SurfaceMeta; tabs: HojaT
 export const sheetWindow = (id: string, tab: string, r0: number, c0: number, r1: number, c1: number) =>
   request<HojaWindow>(`/api/hoja/${sid(id)}/window?tab=${encodeURIComponent(tab)}&r0=${r0}&c0=${c0}&r1=${r1}&c1=${c1}`);
 export const sheetTab = (id: string, tab: string) => request<HojaTab & { rev: number }>(`/api/hoja/${sid(id)}/tab/${encodeURIComponent(tab)}`);
+export const sheetColumnValues = (id: string, tab: string, column: string, range: string) =>
+  request<HojaColumnValues>(`/api/hoja/${sid(id)}/values?tab=${encodeURIComponent(tab)}&column=${encodeURIComponent(column)}&range=${encodeURIComponent(range)}`);
 export const editSheet = (id: string, ops: unknown[], tab: string) => post<HojaEditResult>(`/api/hoja/${sid(id)}/edit`, { ops, client: CLIENT_ID, view: { tab } });
 export const undoSheet = (id: string) => post<{ ok: boolean; rev: number } & HojaChanges>(`/api/hoja/${sid(id)}/undo`, { client: CLIENT_ID });
 export const redoSheet = (id: string) => post<{ ok: boolean; rev: number } & HojaChanges>(`/api/hoja/${sid(id)}/redo`, { client: CLIENT_ID });

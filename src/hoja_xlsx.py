@@ -3,8 +3,9 @@
 
 Written: values, formulas (English names; newer functions get their ``_xlfn.`` prefix), bold / italic / colour / fill /
 alignment / wrap / border / number formats, column widths, row heights, hidden rows, frozen panes, the filter range,
-conditional formats and charts. Read: values, formulas, the same styles, widths, heights, frozen panes. Not read: charts,
-merged cells, comments, images (they are left out, never an error).
+conditional formats, accepted values, merged cells and charts; formulas that fill several cells are written as such. Read:
+values, formulas, the same styles, widths, heights, frozen panes, merged cells, accepted values and the filter's lists. Not
+read: charts, comments, images (they are left out, never an error).
 """
 from __future__ import annotations
 
@@ -30,6 +31,42 @@ def _abs(ref: str, tabname: str) -> str:
     r0, c0, r1, c1 = pr
     a = f"${H.col_letters(c0)}${r0}"
     return "=" + _sheet_ref(sheet or tabname) + "!" + (a if (r0, c0) == (r1, c1) else f"{a}:${H.col_letters(c1)}${r1}")
+
+
+def _file_formula(cell: hoja.Cell) -> str:
+    """The formula as a file spells it: ``D1#`` is ``ANCHORARRAY(D1)`` there."""
+    def spell(node):
+        if node[0] == "call":
+            return ("call", "ANCHORARRAY ", [spell(a) for a in node[2]]) if node[1] == "ANCHORARRAY" else ("call", node[1], [spell(a) for a in node[2]])
+        if node[0] == "bin":
+            return ("bin", node[1], spell(node[2]), spell(node[3]))
+        if node[0] == "un":
+            return ("un", node[1], spell(node[2]))
+        return ("pct", spell(node[1])) if node[0] == "pct" else node
+    return ("=" + H.unparse(spell(cell.ast))).replace("ANCHORARRAY (", "ANCHORARRAY(") if "#" in cell.raw else cell.raw
+
+
+def _validation(rule: Dict[str, Any], tabname: str) -> Optional[Dict[str, Any]]:
+    kind = rule["type"]
+    out: Dict[str, Any] = {"validate": {"list": "list", "number": "decimal", "integer": "integer", "date": "date", "text": "length", "formula": "custom"}[kind],
+                           "error_type": "stop" if rule.get("strict", True) else "information"}
+    if rule.get("message"):
+        out["error_message"] = str(rule["message"])[:255]
+    if kind == "list":
+        if rule.get("source"):
+            out["source"] = _abs(rule["source"], tabname)
+            return out
+        out["source"] = [v if isinstance(v, str) else hoja.to_text(v) for v in rule.get("values") or []]
+        return out if out["source"] and len(",".join(out["source"])) <= 255 and not any("," in v for v in out["source"]) else None
+    if kind == "formula":
+        return {**out, "value": rule["formula"]}
+    lo, hi = rule.get("min"), rule.get("max")
+    spell = (lambda n: "=" + F.general(n)) if kind == "date" else (lambda n: int(n) if kind in ("integer", "text") else n)
+    if lo is not None and hi is not None:
+        return {**out, "criteria": "between", "minimum": spell(lo), "maximum": spell(hi)}
+    if hi is not None:
+        return {**out, "criteria": "<=", "value": spell(hi)}
+    return {**out, "criteria": ">=", "value": spell(lo if lo is not None else 0 if kind in ("date", "text") else -1_000_000_000)}
 
 
 def export_bytes(wb: hoja.Workbook, meta: Optional[Dict[str, Any]] = None) -> bytes:
@@ -78,14 +115,43 @@ def export_bytes(wb: hoja.Workbook, meta: Optional[Dict[str, Any]] = None) -> by
                 ws.set_row(r - 1, None, None, {"hidden": True})
         if tab.freeze["rows"] or tab.freeze["cols"]:
             ws.freeze_panes(tab.freeze["rows"], tab.freeze["cols"])
+        for r0, c0, r1, c1 in tab.merges:
+            first = tab.cells.get((r0, c0))
+            ws.merge_range(r0 - 1, c0 - 1, r1 - 1, c1 - 1, "", fmt(first.sid if first is not None else 0) or book.add_format())
+        filled = {}
+        for (r, c), (rows, cols) in tab.spans.items():
+            cell = tab.cells[(r, c)]
+            v = cell.v.code if isinstance(cell.v, H.Err) else cell.v
+            ws.write_dynamic_array_formula(r - 1, c - 1, r + rows - 2, c + cols - 2, _file_formula(cell), fmt(cell.sid), v)
+            filled.update({k: tab.at(*k) for k in ((i, j) for i in range(r, r + rows) for j in range(c, c + cols)) if k != (r, c)})
+        for (r, c), cell in filled.items():
+            v = cell.v.code if isinstance(cell.v, H.Err) else cell.v
+            if v is None:
+                ws.write_blank(r - 1, c - 1, None, fmt(cell.sid))
+            elif isinstance(v, bool):
+                ws.write_boolean(r - 1, c - 1, v, fmt(cell.sid))
+            elif isinstance(v, (int, float)):
+                ws.write_number(r - 1, c - 1, v, fmt(cell.sid))
+            else:
+                ws.write_string(r - 1, c - 1, str(v), fmt(cell.sid))
+        for rule in tab.dv:
+            opt = _validation(rule, tab.name)
+            if opt:
+                r0, c0, r1, c1 = rule["rg"]
+                ws.data_validation(r0 - 1, c0 - 1, r1 - 1, c1 - 1, opt)
         for (r, c) in sorted(tab.cells):
             cell = tab.cells[(r, c)]
+            if (r, c) in filled or (r, c) in tab.spans:
+                continue
             extra = hoja.cell_format(wb, cell) if not hoja.style_of(wb, cell.sid).get("nf") else ""
             f = fmt(cell.sid, extra)
             if cell.ast is not None:
                 v = cell.v
                 val = v.code if isinstance(v, H.Err) else (v if v is not None else 0)
-                ws.write_formula(r - 1, c - 1, cell.raw, f, val)
+                if H.works_on_many(cell.ast):
+                    ws.write_dynamic_array_formula(r - 1, c - 1, r - 1, c - 1, _file_formula(cell), f, val)
+                else:
+                    ws.write_formula(r - 1, c - 1, _file_formula(cell), f, val)
             elif cell.raw is None:
                 ws.write_blank(r - 1, c - 1, None, f)
             elif isinstance(cell.raw, bool):
@@ -97,6 +163,11 @@ def export_bytes(wb: hoja.Workbook, meta: Optional[Dict[str, Any]] = None) -> by
         if tab.filter and tab.filter.get("rg"):
             r0, c0, r1, c1 = tab.filter["rg"]
             ws.autofilter(r0 - 1, c0 - 1, r1 - 1, c1 - 1)
+            for cond in hoja._filters(tab.filter):
+                if cond.get("values") is not None and c0 <= cond["col"] <= c1:
+                    shown = sorted({hoja._display_text(wb, tab, r, cond["col"]) or "blanks" for r in range(r0 + 1, min(r1, max(tab.max_r, r0)) + 1)
+                                    if (x := tab.at(r, cond["col"])) is not None and hoja.filter_key(x.v) in {hoja.filter_key(v) for v in cond["values"]}})
+                    ws.filter_column_list(cond["col"] - 1, shown or ["blanks"])
         for rule in tab.cf:
             r0, c0, r1, c1 = rule["rg"]
             k = rule["rule"]
@@ -138,6 +209,11 @@ def export_bytes(wb: hoja.Workbook, meta: Optional[Dict[str, Any]] = None) -> by
                 ch.add_series(spec)
             if chart.get("title"):
                 ch.set_title({"name": chart["title"]})
+            for title, setter in ((chart.get("x_title"), ch.set_x_axis), (chart.get("y_title"), ch.set_y_axis)):
+                if title and kind != "pie":
+                    setter({"name": title})
+            if not chart.get("legend", True):
+                ch.set_legend({"none": True})
             ch.set_size({"width": int(chart.get("w", 520)), "height": int(chart.get("h", 320))})
             a = H.parse_addr(chart.get("at") or "A1") or (1, 1)
             ws.insert_chart(a[0] - 1, a[1] - 1, ch)
@@ -157,6 +233,48 @@ def _rgb(color: Any) -> Optional[str]:
         return None
 
 
+def _read_validation(dv: Any) -> List[Dict[str, Any]]:
+    """The rules of one validation of the file, one per range; [] for the kinds Hoja has no equal for."""
+    kind = {"list": "list", "decimal": "number", "whole": "integer", "date": "date", "textLength": "text", "custom": "formula"}.get(str(dv.type))
+    if kind is None:
+        return []
+    rule: Dict[str, Any] = {"type": kind, "strict": (dv.errorStyle or "stop") == "stop" and dv.showErrorMessage is not False}
+    if dv.error:
+        rule["message"] = str(dv.error)[:200]
+    first, second = str(dv.formula1 or ""), str(dv.formula2 or "")
+    if kind == "list":
+        if first.startswith('"'):
+            rule["values"] = [v.strip() for v in first.strip('"').split(",") if v.strip()]
+        else:
+            sheet, body = hoja._split_sheet(first.lstrip("="))
+            pr = H.parse_range(body)
+            if not pr:
+                return []
+            rule["source"] = (H._sheet_text(sheet) + "!" if sheet else "") + H.range_text(*pr)
+    elif kind == "formula":
+        try:
+            rule["formula"] = H.canonical(re.sub(r"_xlfn\.|_xlws\.", "", first))
+        except H.FormulaSyntax:
+            return []
+    else:
+        try:
+            lo, hi = float(first) if first else None, float(second) if second else None
+        except ValueError:
+            return []
+        op, step = dv.operator or "between", 1 if kind in ("integer", "text") else 0
+        given = {"between": (lo, hi), "greaterThanOrEqual": (lo, None), "greaterThan": (None if lo is None else lo + step, None),
+                 "lessThanOrEqual": (None, lo), "lessThan": (None, None if lo is None else lo - step), "equal": (lo, lo)}.get(op)
+        if given is None:
+            return []
+        rule.update({k: int(v) if v.is_integer() else v for k, v in zip(("min", "max"), given) if v is not None and abs(v) < 1e9})
+    out = []
+    for area in str(dv.sqref).split():
+        pr = H.parse_range(area)
+        if pr:
+            out.append({"id": hoja.new_id()[:8], "range": H.range_text(*pr), "rg": list(pr), **rule})
+    return out
+
+
 def import_bytes(data: bytes) -> hoja.Workbook:
     import openpyxl
     try:
@@ -167,8 +285,11 @@ def import_bytes(data: bytes) -> hoja.Workbook:
     budget = hoja.MAX_CELLS
     for ws in book.worksheets[: hoja.MAX_TABS]:
         tab = wb.new_tab(hoja._unique_name(wb, ws.title))
+        filled: set = set()          # what a formula of several cells left written in the others: it comes back by itself
         for row in ws.iter_rows():
             for cell in row:
+                if (cell.row, cell.column) in filled:
+                    continue
                 if cell.value is None and not (cell.has_style and cell.fill is not None and cell.fill.fill_type):
                     continue
                 if budget <= 0:
@@ -207,6 +328,9 @@ def import_bytes(data: bytes) -> hoja.Workbook:
                     style["nf"] = nf
                 sid = wb.style_id(style) if style else 0
                 if not isinstance(v, (str, int, float, bool, type(None))) and hasattr(v, "text"):
+                    area = H.parse_range(str(getattr(v, "ref", "") or ""))
+                    if area and (area[2] - area[0] + 1) * (area[3] - area[1] + 1) <= H.MAX_SPILL:
+                        filled |= {(r, c) for r in range(area[0], area[2] + 1) for c in range(area[1], area[3] + 1)} - {(cell.row, cell.column)}
                     v = v.text if str(v.text).startswith("=") else "=" + str(v.text)       # array / dynamic formulas
                 elif not isinstance(v, (str, int, float, bool, type(None))):
                     v = str(v)
@@ -235,6 +359,15 @@ def import_bytes(data: bytes) -> hoja.Workbook:
                 tab.rows[int(r)] = int(dim.height / 0.75)
             if dim.hidden:
                 tab.hidden.add(int(r))
+        tab.merges = [[m.min_row, m.min_col, m.max_row, m.max_col] for m in ws.merged_cells.ranges]
+        for dv in getattr(ws.data_validations, "dataValidation", None) or []:
+            tab.dv += _read_validation(dv)
+        flt = ws.auto_filter
+        rg = H.parse_range(str(flt.ref)) if flt is not None and flt.ref else None
+        if rg:
+            by = [{"col": rg[1] + int(fc.colId), "values": [str(x) for x in fc.filters.filter] + ([""] if fc.filters.blank else []), "where": None}
+                  for fc in flt.filterColumn if fc.filters is not None]
+            tab.filter = hoja._filter_of(rg, by) if by else None
         fp = ws.freeze_panes
         if fp:
             rc = H.parse_addr(str(fp))
@@ -247,4 +380,7 @@ def import_bytes(data: bytes) -> hoja.Workbook:
     wb.reindex_names()
     wb.rebuild_graph()
     hoja.recalc(wb, everything=True)
+    for tab in wb.tabs:
+        if tab.filter:
+            hoja.apply_filter(tab)
     return wb

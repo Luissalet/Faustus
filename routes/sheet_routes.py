@@ -67,6 +67,15 @@ def _tab_meta(sheet_id: str, tab: str) -> Dict[str, Any]:
         return {"rev": meta["rev"], **hoja.tab_meta(wb, t)}
 
 
+def _values(sheet_id: str, tab: str, column: str, rng: str) -> Dict[str, Any]:
+    with hoja._lock:  # noqa: SLF001
+        _, wb = hoja.get(sheet_id)
+        t = wb.tab(tab) if tab else wb.tabs[0]
+        if t is None:
+            raise hoja.SheetError("not_found", f"no tab {tab!r}")
+        return hoja.column_values(wb, t, hoja._col_arg(column), rng or None)
+
+
 def _read(sheet_id: str, session: str, tab: str, rng: str) -> str:
     st = surfaces.current(session, "hoja") if session else None
     with hoja._lock:  # noqa: SLF001
@@ -160,6 +169,15 @@ def setup_sheet_routes() -> APIRouter:
         except hoja.SheetError as exc:
             return _fail(exc)
 
+    @router.get("/api/hoja/{sheet_id}/values")
+    async def values(request: Request, sheet_id: str, tab: str = "", column: str = "A", range: str = ""):  # noqa: A002
+        """The values of a column, for the list of a filter."""
+        guard(request)
+        try:
+            return await asyncio.to_thread(_values, sheet_id, tab, column, range)
+        except hoja.SheetError as exc:
+            return _fail(exc)
+
     @router.get("/api/hoja/{sheet_id}/tab/{tab}")
     async def tab_meta(request: Request, sheet_id: str, tab: str):
         guard(request)
@@ -201,7 +219,7 @@ def setup_sheet_routes() -> APIRouter:
                                             "actor": None, **ch.payload()})
         out: Dict[str, Any] = {"rev": meta["rev"], "results": results, **ch.payload()}
         if err is not None:
-            out["error"] = {"code": err.code, "message": err.message}
+            out["error"] = {"code": err.code, "message": err.message, **({"cell": err.cell} if hasattr(err, "cell") else {})}
         return out
 
     @router.post("/api/hoja/{sheet_id}/ops")

@@ -15,11 +15,14 @@ _OPS_BOARD = (
 
 _OPS_SHEET = (
     "ops: list of {op: ...}, each with an optional tab (name; default the person's tab). Formulas are cell values starting with = (English or "
-    "Spanish names, 140+ functions, cross-tab as Tab!A1). set {at: 'B2', values: [[...]]} | {cells: {A1: v}} | {range, value}; fill {range, from}; "
+    "Spanish names, 160+ functions, cross-tab as Tab!A1); FILTER, SORT, UNIQUE, SEQUENCE and the like fill the cells they need, D1# names that block. set {at: 'B2', values: [[...]]} | {cells: {A1: v}} | {range, value}; fill {range, from}; "
     "copy|move {from, to}; clear {range}; format {range, bold, italic, color, fill, align: left|center|right, wrap, format: number|currency|percent|date|"
     "text|'#,##0.00', decimals, symbol}; width {cols: {A: 120|'auto'}}; height {rows: {1: 30}}; freeze {rows, cols}; add_tab|rename_tab|delete_tab|move_tab {name}; "
-    "insert_rows|delete_rows|insert_cols|delete_cols {at, count}; sort {range, by, desc, header}; filter {range, column, where: '>5'|values: [...]} or {clear: true}; "
-    "cond {range, rule: gt|lt|eq|between|contains|duplicate|scale|formula, value, fill, color}; chart {type: line|bar|pie|scatter, range|series+x, title, at}; "
+    "insert_rows|delete_rows|insert_cols|delete_cols {at, count}; sort {range, by, desc, header}; filter {range, column, where: '>5'|values: [...]} (another column of the "
+    "range narrows it further) or {clear: true, column?}; validate {range, values: [...]|source: 'Lists!A2:A9'|type: number|integer|date|text|formula, min, max, strict} "
+    "(what a range accepts); merge|unmerge {range}; pivot {source: 'Sales!A1:F200', rows: [header], cols: [{field, by: month|quarter|year}], values: [{field, agg}], to: tab} "
+    "(a summary that follows its data: prefer it to hand-made totals); "
+    "cond {range, rule: gt|lt|eq|between|contains|duplicate|scale|formula, value, fill, color}; chart {type: line|bar|pie|scatter, range|series+x, title, x_title, y_title, at} or {id, ...} to change one; "
     "csv {text, at}."
 )
 
@@ -119,12 +122,12 @@ INDEX_EXAMPLES = {
 INDEX_DESCRIPTIONS.update({
     "sheet_create": "Create a spreadsheet (Hoja, a real .xlsx with formulas, tabs, formats and charts) in this chat and open it beside the conversation. Give rows (headers first), csv or ops and it comes back filled. The person edits the same workbook by hand. Use for 'hazme una hoja de cálculo para controlar gastos', 'build me a tracker for the launch', 'monta un presupuesto en Excel', 'make a spreadsheet with a monthly forecast'.",
     "sheet_read": "Read the open spreadsheet: tabs and used ranges, a summary of each column's header and type, what the person has selected, and the values and formulas of a range. Use before editing and after the person changed the sheet: 'mira la hoja', 'qué celdas he seleccionado', 'what is in the Historical tab', 'revisa las fórmulas'.",
-    "sheet_write": "Edit the spreadsheet with a batch of ops: set values and formulas (English or Spanish function names), fill down, format (bold, colours, number, currency, percent, date), column widths, freeze, add or rename tabs, insert or delete rows and columns, sort, filter, conditional formats, charts (line, bar, pie, scatter), paste CSV. The person sees cells fill in and the agent's named cursor move. Use for 'añade una pestaña de previsión a partir de Histórico', 'pon el total con SUMA', 'pasa a euros', 'haz un gráfico de esto', 'add a chart of sales by month'.",
+    "sheet_write": "Edit the spreadsheet with a batch of ops: set values and formulas (English or Spanish function names), fill down, format (bold, colours, number, currency, percent, date), column widths, freeze, add or rename tabs, insert or delete rows and columns, sort, filter, drop-down lists and accepted values, merged cells, pivot summaries, conditional formats, charts (line, bar, pie, scatter), paste CSV. The person sees cells fill in and the agent's named cursor move. Use for 'añade una pestaña de previsión a partir de Histórico', 'pon el total con SUMA', 'pasa a euros', 'haz un gráfico de esto', 'add a chart of sales by month'.",
     "sheet_query": "Aggregate a spreadsheet column without reading cells: sum, average, min, max, count, median, distinct values, optionally filtered and grouped by another column; find text; first rows. Use for 'cuánto suma la columna Importe', 'ventas por región', 'how many rows have status Done', 'average price per category' on large sheets.",
 })
 INDEX_EXAMPLES.update({
     "sheet_create": ["hazme una hoja de cálculo para controlar los gastos del mes", "build me a tracker for the product launch tasks", "monta un presupuesto en una hoja con totales"],
     "sheet_read": ["mira lo que hay en la hoja", "qué celdas tengo seleccionadas", "read the Historical tab"],
-    "sheet_write": ["añade una pestaña de previsión a partir de la de Histórico", "pon en negrita la cabecera y formato euro a la columna C", "add a bar chart of sales by month"],
+    "sheet_write": ["añade una pestaña de previsión a partir de la de Histórico", "pon en negrita la cabecera y formato euro a la columna C", "add a bar chart of sales by month", "haz una tabla dinámica de ventas por ciudad y mes", "pon un desplegable con los estados posibles"],
     "sheet_query": ["cuánto suma la columna Importe", "ventas totales por región", "how many rows are Done"],
 })
