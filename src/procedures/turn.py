@@ -106,6 +106,14 @@ def _tool_row(row: Mapping[str, Any]) -> Dict[str, Any]:
             "exit_code": None if row["state"] == "paused" else 0 if row["state"] == "done" else 1, "call_id": row.get("call_id") or "", "duration_ms": row.get("ms") or 0}
 
 
+def _page_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
+    """What a document step did, as the agent loop tells the page: suggestions to look at, or the text as it is now."""
+    if raw.get("action") == "suggest":
+        return {"type": "doc_suggestions", "doc_id": raw["doc_id"], "suggestions": raw.get("suggestions") or []}
+    return {"type": "doc_update", "doc_id": raw["doc_id"], "content": raw.get("content") or "", "version": raw.get("version") or 1,
+            "title": raw.get("title") or "", "language": raw.get("language")}
+
+
 async def _program(proc: Mapping[str, Any], run: Dict[str, Any], call: Any, events: List[Dict[str, Any]]) -> AsyncGenerator[str, None]:
     """The steps as they happen, in the shape of the loop's own tool events."""
     async for kind, row in runner.carry_out(proc, run, call):
@@ -117,6 +125,9 @@ async def _program(proc: Mapping[str, Any], run: Dict[str, Any], call: Any, even
             shown.update(ask_user=run["approval"], output="Waiting for an exact user approval.")
         events.append(shown)
         yield _event({"type": "tool_output", **shown})
+        pages = getattr(call, "pages", None)
+        while pages:
+            yield _event(_page_event(pages.pop(0)))
         if shown.get("ask_user"):
             yield _event({"type": "ask_user", "data": shown["ask_user"]})
 

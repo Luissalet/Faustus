@@ -99,6 +99,11 @@ def _note_turn_reference(ctx: Optional[Dict], doc_id: Optional[str], *, title: s
 
 
 def _owned_document_query(query, Document, owner: Optional[str]):
+    # Without login every bucket is the same person (src/owner_identity.py):
+    # a document made from the editor has no owner, and the tools must reach it.
+    from src.owner_identity import single_user_mode
+    if single_user_mode():
+        return query
     if owner is None:
         # A bare Python `False` is not a valid SQL expression — SQLAlchemy 1.4
         # deprecates it and 2.0 raises ArgumentError. Use the SQL `false()`

@@ -354,3 +354,21 @@ async def test_the_mcp_server_reaches_the_running_instance(monkeypatch, tmp_path
             assert "v1 (in use)" in await call("procedures_versions", id="Buscar", use=1)
             assert "[disabled]" in await call("procedures_disable", id="Buscar") and "is off" in await call("procedures_run", id="Buscar", inputs={"what": "Mantel"})
             assert "There is no procedure" in await call("procedures_get", id="Otro")
+
+
+@pytest.mark.asyncio
+async def test_a_document_step_reaches_the_page_open_beside_the_chat(monkeypatch):
+    change = {"id": "s1", "find": "viejo", "replace": "antiguo", "reason": "Repetido"}
+    answers = {"suggest_document": {"action": "suggest", "doc_id": "d1", "suggestions": [change], "count": 1},
+               "edit_document": {"action": "edit", "doc_id": "d1", "content": "El faro antiguo", "version": 3, "title": "Faro", "language": "markdown"}}
+
+    async def execute(block, **_kw):
+        return block.tool_type, answers[block.tool_type]
+    monkeypatch.setattr(tool_execution, "execute_tool_block", execute)
+    step = {"label": "", "effect": "read", "timeout_s": 5, "checks": [], "args": {"content": "x"}}
+    proc = {"id": "p", "name": "p", "version": 1, "params": [], "answer": {"text": ""}, "steps": [{**step, "id": "a", "tool": "suggest_document"}, {**step, "id": "b", "tool": "edit_document"}]}
+    call = turn.runner.Dispatcher("ada")
+    events = [json.loads(chunk[6:]) async for chunk in turn._program(proc, turn.runner.new_run(proc, {}), call, [])]
+    assert [e["type"] for e in events] == ["tool_start", "tool_output", "doc_suggestions", "tool_start", "tool_output", "doc_update"]
+    assert events[2] == {"type": "doc_suggestions", "doc_id": "d1", "suggestions": [change]}
+    assert events[5]["content"] == "El faro antiguo" and events[5]["version"] == 3

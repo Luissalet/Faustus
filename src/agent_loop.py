@@ -3979,6 +3979,14 @@ def _turn_targets_active_document(intent: Dict[str, object], last_user: str, act
     text = str(last_user or "").strip().lower()
     if not text:
         return False
+    # Naming it is the plainest way to mean it: "repasa el capítulo 7" with
+    # "Capítulo 7. La lámpara" open beside the chat.
+    for part in (title_l, *re.split(r"[.:;,|]|\s[-–—]\s", title_l)):
+        part = part.strip()
+        if len(part) >= 5 and (" " in part or len(part) >= 8) and re.search(
+            r"(?<!\w)" + re.escape(part) + r"(?!\w)", text
+        ):
+            return True
     # Naming a document tool, or the selection chip's own vocabulary
     # ("fragmento seleccionado", "esta selección"), is as explicit as it
     # gets — seen live: "Reescribe solo el fragmento seleccionado ... con
@@ -3995,8 +4003,8 @@ def _turn_targets_active_document(intent: Dict[str, object], last_user: str, act
     if re.search(
         r"\b(?:reescrib\w*|cambi\w*|corrig\w*|corregir|edit\w*|mejor\w*|sustitu\w*|reemplaz\w*|"
         r"borr\w*|elimin\w*|a[ñn]ad\w*|inserta\w*|acorta\w*|alarga\w*|resum\w*|amplí\w*|ampli\w*|"
-        r"revis\w*|pul\w*|reformul\w*|traduc\w*)\b"
-        r".{0,80}\b(?:p[aá]rrafo|frase|fragmento|secci[oó]n|cap[ií]tulo|t[ií]tulo|l[ií]nea|l[ií]neas|"
+        r"revis\w*|repas\w*|retoc\w*|quit\w*|arregl\w*|sugier\w*|suger\w*|prop[oó]n\w*|pul\w*|reformul\w*|traduc\w*)\b"
+        r".{0,80}\b(?:p[aá]rrafo|frase|fragmento|secci[oó]n|cap[ií]tulo|t[ií]tulo|l[ií]nea|l[ií]neas|escena|di[aá]logo|di[aá]logos|manuscrito|"
         r"texto|documento|borrador|apartado|encabezado|introducci[oó]n|conclusi[oó]n|tabla|fila|columna)\b",
         text,
     ):

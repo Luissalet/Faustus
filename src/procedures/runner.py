@@ -220,6 +220,7 @@ class Dispatcher:
         self.disabled, self.policy, self.request = set(disabled_tools or ()), tool_policy, request
         self.security = security if security is not None else ToolRunSecurityContext(owner=owner, workspace=workspace, user_request=request)
         self.approved: Any = None
+        self.pages: List[Mapping[str, Any]] = []     # what document steps left, for the page open beside the chat
 
     async def __call__(self, step: Mapping[str, Any], args: Dict[str, Any], call_id: str) -> Any:
         if step.get("app"):
@@ -236,6 +237,8 @@ class Dispatcher:
             workspace_roots=self.roots, tool_policy=self.policy, security_context=self.security, call_id=call_id, **({"exact_approval": exact} if exact is not None else {}))
         if isinstance(raw, Mapping) and outcome(step["tool"], raw)[0] == "approval" and not raw.get("ask_user"):
             return self._ask(block, call_id, str(raw.get("error") or ""))
+        if isinstance(raw, Mapping) and raw.get("doc_id") and not raw.get("error"):
+            self.pages.append(raw)
         return raw
 
     def _ask(self, block: Any, call_id: str, reason: str) -> Dict[str, Any]:

@@ -3,6 +3,8 @@ pointing at the document, and a Spanish "reescribe este párrafo" is as much
 a document edit as the English "rewrite this paragraph". Before this the
 relevance gate (`_turn_targets_active_document`) was English-only, judged the
 turn unrelated, and `suggest_document` failed with "No active document"."""
+import pytest
+
 from src.agent_loop import _turn_targets_active_document
 
 
@@ -36,3 +38,24 @@ def test_unrelated_turns_still_leave_the_document_alone():
 
 def test_no_document_is_never_relevant():
     assert not _turn_targets_active_document({"domains": {"documents"}}, "corrige el párrafo", None)
+
+
+class _Chapter:
+    id = "d7"
+    title = "Capítulo 7. La lámpara"
+    language = "markdown"
+    current_content = "# 7. La lámpara\n\nInés subió los peldaños."
+
+
+@pytest.mark.parametrize("message, meant", [
+    ("Repasa el capítulo 7 esta noche. Quita adverbios.", True),
+    ("¿Qué tal suena La lámpara?", True),
+    ("Repasa los diálogos de esta escena", True),
+    ("Quita los adverbios del texto", True),
+    ("¿Qué tiempo hará el sábado en Zaragoza?", False),
+    ("Busca un capítulo de una serie sobre faros", False),
+    ("¿A qué hora cierra la lamparería?", False),
+])
+def test_naming_the_open_document_is_meaning_it(message, meant):
+    from src.agent_loop import _turn_targets_active_document
+    assert _turn_targets_active_document({"domains": set()}, message, _Chapter()) is meant

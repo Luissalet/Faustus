@@ -163,3 +163,15 @@ def test_document_tool_dispatch_forwards_owner():
                 "suggest_document", "manage_documents"):
         assert key in TOOL_HANDLERS, f"TOOL_HANDLERS missing key: {key}"
         assert callable(TOOL_HANDLERS[key]), f"TOOL_HANDLERS[{key!r}] is not callable"
+
+
+def test_without_login_the_tools_reach_every_document(monkeypatch):
+    monkeypatch.setenv("AUTH_ENABLED", "false")
+
+    class _Untouched:
+        def filter(self, *_conditions):
+            raise AssertionError("no owner filter without login")
+
+    query = _Untouched()
+    assert _owned_document_query(query, _Document, None) is query
+    assert _owned_document_query(query, _Document, "__odysseus_local__") is query
