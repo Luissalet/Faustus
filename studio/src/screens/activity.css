@@ -10,6 +10,11 @@
   overflow: hidden;
 }
 
+/* The tabs of the section keep their own height: the list takes the rest. */
+.fs-main:has(> .fs-context-tools):has(.fs-act) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
 .fs-main:has(.fs-act) .fs-main__inner,
 .fs-main:has(.fs-act) .fs-route {
   min-block-size: 0;
