@@ -18,6 +18,11 @@ from typing import Iterable, List
 _NAMES = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
 
 
+def _settled(args: object) -> bool:
+    """Arguments that cannot change later stay apart: the server's access lines are formatted from them."""
+    return isinstance(args, tuple) and all(isinstance(a, (str, int, float, type(None))) for a in args)
+
+
 class BackgroundHandler(logging.Handler):
     """Hands records over to ``targets`` on one daemon thread, in order."""
 
@@ -32,9 +37,10 @@ class BackgroundHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
-            # The text is fixed now: an argument may change before it is written.
             ready = copy.copy(record)
-            ready.msg, ready.args = record.getMessage(), None
+            if not _settled(record.args):
+                # The text is fixed now: an argument may change before it is written.
+                ready.msg, ready.args = record.getMessage(), None
             with self._count:
                 self._pending += 1
             self._queue.put(ready)

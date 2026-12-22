@@ -196,6 +196,29 @@ def test_background_log_keeps_order_text_and_redaction():
     assert [line.rsplit(" ", 1)[1] for line in lines[2:]] == [str(n) for n in range(200)]
 
 
+def test_background_log_writes_the_server_access_lines(capsys):
+    import io
+
+    from uvicorn.logging import AccessFormatter
+
+    from core import background_logging, log_safety
+    out = io.StringIO()
+    sink = logging.StreamHandler(out)
+    sink.setFormatter(AccessFormatter('%(client_addr)s "%(request_line)s" %(status_code)s', use_colors=False))
+    logger = logging.getLogger("test.access")
+    logger.handlers, logger.propagate = [sink], False
+    logger.setLevel(logging.INFO)
+    try:
+        background_logging.install(["test.access"])
+        log_safety.install_secret_redaction(["test.access"])
+        logger.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:5", "GET", "/api/health", "1.1", 200)
+        logger.handlers[0].flush()
+    finally:
+        logger.handlers = []
+    assert out.getvalue().startswith('127.0.0.1:5 "GET /api/health HTTP/1.1" 200')
+    assert "Logging error" not in capsys.readouterr().err
+
+
 def test_opening_a_chat_ten_times_writes_it_once(monkeypatch):
     from core import session_manager as module
     commits = []
