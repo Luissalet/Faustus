@@ -19428,7 +19428,7 @@ Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_pros
 
 ## Hablar a la casa desde Studio
 
-Mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`) o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
+Mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`), la pestaña «Hablar» del móvil o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
 
 - `routes/family_page_routes.py`: sirve los módulos comunes (`/api/family/<nombre>.js`, tema y fuentes) leyéndolos del Hub, con la última copia buena para cuando no está, y pasa al Hub solo lo que la voz necesita (`/api/family/hub/api/talk…`, `open`, `apps`, `things`). La ficha del Hub no llega a la página. Todo pide administrador.
 - `studio/src/shell/talk.tsx`: carga `gestures.js` del Hub la primera vez que hay con qué escuchar, con lo demás apagado (`off`), porque Studio tiene su paleta, sus vistazos y su bandeja. Lo que es para Faustus entra por `/studio?draft=`.

@@ -26,7 +26,7 @@ import { toolsIn } from './toolPlacement';
 import { AgoraNavLink } from '../screens/agora/AgoraNavLink';
 import { ensureOverlayRoot, removeOverlayRoot } from './overlayRoot';
 import { useShell } from './store';
-import { talkWhileHeld } from './talk';
+import { TalkTab, talkWhileHeld } from './talk';
 import { usePlatform } from './platform';
 
 /* Studio is the single entry. Other destinations stay lazy route chunks. */
@@ -114,6 +114,7 @@ function Rail() {
 
       {platform === 'mobile' && <AgoraNavLink tab />}
       {platform === 'mobile' && <ApprovalBell tab />}
+      {platform === 'mobile' && <TalkTab />}
       {platform === 'mobile' && <button type="button" className="fs-nav__item" onClick={() => setPaletteOpen(true)} data-testid="nav-more" aria-label={t('Search and navigate')}>
         <span className="fs-nav__node"><Menu size={16} aria-hidden="true" /></span><span className="fs-nav__label">{t('More')}</span>
       </button>}

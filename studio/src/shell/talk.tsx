@@ -69,6 +69,15 @@ export async function talkWhileHeld(): Promise<boolean> {
   }
 }
 
+/** The same on a phone, among the tabs: under the thumb, next to nothing it could cover. */
+export function TalkTab() {
+  return useTalk() ? (
+    <button type="button" className="fs-nav__item fs-nav__talk" data-hoard-talk="" aria-label={t('Hold and talk')} data-testid="nav-talk">
+      <span className="fs-nav__node"><Mic size={16} aria-hidden="true" /></span><span className="fs-nav__label">{t('Talk')}</span>
+    </button>
+  ) : null;
+}
+
 /** The microphone of the bar: hold it, or press it once. The shared module wires every button with this attribute. */
 export function TalkButton() {
   return useTalk() ? (
