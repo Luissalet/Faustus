@@ -3105,8 +3105,16 @@ def _apply_strict_tool_schemas(payload: Dict, url: str) -> None:
     from src.engine_controls import json_schema_capability
     if not json_schema_capability(url, _endpoint_id_for_url(url)).get('strict_tools'):
         return
+    payload["tools"] = _strict_tools(payload["tools"])
+    # Also the ones declared in the middle of the conversation.
+    if any(m.get("tools") for m in payload.get("messages") or ()):
+        payload["messages"] = [dict(m, tools=_strict_tools(m["tools"])) if m.get("tools") else m
+                               for m in payload["messages"]]
+
+
+def _strict_tools(schemas: List[Dict]) -> List[Dict]:
     tools = []
-    for tool in payload["tools"]:
+    for tool in schemas:
         function = tool.get("function") if isinstance(tool, dict) else None
         # The arguments of `use_tool` are those of another tool: nothing to compile.
         if (isinstance(function, dict) and tool.get("type") == "function" and function.get("name") != "use_tool"
@@ -3114,7 +3122,7 @@ def _apply_strict_tool_schemas(payload: Dict, url: str) -> None:
             tool = dict(tool, function=dict(function))
             tool["function"].setdefault("strict", True)
         tools.append(tool)
-    payload["tools"] = tools
+    return tools
 
 
 def _apply_openrouter_session(payload: Dict, session_id: Optional[str]) -> None:
@@ -7196,11 +7204,14 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
     messages_copy = _sanitize_llm_messages(messages, provider=provider, protocol=_history_protocol(tools))
 
     # Consolidate multiple system messages into one at the start.
-    # Some models (e.g. Qwen3.5) reject system messages that aren't first.
+    # Some models (e.g. Qwen3.5) reject system messages that aren't first;
+    # the ones marked were made for a server that reads them where they are.
     sys_parts = []
     non_sys = []
     for m in messages_copy:
-        if m.get("role") == "system":
+        if m.pop("_in_place", None):
+            non_sys.append(m)
+        elif m.get("role") == "system":
             sys_parts.append(m.get('content') or '')
         else:
             non_sys.append(m)

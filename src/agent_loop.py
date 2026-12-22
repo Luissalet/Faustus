@@ -6068,6 +6068,7 @@ def _build_system_prompt(
     suppress_assistant_skills: Optional[bool] = None,
     configuration_edits: Optional[List[Dict]] = None,
     track_tool_offer: bool = False,
+    late_tools: bool = False,
 ) -> List[Dict]:
     """Build agent system prompt, inject MCP/document context, merge consecutive system msgs.
 
@@ -6913,8 +6914,7 @@ def _build_system_prompt(
     # are. Where they can also come at the end, only what each app has.
     _mcp_desc_message = _mcp_tool_description_message(
         mcp_mgr, mcp_disabled_map,
-        relevant_tools if not compact else set() if session_id and get_setting("agent_late_tools", False)
-        and get_setting("agent_steady_prompt", True) else _prompt_tools)
+        relevant_tools if not compact else set() if late_tools else _prompt_tools)
 
     # Assistant configuration is keyed by the canonical chat, never by the
     # shared base-prompt cache. Re-read it for interactive and scheduled turns.
@@ -11736,8 +11736,13 @@ async def _stream_agent_loop_body(
     # this one (see `_sticky_toolset`): the tool list is rendered at the top
     # of the prompt, so a different list costs a full reprocess every turn.
     _near_tools: Set[str] = set()
-    _late_tools = bool(session_id) and not guide_only and bool(get_setting("agent_steady_prompt", True)) \
-        and bool(get_setting("agent_late_tools", False))
+    _late_tools = ""
+    if session_id and not guide_only and bool(get_setting("agent_steady_prompt", True)):
+        try:
+            from src import late_tools as _late
+            _late_tools = await run_preparation(_late.way, endpoint_url, model, pending_cancel=pending_cancel)
+        except Exception:  # noqa: BLE001 - then they go in the list
+            logger.debug("[late-tools] not measured", exc_info=True)
     if (_relevant_tools is not None and not relevant_tools and not guide_only and session_id
             and bool(get_setting("agent_sticky_toolset", True))):
         if _needs_admin:
@@ -11776,7 +11781,6 @@ async def _stream_agent_loop_body(
         if bool(get_setting("agent_tool_catalog", True)) and not _lean:
             _left_out = _sticky_optional - _likeness_companions - set(_relevant_tools) - set(disabled_tools or ())
             if _late_tools and _left_out:
-                from src import late_tools as _late
                 _near_tools = set(await run_preparation(
                     _late.that_fit, [n for n in _ranked_tools if n in _left_out], pending_cancel=pending_cancel))
                 if _hot_seed is None:
@@ -12342,6 +12346,7 @@ async def _stream_agent_loop_body(
             session_id=session_id,
             project_id=str(_hopts.get("project_id") or "").strip() or None,
             configuration_edits=_config_edits,
+            late_tools=bool(_late_tools),
         )
         if (_incident_tools and route_messages and route_messages[0].get("role") == "system"
                 and isinstance(route_messages[0].get("content"), str)):
@@ -19603,7 +19608,7 @@ async def _stream_agent_loop_body(
                         # paths changed so far (plan_done unverified_files).
                         "contract_book": _cc_book,
                         "ledger_mutations": _ledger.mutated_paths(),
-                        "tools_in_hand": (_tools_called(tool_events), _tool_names_sent_set), "native_tools": bool(_is_api_model),
+                        "tools_in_hand": (_tools_called(tool_events), _tool_names_sent_set), "native_tools": bool(_is_api_model) and _late_tools != "use_tool",
                         },
                     ), owner=str(session_id or ""))
                     _prefetched_duration_ms[idx] = round(max(0.0, (time.monotonic() - _pt0) * 1000.0), 1)
@@ -20116,7 +20121,7 @@ async def _stream_agent_loop_body(
                         # paths changed so far (plan_done unverified_files).
                         "contract_book": _cc_book,
                         "ledger_mutations": _ledger.mutated_paths(),
-                        "tools_in_hand": (_tools_called(tool_events), _tool_names_sent_set), "native_tools": bool(_is_api_model),
+                        "tools_in_hand": (_tools_called(tool_events), _tool_names_sent_set), "native_tools": bool(_is_api_model) and _late_tools != "use_tool",
                                 },
                             ), owner=str(session_id or ""))
                         finally:

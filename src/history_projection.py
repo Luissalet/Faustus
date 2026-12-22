@@ -343,6 +343,10 @@ def _clean(messages: Sequence[Any], repairs: List[Repair],
         if not role:
             repairs.append(Repair(R_MESSAGE_OMITTED, "message has no role", index=idx))
             continue
+        if role == "system" and msg.get("_in_place"):
+            # One for a server that reads them anywhere, with its own tools
+            # (src/late_tools.py). `llm_core` drops the mark before sending.
+            item.update({k: msg[k] for k in ("_in_place", "tools") if msg.get(k)})
         certainty = _certainty_of(msg) if role == "tool" else "recorded"
         if role == "assistant":
             content = item.get("content")

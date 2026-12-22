@@ -2,9 +2,15 @@
 
 The tool list sits ahead of the conversation, so one more tool makes the
 model's server read all of it again: 25 seconds in a chat of 100,000 tokens.
-With `agent_late_tools` on, a tool that arrives later is described at the end
-of the request (or in the answer of `lookup_tools`) and the model runs it
-through `use_tool`, which is in the list from the start.
+`agent_late_tools` says what happens with a tool that arrives later:
+
+- ``auto``: where the server reads tools declared in the middle of a
+  conversation (src/inline_tools.py), the tool is declared where it arrives,
+  beside the request or after the `lookup_tools` that found it, and the model
+  calls it like any other. Elsewhere it goes at the end of the list.
+- ``always``: elsewhere too, described in the text of the request, and the
+  model runs it through `use_tool`, which is in the list from the start.
+- ``off``: at the end of the list, always.
 
 `use_tool` exists only between Faustus and the model. A call to it becomes the
 call it stands for as soon as it arrives (`unwrap_stream`), so permissions,
@@ -14,9 +20,67 @@ into the history as it was written (`wrap`).
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, AsyncIterator, Collection, Dict, Iterable, List, Optional, Sequence
 
 NAME = "use_tool"
+
+#: How a late tool reaches the model: declared where it arrives, or as text.
+HERE, BY_TEXT = "here", "use_tool"
+
+
+def wanted() -> str:
+    """The setting: ``auto``, ``always`` or ``off``."""
+    from src.chat_mode import get_setting  # pinned per chat while its turn runs
+    value = get_setting("agent_late_tools", "auto")
+    if isinstance(value, bool):
+        return "always" if value else "off"
+    value = str(value or "auto").strip().lower()
+    return value if value in ("auto", "always", "off") else "auto"
+
+
+def way(endpoint_url: Optional[str], model: Optional[str]) -> str:
+    """`HERE`, `BY_TEXT` or empty, for this route. Blocking the first time."""
+    choice = wanted()
+    if choice == "off":
+        return ""
+    from src import inline_tools
+    if inline_tools.ensure(endpoint_url, model) is True:
+        return HERE
+    return BY_TEXT if choice == "always" else ""
+
+
+#: What a system message that declares looked-up tools says.
+FOUND = "These are the tools `lookup_tools` returned. Call the one you need directly."
+_NAME_IN_ANSWER = re.compile(r'"name":\s*"([^"\\]+)"')
+
+
+def declare_found(messages: Sequence[Dict], schemas: Dict[str, Dict]) -> tuple:
+    """The messages with each looked-up tool declared after the answer that
+    brought it, and the names declared. ``schemas``: the ones to declare."""
+    from src.tool_serve import READY_HINT
+    out: List[Dict] = []
+    pending: List[str] = []
+    done: List[str] = []
+    for message in messages:
+        if pending and message.get("role") != "tool":
+            out.append(declaration(FOUND, [schemas[n] for n in pending]))
+            pending = []
+        out.append(message)
+        text = message.get("content")
+        if message.get("role") == "tool" and isinstance(text, str) and READY_HINT in text:
+            new = [n for n in dict.fromkeys(_NAME_IN_ANSWER.findall(text)) if n in schemas and n not in done]
+            pending += new
+            done += new
+    if pending:
+        out.append(declaration(FOUND, [schemas[n] for n in pending]))
+    return out, done
+
+
+def declaration(text: str, schemas: Sequence[Dict]) -> Dict[str, Any]:
+    """A system message that stays where it is (`llm_core` moves the others to the start)."""
+    message = {"role": "system", "content": text, "_in_place": True, "_agent_injected": "context"}
+    return {**message, "tools": list(schemas)} if schemas else message
 
 SCHEMA: Dict[str, Any] = {
     "type": "function",

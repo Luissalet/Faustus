@@ -14,8 +14,7 @@ every one of them changed something at the front.
   board, the repositories, the strategy of the turn, what is in the workspace
   folder, rules that arrived later) goes at the end, beside the date.
 - New tools go after the ones the chat already had; or, with `late` and a long
-  conversation behind, they are described at the end and run through `use_tool`
-  (src/late_tools.py).
+  conversation behind, beside the request (src/late_tools.py).
 - A note the runtime adds during the turn stays where it was added. As a system
   message it would be moved to the start with the rest of them.
 
@@ -162,16 +161,17 @@ def _anchor(messages: Sequence[Dict]) -> Optional[int]:
 
 def place(session_id: Optional[str], messages: List[Dict], tools: Optional[List[Dict]], *,
           rules: Iterable[str] = (), first: Iterable[str] = (), new_turn: bool = True,
-          late: bool = False, told: Collection[str] = (), near: Collection[str] = (),
+          late: str = "", told: Collection[str] = (), near: Collection[str] = (),
           ) -> Tuple[List[Dict], Optional[List[Dict]]]:
     """The same request with its parts in the order that keeps the front of the chat.
 
     ``rules``: headings of the rules that depend on the tools of a turn.
     ``first``: tools every chat has, which go first in a new one. ``new_turn``:
     the first call of a turn; only there does a chat start its front again
-    because of what piled up. ``late``: what arrives later is run through
-    `use_tool`; ``told``: tools this turn already has the definition of;
-    ``near``: tools that are only for this turn and never go in the list."""
+    because of what piled up. ``late``: how a tool that arrives later reaches
+    the model (`late_tools.way`), empty to put it in the list; ``told``: tools
+    this turn has already looked up; ``near``: tools that are only for this
+    turn and never go in the list."""
     if not session_id or not tools:
         return messages, tools
     at = next((i for i, m in enumerate(messages) if m.get("_agent_injected") in ("prompt", "merged_prompt")), None)
@@ -193,7 +193,7 @@ def place(session_id: Optional[str], messages: List[Dict], tools: Optional[List[
         if key.startswith(_NAMES) and _NAMES_BODY.match(text[len(_NAMES):].strip()):
             continue  # the names of `tools`, again
         if key.startswith(_LIVE):
-            live.append(_as_native(text, late))
+            live.append(_as_native(text, late == late_tools.BY_TEXT))
             continue
         if key.startswith(_WORKSPACE):
             lines = _LIVE_LINE.findall(text)
@@ -202,7 +202,7 @@ def place(session_id: Optional[str], messages: List[Dict], tools: Optional[List[
                 text = _LIVE_LINE.sub("", text)
         now[key] = text
 
-    if late and all(_tool_name(t) != late_tools.NAME for t in tools):
+    if late == late_tools.BY_TEXT and all(_tool_name(t) != late_tools.NAME for t in tools):
         tools = [*tools, late_tools.SCHEMA]
     by_name = {_tool_name(t): t for t in tools}
     names = list(by_name)
@@ -235,7 +235,7 @@ def place(session_id: Optional[str], messages: List[Dict], tools: Optional[List[
             front = Front(ordered, sorted((n for n in names if not late or n not in near), key=lambda n: n not in always))
             changed = True
         arrived = [n for n in names if n not in front.tools]
-        if late and late_tools.NAME in front.tools:
+        if late == late_tools.HERE or (late and late_tools.NAME in front.tools):
             if new_turn:
                 front.late = arrived
                 asked = [n for n in arrived if n not in near]
@@ -260,13 +260,23 @@ def place(session_id: Optional[str], messages: List[Dict], tools: Optional[List[
 
     out = list(messages)
     out[at] = {**messages[at], "content": head}
-    if described:
-        late_text.append(late_tools.describe(described))
-    tail = "\n\n".join(late_text + live + beside)
-    if tail:
-        out.insert(where, {"role": "user", "content": f"{HEADER}\n{tail}", "_agent_injected": "context"})
-    if late:
-        out = late_tools.wrap(out, known)
+    if late == late_tools.HERE:
+        waiting = {n: by_name[n] for n in names if n in told and n not in known and n not in front.late}
+        if waiting:
+            out, found = late_tools.declare_found(out, waiting)
+            # Its answer is no longer in the turn as it was: declare it anyway.
+            described += [schema for n, schema in waiting.items() if n not in found]
+        text = "\n\n".join([HEADER, *late_text, *live, *beside])
+        if described or text != HEADER:
+            out.insert(where, late_tools.declaration(text, described))
+    else:
+        if described:
+            late_text.append(late_tools.describe(described))
+        tail = "\n\n".join(late_text + live + beside)
+        if tail:
+            out.insert(where, {"role": "user", "content": f"{HEADER}\n{tail}", "_agent_injected": "context"})
+        if late:
+            out = late_tools.wrap(out, known)
     return out, sorted((t for n, t in by_name.items() if n in known), key=lambda t: known[_tool_name(t)])
 
 
