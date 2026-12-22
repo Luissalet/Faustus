@@ -1035,6 +1035,21 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
             current_start = anchor
     current_msg = convo_msgs[current_start:] if convo_msgs else []
     prior_convo = list(convo_msgs[:current_start]) if convo_msgs else []
+    # In the middle of a turn the last message is a tool result: alone it says
+    # nothing. What the person asked and the call it answers stay with it.
+    whole_convo, in_a_tool_round, last = convo_msgs, False, -1
+    if not preserve_current_request:
+        from src.context_budget import current_request_start
+        last = len(convo_msgs) - 1
+        while (last >= 0 and convo_msgs[last].get("role") == "user" and not _belongs_to_tool_batch(convo_msgs[last])
+               and current_request_start(convo_msgs[last:last + 1]) is None):
+            last -= 1                                         # a note of the loop, not a message of the person
+    if last >= 0 and _belongs_to_tool_batch(convo_msgs[last]):
+        call = _before_tool_batch(convo_msgs, last)
+        asked = current_request_start(convo_msgs[:call])
+        in_a_tool_round = True
+        current_msg = ([] if asked is None else [convo_msgs[asked]]) + convo_msgs[call:]
+        prior_convo = [m for i, m in enumerate(convo_msgs[:call]) if i != asked]
     if len(prior_convo) >= PROTECT_RECENT:
         keep = PROTECT_RECENT - 1
         old_msgs = prior_convo[:-keep]
@@ -1047,6 +1062,9 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
     while recent_msgs and not _fits(old_msgs + recent_msgs + current_msg):
         recent_msgs.pop(0)
     convo_msgs = old_msgs + recent_msgs + current_msg
+    if in_a_tool_round:                                       # each message back where it was said
+        kept = {id(m) for m in convo_msgs}
+        convo_msgs = [m for m in whole_convo if id(m) in kept]
     if whole_system is not None and _fits(convo_msgs):
         # The turns that went may have left more room than the cut prompt needs.
         essential_system[0] = _widest_system_prompt(
@@ -1074,6 +1092,15 @@ def trim_for_context(messages: List[Dict], context_length: int, reserve_tokens: 
                 "The intact current request does not fit the prepared input allowance "
                 "after history compaction (token counts are estimated)."
             )
+        if in_a_tool_round:
+            # The results give way before the request and the call they answer.
+            results = [i for i, m in enumerate(convo_msgs) if _belongs_to_tool_batch(m)]
+            rest = essential_system + protected_msgs + [m for i, m in enumerate(convo_msgs) if i not in results]
+            shorter = _shrink_messages_to_budget([convo_msgs[i] for i in results], max(0, budget - estimate_tokens(rest)))
+            convo_msgs = list(convo_msgs)
+            for i, message in zip(results, shorter):
+                convo_msgs[i] = message
+    if current_msg and not _fits(convo_msgs):
         prefix = essential_system + protected_msgs + convo_msgs[:-1]
         available_for_current = budget - estimate_tokens(prefix)
         oversized = estimate_tokens(convo_msgs[-1:]) > budget
