@@ -142,9 +142,10 @@ def note(owner: str, case: Optional[Mapping[str, Any]], *, source: str = "", com
 
 def _solved(owner: str, case: Mapping[str, Any]) -> bool:
     """Whether a procedure, also one that is off, already answers this request with these calls."""
+    key = signature(_as_read(useful(case)))
     for proc in store.every(owner):
         read = next((got for phrase in proc["phrases"] if (got := match.reads(proc, phrase, case["request"])) is not None), None)
-        if read is not None and test(proc, [{**case, "inputs": read}])["passed"] == 1:
+        if read is not None and (any(signature(_as_read(w)) == key for w in _ways(proc)) or test(proc, [{**case, "inputs": read}])["passed"] == 1):
             return True
     return False
 
@@ -213,12 +214,15 @@ def _as_read(steps: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     return [{**s, "tool": PAGE_TOOLS[0]} if s["tool"] == "page_fields" else dict(s) for s in steps]
 
 
+def _ways(proc: Mapping[str, Any]) -> List[List[Dict[str, Any]]]:
+    return [[s for s in proc["steps"] if not s.get("unless")], [s for s in proc["steps"] if not s.get("when")]]
+
+
 def _new_wording(owner: str, case: Mapping[str, Any], steps: Sequence[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     for proc in store.every(owner):
         if proc["status"] == "draft" or not proc["params"]:
             continue
-        ways = [[s for s in proc["steps"] if not s.get("unless")], [s for s in proc["steps"] if not s.get("when")]]
-        way = next((w for w in ways if signature(_as_read(w)) == signature(_as_read(steps))), None)
+        way = next((w for w in _ways(proc) if signature(_as_read(w)) == signature(_as_read(steps))), None)
         inputs = _inputs_of({**proc, "steps": way}, steps) if way else None
         if inputs is None:
             continue

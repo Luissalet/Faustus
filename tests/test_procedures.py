@@ -253,6 +253,8 @@ def test_a_page_opened_in_the_browser_is_read_on_its_own_from_then_on(monkeypatc
     loads["ok"] = True
     detect.read_pages(cases)
     [step] = detect.compile_cases("ada", cases)["steps"]
+    again = turn(3, "a")
+    assert not again["steps"][0].get("pages") and detect.note("ada", again) is None and not store.cases("ada")       # the same reading, without its page
     assert step["tool"] == "page_fields" and step["effect"] == "read" and step["args"]["fields"]["price"]["rules"][0] == {"css": "p.price"}
     pressed = case_from("precio de https://tienda.example/a", [{"tool": "mcp__builtin_browser__browser_navigate", "args": {"url": "https://tienda.example/a"}, "state": "ok", "payload": "x"},
                                                                {"tool": "mcp__builtin_browser__browser_click", "args": {"target": "e1"}, "state": "ok", "payload": "y"}], "12,50 €")
