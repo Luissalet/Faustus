@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import { ApiError, CLIENT_VERSION_HEADER, CLIENT_API_VERSION, getJson, responseReason } from './api';
 
 /** The product owns identity, grants and cursors. These shapes only present its state. */
@@ -116,14 +115,14 @@ export type CoordinationRoom = {id: string; kind: 'council' | 'groups'; title: s
 
 export async function spaces(signal?: AbortSignal): Promise<CoordinationSpace[]> {
   const result = await getJson<{ok: boolean; spaces?: CoordinationSpace[]; error?: string}>('/api/hoard/agora/spaces', signal);
-  if (!result?.ok) throw new Error(result?.error || t('Coordination unavailable'));
+  if (!result?.ok) throw new Error(result?.error || 'Coordination unavailable');
   return result.spaces || [];
 }
 
 export async function rooms(spaceId: string, signal?: AbortSignal): Promise<CoordinationRoom[]> {
   const result = await getJson<{ok: boolean; rooms?: CoordinationRoom[]; error?: string}>(
     '/api/hoard/agora/rooms?space_id=' + encodeURIComponent(spaceId), signal);
-  if (!result?.ok) throw new Error(result?.error || t('Coordination unavailable'));
+  if (!result?.ok) throw new Error(result?.error || 'Coordination unavailable');
   return result.rooms || [];
 }
 
@@ -132,6 +131,6 @@ export async function createSpace(title: string, extra: {project_id?: string; wo
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title, ...extra})});
   if (!response.ok) throw new Error(await responseReason(response, 'Coordination'));
   const result = await response.json() as {ok: boolean; space: CoordinationSpace; error?: string};
-  if (!result.ok) throw new Error(result.error || t('Coordination unavailable'));
+  if (!result.ok) throw new Error(result.error || 'Coordination unavailable');
   return result.space;
 }

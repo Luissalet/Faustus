@@ -1,440 +1,411 @@
 /**
  * Faustus Studio — design tokens (UI-010).
  *
- * The family theme lives in the --hoard-* block: smoked-glass greys, one
- * amber accent for whatever is lit, short shadows, light from above. The
- * --fs-* names every screen uses are roles mapped onto it, so a screen
- * never names a colour. If a value is missing here, it is added here first.
+ * The single source of these values is DESIGN.md. Nothing in the Studio
+ * tree may hardcode a colour, radius, duration or spacing step: if a
+ * value is missing here, it is added here first.
  *
- * Theme: <html data-theme="light|dark"> always carries the resolved choice
- * (shell/theme.ts; static/index.html does it before the first paint). Dark
- * is the base.
+ * Theme resolution, in order of authority:
+ *   1. :root[data-theme="light"] / [data-theme="dark"]  — explicit choice
+ *   2. prefers-color-scheme                              — system default
+ *   3. :root                                             — dark, the base
  */
 
-:root {
-  color-scheme: dark;
-
-  /* Surfaces, from the well (deepest) to the key (highest) */
-  --hoard-pozo: #191918;
-  --hoard-campo: #191918;
-  --hoard-base: #212120;
-  --hoard-alza: #2a2a29;
-  --hoard-tecla: #3a3a39;
-  --hoard-tecla-alta: #454543;
-  --hoard-tecla-baja: #2a2a29;
-  --hoard-pasar: rgba(255, 255, 255, 0.055);
-  --hoard-elegido: rgba(255, 255, 255, 0.105);
-  --hoard-papel: #e8e6e0;
-  --hoard-papel-2: #e2e0d9;
-  --hoard-papel-tinta: #232321;
-
-  /* Glass: only layers that float over something else */
-  --hoard-cristal: rgba(56, 56, 54, 0.54);
-  --hoard-cristal-denso: rgba(60, 60, 58, 0.56);
-  --hoard-desenfoque: blur(18px) saturate(60%);
-  --hoard-desenfoque-denso: blur(18px) saturate(80%) brightness(0.4);
-  --hoard-desenfoque-barra: blur(10px) saturate(80%) brightness(0.4);
-  --hoard-canto: rgba(42, 42, 41, 0.97);
-  --hoard-velo: rgba(10, 10, 10, 0.42);
-  --hoard-grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='.045'/%3E%3C/svg%3E");
-  /* What is behind the window: blurred greys, never a colour */
-  --hoard-fondo: linear-gradient(112deg, #121212 0, #121212 9%, #3b3b39 17%, #1a1a19 27%, #343432 36%, #181817 48%, #232322 74%, #131313 100%);
-
-  /* Ink */
-  --hoard-tinta: #ecebe8;
-  --hoard-tinta-2: #c2c1bd;
-  --hoard-tinta-3: #acaba7;
-  --hoard-tinta-off: #6d6d6a;
-
-  /* Edges: light comes from above */
-  --hoard-filo: rgba(255, 255, 255, 0.13);
-  --hoard-filo-vivo: rgba(255, 255, 255, 0.34);
-  --hoard-linea: rgba(0, 0, 0, 0.46);
-  --hoard-linea-suave: rgba(255, 255, 255, 0.075);
-  --hoard-linea-fuerte: rgba(255, 255, 255, 0.16);
-  --hoard-borde: rgba(0, 0, 0, 0.55);
-
-  /* Lit */
-  --hoard-acento: #ecb84f;
-  --hoard-acento-alto: #f6ca6d;
-  --hoard-acento-bajo: #c99734;
-  --hoard-acento-tinta: #f0c672;
-  --hoard-sobre-acento: #1d1503;
-  --hoard-acento-velo: rgba(236, 184, 79, 0.15);
-  --hoard-luz: 0 0 6px rgba(236, 184, 79, 0.32);
-  --hoard-llama: radial-gradient(120% 130% at 50% 0, #ffe2a0, transparent 62%);
-  --hoard-llama-alta: radial-gradient(70px 34px at var(--x, 50%) 0, #fff3cf, transparent), radial-gradient(120% 130% at 50% 0, #ffe7b0, transparent 70%);
-  --hoard-reflejo: radial-gradient(54px 26px at var(--x, 50%) 0, rgba(255, 255, 255, 0.17), transparent);
-
-  /* States */
-  --hoard-peligro: #e0705f;
-  --hoard-peligro-tinta: #f09a8c;
-  --hoard-peligro-velo: rgba(224, 112, 95, 0.15);
-  --hoard-sobre-peligro: #1c0502;
-  --hoard-bien: #8dbb93;
-  --hoard-bien-velo: rgba(141, 187, 147, 0.14);
-  --hoard-quitado: #c98f86;
-
-  /* Shadows, short */
-  --hoard-s1: 0 1px 1px rgba(0, 0, 0, 0.35);
-  --hoard-s2: 0 2px 6px rgba(0, 0, 0, 0.38), 0 0 0 1px var(--hoard-borde);
-  --hoard-s3: 0 10px 28px rgba(0, 0, 0, 0.46), 0 2px 6px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.6);
-  --hoard-hundido: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-
-  /* A document on the desk: paper in both themes, with its own marks */
-  --hoard-hoja-sombra: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.35);
-  --hoard-hoja-puesto: rgba(226, 165, 47, 0.27);
-  --hoard-hoja-puesto-activo: rgba(226, 165, 47, 0.48);
-  --hoard-hoja-puesto-filo: #a8740d;
-  --hoard-hoja-quitado: #873529;
-  --hoard-hoja-quitado-velo: rgba(184, 58, 41, 0.13);
-  --hoard-hoja-tinta-2: #55534c;
-  --hoard-hoja-tinta-3: #6b6961;
-  --hoard-hoja-linea: rgba(0, 0, 0, 0.13);
-  --hoard-hoja-pozo: rgba(0, 0, 0, 0.055);
-  --hoard-hoja-enlace: #7b5200;
-
-  /* The app's own tone: only its mark and its channel */
-  --hoard-tono: #d9cfb8;
-
-  /* Concept kinds and note kinds: one lightness, one chroma, many hues */
-  --fs-kind-feature: #88b6e6;
-  --fs-kind-module: #85c19a;
-  --fs-kind-pattern: #d1aa73;
-  --fs-kind-config: #bda4dd;
-  --fs-kind-decision: #e29c96;
-  --fs-kind-component: #6ac2c6;
-  --fs-kind-unknown: #acaba7;
-  --fs-graph-edge: rgb(172 171 167 / 0.35);
-  --fs-graph-label: rgb(236 235 232 / 0.92);
-  --fs-brain-kind-memory: #88b6e6;
-  --fs-brain-kind-personal: #85c19a;
-  --fs-brain-kind-entity: #e29c96;
-  --fs-brain-kind-project: #d1aa73;
-  --fs-brain-kind-objective: #6ac2c6;
-  --fs-brain-kind-concept: #bda4dd;
-  --fs-brain-kind-daily: #a1ade8;
-  --fs-brain-kind-home: #acaba7;
-  --fs-brain-kind-note: #72bdda;
-  --fs-brain-kind-unresolved: #6d6d6a;
-  --fs-brain-kind-unknown: #acaba7;
-  --fs-series-0: #82b9f2;
-  --fs-series-1: #e1a76e;
-  --fs-series-2: #7ec798;
-  --fs-series-3: #d1a0dc;
-  --fs-series-4: #c3b668;
-  --fs-series-5: #ed9a9a;
-  --fs-series-6: #5ac7d2;
-  --fs-series-7: #eb9e84;
-}
-
-:root[data-theme='light'] {
-  color-scheme: light;
-
-  --hoard-pozo: #d6d7d5;
-  --hoard-campo: #ffffff;
-  --hoard-base: #ececea;
-  --hoard-alza: #f5f5f3;
-  --hoard-tecla: #fdfdfc;
-  --hoard-tecla-alta: #ffffff;
-  --hoard-tecla-baja: #dedfdd;
-  --hoard-pasar: rgba(0, 0, 0, 0.05);
-  --hoard-elegido: rgba(0, 0, 0, 0.1);
-  --hoard-papel: #fffefa;
-  --hoard-papel-2: #fffefa;
-  --hoard-cristal: rgba(236, 237, 235, 0.6);
-  --hoard-cristal-denso: rgba(244, 245, 243, 0.7);
-  --hoard-desenfoque-denso: blur(18px) saturate(60%) contrast(0.5) brightness(1.5);
-  --hoard-desenfoque-barra: blur(10px) saturate(60%) contrast(0.5) brightness(1.5);
-  --hoard-canto: rgba(243, 244, 242, 0.97);
-  --hoard-velo: rgba(70, 72, 70, 0.3);
-  --hoard-fondo: linear-gradient(112deg, #b9bab8 0, #b9bab8 9%, #e6e7e5 17%, #c0c1bf 27%, #dfe0de 36%, #c3c4c2 48%, #d2d3d1 74%, #bcbdbb 100%);
-
-  --hoard-tinta: #1c1d1c;
-  --hoard-tinta-2: #4b4c4a;
-  --hoard-tinta-3: #575855;
-  --hoard-tinta-off: #90918e;
-
-  --hoard-filo: rgba(255, 255, 255, 0.95);
-  --hoard-filo-vivo: rgba(255, 255, 255, 1);
-  --hoard-linea: rgba(0, 0, 0, 0.15);
-  --hoard-linea-suave: rgba(0, 0, 0, 0.085);
-  --hoard-linea-fuerte: rgba(0, 0, 0, 0.21);
-  --hoard-borde: rgba(0, 0, 0, 0.21);
-
-  --hoard-acento: #e2a52f;
-  --hoard-acento-alto: #eeb747;
-  --hoard-acento-bajo: #c58b18;
-  --hoard-acento-tinta: #7b5200;
-  --hoard-acento-velo: rgba(214, 146, 14, 0.17);
-  --hoard-luz: 0 0 5px rgba(214, 146, 14, 0.35);
-  --hoard-llama: radial-gradient(120% 130% at 50% 0, #ffd57d, transparent 62%);
-  --hoard-llama-alta: radial-gradient(70px 34px at var(--x, 50%) 0, #ffe9b5, transparent), radial-gradient(120% 130% at 50% 0, #ffdc92, transparent 70%);
-  --hoard-reflejo: linear-gradient(transparent, transparent);
-
-  --hoard-peligro: #b83a29;
-  --hoard-peligro-tinta: #a12e1f;
-  --hoard-peligro-velo: rgba(184, 58, 41, 0.11);
-  --hoard-sobre-peligro: #ffffff;
-  --hoard-bien: #34723c;
-  --hoard-bien-velo: rgba(52, 114, 60, 0.12);
-  --hoard-quitado: #a2584d;
-
-  --hoard-s1: 0 1px 1px rgba(0, 0, 0, 0.09);
-  --hoard-s2: 0 2px 5px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--hoard-borde);
-  --hoard-s3: 0 12px 30px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.17);
-  --hoard-hundido: inset 0 1px 2px rgba(0, 0, 0, 0.14);
-  --hoard-hoja-sombra: 0 1px 3px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.14);
-
-  --hoard-tono: #8a7a4f;
-
-  --fs-kind-feature: #2f6191;
-  --fs-kind-module: #286d45;
-  --fs-kind-pattern: #7c550f;
-  --fs-kind-config: #6a4f88;
-  --fs-kind-decision: #8b4642;
-  --fs-kind-component: #006d73;
-  --fs-kind-unknown: #575855;
-  --fs-graph-edge: rgb(87 88 85 / 0.35);
-  --fs-graph-label: rgb(28 29 28 / 0.92);
-  --fs-brain-kind-memory: #2f6191;
-  --fs-brain-kind-personal: #286d45;
-  --fs-brain-kind-entity: #8b4642;
-  --fs-brain-kind-project: #7c550f;
-  --fs-brain-kind-objective: #006d73;
-  --fs-brain-kind-concept: #6a4f88;
-  --fs-brain-kind-daily: #4e5893;
-  --fs-brain-kind-home: #575855;
-  --fs-brain-kind-note: #006886;
-  --fs-brain-kind-unresolved: #90918e;
-  --fs-brain-kind-unknown: #575855;
-  --fs-series-0: #286cab;
-  --fs-series-1: #975800;
-  --fs-series-2: #187c49;
-  --fs-series-3: #875093;
-  --fs-series-4: #796900;
-  --fs-series-5: #a3484b;
-  --fs-series-6: #007b89;
-  --fs-series-7: #a14d2f;
-}
-
-/* At high density the blur is lost near the window's edge in proportion to its radius: a smaller one there. */
-@media (min-resolution: 1.5dppx) {
-  :root,
-  :root[data-theme='light'] {
-    --hoard-desenfoque-denso: var(--hoard-desenfoque-barra);
-  }
-}
-
-/* ── Roles ──
-   Declared on the root and again where a palette of the person's own is
-   bridged (user-theme.css): a custom property resolves where it is declared. */
-:root,
-.fs-app[data-theme-source='faustus'] {
-  --fs-canvas: var(--hoard-base);
-  --fs-surface-1: var(--hoard-alza);
-  --fs-surface-2: color-mix(in srgb, var(--hoard-alza) 50%, var(--hoard-tecla));
-  --fs-surface-3: var(--hoard-tecla);
-  --fs-well: var(--hoard-pozo);
-  --fs-input: var(--hoard-campo);
-
-  --fs-border: var(--hoard-linea-suave);
-  --fs-border-strong: var(--hoard-linea-fuerte);
-  --fs-line: var(--hoard-linea);
-
-  --fs-text-1: var(--hoard-tinta);
-  --fs-text-2: var(--hoard-tinta-2);
-  --fs-text-3: var(--hoard-tinta-3);
-  --fs-text-off: var(--hoard-tinta-off);
-
-  /* The accent as a fill; as text it is --fs-accent-ink, which passes AA in both themes. */
-  --fs-brand: var(--hoard-acento);
-  --fs-brand-hover: var(--hoard-acento-alto);
-  --fs-on-brand: var(--hoard-sobre-acento);
-  --fs-accent: var(--hoard-acento-tinta);
-  --fs-accent-ink: var(--hoard-acento-tinta);
-  --fs-accent-veil: var(--hoard-acento-velo);
-  /* What is on, or going, said in words: the accent here, plain ink over a palette of the person's own. */
-  --fs-lit: var(--hoard-acento-tinta);
-  --fs-lit-veil: var(--hoard-acento-velo);
-
-  --fs-focus: var(--hoard-acento);
-  --fs-success: var(--hoard-bien);
-  --fs-warning: var(--hoard-acento-tinta);
-  --fs-warning-veil: var(--hoard-acento-velo);
-  --fs-danger: var(--hoard-peligro-tinta);
-  --fs-on-danger: var(--hoard-base);
-  --fs-danger-solid: var(--hoard-peligro);
-  --fs-on-danger-solid: var(--hoard-sobre-peligro);
-  --fs-info: var(--hoard-tinta-2);
-
-  --fs-shadow-overlay: var(--hoard-s3);
-  --fs-shadow-drag: var(--hoard-s3);
-  --fs-panel-shadow: inset 0 1px 0 var(--hoard-linea-suave);
-  --fs-lift-shadow: var(--hoard-s2);
-
-  /* Quiet states */
-  --fs-highlight: var(--hoard-pasar);
-  --fs-selected: var(--hoard-elegido);
-  --fs-ember: var(--hoard-elegido);
-  --fs-ember-strong: var(--hoard-linea-fuerte);
-  --fs-ember-faint: var(--hoard-pasar);
-  --fs-glass: var(--hoard-alza);
-  --fs-glass-strong: var(--hoard-alza);
-  --fs-paper: var(--hoard-base);
-  --fs-dots: var(--hoard-linea-suave);
-
-  /* Avatars: seven muted hues, stable per name */
-  --fs-hue-0: var(--fs-kind-pattern);
-  --fs-hue-1: var(--fs-kind-feature);
-  --fs-hue-2: var(--fs-kind-module);
-  --fs-hue-3: var(--fs-kind-decision);
-  --fs-hue-4: var(--fs-kind-config);
-  --fs-hue-5: var(--fs-kind-component);
-  --fs-hue-6: var(--fs-brain-kind-daily);
-}
-
-/* ── Marks that look the same in every theme ── */
 :root {
   /* Capture annotations stay recognizable against arbitrary image content. */
   --fs-annotation-ink: #d00038;
   --fs-annotation-outline: #ffffff;
   /* An html/svg block from a reply is a page of its own: white in any theme. */
   --fs-embed-page: #ffffff;
-  /* Marks on documents (annotations): one hue per note type */
-  --fs-mark: #e2b65a;
-  --fs-mark-comment: #88b6e6;
-  --fs-mark-suggestion: #85c19a;
-  --fs-mark-delete: #e29c96;
-  --fs-mark-question: #bda4dd;
-  --fs-mark-ink: #1e1e1e;
-  /* White that stays white in every theme: text and strokes on saturated fills */
-  --fs-on-solid: #fff;
-  --fs-shade-25: rgb(0 0 0 / 0.25);
-  --fs-shade-35: rgb(0 0 0 / 0.35);
-  --fs-shade-45: rgb(0 0 0 / 0.45);
-  /* Sticky note on the whiteboard */
-  --fs-sticky: #ecdf9a;
-  --fs-sticky-ink: #1f1d12;
-  /* The Brain galaxy is always a night sky, whatever the theme */
-  --fs-galaxy-bg: #0d0d0d;
-  --fs-galaxy-tip: rgb(20 20 20 / 0.9);
-  --fs-galaxy-ink: #ecebe8;
+  /* ── Surfaces: four-step warm charcoal ladder ── */
+  --fs-canvas: #0c0d0f;
+  --fs-surface-1: #121418;
+  --fs-surface-2: #191c21;
+  --fs-surface-3: #22262d;
+
+  /* ── Borders ── */
+  --fs-border: #2b3038;
+  --fs-border-strong: #3b424d;
+
+  /* ── Text ── */
+  --fs-text-1: #f2f1ed;
+  --fs-text-2: #bdc1c9;
+  --fs-text-3: #8c929e;
+
+  /* ── Brand ── */
+  --fs-brand: #e06c75;
+  --fs-brand-hover: #ec8189;
+  /* Ink on coral: 6.09:1. White would be 2.85:1 and fail AA. */
+  --fs-on-brand: #0c0d0f;
+
+  /* ── Functional ── */
+  --fs-focus: #8ab4ff;
+  --fs-success: #54aa78;
+  --fs-warning: #d9a441;
+  /* Danger as TEXT, icon and border on dark surfaces: 4.91:1. */
+  --fs-danger: #e46e76;
+  --fs-on-danger: #0c0d0f; /* 6.22:1 */
+  /* Danger as a FILL. Deeper than the coral so a destructive confirmation
+     can never be mistaken for the brand's primary action. White on it
+     measures 5.27:1; the light coral above would have been 2.85:1. */
+  --fs-danger-solid: #c8323e;
+  --fs-on-danger-solid: #ffffff;
+  --fs-info: #7198e5;
+
+  /* ── Concept kinds ──
+     The six kinds of the project concept graph (feature / module /
+     pattern / config / decision / component) plus the fallback for one
+     nobody has named yet, and the two things the graph canvas draws that
+     are not a node: its edges and its labels.
+
+     These lived as literals inside ConceptsPanel.tsx, which meant the
+     panel drew the same dark-theme colours in light mode -- including a
+     near-black label colour on a near-white surface. A canvas cannot use
+     a CSS variable directly, so the panel reads these off the element
+     with getComputedStyle and redraws when the theme changes. */
+  --fs-kind-feature: #6c8cff;
+  --fs-kind-module: #3ecf8e;
+  --fs-kind-pattern: #f5a623;
+  --fs-kind-config: #b980f0;
+  --fs-kind-decision: #ff6b6b;
+  --fs-kind-component: #4dd0e1;
+  --fs-kind-unknown: #9aa3b2;
+  --fs-graph-edge: rgb(148 163 184 / 0.35);
+  --fs-graph-label: rgb(226 232 240 / 0.92);
+
+  /* Note kinds in the Brain screen's explorer and graph. */
+  --fs-brain-kind-memory: #6c8cff;
+  --fs-brain-kind-personal: #3ecf8e;
+  --fs-brain-kind-entity: #e06c75;
+  --fs-brain-kind-project: #f5a623;
+  --fs-brain-kind-objective: #4dd0e1;
+  --fs-brain-kind-concept: #b980f0;
+  --fs-brain-kind-daily: #7198e5;
+  --fs-brain-kind-home: #9aa3b2;
+  --fs-brain-kind-note: #8ab4ff;
+  --fs-brain-kind-unresolved: #6b7280;
+  --fs-brain-kind-unknown: #9aa3b2;
+
+  /* ── Shadow: overlays and drag only ── */
+  --fs-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.32);
+  --fs-shadow-drag: 0 8px 24px rgb(0 0 0 / 0.32);
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --fs-canvas: #f3f1ec;
+  --fs-surface-1: #faf9f6;
+  --fs-surface-2: #ffffff;
+  --fs-surface-3: #ebe8e1;
+
+  --fs-border: #d8d4cb;
+  --fs-border-strong: #bbb5aa;
+
+  --fs-text-1: #242321;
+  --fs-text-2: #55534e;
+  --fs-text-3: #65615a;
+
+  --fs-brand: #b3424d;
+  --fs-brand-hover: #9c3843;
+  /* The light-theme brand is deep enough for white: 5.52:1.
+     Ink would be 2.84:1 — the inverse of the dark theme, measured. */
+  --fs-on-brand: #ffffff;
+
+  --fs-focus: #315fa8;
+  --fs-success: #2d7a4f;
+  --fs-warning: #946a1a;
+  --fs-danger: #c0392b;
+  --fs-on-danger: #ffffff; /* 5.44:1 */
+  --fs-danger-solid: #a4231b; /* white on it: 7.41:1 */
+  --fs-on-danger-solid: #ffffff;
+  --fs-info: #2c5bb5;
+  --fs-kind-feature: #3a5bd9;
+  --fs-kind-module: #1f7a52;
+  --fs-kind-pattern: #96620b;
+  --fs-kind-config: #7b3fb5;
+  --fs-kind-decision: #c0392b;
+  --fs-kind-component: #10707e;
+  --fs-kind-unknown: #5b6472;
+  --fs-graph-edge: rgb(71 85 105 / 0.35);
+  --fs-graph-label: rgb(30 41 59 / 0.92);
+  --fs-brain-kind-memory: #3a5bd9;
+  --fs-brain-kind-personal: #1f7a52;
+  --fs-brain-kind-entity: #c0392b;
+  --fs-brain-kind-project: #96620b;
+  --fs-brain-kind-objective: #10707e;
+  --fs-brain-kind-concept: #7b3fb5;
+  --fs-brain-kind-daily: #2f5fce;
+  --fs-brain-kind-home: #5b6472;
+  --fs-brain-kind-note: #3a5bd9;
+  --fs-brain-kind-unresolved: #6b7280;
+  --fs-brain-kind-unknown: #5b6472;
+
+  --fs-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.08);
+  --fs-shadow-drag: 0 8px 24px rgb(0 0 0 / 0.12);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --fs-canvas: #f3f1ec;
+    --fs-surface-1: #faf9f6;
+    --fs-surface-2: #ffffff;
+    --fs-surface-3: #ebe8e1;
+
+    --fs-border: #d8d4cb;
+    --fs-border-strong: #bbb5aa;
+
+    --fs-text-1: #242321;
+    --fs-text-2: #55534e;
+    --fs-text-3: #65615a;
+
+    --fs-brand: #b3424d;
+    --fs-brand-hover: #9c3843;
+    --fs-on-brand: #ffffff;
+
+    --fs-focus: #315fa8;
+    --fs-success: #2d7a4f;
+    --fs-warning: #946a1a;
+    --fs-danger: #c0392b;
+    --fs-on-danger: #ffffff;
+    --fs-danger-solid: #a4231b;
+    --fs-on-danger-solid: #ffffff;
+    --fs-info: #2c5bb5;
+  --fs-kind-feature: #3a5bd9;
+  --fs-kind-module: #1f7a52;
+  --fs-kind-pattern: #96620b;
+  --fs-kind-config: #7b3fb5;
+  --fs-kind-decision: #c0392b;
+  --fs-kind-component: #10707e;
+  --fs-kind-unknown: #5b6472;
+  --fs-graph-edge: rgb(71 85 105 / 0.35);
+  --fs-graph-label: rgb(30 41 59 / 0.92);
+  --fs-brain-kind-memory: #3a5bd9;
+  --fs-brain-kind-personal: #1f7a52;
+  --fs-brain-kind-entity: #c0392b;
+  --fs-brain-kind-project: #96620b;
+  --fs-brain-kind-objective: #10707e;
+  --fs-brain-kind-concept: #7b3fb5;
+  --fs-brain-kind-daily: #2f5fce;
+  --fs-brain-kind-home: #5b6472;
+  --fs-brain-kind-note: #3a5bd9;
+  --fs-brain-kind-unresolved: #6b7280;
+  --fs-brain-kind-unknown: #5b6472;
+
+    --fs-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.08);
+    --fs-shadow-drag: 0 8px 24px rgb(0 0 0 / 0.12);
+
+    color-scheme: light;
+  }
 }
 
 /* ── Non-colour tokens: identical in every theme ── */
+
 :root {
-  --hoard-r1: 3px;
-  --hoard-r2: 5px;
-  --hoard-r3: 7px;
-  --hoard-r4: 11px;
-  --hoard-alto: 28px;
-  --hoard-fila: 30px;
-  --hoard-t1: 90ms;
-  --hoard-t2: 150ms;
-  --hoard-t3: 200ms;
-  --hoard-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --hoard-sans: 'Radio Canada', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --hoard-serif: 'Literata', 'Charter', 'Georgia', serif;
-
-  /* Sizes in rem: Appearance can scale the text to 125 %. 11.5, 12.5, 13, 15 and 19 px at 100 %. */
-  --hoard-f0: 0.71875rem;
-  --hoard-f1: 0.78125rem;
-  --hoard-f2: 0.8125rem;
-  --hoard-f3: 0.9375rem;
-  --hoard-f4: 1.1875rem;
-
-  --fs-font-ui: var(--hoard-sans);
-  --fs-font-read: var(--hoard-serif);
+  /* Typography */
+  --fs-font-ui: Inter, system-ui, -apple-system, sans-serif;
   --fs-font-code: 'Fira Code', ui-monospace, 'Cascadia Code', monospace;
-  --fs-font-mono: var(--fs-font-code);
 
-  --fs-f0: var(--hoard-f0);
-  --fs-f1: var(--hoard-f1);
-  --fs-f2: var(--hoard-f2);
-  --fs-f3: var(--hoard-f3);
-  --fs-f4: var(--hoard-f4);
-
-  --fs-display-size: var(--hoard-f4);
+  --fs-display-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem);
+  /* 600 is the heaviest Inter face self-hosted; asking for 650 rounds
+     to it anyway and only makes the document lie. */
   --fs-display-weight: 600;
-  --fs-display-tracking: -0.005em;
-  --fs-title-size: var(--hoard-f3);
-  --fs-title-weight: 600;
-  --fs-title-tracking: 0;
-  --fs-body-size: var(--hoard-f2);
-  --fs-body-line: 1.54;
-  --fs-label-size: var(--hoard-f1);
-  --fs-label-weight: 500;
-  --fs-label-tracking: 0;
-  --fs-caption-size: var(--hoard-f0);
-  --fs-text-sm: var(--hoard-f1);
-  --fs-text-xs: var(--hoard-f0);
-  --fs-code-size: 0.75rem;
+  --fs-display-tracking: -0.025em;
 
-  /* Space: a four-pixel grid */
+  --fs-title-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --fs-title-weight: 600;
+  --fs-title-tracking: -0.01em;
+
+  --fs-body-size: 0.9375rem;
+  --fs-body-line: 1.5;
+
+  --fs-label-size: 0.8125rem;
+  --fs-label-weight: 500;
+  --fs-label-tracking: 0.01em;
+
+  --fs-code-size: 0.85rem;
+
+  /* Space — 4px base */
   --fs-space-1: 4px;
   --fs-space-2: 8px;
   --fs-space-3: 12px;
   --fs-space-4: 16px;
-  --fs-space-5: 20px;
-  --fs-space-6: 24px;
-  --fs-space-7: 32px;
+  --fs-space-5: 24px;
+  --fs-space-6: 32px;
+  --fs-space-7: 48px;
 
   /* Radius */
-  --fs-radius-sm: var(--hoard-r1);
-  --fs-radius-control: var(--hoard-r2);
-  --fs-radius-md: var(--hoard-r2);
-  --fs-radius-panel: var(--hoard-r3);
-  --fs-radius-preview: var(--hoard-r3);
-  --fs-radius-window: var(--hoard-r4);
-  --fs-radius-pill: 4px;
+  --fs-radius-control: 6px;
+  --fs-radius-panel: 10px;
+  --fs-radius-preview: 14px;
+  --fs-radius-pill: 999px;
 
   /* Motion */
-  --fs-duration-fast: var(--hoard-t1);
-  --fs-duration-normal: var(--hoard-t2);
-  --fs-duration-slow: var(--hoard-t3);
-  --fs-duration-enter: var(--hoard-t2);
-  --fs-ease: var(--hoard-curva);
-  --fs-ease-out: var(--hoard-curva);
-  --fs-ease-spring: var(--hoard-curva);
-  --fs-stagger: 0ms;
+  --fs-duration-fast: 120ms;
+  --fs-duration-normal: 180ms;
+  --fs-duration-slow: 240ms;
+  --fs-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Control heights */
-  --fs-control-sm: 24px;
-  --fs-control-md: var(--hoard-alto);
-  --fs-control-lg: 32px;
-  --fs-row: var(--hoard-fila);
-
-  --fs-bar-h: 40px;
-  --fs-status-h: 26px;
+  --fs-control-sm: 28px;
+  --fs-control-md: 36px;
+  --fs-control-lg: 44px;
 }
 
-@media (pointer: coarse), (max-width: 767px) {
-  :root {
-    --hoard-alto: 40px;
-    --hoard-fila: 44px;
-    --fs-control-sm: 36px;
-    --fs-control-lg: 44px;
+/* ── Character layer (added 04-09, after the "primo contable" verdict) ──
+   Atmosphere and shape tokens. Everything expressive in the shell reads
+   from these, so the mood can be tuned in one place without touching a
+   single component. */
+:root {
+  /* The ember: a coral bloom that sits behind headers and the active node. */
+  --fs-ember: color-mix(in srgb, var(--fs-brand) 22%, transparent);
+  --fs-ember-strong: color-mix(in srgb, var(--fs-brand) 45%, transparent);
+  --fs-ember-faint: color-mix(in srgb, var(--fs-brand) 9%, transparent);
+  --fs-glow: 0 0 0 4px color-mix(in srgb, var(--fs-brand) 18%, transparent),
+    0 0 24px color-mix(in srgb, var(--fs-brand) 35%, transparent);
+
+  /* The chamfer echoes the arrowhead of the mark: one clipped corner. */
+  --fs-chamfer: 14px;
+  --fs-chamfer-sm: 9px;
+
+  /* Choreography */
+  --fs-duration-enter: 420ms;
+  --fs-stagger: 45ms;
+  --fs-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fs-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ── Eye-candy layer ──
+   Everything here is derived from the palette with colour-mix, so the
+   candy follows the theme and the guard still sees no literal colour. */
+:root {
+  --fs-aurora-a: color-mix(in srgb, var(--fs-brand) 30%, transparent);
+  --fs-aurora-b: color-mix(in srgb, var(--fs-info) 26%, transparent);
+  --fs-aurora-c: color-mix(in srgb, var(--fs-warning) 16%, transparent);
+  --fs-glass: color-mix(in srgb, var(--fs-surface-1) 62%, transparent);
+  --fs-glass-strong: color-mix(in srgb, var(--fs-surface-2) 78%, transparent);
+  --fs-highlight: color-mix(in srgb, var(--fs-text-1) 8%, transparent);
+  --fs-spotlight: color-mix(in srgb, var(--fs-brand) 24%, transparent);
+  --fs-title-gradient: linear-gradient(
+    100deg,
+    var(--fs-brand) 0%,
+    var(--fs-brand-hover) 35%,
+    var(--fs-warning) 70%,
+    var(--fs-brand) 100%
+  );
+}
+
+/* ── Sauce (04-09, second verdict: "le falta sauce, sobre todo en claro") ──
+   The candy above was tuned on the dark canvas, where light ADDS (screen
+   blending, glow). On a near-white canvas, screen does nothing and a 22%
+   coral bloom reads as a faint pink smudge. Light gets its own recipe:
+   multiply blending, denser tints, a warm paper gradient, a dot grid, and
+   coloured shadows instead of glows. Dark keeps the original values. */
+:root {
+  --fs-aurora-blend: screen;
+  --fs-aurora-opacity: 0.7;
+  --fs-paper: var(--fs-canvas);
+  --fs-dots: color-mix(in srgb, var(--fs-text-1) 6%, transparent);
+  --fs-panel-shadow: 0 1px 0 var(--fs-highlight) inset;
+  --fs-lift-shadow: 0 12px 34px color-mix(in srgb, var(--fs-canvas) 60%, transparent);
+  --fs-accent-gradient: linear-gradient(120deg, var(--fs-brand), var(--fs-brand-hover) 55%, var(--fs-warning));
+}
+
+:root[data-theme='light'] {
+  --fs-aurora-blend: multiply;
+  --fs-aurora-opacity: 0.8;
+  --fs-aurora-a: color-mix(in srgb, var(--fs-brand) 42%, transparent);
+  --fs-aurora-b: color-mix(in srgb, var(--fs-info) 34%, transparent);
+  --fs-aurora-c: color-mix(in srgb, var(--fs-warning) 30%, transparent);
+  --fs-ember: color-mix(in srgb, var(--fs-brand) 26%, transparent);
+  --fs-ember-strong: color-mix(in srgb, var(--fs-brand) 50%, transparent);
+  --fs-ember-faint: color-mix(in srgb, var(--fs-brand) 12%, transparent);
+  --fs-glass: color-mix(in srgb, var(--fs-surface-2) 66%, transparent);
+  --fs-glass-strong: color-mix(in srgb, var(--fs-surface-2) 84%, transparent);
+  --fs-highlight: color-mix(in srgb, var(--fs-surface-2) 90%, transparent);
+  --fs-spotlight: color-mix(in srgb, var(--fs-brand) 18%, transparent);
+  --fs-paper: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--fs-canvas) 90%, var(--fs-warning)) 0%,
+    var(--fs-canvas) 45%,
+    color-mix(in srgb, var(--fs-canvas) 92%, var(--fs-brand)) 100%
+  );
+  --fs-dots: color-mix(in srgb, var(--fs-brand) 16%, transparent);
+  --fs-panel-shadow: 0 1px 0 var(--fs-highlight) inset,
+    0 10px 30px color-mix(in srgb, var(--fs-brand) 9%, transparent),
+    0 2px 6px color-mix(in srgb, var(--fs-text-1) 6%, transparent);
+  --fs-lift-shadow: 0 18px 44px color-mix(in srgb, var(--fs-brand) 16%, transparent),
+    0 4px 10px color-mix(in srgb, var(--fs-text-1) 8%, transparent);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --fs-aurora-blend: multiply;
+    --fs-aurora-opacity: 0.8;
+    --fs-aurora-a: color-mix(in srgb, var(--fs-brand) 42%, transparent);
+    --fs-aurora-b: color-mix(in srgb, var(--fs-info) 34%, transparent);
+    --fs-aurora-c: color-mix(in srgb, var(--fs-warning) 30%, transparent);
+    --fs-ember: color-mix(in srgb, var(--fs-brand) 26%, transparent);
+    --fs-ember-strong: color-mix(in srgb, var(--fs-brand) 50%, transparent);
+    --fs-ember-faint: color-mix(in srgb, var(--fs-brand) 12%, transparent);
+    --fs-glass: color-mix(in srgb, var(--fs-surface-2) 66%, transparent);
+    --fs-glass-strong: color-mix(in srgb, var(--fs-surface-2) 84%, transparent);
+    --fs-highlight: color-mix(in srgb, var(--fs-surface-2) 90%, transparent);
+    --fs-spotlight: color-mix(in srgb, var(--fs-brand) 18%, transparent);
+    --fs-paper: linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--fs-canvas) 90%, var(--fs-warning)) 0%,
+      var(--fs-canvas) 45%,
+      color-mix(in srgb, var(--fs-canvas) 92%, var(--fs-brand)) 100%
+    );
+    --fs-dots: color-mix(in srgb, var(--fs-brand) 16%, transparent);
+    --fs-panel-shadow: 0 1px 0 var(--fs-highlight) inset,
+      0 10px 30px color-mix(in srgb, var(--fs-brand) 9%, transparent),
+      0 2px 6px color-mix(in srgb, var(--fs-text-1) 6%, transparent);
+    --fs-lift-shadow: 0 18px 44px color-mix(in srgb, var(--fs-brand) 16%, transparent),
+      0 4px 10px color-mix(in srgb, var(--fs-text-1) 8%, transparent);
   }
 }
 
-@media (min-width: 2200px) {
-  :root {
-    --hoard-f0: 0.78125rem;
-    --hoard-f1: 0.84375rem;
-    --hoard-f2: 0.875rem;
-    --hoard-f3: 1rem;
-    --hoard-f4: 1.3125rem;
-    --hoard-alto: 30px;
-    --hoard-fila: 32px;
-    --fs-control-sm: 26px;
-  }
+/* -- Literal families that earlier screens hard-coded --
+   One home for each so a screen names a role instead of a hex. Dark is the
+   base; the categorical series has a light version like every other set. */
+:root {
+  /* Marks on documents (annotations): yellow highlight, one hue per note type */
+  --fs-mark: #e5c07b;
+  --fs-mark-comment: #61afef;
+  --fs-mark-suggestion: #98c379;
+  --fs-mark-delete: #e06c75;
+  --fs-mark-question: #c678dd;
+  --fs-mark-ink: #1e1e1e;
+  /* White that stays white in every theme: text and strokes on saturated fills */
+  --fs-on-solid: #fff;
+  /* Black shades for shadows cast on any surface */
+  --fs-shade-25: rgb(0 0 0 / 0.25);
+  --fs-shade-35: rgb(0 0 0 / 0.35);
+  --fs-shade-45: rgb(0 0 0 / 0.45);
+  /* Sticky note on the Pizarra */
+  --fs-sticky: #f6e27a;
+  --fs-sticky-ink: #1f1d12;
+  /* The Cerebro galaxy is always a night sky, whatever the theme */
+  --fs-galaxy-bg: #05060a;
+  --fs-galaxy-tip: rgb(10 12 20 / 0.88);
+  --fs-galaxy-ink: #e8ebf5;
+  /* Categorical series (Hoja charts) */
+  --fs-series-0: #6fa8ff; --fs-series-1: #f2a65a; --fs-series-2: #5fcf9f; --fs-series-3: #d98cf0;
+  --fs-series-4: #f0d35f; --fs-series-5: #ff7f8e; --fs-series-6: #62d4e3; --fs-series-7: #b0a08a;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --hoard-t1: 1ms;
-    --hoard-t2: 1ms;
-    --hoard-t3: 1ms;
+:root[data-theme='light'] {
+  --fs-series-0: #2f6fd6; --fs-series-1: #c76a14; --fs-series-2: #1f8a5f; --fs-series-3: #9b45c0;
+  --fs-series-4: #a98600; --fs-series-5: #c93f55; --fs-series-6: #17899b; --fs-series-7: #7d6c55;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --fs-series-0: #2f6fd6; --fs-series-1: #c76a14; --fs-series-2: #1f8a5f; --fs-series-3: #9b45c0;
+    --fs-series-4: #a98600; --fs-series-5: #c93f55; --fs-series-6: #17899b; --fs-series-7: #7d6c55;
   }
 }

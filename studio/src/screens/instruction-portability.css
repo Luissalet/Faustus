@@ -6,6 +6,6 @@
 .fs-portability__actions { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
 .fs-portability__actions label, .fs-portability__overwrite { display: flex; gap: .5rem; align-items: center; }
 .fs-portability__preview, .fs-portability__proposal { display: grid; gap: .7rem; border: 1px solid var(--fs-border); border-radius: .5rem; padding: 1rem; min-inline-size: 0; }
-.fs-portability pre { white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; font-size: var(--fs-f2); }
+.fs-portability pre { white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; font-size: .85rem; }
 .fs-portability summary { cursor: pointer; overflow-wrap: anywhere; }
 .fs-portability__notice { overflow-wrap: anywhere; }

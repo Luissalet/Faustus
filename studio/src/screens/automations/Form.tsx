@@ -460,7 +460,7 @@ export function AutomationForm({ existing, seed, taskType = 'llm', trigger = 'sc
       </div>
 
       <details className="fs-au__more" open={Boolean(d.modelPair || d.chain || !d.notify || d.connectorIds !== null)}>
-        <summary className="fs-sum">{t('Model, chaining, connectors and notifications')}</summary>
+        <summary>{t('Model, chaining, connectors and notifications')}</summary>
         <div className="fs-au__row">
           <Field label={t('Model')} hint={t('Optional; overrides the session default.')}>
             <select className="fs-field" value={d.modelPair} onChange={(e) => set('modelPair', e.target.value)}>

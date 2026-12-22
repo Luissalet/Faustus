@@ -386,9 +386,10 @@ export function SkillsScreen() {
     <div className="fs-screen fs-sk" data-testid="skills" data-selecting={selecting || undefined}>
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Procedures the assistant learned. Published ones join its requests when they fit.')}>{t('Skills')}</h1>
+          <h1 className="fs-screen__title">{t('Skills')}</h1>
           <p className="fs-prose fs-sk__lede">
-            {skills ? `${tn(skills.length, '{n} skill', '{n} skills')} · ${tn(counts.published, '{n} published', '{n} published#')}${counts.attention ? ` · ${tn(counts.attention, '{n} needs attention', '{n} need attention')}` : ''}` : ''}
+            {skills ? `${tn(skills.length, '{n} skill', '{n} skills')} · ${tn(counts.published, '{n} published', '{n} published#')}${counts.attention ? ` · ${tn(counts.attention, '{n} needs attention', '{n} need attention')}` : ''}. ` : ''}
+            {t('Procedures the assistant learned. Published ones join its requests when they fit.')}
           </p>
         </div>
         <div className="fs-sk__head-actions">
@@ -507,7 +508,7 @@ export function SkillsScreen() {
           )}
           {audit.log.length > 0 && (
             <details className="fs-sk__audit-log" open={audit.status === 'running'}>
-              <summary className="fs-sum">{tn(audit.log.length, '{n} log line', '{n} log lines')}</summary>
+              <summary>{tn(audit.log.length, '{n} log line', '{n} log lines')}</summary>
               <div className="fs-sk__log fs-sk__log--audit">
                 {audit.log.slice(-40).map((l, i) => (
                   <div key={i} className="fs-sk__line">

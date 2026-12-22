@@ -6,7 +6,6 @@ export type ToolContext = 'chat' | 'project' | 'library' | 'automations' | 'acti
 export const TOOL_PLACEMENT: Record<string, { context: ToolContext; hint: string }> = {
   '/connectors': { context: 'connections', hint: 'Hoards and connected tools' },
   '/whatsapp': { context: 'personal', hint: 'Messages' },
-  '/approvals': { context: 'activity', hint: 'Decisions waiting for you' },
   '/processes': { context: 'activity', hint: 'Running apps and background work' },
   '/creator': { context: 'library', hint: 'Create an artifact' },
   '/notes': { context: 'personal', hint: 'Notes and tasks' },
@@ -29,11 +28,8 @@ export const TOOL_PLACEMENT: Record<string, { context: ToolContext; hint: string
   '/cookbook': { context: 'connections', hint: 'Install and serve local models' },
   '/context': { context: 'chat', hint: 'Conversation context and token use' },
   '/workflows': { context: 'automations', hint: 'Reusable workflows' },
-  '/procedures': { context: 'automations', hint: 'What runs without a model' },
   '/recipes': { context: 'automations', hint: 'Learned recipes and their real runs' },
-  '/teach': { context: 'automations', hint: 'Tasks shown once and how to repeat them' },
   '/loops': { context: 'project', hint: 'Metric, noise and what counts as an improvement' },
-  '/delivery': { context: 'library', hint: 'Editables and exports, checked' },
   '/goldfish': { context: 'library', hint: 'Fresh-context review and drafting of documents' },
   '/panels': { context: 'library', hint: 'Your own pages in the sidebar' },
 };

@@ -1,9 +1,9 @@
 import type { RunStatus } from '../components';
 import { ApiError, asArray, getJson, responseReason } from './api';
 import { chatActivity, createSession, listModels, listSessions, sendTurn, type AskOption, type ChatActivity, type ChatSession, type RunActivityDetail, type SkillAuditJob } from './chat';
-import { sessionActivity, waitsForModel } from '../lib/activity';
+import { sessionActivity } from '../lib/activity';
 import { t } from '../i18n';
-import { closedLabel, taskName, taskResult } from './automations';
+import { closedLabel } from './automations';
 import type { AttentionRow, ConnectionHealth, Lifecycle, NextAction, WaitCause } from './attention';
 import { ExternalRuntimesApiError, getHerdrSessions, type HerdrCertainty, type HerdrPresence } from './externalRuntimes';
 
@@ -211,8 +211,7 @@ export function conversationRuns(activity: ChatActivity, sessions: ChatSession[]
     if (state === 'running' && progress?.detail) detail += ` · ${progress.detail}`;
     return [{
       id, kind: 'chat' as const, title: session?.name || t('Conversation'),
-      // Not working and not in Faustus's own line either: it waits for the model.
-      detail, status: waitsForModel(activity, id) ? 'queued' as const : state, repeats: 1,
+      detail, status: state, repeats: 1,
       startedAt: progress?.startedAt && Number.isFinite(progress.startedAt)
         ? new Date(progress.startedAt).toISOString() : null,
       chat: { sessionId: id, runId: activity.runs[id] || progress?.runId || '',
@@ -352,7 +351,6 @@ interface RawTaskRun {
   research_id?: string;
   output_target?: string;
   tokens_used?: number | null;
-  waiting_for?: string | null;
 }
 
 interface RawMediaRun {
@@ -393,18 +391,15 @@ interface RawQuestion {
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 function taskFrom(item: RawTaskRun): ActivityRun {
-  const mapped = normaliseStatus(item.status);
-  // Started, and stopped at the model's door: it is not working.
-  const held = mapped.status === 'running' && item.waiting_for === 'model';
-  const status = held ? 'queued' as const : mapped.status, label = mapped.label;
-  const result = held ? '' : str(item.result);
+  const { status, label } = normaliseStatus(item.status);
+  const result = str(item.result);
   const error = str(item.error);
-  const placeholder = held ? t('Waiting for the model') : status === 'queued' ? t('Queued — waiting for a free slot…') : status === 'running' ? t('Running…') : '';
+  const placeholder = status === 'queued' ? t('Queued — waiting for a free slot…') : status === 'running' ? t('Running…') : '';
   return {
     id: item.id,
     kind: 'task',
-    title: taskName(item.task_name ?? '', item.action) || item.action?.replace(/_/g, ' ') || t('Task'),
-    detail: (error ? t(error) : result ? taskResult(result) : placeholder).slice(0, 220) || undefined,
+    title: item.task_name || item.action?.replace(/_/g, ' ') || t('Task'),
+    detail: (error || result || placeholder).slice(0, 220) || undefined,
     status,
     statusLabel: label,
     startedAt: item.started_at,
@@ -772,8 +767,6 @@ export interface QueueItem {
   startedAt: number | null;
   elapsedS: number | null;
   reorderable: boolean;
-  /** 'model' when it is not in Faustus's own line but at the model's door. */
-  waitingFor: string;
 }
 
 interface RawQueueItem {
@@ -787,7 +780,6 @@ interface RawQueueItem {
   started_at?: number | null;
   elapsed_s?: number | null;
   reorderable?: boolean;
-  waiting_for?: string | null;
 }
 
 export async function loadQueue(signal?: AbortSignal): Promise<QueueItem[]> {
@@ -802,7 +794,6 @@ export async function loadQueue(signal?: AbortSignal): Promise<QueueItem[]> {
     etaSeconds: item.eta_seconds ?? null,
     startedAt: item.started_at ?? null,
     elapsedS: item.elapsed_s ?? null,
-    waitingFor: item.waiting_for ?? '',
     reorderable: item.reorderable ?? false,
   }));
 }

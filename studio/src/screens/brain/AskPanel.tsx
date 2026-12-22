@@ -52,7 +52,7 @@ function StepCard({ step, plan }: { step: AskStep; plan?: string }) {
       )}
       {((step.triples?.length ?? 0) > 0 || (step.fragments?.length ?? 0) > 0) && (
         <details>
-          <summary className="fs-sum">{tn((step.triples?.length ?? 0) + (step.fragments?.length ?? 0), '{n} piece of evidence', '{n} pieces of evidence')}</summary>
+          <summary>{tn((step.triples?.length ?? 0) + (step.fragments?.length ?? 0), '{n} piece of evidence', '{n} pieces of evidence')}</summary>
           <ul className="fs-brain__ask-evidence">
             {(step.triples ?? []).map((tr, i) => (
               <li key={`t${i}`}><code>{`${tr.s} — ${tr.p} → ${tr.o}`}</code> <span className="fs-muted">{tr.evidence.join(', ')}</span></li>

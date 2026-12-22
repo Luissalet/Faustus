@@ -107,17 +107,3 @@ export function friendlyError(raw: string | null | undefined): ErrorDescription 
   }
   return { ...describeError(errorClass), message };
 }
-
-/** What a provider's own words mean, for the failures that are always the
- *  same few. Null leaves the original as the only account of what happened. */
-export function errorInWords(message: string): string | null {
-  const said = message.toLowerCase();
-  if (/unreachable|cooldown active|connection refused|connect(ion)? (attempts? )?failed|name or service not known|econnrefused/.test(said)) return t('The model server does not answer.');
-  if (/context (length|window)|maximum context|prompt is too long|exceeds? .*context/.test(said)) return t('The conversation does not fit in this model.');
-  if (/invalid[ _]api[ _]key|unauthorized|authentication|\b401\b/.test(said)) return t('The provider does not accept the key.');
-  if (/rate.?limit|too many requests|\b429\b/.test(said)) return t('The provider asks to go slower.');
-  if (/insufficient (credit|balance|quota)|quota exceeded|\b402\b/.test(said)) return t('The provider says there is no balance left.');
-  if (/model .*(not found|does not exist)|no such model/.test(said)) return t('That model is no longer there.');
-  if (/\b50[0234]\b|overloaded|internal server error|bad gateway/.test(said)) return t('The model server failed while answering.');
-  return null;
-}

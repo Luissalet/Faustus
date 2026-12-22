@@ -1,8 +1,12 @@
-/* AppShell layout (UI-021): the window's bar on top, the status line at the
-   foot and the screen between them, over a smoked-glass ground. The sidebar
-   is a column for whoever asks for it; on a phone it is the tab bar. */
+/* AppShell layout (UI-021) — second pass, with character.
 
-html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root):not(hoard-gestures):not(svg) {
+   The navigation IS the signature element. The execution-trace rail that
+   threads context → steps → artifact in a run now threads the destinations
+   of the app: a living line, one node per destination, and an indicator
+   with a coral halo that slides along the rail when you move. Same motif,
+   same vocabulary, turned up. */
+
+html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root):not(svg) {
   display: none !important;
 }
 
@@ -24,596 +28,650 @@ html[data-studio-shell='on'] body > svg {
   position: fixed;
   inset: 0;
   z-index: 50;
-  isolation: isolate;
   display: grid;
-  grid-template:
-    'bar bar' var(--fs-bar-h)
-    'nav main' minmax(0, 1fr)
-    'status status' var(--fs-status-h) / var(--fs-nav-w, 0) minmax(0, 1fr);
-  background: var(--hoard-fondo);
+  grid-template-columns: var(--fs-nav-w, 236px) minmax(0, 1fr);
+  background: var(--fs-paper);
   color: var(--fs-text-1);
   overflow: hidden;
 }
 
-/* ── The bar ── */
-
-.fs-bar,
-.fs-status-bar {
-  background: var(--hoard-grano), var(--hoard-cristal);
-  -webkit-backdrop-filter: var(--hoard-desenfoque);
-  backdrop-filter: var(--hoard-desenfoque);
-  position: relative;
-  z-index: 20;
+/* A dot grid over the paper — nodes, the motif, as texture. It fades out
+   towards the bottom-right so it reads as a field, not as graph paper. */
+.fs-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--fs-dots) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+  /* Any opaque colour works in a mask; a token keeps the guard honest. */
+  mask-image: radial-gradient(900px 700px at 20% 10%, var(--fs-text-1) 0%, transparent 100%);
 }
 
-.fs-bar {
-  grid-area: bar;
+/* ── Atmosphere ──
+   A coral ember bleeding in from the top-left, a soft vignette at the
+   bottom. Gradients only — no image, no data URI, nothing for the CSP to
+   refuse. The whole thing is decorative and pointer-events: none. */
+.fs-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 12% -10%, var(--fs-ember) 0%, transparent 60%),
+    radial-gradient(700px 400px at 100% 110%, var(--fs-ember-faint) 0%, transparent 60%);
+}
+
+/* ── Aurora ──
+   Three blobs of light drifting behind everything, blurred into weather.
+   They are the only thing on the page that moves at rest, they move slowly
+   enough to be felt rather than watched, and reduced-motion freezes them. */
+.fs-aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fs-aurora span {
+  position: absolute;
+  inline-size: 60vmax;
+  block-size: 60vmax;
+  border-radius: var(--fs-radius-pill);
+  filter: blur(80px);
+  opacity: var(--fs-aurora-opacity);
+  mix-blend-mode: var(--fs-aurora-blend);
+  will-change: transform;
+}
+
+.fs-aurora span:nth-child(1) {
+  inset: -30vmax auto auto -20vmax;
+  background: var(--fs-aurora-a);
+  animation: fs-drift-a 26s var(--fs-ease) infinite alternate;
+}
+
+.fs-aurora span:nth-child(2) {
+  inset: auto -25vmax -35vmax auto;
+  background: var(--fs-aurora-b);
+  animation: fs-drift-b 32s var(--fs-ease) infinite alternate;
+}
+
+.fs-aurora span:nth-child(3) {
+  inset: 30vh auto auto 35vw;
+  inline-size: 34vmax;
+  block-size: 34vmax;
+  background: var(--fs-aurora-c);
+  opacity: calc(var(--fs-aurora-opacity) * 0.65);
+  animation: fs-drift-c 38s var(--fs-ease) infinite alternate;
+}
+
+@keyframes fs-drift-a {
+  to {
+    transform: translate(14vw, 10vh) scale(1.15);
+  }
+}
+
+@keyframes fs-drift-b {
+  to {
+    transform: translate(-12vw, -14vh) scale(1.1);
+  }
+}
+
+@keyframes fs-drift-c {
+  to {
+    transform: translate(-10vw, 8vh) scale(0.9);
+  }
+}
+
+.fs-nav,
+.fs-main {
+  position: relative;
+  z-index: 1;
+}
+
+/* A signal travelling down the rail: the spine is alive. */
+.fs-nav__rail::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--fs-brand), transparent);
+  background-size: 100% 28%;
+  background-repeat: no-repeat;
+  background-position: 0 -30%;
+  animation: fs-signal 3.8s linear infinite;
+  opacity: 0.9;
+}
+
+@keyframes fs-signal {
+  to {
+    background-position: 0 130%;
+  }
+}
+
+/* ── The rail ── */
+
+.fs-nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--fs-space-5) var(--fs-space-3) var(--fs-space-4);
+  border-inline-end: 1px solid var(--fs-border);
+  background: color-mix(in srgb, var(--fs-surface-1) 82%, transparent);
+  backdrop-filter: blur(12px);
+  /* The destinations never scroll away: only the tools list below them
+     scrolls (see .fs-nav__tools), so Home/Studio/... keep their place. */
+  overflow: hidden;
+}
+
+/* The line the nodes sit on. Painted by the nav, so it spans exactly the
+   column of destinations and nothing else. */
+.fs-nav__rail {
+  position: absolute;
+  inset: 0 auto auto 0; /* JS translates it to span first node → last node */
+  background: var(--fs-border-strong);
+  pointer-events: none;
+  transition:
+    translate var(--fs-duration-slow) var(--fs-ease-out),
+    inline-size var(--fs-duration-slow) var(--fs-ease-out),
+    block-size var(--fs-duration-slow) var(--fs-ease-out);
+}
+
+/* The indicator: a coral node with a breathing halo. Its position is set
+   from JS as a translate, so moving between destinations is one smooth
+   slide along the rail rather than a jump. */
+.fs-nav__indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-brand);
+  box-shadow: var(--fs-glow);
+  pointer-events: none;
+  transition: translate var(--fs-duration-slow) var(--fs-ease-spring);
+  z-index: 1;
+}
+
+.fs-nav__indicator::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: var(--fs-radius-pill);
+  border: 2px solid var(--fs-brand);
+  animation: fs-breathe 2.4s var(--fs-ease) infinite;
+}
+
+.fs-nav__brand {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-inline-size: 0;
-  padding: 0 8px 0 10px;
-  border-block-end: 1px solid var(--fs-line);
-  box-shadow: inset 0 1px 0 var(--hoard-filo);
-}
-
-.fs-bar__brand {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 28px;
-  block-size: 28px;
-  border-radius: var(--fs-radius-control);
+  gap: var(--fs-space-3);
+  padding: 0 var(--fs-space-2) var(--fs-space-5);
+  font-size: var(--fs-title-size);
+  font-weight: var(--fs-title-weight);
+  letter-spacing: var(--fs-title-tracking);
 }
 
 .fs-brand-mark {
-  flex: none;
-  color: var(--hoard-tono);
+  inline-size: 30px;
+  block-size: 30px;
+  color: var(--fs-brand);
+  filter: drop-shadow(0 0 10px var(--fs-ember-strong));
+  transition: transform var(--fs-duration-slow) var(--fs-ease-spring);
 }
 
-.fs-bar__places {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-inline-size: 0;
+.fs-nav__brand:hover .fs-brand-mark {
+  transform: translateY(-2px) rotate(-6deg);
 }
 
-.fs-bar__place {
+.fs-nav__item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  block-size: 28px;
-  padding: 0 10px;
+  gap: var(--fs-space-4);
+  /* Room to breathe between destinations: the 26px node plus 10px of
+     vertical padding gives each row ~46px instead of stacking them. */
+  padding: 10px var(--fs-space-2);
+  margin-block: 1px;
   border-radius: var(--fs-radius-control);
   color: var(--fs-text-2);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: color var(--fs-duration-normal) var(--fs-ease);
+  text-decoration: none;
+  font-size: var(--fs-body-size);
+  font-weight: var(--fs-label-weight);
+  transition:
+    color var(--fs-duration-fast) var(--fs-ease),
+    translate var(--fs-duration-normal) var(--fs-ease-out);
 }
 
-.fs-bar__place svg {
-  display: none;
+/* Each destination is a node on the rail. */
+.fs-nav__node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  flex: 0 0 auto;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-surface-2);
+  border: 1px solid var(--fs-border-strong);
+  color: var(--fs-text-3);
+  transition:
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    border-color var(--fs-duration-fast) var(--fs-ease),
+    color var(--fs-duration-fast) var(--fs-ease),
+    transform var(--fs-duration-normal) var(--fs-ease-spring);
 }
 
-.fs-bar__place:hover {
-  background: var(--fs-highlight);
+.fs-nav__item:hover {
+  color: var(--fs-text-1);
+  translate: 3px 0;
+}
+
+.fs-nav__item:hover .fs-nav__node {
+  border-color: var(--fs-brand);
+  color: var(--fs-brand);
+  transform: scale(1.08);
+}
+
+.fs-nav__item[aria-current='page'] {
   color: var(--fs-text-1);
 }
 
-.fs-bar__place[aria-current='page'] {
-  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
-  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde);
-  color: var(--fs-text-1);
+/* The active node hollows out so the sliding indicator shows through as
+   its centre: the destination and the marker become one object. */
+.fs-nav__item[aria-current='page'] .fs-nav__node {
+  background: var(--fs-canvas);
+  border-color: var(--fs-brand);
+  color: var(--fs-brand);
 }
 
-/* The field that finds and does. */
-.fs-bar__find {
+.fs-nav__spacer {
+  flex: 1 0 var(--fs-space-2);
+}
+
+.fs-nav__foot {
+  display: grid;
+  gap: var(--fs-space-2);
+  padding-block-start: var(--fs-space-3);
+  border-block-start: 1px solid var(--fs-border);
+}
+
+.fs-nav__foot-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 0 1 300px;
-  min-inline-size: 0;
-  block-size: 28px;
-  margin: 0 auto;
-  padding: 0 5px 0 10px;
-  border: 0;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-well);
-  box-shadow: inset 0 0 0 1px var(--fs-line), 0 1px 0 var(--fs-border);
-  color: var(--fs-text-2);
-  cursor: pointer;
-  transition: box-shadow var(--fs-duration-normal) var(--fs-ease);
+  gap: var(--fs-space-1);
 }
 
-.fs-bar__find:hover {
-  box-shadow: inset 0 0 0 1px var(--fs-text-off), 0 1px 0 var(--fs-border);
-  color: var(--fs-text-1);
-}
-
-.fs-bar__find > svg {
-  flex: none;
-}
-
-.fs-bar__find > span {
+.fs-nav__foot-row .fs-nav__settings {
   flex: 1;
   min-inline-size: 0;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.fs-bar__end,
-.fs-bar__daily,
-.fs-bar__panels {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 2px;
+.fs-shell[data-nav='rail'] .fs-nav__foot-row {
+  flex-direction: column;
 }
 
-.fs-bar__daily,
-.fs-bar__panels {
-  padding-inline-end: 5px;
-  margin-inline-end: 3px;
-  border-inline-end: 1px solid var(--fs-border);
-}
-
-.fs-bar .fs-nav__tool {
-  position: relative;
-  justify-content: center;
-  gap: 6px;
-  min-inline-size: 28px;
-  block-size: 28px;
-  padding: 0 6px;
-}
-
-.fs-bar .fs-nav__tool > span:not(.fs-nav__badge) {
-  display: none;
-}
-
-.fs-bar .fs-approval-bell > span:not(.fs-nav__badge) {
-  display: grid;
-}
-
-.fs-bar .fs-nav__badge {
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline-end: -1px;
-  margin: 0;
-}
-
-/* Room to say their name: say it. */
-@media (min-width: 1760px) {
-  .fs-bar__daily .fs-nav__tool > span:not(.fs-nav__badge) {
-    display: inline;
-  }
-
-  .fs-bar__daily .fs-nav__tool {
-    padding-inline: 8px;
-  }
-
-  .fs-bar__daily .fs-nav__badge {
-    position: static;
-  }
-}
-
-@media (max-width: 1240px) {
-  .fs-bar__find {
-    flex-basis: 150px;
-  }
-}
-
-@media (max-width: 1130px) {
-  .fs-bar__place {
-    padding-inline: 7px;
-  }
-
-  .fs-bar__place svg {
-    display: block;
-  }
-
-  .fs-bar__place span {
-    display: none;
-  }
-
-  .fs-bar__place[aria-current='page'] span {
-    display: inline;
-  }
-}
-
-/* The desktop app's window: the bar is where it is dragged from, and the
-   window's own buttons (shell/DesktopBar.tsx) sit at its end. */
-html[data-desktop-window='on'] .fs-bar {
-  -webkit-app-region: drag;
-  padding-inline-end: 184px;
-}
-
-html[data-desktop-window='on'] .fs-bar :is(a, button) {
-  -webkit-app-region: no-drag;
-}
-
-/* ── The status line ── */
-
-.fs-status-bar {
-  grid-area: status;
-  display: flex;
-  align-items: stretch;
-  min-inline-size: 0;
-  padding: 0 4px;
-  border-block-start: 1px solid var(--fs-line);
-  box-shadow: inset 0 1px 0 var(--fs-border);
-  font-size: var(--fs-caption-size);
-  color: var(--fs-text-2);
-  white-space: nowrap;
-}
-
-/* No line: a strip over the status line, or at the top of a phone. */
-.fs-line-note {
-  position: fixed;
-  inset-block-end: calc(var(--fs-status-h) + 8px);
-  inset-inline-start: 50%;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  translate: -50% 0;
-  padding: 5px 11px;
-  border-radius: var(--fs-radius-panel);
-  background: var(--hoard-cristal-denso);
-  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
-  backdrop-filter: var(--hoard-desenfoque-denso);
-  box-shadow: 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
-  color: var(--fs-warning);
-  font-size: var(--fs-label-size);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* ── Said once: there are new colours ── */
-
-.fs-colours-note {
-  position: fixed;
-  /* Over the end of the list on the left, never over what is being written. */
-  inset-block-end: calc(var(--fs-status-h) + 8px);
-  inset-inline-start: 8px;
-  z-index: 40;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 4px;
-  inline-size: 264px;
-  padding: 10px;
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  box-shadow: 0 0 0 1px var(--fs-border-strong), var(--fs-shadow-overlay);
-  color: var(--fs-text-1);
-  font-size: var(--fs-label-size);
-}
-
-.fs-colours-note > span {
-  flex: 1 1 100%;
-}
-
-.fs-status-bar > :is(a, button) {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  block-size: auto;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-  font-size: var(--fs-caption-size);
-  cursor: pointer;
-}
-
-.fs-status-bar > * + :is(a, button) {
-  border-inline-start: 1px solid var(--fs-border);
-}
-
-.fs-status-bar > .fs-spacer + :is(a, button) {
-  border-inline-start: 0;
-}
-
-.fs-status-bar > :is(a, button):hover,
-.fs-status-bar > button[data-state='open'] {
-  background: var(--fs-highlight);
-  color: var(--fs-text-1);
-}
-
-.fs-status-bar__item[data-lit] {
-  color: var(--fs-lit);
-}
-
-.fs-status-bar .fs-live {
-  margin: 0;
-}
-
-.fs-status-bar .fs-vitals:not(.fs-sparks)::before {
-  content: 'PC';
-}
-
-.fs-status-bar svg {
-  flex: none;
+.fs-nav__hint {
+  padding-inline: var(--fs-space-2);
+  font-size: 11px;
+  color: var(--fs-text-3);
 }
 
 /* ── Main ── */
 
 .fs-main {
-  grid-area: main;
   position: relative;
-  z-index: 1;
-  min-inline-size: 0;
   overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0;
-  background: var(--fs-canvas);
+  overflow-x: hidden; /* the watermark bleeds past the edge on purpose */
+  padding: var(--fs-space-7) var(--fs-space-7) var(--fs-space-7);
 }
 
 .fs-main__inner {
-  max-inline-size: 1760px;
-  padding: 12px var(--fs-space-5) var(--fs-space-7);
+  max-inline-size: 960px;
+  margin-inline: auto;
 }
 
-/* Work screens with several columns take the window. */
-.fs-main[data-screen='wide'] .fs-main__inner,
+/* Three-column work screens (Correo) read better wide; prose screens keep 960. */
+.fs-main[data-screen='wide'] .fs-main__inner {
+  max-inline-size: 1480px;
+}
+
+/* A project's group chat and board: every pixel of width. */
 .fs-main[data-screen='full'] .fs-main__inner {
   max-inline-size: none;
 }
 
-/* Route change: the content settles in place, once. */
+.fs-main[data-screen='full'] {
+  padding-inline: var(--fs-space-5);
+  padding-block-start: var(--fs-space-5);
+}
+
+/* Route change: the new screen rises in. One animation, keyed on the
+   path, so the eye is told "you moved" without a spinner or a blank. */
 .fs-route {
-  animation: fs-settle var(--fs-duration-normal) var(--fs-ease) both;
+  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
 }
 
-@keyframes fs-settle {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes fs-rise {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
-}
-
-.fs-enter {
-  animation: none;
-}
-
-/* The place you are in and everything that belongs to it, in sight. */
-.fs-context-tools {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 8;
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  block-size: 36px;
-  padding: 0 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  background: var(--fs-canvas);
-  border-block-end: 1px solid var(--fs-line);
-  box-shadow: 0 1px 0 var(--fs-border);
-}
-
-.fs-context-tools::-webkit-scrollbar {
-  display: none;
-}
-
-.fs-context-tools__tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: none;
-  padding: 0 9px;
-  color: var(--fs-text-2);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.fs-context-tools__tab:hover {
-  color: var(--fs-text-1);
-}
-
-.fs-context-tools__tab:focus-visible {
-  outline-offset: -2px;
-}
-
-.fs-context-tools__tab[aria-current='page'] {
-  color: var(--fs-text-1);
-}
-
-.fs-context-tools__tab[aria-current='page']::after {
-  content: '';
-  position: absolute;
-  inset-inline: 9px;
-  inset-block-end: 0;
-  block-size: 2px;
-  background: var(--fs-text-1);
-}
-
-/* Inside a screen (settings, the start of a chat) the strip is a row of keys. */
-.fs-studio-start .fs-context-tools {
-  position: static;
-  z-index: auto;
-}
-
-.fs-main__inner .fs-context-tools {
-  position: static;
-  flex-wrap: wrap;
-  block-size: auto;
-  padding: 0;
-  margin-block: var(--fs-space-2);
-  background: none;
-  border: 0;
-  box-shadow: none;
-}
-
-.fs-main__inner .fs-context-tools__tab {
-  block-size: var(--fs-control-sm);
-  border-radius: 4px;
-  font-size: var(--fs-label-size);
-}
-
-.fs-main__inner .fs-context-tools__tab:hover {
-  background: var(--fs-highlight);
-}
-
-.fs-main__inner .fs-context-tools__tab[aria-current='page']::after {
-  display: none;
-}
-
-.fs-palette__tool-context { margin-inline-start: 12px; color: var(--fs-text-3); font-size: var(--fs-label-size); }
-@media (max-width: 767px) { .fs-palette__item > span:has(> .fs-palette__tool-context) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-.fs-project-picker { list-style: none; padding: 0; margin-block: var(--fs-space-4); }
+.fs-context-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--fs-space-3); margin-block-end: var(--fs-space-3); flex-wrap: wrap; }
+.fs-context-tools > .fs-link { margin-inline-end: auto; display: inline-flex; align-items: center; gap: var(--fs-space-2); }
+.fs-context-tools__trigger { display: inline-flex; align-items: center; gap: var(--fs-space-2); border: 0; padding: 6px 8px; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-2); font: inherit; font-size: var(--fs-label-size); cursor: pointer; }
+.fs-context-tools__trigger:hover, .fs-context-tools__trigger[data-state='open'] { background: var(--fs-highlight); color: var(--fs-text-1); }
+.fs-context-tools__trigger:focus-visible { outline: 2px solid var(--fs-brand); outline-offset: 2px; }
+.fs-palette__tool-context { display: block; color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-project-picker { list-style: none; padding: 0; margin-block: var(--fs-space-5); }
 .fs-project-picker li + li { border-block-start: 1px solid var(--fs-border); }
-.fs-project-picker a { display: flex; align-items: center; gap: var(--fs-space-3); padding: var(--fs-space-2) var(--fs-space-3); color: var(--fs-text-1); text-decoration: none; }
+.fs-project-picker a { display: flex; align-items: center; gap: var(--fs-space-3); padding: var(--fs-space-3); color: var(--fs-text-1); text-decoration: none; }
 .fs-project-picker a:hover { background: var(--fs-highlight); }
 .fs-project-picker__overview { color: var(--fs-text-2); font-size: var(--fs-label-size); }
 .fs-chat-workspace__body { min-block-size: 0; overflow: auto; padding: var(--fs-space-4); }
-.fs-app aside.fs-chat-workspace { background: var(--fs-canvas); }
+.fs-app aside.fs-chat-workspace { background: var(--fs-paper); backdrop-filter: none; }
 .fs-chat-workspace .fs-screen { padding: 0; min-inline-size: 0; }
 .fs-chat-workspace .fs-extract__grid { grid-template-columns: minmax(0, 1fr); }
 .fs-chat-workspace .fs-extract__panel { min-inline-size: 0; }
 .fs-studio[data-chat-tool] { --fs-side-col: minmax(360px, 44%); }
-.fs-chat-workspace .fs-empty { padding: var(--fs-space-3); gap: var(--fs-space-2); }
-/* The conversation's settings, a line each: the name, and the key with its value. */
-.fs-conversation-options { display: grid; }
-.fs-convset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: var(--fs-space-3); min-block-size: 34px; }
-.fs-convset + .fs-convset { border-block-start: 1px solid var(--fs-border); }
-.fs-convset:not(:has(> :nth-child(2))) { display: none; }
-.fs-convset > span:first-child { color: var(--fs-text-2); }
-.fs-app .fs-convset > button { justify-self: end; max-inline-size: 100%; }
-.fs-convset .fs-global-approvals__global { display: none; }
-.fs-chat-information__content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); max-inline-size: min(480px, calc(100vw - 40px)); padding: var(--fs-space-1); }
+.fs-chat-workspace .fs-empty { padding: var(--fs-space-3); gap: var(--fs-space-2); border: 0; background: transparent; }
+.fs-chat-workspace .fs-empty__title { font-size: var(--fs-label-size); }
+.fs-conversation-options, .fs-chat-information__content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-3); max-inline-size: min(480px, calc(100vw - 40px)); padding: var(--fs-space-3); }
 .fs-chat-information__content .fs-studio__layout-switch { margin-inline-start: 0; }
+.fs-turn__details { margin-block-start: var(--fs-space-2); color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-turn__details > summary { cursor: pointer; padding-block: var(--fs-space-1); }
+.fs-nav__search { display: flex; align-items: center; gap: var(--fs-space-2); padding: 8px 0; border: 0; background: transparent; color: var(--fs-text-2); font: inherit; font-size: var(--fs-label-size); cursor: pointer; }
+.fs-nav__search kbd { margin-inline-start: auto; font-size: 10px; }
+button.fs-nav__item { border: 0; background: transparent; font: inherit; cursor: pointer; }
 
 /* A screen that crashed or whose chunk vanished after a rebuild: the shell
    stays, the message and a Reload button take the route's place. */
 .fs-route-error {
   max-width: 560px;
-  margin: var(--fs-space-6);
-  padding: var(--fs-space-4);
+  margin: 15vh auto 0;
+  padding: 24px;
+  border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  box-shadow: inset 0 0 0 1px var(--fs-border);
+  background: var(--fs-surface-2);
   color: var(--fs-text-1);
   display: grid;
   gap: 12px;
   justify-items: start;
 }
 
-.fs-route-error h2,
-.fs-route-error p {
+.fs-route-error h2 {
   margin: 0;
+  font-size: 1.1rem;
 }
 
 .fs-route-error p {
+  margin: 0;
   color: var(--fs-text-2);
   word-break: break-word;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fs-route {
-    animation: none;
+@keyframes fs-rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
   }
 }
 
-/* ── The sidebar ── */
-
-.fs-nav {
-  grid-area: nav;
-  position: relative;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-inline-size: 0;
-  padding: 8px 6px;
-  border-inline-end: 1px solid var(--fs-line);
-  background: var(--hoard-grano), var(--hoard-cristal);
-  -webkit-backdrop-filter: var(--hoard-desenfoque);
-  backdrop-filter: var(--hoard-desenfoque);
-  /* The destinations never scroll away: only the tools list below them scrolls. */
-  overflow: hidden;
+/* Staggered entrance for the blocks inside a screen. Each block sets its
+   own --i; the fifth and later share the last delay so a long page does not
+   drip in for seconds. */
+.fs-enter {
+  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 5) * var(--fs-stagger));
 }
 
-.fs-nav__brand {
-  display: flex;
-  align-items: center;
-  gap: var(--fs-space-2);
-  padding: 0 2px 8px 8px;
-  font-size: var(--fs-title-size);
-  font-weight: 600;
+@media (prefers-reduced-motion: reduce) {
+  .fs-route,
+  .fs-enter,
+  .fs-aurora span,
+  .fs-nav__rail::after {
+    animation: none;
+  }
+
+  .fs-nav__indicator {
+    transition: none;
+  }
+
+  .fs-nav__indicator::after {
+    animation: none;
+    opacity: 0.45;
+  }
+
+  .fs-nav__item:hover,
+  .fs-nav__item:hover .fs-nav__node,
+  .fs-nav__brand:hover .fs-brand-mark {
+    translate: none;
+    transform: none;
+  }
 }
 
-.fs-nav__brand .fs-brand-mark {
-  flex: none;
-  inline-size: 18px;
-  block-size: 18px;
+/* ── Responsive ──
+   Tablet collapses to nodes on the rail; mobile lays the rail across the
+   bottom, where a thumb can reach it. The indicator still slides — it just
+   slides sideways. */
+
+/* The compact rail: JS sets data-nav='rail' below 1280px unless the person
+   dragged the sidebar to a width of their own (shell/navSize.ts). */
+.fs-shell[data-nav='rail'] {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav {
+    padding-inline: var(--fs-space-3);
+  }
+
+/* Visually hidden, NOT display:none — the spans are the only accessible
+   name the destinations have. */
+.fs-shell[data-nav='rail'] .fs-nav__item span.fs-nav__label,
+.fs-shell[data-nav='rail'] .fs-nav__foot .fs-btn span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__brand span,
+.fs-shell[data-nav='rail'] .fs-nav__hint {
+    display: none;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__item:hover {
+    translate: 0 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__foot .fs-btn {
+    padding-inline: 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-main {
+    padding: var(--fs-space-6) var(--fs-space-5) var(--fs-space-6);
+  }
+@media (max-width: 767px) {
+  /* Both selectors: below 1280px the shell carries data-nav='rail', whose
+     72px column rule (0,2,0) outranked this one (0,1,0) and left the main
+     area 72px wide on phones. */
+  .fs-shell,
+  .fs-shell[data-nav='rail'],
+  .fs-shell[data-nav='wide'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .fs-nav {
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    padding: var(--fs-space-2) var(--fs-space-2)
+      calc(var(--fs-space-2) + env(safe-area-inset-bottom));
+    border-inline-end: 0;
+    border-block-start: 1px solid var(--fs-border);
+    overflow: visible;
+  }
+
+  .fs-nav__brand,
+  .fs-nav__spacer {
+    display: none;
+  }
+
+  .fs-nav__foot {
+    padding: 0;
+    border: 0;
+  }
+
+  /* Bottom tab bar: five columns, icon over a short label, no connecting
+     line — the desktop rail metaphor (node + label beside it + sliding
+     line) does not fit a 56px strip and was overlapping "Home"/"Studio"/
+     "Calendar" into their neighbours. */
+  .fs-nav__rail,
+  .fs-nav__indicator {
+    display: none;
+  }
+
+  /* Same specificity fight as the grid-template-columns rule above:
+     `.fs-shell[data-nav='rail'] .fs-nav__item` (0,3,0) outranks a bare
+     `.fs-nav__item` (0,1,0) and would keep its `padding-inline: 0` and
+     `justify-content: center` regardless of source order, so every
+     `data-nav` value the shell can carry at this width is named here too. */
+  .fs-nav__item,
+  .fs-shell[data-nav='rail'] .fs-nav__item,
+  .fs-shell[data-nav='wide'] .fs-nav__item {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 48px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 2px;
+    margin-block: 0;
+    text-align: center;
+  }
+
+  .fs-nav__item:hover,
+  .fs-shell[data-nav='rail'] .fs-nav__item:hover {
+    translate: 0 0;
+  }
+
+  /* Icons only on the phone's tab bar (the owner's call: five labels in
+     390px read as a smear). The label stays in the DOM as the accessible
+     name — the same visually-hidden treatment the desktop compact rail
+     uses, named at the rail's specificity so it wins either way. */
+  .fs-nav__label,
+  .fs-shell[data-nav='rail'] .fs-nav__item span.fs-nav__label,
+  .fs-shell[data-nav='wide'] .fs-nav__item span.fs-nav__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .fs-nav__node {
+    inline-size: 22px;
+    block-size: 22px;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .fs-nav__item[aria-current='page'] .fs-nav__node {
+    background: transparent;
+    border-color: transparent;
+    color: var(--fs-brand);
+  }
+
+  /* The desktop node is 24px of icon-in-a-ring; on the phone the icon is
+     the whole tab, so give the tap target the room and the glyph the size. */
+  .fs-nav__node svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .fs-main {
+    grid-row: 1;
+    padding: var(--fs-space-5) var(--fs-space-4) var(--fs-space-6);
+    overscroll-behavior: contain;
+  }
 }
 
-.fs-nav__item,
-.fs-nav__tool {
-  display: flex;
-  align-items: center;
-  gap: var(--fs-space-2);
-  min-block-size: 27px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--fs-radius-control);
-  background: transparent;
-  color: var(--fs-text-2);
-  font: inherit;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--fs-duration-fast) var(--fs-ease);
-}
+/* ── Tools: the second group under the rail. Not nodes on the line — the
+   line is the six intentions — but one click away, and on a phone they
+   fold into the palette. ── */
 
-.fs-nav__item {
-  font-weight: 500;
-}
-
-.fs-nav__item:hover,
-.fs-nav__tool:hover {
-  background: var(--fs-highlight);
-  color: var(--fs-text-1);
-}
-
-.fs-nav__item[aria-current='page'],
-.fs-nav__tool[aria-current='page'],
-.fs-nav__tool[data-state='open'] {
-  background: var(--fs-selected);
-  color: var(--fs-text-1);
-}
-
-.fs-nav__node {
-  position: relative;
+.fs-nav__tools {
   display: grid;
-  place-items: center;
-  flex: none;
+  align-content: start;
+  gap: 2px;
+  margin-block-start: var(--fs-space-4);
+  padding-block-start: var(--fs-space-3);
+  border-block-start: 1px solid var(--fs-border);
+  /* The tools list takes the remaining height and scrolls on its own,
+     so a long list never pushes Ajustes off-screen nor the destinations
+     out of view. */
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+.fs-nav__tools-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--fs-surface-1) 92%, transparent);
+}
+
+.fs-nav__tools-head {
+  padding: 0 var(--fs-space-2) var(--fs-space-1);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
-.fs-nav__item[aria-current='page'] .fs-nav__node {
-  color: var(--fs-text-1);
+.fs-nav__tool {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-3);
+  padding: 5px var(--fs-space-2) 5px calc(var(--fs-space-2) + 6px);
+  border-radius: var(--fs-radius-control);
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
+  text-decoration: none;
+  transition:
+    color var(--fs-duration-fast) var(--fs-ease),
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    translate var(--fs-duration-normal) var(--fs-ease-out);
 }
 
-.fs-nav__tool svg {
-  flex: none;
-}
-
-/* A long label next to a badge keeps to one line, cut with an ellipsis
+/* A long label next to a badge ("Control de versiones" + 11) wrapped onto
+   two lines and overlapped its neighbours: one line, cut with an ellipsis
    (the link's title carries the full name). */
 .fs-nav__tool > span:not(.fs-nav__badge) {
   flex: 1 1 auto;
@@ -623,123 +681,76 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   text-overflow: ellipsis;
 }
 
-.fs-nav__spacer {
-  flex: 1 0 var(--fs-space-2);
+.fs-nav__tool:hover {
+  color: var(--fs-text-1);
+  background: var(--fs-highlight);
+  translate: 3px 0;
 }
 
-.fs-nav__tools {
-  display: grid;
-  align-content: start;
-  gap: 1px;
-  margin-block-start: 8px;
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--fs-border);
-  flex: 0 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
+.fs-nav__tool[aria-current='page'] {
+  color: var(--fs-brand);
+  background: var(--fs-ember-faint);
 }
 
-.fs-nav__tools-head {
-  padding: 0 8px;
-  font-size: var(--fs-caption-size);
-  font-weight: 500;
-  line-height: 24px;
+.fs-nav__tool[data-legacy] span::after {
+  content: ' ↗';
   color: var(--fs-text-3);
 }
 
-.fs-nav__foot {
-  display: grid;
-  gap: 2px;
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--fs-border);
-}
-
-.fs-nav__foot-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.fs-nav__foot-row .fs-nav__settings {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-.fs-nav__search {
-  display: none;
-}
-
-/* What waits, without opening anything. */
-.fs-nav__badge {
-  margin-inline-start: auto;
-  min-inline-size: 15px;
-  padding: 0 4px;
-  border-radius: var(--fs-radius-sm);
-  background: var(--fs-brand);
-  color: var(--fs-on-brand);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 15px;
-  text-align: center;
-}
-
-.fs-nav__account .fs-sphere { inline-size: 100%; justify-content: flex-start; }
-
-/* The compact rail: icons only. The names stay for assistive technology. */
-.fs-shell[data-nav='rail'] .fs-nav__item span.fs-nav__label,
+/* The compact rail: JS sets data-nav='rail' below 1280px unless the person
+   dragged the sidebar to a width of their own (shell/navSize.ts). */
 .fs-shell[data-nav='rail'] .fs-nav__tools-head,
-.fs-shell[data-nav='rail'] .fs-nav__tool > span:not(.fs-nav__badge):not(:has(svg)) {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
+.fs-shell[data-nav='rail'] .fs-nav__tool span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
 
-.fs-shell[data-nav='rail'] .fs-nav__item,
 .fs-shell[data-nav='rail'] .fs-nav__tool {
-  justify-content: center;
-  padding-inline: 0;
-  min-block-size: 32px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+.fs-shell[data-nav='rail'] .fs-nav__tool:hover {
+    translate: 0 0;
+  }
+@media (max-width: 767px) {
+  .fs-nav__tools {
+    display: none;
+  }
 }
 
-.fs-shell[data-nav='rail'] .fs-nav__name {
-  display: none;
+/* Ajustes lives in the foot, above the way back to the previous interface. */
+
+.fs-nav__settings {
+  margin-block-end: var(--fs-space-1);
 }
 
-.fs-shell[data-nav='rail'] .fs-nav__brand {
-  flex-direction: column;
-  padding-inline: 0;
+.fs-nav__settings[aria-current='page'] {
+  color: var(--fs-brand);
+  background: var(--fs-ember-faint);
 }
 
-.fs-shell[data-nav='rail'] .fs-nav__foot-row {
-  flex-direction: column;
-}
-
-.fs-shell[data-nav='rail'] .fs-nav__foot-row > * {
-  inline-size: 100%;
-}
-
-.fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere { inline-size: 30px; padding-inline: 10px; }
-.fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere__name { display: none; }
-
-/* -- Its edge: drag to resize, squeeze to collapse -- */
+/* The compact rail: JS sets data-nav='rail' below 1280px unless the person
+   dragged the sidebar to a width of their own (shell/navSize.ts). */
+.fs-shell[data-nav='rail'] .fs-nav__settings {
+    justify-content: center;
+  }
+/* -- The sidebar's edge: drag to resize, squeeze to collapse -- */
 
 .fs-nav__resize {
   position: absolute;
-  inset-block: var(--fs-bar-h) var(--fs-status-h);
-  inset-inline-start: calc(var(--fs-nav-w, 0px) - 4px);
+  inset-block: 0;
+  inset-inline-start: calc(var(--fs-nav-w, 236px) - 4px);
   inline-size: 8px;
   cursor: col-resize;
-  z-index: 12;
+  z-index: 3;
   touch-action: none;
 }
 
@@ -748,15 +759,16 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 3px;
-  inline-size: 1px;
-  background: transparent;
-  transition: background-color var(--fs-duration-normal) var(--fs-ease);
+  inline-size: 2px;
+  background: var(--fs-brand);
+  opacity: 0;
+  transition: opacity var(--fs-duration-fast) var(--fs-ease);
 }
 
 .fs-nav__resize:hover::after,
 .fs-nav__resize:focus-visible::after,
 .fs-shell[data-resizing] .fs-nav__resize::after {
-  background: var(--hoard-filo-vivo);
+  opacity: 0.7;
 }
 
 .fs-shell[data-resizing] {
@@ -768,7 +780,13 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   pointer-events: none;
 }
 
-/* -- The one button for it: on the sidebar, or on the bar when it is away -- */
+@media (max-width: 767px) {
+  .fs-nav__resize {
+    display: none;
+  }
+}
+
+/* -- Putting the sidebar away: one button on it, the same one where it was -- */
 
 .fs-nav__toggle {
   display: grid;
@@ -782,11 +800,14 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   background: transparent;
   color: var(--fs-text-3);
   cursor: pointer;
+  transition:
+    color var(--fs-duration-fast) var(--fs-ease),
+    background-color var(--fs-duration-fast) var(--fs-ease);
 }
 
 .fs-nav__toggle:hover {
   color: var(--fs-text-1);
-  background: var(--fs-highlight);
+  background: var(--fs-surface-2);
 }
 
 .fs-nav__brand .fs-nav__toggle {
@@ -796,6 +817,10 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 /* On a sidebar dragged narrow the mark, the name and the button do not all
    fit. The name is the one that gives way, whole: it wraps under a strut as
    tall as the row and the row clips it, so it is never cut mid-word. */
+.fs-nav__brand .fs-brand-mark {
+  flex: none;
+}
+
 .fs-nav__name {
   display: flex;
   flex: 1 1 0;
@@ -817,6 +842,12 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   flex: none;
 }
 
+/* On the rail there is no room beside the mark: the button goes under it. */
+.fs-shell[data-nav='rail'] .fs-nav__brand {
+  flex-direction: column;
+  gap: var(--fs-space-2);
+}
+
 .fs-shell[data-nav='rail'] .fs-nav__brand .fs-nav__toggle {
   margin-inline-start: 0;
 }
@@ -827,31 +858,43 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   display: none;
 }
 
+/* The button stays at the height it had on the sidebar: centred on a row as
+   tall as the name's line. */
 .fs-nav-gutter {
+  position: relative;
+  z-index: 1;
   display: flex;
-  flex: none;
+  justify-content: center;
+  align-items: flex-start;
+  font-size: var(--fs-title-size);
+  padding-block-start: calc(var(--fs-space-5) + 4px);
+  padding-block-start: calc(var(--fs-space-5) + max(0px, (1lh - 28px) / 2));
 }
 
-/* Put away by hand, the sidebar looks out when the mouse reaches the left
-   edge: over the page, not beside it, and gone when the mouse leaves it. */
+/* Alone on the page it is the only way back for the mouse: a tone brighter than on the sidebar. */
+.fs-nav-gutter .fs-nav__toggle {
+  color: var(--fs-text-2);
+}
+
+/* Put away, the sidebar looks out when the mouse reaches the left edge:
+   over the page, not beside it, and gone when the mouse leaves it. The
+   edge starts under the button, so reaching for the button is not a call. */
 .fs-nav-edge {
   position: absolute;
-  inset-block: var(--fs-bar-h) var(--fs-status-h);
+  inset-block: calc(var(--fs-space-5) + 44px) 0;
   inset-inline-start: 0;
-  z-index: 9;
-  inline-size: 5px;
+  z-index: 2;
+  inline-size: var(--fs-nav-w, 44px);
 }
 
 .fs-shell[data-nav='hidden'][data-peek] > .fs-nav {
   display: flex;
   position: absolute;
-  inset-block: var(--fs-bar-h) var(--fs-status-h);
+  inset-block: 0;
   inset-inline-start: 0;
   z-index: 40;
   inline-size: var(--fs-nav-peek-w, 236px);
-  background: var(--hoard-grano), var(--hoard-cristal-denso);
-  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
-  backdrop-filter: var(--hoard-desenfoque-denso);
+  background: var(--fs-surface-1);
   box-shadow: var(--fs-shadow-overlay);
   animation: fs-nav-peek var(--fs-duration-fast) var(--fs-ease-out);
 }
@@ -869,136 +912,31 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   }
 }
 
-/* ── Phone: one column, the tabs at the bottom ── */
-
 @media (max-width: 767px) {
-  .fs-shell:has(> .fs-line-note) {
-    padding-block-start: calc(24px + env(safe-area-inset-top));
-  }
-
-  .fs-colours-note {
-    inset: calc(env(safe-area-inset-top) + 8px) 8px auto;
-    inline-size: auto;
-  }
-
-  .fs-line-note {
-    inset: 0 0 auto;
-    justify-content: center;
-    block-size: calc(24px + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) 0 0;
-    border-radius: 0;
-    translate: none;
-    background: var(--fs-well);
-    box-shadow: 0 1px 0 var(--fs-line);
-  }
-}
-
-@media (max-width: 767px) {
-  .fs-shell,
-  .fs-shell[data-nav='rail'],
-  .fs-shell[data-nav='wide'],
-  .fs-shell[data-nav='hidden'] {
-    grid-template:
-      'main' minmax(0, 1fr)
-      'nav' auto / minmax(0, 1fr);
-  }
-
-  .fs-shell > .fs-nav,
-  .fs-shell[data-nav='rail'] > .fs-nav {
-    display: flex;
-    flex-direction: row;
-    align-items: stretch;
-    gap: 0;
-    padding: 0 4px env(safe-area-inset-bottom);
-    border-inline-end: 0;
-    border-block-start: 1px solid var(--fs-line);
-    box-shadow: inset 0 1px 0 var(--hoard-filo);
-    overflow: visible;
-  }
-
-  .fs-nav__brand,
-  .fs-nav__spacer,
   .fs-nav__toggle,
-  .fs-nav__resize,
+  .fs-nav-gutter,
   .fs-nav-edge {
     display: none;
   }
 
-  .fs-shell .fs-nav__item,
-  .fs-shell[data-nav='rail'] .fs-nav__item {
-    flex: 1 1 0;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    min-inline-size: 0;
-    min-block-size: 50px;
-    padding: 4px 0;
-    border-radius: 0;
-    background: none;
-    font-size: var(--fs-caption-size);
-    font-weight: 500;
-    line-height: 14px;
-    text-align: center;
-  }
-
-  .fs-shell[data-nav] .fs-nav__item span.fs-nav__label {
-    position: static;
-    inline-size: auto;
-    block-size: auto;
-    margin: 0;
-    clip-path: none;
-    max-inline-size: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .fs-nav__node svg {
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  /* Held down while talking: the phone must not take it for a selection. */
-  .fs-nav__talk {
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
+  /* A tab with something waiting: the count rides on the icon's corner. */
+  .fs-nav__item .fs-nav__node {
+    position: relative;
   }
 
   .fs-nav__item .fs-nav__badge {
     position: absolute;
-    inset-block-start: -5px;
-    inset-inline-start: 13px;
+    inset-block-start: -7px;
+    inset-inline-start: 12px;
     margin: 0;
-  }
-
-  .fs-main {
-    overscroll-behavior: contain;
-  }
-
-  .fs-main__inner {
-    padding: var(--fs-space-3) var(--fs-space-3) var(--fs-space-6);
-  }
-
-  .fs-context-tools {
-    block-size: 44px;
-    padding: 0 4px;
-  }
-
-  .fs-main__inner .fs-context-tools__tab {
-    block-size: 40px;
-  }
-
-  /* Typing: the keyboard takes the bottom of the screen, the tabs step aside. */
-  html[data-keyboard='open'] .fs-shell > .fs-nav {
-    display: none;
+    background: var(--fs-brand);
+    color: var(--fs-on-brand);
   }
 }
 
 /* ── Background effects (Appearance) ─────────────────────────────────
-   The canvas sits between the ground and every surface; the two static
-   patterns are pure CSS on the shell. */
+   The canvas sits between the paper and every surface; the two static
+   patterns are pure CSS on the shell, as they were on the old body. */
 
 .fs-bg-canvas {
   position: absolute;
@@ -1008,10 +946,6 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   z-index: 0;
   pointer-events: none;
   opacity: var(--bg-effect-intensity, 1);
-}
-
-.fs-shell[data-effect] > .fs-main {
-  background: color-mix(in srgb, var(--fs-canvas) 82%, transparent);
 }
 
 .fs-shell[data-effect='dots'] {
@@ -1026,44 +960,50 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   background-size: 24px 24px;
 }
 
+.fs-shell[data-effect] > .fs-nav,
+.fs-shell[data-effect] > .fs-main {
+  position: relative;
+  z-index: 1;
+}
+
 /* Density and text size (Appearance) */
 :root[data-density='compact'] {
   --fs-space-2: 6px;
   --fs-space-3: 9px;
   --fs-space-4: 12px;
-  --fs-space-5: 16px;
-  --fs-space-6: 20px;
-  --fs-space-7: 26px;
-  --hoard-alto: 26px;
-  --hoard-fila: 27px;
-  --fs-control-sm: 22px;
-  --fs-body-line: 1.45;
+  --fs-space-5: 18px;
+  --fs-space-6: 24px;
+  --fs-space-7: 36px;
+  --fs-control-sm: 26px;
+  --fs-control-md: 32px;
+  --fs-body-line: 1.4;
 }
 
 :root[data-density='spacious'] {
   --fs-space-2: 10px;
   --fs-space-3: 15px;
   --fs-space-4: 20px;
-  --fs-space-5: 26px;
-  --fs-space-6: 32px;
-  --fs-space-7: 44px;
-  --hoard-alto: 34px;
-  --hoard-fila: 36px;
-  --fs-control-sm: 30px;
-  --fs-body-line: 1.65;
+  --fs-space-5: 30px;
+  --fs-space-6: 40px;
+  --fs-space-7: 60px;
+  --fs-control-sm: 32px;
+  --fs-control-md: 40px;
+  --fs-body-line: 1.6;
 }
 
 :root[data-text-size='125'] {
   font-size: 125%;
 }
 
-/* Frosted: the reading surfaces let the ground through too. */
-:root[data-frosted] .fs-main,
+/* Frosted: the surfaces let the paper through. */
+:root[data-frosted] .fs-nav,
 :root[data-frosted] .fs-studio__head,
-:root[data-frosted] .fs-panel {
-  background: color-mix(in srgb, var(--fs-canvas) 72%, transparent);
-  -webkit-backdrop-filter: var(--hoard-desenfoque);
-  backdrop-filter: var(--hoard-desenfoque);
+:root[data-frosted] .fs-panel,
+:root[data-frosted] .fs-set__card,
+:root[data-frosted] .fs-popover,
+:root[data-frosted] .fs-dialog {
+  background: color-mix(in srgb, var(--fs-surface-1) 62%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1072,14 +1012,13 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   }
 }
 
-/* ── Full-bleed screens (the image editor, the document editor, the Agora) ──
-   They own their scrolling and hand over the whole height. */
-/* An editor fills its screen to the edge; the notice that takes its place does not. */
-.fs-main[data-screen='editor'] .fs-screen > .fs-empty:only-child {
-  padding: var(--fs-space-5);
-}
-
-.fs-main[data-screen='editor'] {
+/* ── Full-bleed screens (the image editor, the document editor) ──
+   They own their scrolling and hand over the whole height. Both selectors:
+   below 1280px the shell carries data-nav='rail', whose padded main rule
+   (0,2,1) would outrank a plain (0,1,1) one. */
+.fs-main[data-screen='editor'],
+.fs-shell[data-nav='rail'] .fs-main[data-screen='editor'] {
+  padding: 0;
   overflow: hidden;
   display: grid;
 }
@@ -1089,15 +1028,42 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   max-inline-size: none;
   inline-size: 100%;
   margin: 0;
-  padding: 0;
   min-block-size: 0;
   block-size: 100%;
+}
+
+@media (max-width: 767px) {
+  .fs-main[data-screen='editor'],
+  .fs-shell[data-nav='rail'] .fs-main[data-screen='editor'] {
+    padding: 0;
+  }
+}
+
+/* What is on today, without opening anything. */
+.fs-nav__badge {
+  margin-inline-start: auto;
+  min-inline-size: 17px;
+  padding: 0 5px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-ember);
+  color: var(--fs-brand);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+.fs-nav__tool[aria-current='page'] .fs-nav__badge {
+  background: var(--fs-brand);
+  color: var(--fs-on-brand);
 }
 
 /* What the agent points at with ui_control `highlight` (shell/uiEvents.ts). */
 .fs-ui-highlight {
   outline: 2px solid var(--fs-brand);
   outline-offset: 2px;
+  border-radius: 4px;
   position: relative;
 }
 .fs-ui-highlight[data-ui-highlight]::after {
@@ -1107,14 +1073,18 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   inset-inline-start: 0;
   z-index: 50;
   padding: 2px 6px;
-  border-radius: var(--fs-radius-sm);
-  font-size: var(--fs-label-size);
+  border-radius: 4px;
+  font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
   background: var(--fs-brand);
   color: var(--fs-on-brand);
   pointer-events: none;
 }
+
+/* Keep mouse search available when the rail is collapsed. */
+.fs-shell[data-nav='rail'] .fs-nav__search { display: flex; justify-content: center; inline-size: 100%; }
+.fs-shell[data-nav='rail'] .fs-nav__search span, .fs-shell[data-nav='rail'] .fs-nav__search kbd { display: none; }
 
 /* A requested workspace takes the room previously occupied by the chat list. */
 @media (min-width: 1280px) {
@@ -1129,5 +1099,8 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   .fs-app .fs-studio[data-chat-tool] aside.fs-chat-workspace { inset: 0; inline-size: 100%; }
 }
 
-/* Global personal/work context, also in the mobile "More". */
-.fs-palette__account { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); padding: var(--fs-space-2) var(--fs-space-3); border-block-start: 1px solid var(--fs-border); color: var(--fs-text-2); font-size: var(--fs-label-size); }
+/* Global personal/work context lives beside settings, including mobile More. */
+.fs-nav__account .fs-sphere { inline-size: 100%; justify-content: flex-start; }
+.fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere { inline-size: 30px; padding-inline: 10px; }
+.fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere__name { display: none; }
+.fs-palette__account { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); padding: var(--fs-space-3) var(--fs-space-4); border-block-start: 1px solid var(--fs-border); color: var(--fs-text-2); font-size: var(--fs-label-size); }

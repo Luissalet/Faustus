@@ -9,8 +9,7 @@ import { groupActivity, useChatActivity } from '../shell/activity';
 import { relativeTime } from '../adapters/home';
 import './projects.css';
 import './home.css';
-import { t, tn } from '../i18n';
-import { ReasonChip, useGitRadar } from './source-control/GitRadar';
+import { t } from '../i18n';
 
 /**
  * Proyectos (UI-040).
@@ -40,25 +39,15 @@ export function ProjectsScreen() {
   const activity = useChatActivity();
   const live = activity.running.length + activity.awaiting.length;
   useEffect(() => {
-    // Again when something starts or ends: the count and the last date move with it.
     const controller = new AbortController();
+    // Only worth asking when something IS alive; and again when that changes.
+    if (!live) {
+      setSessions([]);
+      return () => controller.abort();
+    }
     listSessions(controller.signal).then(setSessions).catch(() => undefined);
     return () => controller.abort();
   }, [live]);
-  /* What each row says beside the name: how much was talked about it, when
-     last, and whether its folder holds work nobody has committed. */
-  const { radar } = useGitRadar();
-  const chatsByFolder = useMemo(() => {
-    const out = new Map<string, { n: number; last: string }>();
-    for (const s of sessions) {
-      if (!s.folder) continue;
-      const seen = out.get(s.folder) ?? { n: 0, last: '' };
-      const at = s.lastMessageAt ?? s.createdAt ?? '';
-      out.set(s.folder, { n: seen.n + 1, last: at > seen.last ? at : seen.last });
-    }
-    return out;
-  }, [sessions]);
-  const reasonsOf = (project: Project) => radar?.repos.find((r) => r.project_id === project.id || r.projects.some((p) => p.id === project.id))?.reasons ?? [];
   const liveByFolder = useMemo(() => {
     const byFolder = new Map<string, string[]>();
     for (const s of sessions) {
@@ -202,7 +191,6 @@ export function ProjectsScreen() {
         <div className="fs-list fs-list--rail">
           {visible.map((project) => {
             const state = project.folder ? liveByFolder.get(project.folder) ?? null : null;
-            const talk = project.folder ? chatsByFolder.get(project.folder) : undefined;
             return (
             <Link
               key={project.id}
@@ -217,14 +205,10 @@ export function ProjectsScreen() {
                   {project.name}
                 </span>
                 <span className="fs-row__meta">
-                  {project.workspace}
+                  {[project.workspace, relativeTime(project.updated_at)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
-              </span>
-              <span className="fs-pj__row-git">
-                {reasonsOf(project).map((r) => <ReasonChip key={r.kind} reason={r} />)}
-              </span>
-              <span className="fs-row__end">
-                {[talk && tn(talk.n, '{n} chat', '{n} chats'), relativeTime(talk?.last || project.updated_at)].filter(Boolean).join(' · ')}
               </span>
               <span
                 className="fs-pj__row-relocate"

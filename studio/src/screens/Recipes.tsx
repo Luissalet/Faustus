@@ -382,7 +382,10 @@ export function RecipesScreen() {
     <div className="fs-screen fs-rcp" data-testid="recipes">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Procedures Faustus learned from work that went well. A dry run only checks that the steps render for a new case. A real run executes them through the normal tools and checks what was delivered against the exit criteria; only that can end as verified.')}>{t('Recipes')}</h1>
+          <h1 className="fs-screen__title">{t('Recipes')}</h1>
+          <p className="fs-prose fs-rcp__lede">
+            {t('Procedures Faustus learned from work that went well. A dry run only checks that the steps render for a new case. A real run executes them through the normal tools and checks what was delivered against the exit criteria; only that can end as verified.')}
+          </p>
         </div>
         <Button variant="secondary" size="sm" icon={RefreshCw} label={t('Reload')} onClick={() => { void reloadList(); void reloadOne(openId); }} />
       </header>

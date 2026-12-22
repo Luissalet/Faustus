@@ -71,8 +71,8 @@ export function TaskEditor({ projectId, taskId, onClose, onSaved }: {
       </form>}
       {error && <p role="alert" className="fs-notice">{error} {taskId !== 'new' && <Button variant="ghost" label={t('Reload task')} onClick={() => setRevision(value => value + 1)} />}</p>}
       {detail && <section className="fs-project-task-history" aria-label={t('History and clarifications')}><h3>{t('History and clarifications')}</h3>
-        {detail.task.origin_snapshot && <details><summary className="fs-sum">{t('Previous history and evidence')}</summary><pre className="fs-project-workspace__source">{JSON.stringify(detail.task.origin_snapshot, null, 2)}</pre></details>}
-        {detail.edits?.slice().reverse().map(edit => <details key={edit.revision}><summary className="fs-sum">#{edit.revision} · {edit.author} · {new Date(edit.created * 1000).toLocaleString()}</summary>
+        {detail.task.origin_snapshot && <details><summary>{t('Previous history and evidence')}</summary><pre className="fs-project-workspace__source">{JSON.stringify(detail.task.origin_snapshot, null, 2)}</pre></details>}
+        {detail.edits?.slice().reverse().map(edit => <details key={edit.revision}><summary>#{edit.revision} · {edit.author} · {new Date(edit.created * 1000).toLocaleString()}</summary>
           {Object.entries(edit.after).filter(([key, value]) => !edit.before || edit.before[key] !== value).map(([key, value]) => <article key={key}>
             <strong>{t(({title: 'Title', body: 'Description and objective', acceptance: 'Acceptance criteria', priority: 'Priority', owner: 'Assignee', kind: 'Type', status: 'Status', labels: 'Labels'} as Record<string, string>)[key] || key)}</strong>
             {edit.before && <p>{t('Before')}: {typeof edit.before[key] === 'object' ? JSON.stringify(edit.before[key]) : String(edit.before[key] ?? '')}</p>}<p>{t('After')}: {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')}</p>
@@ -192,8 +192,8 @@ function SharedBoard({ project, tabs }: { project: Project; tabs: ReactNode }) {
       <IconButton icon={RefreshCw} label={t('Refresh')} onClick={() => setTick(value => value + 1)} />
       <Button icon={Plus} label={t('New task')} onClick={() => setEditing('new')} />
     </header>
-    {error && <p className="fs-notice" role="alert">{error} <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
-    {migrationError && t(migrationError) !== error && <p className="fs-notice" role="alert">{t('Some previous records could not be imported')}: {t(migrationError)} <Button variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
+    {error && <p className="fs-notice" role="alert">{error}</p>}
+    {migrationError && <p className="fs-notice" role="alert">{t('Some previous records could not be imported')}: {migrationError} <Button variant="ghost" label={t('Retry')} onClick={() => setTick(value => value + 1)} /></p>}
     {!tasks && !error && <Skeleton label={t('Loading the board')} count={3} height="80px" />}
     {tasks && table && <div className="fs-project-task-table"><table><thead><tr>{['Task','Type','Priority','Status','Assignee','Labels'].map(value => <th key={value}>{t(value)}</th>)}</tr></thead><tbody>{visible!.map(task => <tr key={task.id}><td><button type="button" onClick={() => setEditing(task.id)}>#{task.id} {task.title}</button></td><td>{task.kind}</td><td>P{task.priority}</td><td>{t(taskStatusLabel[task.status] || task.status)}</td><td>{task.owner}</td><td>{task.labels?.join(', ')}</td></tr>)}</tbody></table></div>}
     {tasks && !table && <div className="fs-project-task-columns">

@@ -173,7 +173,7 @@ export function ProjectSettings({ project, onSaved, onCancel, say }: { project: 
           <small>{t('Optional. The agent reads and changes files here.')}</small>
         </span>
         <span className="fs-pj__row">
-          <input className="fs-field fs-pj__grow" value={workspace} onChange={(e) => setWorkspace(e.target.value)} placeholder={'D:\\Projects\\my-project'} spellCheck={false} data-testid="project-workspace" />
+          <input className="fs-field fs-pj__grow" value={workspace} onChange={(e) => setWorkspace(e.target.value)} placeholder="D:\\Projects\\my-project" spellCheck={false} data-testid="project-workspace" />
           <Button variant="secondary" size="sm" icon={FolderOpen} label={t('Browse…')} loading={picking} onClick={() => void browse()} />
         </span>
       </label>

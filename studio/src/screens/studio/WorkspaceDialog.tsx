@@ -175,7 +175,7 @@ export default function WorkspaceDialog({
           {listing.truncated && <p className="fs-studio__hint">{t('List truncated: there are more folders than shown.')}</p>}
           {!listing.selectable && (
             <p className="fs-notice" data-tone="warning">
-              {t('This folder can be browsed but not chosen; go into one of its folders.')}
+              Esta carpeta se puede recorrer pero no elegir; entra en una subcarpeta.
             </p>
           )}
         </div>

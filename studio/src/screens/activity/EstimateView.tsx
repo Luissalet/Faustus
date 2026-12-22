@@ -382,7 +382,7 @@ function DetailedEstimateSection({ definition, runId }: { definition: Record<str
       )}
 
       <details className="fs-estimate__per-node">
-        <summary className="fs-sum">{t('Per-node breakdown')}</summary>
+        <summary>{t('Per-node breakdown')}</summary>
         <div className="fs-estimate__table-wrap">
           <table className="fs-estimate__table">
             <thead>

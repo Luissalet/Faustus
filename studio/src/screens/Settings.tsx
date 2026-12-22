@@ -74,7 +74,6 @@ import { ToolsSection } from './settings/Tools';
 import { SystemExtras } from './settings/SystemExtras';
 import { ApprovalAutonomySection } from './settings/ApprovalAutonomy';
 import { SpendCapSection } from './settings/SpendCap';
-import { NightTurnSection } from './settings/NightTurn';
 import { EffectiveConfigSection } from './settings/EffectiveConfig';
 import { IntegrationsSection } from './settings/Integrations';
 import { MailAppsSection } from './settings/MailApps';
@@ -1115,7 +1114,7 @@ function RemindersSection({ settings, onSave, say }: { settings: Settings | null
     <section className="fs-set__section" aria-labelledby="fs-set-rem">
       <header className="fs-set__section-head">
         <div>
-          <h2 id="fs-set-rem" className="fs-set__title">{t('Reminders')}</h2>
+          <h2 id="fs-set-rem" className="fs-set__title">Recordatorios</h2>
           <p className="fs-prose">{t('Where the notes and calendar alerts arrive when they are due.')}</p>
         </div>
       </header>
@@ -1171,7 +1170,7 @@ function SystemSection({ settings, onSave, say, admin }: { settings: Settings | 
     <section className="fs-set__section" aria-labelledby="fs-set-sys">
       <header className="fs-set__section-head">
         <div>
-          <h2 id="fs-set-sys" className="fs-set__title">{t('System')}</h2>
+          <h2 id="fs-set-sys" className="fs-set__title">Sistema</h2>
           <p className="fs-prose">{t('Installation values; for administrators, the log, the backup and the wipes.')}</p>
         </div>
       </header>
@@ -1602,13 +1601,8 @@ function AgentSection({ settings, onSave, say }: { settings: Settings | null; on
     return out;
   }, [draft, settings, schema]);
 
-  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const q = plain(query.trim());
-  // Found by what it says on screen, and by its name in English too.
-  const matches = (f: SchemaField) => !q || (() => {
-    const said = plain(`${f.key} ${t(f.label)} ${f.help ? t(f.help) : ''} ${f.label}`);
-    return q.split(/\s+/).every((word) => said.includes(word));
-  })();
+  const q = query.trim().toLowerCase();
+  const matches = (f: SchemaField) => !q || q.split(/\s+/).every((t) => `${f.key} ${f.label} ${f.help}`.toLowerCase().includes(t));
 
   if (failed) return <p className="fs-set__help">{failed}</p>;
   if (!schema || !settings) return <Skeleton label={t('Loading the agent')} count={6} height="48px" />;
@@ -1648,7 +1642,7 @@ function AgentSection({ settings, onSave, say }: { settings: Settings | null; on
                   <div className="fs-set__schema-text">
                     <label className="fs-set__label" htmlFor={`agset-${f.key}`}>
                       {t(f.label)}
-                      {f.restart_hint && <span className="fs-set__restart">{t('needs a restart')}</span>}
+                      {f.restart_hint && <span className="fs-set__restart">reinicio</span>}
                     </label>
                     <code className="fs-set__key">{f.key}</code>
                     {f.help && <p className="fs-set__help">{t(f.help)}</p>}
@@ -1840,13 +1834,16 @@ export function SettingsScreen() {
     <div className="fs-screen fs-set" data-testid="settings">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Find a setting or choose an area. Changes are saved in each section.')}>{t('Settings')}</h1>
+          <h1 className="fs-screen__title">{t('Settings')}</h1>
+          <p className="fs-prose" style={{ marginBlockStart: 'var(--fs-space-2)' }}>
+            {t('Find a setting or choose an area. Changes are saved in each section.')}
+          </p>
         </div>
       </header>
+      {(section === 'agent' || section === 'security') && <GlobalApprovalControl variant="settings" />}
       <div className="fs-set__layout">
         <SettingsNavigation sections={SECTIONS.filter(s => (!s.admin || admin) && (localInstallation === false || (s.key !== 'account' && s.key !== 'users')))} section={section} onChange={setSection} />
         <div className="fs-set__body">
-          {(section === 'agent' || section === 'security') && <GlobalApprovalControl variant="settings" />}
           {section === 'general' && <AppearanceSection say={say} />}
           {section === 'device' && <ThisDeviceSection say={say} />}
           {section === 'models' && <ModelsSection endpoints={endpoints} onChanged={loadEps} say={say} onOpenOpenRouterPrefs={openOpenRouterPrefs} admin={admin} />}
@@ -1862,7 +1859,6 @@ export function SettingsScreen() {
           {section === 'reminders' && <RemindersSection settings={settings} onSave={onSave} say={say} />}
           {section === 'agent' && (
             <>
-              {admin && <NightTurnSection say={say} />}
               <AgentSection settings={settings} onSave={onSave} say={say} />
               {admin && <SpendCapSection />}
               {admin && <ApprovalAutonomySection say={say} />}

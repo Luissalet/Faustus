@@ -1,10 +1,10 @@
-import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pause, Pencil, Quote, RefreshCw, Square, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pencil, Quote, RefreshCw, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
-import { Fragment, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { createPortal } from 'react-dom';
-import { Button, describeError, ExecutionTimeline, errorInWords, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
+import { Button, describeError, ExecutionTimeline, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
 import { TurnActivity } from './TurnActivity';
 import { TurnLoop } from '../../components/agentloop/TurnLoop';
 import { DebatePanel } from '../group/DebatePanel';
@@ -28,13 +28,12 @@ import { writeClipboardText } from '../../lib/clipboard-write';
 import { safeExternal } from '../../lib/markdown';
 import { stripExecutedFences, toolFenceRegex } from '../../lib/fences';
 import { frameBatcher } from '../../lib/frame-batch';
-import { foldedTitle, formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
+import { formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
 import { locale, t, tn, useLang } from '../../i18n';
 import { commandGuardCardText } from '../../lib/command-guard-i18n';
 import { getDisplay } from '../../shell/display';
 import { nextStreamAnnouncement } from '../../adapters/streamAnnounce';
 import { listModes, modeLabel, violationsLabel, type BehaviorMode } from '../../adapters/behaviorModes';
-import { appTone, describeStep, foldedLine, stepTime } from './steps';
 
 /**
  * A11Y-02 — a `polite` live region fed grouped chunks
@@ -102,13 +101,8 @@ const Harness = lazyChunk(() => import('./Harness'));
 const SubagentBoard = lazyChunk(() => import('./SubagentBoard'));
 
 import { approvalChoices, type Decision } from './approval-scopes';
-import MiniAppCards from '../miniapps/MiniAppCard';
 
 export type { Decision };
-
-/** Everything the transcript asks of its owner. Give it steady (lib/steady.ts): the rows are memoized over it. */
-export type TranscriptHandlers = Pick<TranscriptProps, 'onApproval' | 'onAnswer' | 'onEdit' | 'onRegenerate' | 'onDelete' | 'onNotice' | 'onUseVersion' | 'onOpenFile' | 'onOpenDoc'
-  | 'onOpenEvidence' | 'onRerun' | 'onFork' | 'onQuote' | 'onExplore' | 'onCondense' | 'onExpandCondensed' | 'onOpenSourceControl' | 'onOpenBoardIssue' | 'onResume'>;
 
 export interface TranscriptProps {
   turns: Turn[];
@@ -125,8 +119,6 @@ export interface TranscriptProps {
   /** Save the user's edit; with `regenerate` the reply is redone from it. */
   onEdit: (turn: Turn, text: string, regenerate: boolean) => void;
   onRegenerate: (turn: Turn) => void;
-  /** Go on with a turn the person paused or stopped. */
-  onResume?: () => void;
   onDelete: (turn: Turn) => void;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
   /** Earlier answers to each question still in the chat, keyed by the
@@ -135,7 +127,7 @@ export interface TranscriptProps {
   /** Make an earlier answer the current one (the chat's tail from there). */
   onUseVersion?: (versionId: string) => void;
   /** Side panel hooks: a workspace file, a living document, a worker to re-run. */
-  onOpenFile?: (path: string, folder?: string) => void;
+  onOpenFile?: (path: string) => void;
   onOpenDoc?: (docId: string, title?: string) => void;
   /** Lote 50 (BENCH-03 wiring): open the evidence inspector for one
    *  `EvidenceRef` a tool call attached to its result (`step.evidenceRefs`). */
@@ -161,9 +153,6 @@ export interface TranscriptProps {
    *  own position (`turn.historyIndex`), the `summary_index` `POST
    *  .../condense/{index}/expand` expects. */
   onExpandCondensed?: (historyIndex: number) => void;
-  /** Summaries of earlier messages that are open: their messages follow them in `turns`. */
-  openFolds?: ReadonlySet<string>;
-  onToggleFold?: (id: string) => void;
   /** Lote 86: a `git_policy` chip opens the Source control panel. */
   onOpenSourceControl?: () => void;
   /** Lote 93: the project's board key ("FAU") — `FAU-12`-shaped ids in the
@@ -719,142 +708,207 @@ function FaviconStrip({ sources, max = 6 }: { sources: WebSource[]; max?: number
   );
 }
 
-/** Up to this many rows stay in sight once the turn ends; a longer run folds into one line. */
-const TRAIL_ROWS = 3;
-/** While it works, the last ones; the earlier ones wait behind the fold. */
-const LIVE_ROWS = 5;
-/** Trails the person opened or folded, so a row that leaves the screen and comes back keeps its state. */
-const openTrails = new Map<string, boolean>();
-
-type TrailRow = { step: Step; thought?: undefined } | { thought: Thought; step?: undefined };
-
-/** Every row of the turn in the order it happened: what it thought, then what it did with it. */
-export function trailRows(steps: Step[], thoughts: Thought[]): TrailRow[] {
-  return buildActivity(steps.length, thoughts).flatMap((item): TrailRow[] => [
-    ...item.thoughts.filter((index) => thoughts[index]).map((index) => ({ thought: thoughts[index] })),
-    ...steps.slice(item.from, item.to).map((step) => ({ step })),
-  ]);
-}
-
-/** A call that wants the person's eyes: it never hides inside the fold. */
-const needsEyes = (row: TrailRow): boolean => Boolean(row.step && (
-  row.step.state === 'waiting' || row.step.state === 'partial' || row.step.state === 'outcome_unknown'
-  || (row.step.state === 'failed' && row.step.effectCertainty === 'unknown')));
-
-/** Opening a row by keyboard can reveal a tall diff the browser only partly brings into view. */
-const showWhole = (event: SyntheticEvent<HTMLDetailsElement>) => {
-  if (!event.currentTarget.open) return;
-  event.currentTarget.scrollIntoView({ block: 'nearest' });
-  event.currentTarget.querySelector('.fs-diff')?.scrollIntoView({ block: 'nearest' });
-};
-
-interface RailHandlers {
+function ToolRail({
+  steps,
+  thoughts,
+  live,
+  sessionId,
+  sources,
+  onOpenFile,
+  onOpenDoc,
+  onOpenEvidence,
+}: {
+  steps: Step[];
+  thoughts?: Thought[];
+  live: boolean;
   sessionId?: string | null;
+  sources?: WebSource[];
   onOpenFile?: (path: string) => void;
   onOpenDoc?: (docId: string, title?: string) => void;
   onOpenEvidence?: (ref: EvidenceRef) => void;
-}
-
-/** One call: what it did, to what, how much and how long. It opens to the whole of it. */
-const StepRow = memo(function StepRow({ step, sources, sessionId, onOpenFile, onOpenDoc, onOpenEvidence }: RailHandlers & { step: Step; sources?: WebSource[] }) {
-  const line = describeStep(step);
-  const running = step.state === 'running';
-  const much = step.state === 'waiting' ? t('waits for your permission')
-    : step.state === 'partial' ? t('done in part')
-      : step.state === 'outcome_unknown' ? t('not confirmed')
-        : line.amount || (step.state === 'succeeded' ? '' : step.meta ?? '');
-  const file = onOpenFile && FILE_TOOLS.test(step.tool) && line.opens?.kind === 'file' ? line.opens.ref : '';
-  const where = [
-    step.executionTarget && <span key="target" data-testid="tool-execution-target" title={[step.executionTarget.cwd, step.executionTarget.shell].filter(Boolean).join(' · ')}>
-      {t('runs on {target}', { target: executionTargetLabel(step.executionTarget.kind) })}
-    </span>,
-    step.network && <span key="network" data-testid="tool-network" data-enforcement={step.network.enforcement} title={networkTitle(step.network)}>
-      {networkLabel(step.network)}
-    </span>,
-  ].filter(Boolean);
-  const more = Boolean(step.output || step.command || step.diff || step.screenshot || step.state === 'partial' || step.state === 'outcome_unknown');
-  const cells = (
-    <>
-      <i className="fs-canal" aria-hidden="true" />
-      <span className="fs-step__verb">{line.verb}</span>
-      <span className="fs-step__what">{line.object}{step.diff?.newFile && <em> {t('new')}</em>}</span>
-      <span className="fs-step__much" role={running ? 'status' : undefined}>
-        {sources && sources.length > 0 && <FaviconStrip sources={sources} />}
-        {step.diff ? (
-          <span className="fs-diff-stat">
-            {step.diff.added > 0 && <ins>+{step.diff.added}</ins>}
-            {step.diff.removed > 0 && <del>−{step.diff.removed}</del>}
-          </span>
-        ) : much}
-      </span>
-      {running ? <span className="fs-step__meter" aria-label={t('In progress')} /> : <span className="fs-step__time">{stepTime(step.durationMs)}</span>}
-    </>
-  );
-  const tone = appTone(line.app);
-  const style = tone ? { ['--fs-tone' as string]: tone } : undefined;
-  const title = [step.label, step.meta].filter(Boolean).join('\n');
-  if (!more) {
-    return <div className="fs-step" data-state={step.state} style={style} title={title}><div className="fs-step__line">{cells}</div></div>;
+}) {
+  const nestedThoughts = thoughts?.length ? thoughts : [];
+  const liveThought = nestedThoughts.some((thought) => thought.live);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!liveThought) return;
+    const timer = window.setInterval(() => tick((n) => n + 1), 500);
+    return () => window.clearInterval(timer);
+  }, [liveThought]);
+  const title = steps.length ? railTitle(steps, live) : '';
+  const thoughtLabel = nestedThoughts.map((thought) => {
+    const seconds = thought.live && thought.startedAt
+      ? Math.max(0, Math.round((Date.now() - thought.startedAt) / 1000))
+      : thought.seconds;
+    const summary = thoughtSummary(seconds, Boolean(thought.live));
+    return tn(summary.n, summary.one, summary.other);
+  }).join(' · ');
+  const thoughtOnly = !steps.length && nestedThoughts.length > 0;
+  if (thoughtOnly) {
+    return (
+      <>
+        {nestedThoughts.map((thought) => <ThoughtRail key={thought.id} thought={thought} />)}
+      </>
+    );
   }
+
   return (
-    <details className="fs-step" data-state={step.state} data-testid="trail-step" style={style} onToggle={showWhole}>
-      <summary className="fs-step__line" title={title}>{cells}</summary>
-      <div className="fs-step__detail">
-        {(file || (onOpenDoc && step.docId) || where.length > 0) && (
-          <p className="fs-step__links">
-            {file && <button type="button" className="fs-link" onClick={() => onOpenFile?.(file)}>{t('View the file')}</button>}
-            {onOpenDoc && step.docId && <button type="button" className="fs-link" onClick={() => onOpenDoc(step.docId as string)}>{t('Open the document')}</button>}
-            {where}
-          </p>
-        )}
-        {step.diff ? <DiffLines text={step.diff.text} /> : step.command && step.command !== step.label && (
-          <pre className="fs-studio__cmd" data-testid="step-command">{maskSecrets(step.command)}</pre>
-        )}
-        {(step.repairs?.length || step.argumentErrors?.length) ? <ArgumentRepairs step={step} /> : null}
-        {(step.state === 'partial' || step.state === 'outcome_unknown') && (
-          <p className="fs-studio__uncertain" data-testid="tool-outcome-warning">
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span>{step.state === 'partial'
-              ? t('Some changes may have been applied. Check the result before trying again.')
-              : t('The result could not be confirmed. Check the current state before trying again.')}
-              {step.uncertainty?.reason && <span className="fs-studio__uncertain-reason">{step.uncertainty.reason}</span>}
-            </span>
-          </p>
-        )}
-        {step.state === 'failed' && step.effectCertainty === 'unknown' && (
-          <p className="fs-studio__uncertain" data-testid="tool-effect-warning">
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span>{t('This failed, but it may already have taken effect. Check the destination before trying again.')}</span>
-          </p>
-        )}
-        {step.output && <ToolOutput text={step.output} />}
-        {step.screenshot && <img className="fs-studio__shot" src={step.screenshot} alt={t('Tool screenshot')} loading="lazy" />}
+    <details className="fs-studio__trace fs-studio__tools" data-testid="studio-trace" data-live={live || undefined}>
+      <summary className="fs-studio__tools-summary" data-testid="tools-summary">
+        {live ? <span className="fs-studio__pulse" aria-hidden="true" /> : <span className="fs-trace__node" aria-hidden="true" />}
+        <span className="fs-studio__tools-title" role={live ? 'status' : undefined}>
+          {title}{thoughtLabel ? ` · ${thoughtLabel}` : ''}
+        </span>
+        {sources && sources.length > 0 && <FaviconStrip sources={sources} />}
+        <ChevronDown size={13} className="fs-studio__tools-chevron" aria-hidden="true" />
+      </summary>
+      <div className="fs-trace fs-studio__tools-body">
         {sources && sources.length > 0 && (
           <div className="fs-studio__reading-row" data-testid="reading-row">
             <ResponseSources sources={sources} sessionId={sessionId} expanded />
           </div>
         )}
-        {(step.callId || step.attemptId || (onOpenEvidence && step.evidenceRefs?.length)) && (
-          <p className="fs-step__links">
-            {onOpenEvidence && step.evidenceRefs?.map((ref) => (
-              <button key={ref.evidence_id} type="button" className="fs-link" data-testid="tool-evidence-links" onClick={() => onOpenEvidence(ref)}>{t('View evidence')}</button>
-            ))}
-            {step.callId && (
-              <Link className="fs-link" data-testid="tool-trace-link"
-                to={`/activity?trace=${encodeURIComponent(step.callId)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`}>
-                {t('View trace')}
-              </Link>
-            )}
-            {step.attemptId && <span data-testid="tool-attempt-id">{t('Attempt')} {step.attemptId}{step.effectId ? ` · ${t('Effect')} ${step.effectId}` : ''}</span>}
-          </p>
+        {nestedThoughts.map((thought) => (
+          thought.text ? (
+            <div key={thought.id} className="fs-studio__thought-inline" data-testid="thought-rail">
+              <p className="fs-prose">{thought.text}</p>
+            </div>
+          ) : null
+        ))}
+        {steps.map((step) =>
+          step.output || step.command || step.diff || step.screenshot || step.state === 'partial' || step.state === 'outcome_unknown' ? (
+            <details
+              key={step.id}
+              className="fs-trace__step fs-studio__step"
+              data-state={step.state}
+              // A11Y-01/QA-44: opening this by keyboard (Enter on the
+              // <summary>) can reveal a tall diff/output the browser's own
+              // focus-scroll only partly brought into view — found live at
+              // 200% zoom, the box's own bottom edge a few px below the
+              // fold. Nudging on open (never on close) covers it without
+              // fighting the reader's scroll position the rest of the time.
+              onToggle={(e) => {
+                if (!e.currentTarget.open) return;
+                e.currentTarget.scrollIntoView({ block: 'nearest' });
+                // QA-44 hueco 2: at 200% zoom the whole card (command + output
+                // + diff) can be taller than the effective viewport, so
+                // bringing ITS edge into view still leaves a long diff below
+                // the fold — the diff's own box (studio.css's `.fs-diff`,
+                // capped by `max-block-size`) always fits on its own, so bring
+                // that in too once the card's content is actually visible.
+                e.currentTarget.querySelector('.fs-diff')?.scrollIntoView({ block: 'nearest' });
+              }}
+            >
+              <summary>
+                <span className="fs-trace__node" aria-hidden="true" />
+                <span className="fs-trace__label">{step.label}</span>
+                {step.executionTarget && (
+                  <span className="fs-trace__meta" data-testid="tool-execution-target" title={[step.executionTarget.cwd, step.executionTarget.shell].filter(Boolean).join(' · ')}>
+                    {t('runs on {target}', { target: executionTargetLabel(step.executionTarget.kind) })}
+                  </span>
+                )}
+                {step.network && (
+                  <span className="fs-trace__meta" data-testid="tool-network" data-enforcement={step.network.enforcement}
+                    title={networkTitle(step.network)}>
+                    {networkLabel(step.network)}
+                  </span>
+                )}
+                {step.diff && (
+                  <span className="fs-trace__meta fs-diff-stat">
+                    {step.diff.newFile && <em>{t('new')}</em>}
+                    {step.diff.added > 0 && <ins>+{step.diff.added}</ins>}
+                    {step.diff.removed > 0 && <del>−{step.diff.removed}</del>}
+                  </span>
+                )}
+                {step.meta && <span className="fs-trace__meta">{step.meta}</span>}
+              </summary>
+              {(onOpenFile && FILE_TOOLS.test(step.tool) && step.command) || (onOpenDoc && step.docId) ? (
+                <p className="fs-studio__step-links">
+                  {onOpenFile && FILE_TOOLS.test(step.tool) && step.command && (
+                    <button type="button" className="fs-link" onClick={() => onOpenFile((step.diff?.file || step.command || '').split('\n')[0].trim())}>
+                      {t('View the file')}
+                    </button>
+                  )}
+                  {onOpenDoc && step.docId && (
+                    <button type="button" className="fs-link" onClick={() => onOpenDoc(step.docId as string)}>
+                      {t('Open the document')}
+                    </button>
+                  )}
+                </p>
+              ) : null}
+              {step.diff ? (
+                <DiffLines text={step.diff.text} />
+              ) : (
+                step.command &&
+                step.command !== step.label && (
+                  <pre className="fs-studio__cmd" data-testid="step-command">
+                    {maskSecrets(step.command)}
+                  </pre>
+                )
+              )}
+              {(step.repairs?.length || step.argumentErrors?.length) ? <ArgumentRepairs step={step} /> : null}
+              {onOpenEvidence && step.evidenceRefs?.length ? (
+                <p className="fs-studio__step-links" data-testid="tool-evidence-links">
+                  {step.evidenceRefs.map((ref) => (
+                    <button
+                      key={ref.evidence_id}
+                      type="button"
+                      className="fs-link"
+                      onClick={() => onOpenEvidence(ref)}
+                    >
+                      {t('View evidence')}
+                    </button>
+                  ))}
+                </p>
+              ) : null}
+              {step.callId && (
+                <p className="fs-studio__step-links" data-testid="tool-trace-link">
+                  <Link
+                    className="fs-link"
+                    to={`/activity?trace=${encodeURIComponent(step.callId)}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`}
+                  >
+                    {t('View trace')}
+                  </Link>
+                </p>
+              )}
+              {(step.state === 'partial' || step.state === 'outcome_unknown') && (
+                <p className="fs-studio__uncertain" data-testid="tool-outcome-warning">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{step.state === 'partial'
+                    ? t('Some changes may have been applied. Check the result before trying again.')
+                    : t('The result could not be confirmed. Check the current state before trying again.')}
+                    {step.uncertainty?.reason && <span className="fs-studio__uncertain-reason">{step.uncertainty.reason}</span>}
+                  </span>
+                </p>
+              )}
+              {step.state === 'failed' && step.effectCertainty === 'unknown' && (
+                <p className="fs-studio__uncertain" data-testid="tool-effect-warning">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{t('This failed, but it may already have taken effect. Check the destination before trying again.')}</span>
+                </p>
+              )}
+              {step.attemptId && (
+                <p className="fs-studio__step-links" data-testid="tool-attempt-id">
+                  <span>{t('Attempt')} {step.attemptId}{step.effectId ? ` · ${t('Effect')} ${step.effectId}` : ''}</span>
+                </p>
+              )}
+              {step.output && <ToolOutput text={step.output} />}
+              {step.screenshot && <img className="fs-studio__shot" src={step.screenshot} alt={t('Tool screenshot')} loading="lazy" />}
+            </details>
+          ) : (
+            <div key={step.id} className="fs-trace__step" data-state={step.state}>
+              <span className="fs-trace__node" aria-hidden="true" />
+              <span className="fs-trace__label">{step.label}</span>
+              {step.meta && <span className="fs-trace__meta">{step.meta}</span>}
+            </div>
+          ),
         )}
       </div>
     </details>
   );
-});
+}
 
-/** What it thought before acting: its last line while it thinks, the whole of it when opened. */
-const ThoughtRow = memo(function ThoughtRow({ thought }: { thought: Thought }) {
+function ThoughtRail({ thought }: { thought: Thought }) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!thought.live) return;
@@ -865,68 +919,63 @@ const ThoughtRow = memo(function ThoughtRow({ thought }: { thought: Thought }) {
     ? Math.max(0, Math.round((Date.now() - thought.startedAt) / 1000))
     : thought.seconds;
   const summary = thoughtSummary(seconds, Boolean(thought.live));
-  const lines = thought.text.split('\n').map((line) => line.replace(/^[#>*\-\s]+|\*\*/g, '').trim()).filter(Boolean);
-  const cells = (
-    <>
-      <i className="fs-canal" aria-hidden="true" />
-      <span className="fs-step__verb">{t('Think#step')}</span>
-      <span className="fs-step__what">{(thought.live ? lines[lines.length - 1] : lines[0]) ?? ''}</span>
-      <span className="fs-step__much" />
-      {thought.live ? <span className="fs-step__meter" aria-label={tn(summary.n, summary.one, summary.other)} /> : <span className="fs-step__time">{seconds > 0 ? stepTime(seconds * 1000) : ''}</span>}
-    </>
-  );
-  if (!thought.text) return <div className="fs-step" data-kind="thought" data-testid="thought-rail"><div className="fs-step__line">{cells}</div></div>;
   return (
-    <details className="fs-step" data-kind="thought" data-testid="thought-rail" data-live={thought.live || undefined}>
-      <summary className="fs-step__line" title={tn(summary.n, summary.one, summary.other)}>{cells}</summary>
-      <div className="fs-step__detail"><p className="fs-step__thought">{thought.text}</p></div>
+    <details className="fs-studio__thinking fs-studio__thought-rail" data-testid="thought-rail" data-live={thought.live || undefined}>
+      <summary>
+        {thought.live ? <span className="fs-studio__pulse" aria-hidden="true" /> : null}
+        <span>{tn(summary.n, summary.one, summary.other)}</span>
+      </summary>
+      {thought.text ? <p className="fs-prose">{thought.text}</p> : null}
     </details>
   );
-});
+}
 
-/**
- * What the turn did before answering, one row per call and per thought. When
- * it ends, a long run folds into a single line that says what there is inside;
- * whatever wants the person's eyes stays out.
- */
-function ActivityTrail({ steps, thoughts, live, turnId, sources, ...handlers }: RailHandlers & {
-  steps: Step[]; thoughts: Thought[]; live: boolean; turnId: string; sources?: WebSource[];
+function ActivityTrail({
+  steps,
+  thoughts,
+  live,
+  sessionId,
+  sources,
+  onOpenFile,
+  onOpenDoc,
+  onOpenEvidence,
+}: {
+  steps: Step[];
+  thoughts: Thought[];
+  live: boolean;
+  sessionId?: string | null;
+  sources?: WebSource[];
+  onOpenFile?: (path: string) => void;
+  onOpenDoc?: (docId: string, title?: string) => void;
+  onOpenEvidence?: (ref: EvidenceRef) => void;
 }) {
   const showThoughts = getDisplay().thinking;
-  const rows = useMemo(() => trailRows(steps, showThoughts ? thoughts : []), [steps, thoughts, showThoughts]);
-  const [chosen, setChosen] = useState(() => openTrails.get(turnId));
-  if (!rows.length) return null;
-  const keep = live ? LIVE_ROWS : TRAIL_ROWS;
-  const folds = rows.length > keep;
-  const open = !folds || chosen === true;
-  const cut = live ? rows.length - LIVE_ROWS : rows.length;
-  const hidden = open ? [] : rows.slice(0, cut).filter((row) => !needsEyes(row));
-  const shown = open ? rows : rows.filter((row) => !hidden.includes(row));
-  const inside = folds ? (live ? rows.slice(0, cut) : rows) : [];
-  const calls = inside.flatMap((row) => row.step ?? []);
-  const failed = calls.filter((step) => step.state === 'failed').length;
-  const spent = calls.reduce((sum, step) => sum + (step.durationMs ?? 0), 0) + inside.reduce((sum, row) => sum + (row.thought?.seconds ?? 0) * 1000, 0);
-  const lastWeb = sources?.length ? steps.filter((step) => step.tool === 'web_search' || step.tool === 'web_fetch').pop() : undefined;
-  const toggle = () => { openTrails.set(turnId, !open); setChosen(!open); };
+  const items = buildActivity(steps.length, thoughts);
   return (
     <div className="fs-studio__activity" data-testid="studio-activity">
-      <div className="fs-steps" data-testid="studio-trace" data-live={live || undefined}>
-        {folds && (
-          <button type="button" className="fs-steps__fold" aria-expanded={open} onClick={toggle} title={calls.length ? railTitle(calls, false) : undefined} data-testid="tools-summary">
-            <ChevronRight size={12} aria-hidden="true" />
-            <span>
-              {live ? tn(inside.length, '{n} earlier step', '{n} earlier steps') : tn(inside.length, '{n} step', '{n} steps')}
-              {calls.length > 0 && <small>{foldedLine(calls)}</small>}
-              {failed > 0 && <small data-tone="danger">{tn(failed, '{n} failed#step', '{n} failed#steps')}</small>}
-            </span>
-            {!open && lastWeb && sources && <FaviconStrip sources={sources} />}
-            <span className="fs-step__time">{stepTime(spent || undefined)}</span>
-          </button>
-        )}
-        {shown.map((row) => row.step
-          ? <StepRow key={row.step.id} step={row.step} sources={row.step === lastWeb ? sources : undefined} {...handlers} />
-          : <ThoughtRow key={row.thought.id} thought={row.thought} />)}
-      </div>
+      {items.map((item) => {
+        const slice = steps.slice(item.from, item.to);
+        const nested = showThoughts ? item.thoughts.map((index) => thoughts[index]).filter(Boolean) : [];
+        if (!slice.length && !nested.length) return null;
+        const groupLive = live && (
+          nested.some((thought) => thought.live)
+          || slice.some((step) => step.state === 'running' || step.state === 'waiting')
+        );
+        const hasWebStep = slice.some((step) => step.tool === 'web_search' || step.tool === 'web_fetch');
+        return (
+          <ToolRail
+            key={`group-${item.from}-${item.to}-${item.thoughts.join('.')}`}
+            steps={slice}
+            thoughts={nested}
+            live={groupLive}
+            sessionId={sessionId}
+            sources={hasWebStep ? sources : undefined}
+            onOpenFile={onOpenFile}
+            onOpenDoc={onOpenDoc}
+            onOpenEvidence={onOpenEvidence}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -1025,33 +1074,13 @@ function QuestionCard({
       .filter((id): id is string => Boolean(id));
     onAnswer(picked.join('; '), pickedIds.length ? pickedIds : undefined);
   };
-  // 1 to 9 pick an option while nobody is typing, and Alt with the digit also from the message box.
-  const pick = useRef<(n: number) => void>(() => undefined);
-  pick.current = (n) => {
-    const option = ask.options[n];
-    if (!option || busy) return;
-    if (ask.multi) toggle(option.label);
-    else onAnswer(option.label, option.id ? [option.id] : undefined);
-  };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || !/^Digit[1-9]$/.test(event.code)) return;
-      const el = event.target as HTMLElement | null;
-      if (!event.altKey && el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
-      if (document.querySelector('[role="menu"], [role="dialog"]')) return;
-      event.preventDefault();
-      pick.current(Number(event.code.slice(5)) - 1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   return (
     <div className="fs-studio__ask" ref={rootRef} data-testid="studio-question" data-multi={ask.multi || undefined}>
       <p className="fs-studio__ask-title">{ask.multi ? t('Asks you — pick all that apply') : t('Asks you')}</p>
       <p className="fs-prose">{ask.question}</p>
       {ask.options.length > 0 && !ask.multi && (
         <div className="fs-studio__ask-options" role="group">
-          {ask.options.map((option, i) => (
+          {ask.options.map((option) => (
             <button
               key={option.label}
               type="button"
@@ -1061,8 +1090,7 @@ function QuestionCard({
               data-testid="studio-question-option"
             >
               <span className="fs-studio__ask-option-label">{option.label}</span>
-              <span className="fs-studio__ask-option-desc">{option.description}</span>
-              {i < 9 && <kbd aria-hidden="true" title={`Alt+${i + 1}`}>{i + 1}</kbd>}
+              {option.description && <span className="fs-studio__ask-option-desc">{option.description}</span>}
             </button>
           ))}
         </div>
@@ -1457,7 +1485,7 @@ function CompactionInspector({ sessionId, role, content }: { sessionId: string; 
         if (next && event === null && !loading) load();
       }}
     >
-      <summary className="fs-sum">{t('What was compacted')}</summary>
+      <summary>{t('What was compacted')}</summary>
       {opened && (
         <div className="fs-ctx__compaction-body">
           {loading && <p className="fs-ctx__note">{t('Checking…')}</p>}
@@ -1569,7 +1597,7 @@ function ModelCallsInspector({ sessionId }: { sessionId: string }) {
         if (next && rows === null && !loading) load();
       }}
     >
-      <summary className="fs-sum">{t('Model calls')}</summary>
+      <summary>{t('Model calls')}</summary>
       {opened && (
         <div className="fs-ctx__compaction-body">
           {loading && <p className="fs-ctx__note">{t('Checking…')}</p>}
@@ -1817,7 +1845,7 @@ function PlanStepsCard({ steps, revision, warnings }: { steps: PlanStepView[]; r
   const visible = expanded ? steps : preview.shown;
   return (
     <details className="fs-studio__thinking" data-testid="plan-steps-card">
-      <summary className="fs-sum">
+      <summary>
         {t('Plan steps')} ({done}/{steps.length}){typeof revision === 'number' ? ` · rev ${revision}` : ''}
       </summary>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1931,7 +1959,7 @@ function AdviceCard({ advice }: { advice: AdvisorAdvice[] }) {
         ].filter(Boolean).join(' · ');
         return (
           <details key={`${a.trigger}-${i}`} className="fs-studio__thinking" data-testid="turn-advice-item" data-tone={a.ok ? undefined : 'danger'}>
-            <summary className="fs-sum">
+            <summary>
               {a.ok
                 ? a.noAdvice
                   ? t('Advice ({trigger}): nothing to add', { trigger })
@@ -1957,7 +1985,7 @@ function StrategyLine({ strategy }: { strategy: TurnStrategy }) {
   // collapsed body, not in the one line everyone sees.
   return (
     <details className="fs-studio__thinking" data-testid="turn-strategy">
-      <summary className="fs-sum">
+      <summary>
         {t('Strategy: {method} · {profile}{reason}', { method, profile, reason: '' })}
       </summary>
       {strategy.recipeId && <p className="fs-prose">{t('Active recipe: {id}', { id: strategy.recipeId })}</p>}
@@ -2020,7 +2048,7 @@ function ContextReceiptCard({ turn }: { turn: Turn }) {
   if (!receipts || receipts.length === 0) return null;
   return (
     <details className="fs-ctx__compaction" data-testid="context-receipts">
-      <summary className="fs-sum">{t('Context used ({n}) — why', { n: receipts.length })}</summary>
+      <summary>{t('Context used ({n}) — why', { n: receipts.length })}</summary>
       <ul className="fs-ctx__compaction-body">
         {receipts.slice(0, 40).map((r, i) => {
           const href = /^https?:\/\//i.test(r.ref) ? r.ref : '';
@@ -2076,7 +2104,7 @@ function CondensedTurn({
         <details className="fs-condensed">
           <summary className="fs-condensed__heading">{heading}</summary>
           <div className="fs-condensed__body">
-            <Rich text={body} />
+            <Said text={body} />
           </div>
         </details>
         {onExpand && !busy && (
@@ -2091,39 +2119,6 @@ function CondensedTurn({
   );
 }
 
-/** A summary of earlier messages that are still in the chat (`turn.folded`):
- *  the model reads it instead of them, and the person opens it to read them
- *  right below, with everything a message can do. Taking the summary out gives
- *  them back to the model. */
-function FoldedTurn({ turn, open, onToggle, onRemove }: { turn: Turn; open: boolean; onToggle?: () => void; onRemove?: () => void }) {
-  const count = turn.folded?.count ?? 0;
-  const body = turn.text.replace(/^\[(Conversation summary|Condensed:)[^\]]*\]\s*/, '');
-  return (
-    <article className="fs-turn fs-turn--condensed" data-nav-id={turn.id} data-testid="turn-folded">
-      <span className="fs-turn__node" aria-hidden="true" />
-      <div className="fs-turn__body">
-        <div className="fs-folded__row">
-          <button type="button" className="fs-folded__heading" aria-expanded={open} onClick={onToggle} disabled={!onToggle} data-testid="turn-folded-toggle">
-            <ChevronRight size={14} aria-hidden="true" />
-            {foldedTitle(count)}
-          </button>
-          {onRemove && <Button variant="ghost" size="sm" label={t('Take the summary out')} title={t('The model reads the messages again')} onClick={onRemove} testId="turn-folded-remove" />}
-        </div>
-        <details className="fs-condensed">
-          <summary className="fs-condensed__heading">{t('What the model reads instead')}</summary>
-          <div className="fs-condensed__body">
-            <Rich text={body} />
-          </div>
-        </details>
-      </div>
-    </article>
-  );
-}
-
-/** Checks that stay in sight under the reply; the rest are in the turn's details. */
-const LOUD_CHECKS = new Set(['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool',
-  'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial', 'contract_criteria', 'plan_continue_stop']);
-
 function AssistantTurn({
   turn: liveTurn,
   last = false,
@@ -2133,12 +2128,11 @@ function AssistantTurn({
   onApproval,
   onAnswer,
   onRegenerate,
-  onResume,
   onDelete,
   onNotice,
   alternatives,
   onUseVersion,
-  onOpenFile: openIn,
+  onOpenFile,
   onOpenDoc,
   onOpenEvidence,
   onRerun,
@@ -2164,7 +2158,6 @@ function AssistantTurn({
   onApproval: (decision: Decision) => void;
   onAnswer: (text: string, optionIds?: string[]) => void;
   onRegenerate: () => void;
-  onResume?: () => void;
   onDelete: () => void;
   onNotice: TranscriptProps['onNotice'];
   /** Earlier answers to this turn's question, oldest first. */
@@ -2195,9 +2188,6 @@ function AssistantTurn({
   // long transcript, at any moment) renders straight off the prop, no
   // batching in the way.
   const turn = useFrameBatched(liveTurn, liveTurn.streaming);
-  // A talk can change of folder: what a turn read or wrote is in the one it worked in.
-  const folder = turn.summary?.workspace;
-  const onOpenFile = useMemo(() => openIn && ((path: string) => openIn(path, folder)), [openIn, folder]);
   // CMP-12 (W3-A): "Guardar como receta" on a finished turn's TURN SUMMARY —
   // `POST /api/recipes/from-run/{run_id}` (`adapters/strategy.ts`'s
   // `createRecipeFromRun`). `run_id` here IS the session id: the run log
@@ -2220,19 +2210,12 @@ function AssistantTurn({
   };
   // The tool call has already run and is in the rail; its fence is leftovers.
   const fences = useFenceRegex();
-  const said = citeToolResults(linkifyBoardIds(stripExecutedFences(turn.text, fences), boardKey, projectId), turn.steps);
-  // A question is asked once: its card holds it, so the same words and the call that made it are not drawn again.
-  const asks = turn.ask && turn.ask.kind !== 'tool_approval' ? turn.ask.question.trim() : '';
-  const body = asks && said.trimEnd().endsWith(asks) ? said.trimEnd().slice(0, -asks.length).trimEnd() : said;
-  const steps = useMemo(() => (asks && turn.steps[turn.steps.length - 1]?.tool === 'ask_user' ? turn.steps.slice(0, -1) : turn.steps), [asks, turn.steps]);
-  // How a step was asked to reason is for the turn's details, not for the answer being written.
-  const liveChecks = turn.streaming ? turn.checks.filter((c) => c.status !== 'round_thinking').slice(-3) : [];
+  const body = citeToolResults(linkifyBoardIds(stripExecutedFences(turn.text, fences), boardKey, projectId), turn.steps);
   // A11Y-02: grouped, not per-token — see useGroupedStreamAnnouncement above.
   const streamAnnouncement = useGroupedStreamAnnouncement(body, turn.streaming);
   // ‹ 2/3 ›: flip between this answer and the ones a regenerate or an edit
   // replaced. `null` is the current answer (always the last position).
   const [altView, setAltView] = useState<number | null>(null);
-  const [details, setDetails] = useState(false);
   const alts = turn.streaming ? [] : (alternatives ?? []);
   const altIndex = altView !== null && altView < alts.length ? altView : null;
   const altTotal = alts.length + 1;
@@ -2276,29 +2259,8 @@ function AssistantTurn({
       </article>
     );
   }
-  /* What a turn leaves behind besides its answer. What asks something of the
-     reader (changed files, a check that failed, a context warning) stays under
-     the reply; the numbers and the inner workings open from the foot. */
-  const warns = Boolean(turn.ledger && turn.ledger.advice.some((item) => item.level === 'warn'));
-  const loud = !turn.streaming && Boolean(turn.summary?.mutations.length || turn.summary?.uiVerify === 'missing' || turn.summary?.verification?.outcome === 'unverified'
-    || turn.summary?.stopReason === 'complete_unverified' || (turn.summary?.canvasCheck && turn.summary.canvasCheck.overall !== 'met')
-    || turn.checks.some((c) => LOUD_CHECKS.has(c.status)));
-  const harness = (turn.summary || turn.checks.length > 0) ? (
-    <Suspense fallback={null}>
-      <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} onOpenFile={onOpenFile} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
-    </Suspense>
-  ) : null;
-  const detailsKey = (
-    <button type="button" className="fs-turn__more" aria-expanded={details} data-testid="turn-details-toggle" title={t('Turn details')}
-      onClick={() => setDetails(!details)}>
-      <ChevronRight size={11} aria-hidden="true" />
-      <span className="fs-turn__metrics">
-        {(!turn.streaming && turn.metrics && [formatMetrics(turn.metrics), turn.rounds > 1 ? tn(turn.rounds, '{n} round', '{n} rounds') : ''].filter(Boolean).join(' · ')) || t('Turn details')}
-      </span>
-    </button>
-  );
   return (
-    <article className="fs-turn fs-turn--assistant" data-enter={enter || undefined} data-last={last || undefined} data-nav-id={turn.id} data-db-id={turn.dbId} data-streaming={turn.streaming || undefined} data-testid="turn-assistant">
+    <article className="fs-turn fs-turn--assistant" data-enter={enter || undefined} data-nav-id={turn.id} data-db-id={turn.dbId} data-streaming={turn.streaming || undefined} data-testid="turn-assistant">
       <span className="fs-turn__node" aria-hidden="true" />
       <div className="fs-turn__body">
         {turn.speaker && (
@@ -2308,9 +2270,9 @@ function AssistantTurn({
             <span>{turn.speaker}</span>
           </p>
         )}
-        {((turn.thoughts && turn.thoughts.length > 0) || steps.length > 0 || turn.thinking) && (
+        {((turn.thoughts && turn.thoughts.length > 0) || turn.steps.length > 0 || turn.thinking) && (
           <ActivityTrail
-            steps={steps}
+            steps={turn.steps}
             thoughts={
               turn.thoughts && turn.thoughts.length > 0
                 ? turn.thoughts
@@ -2319,7 +2281,6 @@ function AssistantTurn({
                   : []
             }
             live={turn.streaming}
-            turnId={turn.id}
             sessionId={sessionId}
             sources={turn.sources}
             onOpenFile={onOpenFile}
@@ -2327,12 +2288,12 @@ function AssistantTurn({
             onOpenEvidence={onOpenEvidence}
           />
         )}
-        {(turn.plan || (turn.streaming && liveChecks.length > 0)) && (
+        {(turn.plan || (turn.streaming && turn.checks.length > 0)) && (
           <Suspense fallback={null}>
             <Harness
               mode="live"
               plan={turn.plan}
-              checks={turn.streaming ? liveChecks : []}
+              checks={turn.streaming ? turn.checks.slice(-3) : []}
               answer={turn.text}
               onNotice={onNotice}
             />
@@ -2346,6 +2307,8 @@ function AssistantTurn({
             <SubagentBoard workers={turn.workers} live={turn.streaming} onRerun={onRerun ?? (() => undefined)} onNotice={onNotice} />
           </Suspense>
         )}
+        <TurnLoop turn={turn} prompt={prompt} />
+        <TurnActivity turn={turn} />
         {turn.research && !turn.research.done && turn.streaming && <ResearchLine research={turn.research} />}
         {body && <Foldable text={body} active={!turn.streaming}><Rich text={body} onOpenFile={onOpenFile} onOpenDoc={onOpenDoc} sources={turn.sources} /></Foldable>}
         {turn.streaming && body && <span className="fs-studio__cursor" aria-hidden="true" />}
@@ -2353,29 +2316,21 @@ function AssistantTurn({
         {turn.images.map((url) => (
           <img key={url} className="fs-studio__image" src={url} alt={t('Generated image')} loading="lazy" />
         ))}
-        <MiniAppCards steps={turn.steps} />
         <ResponseSources sources={turn.sources} sessionId={sessionId} />
+        {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
+        {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
+        {!turn.streaming && <ContextReceiptCard turn={turn} />}
         {!turn.streaming && <MemoryChangesLine turn={turn} sessionId={sessionId} />}
-        {asks && !last && <p className="fs-studio__asked" data-testid="studio-question-answered">{asks}</p>}
-        {turn.ask && (!asks || last) && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}
+        {turn.ask && <AskCard ask={turn.ask} busy={busy} onApproval={onApproval} onAnswer={onAnswer} />}
         {!turn.ask && turn.approval && <AnsweredCard decision={turn.approval.decision} />}
-        {loud && harness}
+        {!turn.streaming && (turn.summary || turn.checks.length > 0) && (
+          <Suspense fallback={null}>
+            <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
+          </Suspense>
+        )}
         {turn.note && (
           <p className="fs-notice" data-tone="warning">
             {turn.note}
-          </p>
-        )}
-        {turn.halted && !turn.streaming && (
-          <p className="fs-turn__halted" data-testid="turn-halted" data-state={turn.halted}>
-            {turn.halted === 'paused' ? <Pause size={12} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
-            <span>{turn.halted === 'stopped' ? t('Stopped here') : turn.text ? t('Paused here') : t('Paused before answering')}</span>
-            {last && !busy && onResume && <Button size="sm" label={t('Go on')} onClick={onResume} testId="turn-resume" />}
-          </p>
-        )}
-        {last && !busy && blankReply(turn) && (
-          <p className="fs-turn__halted" data-testid="turn-blank">
-            <span>{t('The model answered nothing')}</span>
-            <Button size="sm" label={t('Retry')} onClick={onRegenerate} testId="turn-blank-retry" />
           </p>
         )}
         {/* F1 (CONTRATO_CABLES2): this reply was saved against an earlier
@@ -2453,29 +2408,31 @@ function AssistantTurn({
           const friendly = turn.errorClass
             ? { ...describeError(turn.errorClass), message: turn.error }
             : friendlyError(turn.error);
-          const said = t(friendly.message);
-          const words = errorInWords(friendly.message);
           return (
-            <div className="fs-turn__error" role="alert" data-testid="turn-error">
-              <AlertTriangle size={14} aria-hidden="true" />
-              {words
-                ? <p>{words}<small>{said}</small></p>
-                : <p>{friendly.category && friendly.title !== said && <strong>{friendly.title}. </strong>}{said}</p>}
-              {!busy && !turn.streaming && <Button size="sm" icon={RefreshCw} label={friendly.category === 'cancelled' ? t('Resume') : t('Retry')} onClick={onRegenerate} testId="turn-retry" />}
-            </div>
+            <p className="fs-notice" data-tone="danger">
+              {friendly.category
+                ? t('{title}: {message} — {action}', { title: friendly.title, message: friendly.message, action: friendly.action })
+                : friendly.message}
+            </p>
           );
         })()}
-        {warns && <Ledger ledger={turn.ledger as ContextLedger} sessionId={sessionId} role="assistant" content={turn.text} />}
+        {turn.ledger && (turn.streaming || turn.ledger.advice.some(item => item.level === 'warn')) && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
+        {/* Finished-turn diagnostics share the disclosure below the actions. */}
         {/* The heartbeat, last of all: it sits exactly where the turn's own
             numbers will appear when it finishes. */}
-        {turn.streaming && turn.live && (turn.halting || (!(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0))) && (
-          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} halting={turn.halting}>{detailsKey}</LiveLine>
+        {turn.streaming && turn.live && !(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0) && (
+          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} />
         )}
         {!turn.streaming && (
           <div className="fs-turn__foot">
             <span className="fs-turn__foot-left">
               {pager}
-              {detailsKey}
+              {turn.metrics && (
+                <span className="fs-turn__metrics">
+                  {formatMetrics(turn.metrics)}
+                  {turn.rounds > 1 ? ` · ${tn(turn.rounds, '{n} round', '{n} rounds')}` : ''}
+                </span>
+              )}
               {/* CONTRATO_MODOS Lote B: only for a turn that used anything
                   other than "default" (`metadata.behavior_mode`) — the vast
                   majority of turns show neither this chip nor the badge
@@ -2520,32 +2477,20 @@ function AssistantTurn({
             </span>
           </div>
         )}
-        {details && (
-          <div className="fs-turn__details" data-testid="turn-details">
-            <TurnLoop turn={turn} prompt={prompt} />
-            <TurnActivity turn={turn} />
-            {!loud && !turn.streaming && harness}
-            {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
-            {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
-            {!turn.streaming && <ContextReceiptCard turn={turn} />}
-            {turn.ledger && !warns && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
-            {!turn.streaming && !turn.ledger && sessionId && last && <ModelCallsInspector sessionId={sessionId} />}
-            {turn.metrics?.execution && <ExecutionTimeline execution={turn.metrics.execution} promptCache={turn.metrics.prompt_cache} prefixCache={turn.metrics.prefix_cache} />}
-            {turn.metrics?.toolsOffered && <ToolsOfferedLine offered={turn.metrics.toolsOffered} />}
-            {!turn.streaming && sessionId && turn.metrics?.runId && <TurnCostBreakdown sessionId={sessionId} runId={turn.metrics.runId} />}
-            {/* WALKTHROUGH.md: after a delivery, record a captioned journey through the finished app with Prospero. */}
-            {!turn.streaming && last && turn.text && <WalkthroughButton answer={turn.text} />}
-          </div>
-        )}
+        {!turn.streaming && ((turn.ledger && !turn.ledger.advice.some(item => item.level === 'warn')) || turn.metrics?.execution || turn.metrics?.toolsOffered || (sessionId && ((!turn.ledger && last) || turn.metrics?.runId))) && <details className="fs-turn__details" data-testid="turn-details">
+          <summary>{t('Turn details')}</summary>
+          {turn.ledger && !turn.ledger.advice.some(item => item.level === 'warn') && <Ledger ledger={turn.ledger} sessionId={sessionId} role="assistant" content={turn.text} />}
+          {!turn.ledger && sessionId && last && <ModelCallsInspector sessionId={sessionId} />}
+          {turn.metrics?.execution && <ExecutionTimeline execution={turn.metrics.execution} promptCache={turn.metrics.prompt_cache} prefixCache={turn.metrics.prefix_cache} />}
+          {turn.metrics?.toolsOffered && <ToolsOfferedLine offered={turn.metrics.toolsOffered} />}
+          {sessionId && turn.metrics?.runId && <TurnCostBreakdown sessionId={sessionId} runId={turn.metrics.runId} />}
+          {/* WALKTHROUGH.md: after a delivery, record a captioned journey through the finished app with Prospero. */}
+          {last && turn.text && <WalkthroughButton answer={turn.text} />}
+        </details>}
       </div>
     </article>
   );
 }
-
-/** A turn that ended with nothing to show for it, not even a reason. */
-const blankReply = (turn: Turn) => !turn.streaming && !turn.text.trim() && !turn.thinking && !turn.thoughts.length && !turn.steps.length
-  && !turn.workers.length && !turn.images.length && !turn.checks.length && !turn.sources.length
-  && !turn.note && !turn.error && !turn.halted && !turn.ask && !turn.approval && !turn.vram && !turn.research && !turn.plan && !turn.uncertain && !turn.debate;
 
 /**
  * What the turn is doing right now, and how fast.
@@ -2559,7 +2504,7 @@ const blankReply = (turn: Turn) => !turn.streaming && !turn.text.trim() && !turn
  * so it carries a `~`. The server's own figure lands in the footer when the
  * turn ends, and that one is the number of record.
  */
-function LiveLine({ live, contextTokens, halting, children }: { live: LiveRate; contextTokens?: number; halting?: boolean; children?: ReactNode }) {
+function LiveLine({ live, contextTokens }: { live: LiveRate; contextTokens?: number }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 500);
@@ -2571,9 +2516,7 @@ function LiveLine({ live, contextTokens, halting, children }: { live: LiveRate; 
   const silentFor = Math.max(0, Math.floor((Date.now() - live.lastAt) / 1000));
   const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   const what =
-    halting
-      ? live.phase === 'tool' ? t('It stops when this step ends. Esc again cuts it now.') : t('Stopping…')
-    : live.phase === 'tool'
+    live.phase === 'tool'
       ? live.label || t('Running a tool')
       : live.phase === 'thinking'
         ? t('Thinking')
@@ -2618,7 +2561,6 @@ function LiveLine({ live, contextTokens, halting, children }: { live: LiveRate; 
           {' '}· {t('No server signal for {n}s', { n: silentFor })}
         </span>
       )}
-      {children}
     </p>
   );
 }
@@ -2637,7 +2579,7 @@ function CoverageMap({ coverage }: { coverage: CoverageItem[] }) {
   const pending = coverage.length - covered - insufficient;
   return (
     <details className="fs-studio__thinking" data-testid="research-coverage">
-      <summary className="fs-sum">
+      <summary>
         {t('Coverage map')} · {t('{covered} covered, {thin} thin, {pending} pending', { covered, thin: insufficient, pending })}
       </summary>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -2746,69 +2688,7 @@ function versionsFor(turns: Turn[], index: number, map: Record<string, AnswerVer
   return undefined;
 }
 
-type RowActs = Omit<TranscriptHandlers, 'onQuote'> & { redoFrom: (index: number) => void };
-
-function promptBefore(turns: Turn[], at: number): string {
-  for (let i = at - 1; i >= 0; i--) if (turns[i]?.role === 'user') return turns[i].text;
-  return '';
-}
-
-/**
- * One row. It draws again only when its own turn changes: while a reply is
- * being written, every delta makes a new `turns` array, and the fifteen other
- * rows on screen have nothing to do with it.
- */
-const TurnRow = memo(function TurnRow({ turn, index, last, prompt, busy, enter, sessionId, alternatives, modeNames, boardKey, projectId, acts, foldOpen, onToggleFold }: {
-  turn: Turn; index: number; last: boolean; prompt: string; busy: boolean; enter: boolean; sessionId: string | null;
-  alternatives?: AnswerVersion[]; modeNames: Map<string, string>; boardKey?: string; projectId?: string; acts: RowActs;
-  foldOpen: boolean; onToggleFold?: (id: string) => void;
-}) {
-  const drawAssistant = (reply: Turn, lastReply: boolean) => (
-    <AssistantTurn
-      turn={reply}
-      prompt={prompt}
-      last={lastReply}
-      busy={busy}
-      enter={enter}
-      sessionId={sessionId}
-      onApproval={(decision) => acts.onApproval(reply, decision)}
-      onAnswer={(text, optionIds) => acts.onAnswer(reply, text, optionIds)}
-      onRegenerate={() => acts.redoFrom(index)}
-      onResume={acts.onResume}
-      onDelete={() => acts.onDelete(reply)}
-      onNotice={acts.onNotice}
-      alternatives={alternatives}
-      onUseVersion={acts.onUseVersion}
-      onOpenFile={acts.onOpenFile}
-      onOpenDoc={acts.onOpenDoc}
-      onOpenEvidence={acts.onOpenEvidence}
-      onRerun={acts.onRerun}
-      onFork={acts.onFork ? () => acts.onFork?.(reply) : undefined}
-      onExplore={acts.onExplore ? () => acts.onExplore?.({ historyIndex: reply.historyIndex ?? index }) : undefined}
-      onCondense={acts.onCondense ? () => acts.onCondense?.({ historyIndex: reply.historyIndex ?? index }) : undefined}
-      onOpenSourceControl={acts.onOpenSourceControl}
-      boardKey={boardKey}
-      projectId={projectId}
-      modeName={reply.behaviorMode ? (modeNames.get(reply.behaviorMode) ?? reply.behaviorMode) : undefined}
-    />
-  );
-  if (turn.role === 'user') {
-    return <UserTurn turn={turn} busy={busy} enter={enter} onEdit={acts.onEdit} onRegenerate={acts.onRegenerate} onDelete={acts.onDelete} onOpenFile={acts.onOpenFile}
-      boardKey={boardKey} projectId={projectId} onOpenBoardIssue={acts.onOpenBoardIssue} />;
-  }
-  if (turn.folded) {
-    const { id } = turn.folded;
-    return <FoldedTurn turn={turn} open={foldOpen} onToggle={onToggleFold ? () => onToggleFold(id) : undefined}
-      onRemove={acts.onExpandCondensed && !busy ? () => acts.onExpandCondensed?.(turn.historyIndex ?? index) : undefined} />;
-  }
-  if (turn.role === 'system') {
-    return <CondensedTurn turn={turn} busy={busy} onExpand={acts.onExpandCondensed ? () => acts.onExpandCondensed?.(turn.historyIndex ?? index) : undefined} />;
-  }
-  if (turn.debate) return <DebatePanel debate={turn.debate} index={index} sessionId={sessionId} renderReply={drawAssistant} />;
-  return drawAssistant(turn, last);
-});
-
-export const Transcript = memo(function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue, onResume, openFolds, onToggleFold }: TranscriptProps) {
+export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue }: TranscriptProps) {
   const quote = useQuoteSelection(onQuote, Boolean(onExplore));
 
   // CONTRATO_MODOS Lote B: fetched once, read-only — the mode CATALOG is
@@ -2858,10 +2738,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
 
   // Scrolls until the target turn stays put: rows measured on the way change
   // the total height, so a single scrollTo lands short in a long chat.
-  const settling = useRef(0);
   const settleOn = useCallback((index: number) => {
-    // The last place asked for wins over one still being settled.
-    const mine = ++settling.current;
     const el = scrollElRef.current;
     if (!el || turns.length === 0) return;
     const target = Math.max(0, Math.min(turns.length - 1, index));
@@ -2877,7 +2754,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
     el.addEventListener('wheel', stop, { once: true, passive: true });
     el.addEventListener('touchstart', stop, { once: true, passive: true });
     const step = () => {
-      if (cancelled || mine !== settling.current) return;
+      if (cancelled) return;
       if (last) {
         rowVirtualizer.scrollToIndex(target, { align: 'end' });
         el.scrollTop = el.scrollHeight;
@@ -2948,8 +2825,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
   // says "New messages" once something actually arrived after that;
   // unfolding a long tool card or scrolling up to reread also leaves the
   // bottom, and calling that "new messages" announced messages nobody sent.
-  // Opening a summary brings old messages, not new ones.
-  const mark = transcriptMark(turns.some((turn) => turn.foldedInto) ? turns.filter((turn) => !turn.foldedInto) : turns);
+  const mark = transcriptMark(turns);
   const markRef = useRef(mark);
   useEffect(() => {
     markRef.current = mark;
@@ -2961,16 +2837,6 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
   const arrived = hasArrivedSince(leftAtMark, mark);
 
   const items = rowVirtualizer.getVirtualItems();
-
-  const turnsNow = useRef(turns);
-  turnsNow.current = turns;
-  const acts = useMemo<RowActs>(() => ({
-    onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate, onResume,
-    // Regenerating a reply means redoing it from the user turn before it.
-    redoFrom: (index) => {
-      for (let i = index - 1; i >= 0; i--) if (turnsNow.current[i]?.role === 'user') { onRegenerate(turnsNow.current[i]); return; }
-    },
-  }), [onApproval, onAnswer, onEdit, onDelete, onNotice, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, onOpenBoardIssue, onRegenerate, onResume]);
 
   const jumpButton = pastBottom && jumpHost
     ? createPortal(
@@ -3011,7 +2877,7 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
               }}
               data-testid="turn-quote"
             >
-              <Quote size={13} aria-hidden="true" /> {t('Quote#text')}
+              <Quote size={13} aria-hidden="true" /> Citar
             </button>
           )}
           {onExplore && quote.pos.turnId && (
@@ -3036,38 +2902,73 @@ export const Transcript = memo(function Transcript({ turns, busy, sessionId, onA
         </div>
       )}
       {items.map((virtualItem) => {
-        const { index } = virtualItem;
-        const turn = turns[index];
+        const turn = turns[virtualItem.index];
         if (!turn) return null;
+        const index = virtualItem.index;
+        const enter = !seenIds.current.has(turn.id);
+        const promptBefore = (at: number) => {
+          for (let i = at - 1; i >= 0; i--) if (turns[i]?.role === 'user') return turns[i].text;
+          return '';
+        };
+        const drawAssistant = (turn: Turn, lastReply: boolean) => (
+              <AssistantTurn
+                turn={turn}
+                prompt={promptBefore(index)}
+                last={lastReply}
+                busy={busy}
+                enter={enter}
+                sessionId={sessionId}
+                onApproval={(decision) => onApproval(turn, decision)}
+                onAnswer={(text, optionIds) => onAnswer(turn, text, optionIds)}
+                onRegenerate={() => {
+                  // Regenerating a reply means redoing it from the user turn before it.
+                  for (let i = index - 1; i >= 0; i--) {
+                    if (turns[i].role === 'user') {
+                      onRegenerate(turns[i]);
+                      return;
+                    }
+                  }
+                }}
+                onDelete={() => onDelete(turn)}
+                onNotice={onNotice}
+                alternatives={answerVersions ? versionsFor(turns, index, answerVersions) : undefined}
+                onUseVersion={onUseVersion}
+                onOpenFile={onOpenFile}
+                onOpenDoc={onOpenDoc}
+                onOpenEvidence={onOpenEvidence}
+                onRerun={onRerun}
+                onFork={onFork ? () => onFork(turn) : undefined}
+                onExplore={onExplore ? () => onExplore({ historyIndex: turn.historyIndex ?? index }) : undefined}
+                onCondense={onCondense ? () => onCondense({ historyIndex: turn.historyIndex ?? index }) : undefined}
+                onOpenSourceControl={onOpenSourceControl}
+                boardKey={boardKey}
+                projectId={projectId}
+                modeName={turn.behaviorMode ? (modeNameById.get(turn.behaviorMode) ?? turn.behaviorMode) : undefined}
+              />
+        );
         return (
           <div
             key={virtualItem.key}
             ref={rowVirtualizer.measureElement}
-            data-index={index}
+            data-index={virtualItem.index}
             className="fs-studio__turn-row"
-            data-folded={(turn.foldedInto && openFolds?.has(turn.foldedInto)) || undefined}
             style={{ transform: `translateY(${virtualItem.start}px)` }}
           >
-            <TurnRow
-              turn={turn}
-              index={index}
-              last={index === turns.length - 1}
-              prompt={turn.role === 'assistant' ? promptBefore(turns, index) : ''}
-              busy={busy}
-              enter={!seenIds.current.has(turn.id)}
-              sessionId={sessionId}
-              alternatives={answerVersions ? versionsFor(turns, index, answerVersions) : undefined}
-              modeNames={modeNameById}
-              boardKey={boardKey}
-              projectId={projectId}
-              acts={acts}
-              foldOpen={Boolean(turn.folded && openFolds?.has(turn.folded.id))}
-              onToggleFold={onToggleFold}
-            />
+            {turn.role === 'user' ? (
+              <UserTurn turn={turn} busy={busy} enter={enter} onEdit={onEdit} onRegenerate={onRegenerate} onDelete={onDelete} onOpenFile={onOpenFile} boardKey={boardKey} projectId={projectId} onOpenBoardIssue={onOpenBoardIssue} />
+            ) : turn.role === 'system' ? (
+              <CondensedTurn
+                turn={turn}
+                busy={busy}
+                onExpand={onExpandCondensed ? () => onExpandCondensed(turn.historyIndex ?? index) : undefined}
+              />
+            ) : turn.debate ? (
+              <DebatePanel debate={turn.debate} index={index} sessionId={sessionId} renderReply={drawAssistant} />
+            ) : drawAssistant(turn, index === turns.length - 1)}
           </div>
         );
       })}
       {jumpButton}
     </div>
   );
-});
+}

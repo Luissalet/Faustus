@@ -1,32 +1,38 @@
 /**
  * Faustus Studio — self-hosted faces (UI-010).
  *
- * Radio Canada for the interface: narrow, tells I, l and 1 apart and has
- * tabular figures at 13 px. Literata only for text that is read as a book.
- * Fira Code for code. All OFL, all served from static/fonts: nothing is
- * asked of the network.
+ * Declared again here rather than inherited from style.css, so the Studio
+ * bundle renders correctly on its own (dev server, component gallery) and
+ * does not depend on the legacy stylesheet staying loaded. The files are
+ * the ones already shipping in static/fonts/ — no new asset, no CDN.
+ *
+ * Only 400/500/600 exist as real files. DESIGN.md's scale is written
+ * against those three; asking for 650 would just make the browser
+ * synthesise or round, which is how "flat hierarchy" happens.
  */
 
 @font-face {
-  font-family: 'Radio Canada';
-  font-weight: 300 700;
+  font-family: 'Inter';
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
-  src: url('/static/fonts/radio-canada-latin-wght-normal.woff2') format('woff2');
+  src: url('/static/fonts/Inter-Regular.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'Literata';
-  font-weight: 200 900;
+  font-family: 'Inter';
+  font-weight: 500;
+  font-style: normal;
   font-display: swap;
-  src: url('/static/fonts/literata-latin-wght-normal.woff2') format('woff2');
+  src: url('/static/fonts/Inter-Medium.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'Literata';
-  font-style: italic;
-  font-weight: 200 900;
+  font-family: 'Inter';
+  font-weight: 600;
+  font-style: normal;
   font-display: swap;
-  src: url('/static/fonts/literata-latin-wght-italic.woff2') format('woff2');
+  src: url('/static/fonts/Inter-SemiBold.woff2') format('woff2');
 }
 
 @font-face {

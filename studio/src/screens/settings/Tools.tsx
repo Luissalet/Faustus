@@ -41,7 +41,6 @@ import {
 import { t } from '../../i18n';
 import { Select, Toggle } from './fields';
 import { ToolFootprintPanel } from './ToolFootprint';
-import { ToolRouterPanel } from './ToolRouter';
 
 /**
  * Built-in tools: which ones the agent may use, by family. The route
@@ -144,7 +143,6 @@ export function ToolsSection({ say }: { say: (t: string) => void }) {
         )}
       </section>
       <ToolCatalogPanel say={say} />
-      <ToolRouterPanel />
       <ToolFootprintPanel />
       <ArgRulesPanel say={say} />
       <LifecycleHooksPanel say={say} />

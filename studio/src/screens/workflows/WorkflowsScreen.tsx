@@ -448,9 +448,12 @@ export function WorkflowsScreen() {
     <div className="fs-screen fs-workflows" data-testid="workflows-screen">
       <header className="fs-screen__head">
         <div className="fs-workflows__title">
-          <h1 className="fs-screen__title" title={t('Design a plan, simulate it structurally, then authorize a real run — the same definition throughout.')}>
+          <h1 className="fs-screen__title">
             <WorkflowIcon size={20} aria-hidden="true" /> {t('Workflows')}
           </h1>
+          <p className="fs-screen__sub">
+            {t('Design a plan, simulate it structurally, then authorize a real run — the same definition throughout.')}
+          </p>
         </div>
         <div className="fs-workflows__modes" role="tablist" aria-label={t('Mode')}>
           {(['design', 'simulate', 'execute', 'evaluate'] as const).map((m) => (
@@ -523,7 +526,7 @@ export function WorkflowsScreen() {
 
       {(mode === 'design' || !definition) && (
         <details className="fs-workflows__tools" open data-testid="workflows-build-section">
-          <summary className="fs-sum">{t('Build, save and publish')}</summary>
+          <summary>{t('Build, save and publish')}</summary>
           <div className="fs-workflows__tools-body">
             <BuildPanel definition={definition} selectedNodeId={selectedNodeId} onChange={editDefinition} onReplace={(next) => replaceDefinition(next)} />
             <LibraryPanel

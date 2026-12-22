@@ -44,7 +44,7 @@ export function ConnectedSources({ query, settings, onChange }: { query: string;
     </fieldset>
     <Button size="sm" variant="ghost" label={t('Refresh sources')} onClick={refresh} />
     {sources.filter(s => selected.includes(s.id) && s.filters.length > 0).map(source => <details key={source.id} className="fs-rs__source-filters">
-      <summary className="fs-sum">{t('Filters')} · {t(source.name)}</summary>
+      <summary>{t('Filters')} · {t(source.name)}</summary>
       <div className="fs-rs__settings">{source.filters.map(key => <label key={key} className="fs-rs__setting">
         <span>{t(FILTER_LABELS[key] ?? key.replaceAll('_', ' '))}</span>
         <input className="fs-field" type={['after', 'before'].includes(key) ? 'date' : 'text'} value={settings.sourceFilters?.[source.id]?.[key] ?? ''} onChange={e => {
@@ -84,8 +84,8 @@ export function ConnectedTimeline({ progress, sources = [] }: { progress?: Resea
   const groups = sourceGroups(events, sources);
   const buckets = groupEntries(events, event => groups.get(event.source) ?? sourceGroup(event.source));
   return <div className="fs-rs__connected-trace" data-testid="connected-research-timeline">
-    {progress.plan && <details open><summary className="fs-sum">{t('Research plan')}</summary><div className="fs-prose"><Rich text={progress.plan} /></div></details>}
-    {!!buckets.length && <details open><summary className="fs-sum">{t('Source timeline')}</summary><div className="fs-rs__timeline">
+    {progress.plan && <details open><summary>{t('Research plan')}</summary><div className="fs-prose"><Rich text={progress.plan} /></div></details>}
+    {!!buckets.length && <details open><summary>{t('Source timeline')}</summary><div className="fs-rs__timeline">
       {buckets.map(group => <details key={group.key} className="fs-rs__timeline-group">
         <summary><ChevronRight size={14} aria-hidden="true" /><ConnectedSourceLabel group={group} /> <TimelineTime at={group.entries[group.entries.length - 1].at} /></summary>
         <ol aria-label={t(group.name)}>

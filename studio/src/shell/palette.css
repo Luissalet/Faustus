@@ -5,25 +5,22 @@
   font-size: var(--fs-body-size);
   color: var(--fs-text-1);
   position: fixed;
-  inset-block-start: max(8vh, 56px);
+  inset-block-start: 12vh;
   inset-inline-start: 50%;
   translate: -50% 0;
   z-index: 60;
-  inline-size: min(620px, calc(100vw - 24px));
-  background: var(--hoard-grano), var(--hoard-cristal-denso);
-  -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
-  backdrop-filter: var(--hoard-desenfoque-denso);
-  border: 0;
-  border-radius: var(--fs-radius-window);
-  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
+  inline-size: min(560px, calc(100vw - var(--fs-space-5) * 2));
+  background: var(--fs-surface-3);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-panel);
+  box-shadow: var(--fs-shadow-overlay);
   overflow: hidden;
   animation: fs-pop-in var(--fs-duration-fast) var(--fs-ease);
 }
 
 .fs-palette__input {
   inline-size: 100%;
-  min-block-size: 46px;
-  padding: 0 16px;
+  padding: var(--fs-space-4);
   /* The legacy stylesheet styles bare inputs, and this one is portalled
      outside the shell: state the whole box rather than inherit half of it. */
   border: 0;
@@ -37,13 +34,6 @@
   color: var(--fs-text-1);
   font: inherit;
   font-size: var(--fs-body-size);
-}
-
-.fs-app .fs-palette__input:focus,
-.fs-palette .fs-palette__input:focus {
-  border-color: var(--fs-border);
-  box-shadow: none;
-  outline: none; /* guard-ok: the dialog itself owns focus */
 }
 
 .fs-palette__input::placeholder {
@@ -63,9 +53,9 @@
 .fs-palette__partial button { flex: none; min-block-size: var(--fs-control-sm); }
 
 .fs-palette__list {
-  max-block-size: min(560px, 64vh);
+  max-block-size: 320px;
   overflow-y: auto;
-  padding: 6px;
+  padding: var(--fs-space-2);
   overscroll-behavior: contain;
 }
 
@@ -74,21 +64,22 @@
 }
 
 .fs-palette__group [cmdk-group-heading] {
-  padding: 6px 10px 4px;
-  font-size: var(--fs-caption-size);
-  font-weight: 500;
-  color: var(--fs-text-2);
+  padding: var(--fs-space-2) var(--fs-space-3);
+  font-size: 11px;
+  font-weight: var(--fs-label-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fs-text-3);
 }
 
 .fs-palette__item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-block-size: 32px;
-  padding: 0 10px;
+  gap: var(--fs-space-3);
+  padding: var(--fs-space-2) var(--fs-space-3);
   border-radius: var(--fs-radius-control);
-  color: var(--fs-text-1);
-  font-size: var(--fs-body-size);
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
   cursor: pointer;
 }
 
@@ -132,7 +123,7 @@
 /* cmdk drives this attribute from both the keyboard and the pointer, so
    arrow keys and hover land on the same visual state. */
 .fs-palette__item[data-selected='true'] {
-  background: var(--fs-selected);
+  background: var(--fs-surface-2);
   color: var(--fs-text-1);
 }
 
@@ -150,7 +141,7 @@
 }
 
 .fs-palette__item[data-current] .fs-palette__mark {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-palette__item[data-current] .fs-palette__name {
@@ -164,8 +155,10 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-weight: var(--fs-label-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .fs-palette__empty {
@@ -244,7 +237,7 @@
 
 .fs-palette__note {
   margin-inline-start: auto;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
@@ -296,7 +289,7 @@
   padding: var(--fs-space-2) var(--fs-space-4);
   border-block-end: 1px solid var(--fs-border);
   background: var(--fs-surface-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
@@ -402,7 +395,7 @@
   padding: 0 5px;
   border-radius: var(--fs-radius-pill);
   border: 1px solid var(--fs-border);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   color: var(--fs-text-3);
   white-space: nowrap;
 }
@@ -480,7 +473,7 @@
   background: transparent;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   cursor: pointer;
 }
 .fs-palette__chip[aria-pressed='true'] {
@@ -505,24 +498,18 @@
 }
 .fs-palette__hit-snippet {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 12px;
 }
 .fs-palette__hit-type {
   flex: none;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 .fs-palette__until { display: inline-flex; align-items: center; gap: 6px; }
-.fs-palette__until input { font: inherit; font-size: var(--fs-f1); background: transparent; color: inherit; border: 0; padding: 0; min-width: 0; }
+.fs-palette__until input { font: inherit; font-size: 12px; background: transparent; color: inherit; border: 0; padding: 0; min-width: 0; }
 /* The query's words inside a hit's title (Ctrl+K "Everywhere"). */
 .fs-palette__mark {
   background: transparent;
   color: var(--fs-accent, inherit);
   font-weight: 600;
-}
-
-.fs-palette__sep {
-  block-size: 1px;
-  margin-block: 4px;
-  background: var(--fs-border);
 }

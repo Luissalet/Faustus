@@ -314,7 +314,7 @@ export function PlanGraph({ nodes, marks, selectedNodeId, onSelectNode, emptyLab
       </svg>
 
       <details className="fs-plan__list">
-        <summary className="fs-sum">{t('View as a list (keyboard/screen-reader alternative)')}</summary>
+        <summary>{t('View as a list (keyboard/screen-reader alternative)')}</summary>
         <table className="fs-plan__table">
           <thead>
             <tr>

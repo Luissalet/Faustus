@@ -34,9 +34,8 @@ export function ApprovalBell({ tab = false }: { tab?: boolean } = {}) {
     read(); const timer = window.setInterval(read, 5000);
     return () => window.clearInterval(timer);
   }, []);
-  if (tab && !count) return null;
   return <NavLink to="/approvals" className={tab ? 'fs-nav__item' : 'fs-nav__tool fs-approval-bell'} data-testid="approval-inbox-bell" title={t('Approval inbox')} aria-label={t('Approval inbox')}>
-    <span className={tab ? 'fs-nav__node' : undefined}><BellRing size={tab ? 16 : 15} aria-hidden="true" />{count > 0 && <strong className="fs-nav__badge" aria-hidden="true">{count}</strong>}</span>{tab && <span className="fs-nav__label">{t('Approve')}</span>}
+    <span className={tab ? 'fs-nav__node' : undefined}><BellRing size={15} aria-hidden="true" /></span>{count > 0 && <strong>{count}</strong>}
   </NavLink>;
 }
 
@@ -63,7 +62,7 @@ export function ApprovalInbox() {
   };
   const levels: Record<string, string> = { trivial: 'Trivial', low: 'Low', medium: 'Medium', high: 'High' };
   return <section className="fs-approval-inbox" data-testid="approval-inbox">
-    <header><h1 title={t('Pending decisions from conversations, assistants and automations.')}>{t('Approval inbox')}</h1></header>
+    <header><h1>{t('Approval inbox')}</h1><p>{t('Pending decisions from conversations, assistants and automations.')}</p></header>
     {error && <div className="fs-approval-inbox__error" role="alert"><p>{t(error)}</p><Button label={t('Retry')} onClick={() => void read()} /></div>}
     {!ready && !error && <p role="status">{t('Loading…')}</p>}
     {ready && data.pending.length === 0 && <div className="fs-approval-inbox__empty" role="status"><CheckCheck size={28} aria-hidden="true" /><h2>{t('No decisions are waiting.')}</h2><p>{t('New requests will appear here. You can keep working in your conversations.')}</p><NavLink to="/studio" className="fs-btn" data-variant="secondary">{t('Open Studio')}</NavLink></div>}
@@ -82,7 +81,7 @@ export function ApprovalInbox() {
     <details className="fs-approval-inbox__rules"><summary><span>{t('Remembered answers')} <span className="fs-approval-inbox__count">{data.rules.length}</span></span><ChevronDown size={18} aria-hidden="true" /></summary><p>{t('Only exact matches use a remembered answer. Other actions keep their current approval rules.')}</p>
     {!data.rules.length && <p>{t('No remembered answers.')}</p>}
     <ul className="fs-approval-inbox__list">{data.rules.map(rule => <li key={rule.pattern}>
-      <h3>{rule.title}</h3><details><summary className="fs-sum">{t('Review the proposed action')}</summary><pre>{rule.preview}</pre></details>
+      <h3>{rule.title}</h3><details><summary>{t('Review the proposed action')}</summary><pre>{rule.preview}</pre></details>
       <div className="fs-approval-inbox__actions"><label>{t('Always')} <select aria-label={t('Remembered answer for {tool}', { tool: rule.title })} disabled={busy} value={String(rule.granted)} onChange={event => void mutate('rules/' + rule.pattern, 'PUT', { granted: event.target.value === 'true' })}><option value="true">{t('Approve')}</option><option value="false">{t('Deny')}</option></select></label><Button disabled={busy} label={t('Forget')} onClick={() => void mutate('rules/' + rule.pattern, 'DELETE')} /></div>
     </li>)}</ul></details>
   </section>;

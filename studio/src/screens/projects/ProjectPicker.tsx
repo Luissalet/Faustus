@@ -24,6 +24,6 @@ export function ProjectPicker() {
       : projects === null ? <Skeleton count={3} label={t('Loading projects')} />
       : projects.length === 0 ? <EmptyState title={t('No projects yet')} body={t('Choose a project to work with its repositories.')} primaryAction={{ label: t('Projects'), onClick: () => navigate('/projects') }} />
       : <ul className="fs-project-picker">{projects.map(project => <li key={project.id}><Link to={`/projects/${encodeURIComponent(project.id)}?tab=repos`}><FolderKanban size={16} aria-hidden="true" /><span>{project.name}</span></Link></li>)}</ul>}
-    <details className="fs-project-picker__overview"><summary className="fs-sum">{t('Repository overview')}</summary><p><Link className="fs-link" to="/source-control?scope=all">{t('All repositories')}</Link></p></details>
+    <details className="fs-project-picker__overview"><summary>{t('Repository overview')}</summary><p><Link className="fs-link" to="/source-control?scope=all">{t('All repositories')}</Link></p></details>
   </div>;
 }

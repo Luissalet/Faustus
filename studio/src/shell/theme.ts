@@ -3,12 +3,12 @@ import { useSyncExternalStore } from 'react';
 /**
  * Light, dark, or whatever the system says.
  *
- * The whole feature is one attribute on <html>, `data-theme`, and it always
- * says the resolved answer: with "system" chosen it follows the system's own
- * preference live, so every stylesheet has one selector to write instead of
- * two. The choice lives in localStorage (applied before the first paint of
- * the next load) and in the user's prefs (`ui_theme`), the same pair the
- * language uses.
+ * tokens.css already resolves in that order — `:root[data-theme]` first,
+ * then `prefers-color-scheme`, then the dark base — so the whole feature is
+ * one attribute on <html>. The choice lives in localStorage (applied before
+ * the first paint of the next load) and in the user's prefs (`ui_theme`), the
+ * same pair the language uses. "System" removes the attribute rather than
+ * writing a third value: the media query is the system preference.
  */
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
@@ -32,25 +32,11 @@ function read(): ThemeChoice {
 let current: ThemeChoice = read();
 const listeners = new Set<() => void>();
 
-const LIGHT = '(prefers-color-scheme: light)';
-
-function systemTheme(): 'light' | 'dark' {
-  try {
-    return window.matchMedia(LIGHT).matches ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
-
-/** What is on screen: the choice, or what the system says today. */
-export function resolvedTheme(): 'light' | 'dark' {
-  return current === 'system' ? systemTheme() : current;
-}
-
 function apply(choice: ThemeChoice): void {
   current = choice;
   try {
-    document.documentElement.setAttribute('data-theme', resolvedTheme());
+    if (choice === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', choice);
   } catch {
     /* no document */
   }
@@ -58,14 +44,6 @@ function apply(choice: ThemeChoice): void {
 }
 
 apply(current);
-
-try {
-  window.matchMedia(LIGHT).addEventListener('change', () => {
-    if (current === 'system' && document.documentElement.getAttribute('data-theme-source') !== 'faustus') apply('system');
-  });
-} catch {
-  /* no window */
-}
 
 export function getTheme(): ThemeChoice {
   return current;

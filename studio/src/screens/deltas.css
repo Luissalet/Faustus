@@ -27,7 +27,7 @@
 .fs-dlt__muted {
   min-inline-size: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-dlt__mono {
@@ -50,8 +50,10 @@
 .fs-dlt__label {
   margin: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .fs-dlt__sr {
@@ -74,7 +76,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -143,7 +145,7 @@
 
 .fs-dlt__row > span {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-dlt__textarea {
@@ -210,7 +212,7 @@
 .fs-dlt__domain {
   color: var(--fs-text-2);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── The two ends of the comparison ── */
@@ -228,7 +230,7 @@
   min-inline-size: 0;
   color: var(--fs-text-1);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -249,7 +251,7 @@
 
 .fs-dlt__count {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -310,7 +312,7 @@
 .fs-dlt__title {
   margin: 0;
   font-size: var(--fs-heading-size, 15px);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .fs-dlt__stack {
@@ -337,7 +339,7 @@
 .fs-dlt__group-title {
   margin: 0;
   font-size: var(--fs-label-size);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 /* The heading of each group carries its own edge. Not-checked gets the warning
@@ -366,7 +368,7 @@
   align-items: center;
   min-inline-size: 0;
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* The old value is struck through as well as tinted: two signals, because a
@@ -413,7 +415,7 @@
   margin: 0;
   padding-inline-start: var(--fs-space-4);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-dlt__evidence {
@@ -450,7 +452,7 @@
 .fs-dlt__table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-dlt__table th {
@@ -511,7 +513,7 @@
   align-items: center;
   grid-template-columns: minmax(90px, 140px) 1fr auto;
   min-inline-size: 0;
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* An unmeasured axis has no bar at all -- it spans the bar's column with a
@@ -590,5 +592,5 @@
   border-radius: var(--fs-radius-panel);
   background: var(--fs-surface-1);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }

@@ -1,4 +1,3 @@
-import { appPurpose } from '../../adapters/appPurpose';
 import { useCallback, useEffect, useState } from 'react';
 import { Download, ExternalLink, Folder, RefreshCw } from 'lucide-react';
 import { Button, Skeleton } from '../../components';
@@ -53,7 +52,7 @@ export function PluginMarketplace({ onConfigure }: {
 
   const needle = query.trim().toLocaleLowerCase();
   const rows = (catalogue?.plugins ?? []).filter((row) => row.required ||
-    `${row.name} ${row.purpose} ${appPurpose(row.id, row.purpose)}`.toLocaleLowerCase().includes(needle));
+    `${row.name} ${row.purpose}`.toLocaleLowerCase().includes(needle));
 
   return (
     <section id="plugin-marketplace-panel" className="fs-marketplace" aria-labelledby="plugin-marketplace-title" data-testid="plugin-marketplace">
@@ -80,7 +79,7 @@ export function PluginMarketplace({ onConfigure }: {
               <div className="fs-conn__row-main">
                 <div className="fs-conn__identity">
                   <strong>{row.id === 'hoardhub' ? `HoardLink (${row.name})` : row.name}</strong>
-                  <span className="fs-set__help" title={t(row.purpose)}>{appPurpose(row.id, row.purpose)}</span>
+                  <span className="fs-set__help">{t(row.purpose)}</span>
                 </div>
                 <span className="fs-conn-status">{row.required ? `${t('Required')} · ` : ''}{sourceLabel(row)}</span>
               </div>

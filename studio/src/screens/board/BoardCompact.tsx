@@ -89,7 +89,7 @@ export function BoardCompact({
       )}
       {summary.recent_done.length > 0 && (
         <details className="fs-board__compact-done">
-          <summary className="fs-sum">{t('Done recently')} ({summary.recent_done.length})</summary>
+          <summary>{t('Done recently')} ({summary.recent_done.length})</summary>
           <div className="fs-board__compact-list">
             {summary.recent_done.map((issue) => (
               <IssueCard key={issue.id} issue={issue} draggable={false} onOpen={(i) => setSelectedIssueId(i.id)} />

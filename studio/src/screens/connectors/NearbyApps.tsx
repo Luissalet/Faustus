@@ -130,6 +130,7 @@ export function NearbyApps({
                 ) : app.preset_id && app.missing.length === 0 ? (
                   <Button
                     size="sm"
+                    variant="primary"
                     label={t('Add')}
                     loading={adoptingPort === app.port}
                     disabled={adoptingPort !== null}

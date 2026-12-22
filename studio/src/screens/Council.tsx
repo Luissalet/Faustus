@@ -118,28 +118,6 @@ interface Seat extends api.SeatRequest {
   route: ModelRoute | null;
 }
 
-/** What a room does and what a seat is for, by name: the id stays the server's. */
-const POLICY_NAME: Record<string, string> = {
-  chat: 'Talk it over', consult: 'Ask each one', debate: 'Debate', collaborate: 'Work together', pair: 'In pairs', tournament: 'Tournament',
-};
-const ROLE_NAME: Record<string, string> = {
-  coordinator: 'Coordinator#seat', architect: 'Architect', researcher: 'Researcher', driver: 'Doer', critic: 'Critic',
-  tester: 'Tester', reviewer: 'Reviewer', judge: 'Judge', integrator: 'Integrator',
-};
-const policyName = (id: string) => (POLICY_NAME[id] ? t(POLICY_NAME[id]) : id);
-const PROFILE_NAME: Record<string, string> = {
-  none: 'without tools',
-  read_only: 'read, without changing anything',
-  review: 'read and give a verdict',
-  scoped_write: 'write inside its own task',
-  integrator: 'join the work of the others',
-  full_with_gates: 'everything, asking you first when it matters',
-};
-
-const profileName = (id: string) => (PROFILE_NAME[id] ? t(PROFILE_NAME[id]) : id);
-
-const roleName = (id: string) => (ROLE_NAME[id] ? t(ROLE_NAME[id]) : id);
-
 function policyLine(policy: string): string {
   switch (policy) {
     case 'chat': return t('A moderated conversation. No mutating tools are granted.');
@@ -219,13 +197,13 @@ function Setup({ config, routes, onOpened, say, spaceId }: {
         <div className="fs-cnc__policies" role="radiogroup" aria-label={t('What this room does')}>
           {config.policies.map((name) => (
             <button key={name} type="button" role="radio" aria-checked={policy === name} className="fs-cnc__policy" onClick={() => setPolicy(name)}>
-              <b>{policyName(name)}</b>
+              <b>{name}</b>
               <small>{policyLine(name)}</small>
             </button>
           ))}
         </div>
         <p className="fs-muted">
-          {t('The most anyone can do here: {ceiling}.', { ceiling: profileName(ceiling) })}
+          {t('Whatever a seat asks for, this room grants at most {ceiling}: the ceiling is the policy’s, and the server lowers a profile and never raises one.', { ceiling })}
         </p>
       </div>
 
@@ -251,10 +229,10 @@ function Setup({ config, routes, onOpened, say, spaceId }: {
                     type="button"
                     className="fs-chip"
                     aria-pressed={seat.roles.includes(role.id)}
-                    title={t('{role}: {profile}', { role: roleName(role.id), profile: profileName(role.defaultProfile) })}
+                    title={t('{role} is {profile} by default', { role: role.id, profile: role.defaultProfile })}
                     onClick={() => toggleRole(index, role.id)}
                   >
-                    {roleName(role.id)}
+                    {role.id}
                   </button>
                 ))}
               </div>
@@ -479,7 +457,7 @@ function Transcript({ messages, participants, config }: {
                   {who.kind === 'user' ? null : <Avatar name={who.name} />}
                   <b>{who.kind === 'user' ? t('You') : who.name}</b>
                   <Tag tone={typeTone(message.type)}>{typeLabel(message.type)}</Tag>
-                  {who.roles.length > 0 && <span className="fs-muted">{who.roles.map(roleName).join(', ')}</span>}
+                  {who.roles.length > 0 && <span className="fs-muted">{who.roles.join(', ')}</span>}
                   {who.kind !== 'user' && who.readOnly && (
                     <Tag tone="neutral" icon={Lock} title={t('This seat holds no tool that can modify anything.')}>{t('read-only')}</Tag>
                   )}
@@ -882,7 +860,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
           <h2 className="fs-screen__title">{room ? room.title || t('Deliberation') : t('Deliberation')}</h2>
           <p className="fs-prose fs-cnc__lede">
             {room
-              ? t('{policy} · {status} · revision {revision} · {n} seats', { policy: policyName(room.policy), status: room.status, revision: room.revision, n: seats.length })
+              ? t('{policy} · {status} · revision {revision} · {n} seats', { policy: room.policy, status: room.status, revision: room.revision, n: seats.length })
               : t('Several models discuss, compare answers, or work on a task with an executor and a reviewer.')}
           </p>
         </div>
@@ -911,7 +889,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
               {rooms.map((entry) => (
                 <button key={entry.id} type="button" className="fs-cnc__card" onClick={() => setParams({ s: entry.id, space_id: spaceId }, { replace: true })}>
                   <b>{entry.title || entry.id}</b>
-                  <span className="fs-muted">{t('{policy} · {status} · {n} seats', { policy: policyName(entry.policy), status: entry.status, n: entry.participantIds.length })}</span>
+                  <span className="fs-muted">{t('{policy} · {status} · {n} seats', { policy: entry.policy, status: entry.status, n: entry.participantIds.length })}</span>
                 </button>
               ))}
             </section>
@@ -951,7 +929,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
                   <Tag tone={writes ? 'warn' : 'neutral'} icon={writes ? UserCog : Lock} title={writes ? t('This seat may modify things it owns.') : t('This seat holds no tool that can modify anything.')}>
                     {writes ? seat.toolProfile : t('read-only')}
                   </Tag>
-                  {seat.roles.length > 0 && <span className="fs-muted">{seat.roles.map(roleName).join(', ')}</span>}
+                  {seat.roles.length > 0 && <span className="fs-muted">{seat.roles.join(', ')}</span>}
                   <span className="fs-spacer" />
                   <IconButton icon={Megaphone} label={t('Steer {name}', { name: seat.displayName })} size="sm" onClick={() => setSteering({ id: seat.id, text: '' })} />
                   <IconButton icon={UserCog} label={t('Give {name} another role', { name: seat.displayName })} size="sm" onClick={() => setRerole({ id: seat.id, role: config.roles[0]?.id ?? '' })} />
@@ -1021,7 +999,7 @@ export function CouncilScreen({embedded = false}: {embedded?: boolean} = {}) {
         >
           <p className="fs-muted">{t('A role says what is expected. What the seat may reach is recomputed on the server and can only go down.')}</p>
           <select className="fs-field" value={rerole.role} aria-label={t('Role')} onChange={(e) => setRerole({ ...rerole, role: e.target.value })}>
-            {config.roles.map((role) => <option key={role.id} value={role.id}>{roleName(role.id)}</option>)}
+            {config.roles.map((role) => <option key={role.id} value={role.id}>{role.id}</option>)}
           </select>
         </Dialog>
       )}

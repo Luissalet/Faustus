@@ -326,7 +326,7 @@ function TaskCard({ task, open, onToggle, onStop, onKill, onRemove, onRestart, o
           )}
           {task.payload?.rewrites && task.payload.rewrites.length > 0 && (
             <details className="fs-ck__rewrites" data-testid="serve-rewrites">
-              <summary className="fs-sum">{t('Command rewritten by the server ({n} steps)', { n: String(task.payload.rewrites.length) })}</summary>
+              <summary>{t('Command rewritten by the server ({n} steps)', { n: String(task.payload.rewrites.length) })}</summary>
               {task.payload.rewrites.map((r, i) => (
                 <div key={`${r.step}-${i}`} className="fs-ck__rewrite-step">
                   <strong>{r.step}</strong>

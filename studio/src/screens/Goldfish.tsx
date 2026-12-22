@@ -247,7 +247,8 @@ export function GoldfishScreen() {
     <div className="fs-screen fs-gf" data-testid="goldfish">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Write with the side that holds the context, review with workers that have never seen the conversation. A fresh reviewer trips exactly where a future reader will: undefined names, decisions taken in chat and never written down, steps nobody could follow.')}>{t('Goldfish reviews')}</h1>
+          <h1 className="fs-screen__title">{t('Goldfish reviews')}</h1>
+          <p className="fs-prose fs-gf__lede">{t('Write with the side that holds the context, review with workers that have never seen the conversation. A fresh reviewer trips exactly where a future reader will: undefined names, decisions taken in chat and never written down, steps nobody could follow.')}</p>
         </div>
         <Button variant="primary" icon={Fish} label={t('New review')} onClick={() => setCreating((v) => !v)} testId="gf-new" />
       </header>

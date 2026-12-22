@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CLIENT_API_VERSION, CLIENT_VERSION_HEADER, getJson } from './api';
 
 /**
@@ -73,8 +73,6 @@ export interface SparksState {
   recipes: SparkRecipe[];
   jobs: { id: string; kind: string; title: string; state: string; progress?: number | null }[];
   effective?: { endpoint_id: string; model: string; on_sparks: boolean };
-  /** Recipe → the endpoint of its own that Faustus keeps for it, loaded or not. */
-  endpoint_ids?: Record<string, string>;
 }
 
 export const SPARKS_POLL_MS = 3000;
@@ -98,20 +96,12 @@ export function parseSparks(raw: unknown): SparksState | null {
     recipes: Array.isArray(b.recipes) ? (b.recipes as SparkRecipe[]) : [],
     jobs: Array.isArray(b.jobs) ? (b.jobs as SparksState['jobs']) : [],
     effective: b.effective as SparksState['effective'],
-    endpoint_ids: (b.endpoint_ids as SparksState['endpoint_ids']) ?? {},
   };
 }
 
-/** The last reading and when it was made, for whoever only needs a glance (`useModelOfSparks`). */
-let last: { state: SparksState | null; at: number } = { state: null, at: 0 };
-const lastListeners = new Set<() => void>();
-
 export async function loadSparks(signal?: AbortSignal, recipes = true): Promise<SparksState | null> {
   try {
-    const state = parseSparks(await getJson<unknown>(`/api/sparks/status?recipes=${recipes ? 'true' : 'false'}`, signal));
-    last = { state, at: Date.now() };
-    lastListeners.forEach((fn) => fn());
-    return state;
+    return parseSparks(await getJson<unknown>(`/api/sparks/status?recipes=${recipes ? 'true' : 'false'}`, signal));
   } catch {
     return null;
   }
@@ -193,33 +183,6 @@ export function useSparks(active: boolean): { state: SparksState | null; history
     if (active) void refresh();
   }, [active, refresh]);
   return { state, history, refresh };
-}
-
-/**
- * Whether the model a conversation would use is there: `away` (nothing of it is loaded on the Sparks), `loading`, or null
- * when it answers, is not a model of the Sparks, or there is nobody to ask.
- */
-export function modelOfSparks(state: SparksState | null, endpointId: string, model: string): 'away' | 'loading' | null {
-  if (!state?.ok) return null;
-  const chosen = endpointId || (state.effective?.on_sparks ? state.effective.endpoint_id : '');
-  const name = endpointId ? model : model || state.effective?.model || '';
-  const recipe = chosen && Object.entries(state.endpoint_ids ?? {}).find(([, id]) => id === chosen)?.[0];
-  if (!recipe) return null;
-  const its = state.deployments.filter((d) => d.recipe === recipe || (name !== '' && (d.served_model_name === name || d.served?.includes(name))));
-  if (its.some((d) => d.state === 'running')) return null;
-  return its.some((d) => d.state === 'starting') ? 'loading' : 'away';
-}
-
-/** The same, kept up to date with the reading the status bar makes, or with its own where there is no bar (a phone). */
-export function useModelOfSparks(endpointId: string, model: string): 'away' | 'loading' | null {
-  const state = useSyncExternalStore((fn) => { lastListeners.add(fn); return () => { lastListeners.delete(fn); }; }, () => last.state, () => null);
-  useEffect(() => {
-    const read = () => { if (!document.hidden && Date.now() - last.at > SPARKS_IDLE_MS * 0.9) void loadSparks(undefined, false); };
-    const first = window.setTimeout(read, 400);
-    const timer = window.setInterval(read, SPARKS_IDLE_MS);
-    return () => { window.clearTimeout(first); window.clearInterval(timer); };
-  }, []);
-  return modelOfSparks(state, endpointId, model);
 }
 
 /** Binary gigabytes, like the GPU pill and Prometheus's Hoard, so the same Spark reads the same number everywhere. */

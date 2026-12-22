@@ -14,8 +14,10 @@
 }
 
 .fs-cnc__label {
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -30,7 +32,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -143,6 +145,7 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-2);
+  flex-wrap: wrap;
   padding: var(--fs-space-2);
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-control);
@@ -184,8 +187,6 @@
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
-  flex: 1 1 0;
-  min-inline-size: 0;
 }
 
 .fs-cnc__budgets {
@@ -269,7 +270,7 @@
 }
 
 .fs-cnc__seat-id small {
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── Room and ledger, side by side ── */
@@ -314,7 +315,9 @@
 .fs-cnc__turn-head,
 .fs-cnc__turn-state {
   margin: 0;
-  font-size: var(--fs-f0);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -339,9 +342,9 @@
 .fs-cnc__msg[data-hue='1'] { --fs-cnc-hue: var(--fs-info); }
 .fs-cnc__msg[data-hue='2'] { --fs-cnc-hue: var(--fs-success); }
 .fs-cnc__msg[data-hue='3'] { --fs-cnc-hue: var(--fs-warning); }
-.fs-cnc__msg[data-hue='4'] { --fs-cnc-hue: var(--fs-hue-4); }
-.fs-cnc__msg[data-hue='5'] { --fs-cnc-hue: var(--fs-hue-5); }
-.fs-cnc__msg[data-hue='6'] { --fs-cnc-hue: var(--fs-hue-6); }
+.fs-cnc__msg[data-hue='4'] { --fs-cnc-hue: var(--fs-aurora-a); }
+.fs-cnc__msg[data-hue='5'] { --fs-cnc-hue: var(--fs-aurora-b); }
+.fs-cnc__msg[data-hue='6'] { --fs-cnc-hue: var(--fs-aurora-c); }
 
 /* An objection looks like what it is, and it is also SAID in the badge: the
    colour is corroboration, never the only carrier. */
@@ -520,21 +523,6 @@
 @media (max-width: 767px) {
   .fs-cnc__seat-edit {
     align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .fs-cnc__pick {
-    flex: 1 1 0;
-    min-inline-size: 0;
-  }
-
-  .fs-cnc__roles {
-    flex-basis: calc(100% - var(--fs-control-md));
-    order: 1;
-  }
-
-  .fs-cnc__seat-edit > .fs-cnc__name {
-    order: 1;
   }
 
   .fs-cnc__name {

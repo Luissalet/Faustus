@@ -7,29 +7,29 @@
 .fs-voice__visual { align-self: center; text-align: center; }
 .fs-voice { width: min(1000px, calc(100% - 32px)); box-sizing: border-box; align-self: center; }
 .fs-voice__orb { display: block; width: 100%; aspect-ratio: 1; }
-.fs-voice__micstate { font-size: var(--fs-f1); color: var(--fs-text-2); }
+.fs-voice__micstate { font-size: 12px; color: var(--fs-text-2); }
 .fs-voice__heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.fs-voice h2 { margin: 0; font-size: var(--fs-f4); font-weight: 600; letter-spacing: -0.02em; }
-.fs-voice__context { color: var(--fs-text-2); margin: 4px 0 18px; font-size: var(--fs-f1); overflow-wrap: anywhere; }
-.fs-voice__language { display: flex; gap: 10px; align-items: center; font-size: var(--fs-f1); margin: 12px 0; }
+.fs-voice h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
+.fs-voice__context { color: var(--fs-text-2); margin: 4px 0 18px; font-size: 12px; overflow-wrap: anywhere; }
+.fs-voice__language { display: flex; gap: 10px; align-items: center; font-size: 12px; margin: 12px 0; }
 .fs-voice__language select { width: auto; max-width: 65%; }
 .fs-voice__status { display: flex; align-items: baseline; gap: 12px; }
-.fs-voice__status strong { font-size: var(--fs-f3); font-weight: 500; }
-.fs-voice__status span { color: var(--fs-text-2); font-size: var(--fs-f1); font-variant-numeric: tabular-nums; }
-.fs-voice__hint, .fs-voice__settings p { font-size: var(--fs-f1); color: var(--fs-text-2); line-height: 1.6; margin: 8px 0; }
-.fs-voice__error { color: var(--fs-danger); font-size: var(--fs-f2); line-height: 1.5; }
-.fs-voice__transcript { display: grid; gap: 6px; margin: 14px 0; font-size: var(--fs-f1); }
+.fs-voice__status strong { font-size: 17px; font-weight: 500; }
+.fs-voice__status span { color: var(--fs-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fs-voice__hint, .fs-voice__settings p { font-size: 12px; color: var(--fs-text-2); line-height: 1.6; margin: 8px 0; }
+.fs-voice__error { color: var(--fs-danger); font-size: 13px; line-height: 1.5; }
+.fs-voice__transcript { display: grid; gap: 6px; margin: 14px 0; font-size: 12px; }
 .fs-voice textarea, .fs-voice select { background: var(--fs-surface-2); border: 1px solid var(--fs-border-strong); border-radius: 8px; color: var(--fs-text-1); padding: 10px; font: inherit; caret-color: var(--fs-brand); width: 100%; box-sizing: border-box; }
-.fs-voice textarea { resize: vertical; font-size: var(--fs-f2); line-height: 1.5; }
+.fs-voice textarea { resize: vertical; font-size: 14px; line-height: 1.5; }
 .fs-voice__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 12px; }
-.fs-voice button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 38px; background: var(--fs-surface-2); color: var(--fs-text-1); border: 1px solid var(--fs-border); padding: 8px 12px; border-radius: 8px; font: inherit; font-size: var(--fs-f1); cursor: pointer; }
+.fs-voice button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 38px; background: var(--fs-surface-2); color: var(--fs-text-1); border: 1px solid var(--fs-border); padding: 8px 12px; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; }
 .fs-voice button:hover:not(:disabled) { background: var(--fs-surface-3); border-color: var(--fs-border-strong); }
 .fs-voice button.fs-voice__primary { background: var(--fs-brand); color: var(--fs-on-brand); border-color: transparent; font-weight: 600; }
 .fs-voice button.fs-voice__primary:hover:not(:disabled) { background: var(--fs-brand-hover); }
 .fs-voice button:disabled { opacity: 0.5; cursor: not-allowed; }
 .fs-voice button.fs-voice__icon { background: transparent; border-color: transparent; padding: 8px; }
 .fs-voice :is(button, textarea, select, input, summary, a):focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 3px; }
-.fs-voice__settings { padding-top: 6px; font-size: var(--fs-f1); }
+.fs-voice__settings { padding-top: 6px; font-size: 12px; }
 .fs-voice__settings summary { display: flex; align-items: center; gap: 7px; cursor: pointer; width: fit-content; color: var(--fs-text-2); }
 .fs-voice__settings label { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
 .fs-voice__silence { border: 1px solid var(--fs-border); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
@@ -37,7 +37,7 @@
 .fs-voice__silence label { margin: 6px 0; }
 .fs-voice__latency { font-variant-numeric: tabular-nums; }
 /* Subtitle of what is being spoken: the word being said is lit as it is said. */
-.fs-voice__subtitle { margin: 10px 0 4px; min-block-size: 3em; font-size: var(--fs-f3); line-height: 1.5; color: var(--fs-text-2); overflow-wrap: anywhere; }
+.fs-voice__subtitle { margin: 10px 0 4px; min-block-size: 3em; font-size: 15px; line-height: 1.5; color: var(--fs-text-2); overflow-wrap: anywhere; }
 .fs-voice__word { padding: 0 1px; border-radius: 4px; transition: background-color var(--fs-duration-fast) linear, color var(--fs-duration-fast) linear; }
 .fs-voice__word[data-state="done"] { color: var(--fs-text-1); }
 .fs-voice__word[data-state="now"] { color: var(--fs-on-brand); background: var(--fs-brand); }
@@ -45,7 +45,7 @@
 /* The breakdown opens on hover or keyboard focus, not only as a mouse-only title. */
 .fs-voice__timeline-wrap { position: relative; }
 .fs-voice__timeline:focus-visible { outline: 2px solid var(--fs-accent, currentColor); outline-offset: 2px; border-radius: 4px; }
-.fs-voice__timeline-detail { display: none; margin: 4px 0 0; padding: 8px 10px; font: inherit; font-size: var(--fs-f1); text-align: left; white-space: pre-line; border: 1px solid var(--fs-border); border-radius: 6px; background: var(--fs-surface-2); color: inherit; }
+.fs-voice__timeline-detail { display: none; margin: 4px 0 0; padding: 8px 10px; font: inherit; font-size: 12px; text-align: left; white-space: pre-line; border: 1px solid var(--fs-border); border-radius: 6px; background: var(--fs-surface-2); color: inherit; }
 .fs-voice__timeline:hover + .fs-voice__timeline-detail,
 .fs-voice__timeline:focus + .fs-voice__timeline-detail,
 .fs-voice__timeline-detail:hover { display: block; }

@@ -44,7 +44,7 @@
 /* The trace: brand by default; the busiest card's level recolours it. */
 .fs-vitals__trace {
   flex: none;
-  color: var(--fs-lit);
+  color: var(--fs-brand);
   overflow: visible;
 }
 
@@ -126,7 +126,7 @@
 }
 
 .fs-vitals__model[data-off] {
-  color: var(--fs-text-3);
+  color: var(--fs-warning);
 }
 
 /* The one thing that shouts. */
@@ -136,7 +136,8 @@
   background: var(--fs-warning);
   color: var(--fs-on-brand);
   font-weight: 600;
-  font-size: var(--fs-f0);
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
 }
 
 .fs-vitals[data-spill] {
@@ -311,7 +312,7 @@
 
 .fs-vt__idx {
   margin-inline-end: var(--fs-space-1);
-  color: var(--fs-lit);
+  color: var(--fs-brand);
 }
 
 .fs-vt__models {
@@ -367,7 +368,7 @@
 
 .fs-vt__foot {
   margin: var(--fs-space-3) 0 0;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   color: var(--fs-text-3);
 }
 

@@ -23,7 +23,7 @@ export { MermaidView, type MermaidViewProps } from './MermaidView';
 export { ChartBlock, type ChartBlockProps } from './ChartBlock';
 export {
   describeError,
-  errorInWords, friendlyError,
+  friendlyError,
   ERROR_CATEGORIES,
   type ErrorCategory,
   type ErrorDescription,

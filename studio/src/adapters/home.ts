@@ -10,8 +10,6 @@ export interface ProjectSummary {
 }
 
 export interface SessionSummary {
-  /** Set when an app, a schedule or a job opened it, not the person. */
-  origin?: unknown;
   id: string;
   name: string;
   model?: string | null;

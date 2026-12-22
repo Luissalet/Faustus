@@ -1,4 +1,3 @@
-import { appPurpose } from '../../adapters/appPurpose';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, LayoutGrid, Maximize2, Minimize2, Pin, RotateCw, Undo2, X } from 'lucide-react';
 import { Button, IconButton } from '../../components';
@@ -111,7 +110,7 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
     const rows = (apps ?? []).filter(a => {
       if (group === 'pins' && !pins.includes(a.id)) return false;
       if (group === 'running' && a.state !== 'running') return false;
-      const fields = [a.id, a.name, a.purpose, appPurpose(a.id, a.purpose)].map(fold);
+      const fields = [a.id, a.name, a.purpose].map(fold);
       return terms.every(term => fields.some(value => value.includes(term)));
     });
     return rows.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id))
@@ -183,7 +182,7 @@ function Picker({ sessionId, current, onPicked, onCancel }: {
                     <AppIcon app={app} />
                     <span className="fs-appdock__titles">
                       <span className="fs-appdock__name">{app.name}</span>
-                      {app.purpose && <span className="fs-appdock__purpose" title={app.purpose}>{appPurpose(app.id, app.purpose)}</span>}
+                      {app.purpose && <span className="fs-appdock__purpose">{app.purpose}</span>}
                     </span>
                     {busyId === app.id
                       ? <span className="fs-appdock__starting" role="status"><span className="fs-appdock__spin" aria-hidden="true" />{t('Starting {name}…', { name: app.name })}</span>
@@ -236,7 +235,6 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     const target = frameRef.current?.contentWindow;
     if (target && origin) target.postMessage({ hoardDock: 1, ...message }, origin);
   }, [origin]);
-  const greet = useCallback(() => post({ type: 'dock/hello', host: 'faustus', theme: currentTheme(), locale: getLang(), session: sessionId }), [post, sessionId]);
 
   const settle = useCallback((ok: boolean) => {
     const pending = waiters.current;
@@ -249,7 +247,6 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     if (!sessionId || !origin) return;
     return registerFrame(sessionId, {
       post,
-      greet,
       isReady: () => readyRef.current,
       whenReady: ms => new Promise<boolean>(resolve => {
         if (readyRef.current) { resolve(true); return; }
@@ -258,7 +255,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
         waiters.current.push(done);
       }),
     });
-  }, [sessionId, origin, post, greet]);
+  }, [sessionId, origin, post]);
 
   // What the page says, only from the frame this tab made and from that page's own origin.
   useEffect(() => {
@@ -301,7 +298,7 @@ export default function AppDock({ sessionId, hidden, maximized, onToggleMaximize
     setBridge('pending');
     window.clearTimeout(timer.current);
     if (sessionId) void postDockState({ session: sessionId, ready: false });
-    greet();
+    post({ type: 'dock/hello', host: 'faustus', theme: currentTheme(), locale: getLang(), session: sessionId });
     timer.current = window.setTimeout(() => { if (!readyRef.current) { setBridge('none'); settle(false); } },
       canvas ? CANVAS_HANDSHAKE_MS : HANDSHAKE_MS);
   };

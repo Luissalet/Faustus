@@ -256,7 +256,7 @@ export function AgentPage({ space, agentId, onClose, onOpenDm, onOpenTask }: Age
             </div>
             {data.proposals.some((p) => p.status !== 'pending') && (
               <details className="fs-agp-history">
-                <summary className="fs-sum">{t('Earlier proposals')}</summary>
+                <summary>{t('Earlier proposals')}</summary>
                 <ul>{data.proposals.filter((p) => p.status !== 'pending').map((p) => (
                   <li key={p.id}><strong>{p.status === 'accepted' ? t('Accepted') : t('Discarded')}</strong> · {p.reason} <time>{stamp(p.decided_at)}</time></li>
                 ))}</ul>

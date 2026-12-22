@@ -1,6 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from './api';
-import { listen, needWhileHidden } from './liveEvents';
 import { t } from '../i18n';
 
 /**
@@ -134,8 +133,6 @@ export interface FrameHandle {
   post: (message: Record<string, unknown>) => void;
   isReady: () => boolean;
   whenReady: (ms: number) => Promise<boolean>;
-  /** Say hello again: the server started anew and does not know what this page can do. */
-  greet: () => void;
 }
 const frames = new Map<string, FrameHandle>();
 
@@ -175,53 +172,71 @@ async function relayCall(session: string, call: CallEvent, openPanel: () => void
 }
 
 /**
- * Hears what the server tells the chat for as long as it is on screen, over the one connection all the windows share
- * (`liveEvents.ts`): an `open` from the agent opens the App tab, `call`/`changed`/`cursor` are relayed to the framed page.
+ * Keeps the chat's event stream open for as long as the chat is on screen: an `open` from the agent opens the
+ * App tab, `call`/`changed`/`cursor` are relayed to the framed page.
  */
 export function useAppDockEvents(session: string | null, openPanel: () => void): void {
   const openRef = useRef(openPanel);
   openRef.current = openPanel;
   useEffect(() => {
-    if (!session) return;
+    if (!session || typeof EventSource === 'undefined') return;
     const sid = session;
+    const source = new EventSource('/api/app-dock/events?session=' + encodeURIComponent(sid));
     let quiet = false; // the next `open` is our own re-registration after a reload, not the agent's request
-    const hear = (event: string, d: Record<string, any>) => {
-      if (event === 'hello') {
-        const docked = (d.docked ?? {}) as Partial<DockServerState>;
-        if (docked.app_id) {
-          setSel(sid, { appId: docked.app_id, name: docked.name || docked.app_id, url: docked.url || readSel(sid)?.url || '',
-            project: docked.project || undefined, canUndo: docked.can_undo, openId: docked.open_id });
-        } else {
-          const local = readSel(sid);
-          if (local && !quiet) { quiet = true; void openApp(sid, local.appId, local.project).catch(() => { quiet = false; }); }
-        }
-      } else if (event === 'open') {
-        if (d.app) {
-          setDockNotice(sid, null);
-          setSel(sid, { appId: String(d.app), name: String(d.name || d.app), url: String(d.url || ''),
-            project: typeof d.project === 'string' ? d.project : undefined,
-            openId: typeof d.open_id === 'string' ? d.open_id : undefined });
-        }
-        if (quiet) { quiet = false; const frame = frames.get(sid); if (frame?.isReady()) frame.greet(); return; }
-        openRef.current();
-      } else if (event === 'close') {
-        setSel(sid, null);
-        setDockNotice(sid, null);
-      } else if (event === 'canvas') {
-        const current = readSel(sid);
-        if (current) setSel(sid, { ...current, canUndo: d.can_undo === true });
-        const code = notices.get(sid)?.code;
-        if (d.connection_ok === true && (code === 'vitruvius_token' || code === 'vitruvius_unavailable')) setDockNotice(sid, null);
-      } else if (event === 'canvas-error') {
-        setDockNotice(sid, { code: String(d.code || ''), message: String(d.message || '') });
-        if (!quiet) openRef.current();
-        quiet = false;
-      } else if (event === 'call') void relayCall(sid, d as CallEvent, () => openRef.current());
-      else if (event === 'changed') frames.get(sid)?.post({ type: 'dock/changed', server: d.server, tool: d.tool });
-      else if (event === 'cursor') frames.get(sid)?.post({ type: 'dock/cursor', actor: d.actor, state: d.state });
+    const parse = (event: Event): Record<string, any> => {
+      try { return JSON.parse((event as MessageEvent).data) ?? {}; } catch { return {}; }
     };
-    const stop = listen(sid, 'dock', hear);
-    const need = needWhileHidden(() => !!readSel(sid));      // the agent acts in the app through this page, looked at or not
-    return () => { stop(); need(); };
+    source.addEventListener('hello', event => {
+      const docked = (parse(event).docked ?? {}) as Partial<DockServerState>;
+      if (docked.app_id) {
+        setSel(sid, { appId: docked.app_id, name: docked.name || docked.app_id, url: docked.url || readSel(sid)?.url || '',
+          project: docked.project || undefined, canUndo: docked.can_undo, openId: docked.open_id });
+      } else {
+        const local = readSel(sid);
+        if (local) { quiet = true; void openApp(sid, local.appId, local.project).catch(() => { quiet = false; }); }
+      }
+    });
+    source.addEventListener('open', event => {
+      // The browser also fires a bare open when the stream connects; only the server's message is a request.
+      if (!(event instanceof MessageEvent)) return;
+      const d = parse(event);
+      if (d.app) {
+        setDockNotice(sid, null);
+        setSel(sid, { appId: String(d.app), name: String(d.name || d.app), url: String(d.url || ''),
+          project: typeof d.project === 'string' ? d.project : undefined,
+          openId: typeof d.open_id === 'string' ? d.open_id : undefined });
+      }
+      if (quiet) { quiet = false; return; }
+      openRef.current();
+    });
+    source.addEventListener('close', () => {
+      setSel(sid, null);
+      setDockNotice(sid, null);
+    });
+    source.addEventListener('canvas', event => {
+      const data = parse(event);
+      const current = readSel(sid);
+      if (current) setSel(sid, { ...current, canUndo: data.can_undo === true });
+      const code = notices.get(sid)?.code;
+      if (data.connection_ok === true && (code === 'vitruvius_token' || code === 'vitruvius_unavailable')) {
+        setDockNotice(sid, null);
+      }
+    });
+    source.addEventListener('canvas-error', event => {
+      const data = parse(event);
+      setDockNotice(sid, { code: String(data.code || ''), message: String(data.message || '') });
+      if (!quiet) openRef.current();
+      quiet = false;
+    });
+    source.addEventListener('call', event => { void relayCall(sid, parse(event) as CallEvent, () => openRef.current()); });
+    source.addEventListener('changed', event => {
+      const d = parse(event);
+      frames.get(sid)?.post({ type: 'dock/changed', server: d.server, tool: d.tool });
+    });
+    source.addEventListener('cursor', event => {
+      const d = parse(event);
+      frames.get(sid)?.post({ type: 'dock/cursor', actor: d.actor, state: d.state });
+    });
+    return () => source.close();
   }, [session]);
 }

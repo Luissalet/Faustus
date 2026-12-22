@@ -370,10 +370,6 @@ function Board({ boardId, title, sessionId, hidden, maximized, onToggleMaximize,
   /* what the server says: the agent's edits, its cursor, a new title */
   useEffect(() => onSurfaceEvent((ev) => {
     const d = ev.data;
-    if (ev.event === 'missed') {      // some edits could not be told: the whole board again, once what is ours has left
-      void flush().then(() => getBoard(boardId)).then((r) => { docRef.current = r.doc; undoRef.current = []; redoRef.current = []; rebuild(r.doc, new Set()); bump(); }).catch(() => undefined);
-      return;
-    }
     if (d.kind !== 'pizarra' || d.id !== boardId) return;
     if (ev.event === 'patch') {
       if (d.origin === CLIENT_ID) return;

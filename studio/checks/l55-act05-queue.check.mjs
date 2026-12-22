@@ -31,7 +31,7 @@ try {
   assert.equal(items.length, 3);
   assert.deepEqual(items[0], {
     kind: 'agent_run', id: 'run-1', sessionId: 's1', label: 'Chat 1', status: 'queued',
-    position: 2, etaSeconds: null, startedAt: 1000, elapsedS: 5, waitingFor: '', reorderable: true,
+    position: 2, etaSeconds: null, startedAt: 1000, elapsedS: 5, reorderable: true,
   });
   assert.equal(items[1].reorderable, false);
   assert.deepEqual(

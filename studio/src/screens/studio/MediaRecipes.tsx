@@ -28,7 +28,7 @@ function RecipeForm({onInsert}:{onInsert:(text:string)=>void}) {
   return <section aria-label={t('Media recipe')}>
     <h3>{t('Media recipe')}</h3><p>{t('Choose a recipe, check its requirements and add it to your message. This does not start a render.')}</p>
     {!recipe&&error&&<p role="alert">{error}</p>}
-    {!!broken.length&&<details><summary className="fs-sum">{t('Recipes that could not be loaded')}</summary><ul>{broken.map(item=><li key={item.file}>{item.file}: {item.reason}</li>)}</ul></details>}
+    {!!broken.length&&<details><summary>{t('Recipes that could not be loaded')}</summary><ul>{broken.map(item=><li key={item.file}>{item.file}: {item.reason}</li>)}</ul></details>}
     {!recipes?(error?<Button label={t('Retry')} onClick={()=>setRetry(n=>n+1)}/>:<p role="status">{t('Loading…')}</p>):<>
       {!recipes.length?<p>{t('No media recipes are installed.')}</p>:<label>{t('Recipe')}<select value={selected} onChange={event=>{pending.current?.abort();setChecking(false);setSelected(event.target.value);setValues({});setError('');setStatus('');}}><option value="">{t('Choose a recipe')}</option>{recipes.map(item=><option key={item.id} value={item.id}>{item.title||item.id} · {item.version}</option>)}</select></label>}
       {recipe&&<><p>{recipe.description}</p>
@@ -36,7 +36,7 @@ function RecipeForm({onInsert}:{onInsert:(text:string)=>void}) {
           {field.type==='enum'||field.type==='boolean'?<select value={values[field.name]??String(field.default??'')} onChange={event=>change(field.name,event.target.value)}><option value="">{t('Default')}</option>{(field.type==='boolean'?[true,false]:field.choices||[]).map(choice=><option key={String(choice)} value={String(choice)}>{String(choice)}</option>)}</select>:<input value={values[field.name]??String(field.default??'')} maxLength={field.max_len??2000} inputMode={['number','integer','seed'].includes(field.type)?'decimal':undefined} onChange={event=>change(field.name,event.target.value)}/>}
           {field.type==='artifact'&&<small>{t('Use the image name already uploaded to the engine, not a local file path or a chat attachment ID.')}</small>}
         </label>)}
-        <details><summary className="fs-sum">{t('Required models')}</summary><ul>{recipe.models?.map(model=><li key={model.name}>{model.name} · {model.license||t('Unknown')}</li>)}</ul></details>
+        <details><summary>{t('Required models')}</summary><ul>{recipe.models?.map(model=><li key={model.name}>{model.name} · {model.license||t('Unknown')}</li>)}</ul></details>
         {status&&<p role="status">{status}</p>}
         {error&&<p role="alert">{error}</p>}
         <div className="fs-panel__row"><Button label={t('Check requirements')} loading={checking} onClick={()=>void check()}/><Button label={t('Add to message')} onClick={()=>{try{onInsert(recipeMessage(recipe,recipeInputs(recipe,values)));setStatus(t('Added to your draft. Review it before sending.'));}catch(error){setError((error as Error).message);}}}/></div>

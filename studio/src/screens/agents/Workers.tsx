@@ -79,7 +79,7 @@ function VerificationBlock({ v }: { v: Verification }) {
       )}
       {!v.ok && v.output_tail && (
         <details className="fs-wk__tail">
-          <summary className="fs-sum">{t('output')}</summary>
+          <summary>{t('output')}</summary>
           <pre>{v.output_tail.slice(-1500)}</pre>
         </details>
       )}
@@ -230,7 +230,7 @@ function JobRow({ job, expanded, onToggle, onCancel, onBoard }: { job: DispatchJ
           {res && res.lock_conflicts.length > 0 && <div className="fs-wk__muted">{t('Writes refused by the file locks')}: {res.lock_conflicts.join('; ')}</div>}
           {res && res.dropped_tasks > 0 && <div className="fs-wk__error">{t('{n} task(s) were not run (max 4 per job) — run them again.', { n: res.dropped_tasks })}</div>}
           <details className="fs-wk__tasks">
-            <summary className="fs-sum">
+            <summary>
               {tn(job.tasks.length, '{n} task', '{n} tasks')} · {job.workspace || t('no folder')} · {job.model}
               {job.verify && job.verify !== 'auto' ? ` · ${t('verify')}: ${job.verify}` : ''}
             </summary>
@@ -526,7 +526,7 @@ export function Workers({ agent: agentParam, runner: runnerParam }: WorkersProps
         </p>
       </form>
 
-      {error && <div className="fs-wk__error">{t('Could not read the jobs: {why}', { why: error })}</div>}
+      {error && <div className="fs-wk__error">No he podido leer los trabajos: {error}</div>}
       {jobs === null ? (
         <div className="fs-wk__list">
           <Skeleton label={t('Loading the jobs')} height="44px" count={2} radius="panel" />

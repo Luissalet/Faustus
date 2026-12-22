@@ -239,7 +239,7 @@ const mod = await load(join('adapters', 'sideThreads.ts'), 'side-threads.mjs');
   assert(src.includes('<SideThreadsPanel'), 'Studio.tsx must render SideThreadsPanel');
   assert(src.includes("from './studio/ExploreDialog'"), 'Studio.tsx must import ExploreDialog');
   assert(src.includes('<ExploreDialog'), 'Studio.tsx must render ExploreDialog');
-  assert(/talk = useSteady<TranscriptHandlers>\(\{[\s\S]*?\n\s+onExplore,/.test(src), 'Studio.tsx must wire onExplore into <Transcript>');
+  assert(src.includes('onExplore={onExplore}'), 'Studio.tsx must wire onExplore into <Transcript>');
   assert(src.includes('data-testid="studio-open-side-threads"') || src.includes("testId=\"studio-open-side-threads\""), 'Studio.tsx must expose a way to open the side threads panel');
 }
 
@@ -252,7 +252,7 @@ const mod = await load(join('adapters', 'sideThreads.ts'), 'side-threads.mjs');
   assert(!src.includes("t('Side threads')"), 'Studio.tsx must not still show the old "Side threads" popover label');
   assert(src.includes("from './studio/CondenseDialog'"), 'Studio.tsx must import CondenseDialog');
   assert(src.includes('<CondenseDialog'), 'Studio.tsx must render CondenseDialog');
-  assert(/talk = useSteady<TranscriptHandlers>\(\{[\s\S]*?\n\s+onCondense:/.test(src), 'Studio.tsx must wire onCondense into <Transcript>');
+  assert(src.includes('onCondense={') && src.includes('onCondense'), 'Studio.tsx must wire onCondense into <Transcript>');
   assert(src.includes('onExpandCondensed'), 'Studio.tsx must wire onExpandCondensed into <Transcript>');
   assert(src.includes('onRegenerateTurn={onRegenerateTurn}'), 'Studio.tsx must wire onRegenerateTurn into <SideThreadsPanel>');
   assert(src.includes('refreshStaleWires'), 'Studio.tsx must fetch/apply the F1 stale-turns map');

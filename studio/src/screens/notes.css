@@ -23,6 +23,7 @@
   border-radius: var(--fs-radius-panel);
   background: var(--fs-glass);
   box-shadow: var(--fs-panel-shadow);
+  backdrop-filter: blur(10px);
 }
 
 .fs-notes__quick-type {
@@ -61,9 +62,7 @@
 
 .fs-notes__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  align-items: start;
-  gap: 8px;
+  gap: var(--fs-space-3);
   /* The screen's entrance animation leaves every child in its own stacking
      context; the grid sits above what follows it so an open card menu
      that hangs below the grid still receives the click. */
@@ -93,6 +92,7 @@
 }
 
 .fs-note:hover {
+  translate: 0 -2px;
   box-shadow: var(--fs-lift-shadow);
 }
 
@@ -127,20 +127,13 @@
 .fs-note--purple { background-color: color-mix(in srgb, #c678dd 16%, var(--fs-surface-1)); } /* guard-ok: note colour, stored with the note */
 
 .fs-note__head {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--fs-space-1);
 }
 
-.fs-note__head:has(> .fs-note__check) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
 .fs-note__grip {
-  position: absolute;
-  inset-inline-start: -13px;
   color: var(--fs-text-3);
   opacity: 0;
   transition: opacity var(--fs-duration-fast) var(--fs-ease);
@@ -202,7 +195,7 @@
 }
 
 .fs-note__link {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-note__items {
@@ -239,7 +232,7 @@
 }
 
 .fs-note__agent-status {
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-info);
 }
 
@@ -274,7 +267,7 @@
   background: var(--fs-glass);
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-note__tag--due[data-today] {
@@ -327,7 +320,7 @@
   background: transparent;
   color: var(--fs-text-1);
   font: inherit;
-  font-size: var(--fs-f3);
+  font-size: 1.1rem;
   font-weight: 600;
   padding: 4px 0;
 }
@@ -415,6 +408,8 @@
   gap: 4px;
   color: var(--fs-text-3);
   font-size: var(--fs-label-size);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .fs-note-editor__colors {
@@ -481,7 +476,7 @@
   align-items: center;
   gap: 4px;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 @media (max-width: 767px) {

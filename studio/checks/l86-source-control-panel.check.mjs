@@ -58,7 +58,7 @@ const read = (p) => readFileSync(path(p), 'utf8').replace(/\r\n/g, '\n'); // CRL
   const src = read('studio/src/screens/Project.tsx');
   assert.ok(src.includes("import { SourceControlPanel } from './source-control/SourceControlPanel';"), 'Project.tsx must import SourceControlPanel');
   // 6b7ada99 turned the project tabs into collapsible sections: the repos one is a <details> opened by ?tab=repos.
-  assert.match(src, /rawTab === 'repos'[^]*?<summary[^>]*>\{t\('Repositories'\)\}<\/summary>/, "Project.tsx must have a Repositories section opened by the 'repos' tab");
+  assert.match(src, /rawTab === 'repos'[^]*?<summary>\{t\('Repositories'\)\}<\/summary>/, "Project.tsx must have a Repositories section opened by the 'repos' tab");
   assert.match(src, /<SourceControlPanel projectId=\{project\.id\}\s*\/>/, "the 'repos' tab must mount <SourceControlPanel projectId={project.id} />");
   assert.ok(!/icon=\{GitBranch\}\s*\n\s*label=\{t\('Source control'\)\}/.test(src), 'the old lote-81 "Source control" header button must be gone');
   assert.ok(src.includes('/source-control?project='), 'Project.tsx must still link to /source-control?project=<id> ("Open full screen")');
@@ -106,7 +106,7 @@ const read = (p) => readFileSync(path(p), 'utf8').replace(/\r\n/g, '\n'); // CRL
   const src = read('studio/src/screens/Studio.tsx');
   assert.ok(/icon=\{GitBranch\}[\s\S]{0,200}?panelDispatch\(\{ type: 'open', tab: 'git' \}\)/.test(src), 'Studio.tsx must offer a GitBranch icon button that opens the git panel tab');
   assert.ok(src.includes("value === 'git'") && src.includes("panelDispatch({ type: 'open', tab: 'git' })"), 'Studio.tsx must open the git tab from ?panel=git');
-  assert.ok(src.includes("onOpenSourceControl: () => panelDispatch({ type: 'open', tab: 'git' })") && src.includes('{...talk}'), 'Studio.tsx must wire onOpenSourceControl into <Transcript>');
+  assert.ok(src.includes('onOpenSourceControl={() => panelDispatch({ type: \'open\', tab: \'git\' })}'), 'Studio.tsx must wire onOpenSourceControl into <Transcript>');
 }
 
 // ── Transcript.tsx: the git_policy chip becomes a real, clickable button

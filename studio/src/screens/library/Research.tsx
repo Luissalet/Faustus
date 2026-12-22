@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton } from '../../components';
 import { relativeTime } from '../../adapters/home';
-import { categoryLabel, deleteResearch, discussResearch, exportFormats, exportUrl, loadResearchLibrary, reportUrl, researchDetail, setResearchArchived, type ResearchDetail, type ResearchItem, type ResearchSort } from '../../adapters/research';
+import { deleteResearch, discussResearch, exportFormats, exportUrl, loadResearchLibrary, reportUrl, researchDetail, setResearchArchived, type ResearchDetail, type ResearchItem, type ResearchSort } from '../../adapters/research';
 import { t, tn } from '../../i18n';
 import { safeExternal } from '../../lib/markdown';
 import { BulkBar, Highlight, SelectToggle, useSelection } from './parts';
@@ -149,7 +149,7 @@ export function ResearchLibrary({ query, say, archived = false }: { query: strin
                         <Highlight text={item.query || t('Untitled research')} needle={query} />
                         {item.status && item.status !== 'done' && item.status !== 'completed' && <span className="fs-lib__badge" data-tone="warning">{item.status}</span>}
                       </span>
-                      <span className="fs-lib__meta">{[item.category && categoryLabel(item.category), tn(item.sourceCount, '{n} source', '{n} sources'), item.duration, item.rounds ? t('{n} rounds', { n: item.rounds }) : '', relativeTime(item.completedAt || item.startedAt)].filter(Boolean).join(' · ')}</span>
+                      <span className="fs-lib__meta">{[item.category, tn(item.sourceCount, '{n} source', '{n} sources'), item.duration, item.rounds ? t('{n} rounds', { n: item.rounds }) : '', relativeTime(item.completedAt || item.startedAt)].filter(Boolean).join(' · ')}</span>
                     </span>
                     {open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                   </button>

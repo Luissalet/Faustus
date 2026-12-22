@@ -3,7 +3,38 @@ import { GlobalApprovalControl } from '../../shell/GlobalApprovalControl';
 import { t, tn, useLang } from '../../i18n';
 import { usePlatform } from '../../shell/platform';
 import { Link } from 'react-router';
-import { ArrowUp, AudioLines, BookOpen, Bot, Brain, ChevronDown, Clock, Database, EyeOff, FileText, FolderOpen, Gauge, Globe, Layers, ListTodo, Loader2, MessageSquare, Mic, MicOff, Paperclip, Pin, Plug, Plus, RefreshCw, SlidersHorizontal, Square, Telescope, Terminal, Theater, Timer, Users, X } from 'lucide-react';
+import {
+  ArrowUp,
+  AudioLines,
+  Bot,
+  BookOpen,
+  Brain,
+  Database,
+  EyeOff,
+  FileText,
+  FolderOpen,
+  Gauge,
+  Globe,
+  Layers,
+  Telescope,
+  ListTodo,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Paperclip,
+  Pin,
+  Plug,
+  Plus,
+  Loader2,
+  RefreshCw,
+  SlidersHorizontal,
+  Square,
+  Terminal,
+  Theater,
+  Timer,
+  Users,
+  X,
+} from 'lucide-react';
 import { Close as ClosePopover } from '@radix-ui/react-popover';
 import { VoiceNoteTray } from './VoiceNote';
 import type { Dictation } from '../../adapters/speech';
@@ -61,7 +92,7 @@ import { createFileDropSession, isFileDrag } from '../../lib/file-drop';
 import {REFERENCE_ROLES} from '../../lib/image-references';
 import {MediaRecipes} from './MediaRecipes';
 import { createAttachmentUploads, type PendingAttachment } from '../../lib/attachment-uploads';
-import { prepareChat, type ContextOverrides, type DocContextRef } from '../../adapters/chat';
+import type { ContextOverrides, DocContextRef } from '../../adapters/chat';
 import { ContextPanel, pruneOverrides } from './ContextPanel';
 import { COMPOSER_CONTEXT_EVENT, type ComposerContextDetail } from '../../lib/docSession';
 import { addMaterial } from '../../adapters/sideThreads';
@@ -172,7 +203,7 @@ export interface ComposerProps {
   onCancelTask?: () => void;
   onCancelWork?: () => void;
   onSteer?: (text: string, composition?: string) => void;
-  onQueueSend?: (text: string, composed?: string) => void;
+  onQueueSend?: (text: string) => void;
   onVoice?: () => void;
   voiceActive?: boolean;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
@@ -476,13 +507,8 @@ export function Composer({
   }, [docContext]);
   /** A sent turn has consumed its attached context — cleared here so the
    *  next message starts from nothing, exactly like attachments do. */
-  /* Enter while something is still getting ready (an upload, the chat's own settings, the list of models)
-     is not lost: it goes out by itself the moment it can. Touching the text takes it back. */
-  const [armed, setArmed] = useState(false);
-  const blocked = uploads.hasPending() || Boolean(preparing) || Boolean(sendBlocked && !busy);
   const trySend = () => {
-    if (blocked) { if (draftRef.current.trim() || attachments.length || uploads.hasPending()) setArmed(true); return; }
-    setArmed(false);
+    if (uploads.hasPending() || preparing || (sendBlocked && !busy)) return;
     flushDraft();
     // `draftRef`, not `draft`: the ref is written synchronously on every
     // keystroke while the state behind `draft` is a render behind. Typing
@@ -513,16 +539,6 @@ export function Composer({
         setLocalDraft(draftPropRef.current);
       }
     }, 0);
-  };
-
-  /** The box's text, held until this turn ends. */
-  const queueDraft = () => {
-    flushDraft();
-    const text = draftRef.current.trim();
-    if (!text || !onQueueSend) return;
-    remember(text);
-    historyRef.current = { list: loadHistory(), index: -1, recalled: null };
-    onQueueSend(text, composition.id);
   };
 
   /* ── CMP-09/CMP-12: strategy profile + recipe, persisted server-side per
@@ -734,14 +750,8 @@ export function Composer({
     if (el) autosizeBatcher.current?.push(el);
   }, []);
 
-  const sendNow = useRef(trySend);
-  sendNow.current = trySend;
-  useEffect(() => { if (armed && !blocked) sendNow.current(); }, [armed, blocked]);
-
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const el = event.target;
-    setArmed(false);
-    if (sessionId && el.value) prepareChat(sessionId);
     setDraft(el.value);
     scheduleAutosize();
     refreshSuggestions(el.value, el.selectionStart ?? el.value.length);
@@ -841,9 +851,7 @@ export function Composer({
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      // Alt+Enter waits its turn; Enter steers the one that is working.
-      if (event.altKey && busy && onQueueSend) queueDraft();
-      else trySend();
+      trySend();
       return;
     }
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -897,67 +905,9 @@ export function Composer({
   const genLabel = describeGen(gen);
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && pendingFiles.length === 0;
 
-  /* On a phone these three go inside the «+», so the bar keeps to attach, model, voice and send. */
-  const phone = platform === 'mobile';
-  const modeKeys = (
-        <div className="fs-studio__seg" role="radiogroup" aria-label={t('Mode')}>
-          <span className="fs-studio__seg-thumb" data-mode={knobs.mode} aria-hidden="true" />
-          <button
-            type="button"
-            role="radio"
-            aria-checked={knobs.mode === 'chat'}
-            aria-label={t('Chat')}
-            onClick={() => setKnobs((k) => ({ ...k, mode: 'chat' }))}
-            data-testid="studio-mode-chat"
-          >
-            <MessageSquare size={13} aria-hidden="true" /> <span className="fs-studio__seg-label">{t('Chat')}</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={knobs.mode === 'agent'}
-            aria-label={t('Agent')}
-            onClick={() => setKnobs((k) => ({ ...k, mode: 'agent' }))}
-            data-testid="studio-mode-agent"
-          >
-            <Bot size={13} aria-hidden="true" /> <span className="fs-studio__seg-label">{t('Agent')}</span>
-          </button>
-        </div>
-  );
-  const thinkKey = onSetThinkMode && thinkingControlsAvailable(modelName, { thinking_supported: thinkingSupported }) && (
-          <ThinkModeChip mode={thinkMode} chosen={thinkChosen} onPick={onSetThinkMode}
-            levels={reasoningLevels} effort={thinkEffort} effortPick={effortPick}
-            onPickEffort={onSetThinkEffort}
-            thinkingToggle={thinkingToggle} thinkingOn={thinkingOn} onSetThinkingOn={onSetThinkingOn} />
-        );
-  const settings = (
-          <Popover placement="composer" className="fs-studio__conversation-options" testId="conversation-options" trigger={<button type="button" className="fs-studio__chip fs-studio__settings-key" title={t('Conversation settings')} aria-label={t('Conversation settings')} data-testid="conversation-options-trigger"><SlidersHorizontal size={13} aria-hidden="true" /><span>{t('Settings')}</span></button>}>
-            <section className="fs-conversation-options" aria-label={t('Conversation settings')}>
-
-              {knobs.mode === 'agent' && (
-                <Choice label={t('Autonomy')}>
-                  <AutonomyPresetSelector
-                    preset={knobs.autonomyPreset ?? 'supervised'}
-                    onPick={(value) => onSetAutonomyPreset ? onSetAutonomyPreset(value) : setKnobs((k) => ({ ...k, autonomyPreset: value }))}
-                    onReset={onSetAutonomyPreset ? () => onSetAutonomyPreset(null) : undefined}
-                  />
-                </Choice>
-              )}
-              <Choice label={t('Permissions, in every chat')}><GlobalApprovalControl /></Choice>
-              <Choice label={t('Care per turn')}><StrategyProfileSelector profile={strategyProfile} onPick={pickStrategyProfile} /></Choice>
-              <Choice label={t('Recipe')}><RecipeSelector recipeId={activeRecipeId} recipes={recipes} onPick={pickRecipe} /></Choice>
-              <Choice label={t('Behaviour mode')}><BehaviorModeSelector modes={behaviorModes} activeId={behaviorModeId} onPick={onPickBehaviorMode} /></Choice>
-              <Choice label={t('Context it takes')}>{chatModeChip}</Choice>
-              <Choice label={t('Connectors')}><SessionConnectorsSelector sessionId={sessionId} /></Choice>
-              <Choice label={t('Wait for the first word')}>{onSetInitialResponseTimeout && <InitialResponseSelector current={initialResponseTimeoutS} pick={initialResponseTimeoutPick} onPick={onSetInitialResponseTimeout} />}</Choice>
-            </section>
-          </Popover>
-  );
-
   return (
     <form
       className="fs-studio__composer fs-panel"
-      data-talking-over={(busy && canSend) || undefined}
       data-dragging={dragging || undefined}
       onSubmit={(event) => {
         event.preventDefault();
@@ -1011,8 +961,8 @@ export function Composer({
               <span className="fs-studio__suggest-main">
                 <code>{t(command.usage)}</code>
               </span>
-              <span className="fs-studio__suggest-help">{t(command.help)}</span>
               <span className="fs-studio__suggest-cat">{t(command.category)}</span>
+              <span className="fs-studio__suggest-help">{t(command.help)}</span>
             </li>
           ))}
         </ul>
@@ -1100,7 +1050,7 @@ export function Composer({
             : knobs.mode === 'agent'
               ? platform === 'mobile'
                 ? t('Tell me what you want done…')
-                : t('Tell me what you want done…  @file, #rule, /command')
+                : t('Tell me what you want done…  @file · #rule · /command')
               : t('Write a message…  /command')
         }
         aria-label={t('Message')}
@@ -1119,34 +1069,31 @@ export function Composer({
 
       <div className="fs-studio__bar">
         <div className="fs-studio__bar-start">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            void addFiles(Array.from(event.target.files ?? []));
-            event.target.value = '';
-          }}
-          data-testid="studio-file-input"
-        />
-        <button type="button" className="fs-studio__chip fs-studio__attach" disabled={uploading} aria-label={t('Attach files')} title={t('Attach files')}
-          onClick={() => fileInputRef.current?.click()} data-testid="studio-attach">
-          <Paperclip size={14} aria-hidden="true" /><span>{uploading ? t('Uploading…') : t('Attach')}</span>
-        </button>
         <Popover placement="composer" className="fs-studio__add-menu" testId="studio-add-menu" trigger={<IconButton icon={Plus} size="sm" label={t('Add files and tools')} testId="studio-add" />}>
           <div className="fs-studio__add-content">
 
 
-        {phone && <div className="fs-studio__add-turn">{modeKeys}{thinkKey}{settings}</div>}
         <div className="fs-studio__add-options">
           <MediaRecipes onInsert={text=>setDraft(draft.trim()?`${draft.trimEnd()}\n\n${text}`:text)}/>
           {extraControls}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              void addFiles(Array.from(event.target.files ?? []));
+              event.target.value = '';
+            }}
+            data-testid="studio-file-input"
+          />
           <ClosePopover asChild>
             <button type="button" className="fs-studio__chip" onClick={() => voiceNote.current?.open()} data-testid="studio-voice-note">
               <AudioLines size={14} />{t('Voice note')}
             </button>
           </ClosePopover>
+          <button type="button" className="fs-studio__chip" disabled={uploading} onClick={() => fileInputRef.current?.click()} data-testid="studio-attach"><Paperclip size={14} />{uploading ? t('Uploading…') : t('Attach files')}</button>
+
           <button
             type="button"
             className="fs-studio__chip"
@@ -1269,16 +1216,61 @@ export function Composer({
         </Popover>
         {knobs.research && <button type="button" className="fs-studio__chip" aria-pressed="true" onClick={() => setKnobs(current => ({ ...current, research: false }))} data-testid="research-active"><Telescope size={13} aria-hidden="true" />{t('Research')}<X size={11} aria-hidden="true" /></button>}
         {activePresetChip}
-        {!phone && modeKeys}
+        <div className="fs-studio__seg" role="radiogroup" aria-label={t('Mode')}>
+          <span className="fs-studio__seg-thumb" data-mode={knobs.mode} aria-hidden="true" />
+          <button
+            type="button"
+            role="radio"
+            aria-checked={knobs.mode === 'chat'}
+            aria-label={t('Chat')}
+            onClick={() => setKnobs((k) => ({ ...k, mode: 'chat' }))}
+            data-testid="studio-mode-chat"
+          >
+            <MessageSquare size={13} aria-hidden="true" /> <span className="fs-studio__seg-label">{t('Chat')}</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={knobs.mode === 'agent'}
+            aria-label={t('Agent')}
+            onClick={() => setKnobs((k) => ({ ...k, mode: 'agent' }))}
+            data-testid="studio-mode-agent"
+          >
+            <Bot size={13} aria-hidden="true" /> <span className="fs-studio__seg-label">{t('Agent')}</span>
+          </button>
+        </div>
         </div>
         <div className="fs-studio__bar-tools">
-          {!phone && settings}
+          <Popover placement="composer" className="fs-studio__conversation-options" testId="conversation-options" trigger={<button type="button" className="fs-studio__chip" data-testid="conversation-options-trigger"><SlidersHorizontal size={13} aria-hidden="true" />{t('Conversation settings')}</button>}>
+            <section className="fs-conversation-options" aria-label={t('Conversation settings')}>
+
+        {knobs.mode === 'agent' && (
+          <AutonomyPresetSelector
+            preset={knobs.autonomyPreset ?? 'supervised'}
+            onPick={(value) => onSetAutonomyPreset ? onSetAutonomyPreset(value) : setKnobs((k) => ({ ...k, autonomyPreset: value }))}
+            onReset={onSetAutonomyPreset ? () => onSetAutonomyPreset(null) : undefined}
+          />
+        )}
+        <BehaviorModeSelector modes={behaviorModes} activeId={behaviorModeId} onPick={onPickBehaviorMode} />
+        {chatModeChip}
+        {onSetInitialResponseTimeout && <InitialResponseSelector current={initialResponseTimeoutS} pick={initialResponseTimeoutPick} onPick={onSetInitialResponseTimeout} />}
+        <SessionConnectorsSelector sessionId={sessionId} />
+        <GlobalApprovalControl />
+        <StrategyProfileSelector profile={strategyProfile} onPick={pickStrategyProfile} />
+        <RecipeSelector recipeId={activeRecipeId} recipes={recipes} onPick={pickRecipe} />
+            </section>
+          </Popover>
         </div>
         <div className="fs-studio__bar-end">
         {/* Next to the model, where it is seen: how much it reasons (the mode,
             or one of the model's own levels). It used to sit inside the "+"
             menu, out of sight. */}
-        {!phone && thinkKey}
+        {onSetThinkMode && thinkingControlsAvailable(modelName, { thinking_supported: thinkingSupported }) && (
+          <ThinkModeChip mode={thinkMode} chosen={thinkChosen} onPick={onSetThinkMode}
+            levels={reasoningLevels} effort={thinkEffort} effortPick={effortPick}
+            onPickEffort={onSetThinkEffort}
+            thinkingToggle={thinkingToggle} thinkingOn={thinkingOn} onSetThinkingOn={onSetThinkingOn} />
+        )}
         <div className="fs-studio__model-control">{modelPicker}</div>
           <span className="fs-studio__mic" data-recording={dictation === 'starting' || dictation === 'recording' || undefined}>
             <span className="fs-studio__mic-state" role="status" data-testid="studio-mic-state">
@@ -1305,16 +1297,10 @@ export function Composer({
           {onVoice && <IconButton icon={AudioLines} size="sm" label={t(voiceActive ? 'Close voice mode' : 'Talk to Faustus')} onClick={onVoice} testId="studio-voice" />}
         <div className="fs-studio__send">
           {busy && canSend && onSteer && (
-            <button type="button" className="fs-studio__go" onClick={trySend} aria-label={t('Send it now')} title={t('Send it now (Enter)')} data-testid="studio-steer-send">
+            <button type="button" className="fs-studio__go" onClick={trySend} aria-label={t('Send')} data-testid="studio-steer-send">
               <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}
-          {busy && canSend && onQueueSend && (
-            <IconButton icon={Clock} label={t('Send it when this ends (Alt+Enter)')} onClick={queueDraft} testId="studio-queue-send" />
-          )}
-          {busy ? (
-            <IconButton icon={Square} label={t('Stop (Esc)')} onClick={onPauseGeneration ?? onStop} testId="studio-stop" />
-          ) : null}
           {busy ? (
             <StopMenu
               onStop={onStop}
@@ -1325,9 +1311,8 @@ export function Composer({
               onQueueSend={onQueueSend}
             />
           ) : (
-            <button type="submit" className="fs-studio__go" disabled={!canSend && !armed} data-armed={armed || undefined}
-              title={armed ? t('It goes out as soon as it can') : undefined} aria-label={armed ? t('It goes out as soon as it can') : t(preparing ? 'Creating…' : 'Send')} data-testid="studio-send">
-              {armed ? <Loader2 size={15} className="fs-spin" aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}
+            <button type="submit" className="fs-studio__go" disabled={!canSend || preparing || sendBlocked} aria-label={t(preparing ? 'Creating…' : 'Send')} data-testid="studio-send">
+              <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -1447,11 +1432,6 @@ export const AUTONOMY_PRESET_CHOICES: { value: AutonomyPreset; label: string; de
     detail: 'Only read tools are offered. Tool permissions stay unchanged.' },
 ];
 
-/** One setting of the conversation: what it is, and the key that holds its value. */
-function Choice({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="fs-convset"><span>{label}</span>{children}</div>;
-}
-
 function AutonomyPresetSelector({ preset, onPick, onReset }: { preset: AutonomyPreset; onPick: (value: AutonomyPreset) => void; onReset?: () => void }) {
   const current = AUTONOMY_PRESET_CHOICES.find((c) => c.value === preset) ?? AUTONOMY_PRESET_CHOICES[0];
   return (
@@ -1491,7 +1471,7 @@ function InitialResponseSelector({ current, pick, onPick }: { current?: number; 
   const value = draft.trim() ? Number(draft) : null;
   const valid = value === null || Number.isFinite(value) && value >= 5 && value <= 900;
   return <Popover placement="composer" trigger={<button type="button" className="fs-studio__chip fs-studio__chip--compact" data-testid="studio-initial-wait" aria-label={`${t('Initial response wait')}${current == null ? '' : `: ${current}s`}`} title={t('Applies to the next turn, including preparation and queue.')}>
-    <Timer size={14} aria-hidden="true" /><span className="fs-studio__chip-label">{current == null ? t('Automatic') : `${current} s`}</span>{current != null && <span className="fs-studio__chip-badge">{current}</span>}
+    <Timer size={14} aria-hidden="true" /><span className="fs-studio__chip-label">{t('Initial wait')}{current == null ? '' : ` · ${current}s`}</span>{current != null && <span className="fs-studio__chip-badge">{current}</span>}
   </button>}>
     <p>{t('Applies to the next turn, including preparation and queue.')}</p>
     <label>{t('Seconds')}<input className="fs-field" type="number" min={5} max={900} value={draft} placeholder={current == null ? t('Automatic') : String(current)} onChange={event => setDraft(event.target.value)} data-testid="studio-initial-wait-input" /></label>
@@ -1760,7 +1740,7 @@ function StopMenu({
       placement="composer"
       className="fs-studio__stop-menu"
       testId="studio-stop-menu"
-      trigger={<IconButton icon={ChevronDown} label={t('Other ways to stop')} testId="studio-stop-more" />}
+      trigger={<IconButton icon={Square} label={t('Stop')} testId="studio-stop" />}
     >
       <div role="menu" aria-label={t('Stop')}>
         <button type="button" role="menuitem" onClick={() => (onPauseGeneration ?? onStop)()}>

@@ -29,7 +29,7 @@
 .fs-cmp__muted {
   min-inline-size: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-cmp__mono {
@@ -50,8 +50,10 @@
 .fs-cmp__label {
   margin: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .fs-cmp__sr {
@@ -74,7 +76,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -163,7 +165,7 @@
 
 .fs-cmp__row > span {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-cmp__textarea {
@@ -275,7 +277,7 @@
 .fs-cmp__mode {
   color: var(--fs-text-2);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── The counts ── */
@@ -289,7 +291,7 @@
 
 .fs-cmp__count {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -382,7 +384,7 @@
 .fs-cmp__title {
   margin: 0;
   font-size: var(--fs-heading-size, 15px);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .fs-cmp__stack {
@@ -409,7 +411,7 @@
 .fs-cmp__group-title {
   margin: 0;
   font-size: var(--fs-label-size);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 /* The heading of each layer carries its own colour. The two layers BEYOND the
@@ -431,7 +433,7 @@
   background: var(--fs-surface-2);
   color: var(--fs-text-1);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   line-height: 1.6;
   /* The server writes one line per question a reader has, so the newlines are
      the structure. Wrapping is allowed; collapsing them is not. */
@@ -493,7 +495,7 @@
 .fs-cmp__funding {
   color: var(--fs-text-3);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-cmp__scores {
@@ -502,7 +504,7 @@
   gap: var(--fs-space-3);
   min-inline-size: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -512,7 +514,7 @@
   margin: 0;
   padding-inline-start: var(--fs-space-4);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── The budget table ──
@@ -530,7 +532,7 @@
 .fs-cmp__table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-cmp__table th {
@@ -582,7 +584,7 @@
   border-radius: var(--fs-radius-panel);
   background: var(--fs-surface-1);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-cmp__modes {

@@ -16,13 +16,6 @@ export interface ActivitySnapshot {
   awaiting: string[];
   /** Session → position in the queue while it waits for its lane. */
   queued: Record<string, number>;
-  /** Session → what the server says of its run. */
-  details?: Record<string, { phase?: string; waitingFor?: string }>;
-}
-
-/** A turn that is going and does nothing: it waits for the model, which is not there or is busy with others. */
-export function waitsForModel(activity: ActivitySnapshot, sessionId: string): boolean {
-  return sessionActivity(activity, sessionId) === 'running' && activity.details?.[sessionId]?.waitingFor === 'model';
 }
 
 /**

@@ -88,15 +88,20 @@
   gap: var(--fs-space-1);
 }
 
-/* The screen owns the whole main area (data-screen='editor' in the shell): the
-   list and the messages scroll inside, the composer stays at the bottom.
-   Doubled class: `.fs-screen { display: grid }` can land later in the bundle. */
+/* ── Fill the viewport: the shell's .fs-main pads all sides by
+   var(--fs-space-7) and scrolls; the screen itself becomes a column so the
+   panes can claim the rest of the height, with the chat list and bubbles
+   scrolling internally and the composer pinned at the pane's bottom. ── */
+
+/* Doubled class: projects.css's `.fs-screen { display: grid }` can land later
+   in the bundle than this file, and a single class would lose the toss. */
 .fs-screen.fs-wa {
   display: flex;
   flex-direction: column;
-  block-size: 100%;
+  /* The screen owns its height: the shell's main pads all four sides and
+     would otherwise scroll the whole page instead of the chat. */
+  block-size: calc(100dvh - 2 * var(--fs-space-7));
   min-block-size: 0;
-  padding: 12px var(--fs-space-5) var(--fs-space-3);
 }
 
 .fs-wa > .fs-screen__head {
@@ -114,7 +119,7 @@
 
 .fs-wa__panes {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 320px 1fr;
   gap: var(--fs-space-4);
   flex: 1;
   min-block-size: 0;
@@ -165,7 +170,7 @@
 }
 
 .fs-wa__presence {
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -348,7 +353,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-brand);
   color: var(--fs-surface-1);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
 }
 
@@ -406,9 +411,9 @@
 }
 
 .fs-wa__bubble-sender {
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-wa__bubble-foot {
@@ -420,7 +425,7 @@
 
 .fs-wa__bubble-time {
   align-self: flex-end;
-  font-size: var(--fs-f0);
+  font-size: 10px;
   color: var(--fs-text-3);
 }
 
@@ -431,12 +436,12 @@
 }
 
 .fs-wa__tick--read {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-wa__edited-label,
 .fs-wa__forwarded-label {
-  font-size: var(--fs-f0);
+  font-size: 10px;
   color: var(--fs-text-3);
   font-style: italic;
 }
@@ -460,7 +465,7 @@
   background: var(--fs-surface-2);
   border: 1px solid var(--fs-border);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
 }
 
@@ -482,13 +487,13 @@
   background: var(--fs-surface-1);
   text-align: start;
   color: var(--fs-text-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   cursor: pointer;
 }
 
 .fs-wa__quote > strong {
-  color: var(--fs-accent-ink);
-  font-size: var(--fs-f0);
+  color: var(--fs-brand);
+  font-size: 11px;
 }
 
 /* ── Reactions ── */
@@ -504,7 +509,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-1);
   border: 1px solid var(--fs-border);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── Hover/focus action toolbar on a bubble ── */
@@ -540,7 +545,7 @@
 .fs-wa__emoji-btn {
   border: none;
   background: transparent;
-  font-size: var(--fs-title-size);
+  font-size: 20px;
   line-height: 1;
   cursor: pointer;
   padding: var(--fs-space-1);
@@ -735,7 +740,7 @@
 }
 
 .fs-wa__doc-link {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   text-decoration: underline;
   word-break: break-word;
 }
@@ -765,8 +770,8 @@
 }
 
 .fs-wa__reply-strip strong {
-  font-size: var(--fs-f0);
-  color: var(--fs-accent-ink);
+  font-size: 11px;
+  color: var(--fs-brand);
 }
 
 .fs-wa__reply-strip span span {
@@ -787,7 +792,6 @@
 
 .fs-wa__composer-input {
   flex: 1;
-  min-inline-size: 0;
   resize: none;
   padding: var(--fs-space-2) var(--fs-space-3);
   border-radius: var(--fs-radius-control);
@@ -858,7 +862,7 @@
 }
 
 .fs-wa__assist-open {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   font-size: var(--fs-label-size);
   text-decoration: underline;
   justify-self: start;
@@ -866,7 +870,7 @@
 
 @media (max-width: 900px) {
   .fs-wa__panes {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr;
   }
 
   .fs-wa__panes[data-open='list'] .fs-wa__pane--chat {
@@ -880,45 +884,6 @@
   .fs-wa__pane--list {
     border-inline-end: none;
     padding-inline-end: 0;
-  }
-
-  .fs-wa__panes[data-open='list'] .fs-wa__pane--empty {
-    display: none;
-  }
-}
-
-@media (max-width: 767px) {
-  .fs-screen.fs-wa {
-    padding: var(--fs-space-2) var(--fs-space-3);
-  }
-
-  .fs-wa__head {
-    gap: var(--fs-space-1) var(--fs-space-2);
-  }
-
-  .fs-wa__setup--connected {
-    flex: 1 1 100%;
-    justify-content: flex-end;
-  }
-
-  /* A conversation takes the whole phone: its own row has the way back. */
-  .fs-wa:has(> .fs-wa__panes[data-open='chat']) > .fs-wa__head {
-    display: none;
-  }
-
-  .fs-wa__pane-head {
-    flex-wrap: nowrap;
-  }
-
-  .fs-wa__pane-head > .fs-wa__pane-head-title {
-    flex: 1;
-    min-inline-size: 0;
-  }
-
-  .fs-wa__pane-head > .fs-btn > span,
-  .fs-wa__composer > .fs-btn > span {
-    position: absolute;
-    clip-path: inset(50%);
   }
 }
 
@@ -998,7 +963,7 @@
 }
 
 .fs-wa__sync-spin {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   animation: fs-spin 0.9s linear infinite;
 }
 

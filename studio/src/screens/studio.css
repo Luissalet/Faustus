@@ -1,11 +1,13 @@
-/* Studio (UI-030/031/032): the conversations, the talk and what is on the
-   desk, side by side. */
+/* Studio (UI-030/031/032): the transcript, the composer, and the rail
+   threaded through every agent turn. */
 
-/* Studio owns its scrolling and takes the window. */
-.fs-main[data-screen='studio'] {
+/* The stage owns its own scrolling, so the shell's main stops scrolling
+   and gives Studio the full height. */
+.fs-main[data-screen='studio'],
+.fs-shell[data-nav='rail'] .fs-main[data-screen='studio'] {
+  padding: 0;
   overflow: hidden;
   display: grid;
-  background: none;
 }
 
 .fs-main[data-screen='studio'] .fs-main__inner,
@@ -13,7 +15,6 @@
   max-inline-size: none;
   inline-size: 100%;
   margin: 0;
-  padding: 0;
   min-block-size: 0;
   block-size: 100%;
 }
@@ -23,43 +24,35 @@
   display: grid;
   /* CMP-01 (W2-A2): --fs-stage-col/--fs-side-col let the document/review
      layouts (data-layout below) swap which column is dominant without
-     redeclaring every breakpoint's column list. */
-  grid-template-columns: var(--fs-list-w, 232px) var(--fs-stage-col, minmax(0, 1fr));
+     redeclaring every breakpoint's column list — each var falls back to
+     that breakpoint's existing width when no layout override sets it. */
+  grid-template-columns: 264px var(--fs-stage-col, minmax(0, 1fr));
   block-size: 100%;
   min-block-size: 0;
 }
 
-/* ── Conversations: yours by day, the apps' folded below ── */
+/* ── Conversations ── */
 
 .fs-studio__sessions {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  min-inline-size: 0;
-  border-inline-end: 1px solid var(--fs-line);
-  background: var(--hoard-grano), var(--hoard-cristal);
+  border-inline-end: 1px solid var(--fs-border);
+  background: color-mix(in srgb, var(--fs-surface-1) 55%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .fs-studio__sessions-head {
   display: flex;
   align-items: center;
-  flex: none;
-  gap: 4px;
-  block-size: 40px;
-  padding: 0 8px 0 12px;
-  border-block-end: 1px solid var(--fs-line);
+  justify-content: space-between;
+  padding: var(--fs-space-5) var(--fs-space-4) var(--fs-space-3);
 }
 
-.fs-studio__sessions-head .fs-field {
-  flex: 1;
+.fs-studio__search {
+  margin: 0 var(--fs-space-3) var(--fs-space-3);
   min-inline-size: 0;
-  margin-inline-end: 2px;
-}
-
-.fs-studio__sessions-title {
-  flex: 1;
-  font-weight: 600;
+  block-size: var(--fs-control-sm);
 }
 
 .fs-studio__list {
@@ -67,97 +60,22 @@
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-.fs-studio__day {
-  padding: 6px 6px 5px;
-}
-
-.fs-studio__day + .fs-studio__day {
-  border-block-start: 1px solid var(--fs-border);
-}
-
-.fs-studio__day > h3,
-.fs-studio__fold {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  inline-size: 100%;
-  block-size: 24px;
-  margin: 0;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--fs-radius-control);
-  background: none;
-  color: var(--fs-text-3);
-  font-size: var(--fs-caption-size);
-  font-weight: 500;
-  text-align: start;
-}
-
-.fs-studio__fold {
-  block-size: 27px;
-  color: var(--fs-text-2);
-  font-size: var(--fs-body-size);
-  cursor: pointer;
-}
-
-.fs-studio__fold:hover {
-  background: var(--fs-highlight);
-  color: var(--fs-text-1);
-}
-
-.fs-studio__fold > svg {
-  flex: none;
-  color: var(--fs-text-3);
-  transition: transform var(--fs-duration-normal) var(--fs-ease);
-}
-
-.fs-studio__fold[aria-expanded='true'] > svg:first-child {
-  transform: rotate(90deg);
-}
-
-.fs-studio__fold > span {
-  flex: 1;
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fs-studio__fold > small,
-.fs-studio__when {
-  flex: none;
-  color: var(--fs-text-3);
-  font-size: var(--fs-caption-size);
-  font-weight: 400;
-}
-
-.fs-studio__app .fs-studio__fold {
-  padding-inline-start: 20px;
-}
-
-.fs-studio__app .fs-studio__session {
-  padding-inline-start: 34px;
-}
-
-.fs-studio__session-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: var(--fs-radius-control);
+  padding: 0 var(--fs-space-2) var(--fs-space-4);
+  display: grid;
+  align-content: start;
+  gap: 2px;
 }
 
 .fs-studio__session {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-inline-size: 0;
-  min-block-size: 27px;
-  padding: 0 8px;
-  padding-inline-start: calc(8px + var(--depth, 0) * 12px);
+  position: relative;
+  display: grid;
+  gap: 2px;
+  /* base.css resets links to min-block-size: 0 to beat the legacy button
+     heights. On a grid item whose children clip their overflow, Chrome
+     then sizes those children to zero — the whole row collapsed to its
+     padding. Restored here; the legacy rule does not reach this element. */
+  min-block-size: auto;
+  padding: var(--fs-space-2) var(--fs-space-3) var(--fs-space-2) var(--fs-space-4);
   border: 0;
   border-radius: var(--fs-radius-control);
   background: transparent;
@@ -166,104 +84,72 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--fs-duration-fast) var(--fs-ease);
+  transition:
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    color var(--fs-duration-fast) var(--fs-ease),
+    translate var(--fs-duration-normal) var(--fs-ease-out);
 }
 
-.fs-studio__session-row:hover .fs-studio__session,
-.fs-studio__session:focus-visible {
-  background: var(--fs-highlight);
+/* The rail's node, as a tick on the left edge of each conversation. It
+   becomes a coral bar with a halo on the open one. */
+.fs-studio__session::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block: 50%;
+  translate: 0 -50%;
+  inline-size: 3px;
+  block-size: 6px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-border-strong);
+  transition:
+    block-size var(--fs-duration-normal) var(--fs-ease-spring),
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    box-shadow var(--fs-duration-normal) var(--fs-ease);
+}
+
+.fs-studio__session:hover {
+  background: var(--fs-glass-strong);
   color: var(--fs-text-1);
+  translate: 3px 0;
 }
 
-.fs-studio__session[aria-current='page'],
-.fs-studio__session-row:hover .fs-studio__session[aria-current='page'] {
-  background: var(--fs-selected);
+.fs-studio__session[aria-current='page'] {
+  background: var(--fs-glass-strong);
   color: var(--fs-text-1);
+  box-shadow: inset 0 1px 0 var(--fs-highlight);
 }
 
-.fs-studio__session[aria-current='page'] .fs-studio__when {
-  color: var(--fs-text-2);
+.fs-studio__session[aria-current='page']::before {
+  block-size: 60%;
+  background: var(--fs-brand);
+  box-shadow: 0 0 12px var(--fs-ember-strong);
 }
 
 .fs-studio__session-name {
-  flex: 1;
-  min-inline-size: 0;
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fs-studio__session > svg {
-  flex: none;
+.fs-studio__session-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-1);
+  font-size: 11px;
   color: var(--fs-text-3);
-}
-
-.fs-studio__session .fs-live {
-  margin: 0;
-}
-
-/* The row's menu takes the place of the time while the pointer is on it. */
-.fs-studio__session-row > .fs-icon-btn {
-  position: absolute;
-  inset-inline-end: 2px;
-  inline-size: 24px;
-  block-size: 23px;
-  opacity: 0;
-}
-
-.fs-studio__session-row:hover > .fs-icon-btn,
-.fs-studio__session-row > .fs-icon-btn:focus-visible {
-  opacity: 1;
-}
-
-.fs-studio__session-row:hover .fs-studio__when,
-.fs-studio__session-row:focus-within:has(> .fs-icon-btn:focus-visible) .fs-studio__when {
-  visibility: hidden;
-}
-
-.fs-studio__hoard-icon {
-  flex: none;
-  inline-size: 14px;
-  block-size: 14px;
-  border-radius: 2px;
-}
-
-.fs-studio__star {
-  flex: none;
-  color: var(--fs-text-3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fs-studio__hint {
-  margin: 0;
-  padding: 10px 14px;
+  padding: var(--fs-space-3);
+  font-size: var(--fs-label-size);
   color: var(--fs-text-3);
-}
-
-/* Its edge, to give the list more or less room. */
-.fs-studio__list-grip {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: -4px;
-  z-index: 5;
-  inline-size: 7px;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.fs-studio__list-grip::after,
-.fs-panel__grip::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 3px;
-  inline-size: 1px;
-  background: transparent;
-  transition: background-color var(--fs-duration-normal) var(--fs-ease);
-}
-
-.fs-studio__list-grip:is(:hover, :focus-visible, [data-on])::after,
-.fs-panel__grip:is(:hover, :focus-visible)::after {
-  background: var(--hoard-filo-vivo);
 }
 
 /* ── Stage ── */
@@ -277,36 +163,47 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-block-size: 0;
   min-inline-size: 0;
-  background: var(--fs-canvas);
 }
 
 .fs-studio__head {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-block-size: 40px;
-  padding: 0 8px 0 14px;
-  border-block-end: 1px solid var(--fs-line);
-  container: talk-head / inline-size;
+  gap: var(--fs-space-3);
+  padding: var(--fs-space-3) var(--fs-space-5);
+  border-block-end: 1px solid var(--fs-border);
+  background: var(--fs-glass);
+  backdrop-filter: blur(14px);
 }
 
-.fs-studio__beside-tools {
-  display: contents;
+/* The rail's travelling signal, laid along the bottom edge of the header:
+   the same light that runs down the navigation runs across the stage. */
+.fs-studio__head::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px 0;
+  block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--fs-brand), var(--fs-warning), transparent);
+  background-size: 34% 100%;
+  background-repeat: no-repeat;
+  background-position: -40% 0;
+  animation: fs-signal-x 5.5s linear infinite;
+  opacity: 0.85;
+  pointer-events: none;
 }
 
-/* Beside an open panel its own menu opens these; the title keeps the room. */
-@container talk-head (width < 600px) {
-  .fs-studio[data-panel] .fs-studio__beside-tools {
-    display: none;
+@keyframes fs-signal-x {
+  to {
+    background-position: 140% 0;
   }
 }
 
 .fs-studio__title {
   flex: 1;
-  min-inline-size: 60px;
-  overflow: hidden;
+  min-inline-size: 0;
   font-size: var(--fs-body-size);
-  font-weight: 600;
+  font-weight: var(--fs-label-weight);
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -314,12 +211,36 @@
 .fs-studio__head-actions {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--fs-space-2);
+  /* The actions never shrink: below ~1900 px the PC and Spark vitals used to
+     push the thread-agent, app and whiteboard buttons out of the header. */
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
-.fs-studio__head-slot {
-  display: contents;
+/* The vitals give way first and clip their tail instead of the actions. */
+.fs-studio__head > .fs-vitals {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .fs-studio__head {
+    flex-wrap: wrap;
+    row-gap: var(--fs-space-2);
+  }
+
+  .fs-studio__head > .fs-vitals {
+    flex: 1 1 90px;
+    max-inline-size: 140px;
+  }
+
+  .fs-studio__head-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .fs-studio__drawer-btn {
@@ -329,7 +250,7 @@
 .fs-studio__scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 20px 18px;
+  padding: var(--fs-space-5) var(--fs-space-5) var(--fs-space-4);
   /* Never smooth: the transcript is virtualized, and a smooth jump to the
      end of a long chat animates through every row, measuring each one on the
      way, so the end keeps moving and the jump never arrives. */
@@ -339,8 +260,65 @@
 .fs-studio__loading,
 .fs-studio__turns,
 .fs-studio__hero {
-  max-inline-size: 720px;
+  max-inline-size: 860px;
   margin-inline: auto;
+}
+
+/* ── Hero (no conversation yet) ── */
+
+.fs-studio__hero {
+  position: relative;
+  display: grid;
+  gap: var(--fs-space-4);
+  padding: var(--fs-space-7) var(--fs-space-6);
+  margin-block-start: 6vh;
+  border: 1px solid var(--fs-border);
+  background: var(--fs-glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--fs-panel-shadow);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--fs-chamfer)) 0,
+    100% var(--fs-chamfer),
+    100% 100%,
+    var(--fs-chamfer) 100%,
+    0 calc(100% - var(--fs-chamfer))
+  );
+}
+
+.fs-studio__hero .fs-watermark {
+  inset-block-start: -60px;
+  inset-inline-end: -40px;
+}
+
+.fs-studio__kicker {
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fs-brand);
+}
+
+.fs-studio__hero-title {
+  font-size: clamp(2.2rem, 1.4rem + 3vw, 3.8rem);
+}
+
+.fs-studio__suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--fs-space-3);
+  margin-block-start: var(--fs-space-2);
+}
+
+.fs-studio__suggestion {
+  font-weight: 400;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+  line-height: 1.45;
+}
+
+.fs-studio__suggestion:hover {
+  color: var(--fs-text-1);
 }
 
 /* ── Turns ──
@@ -359,153 +337,142 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline: 0;
-  padding-block-end: 12px;
+  padding-block-end: var(--fs-space-5);
 }
 
-/* `data-enter` is only set the render a turn's id is first seen, so
-   scrolling back (virtualization mounting it again) never replays it. */
+/* The arrival animation plays once per turn, ever — `data-enter` is only
+   set the render a turn's id is first seen (Transcript.tsx's `seenIds`), so
+   scrolling a turn back into view (virtualization mounting it again) never
+   replays it. Before this a bare `.fs-turn` animated on every mount, which
+   was fine when every turn only ever mounted once; virtualized, that same
+   rule would flash a "just arrived" animation across the screen on every
+   scroll, exactly the opposite of the calm reading UX-05 asks for. */
 .fs-turn[data-enter] {
-  animation: fs-settle var(--fs-duration-enter) var(--fs-ease-out) both;
+  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
 }
 
-.fs-turn {
-  position: relative;
-}
-
-/* What the person said: a block on the raised surface, the width of the talk. */
 .fs-turn--user {
-  padding-block-start: 6px;
+  display: flex;
+  justify-content: flex-end;
 }
 
+/* The person's words: a chamfered glass tile, lit from above, on the
+   right. Two clipped corners — the arrowhead of the mark, twice. */
 .fs-turn__bubble {
-  padding: 9px 12px;
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  box-shadow: 0 0 0 1px var(--fs-border);
+  max-inline-size: min(72%, 60ch);
+  padding: var(--fs-space-3) var(--fs-space-4);
+  background: linear-gradient(135deg, var(--fs-ember), var(--fs-ember-faint)), var(--fs-surface-2);
+  border: 1px solid color-mix(in srgb, var(--fs-brand) 40%, var(--fs-border));
+  box-shadow: var(--fs-panel-shadow);
   color: var(--fs-text-1);
   white-space: pre-wrap;
   word-break: break-word;
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--fs-chamfer-sm)) 0,
+    100% var(--fs-chamfer-sm),
+    100% 100%,
+    var(--fs-chamfer-sm) 100%,
+    0 calc(100% - var(--fs-chamfer-sm))
+  );
 }
 
-.fs-turn__user-wrap {
+/* The reply hangs off the rail: a node on the left, a thread below it. */
+.fs-turn--assistant {
   position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--fs-space-3);
 }
 
 .fs-turn__node {
-  display: none;
+  position: relative;
+  inline-size: 12px;
+  block-size: 12px;
+  margin-block-start: 6px;
+  margin-inline-start: 3px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-brand);
+  box-shadow: 0 0 10px var(--fs-ember-strong);
+}
+
+.fs-turn__node::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-start: 5px;
+  inline-size: 2px;
+  block-size: calc(100% + 24px);
+  background: linear-gradient(to bottom, var(--fs-ember-strong), transparent);
+}
+
+.fs-turn--assistant[data-streaming] .fs-turn__node::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: var(--fs-radius-pill);
+  border: 2px solid var(--fs-brand);
+  animation: fs-breathe 1.8s var(--fs-ease) infinite;
 }
 
 .fs-turn__body {
   display: grid;
-  gap: 10px;
+  gap: var(--fs-space-3);
   min-inline-size: 0;
-}
-
-.fs-turn__body > * {
-  min-inline-size: 0;
+  padding-block-start: 2px;
 }
 
 .fs-turn__metrics {
-  overflow: hidden;
-  font-size: var(--fs-caption-size);
+  font-size: 11px;
   color: var(--fs-text-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
-/* Where the text is being written. */
+/* Streaming caret and the "thinking" pulse. */
 .fs-studio__cursor {
   display: inline-block;
-  inline-size: 7px;
-  block-size: 14px;
+  inline-size: 8px;
+  block-size: 1.1em;
+  margin-inline-start: 2px;
+  vertical-align: text-bottom;
   background: var(--fs-brand);
+  box-shadow: 0 0 10px var(--fs-ember-strong);
+  animation: fs-blink 1s steps(2, start) infinite;
 }
 
-/* It failed: what happened, and the way to try again right there. */
-.fs-turn__error {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 7px 6px 10px;
-  border-radius: var(--fs-radius-control);
-  background: var(--hoard-peligro-velo);
-  color: var(--fs-text-1);
+@keyframes fs-blink {
+  to {
+    visibility: hidden;
+  }
 }
 
-.fs-turn__error > svg {
-  flex: none;
-  color: var(--fs-danger);
-}
-
-.fs-turn__error > p {
-  flex: 1;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-/* The provider's own words, for whoever has to look into it. */
-.fs-turn__error > p > small {
-  display: block;
-  color: var(--fs-text-2);
-  font-size: var(--fs-f0);
-}
-
-/* The turn in flight: what it is doing, since when, and how fast. */
 .fs-studio__waiting {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin: 0;
+  gap: var(--fs-space-2);
   color: var(--fs-text-3);
   font-size: var(--fs-label-size);
+}
+
+/* The heartbeat of a turn in flight: what it is doing, since when, and — while
+   the model is decoding — how fast. The dots are written into the spans, so the
+   gap here is only the breathing room after the pulse. */
+.fs-studio__live {
+  gap: var(--fs-space-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .fs-studio__live-what {
   min-inline-size: 0;
   overflow: hidden;
-  color: var(--fs-text-2);
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.fs-studio__research {
+/* A tool has a name worth reading; "waiting for the model" has not. */
+.fs-studio__live[data-phase='tool'] .fs-studio__live-what {
   color: var(--fs-text-2);
-}
-
-.fs-studio__clock {
-  flex: none;
-  color: var(--fs-text-3);
-}
-
-.fs-studio__clock[data-stale] {
-  color: var(--fs-warning);
-}
-
-/* Work under way, as a small meter. It moves because something is working. */
-.fs-studio__pulse,
-.fs-orb {
-  display: inline-block;
-  flex: none;
-  inline-size: 14px;
-  block-size: 6px;
-  margin-inline-end: 3px;
-  background: repeating-linear-gradient(90deg, var(--fs-brand) 0 4px, transparent 4px 5px);
-  animation: fs-vu 0.7s steps(3) infinite alternate;
-}
-
-.fs-orb > i {
-  display: none;
-}
-
-.fs-orb[data-phase='thinking'] {
-  animation-duration: 1.3s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fs-orb,
-  .fs-studio__pulse {
-    animation: none;
-  }
 }
 
 /* Group chat: who speaks, with the same hue as their avatar. */
@@ -513,33 +480,145 @@
   display: flex;
   align-items: center;
   gap: var(--fs-space-2);
-  margin: 0;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--fs-speaker-hue, var(--fs-hue-0)) 75%, var(--fs-text-1));
+  margin: 0 0 var(--fs-space-2);
+  font-size: var(--fs-label-size);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--fs-speaker-hue, var(--fs-brand)) 80%, var(--fs-text-1));
 }
-.fs-turn__speaker[data-hue='1'] { --fs-speaker-hue: var(--fs-hue-1); }
-.fs-turn__speaker[data-hue='2'] { --fs-speaker-hue: var(--fs-hue-2); }
-.fs-turn__speaker[data-hue='3'] { --fs-speaker-hue: var(--fs-hue-3); }
-.fs-turn__speaker[data-hue='4'] { --fs-speaker-hue: var(--fs-hue-4); }
-.fs-turn__speaker[data-hue='5'] { --fs-speaker-hue: var(--fs-hue-5); }
-.fs-turn__speaker[data-hue='6'] { --fs-speaker-hue: var(--fs-hue-6); }
+.fs-turn__speaker[data-hue='1'] { --fs-speaker-hue: var(--fs-info); }
+.fs-turn__speaker[data-hue='2'] { --fs-speaker-hue: var(--fs-success); }
+.fs-turn__speaker[data-hue='3'] { --fs-speaker-hue: var(--fs-warning); }
+/* The aurora tokens are translucent (they tint backgrounds); text needs solid mixes. */
+.fs-turn__speaker[data-hue='4'] { --fs-speaker-hue: color-mix(in srgb, var(--fs-info) 50%, var(--fs-success)); }
+.fs-turn__speaker[data-hue='5'] { --fs-speaker-hue: color-mix(in srgb, var(--fs-brand) 50%, var(--fs-warning)); }
+.fs-turn__speaker[data-hue='6'] { --fs-speaker-hue: color-mix(in srgb, var(--fs-info) 55%, var(--fs-brand)); }
+
+.fs-studio__research {
+  color: var(--fs-brand);
+}
+
+.fs-studio__clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--fs-text-3);
+}
+
+.fs-studio__pulse {
+  display: inline-block;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-brand);
+  box-shadow: 0 0 10px var(--fs-ember-strong);
+  animation: fs-breathe 1.4s var(--fs-ease) infinite;
+}
+
+/* The phase of a turn in flight as a shape, not only a word: three dots that
+   circle while the model thinks, three bars that rise in turn while it
+   writes, a ring that turns while a tool runs. Monochrome, from the brand
+   token, so it follows the theme; still under reduced motion. */
+.fs-orb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+}
+
+.fs-orb > i {
+  display: block;
+  inline-size: 3px;
+  block-size: 3px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-brand);
+}
+
+.fs-orb[data-phase='thinking'] {
+  animation: fs-orb-spin 1.6s linear infinite;
+}
+
+.fs-orb[data-phase='thinking'] > i {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 5.5px;
+  transform-origin: 1.5px 6px;
+}
+
+.fs-orb[data-phase='thinking'] > i:nth-child(2) {
+  transform: rotate(120deg);
+  opacity: 0.7;
+}
+
+.fs-orb[data-phase='thinking'] > i:nth-child(3) {
+  transform: rotate(240deg);
+  opacity: 0.4;
+}
+
+.fs-orb[data-phase='writing'] > i {
+  block-size: 10px;
+  inline-size: 2.5px;
+  transform-origin: center bottom;
+  animation: fs-orb-bar 0.9s var(--fs-ease) infinite;
+}
+
+.fs-orb[data-phase='writing'] > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.fs-orb[data-phase='writing'] > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.fs-orb[data-phase='tool'] {
+  border: 2px solid color-mix(in srgb, var(--fs-brand) 25%, transparent);
+  border-block-start-color: var(--fs-brand);
+  border-radius: var(--fs-radius-pill);
+  inline-size: 12px;
+  block-size: 12px;
+  animation: fs-orb-spin 0.9s linear infinite;
+}
+
+.fs-orb[data-phase='tool'] > i {
+  display: none;
+}
+
+@keyframes fs-orb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fs-orb-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-orb,
+  .fs-orb > i {
+    animation: none;
+  }
+}
 
 /* ── Rich text ── */
 
-/* One column as wide as the reply, never as its longest line of code: that one
-   scrolls inside its own block, and the prose beside it stays on the screen. */
 .fs-rich {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-3);
   color: var(--fs-text-1);
   line-height: var(--fs-body-line);
-  max-inline-size: 84ch;
+  max-inline-size: 72ch;
   word-break: break-word;
-}
-
-.fs-turn .fs-rich {
-  max-inline-size: none;
 }
 
 .fs-rich p {
@@ -588,6 +667,8 @@
 
 .fs-rich__h[data-level='6'] {
   font-size: var(--fs-label-size);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -595,7 +676,6 @@
   margin: 0;
   padding-inline-start: 1.4em;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-1);
 }
 
@@ -697,7 +777,9 @@
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 10px;
-  font-size: var(--fs-f0);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -733,7 +815,7 @@
 
 .fs-chart__grid text {
   fill: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-family: var(--fs-font-code);
 }
 
@@ -744,7 +826,7 @@
 
 .fs-chart__xlabels text {
   fill: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 10px;
 }
 
 .fs-chart__point {
@@ -753,7 +835,7 @@
 
 .fs-chart__legend text {
   fill: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 10px;
 }
 
 .fs-chart__legend2 {
@@ -825,214 +907,112 @@
   border-bottom: none;
 }
 
-/* ── What it did: a well of rows ──
-   Verb, what it was done to, how much, how long. A run of more than a few
-   folds into one line when it ends; each row opens to its detail. */
+/* ── Tools on the rail ── */
 
-.fs-studio__activity {
-  display: grid;
-  gap: 8px;
+.fs-studio__trace {
+  padding: var(--fs-space-1) var(--fs-space-2);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-glass);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--fs-panel-shadow);
 }
 
-.fs-steps {
-  overflow: hidden;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-well);
-  box-shadow: 0 1px 0 var(--fs-border);
+/* One Cursor/ChatGPT-style line: "Running commands" / "Ran N commands".
+   Closed by default — expand to see each step's command and output. */
+details.fs-studio__tools {
+  padding-block: var(--fs-space-1);
 }
 
-.fs-step + .fs-step,
-.fs-steps__fold + .fs-step,
-.fs-step + .fs-steps__fold {
-  border-block-start: 1px solid var(--fs-border);
-}
-
-.fs-step > .fs-step__line,
-.fs-steps__fold {
-  display: grid;
-  box-sizing: border-box;
-  grid-template-columns: 3px 82px minmax(0, 1fr) auto 58px;
+.fs-studio__tools-summary {
+  display: flex;
   align-items: center;
-  gap: 9px;
-  inline-size: 100%;
-  min-block-size: 27px;
-  padding: 0 10px;
-  border: 0;
-  background: none;
-  color: var(--fs-text-2);
-  font: inherit;
-  font-size: var(--fs-label-size);
-  text-align: start;
-  list-style: none;
+  gap: var(--fs-space-2);
+  padding-block: var(--fs-space-1);
+  padding-inline: var(--fs-space-1) var(--fs-space-2);
   cursor: pointer;
-}
-
-summary.fs-step__line:hover,
-.fs-steps__fold:hover {
-  background: var(--fs-highlight);
-}
-
-.fs-step__line:focus-visible,
-.fs-steps__fold:focus-visible {
-  outline-offset: -2px;
-}
-
-.fs-step__verb {
-  overflow: hidden;
-  color: var(--fs-text-1);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fs-step__what,
-.fs-steps__fold > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fs-step__much {
-  color: var(--fs-text-2);
-  white-space: nowrap;
-}
-
-.fs-step__time {
+  list-style: none;
   color: var(--fs-text-3);
-  text-align: end;
-  white-space: nowrap;
+  font-size: var(--fs-label-size);
 }
 
-.fs-step[data-state='failed'] .fs-step__verb,
-.fs-step[data-state='failed'] .fs-step__much {
-  color: var(--fs-danger);
-}
-
-.fs-step[data-state='waiting'] .fs-step__much,
-.fs-step[data-state='partial'] .fs-step__much,
-.fs-step[data-state='outcome_unknown'] .fs-step__much {
-  color: var(--fs-accent-ink);
-}
-
-.fs-step__line > .fs-canal {
-  background: var(--fs-tone, var(--fs-text-off));
-}
-
-.fs-step__meter {
-  justify-self: end;
-  inline-size: 24px;
-  block-size: 5px;
-  background: repeating-linear-gradient(90deg, var(--fs-brand) 0 4px, transparent 4px 5px);
-  animation: fs-vu 0.7s steps(5) infinite alternate;
-}
-
-.fs-step__line::-webkit-details-marker {
+.fs-studio__tools-summary::-webkit-details-marker {
   display: none;
 }
 
-.fs-step > div.fs-step__line {
-  cursor: default;
-}
-
-.fs-step__what em {
-  color: var(--fs-text-3);
-  font-style: normal;
-}
-
-.fs-steps__fold {
-  grid-template-columns: 12px minmax(0, 1fr) auto auto;
-}
-
-.fs-steps__fold > span:nth-child(2) {
-  color: var(--fs-text-1);
-}
-
-.fs-steps__fold small {
-  margin-inline-start: 12px;
-  color: var(--fs-text-3);
-  font-size: inherit;
-}
-
-.fs-steps__fold small[data-tone='danger'] {
-  color: var(--fs-danger);
-}
-
-/* What it thought: quieter than what it did. */
-.fs-step[data-kind='thought'] .fs-step__verb,
-.fs-step[data-kind='thought'] .fs-step__what {
-  color: var(--fs-text-3);
-  font-weight: 400;
-}
-
-.fs-step[data-kind='thought'][open] .fs-step__what {
-  visibility: hidden;
-}
-
-.fs-steps__fold > svg {
-  color: var(--fs-text-3);
-  transition: transform var(--fs-duration-normal) var(--fs-ease);
-}
-
-.fs-steps__fold[aria-expanded='true'] > svg {
-  transform: rotate(90deg);
-}
-
-.fs-step__detail {
-  display: grid;
-  gap: 8px;
-  padding: 4px 12px 10px 104px;
-}
-
-.fs-step__detail > * {
+.fs-studio__tools-title {
+  flex: 1;
   min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fs-studio__tools-body > .fs-studio__thought-inline {
+  margin-block: 0 var(--fs-space-2);
+  padding-inline-start: var(--fs-space-1);
+}
+
+.fs-studio__thought-inline .fs-prose {
   margin: 0;
-}
-
-.fs-step__links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  color: var(--fs-text-3);
-  font-size: var(--fs-caption-size);
-}
-
-.fs-step__links .fs-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fs-text-2);
-  font: inherit;
-  cursor: pointer;
-}
-
-.fs-step__links .fs-link:hover {
-  color: var(--fs-text-1);
-}
-
-.fs-step__thought {
-  max-inline-size: 72ch;
-  color: var(--fs-text-2);
+  padding-inline-start: var(--fs-space-4);
+  border-inline-start: 2px solid var(--fs-border);
   font-size: var(--fs-label-size);
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  color: var(--fs-text-3);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fs-step__meter {
-    animation: none;
-  }
+.fs-studio__tools[data-live] .fs-studio__tools-title {
+  color: var(--fs-text-2);
+}
+
+.fs-studio__tools-chevron {
+  flex-shrink: 0;
+  color: var(--fs-text-3);
+  transition: transform var(--fs-duration-fast) var(--fs-ease);
+}
+
+.fs-studio__tools[open] > .fs-studio__tools-summary .fs-studio__tools-chevron {
+  transform: rotate(180deg);
+}
+
+.fs-studio__tools-body {
+  padding-block-start: var(--fs-space-1);
+}
+
+details.fs-studio__step {
+  display: block;
+  padding: 0;
+}
+
+details.fs-studio__step > summary {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: baseline;
+  gap: var(--fs-space-3);
+  padding-block: var(--fs-space-2);
+  padding-inline-end: var(--fs-space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+details.fs-studio__step > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.fs-studio__step > summary:hover .fs-trace__label {
+  color: var(--fs-text-1);
 }
 
 .fs-studio__cmd,
 .fs-studio__out {
-  padding: 0;
-  background: none;
-  border: 0;
+  margin: 0 0 var(--fs-space-2) 22px;
+  padding: var(--fs-space-2) var(--fs-space-3);
+  border-radius: var(--fs-radius-control);
+  background: color-mix(in srgb, var(--fs-canvas) 80%, transparent);
+  border: 1px solid var(--fs-border);
   font-family: var(--fs-font-code);
-  font-size: var(--fs-code-size);
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--fs-text-2);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1043,6 +1023,7 @@ summary.fs-step__line:hover,
 
 .fs-studio__cmd {
   color: var(--fs-text-1);
+  border-inline-start: 2px solid var(--fs-brand);
 }
 
 /* A long tool output says where it stops, with the way to the rest. */
@@ -1050,10 +1031,11 @@ summary.fs-step__line:hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 12px;
-  margin: 0;
-  font-size: var(--fs-caption-size);
+  gap: var(--fs-space-1) var(--fs-space-3);
+  margin: 0 0 var(--fs-space-2) 22px;
+  font-size: var(--fs-code-size);
   color: var(--fs-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .fs-studio__out-more .fs-link {
@@ -1062,9 +1044,30 @@ summary.fs-step__line:hover,
   padding: 0;
   font: inherit;
   cursor: pointer;
+  min-block-size: auto;
 }
 
-/* ── Advice, asks, sources ── */
+.fs-trace__meta {
+  font-size: 11px;
+  color: var(--fs-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Thinking, asks, sources ── */
+
+.fs-studio__activity {
+  display: grid;
+  gap: 2px;
+}
+
+.fs-studio__thought-rail {
+  margin: 0;
+}
+
+.fs-studio__thought-rail > summary {
+  min-block-size: 22px;
+}
 
 .fs-advice {
   display: flex;
@@ -1087,103 +1090,127 @@ summary.fs-step__line:hover,
   list-style: none;
 }
 
-.fs-studio__thinking .fs-prose {
-  margin-block-start: var(--fs-space-1);
-  font-size: var(--fs-label-size);
-  color: var(--fs-text-2);
+.fs-studio__thinking > summary::-webkit-details-marker {
+  display: none;
 }
 
-/* It needs an answer to go on: the one lit block of the talk. */
+.fs-studio__thinking > summary::before {
+  content: '';
+  inline-size: 14px;
+  block-size: 2px;
+  background: var(--fs-text-3);
+  border-radius: var(--fs-radius-pill);
+}
+
+.fs-studio__thinking[open] > summary::before {
+  background: var(--fs-brand);
+}
+
+.fs-studio__thinking .fs-prose {
+  margin-block-start: var(--fs-space-2);
+  padding-inline-start: var(--fs-space-4);
+  border-inline-start: 2px solid var(--fs-border);
+  font-size: var(--fs-label-size);
+  color: var(--fs-text-3);
+}
+
 .fs-studio__ask {
   display: grid;
-  gap: 10px;
-  padding: 11px 12px 12px;
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-warning-veil);
-  box-shadow: inset 2px 0 0 var(--fs-warning);
-}
-
-.fs-studio__ask > p {
-  margin: 0;
+  gap: var(--fs-space-3);
+  padding: var(--fs-space-4);
+  border: 1px solid color-mix(in srgb, var(--fs-warning) 45%, var(--fs-border));
+  background: color-mix(in srgb, var(--fs-warning) 8%, var(--fs-surface-1));
+  box-shadow:
+    inset 0 1px 0 var(--fs-highlight),
+    0 0 24px color-mix(in srgb, var(--fs-warning) 14%, transparent);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--fs-chamfer-sm)) 0,
+    100% var(--fs-chamfer-sm),
+    100% 100%,
+    0 100%
+  );
 }
 
 .fs-studio__ask-title {
-  font-weight: 600;
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-warning);
 }
 
-/* Why the gate fired, in the server's words. */
+/* Why the gate fired, in the server's words — the two gates share the same
+   question, so this line is what tells a destructive-command confirmation
+   apart from the untrusted-context one (20-09-2026). */
 .fs-studio__ask-reason {
   color: var(--fs-text-2);
+  font-size: var(--fs-text-sm, 0.875rem);
+  line-height: 1.5;
+  margin: var(--fs-space-1) 0 var(--fs-space-2);
 }
 
 .fs-studio__ask-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--fs-space-2);
+}
+
+/* The model's options: one row each, label + one-line consequence, like an
+   AskUserQuestion card. Buttons when one answer is wanted, checkboxes for
+   a checklist; the free-text line underneath is always there. */
+.fs-studio__ask-options {
+  display: grid;
   gap: 6px;
 }
 
-/* The model's options: one row each, label and its consequence. Buttons when
-   one answer is wanted, checkboxes for a checklist. */
-.fs-studio__ask-options {
-  display: grid;
-  gap: 1px;
-  overflow: hidden;
-  border-radius: var(--fs-radius-control);
-  box-shadow: 0 0 0 1px var(--fs-line);
-}
-
 .fs-studio__ask-option {
-  display: grid;
-  grid-template-columns: minmax(110px, 34%) minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 12px;
-  min-block-size: 32px;
-  padding: 6px 12px;
-  border: 0;
-  background: var(--fs-surface-1);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fs-space-2);
+  padding: 8px 12px;
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-control);
+  background: var(--fs-surface-2);
   color: var(--fs-text-1);
   text-align: start;
   font: inherit;
   cursor: pointer;
 }
 
-label.fs-studio__ask-option {
-  grid-template-columns: 15px minmax(0, 1fr);
-  align-items: center;
-}
-
 .fs-studio__ask-option:hover:not(:disabled),
 .fs-studio__ask-option[data-checked] {
-  background: var(--fs-surface-3);
+  border-color: color-mix(in srgb, var(--fs-accent) 60%, var(--fs-border));
+  background: color-mix(in srgb, var(--fs-accent) 10%, var(--fs-surface-2));
 }
 
 .fs-studio__ask-option:disabled {
-  color: var(--fs-text-off);
+  opacity: 0.6;
   cursor: default;
 }
 
+.fs-studio__ask-option > span {
+  display: grid;
+  gap: 2px;
+}
+
+.fs-studio__ask-option input[type="checkbox"] {
+  margin-block-start: 3px;
+}
+
 .fs-studio__ask-option-label {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .fs-studio__ask-option-desc {
-  color: var(--fs-text-2);
+  display: block;
   font-size: var(--fs-label-size);
-}
-
-label .fs-studio__ask-option-desc {
-  margin-inline-start: 10px;
-}
-
-.fs-studio__ask-options .fs-studio__ask-actions {
-  padding: 8px;
-  background: var(--fs-surface-1);
+  color: var(--fs-text-3);
 }
 
 .fs-studio__ask-own {
   display: flex;
-  gap: 6px;
+  gap: var(--fs-space-2);
   align-items: center;
 }
 
@@ -1191,26 +1218,12 @@ label .fs-studio__ask-option-desc {
   flex: 1;
 }
 
-/* A question already answered: what follows is its answer. */
-.fs-studio__asked {
-  margin: 0;
-  padding-inline-start: 11px;
-  border-inline-start: 2px solid var(--fs-brand);
-  color: var(--fs-text-1);
-}
-
-@media (pointer: coarse), (max-width: 767px) {
-  .fs-studio__ask-option > kbd {
-    display: none;
-  }
-}
-
-/* A permission already answered: the record of a decision. */
+/* A permission already answered: the record of a decision, not a card that
+   asks for one. Quiet on purpose — the turn's own answer is the news. */
 .fs-studio__answered {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
+  gap: var(--fs-space-2);
   font-size: var(--fs-label-size);
   color: var(--fs-text-3);
 }
@@ -1218,27 +1231,27 @@ label .fs-studio__ask-option-desc {
 .fs-studio__sources {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--fs-space-2);
   font-size: var(--fs-label-size);
 }
 
 .fs-studio__sources .fs-link {
-  padding: 1px 7px;
-  border-radius: var(--fs-radius-sm);
-  background: var(--fs-highlight);
+  padding: 2px var(--fs-space-2);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
   color: var(--fs-text-2);
   text-decoration: none;
 }
 
 .fs-studio__sources .fs-link:hover {
-  background: var(--fs-selected);
+  border-color: var(--fs-brand);
   color: var(--fs-text-1);
 }
 
 .fs-studio__source-favicon {
   width: 14px;
   height: 14px;
-  border-radius: 2px;
+  border-radius: 3px;
   flex-shrink: 0;
 }
 
@@ -1246,106 +1259,161 @@ label .fs-studio__ask-option-desc {
 .fs-studio__source-flat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
+/* Read-while-working favicon strip: a compact row of site icons in the
+   activity rail's collapsed "Thought for N s" summary and its expanded
+   body, so the pages a web_search/web_fetch step read are visible without
+   opening each one. */
 .fs-studio__favicon-strip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  margin-left: var(--fs-space-2);
 }
 
 .fs-studio__favicon {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
   flex-shrink: 0;
 }
 
 .fs-studio__favicon-more {
-  font-size: var(--fs-caption-size);
+  font-size: var(--fs-label-size);
   color: var(--fs-text-3);
+  margin-left: 2px;
 }
 
 .fs-studio__reading-row {
-  padding: 6px 10px;
-  border-block-end: 1px solid var(--fs-border);
+  display: flex;
+  align-items: center;
+  padding: 2px 0 var(--fs-space-2);
 }
 
-/* What the agent did in git on its own under the repo's policy. */
+/* OBJ-4/Lote 83: `git_policy` events (a branch switch, a commit, a push the
+   agent made on its own under the repo's policy) — discreet, read-only
+   chips, never the width of `.fs-notice`. */
 .fs-studio__git-policy {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--fs-space-2);
 }
 
 .fs-studio__git-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-block-size: 22px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: var(--fs-radius-sm);
-  background: var(--fs-highlight);
-  color: var(--fs-text-2);
-  font-size: var(--fs-caption-size);
+  padding: 2px var(--fs-space-2);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
+  color: var(--fs-text-3);
+  font-size: 11px;
+  font-family: var(--fs-font-code);
 }
 
 .fs-studio__git-chip[data-ok='false'] {
-  background: var(--hoard-peligro-velo);
   color: var(--fs-danger);
+  border-color: color-mix(in srgb, var(--fs-danger) 45%, var(--fs-border));
 }
 
+/* Lote 86: a `git_policy` chip is a button once it opens the Source
+   control panel — same look, plus a pointer and a hover state. */
 button.fs-studio__git-chip {
   cursor: pointer;
+  background: none;
+  font: inherit;
 }
 
 button.fs-studio__git-chip:hover {
-  background: var(--fs-selected);
+  border-color: var(--fs-brand);
   color: var(--fs-text-1);
 }
 
 .fs-studio__image {
   max-inline-size: min(100%, 520px);
-  border-radius: 2px;
+  border-radius: var(--fs-radius-preview);
+  border: 1px solid var(--fs-border);
 }
 
-/* ── Composer ── */
+.fs-notice[data-tone='danger'] {
+  border-color: color-mix(in srgb, var(--fs-danger) 45%, var(--fs-border));
+  color: var(--fs-text-1);
+}
+
+/* ── Composer ──
+   A glass slab floating over the bottom of the stage. It lights up along
+   its edge when focused: the ember, drawn around the thing you are
+   writing in. */
 
 .fs-studio__composer {
   position: relative;
   display: grid;
-  gap: 2px;
-  margin: 0 auto 12px;
-  inline-size: calc(100% - 40px);
-  max-inline-size: 720px;
-  padding: 0;
-  border-radius: var(--fs-radius-panel);
-  background: var(--fs-surface-1);
-  box-shadow: inset 0 1px 0 var(--fs-border), 0 0 0 1px var(--hoard-borde);
-  transition: box-shadow var(--fs-duration-normal) var(--fs-ease);
+  gap: var(--fs-space-2);
+  margin: 0 auto var(--fs-space-5);
+  inline-size: min(100% - var(--fs-space-5) * 2, 860px);
+  padding: var(--fs-space-3) var(--fs-space-3) var(--fs-space-2);
+  background: var(--fs-glass-strong);
+  border-color: var(--fs-border-strong);
+  border-radius: var(--fs-radius-preview);
+  box-shadow:
+    inset 0 1px 0 var(--fs-highlight),
+    var(--fs-lift-shadow);
+  transition:
+    border-color var(--fs-duration-normal) var(--fs-ease),
+    box-shadow var(--fs-duration-normal) var(--fs-ease);
 }
 
 .fs-studio__composer:focus-within {
-  box-shadow: inset 0 1px 0 var(--fs-border), 0 0 0 1px var(--fs-text-3);
+  border-color: color-mix(in srgb, var(--fs-brand) 55%, var(--fs-border-strong));
+  box-shadow:
+    inset 0 1px 0 var(--fs-highlight),
+    0 0 0 4px var(--fs-ember-faint),
+    var(--fs-lift-shadow),
+    0 0 40px var(--fs-ember);
 }
 
-.fs-app .fs-studio__input,
-.fs-app .fs-studio__input:focus,
-.fs-app .fs-studio__input:focus-visible {
-  display: block;
+.fs-studio__input {
   inline-size: 100%;
-  min-block-size: 46px;
-  max-block-size: min(46dvh, 420px);
-  padding: 10px 12px 2px;
+  min-block-size: 44px;
+  max-block-size: 220px;
+  padding: var(--fs-space-2) var(--fs-space-2);
   border: 0;
   background: transparent;
-  box-shadow: none;
   color: var(--fs-text-1);
-  line-height: 1.54;
+  font: inherit;
+  font-size: var(--fs-body-size);
+  line-height: var(--fs-body-line);
   resize: none;
-  outline: none; /* guard-ok: the composer's own edge lights (focus-within above) */
+  outline: none; /* guard-ok: the composer slab carries the ring (focus-within above) */
+}
+
+.fs-studio__input:focus,
+.fs-studio__input:focus-visible {
+  border: 0;
+  background: transparent;
+  color: var(--fs-text-1);
+  box-shadow: none;
+  outline: none; /* guard-ok: the legacy textarea:focus ring; the slab lights instead */
+}
+
+/* Stop: the same circle as send, hollow, with the halo pulsing while the
+   model is still talking. */
+.fs-studio__send .fs-icon-btn {
+  inline-size: var(--fs-control-md);
+  block-size: var(--fs-control-md);
+  border-radius: var(--fs-radius-pill);
+  border: 2px solid var(--fs-brand);
+  color: var(--fs-brand);
+  background: var(--fs-ember-faint);
+  animation: fs-breathe 1.6s var(--fs-ease) infinite;
+}
+
+.fs-studio__send .fs-icon-btn:hover {
+  background: var(--fs-ember);
+  animation: none;
+  opacity: 1;
 }
 
 .fs-studio__input::placeholder {
@@ -1353,11 +1421,11 @@ button.fs-studio__git-chip:hover {
 }
 
 .fs-studio__bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--fs-space-2);
   min-inline-size: 0;
-  padding: 2px 6px 6px;
   container-type: inline-size;
 }
 
@@ -1366,46 +1434,39 @@ button.fs-studio__git-chip:hover {
 .fs-studio__bar-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
   min-inline-size: 0;
 }
 
 .fs-studio__bar-start {
-  flex: none;
+  gap: var(--fs-space-2);
 }
 
 .fs-studio__bar-tools {
-  flex: 1;
+  gap: var(--fs-space-1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.fs-studio__bar-tools > * {
+  flex-shrink: 0;
+}
+
+.fs-studio__bar-tools::-webkit-scrollbar {
+  display: none;
 }
 
 .fs-studio__bar-end {
-  flex: 0 1 auto;
   gap: 2px;
   justify-content: flex-end;
-}
-
-.fs-studio__bar .fs-studio__chip {
-  box-shadow: none;
-}
-
-.fs-studio__add-turn {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding-block-end: 8px;
-}
-
-.fs-studio__machines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  position: relative;
+  z-index: 1;
 }
 
 .fs-studio__knobs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--fs-space-1);
   flex: 1;
   flex-wrap: wrap;
 }
@@ -1413,140 +1474,137 @@ button.fs-studio__git-chip:hover {
 .fs-studio__send {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-inline-start: 4px;
+  gap: var(--fs-space-1);
 }
 
-.fs-studio__chip--model span {
-  max-inline-size: 26ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Chat or agent: a sunk track with a raised key. */
-.fs-studio__seg,
-.fs-studio__layout-switch {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  block-size: var(--fs-control-sm);
-  padding: 2px;
-  border-radius: 4px;
-  background: var(--fs-well);
-  box-shadow: var(--hoard-hundido), 0 1px 0 var(--fs-border);
-}
-
-.fs-studio__seg-thumb,
-.fs-studio__layout-thumb {
-  display: none;
-}
-
-.fs-studio__seg button,
-.fs-studio__layout-switch button {
+/* Chips: pills that fill with ember when pressed. */
+.fs-studio__chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--fs-radius-sm);
+  gap: 6px;
+  block-size: var(--fs-control-sm);
+  padding: 0 var(--fs-space-3);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
   background: transparent;
   color: var(--fs-text-2);
   font: inherit;
   font-size: var(--fs-label-size);
-  font-weight: 500;
+  font-weight: var(--fs-label-weight);
   cursor: pointer;
   white-space: nowrap;
-  transition: color var(--fs-duration-normal) var(--fs-ease);
+  transition:
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    border-color var(--fs-duration-fast) var(--fs-ease),
+    color var(--fs-duration-fast) var(--fs-ease),
+    translate var(--fs-duration-normal) var(--fs-ease-spring);
 }
 
-.fs-studio__seg button:hover,
-.fs-studio__layout-switch button:hover {
+.fs-studio__chip:hover {
   color: var(--fs-text-1);
+  border-color: var(--fs-border-strong);
+  translate: 0 -1px;
 }
 
-.fs-studio__seg button[aria-checked='true'],
-.fs-studio__layout-switch button[aria-checked='true'] {
-  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
-  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde);
+.fs-studio__chip[aria-pressed='true'] {
+  background: var(--fs-ember);
+  border-color: color-mix(in srgb, var(--fs-brand) 60%, var(--fs-border));
   color: var(--fs-text-1);
+  box-shadow: 0 0 14px var(--fs-ember-faint);
 }
 
-/* Send: the lit key. Stop takes its place, unlit, while it works. */
-.fs-app .fs-studio__go,
-.fs-app .fs-studio__send .fs-icon-btn {
+.fs-studio__chip--model span {
+  max-inline-size: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--fs-font-code);
+  font-size: 12px;
+}
+
+/* Segmented control with a sliding thumb: Chat | Agente. */
+.fs-studio__seg {
+  position: relative;
   display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 28px;
-  block-size: 26px;
-  border: 0;
-  border-radius: var(--fs-radius-control);
-  cursor: pointer;
+  grid-template-columns: 1fr 1fr;
+  block-size: var(--fs-control-sm);
+  padding: 2px;
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
+  background: color-mix(in srgb, var(--fs-canvas) 60%, transparent);
 }
 
-.fs-app .fs-studio__go {
-  background: var(--hoard-llama), var(--fs-brand);
-  box-shadow: inset 0 1px 0 var(--hoard-filo-vivo), 0 0 0 1px var(--hoard-borde), var(--hoard-luz);
+.fs-studio__seg-thumb {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(50% - 2px);
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-accent-gradient);
+  box-shadow: 0 0 14px var(--fs-ember-strong);
+  transition: translate var(--fs-duration-slow) var(--fs-ease-spring);
+}
+
+.fs-studio__seg-thumb[data-mode='agent'] {
+  translate: 100% 0;
+}
+
+.fs-studio__seg button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--fs-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fs-text-2);
+  font: inherit;
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--fs-duration-fast) var(--fs-ease);
+}
+
+.fs-studio__seg button[aria-checked='true'] {
   color: var(--fs-on-brand);
 }
 
-.fs-app .fs-studio__go:hover:not(:disabled) {
-  background: var(--fs-brand-hover);
+/* The send button: the arrowhead, lit. */
+.fs-studio__go {
+  display: grid;
+  place-items: center;
+  inline-size: var(--fs-control-md);
+  block-size: var(--fs-control-md);
+  border: 0;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-accent-gradient);
+  background-size: 200% 100%;
+  color: var(--fs-on-brand);
+  cursor: pointer;
+  box-shadow: var(--fs-glow);
+  animation: fs-shimmer-text 6s var(--fs-ease) infinite alternate;
+  transition:
+    transform var(--fs-duration-normal) var(--fs-ease-spring),
+    box-shadow var(--fs-duration-normal) var(--fs-ease),
+    background-color var(--fs-duration-fast) var(--fs-ease),
+    opacity var(--fs-duration-fast) var(--fs-ease);
 }
 
-.fs-app .fs-studio__go:active:not(:disabled) {
-  background: var(--hoard-acento-bajo);
-  box-shadow: var(--hoard-hundido), 0 0 0 1px var(--hoard-borde);
+.fs-studio__go:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--fs-glow), var(--fs-lift-shadow);
 }
 
-.fs-app .fs-studio__go:disabled {
-  background: none;
-  box-shadow: 0 0 0 1px var(--fs-line);
-  color: var(--fs-text-off);
-  cursor: default;
+.fs-studio__go:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
-.fs-app .fs-studio__send .fs-icon-btn {
-  background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
-  box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
-  color: var(--fs-text-1);
-}
-
-.fs-app .fs-studio__send [data-testid='studio-stop-more'] {
-  inline-size: 18px;
-  background: none;
+.fs-studio__go:disabled {
+  opacity: 0.35;
   box-shadow: none;
-  color: var(--fs-text-2);
-}
-
-.fs-app .fs-studio__send [data-testid='studio-stop-more']:hover,
-.fs-app .fs-studio__send [data-testid='studio-stop-more'][data-state='open'] {
-  color: var(--fs-text-1);
-}
-
-@container (max-width: 640px) {
-  .fs-studio__attach span,
-  .fs-studio__settings-key span {
-    display: none;
-  }
-}
-
-/* Writing over a live turn adds two keys: the words beside the others give way. */
-.fs-studio__composer[data-talking-over] :is(.fs-studio__attach, .fs-studio__settings-key) span {
-  display: none;
-}
-
-@media (max-width: 767px) {
-  .fs-app .fs-studio__send [data-testid='studio-stop-more'] {
-    inline-size: 28px;
-    block-size: 40px;
-  }
-
-  .fs-studio__composer[data-talking-over] :is(.fs-studio__mic, [data-testid='studio-voice']) {
-    display: none;
-  }
+  cursor: default;
 }
 
 /* ── Drawer (tablet & phone) ── */
@@ -1560,17 +1618,12 @@ button.fs-studio__git-chip:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fs-studio__list-grip {
-    display: none;
-  }
-
   .fs-studio__sessions {
     position: absolute;
     inset: 0 auto 0 0;
-    z-index: 8;
+    z-index: 3;
     inline-size: min(84vw, 320px);
     translate: -104% 0;
-    background: var(--hoard-grano), var(--hoard-cristal-denso);
     box-shadow: var(--fs-shadow-overlay);
     transition: translate var(--fs-duration-slow) var(--fs-ease-out);
   }
@@ -1579,196 +1632,134 @@ button.fs-studio__git-chip:hover {
     translate: 0 0;
   }
 
-  .fs-studio:not([data-drawer]) .fs-studio__sessions {
-    visibility: hidden;
-    transition: translate var(--fs-duration-slow) var(--fs-ease-out), visibility 0s var(--fs-duration-slow);
-  }
-
   .fs-studio__scrim {
     display: block;
     position: absolute;
     inset: 0;
-    z-index: 7;
+    z-index: 2;
     border: 0;
-    background: var(--hoard-velo);
+    background: color-mix(in srgb, var(--fs-canvas) 55%, transparent);
+    backdrop-filter: blur(2px);
   }
 
   .fs-studio__drawer-btn {
     display: inline-flex;
   }
-}
-
-@media (max-width: 767px) {
-  .fs-studio__head {
-    flex-wrap: wrap;
-    gap: 0;
-    padding: 0 4px 0 14px;
-  }
 
   .fs-studio__title {
-    flex-basis: 0;
-    min-block-size: 44px;
-    align-content: center;
-    font-size: var(--fs-title-size);
+    font-size: var(--fs-label-size);
   }
 
-  /* Chats, the talk, and what is open beside it: one at a time on a phone. */
-  .fs-studio__views {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    flex: 1 0 100%;
-    gap: 2px;
-    margin: 0 6px 8px -4px;
-    padding: 2px;
-    border-radius: var(--fs-radius-panel);
-    background: var(--fs-well);
-    box-shadow: 0 0 0 1px var(--hoard-borde);
-  }
-
-  .fs-studio__views button {
-    min-block-size: 36px;
-    border: 0;
-    border-radius: var(--fs-radius-control);
-    background: none;
-    color: var(--fs-text-2);
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .fs-studio__views button[aria-selected='true'] {
-    background: linear-gradient(var(--hoard-tecla-alta), var(--hoard-tecla));
-    box-shadow: inset 0 1px 0 var(--hoard-filo), 0 0 0 1px var(--hoard-borde), var(--hoard-s1);
-    color: var(--fs-text-1);
-  }
-
-  /* The list is a whole view here, under the same head. */
-  .fs-studio__sessions {
-    inset: var(--fs-studio-head-h, 96px) 0 0;
-    z-index: 5;
-    inline-size: 100%;
-    translate: none;
-    border: 0;
-    background: var(--fs-canvas);
-    box-shadow: none;
-    transition: none;
-  }
-
-  .fs-studio__scrim {
-    display: none;
-  }
-
-  /* A message's keys come up when it is touched; the last reply keeps its own in sight. */
-  .fs-turn__actions {
-    pointer-events: none;
-  }
-
-  .fs-turn:hover .fs-turn__actions,
-  .fs-turn:focus-within .fs-turn__actions,
-  .fs-turn[data-last] .fs-turn__actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .fs-turn__foot {
-    flex-wrap: wrap;
-  }
-
-  .fs-turn:is([data-last], :hover, :focus-within) .fs-turn__foot > .fs-turn__actions {
-    position: static;
-    inline-size: 100%;
-    margin-inline-start: -8px;
-  }
-
-  .fs-message-nav__track {
-    display: none;
-  }
-
-
+  .fs-studio__head,
   .fs-studio__scroll {
-    padding: 10px 14px 14px;
+    padding-inline: var(--fs-space-4);
   }
 
   .fs-studio__composer {
-    inline-size: calc(100% - 20px);
-    margin-block-end: 8px;
+    inline-size: calc(100% - var(--fs-space-4) * 2);
+    margin-block-end: var(--fs-space-4);
   }
 
-  .fs-studio__composer .fs-studio__attachments {
-    max-block-size: 180px;
-    overflow-y: auto;
+  .fs-studio__hero {
+    padding: var(--fs-space-5) var(--fs-space-4);
+    margin-block-start: var(--fs-space-2);
   }
 
-  .fs-app .fs-studio__input,
-  .fs-app .fs-studio__input:focus,
-  .fs-app .fs-studio__input:focus-visible {
-    /* Under 16 px a phone zooms the page to the field it focuses. */
-    font-size: var(--fs-f3);
-  }
-
-  .fs-studio__seg {
-    block-size: 36px;
-  }
-
-  .fs-app .fs-studio__go,
-  .fs-app .fs-studio__send .fs-icon-btn {
-    inline-size: 40px;
-    block-size: 40px;
-  }
-
-  .fs-studio__session,
-  .fs-studio__fold {
-    min-block-size: 44px;
-    block-size: 44px;
-  }
-
-  .fs-studio__session-row > .fs-icon-btn {
-    position: static;
-    inline-size: 40px;
-    block-size: 40px;
-    opacity: 1;
-  }
-
-  .fs-studio__session-row:hover .fs-studio__when {
-    visibility: visible;
-  }
-
-  .fs-studio__ask-option {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1px;
-    min-block-size: 44px;
-    align-content: center;
-  }
-
-  .fs-studio__ask-actions .fs-btn {
-    min-block-size: 44px;
-  }
-
-  .fs-step > .fs-step__line {
-    grid-template-columns: 3px 74px minmax(0, 1fr) auto;
-    min-block-size: 40px;
-  }
-
-  .fs-step__line > .fs-step__much {
-    display: none;
-  }
-
-  .fs-steps__fold {
-    min-block-size: 40px;
-  }
-
-  .fs-step__detail {
-    padding-inline: 12px;
+  .fs-turn__bubble {
+    max-inline-size: 88%;
   }
 }
 
-/* ── Reduced motion ── */
+@media (max-width: 767px) {
+  .fs-studio__composer { grid-template-columns: minmax(0, 1fr); }
+  .fs-studio__bar, .fs-studio__input { min-inline-size: 0; }
+  .fs-studio__composer .fs-studio__attachments { max-block-size: 180px; overflow-y: auto; }
+  .fs-studio__chip--model span {
+    max-inline-size: 10ch;
+  }
+
+  .fs-studio__seg button {
+    padding-inline: var(--fs-space-2);
+  }
+
+  /* Below ~430px the fixed three-column grid (start | tools | end) no
+     longer has room for the Chat/Agent toggle, the tool chips, the model
+     pill and mic/send on one row — they used to overlap. Let the row wrap
+     instead: start + end share the first line, the scrolling tool chips
+     drop to their own full-width line, and mic/send stay pinned at the
+     end of whichever line they land on. */
+  .fs-studio__bar {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--fs-space-2);
+    column-gap: var(--fs-space-2);
+  }
+
+  .fs-studio__bar-start {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .fs-studio__bar-end {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+  }
+
+  .fs-studio__bar-tools {
+    order: 3;
+    flex: 1 1 100%;
+    inline-size: 100%;
+  }
+
+  /* Approvals/questions in the transcript (fs-studio__ask*): tappable at
+     390px, same 44px minimum the composer's own controls already get. */
+  .fs-studio__ask-option {
+    min-block-size: 44px;
+  }
+  .fs-studio__ask-actions .fs-btn {
+    min-block-size: 44px;
+  }
+}
+
+/* ── Reduced motion: every animation and spring above stops. ── */
 @media (prefers-reduced-motion: reduce) {
   .fs-turn,
-  .fs-studio__sessions {
+  .fs-studio__cursor,
+  .fs-studio__pulse,
+  .fs-studio__go,
+  .fs-studio__head::after,
+  .fs-studio__send .fs-icon-btn,
+  .fs-turn--assistant[data-streaming] .fs-turn__node::after {
     animation: none;
+  }
+
+  .fs-studio__tools-chevron {
     transition: none;
+  }
+
+  .fs-studio__session,
+  .fs-studio__session::before,
+  .fs-studio__chip,
+  .fs-studio__seg-thumb,
+  .fs-studio__go,
+  .fs-studio__sessions,
+  .fs-studio__composer {
+    transition: none;
+  }
+
+  .fs-studio__session:hover,
+  .fs-studio__chip:hover {
+    translate: none;
+  }
+
+  .fs-studio__go:hover:not(:disabled),
+  .fs-studio__go:active:not(:disabled) {
+    transform: none;
+  }
+
+  .fs-studio__scroll {
+    scroll-behavior: auto;
   }
 }
 
@@ -1798,6 +1789,7 @@ button.fs-studio__git-chip:hover {
   color: var(--fs-text-1);
   font-size: var(--fs-label-size);
   font-weight: 600;
+  letter-spacing: 0.01em;
   opacity: 0;
   visibility: hidden;
 }
@@ -1851,26 +1843,21 @@ button.fs-studio__git-chip:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
+  font-size: 12px;
 }
 
 .fs-studio__suggest-main code {
   font-family: inherit;
-  color: var(--fs-text-1);
+  color: var(--fs-brand);
 }
 
 .fs-studio__suggest-help {
-  min-inline-size: 0;
-  overflow: hidden;
-  color: var(--fs-text-2);
-  text-overflow: ellipsis;
+  color: var(--fs-text-3);
+  font-size: 12px;
   white-space: nowrap;
-}
-
-/* A command: what to type, what it does, and its family at the edge. */
-[data-testid='studio-commands'] .fs-studio__suggest-item {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 50%;
 }
 
 .fs-studio__attachments {
@@ -1890,7 +1877,7 @@ button.fs-studio__git-chip:hover {
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-control);
   background: var(--fs-surface-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-2);
   max-inline-size: 240px;
 }
@@ -1903,21 +1890,23 @@ button.fs-studio__git-chip:hover {
 }
 
 .fs-studio__transcript-stage { position: relative; min-block-size: 0; min-inline-size: 0; display: grid; grid-template-columns: minmax(0,1fr); }
-.fs-message-nav { position: absolute; inset-block: 10px; inset-inline-end: 10px; inline-size: 22px; z-index: 2; opacity: .55; transition: opacity var(--fs-duration-normal) var(--fs-ease); }
-.fs-message-nav:hover, .fs-message-nav:focus-within { opacity: 1; }
-.fs-message-nav__track { position: absolute; inset: 0; cursor: pointer; touch-action: none; outline-offset: -1px; }
-.fs-message-nav__track i, .fs-message-nav__track b { position: absolute; inset-inline-end: 0; inline-size: 6px; block-size: 1px; background: var(--fs-text-3); pointer-events: none; }
-.fs-message-nav__track b { inline-size: 14px; block-size: 2px; background: var(--fs-brand); }
-.fs-message-nav__track:hover i, .fs-message-nav__track:focus-visible i { inline-size: 10px; }
-.fs-message-nav__preview { position: absolute; inset-inline-end: 28px; inline-size: min(300px,calc(100vw - 100px)); padding: 9px 11px; border-radius: var(--fs-radius-panel); background: var(--fs-glass-strong); box-shadow: 0 0 0 1px var(--hoard-borde), var(--hoard-s2); color: var(--fs-text-1); pointer-events: none; font-size: var(--fs-label-size); }
-.fs-message-nav__preview strong { font-size: var(--fs-caption-size); color: var(--fs-text-2); font-weight: 500; }
-.fs-message-nav__preview p { margin: 3px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fs-studio__transcript-stage[data-message-nav] > .fs-studio__scroll { padding-inline-start: 48px; }
+.fs-message-nav { position: absolute; inset-block: 28px; inset-inline-start: 0; inline-size: 44px; z-index: 2; }
+.fs-message-nav__track { position: absolute; inset: 0; cursor: pointer; touch-action: none; outline-offset: -3px; }
+.fs-message-nav__track i, .fs-message-nav__track b { position: absolute; inset-inline-start: 12px; inline-size: 9px; block-size: 2px; background: var(--fs-text-3); pointer-events: none; }
+.fs-message-nav__track b { inline-size: 25px; background: var(--fs-text-1); }
+.fs-message-nav__track:hover i, .fs-message-nav__track:focus-visible i { inline-size: 15px; }
+.fs-message-nav__preview { position: absolute; inset-inline-start: 42px; inline-size: min(320px,calc(100vw - 100px)); padding: 12px; border: 1px solid var(--fs-border); border-radius: 12px; background: var(--fs-surface-2); color: var(--fs-text-1); pointer-events: none; font-size: 14px; }
+.fs-message-nav__preview strong { font-size: 12px; }
+.fs-message-nav__preview p { margin: 6px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 
-/* UX-05: the conversation's own search; its key lives in the head. */
-.fs-message-nav__search { position: absolute; inset-block-start: -2px; inset-inline-end: 26px; z-index: 3; display: flex; align-items: center; gap: 6px; min-block-size: 32px; padding: 0 8px; border-radius: var(--fs-radius-panel); background: var(--fs-glass-strong); box-shadow: 0 0 0 1px var(--hoard-borde), var(--hoard-s2); color: var(--fs-text-1); inline-size: min(300px, calc(100vw - 60px)); }
-.fs-message-nav:has(.fs-message-nav__search) { opacity: 1; }
-.fs-app .fs-message-nav__search input { flex: 1; min-inline-size: 0; min-block-size: 0; padding: 0; border: none; background: transparent; box-shadow: none; color: inherit; outline: none; /* guard-ok: the box around it is the field */ }
-.fs-message-nav__search-count { font-size: var(--fs-f1); color: var(--fs-text-3); white-space: nowrap; }
+/* UX-05: the conversation's own search — a toggle in the rail's own 44px
+   column, and its panel breaking out to the right like the preview above. */
+.fs-message-nav__search-toggle { position: absolute; inset-block-start: -22px; inset-inline-start: 10px; inline-size: 24px; block-size: 24px; display: grid; place-items: center; border: none; border-radius: 6px; background: transparent; color: var(--fs-text-3); cursor: pointer; }
+.fs-message-nav__search-toggle:hover, .fs-message-nav__search-toggle:focus-visible { background: var(--fs-surface-2); color: var(--fs-text-1); }
+.fs-message-nav__search { position: absolute; inset-block-start: -8px; inset-inline-start: 42px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--fs-border); border-radius: 10px; background: var(--fs-surface-2); color: var(--fs-text-1); inline-size: min(300px, calc(100vw - 100px)); }
+.fs-message-nav__search input { flex: 1; min-inline-size: 0; border: none; background: transparent; color: inherit; font-size: 13px; }
+.fs-message-nav__search-count { font-size: 12px; color: var(--fs-text-3); white-space: nowrap; }
 .fs-message-nav__search button { border: none; background: transparent; color: var(--fs-text-3); cursor: pointer; display: grid; place-items: center; padding: 2px; border-radius: 4px; }
 .fs-message-nav__search button:hover:not(:disabled), .fs-message-nav__search button:focus-visible { background: var(--fs-surface-3); color: var(--fs-text-1); }
 .fs-message-nav__search button:disabled { opacity: 0.4; cursor: default; }
@@ -1970,7 +1959,7 @@ button.fs-studio__git-chip:hover {
 }
 
 .fs-studio__attachment-pct {
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-weight: var(--fs-label-weight);
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1988,7 +1977,7 @@ button.fs-studio__git-chip:hover {
 .fs-media-recipes input, .fs-media-recipes select { inline-size: 100%; min-block-size: 40px; background: var(--fs-surface-1); color: var(--fs-text-1); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); padding: 6px; font: inherit; }
 .fs-media-recipes small, .fs-media-recipes p { overflow-wrap: anywhere; }
 .fs-media-recipes input[type='checkbox'] { inline-size: auto; min-block-size: 0; margin-inline-end: 8px; }
-@media (max-width: 899px) { .fs-media-recipes input, .fs-media-recipes select { min-block-size: 44px; font-size: var(--fs-f3); } }
+@media (max-width: 899px) { .fs-media-recipes input, .fs-media-recipes select { min-block-size: 44px; font-size: 16px; } }
 
 .fs-studio__reference-role {
   min-inline-size: 0;
@@ -2001,7 +1990,7 @@ button.fs-studio__git-chip:hover {
   font: inherit;
 }
 @media (max-width: 899px) {
-  .fs-studio__reference-role { min-block-size: 44px; font-size: var(--fs-f3); }
+  .fs-studio__reference-role { min-block-size: 44px; font-size: 16px; }
   .fs-studio__composer .fs-studio__attachment[data-image] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
@@ -2092,27 +2081,9 @@ button.fs-studio__git-chip:hover {
   display: flex;
   align-items: flex-start;
   gap: var(--fs-space-3);
-  inline-size: min(100% - 40px, 720px);
-  margin: 0 auto 8px;
+  inline-size: min(100% - var(--fs-space-5) * 2, 860px);
+  margin: 0 auto var(--fs-space-3);
   animation: fs-rise var(--fs-duration-normal) var(--fs-ease-out) both;
-}
-
-.fs-model-away {
-  align-items: center;
-  color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
-}
-
-.fs-model-away > span {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-/* One line, also on a phone: there it says what is wrong and what to do. */
-@media (max-width: 480px) {
-  .fs-model-away__then {
-    display: none;
-  }
 }
 
 .fs-studio__notice-text {
@@ -2125,11 +2096,22 @@ button.fs-studio__git-chip:hover {
   overflow: auto;
 }
 
-/* ── Turn actions: they appear over the turn's corner and take no room ── */
+/* ── Turn actions: appear on hover or focus, never fight the text ── */
+
+.fs-turn__user-wrap {
+  display: grid;
+  justify-items: end;
+  gap: var(--fs-space-1);
+  max-inline-size: min(72%, 60ch);
+}
+
+.fs-turn__user-wrap .fs-turn__bubble {
+  max-inline-size: none;
+}
 
 .fs-turn__actions {
   display: inline-flex;
-  gap: 1px;
+  gap: 2px;
   opacity: 0;
   transition: opacity var(--fs-duration-fast) var(--fs-ease);
 }
@@ -2139,99 +2121,22 @@ button.fs-studio__git-chip:hover {
   opacity: 1;
 }
 
-.fs-turn__foot > .fs-turn__actions {
-  position: absolute;
-  inset-inline-end: 0;
-  background: var(--fs-canvas);
-}
-
-.fs-turn__foot > .fs-turn__actions--shown {
-  position: static;
-}
-
-.fs-turn__user-wrap > .fs-turn__actions {
-  position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 4px;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-surface-1);
-}
-
 .fs-turn__foot {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
-  min-block-size: 24px;
-  margin-block-start: -4px;
+  gap: var(--fs-space-3);
+  flex-wrap: wrap;
 }
 
+/* CONTRATO_MODOS Lote B: metrics + the mode chip/warning share the foot's
+   left side (only `.fs-turn__actions` sits on the right) — a plain wrapper
+   so `space-between` above still only ever splits the row in two. */
 .fs-turn__foot-left {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px 10px;
-  min-inline-size: 0;
-}
-
-/* The turn's own numbers; they open to how it was done. */
-.fs-turn__more {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-inline-size: 0;
-  padding: 3px 0;
-  border: 0;
-  background: none;
-  color: var(--fs-text-3);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.fs-turn__more > svg {
-  flex: none;
-  transition: transform var(--fs-duration-normal) var(--fs-ease);
-}
-
-.fs-turn__more[aria-expanded='true'] > svg {
-  transform: rotate(90deg);
-}
-
-.fs-turn__more:hover,
-.fs-turn__more:hover .fs-turn__metrics {
-  color: var(--fs-text-1);
-}
-
-.fs-turn__details {
-  display: grid;
-  gap: 6px;
-  padding: 8px 12px 10px;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-well);
-  color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
-}
-
-.fs-turn__details > * {
-  min-inline-size: 0;
-  margin: 0;
-}
-
-.fs-turn__details > details > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 24px;
-  padding: 0;
-  color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
-  font-weight: 400;
-}
-
-.fs-turn__details > details > summary:hover {
-  color: var(--fs-text-1);
+  gap: var(--fs-space-2);
 }
 
 .fs-turn__mode {
@@ -2242,7 +2147,7 @@ button.fs-studio__git-chip:hover {
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-turn__mode-warning {
@@ -2253,12 +2158,12 @@ button.fs-studio__git-chip:hover {
   border: 1px solid color-mix(in srgb, var(--fs-warning) 55%, var(--fs-border));
   border-radius: var(--fs-radius-pill);
   color: var(--fs-warning);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-turn__edited {
   margin-inline-start: var(--fs-space-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
   font-style: italic;
 }
@@ -2282,6 +2187,7 @@ button.fs-studio__git-chip:hover {
 
 /* Large messages keep their full source; only the current section is mounted. */
 .fs-turn__user-wrap--large {
+  inline-size: min(72%, 60ch);
   min-inline-size: 0;
   justify-items: stretch;
 }
@@ -2302,7 +2208,7 @@ button.fs-studio__git-chip:hover {
 }
 
 .fs-large-message__pager > span {
-  font-size: var(--fs-f2);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2345,7 +2251,7 @@ button.fs-studio__git-chip:hover {
 .fs-large-message__hint {
   margin: 0;
   color: var(--fs-text-2);
-  font-size: var(--fs-f2);
+  font-size: 0.875rem;
 }
 
 /* ── Workspace dialog and session dialog ── */
@@ -2420,7 +2326,7 @@ button.fs-studio__git-chip:hover {
 }
 
 @media (hover: none) {
-  .fs-turn[data-last] .fs-turn__actions,
+  .fs-turn__actions,
   .fs-studio__session-row .fs-icon-btn {
     opacity: 1;
   }
@@ -2437,59 +2343,55 @@ button.fs-studio__git-chip:hover {
 
 .fs-harness {
   display: grid;
-  gap: 6px;
-  padding: 0 10px 8px;
-  border-radius: var(--fs-radius-control);
-  background: var(--fs-well);
-  box-shadow: 0 1px 0 var(--fs-border);
+  gap: var(--fs-space-3);
+  padding: var(--fs-space-3) var(--fs-space-4);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-glass);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--fs-panel-shadow);
 }
 
-.fs-harness:not([open]) {
-  padding-block-end: 0;
+.fs-harness[data-verdict='verified'] {
+  border-color: color-mix(in srgb, var(--fs-success) 45%, var(--fs-border));
 }
 
-.fs-harness > * {
-  min-inline-size: 0;
-  margin: 0;
+.fs-harness[data-verdict='unverified'] {
+  border-color: color-mix(in srgb, var(--fs-warning) 55%, var(--fs-border));
+  box-shadow: var(--fs-panel-shadow), 0 0 22px color-mix(in srgb, var(--fs-warning) 14%, transparent);
 }
 
 .fs-harness > summary {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-block-size: 27px;
+  gap: var(--fs-space-2);
   cursor: pointer;
   list-style: none;
   color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
 }
 
-.fs-harness > summary > svg:first-child {
-  color: var(--fs-text-3);
-}
-
-.fs-harness[data-verdict='verified'] > summary > svg:first-child {
+.fs-harness[data-verdict='verified'] > summary {
   color: var(--fs-success);
 }
 
-.fs-harness[data-verdict='unverified'] > summary > svg:first-child {
-  color: var(--fs-accent-ink);
+.fs-harness[data-verdict='unverified'] > summary {
+  color: var(--fs-warning);
 }
 
 .fs-harness__title {
-  color: var(--fs-text-1);
-  font-weight: 500;
+  font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .fs-harness > summary .fs-trace__meta {
   flex: 1;
-  color: var(--fs-text-2);
   white-space: normal;
 }
 
 .fs-harness__chev {
-  color: var(--fs-text-3);
-  transition: rotate var(--fs-duration-normal) var(--fs-ease);
+  transition: rotate var(--fs-duration-normal) var(--fs-ease-spring);
 }
 
 .fs-harness[open] .fs-harness__chev {
@@ -2572,7 +2474,7 @@ button.fs-studio__git-chip:hover {
 .fs-harness__notes {
   color: var(--fs-text-3);
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-harness__file {
@@ -2595,29 +2497,13 @@ button.fs-studio__git-chip:hover {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fs-text-1);
-  font-family: var(--fs-font-code);
-  font-size: var(--fs-code-size);
-  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-button.fs-harness__path {
-  cursor: pointer;
-}
-
-button.fs-harness__path:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.fs-harness__file-keys {
-  display: inline-flex;
-  gap: 1px;
+  font-family: var(--fs-font-code);
+  font-size: 12px;
+  color: var(--fs-text-1);
+  border-inline-start: 2px solid var(--fs-brand);
+  padding-inline-start: var(--fs-space-2);
 }
 
 .fs-harness__diff {
@@ -2642,7 +2528,7 @@ button.fs-harness__path:hover {
 /* ── Side panel: a third column while open; an overlay when narrow ── */
 
 .fs-studio[data-panel] {
-  grid-template-columns: var(--fs-list-w, 232px) var(--fs-stage-col, minmax(0, 1fr)) var(--fs-side-col, minmax(320px, 30vw));
+  grid-template-columns: 264px var(--fs-stage-col, minmax(0, 1fr)) var(--fs-side-col, minmax(320px, 30vw));
 }
 
 aside.fs-panel {
@@ -2651,62 +2537,63 @@ aside.fs-panel {
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  padding: 0;
-  border-inline-start: 1px solid var(--fs-line);
-  border-radius: 0;
-  background: var(--fs-canvas);
-  box-shadow: none;
+  border-inline-start: 1px solid var(--fs-border);
+  background: color-mix(in srgb, var(--fs-surface-1) 72%, transparent);
+  backdrop-filter: blur(14px);
+  animation: fs-panel-in var(--fs-duration-slow) var(--fs-ease-out);
+}
+
+@keyframes fs-panel-in {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
 }
 
 .fs-panel__head {
   display: flex;
   align-items: center;
-  flex: none;
-  gap: 2px;
-  min-block-size: 40px;
-  padding: 0 8px 0 4px;
-  border-block-end: 1px solid var(--fs-line);
+  justify-content: space-between;
+  gap: var(--fs-space-2);
+  padding: var(--fs-space-3) var(--fs-space-3) var(--fs-space-2);
+  border-block-end: 1px solid var(--fs-border);
 }
 
 .fs-panel__tabs {
   display: flex;
-  align-self: stretch;
-  flex: 1;
-  min-inline-size: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--fs-radius-pill);
+  background: color-mix(in srgb, var(--fs-surface-2) 70%, transparent);
 }
 
 .fs-panel__tab {
   display: inline-flex;
   align-items: center;
-  flex: none;
   gap: 6px;
-  padding: 0 10px;
+  padding: 4px 10px;
   border: 0;
-  background: none;
+  border-radius: var(--fs-radius-pill);
+  background: transparent;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-label-size);
+  font-size: var(--fs-code-size);
   cursor: pointer;
+  min-block-size: auto;
 }
 
-.fs-panel__tab > svg {
-  color: var(--fs-text-3);
-}
-
-.fs-panel__tab:hover {
-  color: var(--fs-text-1);
+.fs-panel__tab[data-has]::after {
+  content: '';
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--fs-brand);
 }
 
 .fs-panel__tab[aria-selected='true'] {
+  background: var(--fs-surface-1);
   color: var(--fs-text-1);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--fs-text-1);
-}
-
-.fs-panel__tab[aria-selected='true'] > svg {
-  color: var(--fs-text-1);
+  box-shadow: var(--fs-lift-shadow);
 }
 
 .fs-panel__body {
@@ -2731,6 +2618,8 @@ aside.fs-panel {
   align-items: center;
   gap: var(--fs-space-2);
   font-size: var(--fs-code-size);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -2741,7 +2630,7 @@ aside.fs-panel {
   font-size: var(--fs-code-size);
   letter-spacing: 0;
   text-transform: none;
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-panel__auto {
@@ -2817,7 +2706,7 @@ aside.fs-panel {
   padding: 0 4px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--fs-canvas) 80%, transparent);
-  font-size: var(--fs-f0);
+  font-size: 10px;
 }
 
 .fs-panel__thumb[aria-current] {
@@ -3199,7 +3088,9 @@ aside.fs-panel {
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .fs-sa__role[data-role='reviewer'] {
@@ -3208,13 +3099,13 @@ aside.fs-panel {
 
 .fs-sa__model {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
 .fs-sa__activity {
   margin-inline-start: auto;
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-sa__instruction {
@@ -3241,7 +3132,7 @@ aside.fs-panel {
 .fs-sa__last {
   margin: 0;
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3254,7 +3145,7 @@ aside.fs-panel {
   padding: var(--fs-space-2);
   border-radius: var(--fs-radius-control);
   background: var(--fs-surface-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-sa__muted {
@@ -3270,7 +3161,7 @@ aside.fs-panel {
 }
 
 .fs-sa__files code {
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-sa__lines {
@@ -3378,7 +3269,7 @@ aside.fs-panel {
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: var(--fs-f1);
+  font-size: 12px;
 }
 
 .fs-sat__tool summary {
@@ -3391,7 +3282,7 @@ aside.fs-panel {
 
 .fs-sat__cmd {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
@@ -3426,7 +3317,7 @@ aside.fs-panel {
 
 @media (width < 1280px) {
   .fs-studio[data-panel] {
-    grid-template-columns: var(--fs-list-w, 232px) minmax(0, 1fr);
+    grid-template-columns: 264px minmax(0, 1fr);
   }
 
   aside.fs-panel {
@@ -3492,12 +3383,47 @@ aside.fs-panel {
   pointer-events: none;
 }
 
+/* While selecting, the checkbox takes the first column and the link keeps
+   the flexible one; the actions button is gone, so still two columns. */
+.fs-studio__session-row[data-selecting] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
 .fs-studio__session-check {
-  margin: 0 2px 0 8px;
+  margin: 0 0 0 var(--fs-space-2);
+  accent-color: var(--fs-brand);
 }
 
 .fs-studio__session-row[data-selected] .fs-studio__session {
-  background: var(--fs-selected);
+  background: color-mix(in srgb, var(--fs-brand) 10%, transparent);
+}
+
+.fs-studio__folder {
+  margin-block-end: var(--fs-space-2);
+}
+
+.fs-studio__folder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 100%;
+  padding: var(--fs-space-2) var(--fs-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fs-text-2);
+  font: inherit;
+  font-size: var(--fs-code-size);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: start;
+  cursor: pointer;
+  min-block-size: auto;
+}
+
+.fs-studio__folder-count {
+  margin-inline-start: auto;
+  color: var(--fs-text-3);
+  letter-spacing: 0;
 }
 
 .fs-select {
@@ -3739,7 +3665,7 @@ aside.fs-panel {
 /* The project chip: where this conversation lives. */
 .fs-studio__project {
   text-decoration: none;
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   border-color: color-mix(in srgb, var(--fs-brand) 45%, var(--fs-border));
   max-inline-size: 200px;
 }
@@ -3748,12 +3674,6 @@ aside.fs-panel {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (max-width: 767px) {
-  .fs-studio__project span {
-    display: none;
-  }
 }
 
 /* ── Rich text: the rest of Markdown ── */
@@ -3799,7 +3719,6 @@ aside.fs-panel {
   border-inline-start: 2px solid color-mix(in srgb, var(--fs-brand) 55%, var(--fs-border));
   color: var(--fs-text-2);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-2);
 }
 
@@ -3894,9 +3813,9 @@ aside.fs-panel {
   padding: 0 3px;
   border-radius: 3px;
   background: var(--fs-ember-faint);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   font-size: 0.68em;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.5;
   text-align: center;
   text-decoration: none;
@@ -3919,13 +3838,12 @@ aside.fs-panel {
   margin: 0;
   padding-inline-start: 1.6em;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-2);
 }
 
 .fs-rich__notes li::marker {
-  color: var(--fs-accent-ink);
-  font-weight: 600;
+  color: var(--fs-brand);
+  font-weight: 700;
 }
 
 .fs-rich__notes li > :where(p, ul, ol) {
@@ -3939,7 +3857,7 @@ aside.fs-panel {
 }
 
 .fs-rich__back:hover {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 :target.fs-rich__ref,
@@ -4011,19 +3929,14 @@ aside.fs-panel {
 }
 
 .fs-studio__suggest-cat {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--fs-radius-pill);
+  background: color-mix(in srgb, var(--fs-surface-3) 70%, transparent);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
-}
-
-@media (max-width: 767px) {
-  [data-testid='studio-commands'] .fs-studio__suggest-item {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .fs-studio__suggest-cat {
-    display: none;
-  }
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* ── The hidden commands ── */
@@ -4055,8 +3968,8 @@ aside.fs-panel {
   border-radius: 50%;
   background: var(--fs-surface-2);
   color: var(--fs-text-1);
-  font-size: var(--fs-f4);
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 700;
   animation: fs-egg-spin var(--fs-duration-slow) var(--fs-ease-out);
 }
 
@@ -4095,9 +4008,9 @@ aside.fs-panel {
   border: 2px solid var(--fs-border-strong);
   border-radius: var(--fs-radius-control);
   background: var(--fs-surface-2);
-  color: var(--fs-accent-ink);
-  font-size: var(--fs-f4);
-  font-weight: 600;
+  color: var(--fs-brand);
+  font-size: 18px;
+  font-weight: 700;
   animation: fs-egg-spin var(--fs-duration-slow) var(--fs-ease-out) both;
 }
 
@@ -4120,7 +4033,7 @@ aside.fs-panel {
   border-radius: 50%;
   background: var(--fs-surface-3);
   color: var(--fs-text-1);
-  font-size: var(--fs-f3);
+  font-size: 17px;
   font-weight: 900;
 }
 
@@ -4133,7 +4046,7 @@ aside.fs-panel {
 }
 
 .fs-egg__answer[data-tone='yes'] {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-egg__answer[data-tone='no'] {
@@ -4151,7 +4064,9 @@ aside.fs-panel {
 
 .fs-egg__kicker {
   margin: 0;
-  font-size: var(--fs-f0);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -4179,9 +4094,9 @@ aside.fs-panel {
   margin: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   line-height: 1.2;
 }
 
@@ -4198,7 +4113,7 @@ aside.fs-panel {
 .fs-egg__big {
   margin: 0;
   font-size: 1.5em;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .fs-egg__meter {
@@ -4279,6 +4194,8 @@ aside.fs-panel {
 
 .fs-ctx__title {
   font-weight: var(--fs-label-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -4470,35 +4387,33 @@ aside.fs-panel {
 .fs-chat-team__editor .fs-panel__row label { flex: 1; }
 .fs-chat-team__member { border-block-start: 1px solid var(--fs-border); margin-block: var(--fs-space-4); padding-block-start: var(--fs-space-3); }
 .fs-chat-team__limits { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--fs-space-3); }
+.fs-panel__tabs { overflow-x: auto; min-inline-size: 0; }
 .fs-workbench-content { display: flex; flex-direction: column; flex: 1; min-block-size: 0; overflow: hidden; }
+.fs-panel__tab { flex-shrink: 0; min-block-size: 40px; }
 /* The panel is resized by dragging its left edge (a split-view grip), never
    by a slider. Keep a quiet 1px rule visible so the control is discoverable. */
 .fs-panel__grip { position: absolute; inset-block: 0; inset-inline-start: -5px; inline-size: 10px; cursor: col-resize; touch-action: none; z-index: 2; background: transparent; }
-.fs-workbench-open { display: flex; flex: none; gap: 2px; overflow: auto; padding: 4px 8px; border-block-end: 1px solid var(--fs-border); scrollbar-width: none; }
-/* One thing open says its name on its own head. */
-.fs-workbench-open:not(:has(> :nth-child(2))) { display: none; }
-.fs-workbench-open > span { display: flex; flex-shrink: 0; max-inline-size: 260px; border-radius: var(--fs-radius-control); }
-.fs-workbench-open > span:has([aria-pressed=true]) { background: var(--fs-selected); }
-.fs-workbench-open button { display: inline-flex; align-items: center; min-block-size: 26px; padding: 0 5px; border: 0; background: none; color: var(--fs-text-2); font: inherit; font-size: var(--fs-label-size); cursor: pointer; }
-.fs-workbench-open button:first-child { display: block; overflow: hidden; padding-inline: 8px 3px; text-overflow: ellipsis; white-space: nowrap; }
-.fs-workbench-open button:hover, .fs-workbench-open button[aria-pressed=true] { color: var(--fs-text-1); }
+.fs-panel__grip::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 4px; inline-size: 1px; background: var(--fs-border-strong); transition: inline-size var(--fs-duration-fast) var(--fs-ease-out), background var(--fs-duration-fast) var(--fs-ease-out); }
+.fs-panel__grip:hover::after, .fs-panel__grip:focus-visible::after { inline-size: 2px; background: var(--fs-accent); }
+.fs-workbench-open { display: flex; overflow: auto; flex-shrink: 0; gap: var(--fs-space-2); padding: var(--fs-space-2) var(--fs-space-4); border-block-end: 1px solid var(--fs-border); }
+.fs-workbench-open > span { display: flex; flex-shrink: 0; max-inline-size: 260px; }
+.fs-workbench-open button { color: var(--fs-text-2); background: transparent; border: 0; padding: var(--fs-space-2); min-block-size: 36px; cursor: pointer; }
+.fs-workbench-open button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-workbench-open button[aria-pressed=true] { color: var(--fs-text-1); background: var(--fs-surface-2); }
 .fs-workbench-open button:disabled { opacity: .5; cursor: not-allowed; }
-.fs-workbench-resources { flex: 1; min-block-size: 0; overflow: auto; padding: 6px; }
-.fs-workbench-resources > p { padding: 8px; }
-.fs-workbench-resources h3 { margin: 14px 8px 4px; color: var(--fs-text-2); font-size: var(--fs-label-size); font-weight: 500; }
-.fs-workbench-item { display: flex; align-items: center; gap: 9px; inline-size: 100%; min-block-size: 30px; padding: 3px 8px; border: 0; border-radius: var(--fs-radius-control); background: none; color: var(--fs-text-1); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
-.fs-workbench-item:hover { background: var(--fs-highlight); }
-.fs-workbench-item > svg { flex: none; color: var(--fs-text-3); }
-.fs-workbench-item > span:not(.fs-diff-stat) { display: flex; align-items: baseline; flex: 1; gap: 9px; min-inline-size: 0; }
-.fs-workbench-item strong { flex: 0 1 auto; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.fs-workbench-item small { flex: 0 2 auto; overflow: hidden; color: var(--fs-text-3); font-size: var(--fs-label-size); text-overflow: ellipsis; white-space: nowrap; }
-.fs-workbench-item > :is(small, .fs-diff-stat) { flex: none; }
+.fs-workbench-resources h3 { margin-block: 0 var(--fs-space-3); }
+.fs-workbench-resources h4 { margin-block: var(--fs-space-5) var(--fs-space-2); }
+.fs-workbench-resources p { color: var(--fs-text-2); line-height: 1.6; }
+.fs-workbench-item { display: flex; align-items: start; gap: var(--fs-space-3); inline-size: 100%; text-align: start; padding: var(--fs-space-3) 0; border: 0; border-block-end: 1px solid var(--fs-border); background: transparent; color: var(--fs-text-1); font: inherit; cursor: pointer; }
+.fs-workbench-item:hover { background: var(--fs-surface-2); }
+.fs-workbench-item > svg { flex-shrink: 0; margin-block-start: 3px; }
+.fs-workbench-item span { min-inline-size: 0; overflow-wrap: anywhere; }
+.fs-workbench-item small { display: block; margin-block-start: var(--fs-space-1); color: var(--fs-text-2); }
+.fs-workbench-item img { max-inline-size: calc(100% - 30px); max-block-size: 220px; object-fit: contain; }
 .fs-workbench-item:disabled { cursor: default; color: var(--fs-text-2); }
-.fs-workbench-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px; }
-.fs-workbench-images img { display: block; inline-size: 100%; aspect-ratio: 1; border-radius: 2px; background: var(--fs-well); object-fit: contain; }
 .fs-panel__file .fs-panel__editor { min-block-size: 240px; }
 @media (min-width: 1280px) {
-  .fs-studio[data-panel] { grid-template-columns: var(--fs-list-w, 232px) var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
+  .fs-studio[data-panel] { grid-template-columns: 264px var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
   .fs-studio[data-panel][data-pane=hidden] { grid-template-columns: var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
   /* CMP-01 (W2-A2): "document" and "review" swap which column is dominant —
      the conversation narrows to a side rail and the panel (which shows the
@@ -4514,7 +4429,7 @@ aside.fs-panel {
     --fs-side-col: minmax(320px, min(var(--fs-panel-width, 520px), 65vw));
   }
   .fs-studio[data-panel][data-layout='review'] {
-    grid-template-columns: var(--fs-list-w, 232px) var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);
+    grid-template-columns: 264px var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);
   }
   .fs-studio[data-panel][data-layout='review'][data-pane=hidden] {
     grid-template-columns: var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);
@@ -4543,7 +4458,7 @@ aside.fs-panel {
   .fs-chat-team__editor { inset-inline: 12px; inset-block-end: 110px; inline-size: auto; max-block-size: 65dvh; }
   aside.fs-panel { inline-size: 100%; }
   .fs-panel__grip { display: none; }
-  .fs-panel__tab, .fs-workbench-open button, .fs-workbench-item { min-block-size: 44px; }
+  .fs-panel__tab, .fs-workbench-open button { min-block-size: 44px; }
   .fs-workbench-open button { min-inline-size: 44px; }
   .fs-chat-team__editor input:not([type=checkbox]), .fs-chat-team__editor select,
   .fs-chat-team__editor .fs-icon-btn, .fs-chat-team__editor .fs-btn { min-block-size: 44px; min-inline-size: 44px; }
@@ -4568,7 +4483,7 @@ aside.fs-panel {
 .fs-reference-shots li button:hover { border-color: var(--fs-border-strong); background: var(--fs-surface-2); }
 .fs-reference-shots li button:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 2px; }
 .fs-reference-shots li span { color: var(--fs-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 767px) { .fs-media-recipes textarea, .fs-frame-selection textarea, .fs-frame-selection input { font-size: var(--fs-f3); } }
+@media (max-width: 767px) { .fs-media-recipes textarea, .fs-frame-selection textarea, .fs-frame-selection input { font-size: 16px; } }
 
 /* Compact composer: optional controls live in the add popover.
    Size, ceiling and scroll live on `.fs-studio__composer-menu`. */
@@ -4579,22 +4494,21 @@ aside.fs-panel {
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--fs-surface-2);
+  backdrop-filter: none;
 }
 .fs-studio__add-content { display: grid; gap: var(--fs-space-3); }
-.fs-studio__add-options { display: grid; }
+.fs-studio__add-options { display: grid; gap: var(--fs-space-2); }
 .fs-studio__add-options > .fs-studio__chip,
-.fs-studio__add-options > .fs-icon-btn { justify-content: flex-start; inline-size: 100%; min-block-size: 32px; border-radius: var(--fs-radius-control); }
-/* A list of things to add, not a wall of keys: the frame comes with the pointer. */
-.fs-app .fs-studio__add-options > .fs-studio__chip:not([aria-pressed='true'], :hover, :focus-visible) { border-color: transparent; background: none; box-shadow: none; }
+.fs-studio__add-options > .fs-icon-btn { justify-content: flex-start; inline-size: 100%; min-block-size: 36px; border-radius: var(--fs-radius-control); }
 .fs-studio__model-control {
   min-inline-size: 0;
-  max-inline-size: 28ch;
+  max-inline-size: 18ch;
 }
 .fs-studio__model-control .fs-studio__chip--model {
   max-inline-size: 100%;
 }
 .fs-studio__model-control .fs-studio__chip--model span {
-  max-inline-size: 22ch;
+  max-inline-size: 12ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4608,14 +4522,16 @@ aside.fs-panel {
 .fs-studio__permission-menu p { color: var(--fs-text-2); margin-block: 0 var(--fs-space-2); }
 .fs-studio__permission-menu [role="radiogroup"] { display: grid; gap: var(--fs-space-1); }
 .fs-studio__permission-menu [role="radio"] { display: grid; gap: var(--fs-space-1); text-align: start; padding: var(--fs-space-2); border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
-.fs-studio__permission-menu [role="radio"] span { color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-studio__permission-menu [role="radio"] span { color: var(--fs-text-2); font-size: var(--fs-label); }
 .fs-studio__permission-menu [role="radio"]:hover { background: var(--fs-surface-3); }
 .fs-studio__permission-menu [aria-checked="true"] { border-color: var(--fs-focus); background: var(--fs-surface-2); }
 .fs-studio__chip[data-permission="full"] { color: var(--fs-warning); }
 .fs-studio__chip--model[data-not-installed="true"] { border-color: var(--fs-warning); color: var(--fs-warning); }
 .fs-studio__chip--model[data-not-installed="true"] span[data-testid="studio-model-not-installed"] {
   font-family: var(--fs-font-sans, inherit);
-  font-size: var(--fs-f0);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 @media (max-width: 600px) { .fs-studio__permission-menu [role="radio"], .fs-studio__add-options > .fs-studio__chip { min-block-size: 44px; } }
 
@@ -4626,20 +4542,20 @@ aside.fs-panel {
    panel. */
 .fs-gen-panel section { display: grid; gap: var(--fs-space-3); min-inline-size: 260px; }
 .fs-gen-panel h3, .fs-gen-panel p { margin: 0; }
-.fs-gen-panel p { color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-gen-panel p { color: var(--fs-text-2); font-size: var(--fs-label); }
 .fs-gen-panel__row { display: grid; gap: 6px; min-inline-size: 0; }
 .fs-gen-panel__row label { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-2); font-weight: 500; }
-.fs-gen-panel__src { font-size: var(--fs-f0); color: var(--fs-text-3, var(--fs-text-2)); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-pill); padding: 1px 8px; }
+.fs-gen-panel__src { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fs-text-3, var(--fs-text-2)); border: 1px solid var(--fs-border); border-radius: 999px; padding: 1px 8px; }
 .fs-gen-panel__src[data-source="override"] { color: var(--fs-focus); border-color: var(--fs-focus); }
 .fs-gen-panel__controls { display: flex; align-items: center; gap: 8px; }
 .fs-gen-panel__controls input[type="range"] { flex: 1; min-inline-size: 0; }
 .fs-gen-panel__controls input[inputmode="decimal"] { inline-size: 72px; min-block-size: 32px; background: var(--fs-surface-1); color: var(--fs-text-1); border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); padding: 4px 6px; font: inherit; }
-.fs-gen-panel__unit { color: var(--fs-text-2); font-size: var(--fs-label-size); white-space: nowrap; }
-.fs-gen-panel__reset { flex-shrink: 0; border: none; background: transparent; color: var(--fs-focus); cursor: pointer; font-size: var(--fs-label-size); padding: 4px 2px; }
+.fs-gen-panel__unit { color: var(--fs-text-2); font-size: var(--fs-label); white-space: nowrap; }
+.fs-gen-panel__reset { flex-shrink: 0; border: none; background: transparent; color: var(--fs-focus); cursor: pointer; font-size: var(--fs-label); padding: 4px 2px; }
 .fs-gen-panel__reset:hover { text-decoration: underline; }
 .fs-gen-panel__row--switch .fs-gen-panel__controls { justify-content: flex-start; }
 .fs-gen-panel__row--switch input[type="checkbox"] { inline-size: 36px; block-size: 20px; }
-@media (max-width: 600px) { .fs-gen-panel__controls input[inputmode="decimal"] { min-block-size: 44px; font-size: var(--fs-f3); } .fs-gen-panel__row--switch input[type="checkbox"] { min-block-size: 28px; } }
+@media (max-width: 600px) { .fs-gen-panel__controls input[inputmode="decimal"] { min-block-size: 44px; font-size: 16px; } .fs-gen-panel__row--switch input[type="checkbox"] { min-block-size: 28px; } }
 
 /* CONTRATO_MODOS Lote B: the "Manage modes…" link at the foot of the
    behaviour-mode popover — same look as `.fs-mail__link` (email.css), a
@@ -4647,7 +4563,7 @@ aside.fs-panel {
 .fs-studio__permission-link {
   display: inline-flex;
   margin-block-start: var(--fs-space-2);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   font-size: var(--fs-label-size);
   text-decoration: none;
 }
@@ -4657,9 +4573,9 @@ aside.fs-panel {
 
 /* TASK-04/UX-04: the busy-state Stop menu — three scopes (each with a
    consequence line) plus the "Direct it…"/"Send after" note composer. */
-.fs-studio__stop-menu [role="menu"] { display: grid; gap: 1px; }
-.fs-studio__stop-menu [role="menuitem"] { display: grid; gap: 0; text-align: start; padding: 6px 9px; border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
-.fs-studio__stop-menu [role="menuitem"] span { color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-studio__stop-menu [role="menu"] { display: grid; gap: var(--fs-space-1); }
+.fs-studio__stop-menu [role="menuitem"] { display: grid; gap: 2px; text-align: start; padding: var(--fs-space-2); border: 1px solid transparent; border-radius: var(--fs-radius-control); background: transparent; color: var(--fs-text-1); cursor: pointer; }
+.fs-studio__stop-menu [role="menuitem"] span { color: var(--fs-text-2); font-size: var(--fs-label); }
 .fs-studio__stop-menu [role="menuitem"]:hover { background: var(--fs-surface-3); }
 .fs-studio__stop-menu-note { margin-block-start: var(--fs-space-2); padding-block-start: var(--fs-space-2); border-block-start: 1px solid var(--fs-border); display: grid; gap: var(--fs-space-1); }
 .fs-studio__stop-menu-note textarea { resize: vertical; min-block-size: 44px; }
@@ -4678,6 +4594,62 @@ aside.fs-panel {
    document / review — as a header switcher plus a pure grid rearrangement
    of the existing stage/panel columns (no new state duplicated: see
    Studio.tsx's `layout`). ═══ */
+
+/* Segmented control with a sliding thumb, three-way variant of
+   .fs-studio__seg above (kept separate: that one's thumb math is a fixed
+   50%, not reusable for three positions). */
+.fs-studio__layout-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  block-size: var(--fs-control-sm);
+  padding: 2px;
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
+  background: color-mix(in srgb, var(--fs-canvas) 60%, transparent);
+}
+
+.fs-studio__layout-thumb {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(33.333% - 2px);
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-accent-gradient);
+  box-shadow: 0 0 14px var(--fs-ember-strong);
+  transition: translate var(--fs-duration-slow) var(--fs-ease-spring);
+}
+
+.fs-studio__layout-thumb[data-layout='document'] {
+  translate: 100% 0;
+}
+
+.fs-studio__layout-thumb[data-layout='review'] {
+  translate: 200% 0;
+}
+
+.fs-studio__layout-switch button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--fs-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--fs-text-2);
+  cursor: pointer;
+  transition: color var(--fs-duration-fast) var(--fs-ease);
+}
+
+.fs-studio__layout-switch button[aria-checked='true'] {
+  color: var(--fs-on-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-studio__layout-thumb {
+    transition: none;
+  }
+}
 
 /* The review pane: a fourth grid column next to the panel, only real at the
    1280px breakpoint that turns the panel itself into a grid column (see
@@ -4704,11 +4676,9 @@ aside.fs-panel {
    a wide stage they show only their icon (the label lives in the tooltip and
    the aria-label); the popover still spells everything out. */
 .fs-studio__chip--compact .fs-studio__chip-label { max-inline-size: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fs-convset .fs-studio__chip--compact .fs-studio__chip-label { display: inline; max-inline-size: none; }
-.fs-convset .fs-studio__chip-badge { display: none; }
 /* The badge is only for the collapsed chip: with its label showing, the
    label already says the same thing. */
-.fs-studio__chip-badge { display: none; font-size: var(--fs-f0); font-weight: 600; line-height: 1; }
+.fs-studio__chip-badge { display: none; font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
 /* Secondary chips collapse to icons inside the composer (always ≤ 860px).
    The action cluster stays on the same row; the middle zone scrolls. */
 @container (max-width: 1040px) {
@@ -4789,8 +4759,10 @@ aside.fs-panel {
 
 .fs-st__heading {
   margin: 0 0 var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   color: var(--fs-text-3);
 }
 
@@ -4859,7 +4831,7 @@ aside.fs-panel {
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
@@ -4880,7 +4852,7 @@ aside.fs-panel {
   background: var(--fs-surface-2);
   color: var(--fs-text-1);
   font: inherit;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-st__preview,
@@ -4958,7 +4930,7 @@ aside.fs-panel {
 
 .fs-st__map-meta {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
@@ -4989,7 +4961,7 @@ aside.fs-panel {
 .fs-explore__hint {
   margin: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.8rem;
 }
 
 .fs-explore__textarea {
@@ -5011,7 +4983,7 @@ aside.fs-panel {
   padding-block-start: 2px;
   border-block-start: 1px dashed var(--fs-border);
   color: var(--fs-warning);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 /* F2: the Materials section, mirroring `.fs-st__children`/`.fs-st__child`
@@ -5072,7 +5044,7 @@ aside.fs-panel {
 .fs-st__choice:disabled { cursor: default; color: var(--fs-text-3); }
 .fs-st__choice:enabled:hover { background: var(--fs-surface-3); }
 .fs-st__choice:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: -2px; }
-.fs-st__doc-id { color: var(--fs-text-3); font-size: var(--fs-f1); overflow-wrap: anywhere; }
+.fs-st__doc-id { color: var(--fs-text-3); font-size: 0.8rem; overflow-wrap: anywhere; }
 .fs-st__excerpt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-st__sample { white-space: pre-wrap; max-block-size: 9rem; overflow: auto; }
 .fs-st__picker-actions { display: flex; flex-wrap: wrap; gap: var(--fs-space-2); }
@@ -5094,46 +5066,13 @@ aside.fs-panel {
 .fs-condensed__heading {
   cursor: pointer;
   color: var(--fs-text-2);
-  font-size: var(--fs-f2);
+  font-size: 0.85rem;
   font-weight: 600;
 }
 
 .fs-condensed__body {
   margin-block-start: var(--fs-space-2);
   color: var(--fs-text-2);
-}
-
-/* A summary of earlier messages still in the chat: its heading opens them. */
-.fs-folded__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fs-space-1); }
-.fs-folded__heading {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fs-space-1);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--fs-text-1);
-  font: inherit;
-  font-size: var(--fs-f2);
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-.fs-folded__heading:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 2px; }
-.fs-folded__heading svg { transition: transform 0.15s; }
-.fs-folded__heading[aria-expanded='true'] svg { transform: rotate(90deg); }
-.fs-folded__row + .fs-condensed { margin-block-start: var(--fs-space-1); }
-.fs-folded__row + .fs-condensed > summary { font-size: var(--fs-f1); font-weight: 400; }
-@media (prefers-reduced-motion: reduce) { .fs-folded__heading svg { transition: none; } }
-
-/* The messages under an open summary, marked at the side. */
-.fs-studio__turn-row[data-folded]::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: -10px;
-  inline-size: 2px;
-  background: var(--fs-border-strong);
 }
 
 /* F3: CondenseDialog.tsx's own content, mirroring `.fs-explore` above. */
@@ -5145,7 +5084,7 @@ aside.fs-panel {
 .fs-condense-dialog__hint {
   margin: 0;
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.8rem;
 }
 
 .fs-condense-dialog__range {
@@ -5162,7 +5101,7 @@ aside.fs-panel {
 .fs-condense-dialog__summary {
   margin: 0;
   color: var(--fs-text-2);
-  font-size: var(--fs-f1);
+  font-size: 0.8rem;
 }
 
 @media (max-width: 480px) {
@@ -5212,7 +5151,7 @@ aside.fs-panel {
   gap: 2px;
   margin-inline-end: var(--fs-space-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .fs-turn__versions-pos {
@@ -5225,12 +5164,13 @@ aside.fs-panel {
 .fs-turn__version-note {
   margin: 0 0 var(--fs-space-2);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
+  letter-spacing: 0.02em;
 }
 .fs-turn__version-q {
   margin: 0 0 var(--fs-space-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   font-style: italic;
   overflow-wrap: anywhere;
 }
@@ -5244,7 +5184,7 @@ aside.fs-panel {
   border: 1px dashed var(--fs-border);
   border-radius: var(--fs-radius-control);
   color: var(--fs-text-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   max-inline-size: 100%;
 }
 .fs-rich__img-wait-text {
@@ -5370,7 +5310,7 @@ aside.fs-panel {
   align-items: center;
   gap: 3px;
   font-size: var(--fs-label-size);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   white-space: nowrap;
 }
 .fs-uib__points {
@@ -5391,23 +5331,8 @@ aside.fs-panel {
   color: var(--fs-text-1);
 }
 .fs-studio__hoard-icon { object-fit: contain; flex: 0 0 16px; }
-.fs-studio__hoard-filter { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; color: var(--fs-text-2); font-size: var(--fs-f1); }
+.fs-studio__hoard-filter { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; color: var(--fs-text-2); font-size: 12px; }
 .fs-studio__hoard-filter select { min-width: 0; flex: 1; color: var(--fs-text-1); background: var(--fs-surface-1); border: 1px solid var(--fs-border); border-radius: 6px; padding: 6px; }
-
-/* A page beside the talk opens with room for its margin, until the person drags the edge. */
-@media (min-width: 1280px) {
-  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas']) {
-    --fs-stage-col: minmax(340px, 1fr);
-    --fs-side-col: minmax(320px, min(var(--fs-panel-width, 520px), 72vw));
-  }
-  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas'])[data-width-auto] {
-    --fs-stage-col: minmax(400px, .62fr);
-    --fs-side-col: minmax(0, 1fr);
-  }
-  .fs-studio[data-panel]:is([data-panel-tab='doc'],[data-panel-tab='file'],[data-panel-tab='propuestas'])[data-width-auto]:is([data-layout='document'],[data-layout='review']) {
-    --fs-stage-col: minmax(280px, 340px);
-  }
-}
 
 /* App Dock (and the whiteboard and spreadsheet tabs): the tab starts wide, and can take the whole work area with the chat as a composer strip. */
 @media (min-width: 1280px) {
@@ -5449,62 +5374,4 @@ aside.fs-panel {
     background: var(--fs-surface-1);
   }
   .fs-studio[data-panel]:is([data-panel-tab='app'],[data-panel-tab='pizarra'],[data-panel-tab='hoja']) .fs-panel__grip { display: none; }
-}
-
-/* A talk that cannot be opened says so where the talk would be. */
-.fs-studio__unopened { inline-size: 100%; max-inline-size: var(--fs-transcript-width, 760px); margin-inline: auto; padding: var(--fs-space-5) var(--fs-space-4); }
-.fs-studio[data-gone] .fs-studio__composer { display: none; }
-
-/* On a phone the panel is one of the three views, under the row that names them. */
-@media (max-width: 767px) {
-  .fs-studio[data-panel-tab] .fs-studio__head > :not(.fs-studio__views) { display: none; }
-  .fs-studio[data-panel-tab] .fs-studio__views { margin: 6px 2px 6px -4px; }
-  .fs-studio[data-panel][data-panel-tab] aside.fs-panel {
-    inset: 53px 0 0;
-    inline-size: 100%;
-    box-shadow: none;
-  }
-  .fs-studio[data-panel-tab] .fs-panel__head { display: none; }
-  .fs-studio__view-slot { display: contents; }
-  .fs-studio__view-slot button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-inline-size: 0;
-  }
-  .fs-studio__view-slot button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fs-studio__views button[data-dot]::after {
-    content: '';
-    display: inline-block;
-    inline-size: 6px;
-    block-size: 6px;
-    margin-inline-start: 6px;
-    border-radius: 50%;
-    background: var(--fs-brand);
-    vertical-align: middle;
-  }
-}
-
-/* Where a conversation was left, under it, when it is opened again after days. */
-.fs-ido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; inline-size: min(100%, 720px); margin: 12px auto; }
-.fs-ido p { flex: 1 1 320px; min-inline-size: 0; margin: 0; }
-.fs-ido strong { font-weight: 500; color: var(--fs-text-1); }
-.fs-ido__beside { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.fs-ido__beside .fs-btn { max-inline-size: 240px; }
-.fs-ido__beside .fs-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 767px) { .fs-ido__beside { inline-size: 100%; } }
-
-/* The person cut this turn: where it stands, and the way on. */
-.fs-turn__halted {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
-}
-
-.fs-turn__halted .fs-button {
-  margin-inline-start: 4px;
 }

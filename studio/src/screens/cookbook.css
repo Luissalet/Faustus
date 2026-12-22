@@ -14,7 +14,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-1);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-ck__badge[data-tone='danger'] {
@@ -25,9 +25,10 @@
 .fs-ck__label {
   display: block;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
 }
 
 .fs-ck__h {
@@ -35,7 +36,7 @@
   gap: var(--fs-space-2);
   align-items: center;
   margin: 0 0 var(--fs-space-3);
-  font-size: var(--fs-f2);
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -123,6 +124,7 @@
 
 .fs-ck__item[data-highlight] {
   border-color: color-mix(in srgb, var(--fs-brand) 60%, var(--fs-border));
+  box-shadow: 0 0 18px var(--fs-ember-faint);
 }
 
 .fs-ck__item[data-serving] {
@@ -185,7 +187,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -194,7 +196,7 @@
   color: var(--fs-warning);
 }
 .fs-ck__tag[data-kind='image'] {
-  color: var(--fs-hue-5);
+  color: var(--fs-aurora-b);
 }
 .fs-ck__tag[data-kind='ollama'] {
   color: var(--fs-info);
@@ -569,8 +571,8 @@
   border-radius: 50%;
   background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   flex: none;
 }
 
@@ -713,8 +715,9 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: 600;
+  text-transform: uppercase;
 }
 
 .fs-ck__support[data-tone='ok'] {
@@ -785,8 +788,9 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: 600;
+  text-transform: uppercase;
 }
 
 .fs-ck__receipt-verify-state[data-tone='ok'] {
@@ -843,7 +847,7 @@
 .fs-ssh-trust li { display: grid; gap: var(--fs-space-1); margin-block: var(--fs-space-2); }
 .fs-ssh-trust__verify { display: grid; gap: var(--fs-space-2); margin-block: var(--fs-space-4); }
 .fs-ssh-trust :is(.fs-btn, .fs-field) { min-block-size: 44px; }
-.fs-ssh-trust .fs-field { min-inline-size: 0; inline-size: 100%; font-size: var(--fs-f3); }
+.fs-ssh-trust .fs-field { min-inline-size: 0; inline-size: 100%; font-size: 16px; }
 
 /* ── Optimize (INF-04 Lote B): plan, run, compare ── */
 
@@ -886,14 +890,15 @@
 }
 .fs-ck__opt-stats dt {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
 }
 .fs-ck__opt-stats dd {
   margin: 2px 0 0;
   color: var(--fs-text-1);
-  font-size: var(--fs-f2);
+  font-size: 14px;
 }
 
 /* ── Physical hardware (INF-05 Lote C): topology, reconciliation, the
@@ -924,9 +929,10 @@
 
 .fs-ck__hw-table th {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
 }
 
 .fs-ck__hw-table td {
@@ -1005,7 +1011,7 @@
   border-radius: var(--fs-radius-panel);
   background: var(--fs-surface-1);
 }
-.fs-ssh-trust p { font-size: var(--fs-f2); line-height: 1.5; }
+.fs-ssh-trust p { font-size: 14px; line-height: 1.5; }
 
 /* INF-04: what the suite's checks actually judged, under a failed case. */
 .fs-ck__excerpt {
@@ -1013,7 +1019,7 @@
   padding: 6px 10px;
   border-inline-start: 2px solid var(--fs-border);
   color: var(--fs-text-2);
-  font-size: var(--fs-f2);
+  font-size: 0.85rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

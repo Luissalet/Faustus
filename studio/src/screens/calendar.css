@@ -25,10 +25,11 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-glass);
   box-shadow: var(--fs-panel-shadow);
+  backdrop-filter: blur(10px);
 }
 
 .fs-cal__quick-icon {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-cal__quick-input {
@@ -58,9 +59,10 @@
 
 .fs-cal__title {
   margin-inline-start: var(--fs-space-2);
-  font-size: var(--fs-f4);
+  font-size: 1.15rem;
   font-weight: 600;
-  text-transform: none;
+  letter-spacing: -0.01em;
+  text-transform: capitalize;
 }
 
 .fs-cal__filter {
@@ -92,9 +94,7 @@
   grid-template-areas:
     'weekdays day'
     'grid day';
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 6px var(--fs-space-3);
-  min-block-size: max(560px, calc(100dvh - 230px));
+  gap: var(--fs-space-3);
 }
 
 .fs-cal__weekdays {
@@ -102,8 +102,10 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   padding-inline: 2px;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -111,8 +113,7 @@
   grid-area: grid;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 1px;
+  gap: 2px;
 }
 
 .fs-cal__cell {
@@ -158,7 +159,7 @@
   border-radius: 50%;
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .fs-cal__cell-events {
@@ -167,7 +168,7 @@
 }
 
 .fs-cal__more {
-  font-size: var(--fs-f0);
+  font-size: 10px;
   color: var(--fs-text-3);
 }
 
@@ -180,7 +181,7 @@
   border: 0;
   border-radius: 4px;
   font: inherit;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   line-height: 1.3;
   text-align: start;
   cursor: pointer;
@@ -224,7 +225,7 @@
   justify-content: space-between;
   gap: var(--fs-space-2);
   font-weight: 600;
-  text-transform: none;
+  text-transform: capitalize;
 }
 
 .fs-cal__empty {
@@ -262,7 +263,7 @@
 
 .fs-cal__day-when {
   grid-area: when;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -282,7 +283,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
@@ -318,18 +319,20 @@
   justify-content: space-between;
   padding: 6px 8px;
   border-block-end: 1px solid var(--fs-border);
-  font-size: var(--fs-f0);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--fs-text-3);
 }
 
 .fs-cal__wday-num {
-  font-size: var(--fs-f3);
+  font-size: 1rem;
   font-weight: 600;
   color: var(--fs-text-1);
 }
 
 .fs-cal__wday[data-today] .fs-cal__wday-num {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-cal__wday-list {
@@ -381,7 +384,7 @@
 .fs-cal__aday-head {
   font-size: var(--fs-label-size);
   font-weight: 600;
-  text-transform: none;
+  text-transform: capitalize;
   color: var(--fs-text-2);
   margin-block-end: 4px;
 }
@@ -410,7 +413,7 @@
   font: inherit;
   font-weight: 600;
   text-align: start;
-  text-transform: none;
+  text-transform: capitalize;
   cursor: pointer;
 }
 
@@ -425,7 +428,7 @@
   place-items: center;
   aspect-ratio: 1;
   border-radius: 4px;
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: var(--fs-text-2);
   cursor: pointer;
@@ -438,7 +441,7 @@
 .fs-cal__yday[data-today] {
   background: var(--fs-brand);
   color: var(--fs-on-brand);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .fs-cal__yday[data-busy='1'] { background: color-mix(in srgb, var(--fs-brand) 18%, transparent); }
@@ -458,7 +461,7 @@
   background: transparent;
   color: var(--fs-text-1);
   font: inherit;
-  font-size: var(--fs-f3);
+  font-size: 1.1rem;
   font-weight: 600;
   padding: 4px 0;
 }
@@ -481,6 +484,8 @@
   gap: 4px;
   color: var(--fs-text-3);
   font-size: var(--fs-label-size);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .fs-cal-form__color {
@@ -525,7 +530,7 @@
 }
 
 .fs-cal-cals__source {
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
@@ -598,7 +603,7 @@
   padding: var(--fs-space-2);
   border-inline-end: 1px solid var(--fs-border);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   text-align: end;
 }
 
@@ -614,7 +619,7 @@
 
 .fs-wk__dayname {
   color: var(--fs-text-3);
-  text-transform: none;
+  text-transform: capitalize;
 }
 
 .fs-wk__daynum {
@@ -628,7 +633,7 @@
 }
 
 .fs-wk__dayhead[data-today] .fs-wk__daynum {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-wk__alldaycell {
@@ -643,7 +648,7 @@
 .fs-wk__allev {
   min-block-size: auto;
   padding: 1px 5px;
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-wk__body {
@@ -665,7 +670,7 @@
   padding-inline-end: 6px;
   translate: 0 -0.6em;
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -704,6 +709,7 @@
   z-index: 2;
   block-size: 2px;
   background: var(--fs-brand);
+  box-shadow: 0 0 8px var(--fs-ember-strong);
   pointer-events: none;
 }
 
@@ -729,7 +735,7 @@
 }
 
 .fs-wk__ev .fs-cal-ev__time {
-  font-size: var(--fs-f0);
+  font-size: 10px;
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
 }
@@ -759,7 +765,7 @@
   border-radius: var(--fs-radius-control);
   background: var(--fs-ember);
   color: var(--fs-text-1);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -880,9 +886,4 @@
   .fs-wk__dayname {
     display: none;
   }
-}
-
-/* «martes, 22 de diciembre»: only the first letter is a capital. */
-:is(.fs-cal__title, .fs-cal__day-head > span, .fs-cal__aday-head)::first-letter {
-  text-transform: uppercase;
 }

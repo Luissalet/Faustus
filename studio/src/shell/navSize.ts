@@ -10,9 +10,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type CSSPropert
  * the breakpoint, in both directions.
  *
  * It can also be put away altogether: a button on the sidebar hides it, and
- * the same button, on the window's bar, brings it back as it stood. Away is
- * also how it starts: the bar carries the same places (shell/TopBar.tsx), so
- * the column is for whoever asks for it.
+ * the same button, where the sidebar was, brings it back as it stood.
  *
  * Stored in localStorage as `{ mode, width, back }`: `auto` follows the
  * breakpoint; `wide`, `rail` and `hidden` are choices, and `back` is what
@@ -34,9 +32,9 @@ export const DEFAULT_WIDTH = 236;
 const MIN_WIDE = 168;
 const MAX_WIDE = 400;
 const COLLAPSE_AT = 120;
-const RAIL_WIDTH = 52;
-/** What is left where the sidebar was: nothing, its places are on the bar. */
-const HIDDEN_WIDTH = 0;
+const RAIL_WIDTH = 72;
+/** What is left where the sidebar was: room for the button that brings it back. */
+const HIDDEN_WIDTH = 44;
 const NARROW = '(max-width: 1279px)';
 
 const shown = (v: unknown): Shown | null => (v === 'auto' || v === 'wide' || v === 'rail' ? v : null);
@@ -65,22 +63,12 @@ export function hideNav(s: NavStored): NavStored {
 
 /** …and bringing it back puts it as it stood. */
 export function showNav(s: NavStored): NavStored {
-  if (s.mode !== 'hidden' && s.mode !== 'auto') return s;
-  const back = s.back === 'auto' ? 'wide' : s.back;
-  return { mode: back, width: s.width, back };
+  return s.mode === 'hidden' ? { mode: s.back, width: s.width, back: s.back } : s;
 }
-
-/** The window's bar took over the places (22-12-2026): a width dragged before that is not a wish to have both. */
-const LAYOUT_KEY = 'faustus_studio_nav_bar';
 
 function read(): NavStored {
   try {
-    const stored = parseNav(window.localStorage.getItem(KEY));
-    if (window.localStorage.getItem(LAYOUT_KEY) === null) {
-      window.localStorage.setItem(LAYOUT_KEY, '1');
-      if (stored.mode === 'wide') return { mode: 'auto', width: stored.width, back: 'auto' };
-    }
-    return stored;
+    return parseNav(window.localStorage.getItem(KEY));
   } catch {
     /* private mode */
     return parseNav(null);
@@ -117,8 +105,7 @@ function commit(next: NavStored): void {
 }
 
 export function navHidden(): boolean {
-  const { mode } = current();
-  return mode === 'hidden' || mode === 'auto';
+  return current().mode === 'hidden';
 }
 
 export function setNavHidden(hidden: boolean): void {
@@ -130,12 +117,12 @@ export function toggleNavHidden(): void {
 }
 
 export function navPeeking(): boolean {
-  return peeking && current().mode === 'hidden';
+  return peeking && navHidden();
 }
 
 /** Show the put-away sidebar over the page, or let it go again. Nothing happens while it is not put away. */
 export function setNavPeek(on: boolean): void {
-  const next = on && current().mode === 'hidden';
+  const next = on && navHidden();
   if (peeking === next) return;
   peeking = next;
   listeners.forEach((listener) => listener());
@@ -165,7 +152,7 @@ export function useNavSize() {
   }, []);
 
   const mode: NavMode =
-    stored.mode === 'hidden' || stored.mode === 'auto' ? 'hidden' : live !== null ? (live < COLLAPSE_AT ? 'rail' : 'wide') : narrow && stored.width === DEFAULT_WIDTH ? 'rail' : stored.mode;
+    stored.mode === 'hidden' ? 'hidden' : live !== null ? (live < COLLAPSE_AT ? 'rail' : 'wide') : stored.mode === 'auto' ? (narrow ? 'rail' : 'wide') : stored.mode;
   const width = live !== null && mode === 'wide' ? Math.max(MIN_WIDE, Math.min(MAX_WIDE, live)) : stored.width;
 
   const choose = useCallback((next: Shown, nextWidth: number) => commit({ mode: next, width: nextWidth, back: next }), []);
@@ -200,7 +187,7 @@ export function useNavSize() {
     [choose, mode, width],
   );
 
-  const reset = useCallback(() => choose('wide', DEFAULT_WIDTH), [choose]);
+  const reset = useCallback(() => choose('auto', DEFAULT_WIDTH), [choose]);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {

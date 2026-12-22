@@ -22,8 +22,10 @@
 }
 
 .fs-grp__label {
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -151,9 +153,9 @@
 .fs-grp__msg[data-hue='1'] { --fs-grp-hue: var(--fs-info); }
 .fs-grp__msg[data-hue='2'] { --fs-grp-hue: var(--fs-success); }
 .fs-grp__msg[data-hue='3'] { --fs-grp-hue: var(--fs-warning); }
-.fs-grp__msg[data-hue='4'] { --fs-grp-hue: var(--fs-hue-4); }
-.fs-grp__msg[data-hue='5'] { --fs-grp-hue: var(--fs-hue-5); }
-.fs-grp__msg[data-hue='6'] { --fs-grp-hue: var(--fs-hue-6); }
+.fs-grp__msg[data-hue='4'] { --fs-grp-hue: var(--fs-aurora-a); }
+.fs-grp__msg[data-hue='5'] { --fs-grp-hue: var(--fs-aurora-b); }
+.fs-grp__msg[data-hue='6'] { --fs-grp-hue: var(--fs-aurora-c); }
 
 .fs-grp__msg-head {
   display: flex;
@@ -266,6 +268,8 @@
 .fs-agora-rooms__setup h3 {
   margin: 0;
   font-size: var(--fs-label-size);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -341,7 +345,7 @@
 
 .fs-agora-rooms__items small {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-agora-rooms__name {
@@ -433,6 +437,7 @@
   padding: var(--fs-space-2) var(--fs-space-3);
   border-block-end: 1px solid var(--fs-border);
   background: var(--fs-glass);
+  backdrop-filter: blur(14px);
 }
 
 .fs-room__title {
@@ -442,8 +447,8 @@
 
 .fs-room__title h2 {
   margin: 0;
-  font-size: var(--fs-f3);
-  font-weight: 600;
+  font-size: 1.05rem;
+  font-weight: 650;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -453,7 +458,7 @@
   display: none;
   margin: 2px 0 0;
   max-inline-size: none;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-3);
 }
 
@@ -461,7 +466,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-3);
 }
 
@@ -557,6 +562,7 @@
   padding: var(--fs-space-3) var(--fs-space-5) var(--fs-space-4);
   border-block-start: 1px solid var(--fs-border);
   background: var(--fs-glass);
+  backdrop-filter: blur(14px);
 }
 
 .fs-room__input {
@@ -591,7 +597,7 @@
   min-inline-size: 0;
   margin: 0;
   max-inline-size: none;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -602,7 +608,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-3);
 }
 
@@ -737,6 +743,8 @@
 .fs-board-agora__head h3 {
   margin: 0;
   font-size: var(--fs-label-size);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -750,7 +758,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-2);
 }
 
@@ -857,7 +865,7 @@
 
 .fs-board-agora__card-head code {
   flex-shrink: 0;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 
@@ -881,7 +889,7 @@
   align-items: center;
   gap: 4px;
   margin-inline-end: 4px;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-2);
 }
 
@@ -889,7 +897,7 @@
   padding: 0 6px;
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
-  font-size: var(--fs-f0);
+  font-size: 10px;
   line-height: 16px;
   color: var(--fs-text-3);
 }
@@ -909,7 +917,7 @@
 .fs-board-agora__body {
   margin: 0;
   max-inline-size: none;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -917,7 +925,7 @@
 
 .fs-board-agora__empty {
   margin: 0;
-  font-size: var(--fs-f1);
+  font-size: 12px;
   color: var(--fs-text-3);
 }
 

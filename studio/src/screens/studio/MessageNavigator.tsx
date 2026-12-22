@@ -1,8 +1,6 @@
 import {useEffect, useRef, useState, type RefObject} from 'react';
-import {createPortal} from 'react-dom';
 import {Search, X} from 'lucide-react';
-import {IconButton} from '../../components';
-import {foldedTitle, SCROLL_TO_TURN_EVENT, type Turn} from './model';
+import {SCROLL_TO_TURN_EVENT, type Turn} from './model';
 import {t} from '../../i18n';
 
 export function navigationIndex(y:number, top:number, height:number, count:number) {
@@ -17,10 +15,7 @@ function searchableText(turn:Turn):string {
 }
 
 /** One keyboard stop, with a continuous pointer track even for very long chats. */
-export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot}:{turns:Turn[];scrollRef:RefObject<HTMLDivElement|null>;onJump:()=>void;
-  /** The whole chat, with what closed summaries cover: the search looks there too. */ all?:Turn[];
-  /** Opens the summaries over a message that is not on screen. */ onReveal?:(turn:Turn)=>void;
-  /** Where the search key goes: the conversation's head. */ slot?:HTMLElement|null}) {
+export function MessageNavigator({turns,scrollRef,onJump}:{turns:Turn[];scrollRef:RefObject<HTMLDivElement|null>;onJump:()=>void}) {
   const [active,setActive]=useState(0);
   const [preview,setPreview]=useState<number|null>(null);
   const [focused,setFocused]=useState(false);
@@ -39,16 +34,6 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot
   const [matchAt,setMatchAt]=useState(0);
   const searchInputRef=useRef<HTMLInputElement>(null);
   useEffect(()=>{setMatchAt(0);},[query]);
-  // A match under a closed summary: go there once the summary has opened.
-  const waiting=useRef<string|null>(null);
-  const goNow=useRef<(index:number)=>void>(()=>{});
-  useEffect(()=>{
-    const index=waiting.current?turns.findIndex(turn=>turn.id===waiting.current):-1;
-    if(index<0)return;
-    waiting.current=null;
-    goNow.current(index);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[key]);
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='f')return;
@@ -89,7 +74,6 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot
   const hovered=preview===null?(focused?current:null):Math.min(preview,turns.length-1);
   const excerpt=(index:number)=>{
     const turn=turns[index];
-    if(turn.folded)return foldedTitle(turn.folded.count);
     return (turn.text.trim()||turn.attachments.map(a=>a.name).join(', ')||turn.steps.map(s=>s.label).join(', ')||t('Message without text')).replace(/\s+/g,' ').slice(0,240);
   };
   const go=(index:number)=>{
@@ -110,21 +94,15 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot
     }
     scroll.scrollTo({top:Math.max(0,scroll.scrollTop+node.getBoundingClientRect().top-scroll.getBoundingClientRect().top-24),behavior:'instant'});
   };
-  goNow.current=go;
   const point=(y:number)=>{const bounds=rail.current!.getBoundingClientRect();return navigationIndex(y,bounds.top,bounds.height,turns.length);};
-  // A mark per question, while there are few enough to aim at; past that, only where one is.
-  const asked=turns.flatMap((turn,i)=>turn.role==='user'?[i]:[]);
-  const marks=asked.length<=60?asked:[];
+  const markers=Math.min(turns.length,180);
   const trimmedQuery=query.trim().toLowerCase();
-  const matches=trimmedQuery?all.filter(turn=>searchableText(turn).includes(trimmedQuery)):[];
+  const matches=trimmedQuery?turns.map((turn,i)=>searchableText(turn).includes(trimmedQuery)?i:-1).filter(i=>i!==-1):[];
   const jumpToMatch=(delta:number)=>{
     if(!matches.length)return;
     const next=((matchAt+delta)%matches.length+matches.length)%matches.length;
     setMatchAt(next);
-    const index=turns.findIndex(turn=>turn.id===matches[next].id);
-    if(index>=0){go(index);return;}
-    waiting.current=matches[next].id;
-    onReveal?.(matches[next]);
+    go(matches[next]);
   };
   const closeSearch=()=>{setSearchOpen(false);setQuery('');};
   return <nav className="fs-message-nav" aria-label={t('Message navigation')}>
@@ -145,9 +123,10 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot
       <button type="button" onClick={()=>jumpToMatch(1)} disabled={!matches.length} aria-label={t('Next match')} data-testid="transcript-search-next">›</button>
       <button type="button" onClick={closeSearch} aria-label={t('Close search')} data-testid="transcript-search-close"><X size={12} aria-hidden="true"/></button>
     </form>}
-    {slot&&createPortal(<IconButton icon={Search} size="sm" label={t('Search in this conversation')} aria-pressed={searchOpen}
-      onClick={()=>{if(searchOpen){closeSearch();return;}setSearchOpen(true);requestAnimationFrame(()=>searchInputRef.current?.focus());}}
-      testId="transcript-search-toggle"/>,slot)}
+    {!searchOpen&&<button type="button" className="fs-message-nav__search-toggle"
+      aria-label={t('Search in this conversation')} title={t('Search in this conversation')}
+      onClick={()=>{setSearchOpen(true);requestAnimationFrame(()=>searchInputRef.current?.focus());}}
+      data-testid="transcript-search-toggle"><Search size={13} aria-hidden="true"/></button>}
     <div className="fs-message-nav__track" ref={rail} role="slider" tabIndex={0} aria-label={t('Jump to message')}
       aria-orientation="vertical" aria-valuemin={1} aria-valuemax={turns.length} aria-valuenow={current+1}
       aria-valuetext={`${current+1} / ${turns.length}: ${excerpt(current)}`}
@@ -161,11 +140,11 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump,slot
         if(event.key==='Escape'){setFocused(false);setPreview(null);}
         if(next!==null){event.preventDefault();go(next);}
       }}>
-      {marks.map(i=><i key={i} aria-hidden="true" style={{top:`${i/(turns.length-1)*100}%`}}/>)}
+      {Array.from({length:markers},(_,i)=><i key={i} aria-hidden="true" style={{top:`${i/(markers-1)*100}%`}}/>)}
       <b aria-hidden="true" style={{top:`${current/(turns.length-1)*100}%`}}/>
     </div>
     {hovered!==null&&<div className="fs-message-nav__preview" aria-hidden="true" style={{top:`clamp(0px, ${hovered/(turns.length-1)*100}%, calc(100% - 130px))`}}>
-      <strong>{t(turns[hovered].role==='user'?'You':turns[hovered].folded?'Summary':'Assistant')} · {hovered+1} / {turns.length}</strong>
+      <strong>{t(turns[hovered].role==='user'?'You':'Assistant')} · {hovered+1} / {turns.length}</strong>
       <p>{excerpt(hovered)}</p>
     </div>}
   </nav>;

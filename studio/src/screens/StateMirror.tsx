@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, Skeleton, Toast } from '../components';
 import * as api from '../adapters/stateMirror';
 import { t } from '../i18n';
-import { plainName } from '../i18n/names';
 import './stateMirror.css';
 
 /**
@@ -211,7 +210,7 @@ function ConflictCard({ conflict }: { conflict: api.Conflict }) {
             <b className="fs-stm__mono">{shownValue(claim.value)}</b>
             <div className="fs-stm__provenance">
               {t('{source} · {epistemic} · {at}', {
-                source: claim.source ? plainName(claim.source) : t('an unnamed source'),
+                source: claim.source || t('an unnamed source'),
                 epistemic: epistemicWord(claim.epistemic),
                 at: claim.observedAt || t('no time recorded'),
               })}
@@ -264,7 +263,7 @@ function Sources({ diagnostics, openConflicts }: {
         {diagnostics.sources.map((source) => (
           <div className="fs-stm__source" key={source.name}>
             <span className="fs-stm__card-top">
-              <b title={source.name}>{plainName(source.name)}</b>
+              <b>{source.name}</b>
               <span className="fs-spacer" />
               <Tag tone={tone(source.health)}>{word(source.health)}</Tag>
             </span>
@@ -422,7 +421,7 @@ function Detail({ entity, history, conflicts, busy, canRefresh, onRefresh, onClo
                     <Tag tone={api.epistemicReading(observation.epistemic).tone} icon={Eye}>
                       {epistemicWord(observation.epistemic)}
                     </Tag>
-                    <span>{plainName(observation.source)}</span>
+                    <span>{observation.source}</span>
                     <span className="fs-muted">
                       {observation.partial
                         ? t('{n} field(s) sampled', { n: Object.keys(observation.state).length })
@@ -618,7 +617,10 @@ export function StateMirrorScreen() {
     <div className="fs-screen fs-stm" data-testid="state-mirror">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.')}>{t('State Mirror')}</h1>
+          <h1 className="fs-screen__title">{t('State Mirror')}</h1>
+          <p className="fs-prose fs-stm__lede">
+            {t('What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.')}
+          </p>
         </div>
         <div className="fs-inline">
           <Button

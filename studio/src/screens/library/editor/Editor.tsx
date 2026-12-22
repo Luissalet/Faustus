@@ -51,7 +51,8 @@ function Landing() {
     <div className="fs-screen fs-ed-landing" data-testid="editor-landing">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Open a picture from the library, start a blank canvas, or pick up a draft.')}>{t('Image editor')}</h1>
+          <h1 className="fs-screen__title">{t('Image editor')}</h1>
+          <p className="fs-screen__sub">{t('Open a picture from the library, start a blank canvas, or pick up a draft.')}</p>
         </div>
         <div className="fs-ed__row">
           <Button icon={FolderOpen} label={t('Open from the library')} onClick={() => navigate('/library?type=imagen')} />

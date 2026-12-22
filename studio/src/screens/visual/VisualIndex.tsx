@@ -158,7 +158,8 @@ export function VisualIndexScreen() {
     <div className="fs-vix" data-screen="visual-index">
       <header className="fs-vix__head">
         <div>
-          <h1 title={t('Search PDFs, pictures and web pages by what they look like: tables, diagrams, charts, scans.')}>{t('Visual index')}</h1>
+          <h1>{t('Visual index')}</h1>
+          <p>{t('Search PDFs, pictures and web pages by what they look like: tables, diagrams, charts, scans.')}</p>
         </div>
       </header>
 
@@ -180,7 +181,7 @@ export function VisualIndexScreen() {
             ? t('Checking which vision model answers…')
             : status.visionAvailable
             ? `${t('Vision model')}: ${status.visionModel}`
-            : `${t('No vision model')}: ${t(status.visionNote || 'strips can be searched but not read')}`}
+            : `${t('No vision model')}: ${status.visionNote || t('strips can be searched but not read')}`}
           {status.device ? ` · ${status.device}` : ''}
         </p>
       ) : null}

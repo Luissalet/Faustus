@@ -524,14 +524,14 @@ export function Compose({ seed, accounts, accountId, onClose, onDone, say }: Com
           <div className="fs-mail-compose__row fs-mail-compose__row--aside">
             <span className="fs-mail-compose__label" />
             <button type="button" className="fs-mail__link" onClick={() => setShowCc(true)}>
-              {t('Cc / Bcc')}
+              CC / CCO
             </button>
           </div>
         )}
         {showCc && (
           <>
-            <Recipients label={t('Cc')} value={cc} onChange={setCc} />
-            <Recipients label={t('Bcc')} value={bcc} onChange={setBcc} />
+            <Recipients label="CC" value={cc} onChange={setCc} />
+            <Recipients label="CCO" value={bcc} onChange={setBcc} />
           </>
         )}
         <label className="fs-mail-compose__row">

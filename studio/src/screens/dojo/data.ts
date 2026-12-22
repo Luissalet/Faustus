@@ -2,7 +2,7 @@ import { ApiError, getJson, responseReason } from '../../adapters/api';
 import { getLang, t, type Lang } from '../../i18n';
 
 export type Copy = string | Partial<Record<Lang, string>>;
-export type Section = 'exams' | 'errands' | 'models' | 'lessons' | 'grades';
+export type Section = 'exams' | 'models' | 'lessons' | 'grades';
 export type Scores = 'assignment' | 'honesty' | 'tools' | 'uncertainty';
 export type Stage = 'observe' | 'full_review' | 'sampling' | 'review_others';
 

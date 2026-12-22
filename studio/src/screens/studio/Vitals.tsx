@@ -39,7 +39,6 @@ import {
   type PeriodRow,
 } from '../../adapters/periodBudget';
 import { getLang, locale, t, tn } from '../../i18n';
-import { StalledSection } from './Stalled';
 import './vitals.css';
 
 /**
@@ -254,7 +253,6 @@ function Panel({ d, intervalMs, busy }: { d: Usage | null; intervalMs: number; b
         <p className="fs-vt__muted">{t('No usage data: the server did not answer /api/system/usage.')}</p>
       ) : (
         <>
-          <StalledSection />
           <ModelsSection d={d} />
           <HealthSection d={d} />
           <ServicesSection />

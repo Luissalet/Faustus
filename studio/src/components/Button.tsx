@@ -19,8 +19,6 @@ export interface ButtonProps {
   testId?: string;
   /** A native tooltip, for the buttons whose label is shorter than the promise. */
   title?: string;
-  /** The key that does the same, drawn on the button. */
-  hint?: string;
   onClick?: () => void;
   /** Radix triggers (`asChild`) hand down a ref and their own handlers. */
   ref?: Ref<HTMLButtonElement>;
@@ -42,7 +40,6 @@ export function Button({
   type = 'button',
   testId,
   title,
-  hint,
   onClick,
   ref,
   ...rest
@@ -66,13 +63,11 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       title={title}
-      aria-keyshortcuts={hint}
       onClick={onClick}
     >
       {iconPosition === 'left' && glyph}
       <span>{label}</span>
       {iconPosition === 'right' && glyph}
-      {hint && <kbd className="fs-btn__key" aria-hidden="true">{hint}</kbd>}
     </button>
   );
 }

@@ -30,6 +30,8 @@
   border: 1px solid var(--fs-border-strong);
   border-radius: var(--fs-radius-panel);
   background: var(--fs-glass-strong);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   box-shadow: var(--fs-shadow-overlay);
   animation: fs-rise var(--fs-duration-normal) var(--fs-ease-out) both;
 }
@@ -48,7 +50,9 @@
   white-space: nowrap;
   font-size: var(--fs-label-size);
   font-weight: var(--fs-label-weight);
-  color: var(--fs-accent-ink);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fs-brand);
 }
 
 .fs-tour__count {
@@ -105,6 +109,8 @@
   border: 1px solid var(--fs-border-strong);
   border-radius: var(--fs-radius-pill);
   background: var(--fs-glass-strong);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   box-shadow: var(--fs-lift-shadow);
   animation: fs-rise var(--fs-duration-slow) var(--fs-ease-out) both;
 }
@@ -137,4 +143,5 @@
 }
 
 .fs-tour__halo[data-big] {
+  box-shadow: 0 0 22px var(--fs-ember-strong);
 }

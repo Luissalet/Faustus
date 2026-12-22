@@ -7,7 +7,6 @@ import { useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, Skeleton, Toast } from '../components';
 import * as api from '../adapters/deltas';
 import { t } from '../i18n';
-import { plainName } from '../i18n/names';
 import './deltas.css';
 
 /**
@@ -251,7 +250,7 @@ function Card({ row, onOpen }: { row: api.Summary; onOpen: (id: string) => void 
     >
       <span className="fs-dlt__card-top">
         <Tag tone={tone}>{assessmentWord(row.assessment)}</Tag>
-        <span className="fs-dlt__domain">{plainName(row.domain)}</span>
+        <span className="fs-dlt__domain">{row.domain}</span>
         <span className="fs-spacer" />
         <span className="fs-dlt__muted">{row.createdAt}</span>
       </span>
@@ -576,7 +575,7 @@ function Detail({ detail, evidence, busy, enabled, onBack, onRun, onInvalidate, 
         </div>
         <div className="fs-dlt__verdict">
           <Tag tone={tone}>{assessmentWord(delta.assessment)}</Tag>
-          <span className="fs-dlt__domain">{plainName(delta.domain)}</span>
+          <span className="fs-dlt__domain">{delta.domain}</span>
           {detail.cached && (
             <Tag tone="unknown" title={t('Nothing was recomputed: the source, the target, the intent and the extractor versions are all the ones this was measured against.')}>
               {t('served from cache')}
@@ -699,7 +698,7 @@ function Extractors({ rows }: { rows: api.ExtractorStatus[] }) {
         {rows.map((row) => (
           <div className="fs-dlt__extractor" key={row.domain} data-available={row.available ? 'yes' : 'no'}>
             <span className="fs-dlt__card-top">
-              <b className="fs-dlt__grow" title={row.module || undefined}>{plainName(row.domain)}</b>
+              <b className="fs-dlt__grow">{row.domain}</b>
               <Tag tone={row.available ? 'good' : 'bad'}>
                 {row.available ? t('available') : t('not available')}
               </Tag>
@@ -707,6 +706,7 @@ function Extractors({ rows }: { rows: api.ExtractorStatus[] }) {
             <span className="fs-dlt__muted">
               {row.version ? t('version {v}', { v: row.version }) : t('no version reported')}
             </span>
+            {row.module ? <span className="fs-dlt__muted fs-dlt__mono">{row.module}</span> : null}
             {!row.available && (
               <span className="fs-dlt__muted">
                 {row.reason || t('No reason was given, which is itself worth chasing.')}
@@ -842,7 +842,7 @@ function NewComparison({ domains, kinds, busy, onClose, onSubmit, onCompile, unk
         <label className="fs-dlt__row">
           <span>{t('Domain')}</span>
           <select className="fs-field" value={draft.domain} onChange={(event) => set({ domain: event.target.value })}>
-            {domains.map((domain) => <option key={domain} value={domain}>{plainName(domain)}</option>)}
+            {domains.map((domain) => <option key={domain} value={domain}>{domain}</option>)}
           </select>
         </label>
         <div className="fs-dlt__ends">{end('source')}{end('target')}</div>
@@ -1203,7 +1203,10 @@ export function DeltasScreen() {
     <div className="fs-screen fs-dlt" data-testid="deltas">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('What changed between two revisions, whether it is what was asked for, and how well we know. Every finding carries how it was measured and how far that method can be trusted; what nobody checked says so, in its own place, rather than passing for what held.')}>{t('Deltas')}</h1>
+          <h1 className="fs-screen__title">{t('Deltas')}</h1>
+          <p className="fs-prose fs-dlt__lede">
+            {t('What changed between two revisions, whether it is what was asked for, and how well we know. Every finding carries how it was measured and how far that method can be trusted; what nobody checked says so, in its own place, rather than passing for what held.')}
+          </p>
         </div>
         <div className="fs-inline">
           <Button
@@ -1252,7 +1255,7 @@ export function DeltasScreen() {
               <span>{t('Domain')}</span>
               <select className="fs-field" value={domain} onChange={(event) => filter('domain', event.target.value)}>
                 <option value="">{t('any')}</option>
-                {domains.map((name) => <option key={name} value={name}>{plainName(name)}</option>)}
+                {domains.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
             <label className="fs-dlt__row">

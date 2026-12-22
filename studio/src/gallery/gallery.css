@@ -40,6 +40,8 @@
 .fs-section__title {
   font-size: var(--fs-label-size);
   font-weight: var(--fs-label-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -82,7 +84,7 @@
 
 .fs-swatch__name {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   color: var(--fs-text-3);
 }
 

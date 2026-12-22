@@ -329,7 +329,7 @@ function DocumentPanel({
       )}
 
       <details className="fs-creator__history">
-        <summary className="fs-sum">{t('Command history')} ({history.length})</summary>
+        <summary>{t('Command history')} ({history.length})</summary>
         <ul>
           {history.map((h, i) => (
             <li key={`${h.command_id}-${i}`}>

@@ -18,8 +18,10 @@
 }
 
 .fs-stm__label {
-  font-size: var(--fs-f0);
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -56,7 +58,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-2);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -96,7 +98,7 @@
 .fs-stm__title {
   margin: 0;
   font-size: var(--fs-heading-size, 15px);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .fs-stm__count {
@@ -114,8 +116,6 @@
 
 .fs-stm__card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-inline-size: 0;
   gap: 4px;
   padding: var(--fs-space-3);
   border: 1px solid var(--fs-border);
@@ -164,7 +164,7 @@
   overflow: hidden;
   color: var(--fs-text-3);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -181,17 +181,16 @@
   display: grid;
   gap: var(--fs-space-2);
   align-items: baseline;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(80px, 1.4fr) auto;
   padding: 3px 0;
   border-block-end: 1px solid var(--fs-border-subtle, var(--fs-border));
   font-size: var(--fs-label-size);
 }
 
 .fs-stm__field-name {
-  overflow-wrap: anywhere;
   color: var(--fs-text-2);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-stm__value {
@@ -219,7 +218,7 @@
 
 .fs-stm__provenance {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 /* ── The detail: one entity, its fields, its history ── */
@@ -246,7 +245,7 @@
   align-items: baseline;
   padding-block: 3px;
   border-block-end: 1px solid var(--fs-border-subtle, var(--fs-border));
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-stm__mono {
@@ -283,7 +282,7 @@
 .fs-stm__sources {
   display: grid;
   gap: var(--fs-space-2);
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
 
 .fs-stm__source {

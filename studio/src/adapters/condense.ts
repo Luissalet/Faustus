@@ -101,8 +101,8 @@ export function condense(sessionId: string, start: number, end: number): Promise
   });
 }
 
-/** Takes out the summary at `summaryIndex`, by hand or automatic: the model
- *  reads its messages again. No body. */
+/** Restores the rows a condensed summary at `summaryIndex` replaced,
+ *  byte-for-byte (role/content/metadata). No body. */
 export function expandCondensed(sessionId: string, summaryIndex: number): Promise<ExpandResult> {
   return request(`${sessionBase(sessionId)}/condense/${encodeURIComponent(String(summaryIndex))}/expand`, {
     method: 'POST',

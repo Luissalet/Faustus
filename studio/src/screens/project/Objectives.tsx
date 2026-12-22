@@ -152,7 +152,7 @@ export function ProjectObjectives({ projectId, say }: { projectId: string; say: 
       </form>
       {data && data.log.length > 0 && (
         <details className="fs-pj__obj-log">
-          <summary className="fs-sum">{t('Objective activity')}</summary>
+          <summary>{t('Objective activity')}</summary>
           <div className="fs-pj__obj-log-rows">
             {data.log
               .slice(-10)

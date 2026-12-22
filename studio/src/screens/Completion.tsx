@@ -7,7 +7,6 @@ import { useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, Skeleton, Toast } from '../components';
 import * as api from '../adapters/completion';
 import { t } from '../i18n';
-import { plainName } from '../i18n/names';
 import './completion.css';
 
 /**
@@ -240,7 +239,7 @@ function Card({ row, onOpen }: { row: api.Summary; onOpen: (id: string) => void 
             {t('shadow')}
           </Tag>
         )}
-        <span className="fs-cmp__mode">{plainName(row.mode)}</span>
+        <span className="fs-cmp__mode">{row.mode}</span>
         <span className="fs-spacer" />
         <span className="fs-cmp__muted">{row.createdAt}</span>
       </span>
@@ -524,7 +523,7 @@ function Detail({ detail, busy, onBack, onReject }: {
         <div className="fs-inline">
           <Button variant="ghost" size="sm" icon={ChevronLeft} label={t('All decisions')} onClick={onBack} />
           <span className="fs-spacer" />
-          <span>{plainName(decision.mode)}</span>
+          <span className="fs-cmp__mono">{decision.mode}</span>
           {decision.policyVersion ? <span className="fs-cmp__muted">{decision.policyVersion}</span> : null}
         </div>
         {/* Shadow is said at the TOP of the detail and not only on the card:
@@ -687,12 +686,13 @@ function Modes({ modes }: { modes: api.Modes | null }) {
           return (
             <div className="fs-cmp__mode-card" key={mode} data-active={policy?.exploreFrontier ? 'yes' : undefined}>
               <span className="fs-cmp__card-top">
-                <b className="fs-cmp__grow" title={policy?.policyVersion || undefined}>{plainName(mode)}</b>
+                <b className="fs-cmp__grow">{mode}</b>
                 {policy?.requiresVerification && <Tag tone="good">{t('verified')}</Tag>}
               </span>
+              <span className="fs-cmp__muted">{modeWord(mode)}</span>
               {policy ? (
                 <>
-                  <span className="fs-cmp__muted">{t(policy.description)}</span>
+                  <span className="fs-cmp__muted">{policy.description}</span>
                   <span className="fs-cmp__muted">
                     {t('may spend {pct}% of the turn on work beyond the ask', {
                       pct: Math.round(policy.bonusBudgetShare * 100),
@@ -703,16 +703,17 @@ function Modes({ modes }: { modes: api.Modes | null }) {
                       ? t('looks for work beyond the ask')
                       : t('does not look beyond the ask')}
                   </span>
+                  <span className="fs-cmp__muted fs-cmp__mono">{policy.policyVersion}</span>
                 </>
               ) : (
-                <span className="fs-cmp__muted">{modeWord(mode)}. {t('This build sent no policy for it.')}</span>
+                <span className="fs-cmp__muted">{t('This build sent no policy for it.')}</span>
               )}
             </div>
           );
         })}
       </div>
       <p className="fs-cmp__muted">
-        {t('Layers, from obligatory to optional: {what}', { what: modes.layers.map((layer) => layerWord(layer)).join(' → ') })}
+        {t('Layers, from obligatory to optional: {what}', { what: modes.layers.join(' → ') })}
       </p>
     </section>
   );
@@ -973,7 +974,10 @@ export function CompletionScreen() {
     <div className="fs-screen fs-cmp" data-testid="completion">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('What each turn did beyond the literal ask, what it refused and why, and how it ended. A run that ran out of budget, a run that had nothing left worth doing and a run that stopped with work still open are three different endings here, and they never wear each other’s colours.')}>{t('Completion')}</h1>
+          <h1 className="fs-screen__title">{t('Completion')}</h1>
+          <p className="fs-prose fs-cmp__lede">
+            {t('What each turn did beyond the literal ask, what it refused and why, and how it ended. A run that ran out of budget, a run that had nothing left worth doing and a run that stopped with work still open are three different endings here, and they never wear each other’s colours.')}
+          </p>
         </div>
         <div className="fs-inline">
           <Button
@@ -1031,7 +1035,7 @@ export function CompletionScreen() {
               <span>{t('Mode')}</span>
               <select className="fs-field" value={mode} onChange={(event) => filter('mode', event.target.value)}>
                 <option value="">{t('any')}</option>
-                {availableModes.map((name) => <option key={name} value={name}>{plainName(name)}</option>)}
+                {availableModes.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
             <label className="fs-cmp__row">

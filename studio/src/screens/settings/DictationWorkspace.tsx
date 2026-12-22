@@ -71,7 +71,7 @@ export function DictationWorkspace() {
           <label><input type="checkbox" checked={learn} onChange={e => setLearn(e.target.checked)} /> {tr('Learn name spellings', 'Aprender la escritura de nombres')}</label>
           <div className="fs-dictation__actions"><Button type="submit" disabled={busy} label={tr('Save correction', 'Guardar corrección')} /><Button label={tr('Cancel', 'Cancelar')} variant="ghost" onClick={() => setEditing('')} /></div>
         </form> : <p className="fs-dictation__text">{h.text}</p>}
-        <details><summary className="fs-sum">{tr('Original transcript', 'Transcripción original')}</summary><p className="fs-dictation__text">{h.raw_text}</p></details>
+        <details><summary>{tr('Original transcript', 'Transcripción original')}</summary><p className="fs-dictation__text">{h.raw_text}</p></details>
         <div className="fs-dictation__actions"><Button icon={Copy} label={tr('Copy text', 'Copiar texto')} variant="ghost" size="sm" onClick={() => void act(() => navigator.clipboard.writeText(h.text), tr('Copied', 'Copiado'))} /><Button label={tr('Correct', 'Corregir')} variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(h.id); setDraft(h.text); }} /><IconButton label={tr('Delete dictation', 'Eliminar dictado')} icon={Trash2} disabled={busy} onClick={() => void act(() => change('history/' + h.id, 'DELETE'))} /></div>
       </article></li>)}
     </ol>

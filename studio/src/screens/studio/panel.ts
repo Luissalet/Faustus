@@ -11,12 +11,10 @@ import { t } from '../../i18n';
  * State and reducer only; SidePanel.tsx paints it.
  */
 
-export type PanelTab = 'outputs' | 'files' | 'sources' | 'progress' | 'agents' | 'browser' | 'doc' | 'file' | 'git' | 'board' | 'app' | 'pizarra' | 'hoja' | 'anotar' | 'propuestas';
+export type PanelTab = 'outputs' | 'files' | 'sources' | 'progress' | 'agents' | 'browser' | 'doc' | 'file' | 'git' | 'board' | 'app' | 'pizarra' | 'hoja' | 'anotar';
 export interface SurfaceRef { id: string; title: string }
 /** Tabs that open wide and can take the whole work area: the App tab, the whiteboard, the spreadsheet and Annotate. */
 export const isWideTab = (tab: PanelTab): boolean => tab === 'app' || tab === 'pizarra' || tab === 'hoja' || tab === 'anotar';
-/** What is read beside the talk: it opens with room for the page and the reasons in its margin. */
-export const isPageTab = (tab: PanelTab): boolean => tab === 'doc' || tab === 'file' || tab === 'propuestas';
 /** `draftId` is the identity of this edit (lib/composition.ts): a save clears the draft it sent, not another one with the same text. */
 export interface PanelDraft {text:string; base:string; revision?:string; draftId:string}
 
@@ -310,7 +308,7 @@ const WIDTH_KEY = 'faustus.panel.width.';
 /** The widest the panel may be: the App tab may take most of the window, the others stay at 900. */
 export function maxPanelWidth(tab: PanelTab): number {
   const w = typeof window === 'undefined' ? 1280 : window.innerWidth;
-  return isWideTab(tab) ? Math.max(900, Math.floor(w * 0.8)) : isPageTab(tab) ? Math.max(900, Math.floor(w * 0.7)) : 900;
+  return isWideTab(tab) ? Math.max(900, Math.floor(w * 0.8)) : 900;
 }
 export const clampPanelWidth = (tab: PanelTab, width: number): number => Math.max(320, Math.min(maxPanelWidth(tab), Math.round(width)));
 function storedWidth(tab: PanelTab): number | null {
@@ -319,11 +317,11 @@ function storedWidth(tab: PanelTab): number | null {
     return Number.isFinite(v) && v >= 320 ? v : null;
   } catch { return null; }
 }
-/** The App tab opens at about 60% of the window and a page at half of it; every other tab at 520. A width the person dragged wins. */
+/** The App tab opens at about 60% of the window; every other tab at 520. A width the person dragged wins. */
 export function defaultPanelWidth(tab: PanelTab): number {
+  if (!isWideTab(tab)) return 520;
   const w = typeof window === 'undefined' ? 1280 : window.innerWidth;
-  if (isPageTab(tab)) return clampPanelWidth(tab, w * 0.52);
-  return isWideTab(tab) ? Math.round(w * 0.6) : 520;
+  return Math.round(w * 0.6);
 }
 export const fileKey=(file:{workspace:string;path:string})=>'file:'+JSON.stringify([file.workspace,file.path]);
 export const docKey=(doc:DocState)=>'doc:'+(doc.id || 'streaming');
@@ -400,7 +398,7 @@ export function panelReducer(state:PanelState,action:PanelAction):PanelState {
     // Each tab keeps the width the person gave it; the App tab starts wide.
     next.width=clampPanelWidth(next.tab,next.widths[next.tab]??storedWidth(next.tab)??defaultPanelWidth(next.tab));
     if(!isWideTab(next.tab)) next.maximized=false;
-    next.widthAuto=(isWideTab(next.tab)||isPageTab(next.tab))&&next.widths[next.tab]===undefined&&storedWidth(next.tab)===null;
+    next.widthAuto=isWideTab(next.tab)&&next.widths[next.tab]===undefined&&storedWidth(next.tab)===null;
   }
   return next;
 }

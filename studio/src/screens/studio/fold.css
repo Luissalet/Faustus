@@ -86,7 +86,7 @@
 .fs-fold__plain {
   margin: 0;
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
+  font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
 }

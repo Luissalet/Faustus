@@ -1765,7 +1765,7 @@ function Discover({ endpointId, vram, admin, onPull, version }: { endpointId: st
                   <CapsChips caps={e.capabilities} />
                 </span>
               </div>
-              {e.blurb && <p className="fs-set__help">{t(e.blurb)}</p>}
+              {e.blurb && <p className="fs-set__help">{e.blurb}</p>}
               <div className="fs-lm__tags">
                 {e.tags.map((tag) => (
                   <span key={tag.name} className="fs-lm__tag" data-installed={tag.installed || undefined} data-default={tag.tag === e.default_tag || undefined}>

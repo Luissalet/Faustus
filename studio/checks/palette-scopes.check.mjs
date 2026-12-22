@@ -30,7 +30,7 @@ assert.match(pal, /parseScopeCommand\(query\)/, 'the palette parses scope comman
 assert.match(pal, /data-testid="palette-scopes"/, 'the scope list');
 assert.match(pal, /const text = `\/\$\{scope\} `;\s*setQuery\(text\)/, 'picking a scope fills `/scope `');
 assert.match(pal, /setSelectionRange\(text\.length, text\.length\)/, '...with the caret after it (cmdk keeps Home/End for the list)');
-assert.match(pal, /<Highlighted text=\{hit\.type === 'settings' \? t\(hit\.title\) : hit\.title\} query=\{searchText\} \/>/, 'titles are highlighted');
+assert.match(pal, /<Highlighted text=\{hit\.title\}/, 'titles are highlighted');
 const settings = read('../src/screens/Settings.tsx');
 assert.match(settings, /linkParams\.get\('q'\)/, '?q= pre-fills the agent options filter');
 console.log('palette-scopes: ALL OK');

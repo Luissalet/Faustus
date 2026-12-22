@@ -10,7 +10,7 @@ import type { HojaChartData } from '../../adapters/surfaces';
  * categories and the series values already read from the cells, so the chart follows the cells as they change.
  * Colours are the categorical tokens in hoja.css, which have a light and a dark set.
  */
-const BASE = { l: 44, r: 12, t: 30, b: 34 };
+const PAD = { l: 44, r: 12, t: 30, b: 34 };
 const SERIES = 8;
 
 function pathFor(points: [number, number][]): string {
@@ -19,7 +19,6 @@ function pathFor(points: [number, number][]): string {
 
 export default function HojaChart({ chart }: { chart: HojaChartData }) {
   const { w, h } = chart;
-  const PAD = { ...BASE, l: BASE.l + (chart.y_title && chart.type !== 'pie' ? 16 : 0), b: BASE.b + (chart.x_title && chart.type !== 'pie' ? 14 : 0) };
   const model = useMemo(() => {
     const series = chart.series.map((s) => ({ name: s.name, values: s.values }));
     const nums = series.flatMap((s) => s.values).filter((v): v is number => typeof v === 'number');
@@ -131,9 +130,7 @@ export default function HojaChart({ chart }: { chart: HojaChartData }) {
       <rect x="0.5" y="0.5" width={w - 1} height={h - 1} rx="8" className="fs-hj-chart-bg" />
       {chart.title && <text x={PAD.l} y="19" className="fs-hj-chart-title">{chart.title}</text>}
       {empty ? <text x={w / 2} y={h / 2} textAnchor="middle" className="fs-hj-chart-t">…</text> : body()}
-      {chart.type !== 'pie' && chart.x_title && <text x={PAD.l + iw / 2} y={h - 8} textAnchor="middle" className="fs-hj-chart-t">{chart.x_title}</text>}
-      {chart.type !== 'pie' && chart.y_title && <text transform={`translate(14,${PAD.t + ih / 2}) rotate(-90)`} textAnchor="middle" className="fs-hj-chart-t">{chart.y_title}</text>}
-      {chart.type !== 'pie' && chart.legend !== false && model.series.length > 1 && (
+      {chart.type !== 'pie' && model.series.length > 1 && (
         <g transform={`translate(${w - PAD.r - model.series.length * 70},12)`}>
           {model.series.map((s, si) => (
             <g key={si} transform={`translate(${si * 70},0)`}>

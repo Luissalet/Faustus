@@ -83,16 +83,8 @@ export function resolveFamilyItem(uri: string, locator?: string): Promise<Family
   return call('GET', `/api/family/open?${q.toString()}`);
 }
 
-const LOCAL = /^(?:127\.0\.0\.1|localhost|\[::1\])$/;
-
-/** Its app's window on the computer. On a phone there is none to bring: Studio asks only where it is and goes there. */
-export async function openFamilyItem(uri: string, locator: string | undefined, start: boolean): Promise<FamilyOpenAnswer> {
-  const phone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const answer = await call('POST', '/api/family/open', { uri, locator: locator ?? '', start, ...(phone ? { mode: 'page' } : {}) });
-  if (!phone || !answer.ok || !answer.url || answer.mode === 'window') return answer;
-  if (/^https?:/i.test(answer.url) && LOCAL.test(new URL(answer.url).hostname) && !LOCAL.test(window.location.hostname)) return { ...answer, ok: false, error: 'not_here' };
-  window.location.assign(answer.url);
-  return answer;
+export function openFamilyItem(uri: string, locator: string | undefined, start: boolean): Promise<FamilyOpenAnswer> {
+  return call('POST', '/api/family/open', { uri, locator: locator ?? '', start });
 }
 
 /** What a hoard:// link names, for its label (`GET /api/family/open/describe`). */

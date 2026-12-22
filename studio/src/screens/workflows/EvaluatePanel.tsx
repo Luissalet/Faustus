@@ -152,7 +152,7 @@ export function ReportView({ report }: { report: EvalReport }) {
                   </div>
                 ))}
                 {c.output !== undefined && c.output !== null && (
-                  <details><summary className="fs-sum">{t('Output')}</summary><pre className="fs-library__pre">{JSON.stringify(c.output, null, 2)}</pre></details>
+                  <details><summary>{t('Output')}</summary><pre className="fs-library__pre">{JSON.stringify(c.output, null, 2)}</pre></details>
                 )}
               </td>
               <td>{seconds(c.durationMs)}</td>

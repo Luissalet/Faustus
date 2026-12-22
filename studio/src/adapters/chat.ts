@@ -56,12 +56,6 @@ export function modelStateLabel(raw: unknown): string {
   return t('Model in memory; waiting for output');
 }
 
-/** Another turn has the model: how many wait before this one, itself included. */
-export function queueLabel(position: number | undefined): string {
-  if (!position || position < 1) return '';
-  return position === 1 ? t('In the queue: next') : t('In the queue: number {n}', { n: position });
-}
-
 /**
  * Studio talks to the same chat backend the legacy screen does: one
  * POST to /api/chat_stream per turn, answered as server-sent events. This
@@ -73,8 +67,6 @@ export function queueLabel(position: number | undefined): string {
  */
 
 export interface ChatSession {
-  /** Who opened it when nobody typed: an app of the family, a scheduled task, a job. `null` = the person. */
-  origin?: { kind: string; name: string; label: string } | null;
   hoardOrigin?: { app_id: string; app_name?: string; data_space_id: string } | null;
   id: string;
   name: string;
@@ -827,12 +819,9 @@ export type ChatEvent =
   | { type: 'think_mode'; mode: 'fast' | 'think' | 'deep'; requested: string; source: string; reasons: string[]; budget: number | null }
   /** The turn reasoned and never wrote a final answer: the server kept an
    *  empty record of it (`routes/chat_helpers.save_empty_answer_record`) so the
-   *  next Auto turn can read it. `length`: the token budget ran out; `paused`:
-   *  the person stopped it before its first word; `stopped`: the whole task was
-   *  cancelled while it was still reasoning. */
-  | { type: 'empty_answer'; reason: 'length' | 'paused' | 'stopped' | 'other' }
-  /** The person stopped the answer: what was written stays and the next message goes on from it. */
-  | { type: 'paused' }
+   *  next Auto turn can read it. `length`: the token budget ran out; `stopped`:
+   *  the person stopped it while it was still reasoning. */
+  | { type: 'empty_answer'; reason: 'length' | 'stopped' | 'other' }
   | {
       type: 'research';
       phase: string;
@@ -1225,10 +1214,8 @@ export function mergeForkParents(
   return out;
 }
 
-/** `mine` leaves out what machines opened, `apps` is only that, and `app` that of one of them; without it, everything. */
-export async function listSessions(signal?: AbortSignal, scope: { origin?: 'mine' | 'apps'; app?: string } = {}): Promise<ChatSession[]> {
-  const query = new URLSearchParams(Object.entries(scope).filter((entry): entry is [string, string] => Boolean(entry[1])));
-  const raw = asArray<RawSession>(await getJson<unknown>(`/api/sessions${query.size ? `?${query}` : ''}`, signal));
+export async function listSessions(signal?: AbortSignal): Promise<ChatSession[]> {
+  const raw = asArray<RawSession>(await getJson<unknown>('/api/sessions', signal));
   return raw
     .map((s) => ({
       id: s.id,
@@ -1246,26 +1233,15 @@ export async function listSessions(signal?: AbortSignal, scope: { origin?: 'mine
       totalTokens: typeof s.total_tokens === 'number' ? s.total_tokens : 0,
       forkedFrom: typeof s.forked_from === 'string' && s.forked_from ? s.forked_from : null,
       hoardOrigin: (s as RawSession & { hoard_origin?: ChatSession['hoardOrigin'] }).hoard_origin || null,
-      origin: (s as RawSession & { origin?: ChatSession['origin'] }).origin || null,
     }))
     .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
 }
 
-export interface SessionOrigins {
-  mine: number;
-  apps: number;
-  by_app: { kind: string; name: string; count: number; last_message_at: string | null }[];
-}
-
-/** How many conversations are the person's and how many each app, task or job opened. */
-export const sessionOrigins = (signal?: AbortSignal) => getJson<SessionOrigins>('/api/sessions/origins', signal);
-
 /**
  * F3 (CONTRATO_CABLES2): a `system` row is kept ONLY when it is a condensed
- * summary (`metadata.condensed === true`) or the summary of messages that are
- * still in the chat (`metadata.fold_id`, `core/message_folds.py`). A summary
- * from before those messages were kept has nothing to unfold and stays
- * filtered out, and so does any other `system` row (there is nothing else to
+ * summary (`metadata.condensed === true`) — a row already folded by
+ * automatic compaction (`metadata.compacted`) stays filtered out exactly
+ * like before, and so does any other `system` row (there is nothing else to
  * show; the model's own system prompt never lives in `history`).
  *
  * `index` is assigned BEFORE the filter runs — the position in the SERVER's
@@ -1279,12 +1255,10 @@ export const sessionOrigins = (signal?: AbortSignal) => getJson<SessionOrigins>(
 export async function loadHistory(
   sessionId: string,
   signal?: AbortSignal,
-  fresh = false,
 ): Promise<{ name: string; model: string; endpointUrl: string; history: HistoryMessage[] }> {
   const raw = await getJson<{ name?: string; model?: string; endpoint_url?: string; history?: unknown }>(
     `/api/history/${encodeURIComponent(sessionId)}`,
     signal,
-    fresh,
   );
   const history = asArray<Partial<HistoryMessage>>(raw.history)
     .map((m, index) => ({ m, index }))
@@ -1292,7 +1266,7 @@ export async function loadHistory(
       if (m.role === 'user' || m.role === 'assistant') return true;
       if (m.role === 'system') {
         const meta = (m.metadata && typeof m.metadata === 'object' ? m.metadata : {}) as Record<string, unknown>;
-        return meta.condensed === true || (meta.compacted === true && Boolean(meta.fold_id));
+        return meta.condensed === true;
       }
       return false;
     })
@@ -1756,22 +1730,14 @@ function frameFrom(raw: Record<string, unknown>): BrowserFrame | null {
   };
 }
 
-/** The server names the file of a diff with its last part alone: the whole path is in what was asked, or in the diff's own head. */
-function diffPath(name: string, command: string, text: string): string {
-  if (/[\\/]/.test(name)) return name;
-  const asked = /^\s*\{/.test(command) ? /"(?:path|file_path|file)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(command)?.[1].replace(/\\(["\\/])/g, '$1') : command.split('\n')[0].trim();
-  const head = /^\+\+\+ b\/(.+)$/m.exec(text)?.[1].trim();
-  return [asked, head].find((path) => path && path.split(/[\\/]/).pop() === name) ?? name;
-}
-
-export function diffFrom(raw: unknown, command = ''): StepDiff | undefined {
+export function diffFrom(raw: unknown): StepDiff | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const d = raw as Record<string, unknown>;
   const text = str(d.text);
   if (!text) return undefined;
   return {
     text,
-    file: diffPath(str(d.file, 'diff'), command, text),
+    file: str(d.file, 'diff'),
     added: num(d.added) ?? 0,
     removed: num(d.removed) ?? 0,
     newFile: Boolean(d.new_file),
@@ -1933,7 +1899,7 @@ export function toolEventsFrom(meta: Record<string, unknown>): HistoryToolEvent[
       output: str(ev.output),
       exitCode: num(ev.exit_code) ?? null,
       ...toolOutcomeFrom(ev),
-      diff: diffFrom(ev.diff, str(ev.command)),
+      diff: diffFrom(ev.diff),
       screenshot: safeFrameSrc(ev.screenshot) || undefined,
       docId: str(ev.doc_id) || undefined,
       ask: askRaw
@@ -2006,7 +1972,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
         output: str(raw.output),
         exitCode: num(raw.exit_code) ?? null,
         ...toolOutcomeFrom(raw),
-        diff: diffFrom(raw.diff, str(raw.command)),
+        diff: diffFrom(raw.diff),
         docId: str(raw.doc_id) || undefined,
         screenshot: safeFrameSrc(raw.screenshot) || undefined,
         browserUrl: str(raw.browser_url).slice(0, 2048) || undefined,
@@ -2133,10 +2099,8 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
     case 'empty_answer':
       return {
         type: 'empty_answer',
-        reason: data.reason === 'length' || data.reason === 'stopped' || data.reason === 'paused' ? data.reason : 'other',
+        reason: data.reason === 'length' || data.reason === 'stopped' ? data.reason : 'other',
       };
-    case 'paused':
-      return { type: 'paused' };
     case 'metrics': {
       const metrics = metricsFrom(data);
       // The run id travels on the outer envelope (every event carries it).
@@ -2168,18 +2132,13 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
         avgDuration: num(data.avg_duration) ?? 0,
         coverage: Array.isArray(data.coverage) ? data.coverage : undefined,
       };
-    case 'queue_status':
-      return {
-        type: 'heartbeat', phase: 'waiting_model', phaseAt: 0, tool: '', round: 0,
-        detail: raw.queued === true ? queueLabel(num(raw.position)) : '',
-      };
     case 'run_activity':
       return {
         type: 'heartbeat',
         phase: str(data.phase, 'waiting_model'),
         phaseAt: (num(data.phase_since) ?? 0) * 1000,
         tool: str(data.tool),
-        detail: queueLabel(num(data.queued_position)) || str(data.detail) || modelStateLabel(data.model_state),
+        detail: str(data.detail) || modelStateLabel(data.model_state),
         round: num(data.round) ?? 0,
       };
     case 'vram_admission': {
@@ -2292,30 +2251,6 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
           detail: str(raw.message ?? raw.detail),
         },
       };
-    case 'compacted':
-      return { type: 'check', check: { status: 'compacted', round: num(raw.round), reasons: [] } };
-    case 'context_compacted': {
-      const before = num(data.tokens_before), after = num(data.tokens_after);
-      return {
-        type: 'check',
-        check: {
-          status: 'compacted', round: num(raw.round), reasons: [],
-          detail: before && after && after < before ? `${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : undefined,
-        },
-      };
-    }
-    case 'loop_breaker_stop': {
-      const tools = (Array.isArray(raw.tool) ? raw.tool : [raw.tool]).map((name) => str(name)).filter(Boolean);
-      return { type: 'check', check: { status: 'loop_stopped', round: num(raw.round), reasons: [], detail: tools.join(', ') || undefined } };
-    }
-    case 'plan_coverage_gap':
-      return { type: 'check', check: { status: 'plan_gap', round: num(raw.round), reasons: [], detail: asArray<unknown>(raw.uncovered).map((item) => str(item)).filter(Boolean).join(' · ') || undefined } };
-    case 'teacher_takeover':
-      return { type: 'check', check: { status: 'teacher_takeover', round: undefined, reasons: [], detail: str(raw.teacher_model) || undefined } };
-    case 'escalation_failed':
-      return { type: 'check', check: { status: 'teacher_failed', round: undefined, reasons: [], detail: str(raw.reason) || undefined } };
-    case 'skill_save_failed':
-      return { type: 'check', check: { status: 'skill_not_saved', round: undefined, reasons: [], detail: str(raw.reason) || undefined } };
     case 'context_ledger': {
       // The percentage is the headline; the sections are why. "The model
       // ignored my instructions" is usually 9k of tool schemas and skills
@@ -2663,8 +2598,6 @@ export interface RunActivityDetail {
   tool: string;
   detail: string;
   queuedPosition: number;
-  /** What the turn waits for instead of working: 'model' while it is not there or is busy with others; empty while it works. */
-  waitingFor: string;
 }
 
 export interface SkillAuditJob {
@@ -2691,8 +2624,6 @@ export interface ChatActivity {
   workers?: Record<string, unknown>;
   /** Scheduled automation runs currently executing. */
   activeAutomations?: number;
-  /** Those of them that wait for the model instead of working. */
-  waitingAutomations?: number;
   /** Active Agora workers, read independently by the shell's shared poller. */
   agoraWorkers?: number;
   /** Sessions with a run going (queued ones included). */
@@ -2721,7 +2652,6 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
     unverified?: unknown;
     background_jobs?: unknown;
     active_automations?: unknown;
-    waiting_automations?: unknown;
     workers?: Record<string, unknown>;
   }>('/api/chat/activity', signal);
   // The server could not confirm some runs this time (a busy database): the
@@ -2753,7 +2683,6 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
         tool: str(d.tool),
         detail: str(d.detail),
         queuedPosition: num(d.queued_position) ?? 0,
-        waitingFor: str(d.waiting_for),
       };
     }
   }
@@ -2779,7 +2708,6 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
     running: ids(raw.running),
     workers: raw.workers ?? {},
     activeAutomations: num(raw.active_automations),
-    waitingAutomations: num(raw.waiting_automations),
     runs: map(raw.runs, String),
     details: detailMap,
     awaiting: ids(raw.awaiting_approval),
@@ -3134,19 +3062,4 @@ export function routeForSession(routes: ModelRoute[], model: string, endpointUrl
   const want = base(endpointUrl);
   const same = routes.filter((r) => r.model === model);
   return (want && same.find((r) => base(r.endpointUrl) === want)) || same[0] || null;
-}
-
-/** When each chat was last read ahead from this tab. */
-const readAhead = new Map<string, number>();
-
-/**
- * The person has started to write in this chat: its server reads it again
- * now if it had let go of it, instead of after the message is sent
- * (`src/read_ahead.py`). Once every 90 seconds at most; nothing waits for it.
- */
-export function prepareChat(sessionId: string): void {
-  const now = Date.now();
-  if (now - (readAhead.get(sessionId) ?? -Infinity) < 90_000) return;
-  readAhead.set(sessionId, now);
-  void fetch(`/api/chat/prepare/${encodeURIComponent(sessionId)}`, { method: 'POST', credentials: 'same-origin' }).catch(() => {});
 }

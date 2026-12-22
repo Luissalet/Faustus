@@ -46,60 +46,28 @@
 
 .fs-proc__list {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fs-space-2);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-/* A process is a line: what it is, where it listens and what it takes, and its stop. */
 .fs-proc__row,
 .fs-proc__job-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  align-items: center;
-  gap: 2px var(--fs-space-4);
-  min-block-size: 34px;
-  padding: 3px var(--fs-space-2);
-  border-block-end: 1px solid var(--fs-border);
-}
-
-.fs-proc__row:hover,
-.fs-proc__job-row:hover {
-  background: var(--fs-highlight);
-}
-
-.fs-proc__row > .fs-set__help,
-.fs-proc__job-row > .fs-proc__job-command {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  margin: 0;
+  gap: var(--fs-space-2);
+  padding: var(--fs-space-3) var(--fs-space-4);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-surface-1);
 }
 
 .fs-proc__row-main {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--fs-space-3);
-  min-inline-size: 0;
-}
-
-@media (max-width: 767px) {
-  .fs-proc__row,
-  .fs-proc__job-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-block: var(--fs-space-2);
-  }
-
-  .fs-proc__row > .fs-set__help,
-  .fs-proc__job-row > .fs-proc__job-command {
-    grid-row: auto;
-  }
-
-  .fs-proc__row > .fs-proc__row-detail,
-  .fs-proc__job-row > .fs-proc__row-detail {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
+  flex-wrap: wrap;
 }
 
 .fs-proc__identity {
@@ -129,7 +97,7 @@
 
 .fs-proc-origin[data-origin='self'],
 .fs-proc-origin[data-origin='faustus'] {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-proc-origin[data-origin='ollama'] {
@@ -210,19 +178,11 @@
 
 @media (max-width: 480px) {
   .fs-proc__row-main {
-    flex-wrap: wrap;
-    gap: 0 var(--fs-space-2);
-  }
-
-  .fs-proc__row > .fs-proc__row-detail {
-    flex-wrap: nowrap;
-    gap: var(--fs-space-2);
-    white-space: nowrap;
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .fs-proc__cwd {
-    flex: 1 1 0;
-    min-inline-size: 0;
     max-inline-size: 100%;
   }
 }

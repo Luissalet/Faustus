@@ -160,14 +160,13 @@ function ProcessRow({ row, onStopped, onBusyChange }: { row: ProcRow; onStopped:
           </span>
         )}
       </div>
-      {row.label && <p className="fs-set__help">{t(row.label)}</p>}
+      {row.label && <p className="fs-set__help">{row.label}</p>}
       <div className="fs-proc__row-detail" title={row.cmdline || undefined}>
         {row.ports.length > 0 && (
           <span className="fs-proc__ports">
-            {row.ports.slice(0, 4).map((p) => (
+            {row.ports.map((p) => (
               <span key={p} className="fs-chip fs-proc__port">:{p}</span>
             ))}
-            {row.ports.length > 4 && <span title={row.ports.slice(4).map((p) => `:${p}`).join(' ')}>{t('{n} more', { n: row.ports.length - 4 })}</span>}
           </span>
         )}
         {row.rss_mb != null && <span className="fs-proc__mem">{t('{n} MB', { n: Math.round(row.rss_mb) })}</span>}
@@ -346,7 +345,8 @@ export function ProcessesScreen() {
     <div className="fs-screen fs-proc" data-testid="processes-screen">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.')}>{t('Processes')}</h1>
+          <h1 className="fs-screen__title">{t('Processes')}</h1>
+          <p className="fs-prose">{t('What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.')}</p>
         </div>
         <div className="fs-set__row-actions">
           <label className="fs-proc__toggle">

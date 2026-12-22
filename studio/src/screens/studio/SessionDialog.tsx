@@ -1,7 +1,6 @@
-import { Archive, Copy, Download, FolderOpen, Star, Trash2, Moon } from 'lucide-react';
+import { Archive, Copy, Download, FolderOpen, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Dialog } from '../../components';
-import { markTonight } from '../../adapters/nightTurn';
 import type { ChatSession } from '../../adapters/chat';
 import {
   archiveSession,
@@ -89,7 +88,6 @@ export default function SessionDialog({
             disabled={busy}
             onClick={() => void act(t('Favourite'), () => setSessionImportant(target.id, !target.isImportant))}
           />
-          <Button icon={Moon} label={t('Finish it tonight')} size="sm" disabled={busy} onClick={() => void act(t('Finish it tonight'), async () => { await markTonight({ session_id: target.id, title: target.name }); onNotice(t('Marked for tonight')); })} testId="session-tonight" />
           <Button icon={Archive} label={t('Archive')} size="sm" disabled={busy} onClick={() => void act(t('Archive'), () => archiveSession(target.id))} />
           <Button
             icon={Copy}

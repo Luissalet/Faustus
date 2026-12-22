@@ -95,7 +95,7 @@ function ProposalCard({ p, busy, onApprove, onReject, onUndo }: { p: HarnessProp
       )}
       {p.probe_evidence && p.probe_evidence.length > 0 && (
         <details className="fs-hp__evidence">
-          <summary className="fs-sum">{tn(p.probe_evidence.length, '{n} cited moment', '{n} cited moments')}</summary>
+          <summary>{tn(p.probe_evidence.length, '{n} cited moment', '{n} cited moments')}</summary>
           <ul>
             {p.probe_evidence.map((e, i) => (
               <li key={i}><code>{`${e.run} · ${t('step {n}', { n: e.step })}`}</code> {e.quote ? <q>{e.quote}</q> : null}</li>
@@ -112,7 +112,7 @@ function ProposalCard({ p, busy, onApprove, onReject, onUndo }: { p: HarnessProp
       <Diff diff={p.diff} />
       {p.evidence.length > 0 && (
         <details className="fs-hp__evidence">
-          <summary className="fs-sum">{tn(p.evidence.length, '{n} piece of evidence', '{n} pieces of evidence')}</summary>
+          <summary>{tn(p.evidence.length, '{n} piece of evidence', '{n} pieces of evidence')}</summary>
           <ul>
             {p.evidence.map((e, i) => (
               <li key={e.id ?? i}>
@@ -281,7 +281,7 @@ export function HarnessProposalsPanel({ say }: { say: (msg: string) => void }) {
 
       {log.length > 0 && (
         <details className="fs-set__card" data-testid="harness-log">
-          <summary className="fs-sum">{tn(log.length, '{n} log line', '{n} log lines')}</summary>
+          <summary>{tn(log.length, '{n} log line', '{n} log lines')}</summary>
           <div className="fs-sk__log">
             {log.map((l, i) => (
               <div key={i} className="fs-sk__line">

@@ -1,27 +1,28 @@
-/* The desktop window's own buttons. On a wide window they sit at the end of
-   the shell's bar, which is also where the window is dragged from. */
+html[data-desktop-window='on'] .fs-shell { inset-block-start: 40px; }
 .fs-desktop-bar {
-  position: fixed; inset: 0 0 auto auto; z-index: 1000; height: 40px;
+  position: fixed; inset: 0 0 auto; z-index: 1000; height: 40px;
   display: flex; align-items: stretch; user-select: none;
-  background: none; color: var(--fs-text-2);
+  background: var(--fs-surface-1); color: var(--fs-text-1);
+  border-block-end: 1px solid var(--fs-border);
 }
-.fs-desktop-bar__drag, .fs-desktop-bar .fs-desktop-bar__nav { display: none; }
+.fs-desktop-bar__drag {
+  -webkit-app-region: drag; flex: 1; min-width: 0;
+  display: flex; align-items: center; padding-inline: 18px;
+  font-size: 13px; font-weight: 600; color: var(--fs-brand);
+}
 .fs-desktop-bar button {
   -webkit-app-region: no-drag; width: 44px; height: 39px; padding: 0;
   display: grid; place-items: center; border: 0; border-radius: 0;
-  background: transparent; color: var(--fs-text-2); cursor: pointer;
+  background: transparent; color: var(--fs-text-1); cursor: pointer;
 }
-.fs-desktop-bar button:hover { background: var(--fs-highlight); color: var(--fs-text-1); }
+.fs-desktop-bar button:hover { background: var(--fs-surface-3); }
 .fs-desktop-bar button:focus-visible { outline-offset: -3px; }
 .fs-desktop-bar .fs-desktop-bar__close:hover { background: var(--fs-danger-solid); color: var(--fs-on-danger-solid); }
-
-/* A window as narrow as a phone has no shell bar: this one is whole again. */
-@media (max-width: 767px) {
-  html[data-desktop-window='on'] .fs-shell { inset-block-start: 40px; }
-  .fs-desktop-bar { inset: 0 0 auto; background: var(--fs-surface-1); border-block-end: 1px solid var(--fs-line); }
-  .fs-desktop-bar__drag {
-    -webkit-app-region: drag; flex: 1; min-width: 0;
-    display: flex; align-items: center; padding-inline: 14px;
-    font-weight: 600; color: var(--fs-text-1);
-  }
-}
+/* The sidebar's button sits on the window's bar here, so the sidebar leaves nothing behind when it is put away. */
+.fs-desktop-bar .fs-desktop-bar__nav { color: var(--fs-text-2); }
+.fs-desktop-bar .fs-desktop-bar__nav + .fs-desktop-bar__drag { padding-inline-start: 6px; }
+html[data-desktop-window='on'] .fs-shell .fs-nav__toggle,
+html[data-desktop-window='on'] .fs-shell .fs-nav-gutter { display: none; }
+html[data-desktop-window='on'] .fs-shell[data-nav='hidden'] { grid-template-columns: minmax(0, 1fr); }
+/* No strip is left there, so the edge that calls the sidebar out is a sliver of the page, top to bottom. */
+html[data-desktop-window='on'] .fs-shell .fs-nav-edge { inset-block-start: 0; inline-size: 8px; }

@@ -1,5 +1,5 @@
 import { ApiError, asArray, getJson } from './api';
-import { locale, t, tn } from '../i18n';
+import { locale, t } from '../i18n';
 
 const PERIOD_WORD: Record<string, string> = { day: 'day', iso_week: 'week', month: 'month' };
 
@@ -564,28 +564,8 @@ export function describeTrigger(task: Automation): string {
   return t('Manual only');
 }
 
-/** The housekeeping the server ships and the watchers of the Home cards, as a person reads them. */
-const ACTION_NAMES: Record<string, string> = {
-  tidy_sessions: 'Chat Sessions Tidy', tidy_documents: 'Documents Tidy', consolidate_memory: 'Memory Tidy', tidy_research: 'Research Tidy',
-  summarize_emails: 'Email (Summary)', draft_email_replies: 'Email AI Auto Reply', email_auto_translate: 'Email Auto Translate',
-  extract_email_events: 'Email Calendar Events', classify_events: 'Calendar Classify Events', check_email_urgency: 'Email Tags',
-  audit_skills: 'Skills Audit', news_brief: 'News brief', mail_digest: 'Mail digest',
-};
-
-/** A task's name: the ones the server ships are translated, the ones a person wrote stay as they are. */
-export function taskName(name: string, action?: string | null): string {
-  return action && ACTION_NAMES[action] === name ? t(name) : name;
-}
-
-/** What a run of the housekeeping says when it ends. */
-export function taskResult(text: string): string {
-  const cleaned = /^Cleaned (\d+) sessions \(folder sort skipped\)\.?$/.exec(text.trim());
-  if (cleaned) return tn(Number(cleaned[1]), '{n} session cleaned, folders not sorted', '{n} sessions cleaned, folders not sorted');
-  return text.length < 200 ? t(text) : text;
-}
-
 export function describeAction(task: Automation): string {
-  if (task.task_type === 'action' && task.action) return ACTION_NAMES[task.action] ? t(ACTION_NAMES[task.action]) : task.action.replace(/_/g, ' ');
+  if (task.task_type === 'action' && task.action) return task.action.replace(/_/g, ' ');
   if (task.task_type === 'research') return `${t('Research')}: ${(task.prompt ?? '').slice(0, 90)}`;
   if (task.prompt) return task.prompt.slice(0, 90);
   return task.task_type ?? t('action');

@@ -26,7 +26,6 @@ import {
   applyResearchFit,
   cancelResearch,
   CATEGORIES,
-  categoryLabel,
   deleteResearch,
   discussResearch,
   dismissResearch,
@@ -221,7 +220,7 @@ export function CoverageMap({ coverage }: { coverage: CoverageNode[] }) {
   for (const node of coverage) counts[node.status]++;
   return (
     <details className="fs-rs__coverage" data-testid="research-coverage-map">
-      <summary className="fs-sum">
+      <summary>
         {t('Coverage of the brief')} ·{' '}
         {t('{covered} covered, {thin} thin, {pending} not yet', { covered: counts.covered, thin: counts.insufficient, pending: counts.pending })}
       </summary>
@@ -304,7 +303,7 @@ export function SourceList({ sources, connectedProgress }: { sources: ResearchSo
   ));
   return (
     <details className="fs-rs__sources" data-testid="research-sources">
-      <summary className="fs-sum">{connectedProgress ? t('Consulted sources ({n})', { n: sources.length }) : tn(sources.length, '{n} source', '{n} sources')}{officialCount > 0 ? ` · ${t('{n} official', { n: officialCount })}` : ''}</summary>
+      <summary>{connectedProgress ? t('Consulted sources ({n})', { n: sources.length }) : tn(sources.length, '{n} source', '{n} sources')}{officialCount > 0 ? ` · ${t('{n} official', { n: officialCount })}` : ''}</summary>
       <OfficialOnlyFilter count={officialCount} checked={officialOnly} onChange={setOfficialOnly} />
       {groups ? groups.map(group => <section key={group.key}>
         <h4 className="fs-rs__source-heading"><ConnectedSourceLabel group={group} /></h4>
@@ -341,22 +340,28 @@ function ReportContents({ id, result }: { id: string; result: ResearchResult }) 
 
 /** The report of a run this browser did not start (it is listed from the server
  *  after a reload): read on demand, with what the run recorded about itself. */
-function RecentReport({ id, open }: { id: string; open: boolean }) {
+function RecentReport({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
   const [result, setResult] = useState<ResearchResult | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!open || asked.current) return;
-    asked.current = true;
+  const toggle = async () => {
+    const next = !open;
+    setOpen(next);
+    if (!next || result || loading) return;
     setLoading(true);
     setError('');
-    researchResult(id).then(setResult)
-      .catch((e: unknown) => { asked.current = false; setError(e instanceof Error ? e.message : String(e)); })
-      .finally(() => setLoading(false));
-  }, [open, id]);
+    try {
+      setResult(await researchResult(id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <>
+      <Button variant="ghost" size="sm" icon={ChevronDown} label={open ? t('Hide the report') : t('Show the report')} onClick={() => void toggle()} testId="research-recent-toggle" />
       {open && (
         <div className="fs-rs__report" data-testid="research-recent-report">
           {loading && <Skeleton label={t('Loading the report')} count={3} height="20px" />}
@@ -396,7 +401,7 @@ function ResultCard({ job, formats, onDiscuss, onDelete, onDismiss, say }: { job
           <p className="fs-rs__meta">
             {job.startedAt && job.finishedAt ? `${elapsed(job.startedAt, job.finishedAt)} · ` : ''}
             {tn(sources.length || job.sourceCount, '{n} source', '{n} sources')}
-            {r?.category ? ` · ${categoryLabel(r.category)}` : ''}
+            {r?.category ? ` · ${r.category}` : ''}
             {sources.length === 0 && job.sourceCount === 0 ? ` · ${t('nothing could be read: check the search provider')}` : ''}
           </p>
           <JobWarnings warnings={job.warnings} />
@@ -525,7 +530,6 @@ export function ResearchScreen() {
   const [expandedPrompt, setExpandedPrompt] = useState(false);
   const [jobs, setJobs] = useState<Job[]>(() => readJson<Job[]>(QUEUE_KEY, []).filter((j) => j.status === 'queued'));
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set(readJson<string[]>(DISMISSED_KEY, [])));
-  const [openReports, setOpenReports] = useState<ReadonlySet<string>>(() => new Set());
   const [podcastFor, setPodcastFor] = useState<string | null>(null);
   const [recent, setRecent] = useState<ResearchItem[] | null>(null);
   const [providers, setProviders] = useState<SearchProvider[]>([]);
@@ -536,7 +540,7 @@ export function ResearchScreen() {
   const [editing, setEditing] = useState<Job | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Job | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
-  const [hint] = useState(() => t(HINTS[Math.floor(Math.random() * HINTS.length)]));
+  const [hint] = useState(() => HINTS[Math.floor(Math.random() * HINTS.length)]);
   const followers = useRef<Map<string, AbortController>>(new Map());
   const queryRef = useRef<HTMLTextAreaElement>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -825,7 +829,8 @@ export function ResearchScreen() {
     <div className="fs-screen fs-rs" data-testid="research">
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Ask something worth several searches. Faustus plans, reads, reflects and writes a report with its sources.')}>{t('Deep Research')}</h1>
+          <h1 className="fs-screen__title">{t('Deep Research')}</h1>
+          <p className="fs-prose fs-rs__lede">{t('Ask something worth several searches. Faustus plans, reads, reflects and writes a report with its sources.')}</p>
         </div>
         <div className="fs-inline">
           <Link className="fs-btn" data-variant="ghost" data-size="sm" to="/library?type=research">
@@ -1075,16 +1080,11 @@ export function ResearchScreen() {
                 <div className="fs-rs__job-head">
                   {r.thumbnail && <img className="fs-rs__thumb" src={r.thumbnail} alt="" loading="lazy" />}
                   <div className="fs-rs__job-text">
-                    <h3 className="fs-rs__query">
-                      <button type="button" aria-expanded={openReports.has(r.id)} title={openReports.has(r.id) ? t('Hide the report') : t('Show the report')} data-testid="research-recent-toggle"
-                        onClick={() => setOpenReports((cur) => { const next = new Set(cur); if (!next.delete(r.id)) next.add(r.id); return next; })}>
-                        <ChevronDown size={14} aria-hidden="true" /> {r.query}
-                      </button>
-                    </h3>
+                    <h3 className="fs-rs__query">{r.query}</h3>
                     <p className="fs-rs__meta">
                       {r.completedAt ? relativeTime(r.completedAt) : ''}
                       {r.duration ? ` · ${r.duration}` : ''} · {tn(r.sourceCount, '{n} source', '{n} sources')}
-                      {r.category ? ` · ${categoryLabel(r.category)}` : ''}
+                      {r.category ? ` · ${r.category}` : ''}
                     </p>
                   </div>
                   <a className="fs-btn" data-variant="secondary" data-size="sm" href={reportUrl(r.id)} target="_blank" rel="noopener">
@@ -1095,7 +1095,7 @@ export function ResearchScreen() {
                   <Button variant="ghost" size="sm" icon={Headphones} label={t('Podcast')} onClick={() => setPodcastFor((cur) => (cur === r.id ? null : r.id))} title={t('Make or play the podcast of this report')} />
                   <IconButton icon={X} label={t('Clear from the list')} size="sm" onClick={() => setDismissed((d) => new Set(d).add(r.id))} />
                 </div>
-                <RecentReport id={r.id} open={openReports.has(r.id)} />
+                <RecentReport id={r.id} />
                 {podcastFor === r.id && <PodcastPanel researchId={r.id} autostart say={say} />}
               </li>
             ))}

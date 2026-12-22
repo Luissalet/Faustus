@@ -28,9 +28,9 @@
 .fs-member-activity__name { font-weight: 600; overflow-wrap: anywhere; }
 .fs-member-activity__phase { flex: 1 1 auto; color: var(--fs-text-2); overflow-wrap: anywhere; }
 .fs-member-activity__time,
-.fs-member-activity__signal { color: var(--fs-text-2); font-size: var(--fs-f1); font-variant-numeric: tabular-nums; }
-.fs-member-activity__quiet { color: var(--fs-warning); font-size: var(--fs-f1); width: 100%; }
-.fs-member-activity__error { color: var(--fs-danger); font-size: var(--fs-f1); width: 100%; overflow-wrap: anywhere; }
+.fs-member-activity__signal { color: var(--fs-text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fs-member-activity__quiet { color: var(--fs-warning); font-size: 12px; width: 100%; }
+.fs-member-activity__error { color: var(--fs-danger); font-size: 12px; width: 100%; overflow-wrap: anywhere; }
 .fs-member-activity [data-state="done"] .fs-member-activity__phase { color: var(--fs-success); }
 .fs-member-activity [data-state="error"] .fs-member-activity__phase,
 .fs-member-activity [data-state="disconnected"] .fs-member-activity__phase { color: var(--fs-danger); }

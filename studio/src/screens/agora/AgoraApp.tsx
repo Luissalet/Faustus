@@ -141,7 +141,7 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
     const controller = new AbortController();
     const load = () => listGroups(controller.signal, spaceId).then((all) => {
       if (!controller.signal.aborted) setRooms(all.filter((g) => (g.space_id || 'ecosystem') === spaceId || (project && g.projectId === project.id)));
-    }).catch(() => { if (!controller.signal.aborted) setRooms((held) => held ?? []); });
+    }).catch(() => { if (!controller.signal.aborted) setRooms([]); });
     void load();
     const timer = window.setInterval(load, 15000);
     return () => { controller.abort(); window.clearInterval(timer); };
@@ -290,12 +290,7 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
       {ready
         ? <ChannelList guild={ready} view={view} onOpen={open} onAction={onAction} onMoveChannel={moveChannel} rooms={rooms} hidden={Boolean(server?.hidden)} embedded={Boolean(lockedSpace)} membersOpen={membersOpen}
             onJump={() => setDialog({ kind: 'jump' })} pendingDecisions={queue ? queue.counts[spaceId] ?? 0 : undefined} />
-        : <aside className="fs-agx-channels"><div className="fs-agx-channels__scroll">
-            {error
-              // On a phone this column is the whole screen: it says what happened too.
-              ? <div className="fs-agx-channels__down"><EmptyState tone="error" title={t('The Agora is not answering')} body={error} primaryAction={{ label: t('Try again'), icon: RefreshCw, onClick: refresh }} /></div>
-              : <Skeleton label={t('Loading channels')} count={8} height="28px" />}
-          </div></aside>}
+        : <aside className="fs-agx-channels"><div className="fs-agx-channels__scroll"><Skeleton label={t('Loading channels')} count={8} height="28px" /></div></aside>}
       <main className="fs-agx-main">
         <header className="fs-agx-main__head">
           <IconButton size="sm" icon={PanelLeft} label={t('Channels')} onClick={() => setChannelsOpen(!channelsOpen)} testId="agora-toggle-channels" />
@@ -323,8 +318,8 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
             <input name="q" placeholder={channel && searchScoped ? t('Search in this channel') : t('Search')} aria-label={t('Search the Agora')} data-testid="agora-search-box" />
           </form>
           <IconButton size="sm" icon={RefreshCw} label={t('Refresh')} onClick={refresh} />
-          <Link className="fs-chip" to={'/agora?space_id=' + encodeURIComponent(spaceId) + '&mode=development'} aria-label={t('Development')} title={t('Development')}>
-            <ListChecks size={15} aria-hidden="true" /> <span className="fs-agx-main__dev">{t('Development')}</span>
+          <Link className="fs-chip" to={'/agora?space_id=' + encodeURIComponent(spaceId) + '&mode=development'}>
+            <ListChecks size={15} aria-hidden="true" /> {t('Development')}
           </Link>
           <a className="fs-agx-main__hub" href={'/api/hoard/agora/open?space_id=' + encodeURIComponent(spaceId)} target="_blank" rel="noopener" title={t('Open this server in the hub console')}>
             <ExternalLink size={15} aria-hidden="true" /><span className="fs-sr-only">{t('Open in the hub')}</span></a>

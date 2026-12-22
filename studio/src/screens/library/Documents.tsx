@@ -1,8 +1,7 @@
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, MoreHorizontal, Sparkles, Trash2, Upload, Moon } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Download, ExternalLink, FileText, MoreHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton } from '../../components';
-import { markTonight } from '../../adapters/nightTurn';
 import { deleteDoc, docFilename, duplicateDoc, exportDocsZip, getDoc, importDocumentFiles, loadDocLibrary, setDocArchived, tidyDocuments, type LibraryDoc, type LibrarySort } from '../../adapters/documents';
 import { relativeTime } from '../../adapters/home';
 import { t, tn } from '../../i18n';
@@ -19,13 +18,6 @@ const PAGE = 50;
  * code, text), a tidy pass, and per-document open / duplicate / export /
  * archive / delete with a bulk bar for many at once.
  */
-/** The first words of a document, without its marks and without saying the title again. */
-function snippetOf(preview: string, title: string): string {
-  const [first, ...rest] = (preview ?? '').split('\n').map((line) => line.replace(/^#{1,6} +/, '').replace(/(\*\*|__|`)/g, '').trim()).filter(Boolean);
-  if (!first) return '';
-  return [title.toLowerCase().endsWith(first.toLowerCase().replace(/^[\d.\s]+/, '')) ? '' : first, ...rest].filter(Boolean).join(' ').slice(0, 240);
-}
-
 export function DocumentsLibrary({ query, say, archived = false }: { query: string; say: (m: string) => void; archived?: boolean }) {
   const navigate = useNavigate();
   const [docs, setDocs] = useState<LibraryDoc[] | null>(null);
@@ -259,7 +251,6 @@ export function DocumentsLibrary({ query, say, archived = false }: { query: stri
                     items={[
                       { label: t('Open in the editor'), icon: ExternalLink, onSelect: () => navigate(`/documents/${encodeURIComponent(doc.id)}`) },
                       ...(doc.sessionId ? [{ label: t('Open in its chat'), icon: ExternalLink, onSelect: () => navigate(`/studio?s=${encodeURIComponent(doc.sessionId ?? '')}&doc=${encodeURIComponent(doc.id)}`) }] : []),
-                      { label: t('Finish it tonight'), icon: Moon, onSelect: () => void act('night', async () => { await markTonight({ document_id: doc.id, title: doc.title }); }, t('Marked for tonight')) },
                       { label: t('Duplicate'), icon: Copy, onSelect: () => void act('dup', async () => { await duplicateDoc(doc.id); }, t('Duplicated')) },
                       { label: t('Export'), icon: Download, onSelect: () => void exportDocs([doc.id]) },
                       null,
@@ -273,7 +264,7 @@ export function DocumentsLibrary({ query, say, archived = false }: { query: stri
                     {doc.id in full ? full[doc.id] || t('Empty document') : doc.preview || t('Loading…')}
                   </pre>
                 )}
-                {!open && snippetOf(doc.preview, doc.title) && <p className="fs-lib__snippet">{snippetOf(doc.preview, doc.title)}</p>}
+                {!open && doc.preview && <pre className="fs-lib__snippet">{doc.preview.slice(0, 240)}</pre>}
               </li>
             );
           })}

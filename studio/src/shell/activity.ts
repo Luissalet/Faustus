@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { chatActivity, EMPTY_ACTIVITY, type ChatActivity } from '../adapters/chat';
-import { groupActivity, sessionActivity, waitsForModel, type SessionActivity } from '../lib/activity';
+import { groupActivity, sessionActivity, type SessionActivity } from '../lib/activity';
 import { getDisplay } from './display';
 
-export { groupActivity, sessionActivity, waitsForModel };
+export { groupActivity, sessionActivity };
 export type { SessionActivity };
 
 /**

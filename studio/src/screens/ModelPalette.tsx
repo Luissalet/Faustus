@@ -171,7 +171,27 @@ export default function ModelPalette({
         </p>
       ) : null}
       <Command.List className="fs-palette__list">
+        {onConnect && <Command.Item value="connect conectar provider proveedor claude API" onSelect={onConnect} className="fs-palette__item">
+          <Plus size={15} aria-hidden="true" />{t('Connect an AI provider')}
+        </Command.Item>}
+        <Command.Item
+          value={freeOnly ? 'free gratis show paid models de pago' : 'free gratis only solo gratis'}
+          onSelect={toggleFreeOnly}
+          className="fs-palette__item"
+          data-testid="model-free-only"
+          data-on={freeOnly || undefined}
+          aria-pressed={freeOnly}
+        >
+          <Coins size={15} aria-hidden="true" />
+          {freeOnly ? t('Free models only (on) — show paid ones too') : t('Free models only')}
+        </Command.Item>
         <Command.Empty className="fs-palette__empty">{shown.length ? t('No model matches.') : (freeOnly && routes.length ? t('No free model: every endpoint here is billed.') : t('No endpoint responds.'))}</Command.Empty>
+        {onRefresh && (
+          <Command.Item value="refrescar modelos endpoints" onSelect={onRefresh} className="fs-palette__item" data-testid="model-refresh" disabled={refreshing}>
+            <RefreshCw size={15} aria-hidden="true" />
+            {refreshing ? t('Asking the endpoints…') : t('Refresh the model list')}
+          </Command.Item>
+        )}
         {[...byEndpoint.entries()].map(([endpoint, list]) => (
           <Command.Group key={endpoint} heading={endpoint} className="fs-palette__group">
             {list.map((route) => {
@@ -277,27 +297,6 @@ export default function ModelPalette({
             })}
           </Command.Group>
         ))}
-        <Command.Separator className="fs-palette__sep" alwaysRender />
-        {onConnect && <Command.Item value="connect conectar provider proveedor claude API" onSelect={onConnect} className="fs-palette__item">
-          <Plus size={15} aria-hidden="true" />{t('Connect an AI provider')}
-        </Command.Item>}
-        <Command.Item
-          value={freeOnly ? 'free gratis show paid models de pago' : 'free gratis only solo gratis'}
-          onSelect={toggleFreeOnly}
-          className="fs-palette__item"
-          data-testid="model-free-only"
-          data-on={freeOnly || undefined}
-          aria-pressed={freeOnly}
-        >
-          <Coins size={15} aria-hidden="true" />
-          {freeOnly ? t('Free models only (on) — show paid ones too') : t('Free models only')}
-        </Command.Item>
-        {onRefresh && (
-          <Command.Item value="refrescar modelos endpoints" onSelect={onRefresh} className="fs-palette__item" data-testid="model-refresh" disabled={refreshing}>
-            <RefreshCw size={15} aria-hidden="true" />
-            {refreshing ? t('Asking the endpoints…') : t('Refresh the model list')}
-          </Command.Item>
-        )}
       </Command.List>
     </Command.Dialog>
   );

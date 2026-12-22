@@ -1,8 +1,6 @@
-import { Target } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { Button, Dialog, IconButton } from '../../components';
+import { Button, Dialog } from '../../components';
 import { ApiError } from '../../adapters/api';
 import { getObjective, getObjectiveTemplates, writeObjective, type ConversationObjective as Objective, type ObjectiveRef, type ObjectiveTemplate } from '../../adapters/conversation-objective';
 import { getRepo, getWorkingDiff, type GitDiff } from '../../adapters/git';
@@ -11,19 +9,16 @@ import { TurnActivity } from './TurnActivity';
 import type { Turn } from './model';
 import type { ModelRoute } from '../../adapters/chat';
 import { t, useLang } from '../../i18n';
-import { lineIsOff } from '../../shell/useLine';
 import './conversation-objective.css';
 
 type Props = {
   sessionId: string; projectId?: string; workspace: string; turns: Turn[]; route?: ModelRoute | null;
   onContinue: (runId?: string | null) => void; onFile: (workspace: string, path: string) => void;
   onAgents: () => void; onTasks: () => void;
-  /** The conversation's head: with no objective, only its key is shown, there. */
-  slot?: HTMLElement | null;
 };
 const blank = {statement: '', context: '', deliverable: '', refs: [] as ObjectiveRef[]};
 
-export function ConversationObjective({sessionId, projectId, workspace, turns, route, onContinue, onFile, onAgents, onTasks, slot}: Props) {
+export function ConversationObjective({sessionId, projectId, workspace, turns, route, onContinue, onFile, onAgents, onTasks}: Props) {
   const [objective, setObjective] = useState<Objective | null>(null);
   const [editing, setEditing] = useState(false);
   const [brief, setBrief] = useState(blank);
@@ -59,7 +54,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     const controller = new AbortController();
     setLoaded(false); setObjective(null); setEditing(false); setError('');
     const load = () => getObjective(sessionId, controller.signal).then(data => { setObjective(data.objective); setGeneration(data.generation ?? null); setLoaded(true); }).catch(exc => {
-      if (!controller.signal.aborted) { if (!lineIsOff()) setError((exc as Error).message); setLoaded(true); }
+      if (!controller.signal.aborted) { setError((exc as Error).message); setLoaded(true); }
     });
     void load();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 5000);
@@ -111,11 +106,10 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
   const binding = objective?.runs.find(run => run.run_id === selectedRun);
   const template = templates.find(item => item.id === templateId);
 
-  return <section className="fs-conversation-objective" aria-label={t('Conversation objective')} data-testid="conversation-objective" data-empty={!objective && !error || undefined}>
-    {!objective && slot && createPortal(<IconButton icon={Target} size="sm" label={t('Set conversation objective')} onClick={edit} disabled={!loaded} testId="objective-edit" />, slot)}
+  return <section className="fs-conversation-objective" aria-label={t('Conversation objective')} data-testid="conversation-objective">
     <div className="fs-conversation-objective__bar">
-      {objective && <><Target size={13} aria-hidden="true" /><button type="button" className="fs-conversation-objective__what" title={objective.statement} onClick={edit} disabled={!loaded} data-testid="objective-edit">{objective.statement}</button>
-        <span className="fs-conversation-objective__state" data-status={objective.status}>{t(objective.status === 'active' ? 'Active' : objective.status === 'paused' ? 'Paused' : 'Completed')}</span>
+      <button type="button" className="fs-studio__chip" title={objective?.statement} onClick={edit} disabled={!loaded} data-testid="objective-edit">{objective ? objective.statement : t('Set conversation objective')}</button>
+      {objective && <><span>{t(objective.status === 'active' ? 'Active' : objective.status === 'paused' ? 'Paused' : 'Completed')}</span>
         {objective.status === 'active' && <Button size="sm" label={t('Pause objective')} disabled={busy} onClick={() => void mutate('state', {expected_revision: objective.revision, status: 'paused'})} />}
         <Button size="sm" label={t('Continue objective')} disabled={busy || (objective.status === 'paused' && generation?.active === true)} onClick={() => void mutate('continue', {expected_revision: objective.revision,
           workspace, ...(route ? {selected_model: route.model, selected_endpoint_id: route.endpointId, selected_endpoint_url: route.endpointUrl} : {})})} />
@@ -123,7 +117,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     </div>
     {error && <p role="alert" className="fs-notice" data-tone="danger">{error}</p>}
     {objective?.status === 'paused' && generation?.active && <p role="status">{t('Pausing at the next safe point…')}</p>}
-    {objective && <details><summary className="fs-sum">{t('Brief, linked work and results')}</summary>
+    {objective && <details><summary>{t('Brief, linked work and results')}</summary>
       <p>{objective.context}</p><p><strong>{t('Expected deliverable')}</strong> {objective.deliverable || '—'}</p>
       <p className="fs-muted">{t('Time with objective active')}: {Math.floor(objective.active_seconds / 60)} min · {t('Revision')} {objective.revision}</p>
       <p className="fs-muted">{t('Pausing requests a generation safe point. Schedules keep their own state. Completion is explicit.')}</p>
@@ -139,7 +133,7 @@ export function ConversationObjective({sessionId, projectId, workspace, turns, r
     </details>}
     <Dialog open={editing} onOpenChange={setEditing} title={t('Conversation objective')} testId="objective-dialog" footer={<Button label={t('Save')} disabled={busy || !brief.statement.trim()} onClick={() => void mutate('save', {expected_revision: revision, brief})} />}>
       <div className="fs-conversation-objective__form">
-        <details><summary className="fs-sum">{t('Start from a brief template')}</summary>
+        <details><summary>{t('Start from a brief template')}</summary>
           <label>{t('Brief template')}<select value={templateId} onChange={e => setTemplateId(e.target.value)} data-testid="objective-template">
             <option value="">{t('Choose a template')}</option>
             {templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}

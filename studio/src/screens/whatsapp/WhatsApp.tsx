@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, CheckCheck, Loader2, MessageCircle, Search, Users } from 'lucide-react';
+import { Archive, ArrowLeft, Loader2, MessageCircle, Search, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, IconButton, Skeleton, Toast } from '../../components';
 import {
@@ -457,7 +457,7 @@ function ChatPane({ chat, chats, onBack }: { chat: WaChat; chats: WaChat[]; onBa
           onClick={() => setSearchOpen((v) => !v)}
           testId="whatsapp-search"
         />
-        <Button size="sm" variant="ghost" icon={CheckCheck} label={t('Mark as read')} onClick={() => void markRead()} testId="whatsapp-mark-read" />
+        <Button size="sm" variant="ghost" label={t('Mark as read')} onClick={() => void markRead()} testId="whatsapp-mark-read" />
       </div>
 
       {searchOpen && (
@@ -625,7 +625,8 @@ export function WhatsAppScreen() {
     <div className="fs-screen fs-wa" data-testid="whatsapp-screen">
       <header className="fs-screen__head fs-wa__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Your own account through a local bridge: read what people wrote, answer from a chat, get a daily digest card.')}>{t('WhatsApp')}</h1>
+          <h1 className="fs-screen__title">{t('WhatsApp')}</h1>
+          <p className="fs-prose">{t('Your own account through a local bridge: read what people wrote, answer from a chat, get a daily digest card.')}</p>
         </div>
         {status && <StatusPill status={status} />}
         {status && connected && <SetupPanel status={status} onChanged={reloadStatus} say={say} />}

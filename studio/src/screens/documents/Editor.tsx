@@ -1,9 +1,8 @@
-import { AlertTriangle, Archive, ArrowLeft, Bold, Check, ChevronDown, Code, Copy, Download, Eye, FileCode2, FileText, Heading1, Heading2, Heading3, History as HistoryIcon, Italic, Link2, List, ListChecks, ListOrdered, Mail, Minus, Play, Quote, Redo2, Search, SpellCheck, Strikethrough, Table, Trash2, Undo2, X, Moon } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowLeft, Bold, Check, ChevronDown, Code, Copy, Download, Eye, FileCode2, FileText, Heading1, Heading2, Heading3, History as HistoryIcon, Italic, Link2, List, ListChecks, ListOrdered, Mail, Minus, Play, Quote, Redo2, Search, SpellCheck, Strikethrough, Table, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton, Toast } from '../../components';
 import { AppFrame } from '../../components/AppFrame';
-import { markTonight } from '../../adapters/nightTurn';
 import { ApiError } from '../../adapters/api';
 import { archiveDoc, deleteDoc, exportPdfBlob, getDoc, listDocVersions, prepareSignedReply, renameDoc, restoreDocVersion, runOnServer, saveDoc, type Doc, type DocVersion } from '../../adapters/documents';
 import { relativeTime } from '../../adapters/home';
@@ -30,9 +29,6 @@ const LANGUAGES = ['markdown', 'text', 'python', 'javascript', 'typescript', 'ht
  * and for PDF-backed documents the pages with fields, annotations and
  * signatures.
  */
-/** On a phone a document opens to be read; on a desk, to be written. */
-const firstView = (): 'preview' | 'edit' => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'preview' : 'edit');
-
 export function DocumentScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -54,7 +50,7 @@ export function DocumentScreen() {
   const [language, setLanguage] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
-  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>(firstView);
+  const [view, setView] = useState<'edit' | 'preview' | 'split' | 'pdf'>('edit');
   const [find, setFind] = useState<{ open: boolean; q: string; r: string; at: number }>({ open: false, q: '', r: '', at: 0 });
   // Style check (lib/proseLint.ts): null = closed; recomputed from the text while open.
   const [styleOpen, setStyleOpen] = useState(false);
@@ -89,7 +85,7 @@ export function DocumentScreen() {
         syncSession(d.id, { content: d.content, version: d.versionCount });
         setTitle(d.title);
         setLanguage(d.language);
-        setView(isPdfDoc(d.content) ? 'pdf' : firstView());
+        setView(isPdfDoc(d.content) ? 'pdf' : 'edit');
         setConflict(null);
         setConflictDiff(false);
       })
@@ -433,7 +429,6 @@ export function DocumentScreen() {
           trigger={<Button size="sm" variant="ghost" label={t('More')} icon={ChevronDown} iconPosition="right" />}
           items={[
             ...(doc.sessionId ? [{ label: t('Open its chat'), onSelect: () => navigate(`/studio?s=${encodeURIComponent(doc.sessionId ?? '')}&doc=${encodeURIComponent(doc.id)}`) }] : []),
-            { label: t('Finish it tonight'), icon: Moon, onSelect: () => void markTonight({ document_id: doc.id, title: doc.title }).then(() => say(t('Marked for tonight'))).catch((e: Error) => say(e.message, 'warn')) },
             { label: t('Archive'), icon: Archive, onSelect: () => setConfirm('archive') },
             { label: t('Delete'), icon: Trash2, variant: 'danger', onSelect: () => setConfirm('delete') },
           ]}
@@ -442,7 +437,7 @@ export function DocumentScreen() {
       </header>
 
       {view !== 'pdf' && md && (
-        <div className="fs-docs__tools" data-reading={view === 'preview' || undefined} role="toolbar" aria-label={t('Formatting')}>
+        <div className="fs-docs__tools" role="toolbar" aria-label={t('Formatting')}>
           {(
             [
               ['bold', Bold, t('Bold (Ctrl+B)')],

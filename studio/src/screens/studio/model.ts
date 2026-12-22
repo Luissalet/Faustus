@@ -30,7 +30,7 @@ import type { Attachment } from '../../adapters/composer';
 import type { VramBlocked } from '../../adapters/vramAdmission';
 import type { AgentMessageInfo } from '../../adapters/agentMailbox';
 import type { ModeCheckResult } from '../../adapters/behaviorModes';
-import { locale, t, tn } from '../../i18n';
+import { t } from '../../i18n';
 import { generatedImageUrl } from '../../lib/generated-image-url';
 
 /**
@@ -285,10 +285,6 @@ export interface Turn {
    *  answer any more. */
   approval?: { question: string; decision: string };
   note?: string;
-  /** The person cut this turn: `paused` keeps it ready to go on, `stopped` ended it. */
-  halted?: 'paused' | 'stopped';
-  /** They asked for it and the server has not answered yet (a tool finishes its step first). */
-  halting?: boolean;
   /** Group chat transcript: who said this (metadata.group_model). */
   speaker?: string;
   /** Deep Research running before the answer: the phase it is in. */
@@ -352,11 +348,6 @@ export interface Turn {
    *  from the row's own metadata, not by `apply()` (a condensed row is
    *  never live-streamed, only ever restored from history). */
   condensed?: { from: number; to: number; count: number };
-  /** This row is a summary of `count` earlier messages that are still in the
-   *  chat (`metadata.fold_id`): the model reads it instead of them. */
-  folded?: { id: string; count: number };
-  /** The summary that covers this message (`metadata.folded_into`). */
-  foldedInto?: string;
   /** OBJ-4/Lote 83: every `git_policy` event this turn's workspace produced
    *  (branch created, commit made, push sent — or one skipped/failed),
    *  in arrival order. Same accumulate-in-place pattern as `checks` below. */
@@ -435,47 +426,6 @@ const RECENT = 40;
 /** DOM event on the transcript's scroll element asking it to show one turn
  *  (`detail.index`), mounted or not — the transcript is virtualized. */
 export const SCROLL_TO_TURN_EVENT = 'faustus:scroll-to-turn';
-
-/** What the transcript draws of a chat with summaries: each summary where its
- *  messages were and, when it is open, those messages right under it. The list
- *  itself keeps the server's order. A message whose summary is not in the list
- *  (cut away by an edit) is an ordinary message again. */
-export function shownTurns(turns: Turn[], open: ReadonlySet<string>): Turn[] {
-  const summaries = new Set(turns.flatMap((turn) => (turn.folded ? [turn.folded.id] : [])));
-  if (!summaries.size) return turns;
-  const inside = new Map<string, Turn[]>();
-  const top: Turn[] = [];
-  for (const turn of turns) {
-    const into = turn.foldedInto;
-    if (!into || !summaries.has(into)) top.push(turn);
-    else if (inside.has(into)) inside.get(into)!.push(turn);
-    else inside.set(into, [turn]);
-  }
-  const out: Turn[] = [];
-  const put = (turn: Turn) => {
-    out.push(turn);
-    if (turn.folded && open.has(turn.folded.id)) inside.get(turn.folded.id)?.forEach(put);
-  };
-  top.forEach(put);
-  return out;
-}
-
-export const foldedTitle = (count: number): string =>
-  tn(count, '{n} earlier message, summarised', '{n} earlier messages, summarised', { n: count });
-
-/** The summaries to open so that this message is on screen. */
-export function summariesOver(turns: Turn[], turn: Turn): string[] {
-  const out: string[] = [];
-  let into = turn.foldedInto;
-  while (into && !out.includes(into)) {
-    const id: string = into;
-    const summary = turns.find((other) => other.folded?.id === id);
-    if (!summary) break;
-    out.push(id);
-    into = summary.foldedInto;
-  }
-  return out;
-}
 
 export function newLive(now: number): LiveRate {
   return { tokens: 0, recent: [], lastTokenAt: 0, lastAt: now, phase: 'waiting', phaseAt: now };
@@ -826,7 +776,7 @@ const TOOL_WORDS: Record<string, string> = {
   glob: 'Find files',
   grep: 'Search in files',
   web_search: 'Search the web',
-  web_fetch: 'Open URL', page_fields: 'Open URL',
+  web_fetch: 'Open URL',
   fetch_url: 'Open URL',
   browser: 'Browser',
   create_document: 'Create document',
@@ -854,9 +804,8 @@ export function stepLabel(tool: string, command: string): string {
 
 export function formatMetrics(m: TurnMetrics): string {
   const parts: string[] = [];
-  const figure = (value: number, digits = 0) => value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
-  if (m.responseTime !== undefined) parts.push(`${figure(m.responseTime, m.responseTime < 60 ? 1 : 0)} s`);
-  if (m.outputTokens !== undefined) parts.push(`${figure(m.outputTokens)} tok`);
+  if (m.model) parts.push(m.model);
+  if (m.outputTokens !== undefined) parts.push(`${m.outputTokens} tok`);
   // A backend that reports its decode timings gives the speed the model was
   // actually writing at. Without them the server divides the tokens by the
   // whole turn — prefill, tools and all — and calling that "tok/s" next to a
@@ -864,12 +813,12 @@ export function formatMetrics(m: TurnMetrics): string {
   if (m.tokensPerSecond !== undefined) {
     parts.push(
       m.tpsSource === 'computed'
-        ? t('{n} tok/s over the whole turn', { n: figure(m.tokensPerSecond, 1) })
-        : `${figure(m.tokensPerSecond, 1)} tok/s`,
+        ? t('{n} tok/s over the whole turn', { n: m.tokensPerSecond.toFixed(1) })
+        : `${m.tokensPerSecond.toFixed(1)} tok/s`,
     );
   }
-  if (m.contextPercent !== undefined) parts.push(`${t('context')} ${Math.round(m.contextPercent)} %`);
-  if (m.model) parts.push(m.model);
+  if (m.responseTime !== undefined) parts.push(`${m.responseTime.toFixed(1)} s`);
+  if (m.contextPercent !== undefined) parts.push(`${t('context')} ${Math.round(m.contextPercent)}%`);
   return parts.join(' · ');
 }
 
@@ -1184,9 +1133,7 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
     case 'think_mode':
       return { ...turn, thinkMode: { mode: event.mode, requested: event.requested, source: event.source, budget: event.budget } };
     case 'empty_answer':
-      return event.reason === 'paused' ? { ...turn, halted: 'paused' } : { ...turn, note: emptyAnswerNote(event.reason) };
-    case 'paused':
-      return { ...turn, halted: 'paused', halting: undefined };
+      return { ...turn, note: emptyAnswerNote(event.reason) };
     case 'strategy':
       return {
         ...turn,
@@ -1312,7 +1259,6 @@ export function apply(turn: Turn, event: ChatEvent): Turn {
         text: turn.error ? turn.text : turn.replacementText ?? turn.text,
         replacementText: undefined,
         streaming: false,
-        halting: undefined,
         uncertain: undefined,
         thoughts: closeOpenThought(turn.thoughts ?? [], Date.now()),
         steps: turn.steps.map((step) => (step.state === 'running' ? { ...step, state: 'cancelled' } : step)),
@@ -1599,8 +1545,7 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
   const speaker = typeof meta.group_model === 'string' && meta.group_model ? meta.group_model : undefined;
   const modeFields = modeFieldsFrom(meta);
   const restoredThoughts = thoughtsFromMeta(meta);
-  const halted = meta.paused === true ? 'paused' as const : meta.stopped === true ? 'stopped' as const : undefined;
-  const emptyNote = meta.empty_answer === true && !halted ? emptyAnswerNote(s(meta.empty_answer_reason)) : '';
+  const emptyNote = meta.empty_answer === true ? emptyAnswerNote(s(meta.empty_answer_reason)) : '';
   if (
     !events.length &&
     !emptyNote &&
@@ -1614,7 +1559,7 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
     !modeFields.behaviorMode &&
     !restoredThoughts.thoughts.length
   ) {
-    return speaker || halted ? { ...turn, speaker, halted } : turn;
+    return speaker ? { ...turn, speaker } : turn;
   }
   // CALL-03: `toolEventsFrom` (adapters/chat.ts) strips `argument_errors`/
   // `repairs` down to nothing, the same way it used to strip `plan_update`
@@ -1695,7 +1640,6 @@ export function restoreFromMetadata(turn: Turn, meta: Record<string, unknown>): 
     text,
     speaker,
     note: emptyNote || turn.note,
-    halted: halted ?? turn.halted,
     thinking: restoredThoughts.thinking || turn.thinking,
     thoughts: restoredThoughts.thoughts.length ? restoredThoughts.thoughts : turn.thoughts,
     steps: steps.length ? steps : turn.steps,

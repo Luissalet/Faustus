@@ -299,7 +299,7 @@ function ModeRow({
       </div>
       {mode.prompt && (
         <details className="fs-modes__prompt" open={showPrompt} onToggle={(e) => setShowPrompt((e.target as HTMLDetailsElement).open)}>
-          <summary className="fs-sum">{t('Prompt')}</summary>
+          <summary>{t('Prompt')}</summary>
           <pre className="fs-set__pre">{mode.prompt}</pre>
         </details>
       )}

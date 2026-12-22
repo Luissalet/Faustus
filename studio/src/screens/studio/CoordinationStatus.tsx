@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { coordinationState, getSessionCoordination, type CoordinationView } from '../../adapters/coordination';
 import { t, tn } from '../../i18n';
-import { lineIsOff } from '../../shell/useLine';
 import '../project/coordination.css';
 
 export function CoordinationStatus({ sessionId, projectId, busy }: { sessionId: string | null; projectId?: string; busy: boolean }) {
@@ -20,7 +19,7 @@ export function CoordinationStatus({ sessionId, projectId, busy }: { sessionId: 
       try {
         const result = await getSessionCoordination(sessionId, controller.signal);
         if (!cancelled) { setView(result); setFailed(false); }
-      } catch { if (!cancelled && !lineIsOff()) setFailed(true); }
+      } catch { if (!cancelled) setFailed(true); }
       finally { reading = false; }
     };
     void load();
@@ -29,9 +28,7 @@ export function CoordinationStatus({ sessionId, projectId, busy }: { sessionId: 
     window.addEventListener('focus', focused);
     return () => { cancelled = true; controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', focused); };
   }, [sessionId, projectId, busy]);
-  if (!projectId || (!failed && !view && lineIsOff())) return null;
-  // Not set up is not news: the project's own page is where it is set up.
-  if (!failed && view && coordinationState(view) === 'not_configured' && !view.pending?.length) return null;
+  if (!projectId) return null;
   const state = view ? coordinationState(view) : null;
   const labels = {
     not_configured: 'Agora coordination is not configured', disabled: 'Agora coordination is disabled',

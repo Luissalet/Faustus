@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 /**
  * The one place Studio talks to the backend.
  *
@@ -25,8 +24,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
   ) {
-    // A reason of the server that has its words in the person's language is said with them.
-    super(t(message));
+    super(message);
     this.name = 'ApiError';
   }
 }
@@ -56,25 +54,12 @@ export async function responseReason(response: Response, path: string, fallback?
   return fallback ?? `${path} responded ${response.status}`;
 }
 
-/** When the answer is one kept on this device (static/sw.js), the moment it was kept, in ms. */
-export const KEPT_HEADER = 'X-Faustus-Kept';
-export const LINE_EVENT = 'faustus:line';
-
-/** Tells the shell what the last read said of the line: a kept answer, or a fresh one. */
-function line(kept: number | null): void {
-  try { window.dispatchEvent(new CustomEvent(LINE_EVENT, { detail: { kept } })); } catch { /* no window to tell */ }
-}
-
-/** `fresh`: what was kept on this device is no answer, and the read fails as it does with no line. */
-export async function getJson<T>(path: string, signal?: AbortSignal, fresh = false): Promise<T> {
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     signal,
     headers: { Accept: 'application/json', [CLIENT_VERSION_HEADER]: CLIENT_API_VERSION },
     credentials: 'same-origin',
   });
-  const kept = Number(response.headers?.get(KEPT_HEADER));
-  line(kept > 0 ? kept : null);
-  if (fresh && kept > 0) throw new TypeError('Failed to fetch');
 
   if (!response.ok) {
     throw new ApiError(await responseReason(response, path), response.status);

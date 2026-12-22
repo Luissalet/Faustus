@@ -157,7 +157,7 @@ export function Fit({ server, hwBackend, onSystem, say, onCached }: { server: Se
                 <p className="fs-muted">
                   {manual.on
                     ? `${manual.gpuCount} × ${manual.vramGb} GB ${manual.backend} · ${manual.ramGb} GB RAM`
-                    : `${groups.map((g) => `${g.count} × ${g.name.replace(/NVIDIA GeForce |AMD /g, '')} ${g.vram_each} GB`).join(' + ') || t('CPU only')} · ${system.backend} · ${system.total_ram_gb} GB RAM (${system.available_ram_gb} free) · ${system.cpu_name} (${tn(system.cpu_cores, '{n} core', '{n} cores')})${system.platform ? ` · ${system.platform}` : ''}`}
+                    : `${groups.map((g) => `${g.count} × ${g.name.replace(/NVIDIA GeForce |AMD /g, '')} ${g.vram_each} GB`).join(' + ') || t('CPU only')} · ${system.backend} · ${system.total_ram_gb} GB RAM (${system.available_ram_gb} free) · ${system.cpu_name} (${tn(system.cpu_cores, '{n} core', '{n} cores')}) · ${system.platform}`}
                 </p>
                 {system.gpu_error && <p className="fs-notice" data-tone="warning">{system.gpu_error}</p>}
               </div>

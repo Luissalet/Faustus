@@ -5,14 +5,13 @@ import { es } from './es';
 /**
  * The interface language.
  *
- * English is the source: every string in Studio is written
+ * English is the default and the source: every string in Studio is written
  * in English at the call site (`t('Save')`) and the Spanish dictionary maps
  * it (`es.ts`). A key with no entry falls back to itself, so a missing
  * translation is an English string, never a blank or a code. Interpolation is
  * `{name}`; plurals go through `tn(n, one, other)`.
  *
- * Until somebody chooses, the interface speaks the browser's language (English
- * when it is neither). The choice lives in localStorage (instant on the next load) and in the
+ * The choice lives in localStorage (instant on the next load) and in the
  * user's prefs on the server (`ui_language`, so it follows them to another
  * browser); the shell reconciles the two on mount. Changing it re-keys the
  * whole tree from AppShell, which is the honest way to re-render static
@@ -39,21 +38,6 @@ function read(): Lang {
     if (isLang(stored)) return stored;
   } catch {
     /* private mode */
-  }
-  return browserLang();
-}
-
-/** Nothing chosen yet: the first of the browser's languages that Studio speaks. */
-function browserLang(): Lang {
-  try {
-    if (/^Node\.js/.test(navigator.userAgent ?? '')) return 'en'; // the screen checks: no person's browser
-    const wanted = navigator.languages?.length ? navigator.languages : [navigator.language];
-    for (const tag of wanted) {
-      const base = String(tag ?? '').toLowerCase().split('-')[0];
-      if (isLang(base)) return base;
-    }
-  } catch {
-    /* no browser */
   }
   return 'en';
 }

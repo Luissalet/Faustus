@@ -20,6 +20,7 @@
   padding: var(--fs-space-2) var(--fs-space-3);
   border-block-end: 1px solid var(--fs-border);
   background: color-mix(in srgb, var(--fs-surface-1) 70%, transparent);
+  backdrop-filter: blur(12px);
   flex-wrap: wrap;
 }
 
@@ -221,6 +222,7 @@
   font-size: var(--fs-label-size);
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -500,7 +502,7 @@
   background: var(--fs-info);
   color: var(--fs-on-brand);
   font: inherit;
-  font-size: var(--fs-f0);
+  font-size: 10px;
   cursor: pointer;
 }
 
@@ -549,9 +551,9 @@
   border: 1px dashed color-mix(in srgb, var(--fs-brand) 60%, transparent);
   border-radius: 2px;
   background: color-mix(in srgb, var(--fs-brand) 6%, transparent);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   font: inherit;
-  font-size: var(--fs-f0);
+  font-size: 11px;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -613,15 +615,6 @@
 }
 
 @media (max-width: 767px) {
-  .fs-docs__tools[data-reading] {
-    display: none;
-  }
-
-  .fs-docs__top .fs-btn:has(> .lucide-mail) > span {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
   .fs-docs__body {
     flex-direction: column;
   }
@@ -694,6 +687,8 @@
   margin: 0 0 var(--fs-space-2);
   font-size: var(--fs-label-size);
   color: var(--fs-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .fs-docs__review-section ul {
@@ -966,6 +961,8 @@
   margin: var(--fs-space-2) 0 var(--fs-space-1);
   font-size: var(--fs-label-size);
   color: var(--fs-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .fs-review__link-list {

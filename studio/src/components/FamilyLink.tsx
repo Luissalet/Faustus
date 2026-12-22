@@ -37,8 +37,6 @@ export function familyError(error: string | undefined, answer?: FamilyOpenAnswer
       return t('The Hub refused to open it.');
     case 'unavailable':
       return t('{app} is stopped and the Hub cannot start it.', { app });
-    case 'not_here':
-      return t('It only opens on its own computer, which is not open to the phone.');
     default:
       return t('Could not open it ({error}).', { error: error || '?' });
   }

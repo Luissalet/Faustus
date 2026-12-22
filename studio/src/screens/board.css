@@ -137,6 +137,7 @@
 
 .fs-issue-card:hover {
   border-color: var(--fs-border-strong);
+  translate: 0 -1px;
 }
 
 .fs-issue-card__head {
@@ -191,7 +192,7 @@
   border-radius: var(--fs-radius-pill);
   background: var(--fs-surface-3);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 11px;
 }
 
 .fs-issue-card__blocked {

@@ -27,8 +27,6 @@ import {
   revertAutomation,
   runAutomation,
   runReasonText,
-  taskName,
-  taskResult,
   stopAutomation,
   webhookUrl,
   type Automation,
@@ -76,7 +74,7 @@ function Row({ task, on, selecting, selected, pinned, onOpen, onToggle }: { task
       <button type="button" className="fs-au__item" onClick={onOpen} aria-current={on || undefined} data-state={active ? 'active' : 'paused'} data-testid="automation-row">
         <span className="fs-au__item-main">
           <span className="fs-au__name">
-            {taskName(task.name, task.action)}
+            {task.name}
             {task.is_builtin && <span className="fs-au__builtin" title={task.is_modified ? t('Built-in, edited') : t('Built-in')}>{task.is_modified ? t('built-in · edited') : t('built-in')}</span>}
             {pinned && (
               <span className="fs-au__pin-badge" title={t('Pinned to Studio')} data-testid="automation-pin-badge">
@@ -105,7 +103,7 @@ function Row({ task, on, selecting, selected, pinned, onOpen, onToggle }: { task
 function RunItem({ run }: { run: TaskRun }) {
   const [open, setOpen] = useState(false);
   const raw = run.result || run.error || '';
-  const text = run.closed_status && run.closed_status.startsWith('skipped-') ? runReasonText(raw) : taskResult(raw);
+  const text = run.closed_status && run.closed_status.startsWith('skipped-') ? runReasonText(raw) : raw;
   const long = text.length > 300;
   // A run that has ended carries a closed status (ok, skipped-window, ...);
   // one still open falls back to the stored word.
@@ -399,8 +397,10 @@ export function AutomationsScreen() {
     <div className="fs-screen fs-au" data-testid="automations" data-selecting={selecting || undefined}>
       <header className="fs-screen__head">
         <div>
-          <h1 className="fs-screen__title" title={t('Each one says when it fires and what it does.')}>{t('Automations')}</h1>
-          {tasks && tasks.length > 0 && <p className="fs-prose fs-au__lede">{t('{n} of {total} active', { n: active, total: tasks.length })}</p>}
+          <h1 className="fs-screen__title">{t('Automations')}</h1>
+          <p className="fs-prose fs-au__lede">
+            {tasks ? `${tn(active, '{n} active', '{n} active#')} ${t('of {total}. Each one says when it fires and what it does.', { total: tasks.length })}` : t('Each one says when it fires and what it does.')}
+          </p>
         </div>
         <div className="fs-au__head-actions">
           {tasks && tasks.length > 0 && (
@@ -538,7 +538,7 @@ export function AutomationsScreen() {
               </div>
               <header className="fs-au__detail-head">
                 <div className="fs-au__detail-title">
-                  <h2 id="fs-au-detail-title">{taskName(current.name, current.action)}</h2>
+                  <h2 id="fs-au-detail-title">{current.name}</h2>
                   <p className="fs-au__sentence">
                     {describeTrigger(current)} · {describeAction(current)} · {describeOutput(current)}
                   </p>

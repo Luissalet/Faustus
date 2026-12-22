@@ -32,18 +32,13 @@ try {
   assert.equal(view({ awaiting: ['open'], agoraWorkers: 1 }).state, 'background');
   assert.equal(view({ running: ['open'], details: { open: { phase: 'tool' } } }).state, 'idle');
   assert.equal(view({ running: ['open'], details: { open: { phase: 'thinking' } } }).state, 'inferring');
-  const held = { phase: 'waiting_model', waitingFor: 'model' };
-  assert.equal(view({ running: ['open'], details: { open: held } }).state, 'idle', 'a turn that waits for the model does not work');
-  assert.equal(view({ running: ['other'], details: { other: held } }).state, 'idle');
-  assert.equal(view({ activeAutomations: 2, waitingAutomations: 2 }).state, 'idle');
-  assert.equal(view({ activeAutomations: 2, waitingAutomations: 1 }).state, 'background');
   assert.equal(openSession('/studio', '?s=one%20two'), 'one two');
   assert.equal(openSession('/', '?s=one'), 'one');
   assert.equal(openSession('/settings', '?s=one'), null);
   assert.equal(openSession('/studio', '?s='), null);
   assert.equal(openSession('/studio', '?p=group'), null);
   assert.equal(openSession('/studio/', '?agora=group&s=one'), 'group');
-  console.log('30 status pulse checks passed');
+  console.log('26 status pulse checks passed');
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

@@ -1,101 +1,100 @@
-/* The frame every screen shares: its head, its search, its tabs, its panels.
-   Then, the projects. */
+/* Proyectos: lista y detalle (UI-040). */
 
 .fs-screen {
   display: grid;
   /* A track that can shrink below its widest child: the implicit `auto`
      track grew with it, and at 420 px a screen's header and tab row ran
-     off the right edge. */
+     off the right edge (Cookbook: 1209 px wide). */
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--fs-space-5);
 }
 
 .fs-screen__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px 16px;
+  gap: var(--fs-space-4);
   flex-wrap: wrap;
-  min-block-size: var(--fs-control-md);
 }
 
 .fs-screen__title {
-  font-size: var(--fs-title-size);
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
+  font-size: clamp(2.2rem, 1.4rem + 2.4vw, 3.4rem);
+  font-weight: var(--fs-display-weight);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
 }
 
-/* The name of the screen and what there is in it, on one line. */
-.fs-screen__head > div:first-child:has(> .fs-screen__title) {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: baseline;
-  gap: 4px 12px;
-  min-inline-size: 0;
+/* Every screen rises in like Inicio does. */
+.fs-screen > * {
+  animation: fs-rise var(--fs-duration-enter) var(--fs-ease-out) both;
 }
 
-.fs-screen__head > div:first-child > .fs-screen__title + :is(.fs-prose, .fs-screen__sub) {
-  margin: 0;
-  overflow: hidden;
-  max-inline-size: none;
-  color: var(--fs-text-3);
-  font-size: var(--fs-label-size);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.fs-screen > :nth-child(2) {
+  animation-delay: var(--fs-stagger);
+}
+
+.fs-screen > :nth-child(3) {
+  animation-delay: calc(var(--fs-stagger) * 2);
+}
+
+.fs-screen > :nth-child(n + 4) {
+  animation-delay: calc(var(--fs-stagger) * 3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-screen > * {
+    animation: none;
+  }
 }
 
 .fs-screen__sub {
-  margin-block-start: 1px;
   color: var(--fs-text-2);
-  font-size: var(--fs-label-size);
+  margin-block-start: var(--fs-space-1);
+  font-family: var(--fs-font-code);
+  font-size: var(--fs-code-size);
 }
 
 .fs-search {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-inline-size: 240px;
-  min-block-size: var(--fs-control-md);
-  padding: 0 9px;
+  gap: var(--fs-space-2);
+  padding: 0 var(--fs-space-3);
+  block-size: var(--fs-control-md);
+  border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-control);
-  background: var(--fs-input);
-  box-shadow: inset 0 0 0 1px var(--fs-line), 0 1px 0 var(--fs-border);
+  background: var(--fs-surface-1);
   color: var(--fs-text-3);
-}
-
-.fs-search > svg {
-  flex: none;
-  inline-size: 14px;
-  block-size: 14px;
+  min-inline-size: 240px;
 }
 
 .fs-search input {
   flex: 1;
   min-inline-size: 0;
-  min-block-size: 0;
-  padding: 0;
   border: 0;
   background: transparent;
-  box-shadow: none;
   color: var(--fs-text-1);
   font: inherit;
+  font-size: var(--fs-label-size);
   outline: none; /* guard-ok: the wrapper takes the ring below, so the field
                     and its icon light up as one control instead of two. */
 }
 
 .fs-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--fs-focus), 0 0 0 2px var(--fs-accent-veil);
+  border-color: var(--fs-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fs-focus) 35%, transparent);
 }
 
-/* ── Tabs: words on a line, the open one underlined ── */
+/* ── Tabs ── */
 
 .fs-tabs {
   display: flex;
-  gap: 2px;
-  box-shadow: inset 0 -1px 0 var(--fs-border);
+  gap: var(--fs-space-1);
+  border-block-end: 1px solid var(--fs-border);
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  /* The bar scrolls on narrow screens, but its scrollbar sat on the tab row
+     as a stray sliver. Hidden here only: content that scrolls vertically
+     keeps its bar, because there you need to know there is more. */
   scrollbar-width: none;
 }
 
@@ -104,49 +103,45 @@
 }
 
 .fs-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-block-size: 30px;
-  padding: 0 10px;
+  padding: var(--fs-space-2) var(--fs-space-3);
   border: 0;
   background: none;
-  color: var(--fs-text-2);
+  color: var(--fs-text-3);
   font: inherit;
   font-size: var(--fs-label-size);
+  font-weight: var(--fs-label-weight);
   cursor: pointer;
   white-space: nowrap;
+  border-block-end: 2px solid transparent;
+  margin-block-end: -1px;
   transition: color var(--fs-duration-fast) var(--fs-ease);
 }
 
-.fs-tab:first-child {
-  padding-inline-start: 2px;
-}
-
 .fs-tab:hover {
-  color: var(--fs-text-1);
+  color: var(--fs-text-2);
 }
 
 .fs-tab[aria-selected='true'] {
   color: var(--fs-text-1);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--fs-brand);
+  border-block-end-color: var(--fs-brand);
 }
 
 /* ── Panels ── */
 
 .fs-panel {
-  padding: 12px 14px;
+  padding: var(--fs-space-4);
+  border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-panel);
   background: var(--fs-surface-1);
-  box-shadow: 0 0 0 1px var(--fs-border);
 }
 
 .fs-panel__label {
-  margin-block-end: 8px;
-  color: var(--fs-text-1);
   font-size: var(--fs-label-size);
-  font-weight: 600;
+  font-weight: var(--fs-label-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fs-text-3);
+  margin-block-end: var(--fs-space-3);
 }
 
 /* Long-form text the user wrote: readable measure, preserved line breaks,
@@ -164,7 +159,7 @@
   padding: var(--fs-space-4);
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-panel);
-  background: var(--fs-well);
+  background: var(--fs-surface-2);
   color: var(--fs-text-2);
   font-family: var(--fs-font-code);
   font-size: var(--fs-code-size);
@@ -231,7 +226,7 @@
 
 .fs-pj__pin {
   margin-inline-end: 6px;
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
   vertical-align: -1px;
 }
 
@@ -251,7 +246,7 @@
 
 .fs-pj__note {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-pj__brief {
@@ -470,7 +465,7 @@
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
@@ -502,7 +497,6 @@
 .fs-pj__form {
   display: grid;
   gap: var(--fs-space-4);
-  max-inline-size: 860px;
 }
 
 .fs-pj__field {
@@ -522,21 +516,15 @@
 .fs-pj__flag small {
   color: var(--fs-text-3);
   font-weight: 400;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-pj__field .fs-field {
   inline-size: 100%;
 }
 
-.fs-pj__field > .fs-pj__row {
-  display: flex;
+.fs-pj__field .fs-pj__row {
   flex-wrap: nowrap;
-  gap: var(--fs-space-2);
-}
-
-.fs-pj__row > .fs-button {
-  flex: none;
 }
 
 .fs-pj__field .fs-pj__row .fs-field {
@@ -652,7 +640,7 @@
 
 .fs-pj__obj-id {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   color: var(--fs-text-3);
 }
 
@@ -681,7 +669,7 @@
   min-inline-size: 0;
   block-size: 26px;
   padding-inline: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-pj__obj-select[data-status='done'] {
@@ -701,7 +689,7 @@
   background: none;
   color: var(--fs-text-3);
   font: inherit;
-  font-size: var(--fs-f3);
+  font-size: 1rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -717,7 +705,7 @@
 
 .fs-pj__obj-deps {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-pj__obj-notes {
@@ -747,7 +735,7 @@
   display: grid;
   gap: 2px;
   margin-block-start: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   color: var(--fs-text-2);
 }
 
@@ -854,7 +842,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   color: var(--fs-text-3);
 }
 
@@ -883,7 +871,7 @@
   border-radius: var(--fs-radius-control);
   background: var(--fs-canvas);
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 0.72rem;
 }
 
 .fs-pj__audit-files small {
@@ -894,7 +882,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: var(--fs-f0);
+  font-size: 0.72rem;
 }
 
 .fs-pj__audit-badges span {
@@ -1051,7 +1039,7 @@
 
 .fs-req__row-key {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   flex-shrink: 0;
 }
 
@@ -1071,7 +1059,7 @@
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
@@ -1098,7 +1086,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--fs-f0);
+  font-size: 0.7rem;
   color: var(--fs-text-3);
 }
 
@@ -1108,12 +1096,12 @@
 
 .fs-req__muted {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.78rem;
 }
 
 .fs-req__note {
   color: var(--fs-text-2);
-  font-size: var(--fs-f2);
+  font-size: 0.82rem;
 }
 
 .fs-req__note[data-tone='warn'] {
@@ -1191,7 +1179,7 @@
   border-radius: var(--fs-radius-pill);
   border: 1px solid var(--fs-border);
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 0.68rem;
   font-weight: 600;
 }
 
@@ -1240,7 +1228,7 @@
 
 .fs-req__links code {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
+  font-size: 0.78rem;
   overflow-wrap: anywhere;
 }
 
@@ -1262,7 +1250,7 @@
 
 .fs-req__rev-n {
   font-weight: 600;
-  font-size: var(--fs-f1);
+  font-size: 0.8rem;
 }
 
 .fs-req__ctx-list {
@@ -1272,7 +1260,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: var(--fs-f2);
+  font-size: 0.85rem;
 }
 
 .fs-req__sidecar-list {
@@ -1318,7 +1306,7 @@
 .fs-pj__waiver-hint {
   color: var(--fs-text-3);
   font-weight: 400;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
 }
 
 .fs-pj__waiver {
@@ -1335,64 +1323,4 @@
 
 .fs-pj__waiver-hint {
   flex-basis: 100%;
-}
-
-.fs-pj__row-git {
-  display: flex;
-  flex: none;
-  gap: var(--fs-space-1);
-}
-
-@media (max-width: 767px) {
-  .fs-pj__row-git,
-  .fs-pj__row-relocate {
-    display: none;
-  }
-}
-
-/* The project at a glance: what is being done on one side, what it knows on
-   the other. */
-.fs-pj__brief {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 1000px) {
-  .fs-pj__brief:has(> .fs-pj__col) {
-    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
-    align-items: start;
-  }
-}
-
-.fs-pj__col {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--fs-space-4);
-}
-
-.fs-pj__col .fs-pj__card-head :is(h2, h3) {
-  margin: 0;
-  color: var(--fs-text-1);
-  font-size: var(--fs-body-size);
-  font-weight: 600;
-}
-
-.fs-pj__goal {
-  cursor: default;
-}
-
-.fs-pj__goal[data-status='done'] .fs-row__name {
-  color: var(--fs-text-3);
-}
-
-@media (max-width: 767px) {
-  .fs-pj > .fs-screen__head .fs-pj__head-actions {
-    flex-wrap: nowrap;
-    max-inline-size: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .fs-pj > .fs-screen__head .fs-pj__head-actions > * {
-    flex: none;
-  }
 }

@@ -1,12 +1,12 @@
-import { Archive, ArchiveRestore, CheckSquare, ChevronRight, Download, ListFilter, MoreHorizontal, Plus, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
-import { Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, ArchiveRestore, ArrowUpDown, Bot, CheckSquare, Download, FolderOpen, MoreHorizontal, Plus, Search, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { Link } from 'react-router';
 import { ActivityDot, Button, IconButton, QuickMenu, Skeleton } from '../../components';
 import { sessionActivity, useChatActivity, type SessionActivity } from '../../shell/activity';
-import type { ChatActivity, ChatSession, SessionOrigins } from '../../adapters/chat';
-import { listSessions, mergeForkParents, sessionOrigins } from '../../adapters/chat';
-import { parseStamp, relativeTime } from '../../adapters/home';
+import type { ChatActivity, ChatSession } from '../../adapters/chat';
+import { mergeForkParents } from '../../adapters/chat';
+import { relativeTime } from '../../adapters/home';
 import { isGroupSessionName, stripGroupPrefix } from '../../adapters/group';
 import {
   archiveSession,
@@ -19,9 +19,6 @@ import {
 } from '../../adapters/sessions';
 import { getParentsMap, indentSessions } from '../../adapters/sideThreads';
 import { t, tn } from '../../i18n';
-import { byDay, shortWhen } from '../../lib/days';
-import { columnEdge } from '../../lib/edge';
-import { appName, appTone } from './steps';
 
 const SessionDialog = lazyChunk(() => import('./SessionDialog'));
 
@@ -66,44 +63,38 @@ function sortSessions(list: ChatSession[], mode: SortMode): ChatSession[] {
   return out.sort((a, b) => Number(b.isImportant) - Number(a.isImportant));
 }
 
-const stampOf = (s: ChatSession, sort: SortMode) => parseStamp((sort === 'created' ? s.createdAt : s.lastMessageAt ?? s.createdAt) ?? '');
-
-interface RowProps {
-  s: ChatSession; depth: number; current: boolean; selecting: boolean; selected: boolean; when: string;
-  live: SessionActivity | null; queuePos?: number; liveDetail?: ChatActivity['details'][string];
-  onToggle: (id: string) => void; onOpen: (id: string) => void; onMenu: (s: ChatSession) => void;
-}
-
-/** One line: its name and when. The model, the folder and the exact time are in the tooltip. */
-function Row({ s, depth, current, selecting, selected, when, live, queuePos, liveDetail, onToggle, onOpen, onMenu }: RowProps) {
-  const name = isGroupSessionName(s.name) ? stripGroupPrefix(s.name) : s.name;
-  const about = [name, s.folder, s.model.split('/').pop(), relativeTime(s.lastMessageAt)].filter(Boolean).join('\n');
+function Row({ s, i, depth, currentId, selecting, selected, live, queuePos, liveDetail, onToggle, onOpen, onMenu }: { s: ChatSession; i: number; depth: number; currentId: string | null; selecting: boolean; selected: boolean; live: SessionActivity | null; queuePos?: number; liveDetail?: ChatActivity['details'][string]; onToggle: () => void; onOpen: (id: string) => void; onMenu: () => void }) {
   return (
-    <div className="fs-studio__session-row" role="listitem" data-selected={selected || undefined} data-selecting={selecting || undefined}>
+    <div className="fs-studio__session-row" role="listitem" data-selected={selected || undefined} data-selecting={selecting || undefined} data-depth={depth || undefined}>
       {selecting && (
-        <input type="checkbox" className="fs-studio__session-check" checked={selected} onChange={() => onToggle(s.id)} aria-label={t('Select {name}', { name: s.name })} />
+        <input type="checkbox" className="fs-studio__session-check" checked={selected} onChange={onToggle} aria-label={t('Select {name}', { name: s.name })} />
       )}
       <Link
         to={`/studio?s=${encodeURIComponent(s.id)}`}
-        className="fs-studio__session"
-        style={depth ? { ['--depth' as string]: depth } : undefined}
-        aria-current={current ? 'page' : undefined}
-        title={about}
+        className="fs-studio__session fs-enter"
+        style={{ ['--i' as string]: Math.min(i, 8), ['--depth' as string]: depth }}
+        aria-current={s.id === currentId ? 'page' : undefined}
         data-testid="studio-session"
         onClick={(event) => {
           event.preventDefault();
-          if (selecting) onToggle(s.id);
+          if (selecting) onToggle();
           else onOpen(s.id);
         }}
       >
-        {s.hoardOrigin && <img className="fs-studio__hoard-icon" src={`/api/hoard-copilot/apps/${encodeURIComponent(s.hoardOrigin.app_id)}/icon`} alt={s.hoardOrigin.app_name || s.hoardOrigin.app_id} width="14" height="14" onError={(event) => { event.currentTarget.hidden = true; }} />}
-        {live && <ActivityDot state={live} position={queuePos} detail={liveDetail} />}
-        {s.isImportant && <Star size={11} aria-label={t('Favourite')} className="fs-studio__star" />}
-        {isGroupSessionName(s.name) && <Users size={12} aria-label={t('Group chat')} />}
-        <span className="fs-studio__session-name">{name}</span>
-        <span className="fs-studio__when">{when}</span>
+        <span className="fs-studio__session-name">
+          {s.hoardOrigin && <img className="fs-studio__hoard-icon" src={`/api/hoard-copilot/apps/${encodeURIComponent(s.hoardOrigin.app_id)}/icon`} alt={s.hoardOrigin.app_name || s.hoardOrigin.app_id} width="16" height="16" onError={(event) => { event.currentTarget.hidden = true; }} />}
+          {live && <ActivityDot state={live} position={queuePos} detail={liveDetail} />}
+          {s.isImportant && <Star size={11} aria-label={t('Favourite')} className="fs-studio__star" />}
+          {isGroupSessionName(s.name) && <Users size={11} aria-label={t('Group chat')} />}
+          {isGroupSessionName(s.name) ? stripGroupPrefix(s.name) : s.name}
+        </span>
+        <span className="fs-studio__session-meta">
+          {s.mode === 'agent' && <Bot size={11} aria-label={t('Agent')} />}
+          {s.model ? s.model.split('/').pop() : t('no model')}
+          {s.lastMessageAt && ` · ${relativeTime(s.lastMessageAt)}`}
+        </span>
       </Link>
-      {!selecting && <IconButton icon={MoreHorizontal} label={t('Actions for {name}', { name: s.name })} size="sm" onClick={() => onMenu(s)} testId="session-menu" />}
+      {!selecting && <IconButton icon={MoreHorizontal} label={t('Actions for {name}', { name: s.name })} size="sm" onClick={onMenu} testId="session-menu" />}
     </div>
   );
 }
@@ -122,17 +113,24 @@ function ArchivedList({ onOpen, onChanged, onNotice, onBack }: { onOpen: (id: st
   return (
     <>
       <div className="fs-studio__sessions-head">
-        <input className="fs-field" type="search" value={q} placeholder={t('Search archived…')} aria-label={t('Search archived')} onChange={(e) => setQ(e.target.value)} />
+        <span className="fs-panel__label" style={{ margin: 0 }}>
+          Archivadas
+        </span>
         <IconButton icon={X} label={t('Back to the conversations')} size="sm" onClick={onBack} />
       </div>
+      <label className="fs-search fs-studio__search">
+        <Search size={14} aria-hidden="true" />
+        <input type="search" value={q} placeholder={t('Search archived…')} aria-label={t('Search archived')} onChange={(e) => setQ(e.target.value)} />
+      </label>
       <div className="fs-studio__list" role="list">
         {!items && <Skeleton label={t('Loading archived')} count={5} height="44px" />}
         {items?.map((s) => (
           <div key={s.id} className="fs-studio__session-row" role="listitem">
-            <button type="button" className="fs-studio__session" onClick={() => onOpen(s.id)}
-              title={[s.name, s.model || t('no model'), tn(s.messageCount, '{n} message', '{n} messages')].join('\n')}>
+            <button type="button" className="fs-studio__session" onClick={() => onOpen(s.id)}>
               <span className="fs-studio__session-name">{s.name}</span>
-              <span className="fs-studio__when">{shortWhen(parseStamp(s.lastMessageAt ?? ''))}</span>
+              <span className="fs-studio__session-meta">
+                {s.model || t('no model')} · {s.messageCount} mensajes{s.lastMessageAt ? ` · ${relativeTime(s.lastMessageAt)}` : ''}
+              </span>
             </button>
             <IconButton
               icon={ArchiveRestore}
@@ -156,94 +154,15 @@ function ArchivedList({ onOpen, onChanged, onNotice, onBack }: { onOpen: (id: st
   );
 }
 
-/** The app's own name for a group: «Hermes», or what a scheduled task or a job is called here. */
-function originName(kind: string, name: string): string {
-  if (kind === 'app' || (name && kind !== 'schedule')) return appName(name);
-  return kind === 'schedule' ? t('Scheduled tasks') : kind === 'workflow' ? t('Workflows') : t('Background work');
-}
-
-const APPS_KEY = 'faustus_studio_app_chats';
-
-/**
- * What apps, scheduled tasks and jobs opened by themselves: one folded line
- * with how many, then one per app, and only then their conversations, asked
- * for when somebody looks. They never mix with the person's.
- */
-function MachineChats({ needle, drawRows, version }: { needle: string; drawRows: (list: ChatSession[]) => React.ReactNode; version: unknown }) {
-  const [origins, setOrigins] = useState<SessionOrigins | null>(null);
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(APPS_KEY) === '1'; } catch { return false; } });
-  const [app, setApp] = useState<string | null>(null);
-  const [rows, setRows] = useState<Record<string, ChatSession[]>>({});
-  useEffect(() => {
-    const controller = new AbortController();
-    sessionOrigins(controller.signal).then(setOrigins).catch(() => undefined);
-    return () => controller.abort();
-  }, [version]);
-  const keyOf = (g: { kind: string; name: string }) => `${g.kind}:${g.name}`;
-  const load = useCallback((key: string, name: string) => {
-    listSessions(undefined, { origin: 'apps', app: name || undefined }).then((list) => {
-      const [kind] = key.split(':');
-      setRows((all) => ({ ...all, [key]: list.filter((s) => s.origin?.kind === kind) }));
-    }).catch(() => undefined);
-  }, []);
-  const group = origins?.by_app.find((g) => keyOf(g) === app);
-  useEffect(() => { if (app && group) load(app, group.name); }, [app, group, load]);
-  // A search looks here too: every machine's list, once, while there is something typed.
-  useEffect(() => {
-    if (!needle || !origins?.apps || rows.all) return;
-    listSessions(undefined, { origin: 'apps' }).then((list) => setRows((all) => ({ ...all, all: list }))).catch(() => undefined);
-  }, [needle, origins?.apps, rows.all]);
-  const found = useMemo(() => needle ? (rows.all ?? []).filter((s) => `${s.name} ${s.origin?.name ?? ''} ${s.origin?.label ?? ''}`.toLowerCase().includes(needle)) : [], [rows.all, needle]);
-  if (!origins?.apps) return null;
-  const toggle = () => { setOpen(!open); try { localStorage.setItem(APPS_KEY, open ? '0' : '1'); } catch { /* private mode */ } };
-  if (needle) return found.length ? (
-    <section className="fs-studio__day" data-testid="sessions-machine-found">
-      <h3><span className="fs-crece">{t('Opened by apps')}</span>{found.length}</h3>
-      {drawRows(found.slice(0, 60))}
-    </section>
-  ) : null;
-  return (
-    <section className="fs-studio__day" data-testid="sessions-machine">
-      <button type="button" className="fs-studio__fold" aria-expanded={open} onClick={toggle} data-testid="sessions-machine-toggle">
-        <ChevronRight size={13} aria-hidden="true" />
-        <span>{t('Opened by apps')}</span>
-        <small>{origins.apps}</small>
-      </button>
-      {open && origins.by_app.map((g) => {
-        const key = keyOf(g);
-        const shown = app === key;
-        return (
-          <div key={key} className="fs-studio__app">
-            <button type="button" className="fs-studio__fold" aria-expanded={shown} onClick={() => setApp(shown ? null : key)}>
-              <ChevronRight size={13} aria-hidden="true" />
-              {g.kind === 'app' && <i className="fs-canal" style={{ background: appTone(g.name) }} aria-hidden="true" />}
-              <span>{originName(g.kind, g.name)}</span>
-              <small>{g.count}</small>
-            </button>
-            {shown && (rows[key] ? drawRows(rows[key].slice(0, 80)) : <Skeleton label={t('Loading conversations')} count={3} height="20px" />)}
-            {shown && (rows[key]?.length ?? 0) > 80 && <Link className="fs-studio__fold" to={`/library?type=chats&origin=${encodeURIComponent(g.name || g.kind)}`}><span>{t('See all in the library')}</span></Link>}
-          </div>
-        );
-      })}
-          </section>
-  );
-}
-
-/** How many rows are drawn at first and each time the end comes into view. */
-const PAGE = 120;
-
 /** The conversations column: search, sort, folders, bulk selection, the
  *  archive, and a "…" per row. */
-export const SessionsPane = memo(function SessionsPane({ sessions, currentId, filter, setFilter, searchRef, onOpen, onChanged, onNotice }: SessionsPaneProps) {
+export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef, onOpen, onChanged, onNotice }: SessionsPaneProps) {
   const [target, setTarget] = useState<ChatSession | null>(null);
   const [sort, setSort] = useState<SortMode>(readSortMode);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [archive, setArchive] = useState(false);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
-  const [limit, setLimit] = useState(PAGE);
-  const edge = useMemo(() => columnEdge('--fs-list-w', 'faustus_studio_list_w', { min: 188, max: 420, normal: 232 }), []);
-  useEffect(() => edge.restore(), [edge]);
   const [confirmBulk, setConfirmBulk] = useState(false);
   const [tidying, setTidying] = useState(false);
   const [hoardFilter, setHoardFilter] = useState('');
@@ -291,9 +210,7 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
 
   const needle = filter.trim().toLowerCase();
   const visible = useMemo(() => {
-    // What a machine opened has its own list below; the one on screen is shown there, open or not.
-    const own = (sessions || []).filter((s) => !s.origin);
-    const originFiltered = hoardFilter ? own.filter(s => s.hoardOrigin?.app_id === hoardFilter) : own;
+    const originFiltered = hoardFilter ? (sessions || []).filter(s => s.hoardOrigin?.app_id === hoardFilter) : (sessions || []);
     const base = needle ? originFiltered.filter((s) => `${s.name} ${s.model} ${s.folder ?? ''} ${s.hoardOrigin?.app_name || s.hoardOrigin?.app_id || ''}`.toLowerCase().includes(needle)) : originFiltered;
     return sortSessions(base, sort);
   }, [sessions, needle, sort, hoardFilter]);
@@ -309,24 +226,6 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
     const names = Array.from(map.keys()).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'es')));
     return names.map((key) => ({ key, name: sort === 'hoard' ? (hoards.find(([id]) => id === key)?.[1] || key) : key, items: map.get(key) ?? [] }));
   }, [visible, sort, hoards]);
-
-  // Yours by day, with the favourites on top; by name there are no days.
-  const days = useMemo(() => {
-    if (groups || sort === 'name') return null;
-    const starred = visible.filter((s) => s.isImportant);
-    const rest = byDay(visible.filter((s) => !s.isImportant), (s) => stampOf(s, sort));
-    return starred.length ? [{ key: 'starred', label: t('Favourites'), items: starred }, ...rest] : rest;
-  }, [visible, groups, sort]);
-  useEffect(() => setLimit(PAGE), [needle, sort, hoardFilter]);
-  const more = useRef<HTMLDivElement>(null);
-  const total = visible.length;
-  useEffect(() => {
-    const el = more.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setLimit((n) => n + PAGE); }, { rootMargin: '400px' });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [limit, total, groups]);
 
   const toggle = (id: string) =>
     setSelected((set) => {
@@ -345,13 +244,13 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
         onNotice(tn(ids.length, '{n} conversation archived.', '{n} conversations archived.'));
       } else {
         const n = await bulkDeleteSessions(ids);
-        onNotice(tn(n, '{n} conversation deleted.', '{n} conversations deleted.'));
+        onNotice(`${n} conversaciones borradas.`);
         if (currentId && ids.includes(currentId)) onOpen(null);
       }
       setSelecting(false);
       onChanged();
     } catch (e) {
-      onNotice(t('It could not be done: {why}', { why: (e as Error).message }), 'danger');
+      onNotice(`No he podido: ${(e as Error).message}`, 'danger');
     }
   };
 
@@ -382,50 +281,21 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
     );
   }
 
-  const renderRows = (list: ChatSession[]) =>
-    indentSessions(list, mergeForkParents(list, parents)).map(({ item: s, depth }) => (
-      <Row key={s.id} s={s} depth={depth} current={s.id === currentId} selecting={selecting} selected={selected.has(s.id)} when={shortWhen(stampOf(s, sort))} live={sessionActivity(activity, s.id)} queuePos={activity.queued[s.id]} liveDetail={activity.details[s.id]} onToggle={toggle} onOpen={onOpen} onMenu={setTarget} />
+  const renderRows = (list: ChatSession[], offset = 0) =>
+    indentSessions(list, mergeForkParents(list, parents)).map(({ item: s, depth }, i) => (
+      <Row key={s.id} s={s} i={i + offset} depth={depth} currentId={currentId} selecting={selecting} selected={selected.has(s.id)} live={sessionActivity(activity, s.id)} queuePos={activity.queued[s.id]} liveDetail={activity.details[s.id]} onToggle={() => toggle(s.id)} onOpen={(id) => onOpen(id)} onMenu={() => setTarget(s)} />
     ));
-
-  // Up and down walk the list without leaving the keyboard.
-  const walk = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.fs-studio__session, .fs-studio__fold')];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    const next = rows[at + (event.key === 'ArrowDown' ? 1 : -1)];
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
-  };
-
-  let drawn = 0;
-  const upTo = (items: ChatSession[]) => {
-    const part = items.slice(0, Math.max(0, limit - drawn));
-    drawn += part.length;
-    return part;
-  };
 
   return (
     <aside className="fs-studio__sessions" aria-label={t('Conversations')}>
       <div className="fs-studio__sessions-head">
-        <input
-          ref={searchRef}
-          className="fs-field"
-          type="search"
-          value={filter}
-          placeholder={t('Filter#verb')}
-          aria-label={t('Search conversations')}
-          onChange={(event) => setFilter(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && filter) { event.preventDefault(); event.stopPropagation(); setFilter(''); }
-            if (event.key === 'ArrowDown') { event.preventDefault(); event.currentTarget.closest('aside')?.querySelector<HTMLElement>('.fs-studio__session')?.focus(); }
-          }}
-          data-testid="studio-search"
-        />
+        <span className="fs-panel__label" style={{ margin: 0 }}>
+          {t('Conversations')}
+        </span>
         <span className="fs-studio__sessions-tools">
           <QuickMenu
             label={t('Sort and organise')}
-            icon={ListFilter}
+            icon={ArrowUpDown}
             testId="sessions-menu"
             items={[
               ...(Object.keys(SORT_LABELS) as SortMode[]).map((m) => ({ label: `${m === sort ? '✓ ' : ''}${t(SORT_LABELS[m])}`, onSelect: () => setSort(m) })),
@@ -436,9 +306,21 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
               { label: t('Clean up empty ones (no AI)'), icon: Trash2, onSelect: () => void tidy(false) },
             ]}
           />
-          <IconButton icon={Plus} variant="secondary" label={t('New conversation')} size="sm" onClick={() => onOpen(null)} />
+          <IconButton icon={Plus} label={t('New conversation')} size="sm" onClick={() => onOpen(null)} />
         </span>
       </div>
+      <label className="fs-search fs-studio__search">
+        <Search size={14} aria-hidden="true" />
+        <input
+          ref={searchRef}
+          type="search"
+          value={filter}
+          placeholder={t('Search…')}
+          aria-label={t('Search conversations')}
+          onChange={(event) => setFilter(event.target.value)}
+          data-testid="studio-search"
+        />
+      </label>
 
       {hoards.length > 0 && <label className="fs-studio__hoard-filter">
         <span>{t('Hoard')}</span>
@@ -481,40 +363,26 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
       )}
       {tidying && <p className="fs-studio__hint">{t('Tidying…')}</p>}
 
-      <div className="fs-studio__list" role="list" onKeyDown={walk}>
-        {!sessions && <Skeleton label={t('Loading conversations')} count={6} height="20px" />}
+      <div className="fs-studio__list" role="list">
+        {!sessions && <Skeleton label={t('Loading conversations')} count={6} height="44px" />}
         {groups
           ? groups.map((g) => {
               const open = openFolders[g.name] ?? true;
               return (
-                <section key={g.key || '__none'} className="fs-studio__day" data-open={open || undefined}>
-                  <button type="button" className="fs-studio__fold" onClick={() => setOpenFolders((o) => ({ ...o, [g.name]: !open }))} aria-expanded={open}>
-                    <ChevronRight size={13} aria-hidden="true" />
+                <section key={g.key || '__none'} className="fs-studio__folder" data-open={open || undefined}>
+                  <button type="button" className="fs-studio__folder-head" onClick={() => setOpenFolders((o) => ({ ...o, [g.name]: !open }))} aria-expanded={open}>
+                    <FolderOpen size={13} aria-hidden="true" />
                     <span>{g.name || t(sort === 'hoard' ? 'Faustus conversations' : 'No folder')}</span>
-                    <small>{g.items.length}</small>
+                    <span className="fs-studio__folder-count">{g.items.length}</span>
                   </button>
-                  {open && renderRows(upTo(g.items))}
+                  {open && renderRows(g.items)}
                 </section>
               );
             })
-          : days
-            ? days.map((day) => {
-                const part = upTo(day.items);
-                return part.length > 0 && (
-                  <section key={day.key} className="fs-studio__day">
-                    <h3>{day.label}</h3>
-                    {renderRows(part)}
-                  </section>
-                );
-              })
-            : <section className="fs-studio__day">{renderRows(upTo(visible))}</section>}
-        {total > limit && <div ref={more} className="fs-studio__hint">{t('{n} more', { n: total - limit })}</div>}
-        {sessions && !needle && total === 0 && <p className="fs-studio__hint">{t('No conversations yet. You start the first one below.')}</p>}
-        {sessions && needle && total === 0 && <p className="fs-studio__hint">{t('No conversation has that name.')}</p>}
-        {!hoardFilter && !selecting && <MachineChats needle={needle} drawRows={renderRows} version={sessions} />}
+          : renderRows(visible)}
+        {sessions && sessions.length === 0 && <p className="fs-studio__hint">{t('No conversations yet. You start the first one below.')}</p>}
+        {sessions && sessions.length > 0 && visible.length === 0 && <p className="fs-studio__hint">{t('No conversation has that name.')}</p>}
       </div>
-      <div className="fs-studio__list-grip" role="separator" aria-orientation="vertical" aria-label={t('Conversation list width')} tabIndex={0}
-        onPointerDown={edge.onPointerDown} onDoubleClick={edge.onDoubleClick} onKeyDown={edge.onKeyDown} />
 
       {target && (
         <Suspense fallback={null}>
@@ -531,4 +399,4 @@ export const SessionsPane = memo(function SessionsPane({ sessions, currentId, fi
       )}
     </aside>
   );
-});
+}

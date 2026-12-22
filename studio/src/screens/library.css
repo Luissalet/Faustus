@@ -2,8 +2,8 @@
 
 .fs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--fs-space-4);
 }
 
 .fs-card {
@@ -30,6 +30,13 @@
 
 .fs-card:hover {
   border-color: var(--fs-border-strong);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-card:hover {
+    transform: none;
+  }
 }
 
 .fs-card__preview {
@@ -46,27 +53,17 @@
 /* Documents have no image. A grey rectangle pretending to be one is worse
    than a typographic preview of what the document says. */
 .fs-card__doc {
-  aspect-ratio: 4 / 3;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  margin: 0;
-  padding: 14px 18px 0;
-  background: var(--hoard-papel-2);
-  color: var(--hoard-papel-tinta);
-  font: 400 11.5px / 17px var(--fs-font-read);
-  hyphens: auto;
-}
-
-.fs-card__doc[data-code] {
-  padding: 12px 14px 0;
-  font: 400 10.5px / 15px var(--fs-font-code);
-  white-space: pre-wrap;
-}
-
-.fs-card__doc strong {
-  display: block;
-  margin-block-end: 5px;
-  font-size: 13px;
-  font-weight: 600;
+  aspect-ratio: 4 / 3;
+  padding: var(--fs-space-3);
+  background: var(--fs-surface-2);
+  border-block-end: 1px solid var(--fs-border);
+  color: var(--fs-text-3);
+  font-size: var(--fs-label-size);
+  line-height: 1.5;
 }
 
 .fs-card__body {
@@ -76,9 +73,7 @@
 }
 
 .fs-card__title {
-  color: var(--fs-text-1);
-  font-weight: 500;
-  text-decoration: none;
+  font-weight: var(--fs-label-weight);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -95,7 +90,9 @@
 }
 
 .fs-card__kind {
-  font-size: var(--fs-f0);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--fs-text-3);
 }
 
@@ -186,7 +183,7 @@
   background: transparent;
   color: var(--fs-text-2);
   font: inherit;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   cursor: pointer;
   transition:
     color var(--fs-duration-fast) var(--fs-ease),
@@ -285,7 +282,7 @@
   block-size: 24px;
   border-radius: var(--fs-radius-pill);
   background: color-mix(in srgb, var(--fs-canvas) 70%, transparent);
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-gal__more {
@@ -359,7 +356,7 @@
   border-radius: var(--fs-radius-pill);
   background: color-mix(in srgb, var(--fs-canvas) 80%, transparent);
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -394,7 +391,7 @@
 
 .fs-viewer__name code {
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f1);
+  font-size: 0.78rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -436,7 +433,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--fs-f1);
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--fs-text-3);
 }
@@ -449,7 +446,7 @@
 
 .fs-viewer__muted {
   color: var(--fs-text-3);
-  font-size: var(--fs-f1);
+  font-size: 0.78rem;
 }
 
 .fs-viewer__tags {
@@ -481,7 +478,7 @@
   border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill);
   color: var(--fs-text-2);
-  font-size: var(--fs-f0);
+  font-size: 0.72rem;
 }
 
 .fs-viewer__facts {
@@ -495,7 +492,7 @@
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
   gap: var(--fs-space-2);
-  font-size: var(--fs-f1);
+  font-size: 0.78rem;
 }
 
 .fs-viewer__facts dt {
@@ -561,17 +558,20 @@
   inline-size: 100%;
   display: flex;
   flex-direction: column;
+  gap: var(--fs-space-2);
 }
 
 .fs-lib__item {
   max-inline-size: none; /* base.css caps every li at 65ch; these are rows, not prose */
-  border-block-end: 1px solid var(--fs-border);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-surface-1);
   /* Native rendering virtualization retains Find, keyboard navigation and
      expanded previews in the DOM. Remember measured heights after scrolling
      past a row instead of returning to a fixed placeholder every time. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 38px;
-  transition: background-color var(--fs-duration-fast) var(--fs-ease);
+  contain-intrinsic-size: auto 120px;
+  transition: border-color var(--fs-duration-fast) var(--fs-ease), background-color var(--fs-duration-fast) var(--fs-ease);
 }
 
 @media print {
@@ -583,19 +583,25 @@
 }
 
 .fs-lib__item:hover {
-  background: var(--fs-highlight);
+  border-color: var(--fs-border-strong);
 }
 
 .fs-lib__item[data-selected] {
-  background: var(--fs-selected);
+  border-color: var(--fs-brand);
+  background: color-mix(in srgb, var(--fs-brand) 8%, var(--fs-surface-1));
 }
 
 .fs-lib__row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-block-size: 38px;
-  padding: 0 6px;
+  gap: var(--fs-space-2);
+  padding: var(--fs-space-2) var(--fs-space-3);
+}
+
+.fs-lib__cb {
+  accent-color: var(--fs-brand);
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .fs-lib__main {
@@ -621,15 +627,17 @@
 
 .fs-lib__lang {
   flex: 0 0 auto;
-  inline-size: 30px;
-  block-size: 22px;
+  inline-size: 36px;
+  block-size: 36px;
   display: grid;
   place-items: center;
-  border-radius: var(--fs-radius-sm);
+  border-radius: var(--fs-radius-control);
   background: var(--fs-surface-2);
   color: var(--fs-text-3);
   font-family: var(--fs-font-code);
-  font-size: var(--fs-f0);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .fs-lib__icon {
@@ -649,18 +657,16 @@
 .fs-lib__text {
   flex: 1;
   display: flex;
-  align-items: baseline;
-  gap: 2px 14px;
+  flex-direction: column;
+  gap: 2px;
   min-inline-size: 0;
 }
 
 .fs-lib__title {
-  flex: 0 1 auto;
-  min-inline-size: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 500;
+  gap: var(--fs-space-2);
+  font-weight: 600;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -674,10 +680,12 @@
 
 .fs-lib__badge {
   flex: 0 0 auto;
+  padding: 0 var(--fs-space-2);
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-surface-3);
   color: var(--fs-text-3);
-  font-size: var(--fs-label-size);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .fs-lib__badge[data-tone='warning'] {
@@ -686,7 +694,6 @@
 }
 
 .fs-lib__meta {
-  flex: 1 2 auto;
   font-size: var(--fs-label-size);
   color: var(--fs-text-3);
   overflow: hidden;
@@ -697,7 +704,7 @@
 .fs-lib__snippet,
 .fs-lib__preview {
   margin: 0;
-  padding: 0 12px 12px 48px;
+  padding: 0 var(--fs-space-3) var(--fs-space-3) calc(var(--fs-space-3) + 36px + var(--fs-space-3));
   font-family: var(--fs-font-code);
   font-size: var(--fs-code-size);
   line-height: 1.5;
@@ -707,12 +714,6 @@
 }
 
 .fs-lib__snippet {
-  margin-block-start: -4px;
-  padding-block-end: 9px;
-  font-family: var(--fs-font-ui);
-  font-size: var(--fs-label-size);
-  white-space: nowrap;
-  text-overflow: ellipsis;
   max-block-size: 3.2em;
   overflow: hidden;
   color: var(--fs-text-3);
@@ -750,7 +751,7 @@
 }
 
 .fs-lib__msg[data-role='user'] strong {
-  color: var(--fs-accent-ink);
+  color: var(--fs-brand);
 }
 
 .fs-lib__summary {
@@ -832,9 +833,10 @@
 
 .fs-his__label {
   color: var(--fs-text-3);
-  font-size: var(--fs-f0);
+  font-size: 11px;
   font-weight: var(--fs-label-weight);
   letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
 }
 
 .fs-his__report {
@@ -948,36 +950,4 @@
 .fs-family-library__form .fs-search input {
   width: 100%;
   min-width: 0;
-}
-
-
-@media (max-width: 767px) {
-  .fs-lib__text {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1px;
-  }
-
-  .fs-lib__row {
-    min-block-size: 54px;
-  }
-
-  .fs-lib__preview,
-  .fs-lib__snippet {
-    padding-inline-start: 12px;
-  }
-}
-
-@media (max-width: 767px) {
-  .fs-lib__row > .fs-button > span {
-    display: none;
-  }
-}
-
-/* One card per row on a phone: a page as wide as the screen is mostly blank, so it shows its first lines. */
-@media (max-width: 767px) {
-  .fs-card__doc {
-    aspect-ratio: auto;
-    block-size: 128px;
-  }
 }
