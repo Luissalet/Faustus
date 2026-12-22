@@ -132,11 +132,15 @@ def tools(app: str) -> List[Dict[str, Any]]:
     return _cached(f"tools:{app}", 300, ask)
 
 
-def call(app: str, tool: str, args: Dict[str, Any], *, timeout: float = 90.0) -> Any:
+def call(app: str, tool: str, args: Dict[str, Any], *, timeout: float = 90.0, who: str = "") -> Any:
+    """A tool of another app, through the Hub and its permissions. `who`: the mini app, for the record of what was done."""
     from src.hoard_link import family
     from src.panel_actions import family_ready
     family_ready()
-    res = family.call(app, tool, dict(args or {}), timeout=timeout)
+    if who and app != "hub":
+        _status, res = family._post(f"/api/apps/{urllib.parse.quote(app, safe='')}/call", {"tool": tool, "arguments": dict(args or {}), "timeout_s": timeout, "reason": f"{who} (miniapp)"}, timeout + 5.0)  # noqa: SLF001
+    else:
+        res = family.call(app, tool, dict(args or {}), timeout=timeout)
     if not isinstance(res, dict) or res.get("ok") is False or res.get("error"):
         inner = res.get("result") if isinstance(res, dict) else None
         raise panels.PanelError(str((res.get("error") if isinstance(res, dict) else None) or (inner.get("error") if isinstance(inner, dict) else None) or f"{app} no contesta"), "miniapp.app_error")

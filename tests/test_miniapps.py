@@ -481,6 +481,19 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
 
 
+def test_what_an_app_asks_of_another_goes_with_its_name(client, monkeypatch):
+    from src import panel_actions
+    from src.hoard_link import family as line
+    sent = []
+    monkeypatch.setattr(panel_actions, "family_ready", lambda: None)
+    monkeypatch.setattr(line, "_post", lambda path, body, timeout: sent.append((path, body)) or (200, {"ok": True, "result": {"added": 2}}) if len(sent) < 1 else (None, None))
+    a = app(state="saved")["id"]
+    ask = {"app": "cookhoard", "tool": "shopping_add", "args": {"items": ["Pan"]}}
+    assert client.post(f"/api/miniapps/{a}/call", json=ask).json()["result"] == {"added": 2}
+    assert sent[0][0] == "/api/apps/cookhoard/call" and sent[0][1]["reason"] == "Lavadoras (miniapp)" and sent[0][1]["arguments"] == {"items": ["Pan"]}
+    assert "no contesta" in client.post(f"/api/miniapps/{a}/call", json=ask).json()["error"]
+
+
 def test_a_notice_due_in_seconds_is_told_in_seconds(monkeypatch):
     a, told = app(state="saved")["id"], []
     monkeypatch.setattr(reminders, "tell", lambda app_id, text, **kw: told.append((text, time.time())) or {})

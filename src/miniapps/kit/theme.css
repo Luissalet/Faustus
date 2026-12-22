@@ -2,6 +2,7 @@
    Load it before the app's own CSS and put class="h" on <body>, with <html data-hoard-app="<id>">. Dark is the default;
    data-theme="light" on <html> turns it light. The accent only paints what is on: the main action, the selection, work in progress.
    How to use it: docs/commons/gestures.md. */
+/* As the mini apps have it: big controls are for a finger, not for a narrow window. */
 
 @font-face{font-family:"Radio Canada";font-weight:300 700;font-display:swap;src:url("fonts/radio-canada.woff2") format("woff2")}
 @font-face{font-family:"Literata";font-weight:200 900;font-display:swap;src:url("fonts/literata.woff2") format("woff2")}
@@ -106,7 +107,7 @@
   --hoard-s1:0 1px 1px rgba(0,0,0,.09); --hoard-s2:0 2px 5px rgba(0,0,0,.12),0 0 0 1px var(--hoard-borde);
   --hoard-s3:0 12px 30px rgba(0,0,0,.20),0 2px 6px rgba(0,0,0,.10),0 0 0 1px rgba(0,0,0,.17);
 }
-@media (pointer:coarse),(max-width:760px){:root{--hoard-alto:40px;--hoard-fila:44px}}
+@media (pointer:coarse){:root{--hoard-alto:40px;--hoard-fila:44px}}
 @media (min-width:2200px){:root{--hoard-f0:12.5px;--hoard-f1:13.5px;--hoard-f2:14px;--hoard-f3:16px;--hoard-f4:21px;--hoard-alto:30px;--hoard-fila:32px}}
 /* A densidad alta, radio menor: el desenfoque se pierde cerca del borde de la ventana en proporción a su radio */
 @media (min-resolution:1.5dppx){:root{--hoard-desenfoque-denso:var(--hoard-desenfoque-barra)}[data-theme=light]{--hoard-desenfoque-denso:var(--hoard-desenfoque-barra)}}
@@ -241,7 +242,7 @@ textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;di
 .h-menu{position:fixed;z-index:80;min-width:196px;max-height:70vh;overflow:auto;padding:4px;border-radius:var(--hoard-r3)}
 .h-menu .h-fila{height:28px;color:var(--hoard-tinta)}
 .h-menu hr{border:0;height:1px;margin:4px 0;background:var(--hoard-linea-suave)}
-@media (pointer:coarse),(max-width:760px){.h-menu .h-fila{height:42px}}
+@media (pointer:coarse){.h-menu .h-fila{height:42px}}
 
 /* Diálogo, vistazo y paleta */
 .h-velo{position:fixed;inset:0;z-index:60;background:var(--hoard-velo)}
@@ -271,7 +272,7 @@ textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;di
 .h-herr{display:flex;align-items:center;gap:var(--hoard-2);min-height:44px;padding:0 var(--hoard-3);border-bottom:1px solid var(--hoard-linea);flex:none}
 .h-rueda{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--hoard-tecla-alta) transparent}
 .h-crece{flex:1;min-width:0}
-@media (max-width:760px){
+@media (pointer:coarse) and (max-width:760px){
   .h-app{grid-template:"b" 48px "c" minmax(0,1fr)/minmax(0,1fr)}
   .h-app>.h-lateral,.h-app>.h-inspector,.h-app>.h-estado{display:none}
   .h-app[data-ve=lateral]>.h-lateral,.h-app[data-ve=inspector]>.h-inspector{display:flex;flex-direction:column;grid-area:c;border:0;z-index:2;background:var(--hoard-base)}

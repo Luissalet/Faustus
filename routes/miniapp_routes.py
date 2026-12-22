@@ -394,7 +394,7 @@ def setup_miniapp_routes() -> APIRouter:
     async def call(app_id: str, request: Request):
         require_admin(request)
         b = await _json(request)
-        return await run(lambda: {"result": house.call(str(b.get("app") or ""), str(b.get("tool") or ""), b.get("args") or {})})
+        return await run(lambda: {"result": house.call(str(b.get("app") or ""), str(b.get("tool") or ""), b.get("args") or {}, who=store.meta(app_id)["name"])})
 
     @router.post(base + "/send")
     async def send(app_id: str, request: Request):
