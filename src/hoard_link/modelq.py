@@ -350,7 +350,7 @@ def cancel(ticket: str) -> bool:
     if row is None:
         return False
     if row["base"]:
-        _post(row["base"], "cancel", {"ticket": ticket})
+        _post(row["base"], "cancel", {"ticket": ticket, "mine": True})
     if row["stop"] is not None:
         row["stop"]()
     return True
@@ -441,6 +441,60 @@ def learn(url: str, model: str, signed: bool) -> None:
         _known = (0.0, 0.0, "")
 
 
+_ASKS = ("/chat/completions", "/completions", "/responses", "/api/chat", "/api/generate")
+
+
+def _to_the_model(method: str, url: str) -> bool:
+    path = urlsplit(url).path
+    return method == "POST" and path.endswith(_ASKS) and (is_queue(url) or "/api/global-model/" in path and near(url))
+
+
+def watch_httpx() -> bool:
+    """An app that asks the model with a client of its own says who waits too, without a line of code: the headers are put on what goes to the
+    queue, and only there. :func:`install` calls it."""
+    try:
+        import httpx
+    except ImportError:
+        return False
+    if getattr(httpx.Client.send, "hoard_modelq", False):
+        return False
+
+    def dress(request: Any) -> None:
+        try:
+            if "x-hoard-app" not in request.headers and _to_the_model(request.method, str(request.url)):
+                request.headers.update(headers())
+        except Exception:  # noqa: BLE001 - it goes as it was
+            pass
+
+    def signed(request: Any, response: Any) -> None:
+        try:
+            if request.method == "POST" and "x-hoard-ticket" in response.headers and not is_queue(str(request.url)):
+                model = json.loads(request.content).get("model")
+                if model:
+                    learn(str(request.url), str(model), True)
+        except Exception:  # noqa: BLE001 - it is learnt the next time
+            pass
+
+    plain, plain_async = httpx.Client.send, httpx.AsyncClient.send
+
+    def send(self: Any, request: Any, **more: Any) -> Any:
+        dress(request)
+        response = plain(self, request, **more)
+        signed(request, response)
+        return response
+
+    async def send_async(self: Any, request: Any, **more: Any) -> Any:
+        dress(request)
+        response = await plain_async(self, request, **more)
+        signed(request, response)
+        return response
+
+    for mine, theirs in ((send, plain), (send_async, plain_async)):
+        mine.__doc__, mine.__name__, mine.hoard_modelq = theirs.__doc__, "send", True  # type: ignore[attr-defined]
+    httpx.Client.send, httpx.AsyncClient.send = send, send_async  # type: ignore[method-assign]
+    return True
+
+
 def _post(base: str, what: str, body: dict[str, Any], timeout: float = 4.0) -> Optional[dict[str, Any]]:
     request = urllib.request.Request(f"{root_of(base)}/hoard/{what}", data=json.dumps(body).encode("utf-8"), method="POST", headers={"Content-Type": "application/json"})
     try:
@@ -517,8 +571,9 @@ def install(app: Any) -> bool:
         routes[0:0] = ours
     app.add_middleware(Middleware)
     app.state.hoard_modelq = True
+    watch_httpx()
     return True
 
 
 __all__ = ["NEEDS", "MACHINE", "Middleware", "task", "person_turn", "open_turn", "nobody", "current", "need_of", "headers", "passing", "incoming", "attend", "said", "body", "within", "kept", "resumed", "tool_meta", "of_meta", "understood", "new_turn", "new_ticket", "note_of", "Whole", "call",
-           "waits", "cancel", "queue", "served", "remember", "remembered", "near", "is_queue", "learn", "answer", "install"]
+           "waits", "cancel", "queue", "served", "remember", "remembered", "near", "is_queue", "learn", "watch_httpx", "answer", "install"]
