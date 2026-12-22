@@ -26,7 +26,7 @@ async function load(): Promise<boolean> {
   const answer = await fetch('/api/family/hub/api/talk', { credentials: 'same-origin' });
   const status = await answer.json() as { listen?: { ready?: boolean } } | null;
   if (!answer.ok || !status?.listen?.ready) return false;
-  window.hoardGestures ??= { off: ['space', 'palette', 'search', 'tray', 'trayUI', 'drag', 'touch', 'faults', 'back', 'talkKey'], ask: (_things, text) => toFaustus(text) };
+  window.hoardGestures ??= { off: ['space', 'palette', 'search', 'tray', 'trayUI', 'drag', 'touch', 'faults', 'back', 'model', 'talkKey'], ask: (_things, text) => toFaustus(text) };
   await import(/* @vite-ignore */ MODULE);
   return (await window.hoardGestures.canDictate?.()) ?? false;
 }

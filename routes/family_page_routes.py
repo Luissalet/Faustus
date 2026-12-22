@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 
 from core.middleware import require_admin
 
-GET_ALLOWED = re.compile(r"/api/(?:apps|open|talk|things/(?:one|preview|asset|thumb)(?:/.*)?)")
+GET_ALLOWED = re.compile(r"/api/(?:apps|open|talk|tray|things/(?:one|preview|asset|thumb)(?:/.*)?)")
 POST_ALLOWED = re.compile(r"/api/(?:open|apps/[^/]+/open|talk/.+)")
 MODULE = re.compile(r"[a-z][a-z-]{0,40}")
 MAX_BODY = 12 * 1024 * 1024
