@@ -271,6 +271,46 @@ def setup_hoard_hub_routes() -> APIRouter:
         return Response(content, media_type=content_type.split(';', 1)[0],
                         headers={"Cache-Control": "private, max-age=86400"})
 
+    # Changes the family's apps propose and nobody has decided yet: the Hub gathers them (its /api/proposals)
+    # and the panel beside the chat keeps or discards them from here, on the same origin.
+    def _proposal_path(app: str, proposal_id: str, action: str = "") -> str:
+        for part in (app, proposal_id):
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,80}", part or ""):
+                raise HTTPException(400, "Unknown proposal")
+        return f"/api/proposals/{app}/{proposal_id}" + (f"/{action}" if action else "")
+
+    def _relay(method: str, path: str, body: Optional[dict] = None, *, timeout: float = 20.0) -> Any:
+        status, data, _where = hoard_hub._call(method, path, body, timeout=timeout)
+        if status is None:
+            raise HTTPException(503, "The Hub does not answer")
+        if status >= 400:
+            detail = data.get("error") or data.get("detail") if isinstance(data, dict) else None
+            raise HTTPException(status, str(detail or "The Hub could not do it"))
+        return data if isinstance(data, dict) else {}
+
+    @router.get("/api/hoard/proposals")
+    async def list_proposals(request: Request, limit: int = 50) -> Dict[str, Any]:
+        require_admin(request)
+        data = await asyncio.to_thread(_relay, "GET", f"/api/proposals?limit={max(1, min(limit, 200))}", timeout=6.0)
+        return {"proposals": data.get("proposals") or [], "counts": data.get("counts") or {}}
+
+    @router.get("/api/hoard/proposals/{app}/{proposal_id}")
+    async def read_proposal(app: str, proposal_id: str, request: Request) -> Dict[str, Any]:
+        require_admin(request)
+        return await asyncio.to_thread(_relay, "GET", _proposal_path(app, proposal_id))
+
+    @router.post("/api/hoard/proposals/{app}/{proposal_id}/{action}")
+    async def settle_proposal(app: str, proposal_id: str, action: str, request: Request) -> Dict[str, Any]:
+        """``decide`` with {keep?, discard?} (ids or "all"), or ``undo``. A stopped app is started by the Hub, so this waits."""
+        require_admin(request)
+        if action not in ("decide", "undo"):
+            raise HTTPException(404, "Unknown action")
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        return await asyncio.to_thread(_relay, "POST", _proposal_path(app, proposal_id, action), body if isinstance(body, dict) else {}, timeout=90.0)
+
     @router.get("/api/hoard/spheres")
     async def get_spheres() -> Dict[str, Any]:
         return await asyncio.to_thread(hoard_hub.get_spheres)
