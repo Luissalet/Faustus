@@ -12996,3 +12996,47 @@ days until	días hasta
 how many {field}	cuántos {field}
 the sum of {field}	la suma de {field}
 the average of {field}	la media de {field}
+The rooms are in the Hub, and it is not answering now.	Las salas están en el Hub, y ahora no contesta.
+{cell} only takes: {what}	{cell} solo admite: {what}
+a whole number	un número entero
+a date	una fecha
+a text of this length	un texto de este largo
+Different values	Valores distintos
+Minimum	Mínimo
+Column {col}	Columna {col}
+Only where it is	Solo donde sea
+Search the values	Buscar en los valores
+(blank)	(vacío)
+{n} more: search or write a condition	{n} más: busca o escribe una condición
+A list of values	Una lista de valores
+Text length	Largo del texto
+Formula	Fórmula
+What {range} accepts	Qué admite {range}
+One per line, or the range that has them (Lists!A2:A20)	Uno por línea, o el rango donde están (Listas!A2:A20)
+True when the value is fine	Verdadera cuando el valor vale
+What to say when it does not fit	Qué decir cuando no vale
+Do not let anything else in	No dejar entrar nada más
+Group the dates by	Agrupar las fechas por
+Quarter	Trimestre
+Day	Día
+Summary of {range}	Resumen de {range}
+Summary of {tab}	Resumen de {tab}
+A row for each	Una fila por cada
+and within it	y dentro
+A column for each	Una columna por cada
+In each cell	En cada celda
+How it is worked out	Cómo se calcula
+Horizontal axis	Eje horizontal
+Vertical axis	Eje vertical
+Show the legend	Mostrar la leyenda
+Edit the chart	Editar el gráfico
+Not one of the accepted values	No está entre los valores admitidos
+Filter {col}	Filtrar {col}
+Choose a value	Elegir un valor
+Split the cells	Separar las celdas
+Merge the cells	Combinar las celdas
+Select the cells to merge.	Selecciona las celdas que quieres combinar.
+Accepted values	Valores admitidos
+Summarise the data	Resumir los datos
+The first row needs the name of each column.	La primera fila necesita el nombre de cada columna.
+Filled by the formula of {cell}	Lo rellena la fórmula de {cell}
