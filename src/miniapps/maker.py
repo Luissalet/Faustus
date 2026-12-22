@@ -57,6 +57,14 @@ class MakerError(Exception):
     """Told to the person as it is."""
 
 
+class ModelAway(MakerError):
+    """The model is not loaded now, and whoever keeps it says so: what was asked for waits for it."""
+
+
+AWAY_EVERY_S = 30.0
+AWAY_S = 12 * 3600.0
+
+
 def language(text: str) -> str:
     words = set(re.findall(r"[a-záéíóúñü]+", str(text or "").lower()))
     en = len(words & {"the", "a", "an", "with", "make", "me", "my", "of", "for", "and", "to", "app", "want", "that", "please", "add", "button", "is", "when"})
@@ -260,6 +268,9 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                     failed.append(str(exc))
                     logger.info("miniapps: the model of the turn did not take it (%s); asking the usual one", str(exc)[:200])
                     continue
+                away = re.search(r"\(HTTP 503\)\.?\s*(\S.*)$", str(exc), re.S)
+                if away:
+                    raise ModelAway(away.group(1).strip().rstrip(".")[:200]) from exc
                 raise MakerError(f"El modelo no contesta: {str(exc)[:300]}") from exc
         raise MakerError("El modelo no contesta")
     return ask
@@ -268,8 +279,9 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
 class _Work:
     """One app being written: what it has said, what it has spent and what the test found."""
 
-    def __init__(self, lang: str, progress: Progress, ask: Ask):
+    def __init__(self, lang: str, progress: Progress, ask: Ask, *, patient: bool = False):
         self.lang, self.progress, self.ask, self.model, self.calls, self.t0 = lang, progress, ask, "", 0, time.monotonic()
+        self.patient = patient           # a page follows it: with the model away it waits. In a conversation the model is there or nobody asks
 
     def tr(self, es: str, en: str) -> str:
         return es if self.lang.startswith("es") else en
@@ -290,6 +302,9 @@ class _Work:
             clock = asyncio.ensure_future(beat())
             try:
                 answer, self.model = await self.ask(messages)
+            except ModelAway as exc:
+                clock.cancel()
+                answer = await self.wait(messages, exc, step, text)
             finally:
                 clock.cancel()
             self.calls += 1
@@ -299,6 +314,20 @@ class _Work:
             messages = [*messages, {"role": "assistant", "content": answer[:4000] or "…"},
                         {"role": "user", "content": "There is no code in that answer. Answer in the form you were told: the lines first and then the code in one block."}]
         raise MakerError(self.tr("El modelo no ha escrito ninguna app. Prueba a decirlo de otra manera.", "The model wrote no app. Try saying it another way."))
+
+    async def wait(self, messages: List[Dict[str, str]], away: ModelAway, step: str, text: str) -> str:
+        """The model is away: say until when, and ask again until it is back."""
+        until = time.monotonic() + AWAY_S
+        while self.patient and time.monotonic() < until:
+            await self.say("wait", f"{away}. " + self.tr("La hago en cuanto vuelva", "I will make it as soon as it is back"))
+            await asyncio.sleep(AWAY_EVERY_S)
+            try:
+                answer, self.model = await self.ask(messages)
+                await self.say(step, text)
+                return answer
+            except ModelAway as again:
+                away = again
+        raise away
 
     async def test(self, name: str, code: str, css: str, kept: Dict[str, Any], app_id: str, *, shots: Optional[Path] = None) -> Dict[str, Any]:
         page = shell.compose(name, code, css, self.lang)
@@ -387,7 +416,7 @@ async def make(request: str, *, owner: str = "", session: str = "", context: str
     request = str(request or "").strip()
     if len(request) < 3:
         raise MakerError("Di qué app quieres.")
-    w = _Work(lang or language(request), progress, ask or _asker(owner, model, endpoint))
+    w = _Work(lang or language(request), progress, ask or _asker(owner, model, endpoint), patient=by == "person")
     uris = list(dict.fromkeys([*(uris or []), *re.findall(r"hoard://[^\s<>()\"'`]+", f"{request} {context}")]))[:6]
     if uris:
         apps = [*(apps or []), *(u.split("/")[2] for u in uris)]
@@ -435,7 +464,7 @@ async def change(app_id: str, request: str, *, owner: str = "", context: str = "
         raise MakerError("Di qué quieres cambiar.")
     now = await asyncio.to_thread(store.get, app_id)
     kept = await asyncio.to_thread(data.read, app_id)
-    w = _Work(now["lang"], progress, ask or _asker(owner, model, endpoint))
+    w = _Work(now["lang"], progress, ask or _asker(owner, model, endpoint), patient=by == "person")
     about, _ = await asyncio.to_thread(house.context_for, request, apps=now["uses"] or None)
     lists = [f"- `{n}`: {len(rows)} items, for example {house._short(rows[-1], 500)}" for n, rows in kept["lists"].items() if rows]  # noqa: SLF001
     values = {k: v for k, v in kept["values"].items() if not k.startswith(("things:", "seed:", "fold:"))}

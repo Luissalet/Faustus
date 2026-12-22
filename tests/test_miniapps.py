@@ -486,6 +486,36 @@ def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
     assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
 
 
+def test_with_the_model_away_a_page_waits_and_a_conversation_does_not(monkeypatch, tests_say):
+    monkeypatch.setattr(maker, "AWAY_EVERY_S", 0.01)
+    said, asked = [], []
+
+    async def ask(messages):
+        asked.append(1)
+        if len(asked) < 4:
+            raise maker.ModelAway("El modelo está descargado hasta las 7:00")
+        return ANSWER, "guion"
+
+    async def progress(p):
+        said.append(p["text"])
+    made = asyncio.run(maker.make("Un contador", ask=ask, by="person", progress=progress))
+    assert made["name"] == "Lavadoras" and len(asked) == 4 and "El modelo está descargado hasta las 7:00. La hago en cuanto vuelva" in said and said[-1] == "Lista"
+    asked.clear()
+    with pytest.raises(maker.MakerError, match="hasta las 7:00"):
+        asyncio.run(maker.make("Un contador", ask=ask))
+    assert len(asked) == 1
+
+
+def test_what_the_model_says_when_it_is_away(monkeypatch):
+    from src import fresh_llm
+
+    async def gone(*a, **kw):
+        raise RuntimeError("503: local endpoint is having an outage (HTTP 503). El modelo está descargado hasta las 7:00")
+    monkeypatch.setattr(fresh_llm, "ask", gone)
+    with pytest.raises(maker.ModelAway, match="^El modelo está descargado hasta las 7:00$"):
+        asyncio.run(maker._asker("")([{"role": "user", "content": "x"}]))
+
+
 def test_on_a_phone_a_thing_opens_where_the_phone_can_go(monkeypatch):
     door = {"open": True, "url": "https://casa.example.ts.net:5199"}
     monkeypatch.setattr(house, "_get", lambda path, *a, **kw: {"phone": door} if path == "/api/travel" else {"ok": True, "url": "http://127.0.0.1:5190/#/recipes/7"})
