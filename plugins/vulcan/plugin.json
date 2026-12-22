@@ -4,6 +4,10 @@
   "name": "Vulcan's Hoard",
   "purpose": "3D studio: model library, physical revision comparison, editable figure relief, image-to-3D generation, silhouette extrusion, measured CAD and terrain/cities. Independent modules initially OFF; shared native projects and retained artifacts.",
   "capabilities": [
+    "print-queue",
+    "print-planning",
+    "filament-stock",
+    "print-cost",
     "3d-models",
     "stl",
     "3mf",
@@ -86,6 +90,18 @@
     "gltf-validation",
     "open-in-slicer",
     "slicer-autodetect",
+    "printed-labels",
+    "product-photos",
+    "print-check",
+    "qr-datamatrix-3d",
+    "print-recipes",
+    "print-again",
+    "parts-of-home-things",
+    "parts-to-measure",
+    "part-from-sentence",
+    "part-from-photograph",
+    "print-strength-check",
+    "print-fit-test",
     "dense-mesh-viewer",
     "webgpu-virtual-geometry"
   ],
@@ -155,24 +171,41 @@
   },
   "notes": "All six modules and automation initially OFF. Explicitly start Vulcan, then vulcan_set_module for a requested function. Discovery uses the complete owned static catalogue without starting any server or native store. Library tool names are preserved; other module tools retain native names/schemas under namespaces. Shared projects retain IDs/revisions/artifact hashes. Text and vision use Faustus global stateless inference only. Native HTTP editors/APIs use /library/, /gepetto/, /daedalus/, /plato/, /heron/, /gulliver/; host control/project/MCP routes remain /api/. Compatibility aliases and real data migration are coordinated separately.",
   "x-family": {
+    "milestones": {"v": 1},
     "hosted": {"ok": false, "why": {"es": "Sus estudios se encienden a mano y se apagarían al cerrarla.", "en": "Its studios are turned on by hand and would go off when it closes."}},
     "materials": {
       "v": 1,
       "things": [
-        {"kind": "model", "type": "mesh", "label": {"es": "Pieza", "en": "Model"}, "formats": ["mesh/stl", "mesh/3mf", "mesh/glb", "mesh/obj", "image/png"]},
+        {"kind": "model", "discard": {"tool": "model_delete", "args": {"id": "$id", "exclude": true}}, "type": "mesh", "label": {"es": "Pieza", "en": "Model"}, "formats": ["mesh/stl", "mesh/3mf", "mesh/glb", "mesh/obj", "image/png"]},
         {"kind": "part", "type": "mesh", "label": {"es": "Pieza con medidas", "en": "Measured part"}, "formats": ["mesh/step", "mesh/stl"]},
+        {"kind": "piece", "type": "mesh", "label": {"es": "Pieza a medida", "en": "Part to measure"}, "formats": ["mesh/3mf", "mesh/stl", "mesh/step", "image/png"]},
         {"kind": "silhouette", "type": "design", "label": {"es": "Silueta", "en": "Silhouette"}, "formats": ["design/svg", "mesh/stl"]},
         {"kind": "figure", "type": "mesh", "label": {"es": "Figura con relieve", "en": "Figure with relief"}, "formats": ["mesh/glb", "image/png"]},
         {"kind": "generation", "type": "mesh", "label": {"es": "Malla generada", "en": "Generated mesh"}, "formats": ["mesh/glb", "mesh/stl", "image/png"]},
         {"kind": "terrain", "type": "mesh", "label": {"es": "Maqueta de un lugar", "en": "Map model"}, "formats": ["mesh/3mf", "mesh/stl", "mesh/glb", "image/png"]},
-        {"kind": "project", "type": "data", "label": {"es": "Proyecto 3D", "en": "3D project"}, "formats": ["data/json"]}
+        {"kind": "project", "type": "data", "label": {"es": "Proyecto 3D", "en": "3D project"}, "formats": ["data/json"]},
+        {"kind": "print", "type": "print", "label": {"es": "Cama de impresión", "en": "Print bed"}, "formats": ["print/gcode", "mesh/3mf", "image/png"]},
+        {"kind": "print-item", "type": "print", "label": {"es": "Pieza en la cola", "en": "Queued piece"}, "formats": ["mesh/3mf", "mesh/stl", "mesh/obj", "mesh/glb", "print/gcode"]}
       ],
       "accepts": [
+        {"type": ["mesh/3mf", "mesh/stl", "mesh/obj", "mesh/glb", "print/gcode"], "tool": "print_queue_add", "args": {"path": "$path", "uri": "$uri?", "title": "$title?"},
+          "gives": {"kind": "print-item", "id": "item.id", "title": "item.title"},
+          "asks": [{"arg": "copies", "label": {"es": "Cuántas", "en": "How many"}, "required": false}, {"arg": "due", "label": {"es": "Para cuándo", "en": "For when"}, "required": false}],
+          "does": {"es": "La pone en la cola de impresión", "en": "Puts it in the print queue"}, "time": "seconds"},
         {"type": ["mesh/stl", "mesh/3mf", "mesh/obj", "mesh/glb"], "tool": "model_import_file", "args": {"path": "$path", "source_ref": "$uri?"},
           "gives": {"kind": "model", "id": "id", "title": "name", "revision": "sha256"},
           "does": {"es": "Guarda la pieza en la biblioteca con sus medidas y su peso", "en": "Keeps the part in the library with its size and weight"}, "time": "seconds"},
         {"type": ["mesh/stl", "mesh/3mf", "mesh/obj", "mesh/glb"], "into": "model", "id": "model_variant", "tool": "model_import_file", "args": {"path": "$path", "source_ref": "$uri?", "variant_of": "$into"},
+          "gives": {"kind": "model", "id": "id", "title": "name", "revision": "sha256"},
           "does": {"es": "Añade la malla como variante de la pieza", "en": "Adds the mesh as a variant of the part"}, "time": "seconds"},
+        {"type": ["mesh/glb", "mesh/obj", "mesh/3mf", "mesh/stl"], "tool": "model_prepare_figure", "args": {"path": "$path", "title": "$title?", "source_ref": "$uri?"},
+          "gives": {"kind": "model", "id": "id", "title": "name", "revision": "sha256", "formats": ["mesh/3mf", "mesh/stl", "mesh/glb", "mesh/obj", "image/png"]},
+          "asks": [{"arg": "height_mm", "label": {"es": "Alto en mm", "en": "Height in mm"}, "required": false, "default": 80}, {"arg": "colours", "label": {"es": "Colores", "en": "Colours"}, "required": false, "default": 4},
+                   {"arg": "base", "label": {"es": "Peana", "en": "Base"}, "required": false, "options": [{"value": "round", "label": {"es": "Con peana", "en": "With a base"}}, {"value": "none", "label": {"es": "Sin peana", "en": "Without a base"}}]}],
+          "does": {"es": "Prepara la figura para imprimir a color: a su altura, cerrada y con peana", "en": "Gets the figure ready to print in colour: at its height, closed and on a base"}, "time": "minutes", "quality": "good"},
+        {"type": ["mesh/glb", "mesh/obj", "mesh/3mf", "mesh/stl"], "tool": "model_picture", "args": {"path": "$path", "title": "$title?"}, "gives": {"type": "image/png", "path": "path"},
+          "asks": [{"arg": "view", "label": {"es": "Vista", "en": "View"}, "required": false, "default": "portrait", "options": [{"value": "portrait", "label": {"es": "De tres cuartos", "en": "Three quarters"}}, {"value": "front", "label": {"es": "De frente", "en": "From the front"}}, {"value": "side", "label": {"es": "De perfil", "en": "In profile"}}, {"value": "back", "label": {"es": "De espaldas", "en": "From behind"}}, {"value": "top", "label": {"es": "Desde arriba", "en": "From above"}}]}],
+          "does": {"es": "Hace un render del modelo con sus colores", "en": "Makes a render of the model in its colours"}, "time": "minutes", "quality": "good"},
         {"type": ["image/svg", "image/png", "image/jpeg", "image/webp"], "tool": "vulcan_silhouette_from_image", "args": {"path": "$path", "title": "$title?"},
           "gives": {"kind": "silhouette", "id": "id", "title": "title"},
           "asks": [{"arg": "size_mm", "label": {"es": "Lado mayor en mm", "en": "Longest side in mm"}, "required": false}, {"arg": "thickness_mm", "label": {"es": "Grosor en mm", "en": "Thickness in mm"}, "required": false}],
@@ -181,23 +214,52 @@
           "gives": {"kind": "generation", "id": "id", "title": "title"},
           "wait": {"job": "id", "tool": "daedalus_job_get", "args": {"job_id": "$job"}, "state": "status", "done": ["complete"], "failed": ["failed", "cancelled", "interrupted"], "every_s": 5},
           "does": {"es": "Genera una figura 3D a partir de la imagen", "en": "Generates a 3D figure from the picture"}, "time": "minutes", "needs": ["gpu"], "quality": "guess"},
+        {"type": ["text/plain", "text/markdown"], "tool": "heron_piece_from_text", "args": {"text": "$text", "title": "$title?", "origin": "$uri?"},
+          "gives": {"kind": "piece", "id": "piece.id", "title": "piece.title"},
+          "does": {"es": "Diseña la pieza que se pide, con sus medidas a mano y lista para imprimir", "en": "Designs the part asked for, with its dimensions at hand and ready to print"}, "time": "seconds", "quality": "good"},
+        {"type": ["image/png", "image/jpeg", "image/webp"], "tool": "heron_piece_from_photo", "args": {"path": "$path", "title": "$title?", "origin": "$uri?"},
+          "gives": {"kind": "piece", "id": "piece.id", "title": "piece.title"},
+          "asks": [{"arg": "thick", "label": {"es": "Grosor en mm", "en": "Thickness in mm"}, "required": false}],
+          "does": {"es": "Copia la pieza plana de la foto midiéndola con la moneda, la tarjeta o el folio que tiene al lado", "en": "Copies the flat part of the photograph, measured against the coin, card or sheet next to it"}, "time": "seconds", "quality": "good"},
         {"type": ["text/plain", "text/markdown"], "tool": "cad_from_text", "args": {"description": "$text", "name": "$title?"},
           "gives": {"kind": "model", "id": "id", "title": "name"},
           "does": {"es": "Diseña la pieza que describe el texto, con medidas editables", "en": "Designs the part the text describes, with editable dimensions"}, "time": "minutes", "needs": ["model"], "quality": "guess"},
-        {"type": "place", "tool": "vulcan_terrain_from_place", "args": {"place": "$json", "title": "$title?"},
+        {"type": "place/relief", "tool": "vulcan_model_from_map", "args": {"path": "$path", "title": "$title?"},
+          "gives": {"kind": "terrain", "id": "id", "title": "title"},
+          "wait": {"job": "job", "tool": "gulliver_job_get", "args": {"job_id": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "error", "cancelled", "lost"], "every_s": 5},
+          "does": {"es": "Hace una maqueta del mapa para imprimir, con su relieve, sus ciudades y sus nombres", "en": "Makes a printable model of the map, with its relief, its towns and its names"}, "time": "minutes"},
+        {"type": ["place/geojson", "place/json"], "tool": "vulcan_terrain_from_place", "args": {"place": "$json", "title": "$title?"},
           "gives": {"kind": "terrain", "id": "id", "title": "title"},
           "wait": {"job": "job", "tool": "gulliver_job_get", "args": {"job_id": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "error", "cancelled"], "every_s": 5},
-          "does": {"es": "Hace una maqueta del lugar para imprimir", "en": "Makes a printable model of the place"}, "time": "minutes", "needs": ["internet"], "quality": "good"}
+          "does": {"es": "Hace una maqueta del lugar para imprimir", "en": "Makes a printable model of the place"}, "time": "minutes", "needs": ["internet"], "quality": "good"},
+        {"type": ["place/gpx", "place/kml"], "tool": "vulcan_terrain_from_place", "args": {"path": "$path", "title": "$title?"},
+          "gives": {"kind": "terrain", "id": "id", "title": "title"},
+          "wait": {"job": "job", "tool": "gulliver_job_get", "args": {"job_id": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "error", "cancelled"], "every_s": 5},
+          "does": {"es": "Hace una maqueta de la ruta para imprimir, con el recorrido en relieve", "en": "Makes a printable model of the route, with its path raised"}, "time": "minutes", "needs": ["internet"], "quality": "good"}
       ],
       "delivers": [
         {"kind": "model", "tool": "model_simplify", "args": {"id": "$id", "ratio": 0.3}, "gives": {"kind": "model", "id": "id", "title": "name"},
           "does": {"es": "Hace una copia más ligera, con el error medido", "en": "Makes a lighter copy, with the error measured"}, "time": "seconds", "quality": "good"},
+        {"kind": "model", "tool": "model_picture", "args": {"id": "$id"}, "gives": {"type": "image/png", "path": "path"},
+          "asks": [{"arg": "view", "label": {"es": "Vista", "en": "View"}, "required": false, "default": "portrait", "options": [{"value": "portrait", "label": {"es": "De tres cuartos", "en": "Three quarters"}}, {"value": "front", "label": {"es": "De frente", "en": "From the front"}}, {"value": "side", "label": {"es": "De perfil", "en": "In profile"}}, {"value": "back", "label": {"es": "De espaldas", "en": "From behind"}}, {"value": "top", "label": {"es": "Desde arriba", "en": "From above"}}]}],
+          "does": {"es": "Hace la foto o el render de la pieza, con sus colores", "en": "Makes the photo or the render of the part, in its colours"}, "time": "minutes", "quality": "good"},
         {"kind": "model", "tool": "model_look", "args": {"id": "$id", "views": ["iso", "top", "front", "side"], "size": 512}, "gives": {"type": "image/png", "path": "image_path"},
-          "does": {"es": "Saca cuatro vistas de la pieza en una imagen", "en": "Draws four views of the part in one picture"}, "time": "seconds"}
+          "does": {"es": "Dibuja la pieza desde cuatro lados", "en": "Draws the part from four sides"}, "time": "seconds"}
       ]
     },
     "handoffs": [
       {"v": 1, "tool": "catalogue_variant", "accepts": ["nikias/project", "phidias/project", "seurat/model"], "result_kind": "vulcan/model"}
+    ],
+    "news": [
+      {"id": "part-changes", "since": "2026-12-22",
+       "says": {"es": "Puedes taladrar, cortar o ampliar cualquier pieza descargada y ver encima cuánto pesará antes de hacerlo", "en": "You can drill, cut or enlarge any downloaded part and see over it what it will weigh before you do it"},
+       "try": {"open": "/library/#/galeria"}, "words": "agujero tornillo recortar pieza stl modificar peso gramos filamento hole trim"},
+      {"id": "parts-to-measure", "since": "2026-12-22",
+       "says": {"es": "Di qué pieza te falta, o hazle una foto junto a una moneda, y sale lista para imprimir con las medidas a mano", "en": "Say which part you are missing, or photograph it next to a coin, and it comes out ready to print with its dimensions at hand"},
+       "try": {"open": "/heron/piezas/"}, "words": "soporte tapa gancho repuesto rota medir holgura encaje bracket cover hook spare broken"},
+      {"id": "flat-to-silhouette", "since": "2026-12-22",
+       "says": {"es": "Un logotipo o un dibujo plano se convierte en una silueta lista para imprimir", "en": "A logo or a flat drawing becomes a silhouette ready to print"},
+       "try": {"tool": "vulcan_silhouette_from_image"}, "words": "llavero logo svg dibujo cortador galletas keyring"}
     ],
     "compiled_ui": [
       {
@@ -206,19 +268,21 @@
         "route": "/library/",
         "asset_base": "/library/",
         "html_inserts": {
-          "head_start": {"bytes": 106, "sha256": "b8e11aa312fa66cbf41bb0daf475a566c428db91aa3c39fee627be3458cadc51"},
-          "body_start": {"bytes": 419, "sha256": "fbce68169c55da3dca6c79ba8d111d4ee998ccdc6f02a3ba89581bba91f5071f"},
-          "body_end": {"bytes": 70, "sha256": "e178f2cd69692da3829fa3084f2acfbdef28fa8962358369ccbd728fb5c636f9"}
+          "head_start": {"bytes": 165, "sha256": "c39b0285f152b83c33193b92b393bbd44b24c34a2c8f0ed44e57ab88e2d46905"},
+          "body_end": {"bytes": 139, "sha256": "5c868c4d6f555557b6abf3662b166ee569bb549ff2d485dc710eed6eb98ca7f1"}
         }
       }
     ],
     "open": [
+      {"uri": "hoard://vulcan/print/{id}", "path": "/print/#/cama/{id}"},
+      {"uri": "hoard://vulcan/print-item/{id}", "path": "/print/#/pieza/{id}"},
       {"uri": "hoard://vulcan/model/{id}", "path": "/library/#/modelo/{id}?family=1"},
       {"uri": "hoard://vulcan/model-listing/{id}", "path": "/library/#/modelo/{id}?family=1&focus=listing"},
       {"uri": "hoard://vulcan/note/{id}", "path": "/library/#/modelo/{id}?family=1&focus=notes"},
       {"uri": "hoard://vulcan/folder/{id}", "path": "/library/#/fichas/{id}?family=1"},
       {"uri": "hoard://vulcan/project/{id}", "path": "/?family=1#project-{id}"},
       {"uri": "hoard://vulcan/part/{id}", "path": "/heron/?build={id}"},
+      {"uri": "hoard://vulcan/piece/{id}", "path": "/heron/piezas/#/pieza/{id}"},
       {"uri": "hoard://vulcan/silhouette/{id}", "path": "/plato/?document={id}"},
       {"uri": "hoard://vulcan/figure/{id}", "path": "/gepetto/?project={id}"},
       {"uri": "hoard://vulcan/generation/{id}", "path": "/daedalus/?job={id}"},
@@ -245,6 +309,10 @@
     "module_controls": {
       "studio": {"list": "vulcan_modules", "set": "vulcan_set_module", "name_field": "id"}
     },
+    "model_tasks": {
+      "part-recipe": {"es": "Elegir la pieza que se pide", "en": "Choosing the part asked for"},
+      "part-sketch": {"es": "Leer las medidas de un boceto", "en": "Reading the figures on a sketch"}
+    },
     "agent_contract": true,
     "events": true,
     "stack": "python",
@@ -260,7 +328,8 @@
       "daedalus",
       "plato",
       "heron",
-      "gulliver"
+      "gulliver",
+      "print"
     ]
   },
   "skills": {"slugs": ["print-ready-3d-model", "web-3d-asset-pipeline", "blender-asset-production", "verification-loop", "studio-vulcan-image-to-3d", "studio-figure-print-and-slice"], "limit": 6},
@@ -296,12 +365,16 @@
     },
     "events": [
       "vulcan.model.added",
+      "vulcan.print.opened",
       "vulcan.model.annotation_changed",
       "vulcan.job.done",
+      "vulcan.product.ready",
       "gepetto.export.done",
       "plato.export.done",
       "gulliver.model.ready",
-      "gulliver.export.done"
+      "gulliver.export.done",
+      "vulcan.print.finished",
+      "vulcan.print.result"
     ]
   }
 }

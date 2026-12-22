@@ -22,7 +22,10 @@
     "missing-data-questions",
     "stl-profile-import",
     "vulcan-geometry",
-    "persistent-studies"
+    "persistent-studies",
+    "live-solve",
+    "heat-answer",
+    "weight-answer"
   ],
   "placeholders": [
     "MAXWELL_DIR",
@@ -66,6 +69,17 @@
   "notes": "Integrated in main. Explicit startup only; MCP discovery starts no HTTP app. The canonical family copilot relays the conversation to Faustus; no separate model or loop.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "record", "type": "document", "label": {"es": "Estudio de una pieza", "en": "Study of a part"}, "formats": ["text/markdown", "image/png", "table/csv", "data/json"]}
+      ],
+      "accepts": [
+        {"type": "mesh/stl", "id": "heat", "tool": "maxwell_stands_heat", "args": {"path": "$path", "title": "$title?", "about": "$uri?"}, "asks": [{"arg": "power_w", "label": {"es": "Vatios que disipa", "en": "Watts it gives off"}, "required": true}, {"arg": "material", "label": {"es": "Material", "en": "Material"}, "options": ["petg", "pla", "abs", "aluminium_6061_t6", "steel_s235", "copper", "fr4_board"], "default": "petg"}], "gives": {"kind": "record", "id": "record_id", "title": "name"}, "answers": {"es": "¿Aguanta el calor?", "en": "Does it stand the heat?"}, "does": {"es": "Calcula la temperatura que alcanza una pieza de grosor constante y hasta cuántos vatios aguanta", "en": "Works out how hot a part of constant thickness gets and how many watts it stands"}, "time": "seconds", "quality": "good"},
+        {"type": "mesh/stl", "id": "weight", "tool": "maxwell_holds_weight", "args": {"path": "$path", "title": "$title?", "about": "$uri?"}, "asks": [{"arg": "load_kg", "label": {"es": "Kilos que cuelgan", "en": "Kilos that hang from it"}, "required": true}, {"arg": "material", "label": {"es": "Material", "en": "Material"}, "options": ["petg", "pla", "abs", "aluminium_6061_t6", "steel_s235", "copper", "fr4_board"], "default": "petg"}, {"arg": "held", "label": {"es": "Lado sujeto", "en": "Side that is fixed"}, "options": ["left", "right", "top", "bottom"], "default": "left"}], "gives": {"kind": "record", "id": "record_id", "title": "name"}, "answers": {"es": "¿Aguanta el peso?", "en": "Does it hold the weight?"}, "does": {"es": "Calcula cuánto se dobla una pieza de grosor constante sujeta por un lado y cuántos kilos aguanta", "en": "Works out how much a part of constant thickness bends when fixed on one side and how many kilos it holds"}, "time": "seconds", "quality": "good"}
+      ],
+      "delivers": []
+    },
     "open": [
       {
         "uri": "hoard://maxwell/record/{id}",

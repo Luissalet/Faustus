@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "baird",
   "name": "Baird's Hoard",
-  "purpose": "Shows a live HDMI capture or a selected monitor in the opt-in Windows monitor profile. Saves screenshots, recent clips and pausable MP4 recordings. Assistants can list available sources, prepare a choice, look at the live picture, guide the person and fill repetitive forms and timesheets on the HDMI computer, checking every field on the picture. In meeting mode they follow a call privately on this PC (call sound, microphone, shared screen, live transcription), answer «Qué digo» and «Qué le enseño», keep marks and draft minutes; nothing heard or read triggers an action. The person turns on a local display in Baird.",
+  "purpose": "Shows a live HDMI capture or a selected monitor in the opt-in Windows monitor profile. Saves screenshots, recent clips and pausable MP4 recordings. Assistants can list available sources, prepare a choice, look at the live picture, guide the person and fill repetitive forms and timesheets on the HDMI computer, checking every field on the picture. In meeting mode they follow a call privately on this PC (call sound, microphone, shared screen, live transcription), answer «Qué digo» and «Qué le enseño», keep marks and draft minutes; nothing heard or read triggers an action. It can follow a game on the source the person plays on, once they turn it on: where they left off, hints step by step, moments and a diary line. The person turns on a local display in Baird.",
   "capabilities": [
     "hdmi-capture",
     "monitor-capture",
@@ -28,7 +28,10 @@
     "meeting-mode",
     "meeting-minutes",
     "task-demonstration",
-    "task-replay"
+    "task-replay",
+    "play-sessions",
+    "game-recap",
+    "game-hints"
   ],
   "x-family": {
     "isolated_instance": {
@@ -40,6 +43,20 @@
     },
     "copilot": true,
     "auto_start": false,
+    "news": [
+      {
+        "id": "who-speaks",
+        "since": "2026-12-22",
+        "says": {
+          "es": "En el modo reunión, Baird separa las voces de la llamada y el acta dice quién dijo cada cosa",
+          "en": "In meeting mode, Baird tells the voices of the call apart and the minutes say who said each thing"
+        },
+        "try": {
+          "open": "/meeting.html"
+        },
+        "words": "reunión acta hablantes quién habla llamada voces nombres"
+      }
+    ],
     "materials": {
       "v": 1,
       "things": [

@@ -54,7 +54,9 @@
     "agora-debates-with-findings",
     "software-integration",
     "hub-watchdog",
-    "disk-space"
+    "yesterday-version",
+    "disk-space",
+    "blender"
   ],
   "placeholders": [
     "HOARDLINK_DIR",

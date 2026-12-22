@@ -85,7 +85,11 @@
     "shipment-events",
     "independent-module-switches",
     "default-off",
-    "native-module-lifecycle"
+    "native-module-lifecycle",
+    "travel-notebook",
+    "offline-photo-capture",
+    "voice-notes",
+    "travel-journal-book"
   ],
   "placeholders": [
     "HERMES_DIR",
@@ -147,6 +151,26 @@
   },
   "notes": "Start explicitly from Hoard Hub. Catalogue discovery never starts the server or engines. All modules default OFF; choices persist after explicit activation. Histories are mapped in place, never copied.",
   "x-family": {
+    "offline": true,
+    "news": [
+      {
+        "id": "trip-offline",
+        "since": "2026-12-22",
+        "says": {"es": "Tu viaje se abre sin red, con las tarjetas de embarque dentro", "en": "Your trip opens with no network, boarding passes included"},
+        "try": {"open": "/shipments/#/viajes"},
+        "words": "avión billete vuelo localizador offline sin conexión modo avión"
+      },
+      {
+        "id": "home-now",
+        "since": "2026-12-22",
+        "says": {
+          "es": "Al abrir Hermes ves qué paquete recoger, con su código, y lo marcas con un toque",
+          "en": "Opening Hermes shows which parcel to collect, with its code, and you tick it off in one tap"
+        },
+        "try": {"open": "/"},
+        "words": "recoger correos pedido entrega código recogida"
+      }
+    ],
     "hosted": {"ok": false, "why": {"es": "Vigila las tiendas y el correo todo el tiempo.", "en": "It watches the shops and the mail all the time."}},
     "link_check": {"health_tool": "hermes_link_health"},
     "handoffs": [
@@ -160,7 +184,10 @@
         {"kind": "trip", "type": "place", "label": {"es": "Viaje", "en": "Trip"}, "formats": ["place/json", "deadline/ics", "text/markdown"]},
         {"kind": "segment", "type": "deadline", "label": {"es": "Reserva de un viaje", "en": "Trip booking"}, "formats": ["deadline/json", "deadline/ics"]},
         {"kind": "target", "type": "product", "label": {"es": "Producto vigilado", "en": "Watched product"}, "formats": ["product/json", "link/url"]},
-        {"kind": "watcher", "type": "table", "label": {"es": "Vigilante", "en": "Watcher"}, "formats": ["table/csv", "table/json"]}
+        {"kind": "watcher", "type": "table", "label": {"es": "Vigilante", "en": "Watcher"}, "formats": ["table/csv", "table/json"]},
+        {"kind": "notebook", "type": "document", "label": {"es": "Cuaderno de viaje", "en": "Travel notebook"}, "formats": ["document/pdf", "text/markdown", "data/zip"]},
+        {"kind": "page", "type": "document", "label": {"es": "Página del cuaderno", "en": "Notebook page"}, "formats": ["document/pdf", "text/markdown"]},
+        {"kind": "note", "type": "text", "label": {"es": "Nota del cuaderno", "en": "Notebook note"}, "formats": ["text/plain", "image/jpeg", "audio/webm"]}
       ],
       "accepts": [
         {"type": ["text/plain", "text/markdown"], "tool": "mail_paste", "args": {"text": "$text", "subject": "$title?"}, "gives": {"kind": "shipment", "id": ["shipments.0.id", "shipments.0"]}, "does": {"es": "Lee el correo y crea el envío para seguirlo", "en": "Reads the mail and creates the shipment to follow"}, "time": "seconds", "quality": "guess"},
@@ -171,9 +198,14 @@
         {"type": ["task", "deadline", "document", "item", "recipe"], "into": "trip", "tool": "trip_preparation_set", "args": {"trip": "$into", "title": "$title", "source": "$uri"}, "does": {"es": "Lo apunta en los preparativos del viaje", "en": "Adds it to the trip's preparations"}, "time": "seconds"},
         {"id": "watch_link", "type": "link/url", "tool": "watcher_add", "args": {"url": "$url", "title": "$title", "source_ref": "$uri?"}, "gives": {"kind": "watcher", "id": "watcher_id"}, "does": {"es": "Vigila el precio y las existencias de esa página", "en": "Watches the price and stock of that page"}, "time": "seconds", "needs": ["internet"], "asks": [{"arg": "max_price", "label": {"es": "Avisar por debajo de (€)", "en": "Alert below (€)"}, "required": false}]},
         {"id": "watch_thing", "type": ["product", "item"], "tool": "watcher_add", "args": {"title": "$title", "source_ref": "$uri?"}, "gives": {"kind": "watcher", "id": "watcher_id"}, "does": {"es": "Busca dónde comprarlo y avisa cuando haya", "en": "Looks for where to buy it and says when there is stock"}, "time": "seconds", "needs": ["internet"], "asks": [{"arg": "max_price", "label": {"es": "Avisar por debajo de (€)", "en": "Alert below (€)"}, "required": false}]},
+        {"id": "notebook_photo", "type": ["image/jpeg", "image/png", "image/webp"], "tool": "notebook_add", "args": {"path": "$path", "text": "$title?"}, "gives": {"kind": "note", "id": "entry.id"}, "does": {"es": "Deja la foto en el cuaderno de viaje", "en": "Leaves the photo in the travel notebook"}, "time": "seconds"},
+        {"id": "notebook_voice", "type": ["audio/webm", "audio/m4a", "audio/ogg", "audio/mp3", "audio/wav"], "tool": "notebook_add", "args": {"path": "$path"}, "gives": {"kind": "note", "id": "entry.id"}, "does": {"es": "Deja la grabación en el cuaderno de viaje", "en": "Leaves the recording in the travel notebook"}, "time": "seconds"},
+        {"id": "notebook_text", "type": ["quote", "text/plain"], "tool": "notebook_add", "args": {"text": "$text"}, "gives": {"kind": "note", "id": "entry.id"}, "does": {"es": "Lo apunta en el cuaderno de viaje", "en": "Writes it down in the travel notebook"}, "time": "seconds"},
         {"type": "link/url", "into": "watcher", "tool": "target_add", "args": {"watcher_id": "$into", "url": "$url", "label": "$title?"}, "does": {"es": "Añade la página al vigilante", "en": "Adds the page to the watcher"}, "time": "seconds", "needs": ["internet"]}
       ],
-      "delivers": []
+      "delivers": [
+        {"kind": "trip", "tool": "notebook_export", "args": {"trip": "$id", "format": "pdf"}, "gives": {"type": "document/pdf", "path": "path", "title": "title"}, "does": {"es": "Hace el libro del viaje, con sus páginas, sus fotos, sus mapas y sus reservas", "en": "Makes the book of the trip, with its pages, its photos, its maps and its bookings"}, "time": "minutes", "quality": "good"}
+      ]
     },
     "isolated_instance": {
       "data_env": "HERMES_DATA_DIR",
@@ -194,6 +226,9 @@
       {"uri": "hoard://hermes/trip/{id}", "path": "/shipments/#/viaje/{id}?from=family"},
       {"uri": "hoard://hermes/segment/{id}", "locator": "departure-plan", "path": "/shipments/#/tramo/{id}?from=family&panel=departure-plan"},
       {"uri": "hoard://hermes/segment/{id}", "path": "/shipments/#/tramo/{id}?from=family"},
+      {"uri": "hoard://hermes/notebook/{id}", "path": "/cuaderno/#/libro/{id}"},
+      {"uri": "hoard://hermes/page/{id}", "path": "/cuaderno/#/pagina/{id}"},
+      {"uri": "hoard://hermes/note/{id}", "path": "/cuaderno/#/nota/{id}"},
       {"uri": "hoard://hermes/watcher/{id}", "path": "/products/#/watchers/{id}?from=family"},
       {"uri": "hoard://hermes/target/{id}", "path": "/products/#/target/{id}?from=family"}
     ]

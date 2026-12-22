@@ -69,6 +69,10 @@
       {
         "uri": "hoard://magellan/page/{id}",
         "path": "/?page={id}"
+      },
+      {
+        "uri": "hoard://magellan/check/{id}",
+        "path": "/?check={id}"
       }
     ],
     "materials": {
@@ -86,6 +90,18 @@
             "document/pdf",
             "table/csv",
             "data/json"
+          ]
+        },
+        {
+          "kind": "check",
+          "type": "text",
+          "label": {
+            "es": "Contraste",
+            "en": "Fact check"
+          },
+          "formats": [
+            "text/markdown",
+            "table/csv"
           ]
         },
         {
@@ -135,6 +151,30 @@
             "en": "Reads the page and saves it in the library"
           },
           "time": "seconds",
+          "needs": [
+            "internet"
+          ]
+        },
+        {
+          "id": "check-text",
+          "type": "text/plain",
+          "tool": "magellan_check",
+          "args": {
+            "op": "start",
+            "value": "$text",
+            "title": "$title?",
+            "ref": "$uri?"
+          },
+          "gives": {
+            "kind": "check",
+            "id": "id",
+            "title": "title"
+          },
+          "does": {
+            "es": "Contrasta lo que afirma con fuentes públicas",
+            "en": "Checks what it states against public sources"
+          },
+          "time": "minutes",
           "needs": [
             "internet"
           ]

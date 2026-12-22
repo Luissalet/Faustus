@@ -84,7 +84,7 @@
     ],
     "isolated_instance": {
       "data_env": "GARGANTUA_DATA",
-      "argv": "server.py --port {PORT}"
+      "argv": ["server.py", "--port", "{PORT}"]
     }
   }
 }

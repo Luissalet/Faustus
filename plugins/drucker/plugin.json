@@ -25,7 +25,7 @@
     "reviewed-result-return",
     "cited-proof-check",
     "attention-tray",
-    "family-agenda"
+    "family-agenda", "scope-answer", "agent-proposals", "deliverable-hours"
   ],
   "placeholders": [
     "DRUCKER_DIR",
@@ -86,6 +86,22 @@
   "notes": "Explicit startup only. MCP stdio is a bridge: tools/list needs no running app; tools/call forwards to the app on 127.0.0.1 with the token the app writes to its data folder (data/mcp-token). Start the app first. Copilot uses the canonical family relay.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "engagement", "type": "task", "label": {"es": "Encargo", "en": "Engagement"}, "formats": ["task/json", "text/markdown", "data/json"]},
+        {"kind": "deliverable", "type": "document", "label": {"es": "Entregable", "en": "Deliverable"}, "formats": ["document/pdf", "text/markdown", "task/json"]}
+      ],
+      "accepts": [
+        {"type": ["text/plain", "text/markdown"], "id": "scope", "tool": "drucker_scope_check", "args": {"text": "$text", "title": "$title?", "about": "$uri?"}, "gives": {"type": "data/json", "json": "items"}, "answers": {"es": "¿Entra en lo acordado?", "en": "Is it already agreed?"}, "does": {"es": "Compara lo que se pide en el texto con el alcance acordado del encargo y dice cuántas horas quedan fuera", "en": "Compares what the text asks for with the agreed scope of the engagement and says how many hours fall outside"}, "time": "seconds", "quality": "good"},
+        {"type": ["text/plain", "text/markdown"], "id": "engagement", "tool": "drucker_engagement_save", "args": {"name": "$title", "origin": "$text"}, "gives": {"kind": "engagement", "id": "id", "title": "name"}, "does": {"es": "Abre un encargo con el texto como punto de partida", "en": "Opens an engagement with the text as its starting point"}, "time": "seconds"},
+        {"type": ["document", "deck", "image", "video", "mesh", "table", "design"], "into": "deliverable", "id": "version", "tool": "drucker_version_add", "args": {"deliverable_id": "$into", "file_ref": "$path", "note": "$title?"}, "does": {"es": "Añade el archivo como versión nueva del entregable", "en": "Adds the file as the next version of the deliverable"}, "time": "seconds"},
+        {"type": "link/url", "into": "engagement", "id": "material", "tool": "drucker_item_save", "args": {"engagement_id": "$into", "kind": "material", "item": {"title": "$title", "kind": "url", "ref": "$url"}}, "does": {"es": "Guarda la dirección entre los materiales del encargo", "en": "Keeps the address among the materials of the engagement"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "engagement", "tool": "drucker_proposal", "args": {"engagement_id": "$id", "format": "docx"}, "gives": {"type": "document/docx", "path": "path"}, "does": {"es": "Redacta la propuesta para el cliente en Word", "en": "Drafts the proposal for the client in Word"}, "time": "seconds"}
+      ]
+    },
     "link_check": {"health_tool": "drucker_link_health"},
     "open": [
       {

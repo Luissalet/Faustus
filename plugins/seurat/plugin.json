@@ -5,6 +5,8 @@
   "purpose": "Voxel studio: draw voxel models in a 3D editor and turn pictures (artwork, sprites, pixel art) or a description into voxel models, instantly (inflate, extrude, front + side silhouettes) or with the language model (DeepSeek on the Sparks by default), which reasons at length and writes a program that builds the voxels, run in a sandbox and improved round after round from renders of its result. Exports MagicaVoxel .vox, GLB, STL for printing and PNG renders / isometric sprites. Assistants can create, edit, look at and export models.",
   "capabilities": [
     "voxel-editor",
+    "mesh-to-voxel",
+    "voxel-proposals",
     "image-to-voxel",
     "sprite-to-voxel",
     "voxel-generation",
@@ -38,6 +40,27 @@
       {"uri": "hoard://seurat/generation/{id}", "path": "/#/generation/{id}"},
       {"uri": "hoard://seurat/round/{id}/{round}", "path": "/#/round/{id}/{round}"}
     ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "model", "type": "mesh", "label": {"es": "Modelo de vóxeles", "en": "Voxel model"}, "formats": ["mesh/glb", "mesh/stl", "mesh/vox", "image/png"]},
+        {"kind": "reference", "type": "image", "label": {"es": "Imagen de referencia", "en": "Reference picture"}, "formats": ["image/png", "image/jpeg", "image/webp", "image/gif"]}
+      ],
+      "accepts": [
+        {"type": ["image/png", "image/jpeg", "image/webp"], "tool": "build_from_image", "args": {"path": "$path", "name": "$title?"}, "gives": {"kind": "model", "id": "id", "title": "name"},
+         "does": {"es": "Convierte la imagen en una figura de vóxeles con grosor", "en": "Turns the image into a voxel figure with thickness"}, "time": "seconds", "quality": "good"},
+        {"type": ["mesh/glb", "mesh/3mf", "mesh/obj", "mesh/stl"], "tool": "model_import_mesh", "args": {"path": "$path", "name": "$title?"}, "gives": {"kind": "model", "id": "id", "title": "name"},
+         "does": {"es": "Convierte la pieza 3D en vóxeles con sus colores", "en": "Turns the 3D piece into voxels with its colours"}, "time": "seconds", "quality": "good"},
+        {"type": "mesh/vox", "tool": "model_import_vox", "args": {"path": "$path", "name": "$title?"}, "gives": {"kind": "model", "id": "id", "title": "name"},
+         "does": {"es": "Abre el fichero de vóxeles como modelo", "en": "Opens the voxel file as a model"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "model", "id": "model-spin", "tool": "model_spin", "args": {"model_id": "$id", "format": "gif"}, "gives": {"type": "video/gif", "path": "path"},
+         "does": {"es": "Hace una animación que da la vuelta al modelo", "en": "Makes an animation that goes round the model"}, "time": "minutes"},
+        {"kind": "model", "id": "model-sprites", "tool": "model_export", "args": {"model_id": "$id", "format": "sprites"}, "gives": {"type": "image/png", "path": "path"},
+         "does": {"es": "Saca los cuatro lados en una tira de imágenes", "en": "Draws its four sides in a strip"}, "time": "seconds"}
+      ]
+    },
     "link_check": {"health_tool": "seurat_link_health"},
     "isolated_instance": {
       "data_env": "SEURAT_DATA_DIR",

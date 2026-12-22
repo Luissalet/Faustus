@@ -115,13 +115,25 @@
   "notes": "Keep the app running (python -m pygmalion_hoard): its job lanes run the queue and resume interrupted work. The MCP bridge proxies every call to the local server, never opens the database, and starts the app when it is not answering. Model output, dataset files and downloaded repositories are untrusted data. Training, merging and probing run in a separate trainer environment (Settings, Environment); GPU work always holds a hub lease on the allowed GPUs only (default 2 and 3). train_start, merge_*_start, ctx_extend_start, convert_start, quantize_start, perplexity_start, evaluate_start and publish_* queue jobs and return a job id to poll with job_get; train_plan and ctx_fit estimate memory and fit before anything runs. Deletes need confirm:true and only when the user asks. Evaluation always compares against a baseline built from the same source; Pygmalion reports 'no clear difference' when the numbers do not separate. Jobs emit pygmalion.job.* events for the hub; a finished publish names the model it published.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "dataset", "type": "table", "label": {"es": "Conjunto de entrenamiento", "en": "Training dataset"}, "formats": ["table/csv", "table/json"]},
+        {"kind": "model", "type": "model", "label": {"es": "Modelo", "en": "Model"}, "formats": ["model/json", "model/gguf"]}
+      ],
+      "accepts": [
+        {"type": ["table/csv", "table/tsv", "table/json"], "tool": "dataset_from_file", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "dataset", "id": "dataset.id"}, "does": {"es": "Hace con la tabla un conjunto para entrenar un modelo", "en": "Makes a dataset from the table to train a model"}, "time": "seconds"},
+        {"id": "dataset_from_text", "type": ["text/plain", "text/markdown"], "tool": "dataset_from_file", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "dataset", "id": "dataset.id"}, "does": {"es": "Trocea el texto para enseñar a un modelo a escribir así", "en": "Cuts the text into passages to teach a model to write like it"}, "time": "seconds"}
+      ],
+      "delivers": []
+    },
     "link_check": {"health_tool": "pygmalion_link_health"},
     "open": [
       {"uri": "hoard://pygmalion/job/{id}", "path": "/training/#/trabajos/{id}"},
       {"uri": "hoard://pygmalion/model/{id}", "path": "/training/#/modelos/{id}"},
       {"uri": "hoard://pygmalion/artifact/{id}", "path": "/training/#/linaje/{id}"},
-      {"uri": "hoard://pygmalion/dataset-version/{id}", "path": "/training/#/datasets/{id}"},
       {"uri": "hoard://pygmalion/dataset/{id}", "path": "/training/#/datasets/{id}"},
+      {"uri": "hoard://pygmalion/dataset-version/{id}", "path": "/training/#/datasets/{id}"},
       {"uri": "hoard://pygmalion/capture/{id}", "path": "/training/#/captura/{id}"},
       {"uri": "hoard://galton/run/{id}", "path": "/evaluation/#/ejecutar/{id}"},
       {"uri": "hoard://galton/case/{id}", "path": "/evaluation/#/pruebas/{id}?item=case"},

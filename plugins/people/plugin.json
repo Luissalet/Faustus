@@ -5,6 +5,10 @@
   "purpose": "Personal CRM: who people are, what to remember about them, when you last talked and what to follow up on, all stored locally.",
   "capabilities": ["people", "aliases", "facts", "interactions", "reminders", "birthdays", "circles", "search", "conversation_brief", "commitments", "commitments_from_meetings", "commitment_delivery", "shared_things", "commitments_from_text", "commitments_from_messages", "commitments_digest", "people_from_minutes", "last_contact_from_mail", "gift_ideas", "gift_watch", "family_agenda", "duplicate_people", "special_dates", "daily_nudges", "cooling_contacts", "prepare_to_meet", "vcard_import", "last_contact_from_whatsapp", "contexts", "context_capture", "context_reminders", "photos", "receive_contact", "receive_deadline", "family_materials"],
   "x-family": {
+    "news": [
+      {"id": "keep-promise", "since": "2026-12-22", "says": {"es": "Cumple lo que prometiste: eliges la cosa, de cualquier app, y el correo sale con ella puesta", "en": "Keep a promise: pick the thing, from any app, and the mail goes with it attached"}, "try": {"open": "/#/compromisos"}, "words": "compromiso deber entregar mandar enviar adjunto correo pendiente"},
+      {"id": "in-common", "since": "2026-12-22", "says": {"es": "La ficha de cada persona junta los papeles, fotos y proyectos que tenéis en común", "en": "Each person's card gathers the papers, photos and projects you share"}, "try": {"open": "/#/personas"}, "words": "amigo cliente juntos fotos documentos enlaces vuestro"}
+    ],
     "materials": {
       "v": 1,
       "things": [
@@ -39,6 +43,9 @@
       "port_env": "PEOPLE_PORT"
     },
     "agenda": true,
+    "agenda_add": [
+      {"kind": "reminder", "label": {"es": "Recordatorio en People", "en": "Reminder in People"}, "words": ["llamar a", "escribir a", "felicitar", "hablar con", "call", "text", "write to"]}
+    ],
     "copilot": {
       "provider": "faustus",
       "contract": "1.0",
@@ -47,6 +54,7 @@
     },
     "open": [
       {"uri": "hoard://people/person/{id}", "path": "/#/personas/{id}?marcar=person-{id}"},
+      {"uri": "hoard://people/person/{id}", "locator": "proposal:{proposal}", "path": "/#/personas/{id}?propuesta={proposal}"},
       {"uri": "hoard://people/context/{id}", "path": "/#/contextos/{id}?marcar=context-{id}"},
       {"uri": "hoard://people/commitment/{id}", "path": "/#/abrir/commitment/{id}"},
       {"uri": "hoard://people/gift/{id}", "path": "/#/abrir/gift/{id}"},

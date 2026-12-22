@@ -120,6 +120,7 @@
         "funes_link_health",
         "scribe_correct",
         "scribe_speaker",
+        "scribe_voices",
         "scribe_import_transcript",
         "minutes_edit",
         "proposal_open",

@@ -1,12 +1,34 @@
 {
   "schema": 1,
   "x-family": {
+    "open": [
+      {"uri": "hoard://hyde/script/{id}", "path": "/#scripts/{id}"}
+    ],
+    "materials": {
+      "things": [
+        {"kind": "script", "type": "text", "label": {"es": "Guion", "en": "Script"}, "formats": ["text/markdown", "text/plain"]}
+      ],
+      "accepts": [
+        {"type": ["text/markdown", "text/plain"], "tool": "script_create",
+         "args": {"text": "$text", "title": "$title?", "source": "$origin?"},
+         "gives": {"kind": "script", "id": "id", "title": "title"},
+         "does": {"es": "Lo prepara como guion para ensayarlo ante la cámara", "en": "Prepares it as a script to rehearse in front of the camera"},
+         "time": "seconds"},
+        {"type": ["document/pdf", "document/docx", "document/odt", "document/epub", "document/rtf", "document/html", "deck/pptx"],
+         "tool": "script_create", "id": "script_document",
+         "args": {"path": "$path", "title": "$title?", "source": "$origin?"},
+         "gives": {"kind": "script", "id": "id", "title": "title"},
+         "does": {"es": "Saca el texto como guion, con sus apartados", "en": "Takes its text out as a script, with its sections"},
+         "time": "seconds", "quality": "good"}
+      ]
+    },
+    "isolated_instance": {"data_env": "HYDE_DATA_DIR", "port_env": "HYDE_PORT", "token_env": "HYDE_TOKEN_FILE"},
     "hosted": {"ok": false, "why": {"es": "El avatar y la voz se quedan cargados en la gráfica.", "en": "The avatar and the voice stay loaded on the graphics card."}}
   },
   "id": "hyde",
   "name": "Hyde's Hoard",
   "purpose": "Local written and spoken conversations and blind style review with audience-scoped demo evidence.",
-  "capabilities": ["written-double", "persona-sheet", "cited-recall", "blind-style-review", "voice-conversation", "guided-rehearsal"],
+  "capabilities": ["written-double", "persona-sheet", "cited-recall", "blind-style-review", "voice-conversation", "guided-rehearsal", "rehearsal-scripts", "teleprompter"],
   "placeholders": ["HYDE_DIR", "APP_URL", "TOKEN_FILE", "PYTHON"],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5254",

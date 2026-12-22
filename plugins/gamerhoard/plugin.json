@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "gamerhoard",
   "name": "GamerHoard",
-  "purpose": "Biblioteca local de videojuegos: sesiones y tiempo jugado, catálogo RAWG opcional, seguimiento, DLC, estadísticas e importación de Steam.",
+  "purpose": "Biblioteca local de videojuegos: sesiones y tiempo jugado, dónde se dejó cada juego, catálogo RAWG opcional, seguimiento, DLC, estadísticas e importación de Steam.",
   "capabilities": [
     "games",
     "library",
@@ -69,13 +69,14 @@
     "args": [
       "{GAMERHOARD_DIR}/mcp/server.mjs"
     ],
-    "env": {},
+    "env": { "GAMERHOARD_URL": "{APP_URL}" },
     "optional_env": [
       "RAWG_API_KEY",
       "GAMERHOARD_DATA_FILE"
     ]
   },
   "x-family": {
+    "milestones": {"v": 1},
     "link_check": {
       "health_tool": "gamerhoard_link_health"
     },
@@ -293,7 +294,7 @@
             "en": "Adds the games of the sheet and gathers them in a collection"
           },
           "time": "seconds",
-          "quality": "good"
+          "quality": "guess"
         },
         {
           "id": "cover",

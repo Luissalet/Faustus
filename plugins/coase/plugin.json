@@ -310,7 +310,7 @@
             "en": "Reads the table's accounts into the dossier's figures"
           },
           "time": "seconds",
-          "quality": "good"
+          "quality": "guess"
         },
         {
           "type": [
@@ -389,7 +389,8 @@
             "es": "Crea una cartera con las posiciones de la tabla",
             "en": "Creates a portfolio from the table's holdings"
           },
-          "time": "seconds"
+          "time": "seconds",
+          "quality": "guess"
         },
         {
           "type": "table/csv",
@@ -408,7 +409,8 @@
             "es": "Guarda la tabla como serie para analizarla",
             "en": "Keeps the table as a series to analyse"
           },
-          "time": "seconds"
+          "time": "seconds",
+          "quality": "guess"
         }
       ],
       "delivers": [
@@ -471,7 +473,21 @@
           "time": "seconds"
         }
       ]
-    }
+    },
+    "news": [
+      {
+        "id": "dossiers-that-keep-up",
+        "since": "2026-12-22",
+        "says": {
+          "es": "Vuelve a leer las fuentes de un expediente: si una web o una tabla ha cambiado, te propone el texto, las cifras y las conclusiones que tocan",
+          "en": "Read a dossier's sources again: when a page or a table has changed, it offers you the text, the figures and the conclusions that change with it"
+        },
+        "try": {
+          "open": "/dossiers/"
+        },
+        "words": "empresa expediente fuentes web cambio actualizar vigilar proveedor cifras informe"
+      }
+    ]
   },
   "mcp": {
     "transport": "stdio",

@@ -2,27 +2,48 @@
   "schema": 1,
   "id": "cyrano",
   "name": "Boltagon's Hoard",
-  "purpose": "Local dictation, timed transcripts of recordings, subtitles and text to speech.",
+  "purpose": "Local dictation, timed transcripts of recordings, subtitles, text to speech and a list to listen to with things of any app.",
   "capabilities": [
     "dictation",
     "voice-input",
     "speech-to-text",
     "text-to-speech",
     "cast-reading",
+    "character-voices",
     "structured-dictation",
     "transcript-library",
+    "listening-list",
     "subtitles"
   ],
   "x-family": {
+    "isolated_instance": {"data_env": "BOLTAGON_DATA_DIR", "port_env": "BOLTAGON_PORT", "token_env": "BOLTAGON_TOKEN_FILE"},
+    "travel": {
+      "ok": true, "suggested": true, "left": ["models", "voice-cache"], "extras": ["processor", "documents"],
+      "env": {"BOLTAGON_STT_ENGINE": "cpu", "BOLTAGON_TTS_ENGINE": "kokoro", "BOLTAGON_READING_ENGINE": "auto", "BOLTAGON_KOKORO_DIR": "{data}/models/kokoro"},
+      "after": [["venv/bin/python", "-m", "boltagon_hoard.speech_models", "--data-dir", "data"]],
+      "loses": [{"es": "Las voces de la gráfica: escucha y habla con el procesador.", "en": "The graphics card's voices: it listens and speaks with the processor."}]
+    },
     "hosted": {"ok": false, "why": {"es": "Las voces se quedan cargadas en la gráfica.", "en": "The voices stay loaded on the graphics card."}},
     "copilot": true,
+    "offline": true,
+    "news": [
+      {"id": "who-speaks", "since": "2026-12-22",
+       "says": {"es": "Boltagon distingue las voces de una llamada o una grabación y recuerda de quién es cada una",
+                "en": "Boltagon tells apart the voices of a call or a recording and remembers whose each one is"},
+       "try": {"open": "/#/transcripciones"}, "words": "hablantes quién habla separar voces reconocer transcripción"},
+      {"id": "listen-without-a-connection", "since": "2026-12-22",
+       "says": {"es": "Boltagon prepara artículos y capítulos de todas las apps para escucharlos en el móvil sin conexión, y sigue por donde ibas",
+                "en": "Boltagon gets articles and chapters of every app ready to listen to on a phone without a connection, and goes on where you were"},
+       "try": {"open": "/#/escuchar/nueva"}, "words": "escuchar audiolibro podcast leer en voz alta viaje avión sin cobertura sin conexión"}
+    ],
     "canonical_id": "boltagon",
     "open": [
       {"uri": "hoard://boltagon/transcript/{id}", "locator": "phrase:{phrase}", "path": "/#/t/{id}?phrase={phrase}"},
       {"uri": "hoard://boltagon/transcript/{id}", "locator": "ms:{at}", "path": "/#/t/{id}?at={at}"},
       {"uri": "hoard://boltagon/transcript/{id}", "path": "/#/t/{id}"},
       {"uri": "hoard://boltagon/reading/{id}", "locator": "ms:{at}", "path": "/#/escuchar/{id}?at={at}"},
-      {"uri": "hoard://boltagon/reading/{id}", "path": "/#/escuchar/{id}"}
+      {"uri": "hoard://boltagon/reading/{id}", "path": "/#/escuchar/{id}"},
+      {"uri": "hoard://boltagon/voice/{id}", "path": "/#/escuchar/nueva?personaje={id}"}
     ],
     "materials": {
       "v": 1,
@@ -30,19 +51,27 @@
         {"kind": "transcript", "type": "text", "label": {"es": "Transcripción", "en": "Transcript"},
          "formats": ["text/markdown", "text/plain", "text/srt", "text/vtt", "audio/wav", "audio/mp3", "audio/ogg"]},
         {"kind": "reading", "type": "audio", "label": {"es": "Lectura en voz alta", "en": "Reading aloud"},
-         "formats": ["audio/mp3", "audio/wav", "audio/m4a", "audio/ogg", "text/markdown", "text/plain", "text/srt"]}
+         "formats": ["audio/mp3", "audio/wav", "audio/m4a", "audio/ogg", "text/markdown", "text/plain", "text/srt"]},
+        {"kind": "voice", "type": "voice", "label": {"es": "Voz de personaje", "en": "Voice of a character"},
+         "formats": ["voice/json", "audio/wav"]}
       ],
       "accepts": [
+        {"type": ["character/json"], "tool": "voice_from_character",
+         "args": {"character": "$json", "source": "$uri?"}, "reads": ["voice", "age", "temper"],
+         "gives": {"kind": "voice", "id": "id", "title": "name"},
+         "does": {"es": "Le da la voz que le va, distinta de las de los demás", "en": "Gives them the voice that fits, unlike the others'"},
+         "time": "seconds", "quality": "good",
+         "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}]},
         {"type": ["audio", "video"], "tool": "transcript_create", "args": {"path": "$path", "title": "$title?"},
          "gives": {"kind": "transcript", "id": "id", "title": "title"},
          "does": {"es": "Transcribe la grabación por frases, con sus tiempos", "en": "Transcribes the recording as timed phrases"},
-         "time": "minutes", "needs": ["gpu"], "quality": "good",
+         "time": "minutes", "quality": "good",
          "wait": {"job": "id", "tool": "transcript_get", "args": {"transcript_id": "$job"}, "state": "status",
                   "done": ["done"], "failed": ["error", "cancelled"], "every_s": 3}},
         {"type": ["text/markdown", "text/plain"], "tool": "listening_create",
          "args": {"text": "$text", "title": "$title?", "source": "$origin?"},
          "gives": {"kind": "reading", "id": "id", "title": "title"},
-         "does": {"es": "Lee el texto en voz alta y lo guarda para escucharlo", "en": "Reads the text aloud and keeps it to listen"},
+         "does": {"es": "Lee el texto en voz alta y lo deja en la lista para escuchar", "en": "Reads the text aloud and leaves it in the list to listen to"},
          "time": "minutes",
          "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}],
          "wait": {"job": "id", "tool": "listening_get", "args": {"reading_id": "$job"}, "state": "state",
@@ -51,11 +80,21 @@
          "tool": "listening_create", "id": "listening_document",
          "args": {"path": "$path", "title": "$title?", "source": "$origin?"},
          "gives": {"kind": "reading", "id": "id", "title": "title"},
-         "does": {"es": "Lee el documento en voz alta, con sus capítulos", "en": "Reads the document aloud, with its chapters"},
+         "does": {"es": "Lee el documento en voz alta, con sus capítulos, y lo deja en la lista para escuchar", "en": "Reads the document aloud, with its chapters, and leaves it in the list to listen to"},
          "time": "minutes",
          "asks": [{"arg": "voice", "label": {"es": "Voz", "en": "Voice"}, "required": false}],
          "wait": {"job": "id", "tool": "listening_get", "args": {"reading_id": "$job"}, "state": "state",
-                  "done": ["done"], "failed": ["error", "cancelled"], "every_s": 2}}
+                  "done": ["done"], "failed": ["error", "cancelled"], "every_s": 2}},
+        {"type": "link", "tool": "listening_add", "id": "listening_page",
+         "args": {"url": "$url"},
+         "gives": {"kind": "reading", "id": "reading.id", "title": "reading.title"},
+         "does": {"es": "Deja la página en la lista para escuchar", "en": "Leaves the page in the list to listen to"},
+         "time": "seconds", "needs": ["internet"]},
+        {"type": "audio", "tool": "listening_add", "id": "listening_sound",
+         "args": {"path": "$path", "title": "$title?", "source": "$origin?"},
+         "gives": {"kind": "reading", "id": "reading.id", "title": "reading.title"},
+         "does": {"es": "Deja la grabación en la lista para escuchar", "en": "Leaves the recording in the list to listen to"},
+         "time": "seconds"}
       ],
       "delivers": []
     },
@@ -130,7 +169,7 @@
       "CYRANO_TOKEN_FILE"
     ]
   },
-  "notes": "Use speech_transcribe for a turn, transcribe_file/status/cancel for file jobs whose result is not kept, and transcript_create/get/edit/export/send for a recording that is reviewed, turned into subtitles or sent to minutes. Use voice_tts for a WAV. To read a chapter with a voice per character, use reading_voices, reading_cast_suggest, reading_prepare and reading_export. Use dictation_understand, dictation_audio or dictation_session_open for structured dictation. The caller chooses follow-up questions and application actions.",
+  "notes": "Use speech_transcribe for a turn, transcribe_file/status/cancel for file jobs whose result is not kept, and transcript_create/get/edit/export/send for a recording that is reviewed, turned into subtitles or sent to minutes. Use dictation_deliver to take a note or a transcript to another app. Use voice_tts for a WAV. To read a chapter with a voice per character, use reading_voices, reading_cast_suggest, reading_prepare and reading_export. To give a character of a world a voice of their own, use voice_from_character and character_voice_say. To put a page, a chapter, a document or a recording of any app in the list to listen to, use listening_add with its hoard:// address (style talk for a conversation between two voices), and listening_queue with minutes for what fits in a while. Use dictation_understand, dictation_audio or dictation_session_open for structured dictation. The caller chooses follow-up questions and application actions.",
   "x-knowledge": {
     "writes": [],
     "events": []

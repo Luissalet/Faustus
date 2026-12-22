@@ -162,6 +162,12 @@
       "contract": "1.0",
       "panel": "/api/copilot/panel.js"
     },
+    "news": [
+      {"id": "voices-apart", "since": "2026-12-22",
+       "says": {"es": "En una reunión grabada ya se sabe quién dijo cada cosa, y reconoce a quien nombraste otra vez",
+                "en": "A recorded meeting now says who said each thing, and knows the people you named before"},
+       "try": {"open": "/audio/#/sesiones"}, "words": "hablantes separar voces quién habla transcripción reconocer"}
+    ],
     "absorbs": [
       "argus",
       "echo",
@@ -213,7 +219,7 @@
       },
       {
         "uri": "hoard://talos/day/{id}",
-        "path": "/activity/#/today?day={id}"
+        "path": "/activity/#/today/{id}"
       },
       {
         "uri": "hoard://talos/investigation/{id}",
@@ -221,11 +227,11 @@
       },
       {
         "uri": "hoard://talos/incident/{id}",
-        "path": "/services/#/incidentes/{id}"
+        "path": "/services/#/incidents/{id}"
       },
       {
         "uri": "hoard://talos/site/{id}",
-        "path": "/services/#/sitios/{id}"
+        "path": "/services/#/sites/{id}"
       }
     ],
     "materials": {

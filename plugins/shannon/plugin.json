@@ -5,6 +5,10 @@
   "purpose": "Small electronics and mechatronics: wiring, electrical limits and firmware pin use checked together; sensor accuracy with tolerances; firmware lookup tables; physical test bands; enclosure specs for the 3D studio.",
   "capabilities": [
     "netlist-checks",
+    "live-check",
+    "design-proposals",
+    "case-fit",
+    "firmware-fit",
     "kicad-netlist-import",
     "pin-capabilities",
     "pin-voltage-limits",
@@ -55,6 +59,21 @@
   "notes": "Integrated in main. Explicit startup only; MCP discovery starts no HTTP app. The canonical family copilot relays the conversation to Faustus; no separate model or loop.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "design", "type": "design", "label": {"es": "Diseño electrónico", "en": "Electronic design"}, "formats": ["table/csv", "image/svg", "data/json"]},
+        {"kind": "record", "type": "document", "label": {"es": "Comprobación de un circuito", "en": "Circuit check"}, "formats": ["text/markdown", "table/csv", "data/json"]}
+      ],
+      "accepts": [
+        {"type": "mesh/stl", "tool": "shannon_case_fits", "args": {"path": "$path", "name": "$title?"}, "gives": {"type": "data/json", "json": "boards"}, "answers": {"es": "¿Cabe alguna de mis placas?", "en": "Does any of my boards fit?"}, "does": {"es": "Mide el hueco de la caja y dice qué placas de los diseños guardados caben", "en": "Measures the room in the case and says which boards of the saved designs fit"}, "time": "seconds"},
+        {"type": "code/text", "tool": "shannon_firmware_fits", "args": {"source": "$text", "name": "$title?"}, "gives": {"type": "data/json", "json": "designs"}, "answers": {"es": "¿Encaja con mi placa?", "en": "Does it match my board?"}, "does": {"es": "Compara las patillas que usa el firmware con los diseños guardados", "en": "Compares the pins the firmware uses with the saved designs"}, "time": "seconds"},
+        {"type": "item", "tool": "shannon_part_needed", "args": {"name": "$title", "about": "$uri"}, "gives": {"type": "data/json", "json": "uses"}, "answers": {"es": "¿Qué circuito la necesita?", "en": "Which circuit needs it?"}, "does": {"es": "Busca los diseños guardados que llevan esa pieza y cuántas hacen falta", "en": "Finds the saved designs that use the part and how many are needed"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "design", "tool": "shannon_firmware_header", "args": {"address": "$uri"}, "gives": {"type": "code/text", "text": "header"}, "does": {"es": "Genera la tabla de conversión del sensor para el firmware", "en": "Generates the sensor lookup table for the firmware"}, "time": "seconds"}
+      ]
+    },
     "handoffs": [
       {"v": 1, "tool": "attach_enclosure", "accepts": ["vulcan/model", "maxwell/record"], "result_kind": "shannon/record"}
     ],

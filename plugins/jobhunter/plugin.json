@@ -3,7 +3,7 @@
   "id": "jobhunter",
   "name": "Jobhunter's Hoard",
   "purpose": "Track job searches, applications, answers and context through the Jobhunter MCP bridge.",
-  "capabilities": ["contexts", "jobs", "applications", "answers"],
+  "capabilities": ["contexts", "jobs", "applications", "answers", "interviews"],
   "placeholders": ["JOBHUNT_DIR", "APP_URL", "TOKEN_FILE"],
   "defaults": {
     "APP_URL": "http://127.0.0.1:5178",
@@ -39,6 +39,24 @@
       { "v": 1, "tool": "application_attach_record", "accepts": ["document", "deliverable"], "result_kind": "job" },
       { "v": 1, "tool": "agenda_apply_change", "accepts": ["reminder"], "result_kind": "job" }
     ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "job", "type": "task", "label": {"es": "Candidatura", "en": "Application"}, "formats": ["text/markdown", "task/json", "deadline/ics", "card/csv", "link/url"]},
+        {"kind": "cv", "type": "document", "label": {"es": "CV adaptado", "en": "Tailored CV"}, "formats": ["text/markdown", "document/html"]},
+        {"kind": "cover", "type": "document", "label": {"es": "Carta de presentación", "en": "Cover letter"}, "formats": ["text/markdown", "document/html"]},
+        {"kind": "letter", "type": "text", "label": {"es": "Plantilla de carta", "en": "Letter template"}, "formats": ["text/markdown"]},
+        {"kind": "context", "type": "data", "label": {"es": "Búsqueda", "en": "Job search"}, "formats": ["text/markdown"]}
+      ],
+      "accepts": [
+        {"type": "link/url", "tool": "capture_offer_address", "args": {"address": "$url"}, "gives": {"kind": "job", "id": "job.id", "title": "job.title"}, "does": {"es": "Lee la oferta y la guarda como candidatura", "en": "Reads the offer and keeps it as an application"}, "time": "seconds", "needs": ["internet"]},
+        {"kinds": ["links/link"], "tool": "capture_offer_address", "id": "offer_from_saved_link", "args": {"address": "$uri"}, "gives": {"kind": "job", "id": "job.id", "title": "job.title"}, "does": {"es": "Guarda la oferta del enlace como candidatura, con su origen", "en": "Keeps the offer of the link as an application, with its source"}, "time": "seconds", "needs": ["internet"]},
+        {"type": ["table/csv", "table/tsv"], "tool": "import_applications", "args": {"text": "$text"}, "gives": {"kind": "job", "id": "jobs.0.id", "title": "jobs.0.title"}, "does": {"es": "Añade las filas como candidaturas", "en": "Adds the rows as applications"}, "time": "seconds"},
+        {"type": ["document", "deck", "text", "page", "image", "data", "table", "card"], "tool": "link_application_reference", "into": "job", "args": {"jobId": "$into", "document": {"uri": "$uri"}, "purpose": "$title?"}, "does": {"es": "Lo deja enlazado en la candidatura", "en": "Links it to the application"}, "time": "seconds"},
+        {"kinds": ["people/person"], "tool": "set_application_contact", "into": "job", "args": {"action": "link", "jobId": "$into", "id": "$id", "name": "$title?"}, "does": {"es": "Añade a la persona como contacto de la candidatura", "en": "Adds the person as a contact of the application"}, "time": "seconds"}
+      ],
+      "delivers": []
+    },
     "open": [
       {
         "uri": "hoard://jobhunter/job/{id}",
@@ -68,6 +86,8 @@
         "uri": "hoard://jobhunter/agenda/{view}",
         "path": "/#/agenda/{view}"
       },
+      { "uri": "hoard://jobhunter/cv/{id}", "path": "/#/job/{id}?at=section:draft" },
+      { "uri": "hoard://jobhunter/cover/{id}", "path": "/#/job/{id}?at=section:draft" },
       {
         "uri": "hoard://jobhunter/context/{id}",
         "path": "/#/context/{id}"

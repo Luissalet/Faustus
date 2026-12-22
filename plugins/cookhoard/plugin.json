@@ -107,6 +107,11 @@
     ]
   },
   "x-family": {
+    "news": [
+      {"id": "fit-week", "since": "2026-12-22", "says": {"es": "El menú se ajusta a tu agenda: las tardes ocupadas llevan un plato rápido y lo que caduca se cocina a tiempo", "en": "The menu fits your agenda: busy evenings get a quick dish and what expires is cooked in time"},
+        "try": {"open": "/#/menu"}, "words": "menú semana agenda cena rápida caduca despensa ajustar"}
+    ],
+    "milestones": {"v": 1},
     "link_check": {"health_tool": "cookhoard_link_health"},
     "agenda": true,
     "materials": {
@@ -123,12 +128,12 @@
       ],
       "accepts": [
         {"type": "recipe/json", "tool": "import_recipe_jsonld", "args": {"json_ld": "$text"}, "gives": {"kind": "recipe", "uri": "uri"}, "does": {"es": "Guarda la receta en el recetario", "en": "Saves the recipe in the cookbook"}, "time": "seconds"},
-        {"type": ["text/plain", "text/markdown", "page/markdown"], "tool": "import_recipe_text", "args": {"text": "$text", "title": "$title?", "url": "$uri?"}, "gives": {"kind": "recipe-draft", "uri": "uri"}, "does": {"es": "Lee la receta del texto y la deja para revisar", "en": "Reads the recipe in the text and leaves it to review"}, "time": "seconds", "quality": "good"},
+        {"type": ["text/plain", "text/markdown", "page/markdown"], "tool": "import_recipe_text", "args": {"text": "$text", "title": "$title?", "url": "$uri?"}, "gives": {"kind": "recipe-draft", "uri": "uri"}, "does": {"es": "Lee la receta del texto y la deja para revisar", "en": "Reads the recipe in the text and leaves it to review"}, "time": "seconds", "quality": "guess"},
         {"type": "link/url", "tool": "import_recipe_url", "args": {"url": "$url"}, "gives": {"kind": "recipe", "uri": "uri"}, "does": {"es": "Saca la receta de la página o del vídeo", "en": "Takes the recipe from the page or the video"}, "time": "minutes", "needs": ["internet"], "quality": "good"},
-        {"type": ["image", "document/pdf", "document/docx"], "tool": "import_recipe_file", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "recipe-draft", "uri": "uri"}, "does": {"es": "Lee la receta de la foto o del documento y la deja para revisar", "en": "Reads the recipe in the photo or document and leaves it to review"}, "time": "minutes", "quality": "good"},
-        {"type": ["image", "document/pdf"], "tool": "ticket_import_file", "args": {"path": "$path"}, "gives": {"kind": "ticket", "id": "ticket.id"}, "does": {"es": "Lee el ticket y lleva la compra a la despensa", "en": "Reads the receipt and puts the groceries in the pantry"}, "time": "minutes", "quality": "good"},
-        {"type": "text/plain", "tool": "ticket_import_text", "args": {"text": "$text"}, "gives": {"kind": "ticket", "id": "ticket.id"}, "does": {"es": "Lee el ticket pegado y lleva la compra a la despensa", "en": "Reads the pasted receipt and puts the groceries in the pantry"}, "time": "seconds", "quality": "good"},
-        {"type": ["text/plain", "text/markdown"], "tool": "shopping_import_text", "args": {"text": "$text"}, "gives": {"kind": "shopping", "uri": "list.uri"}, "does": {"es": "Añade cada línea a la lista de la compra", "en": "Adds each line to the shopping list"}, "time": "seconds"},
+        {"type": ["image", "document/pdf", "document/docx"], "tool": "import_recipe_file", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "recipe-draft", "uri": "uri"}, "does": {"es": "Lee la receta de la foto o del documento y la deja para revisar", "en": "Reads the recipe in the photo or document and leaves it to review"}, "time": "minutes", "quality": "guess", "uses": ["kafka"]},
+        {"type": ["image", "document/pdf"], "tool": "ticket_import_file", "args": {"path": "$path"}, "gives": {"kind": "ticket", "id": "ticket.id"}, "does": {"es": "Lee el ticket y lleva la compra a la despensa", "en": "Reads the receipt and puts the groceries in the pantry"}, "time": "minutes", "quality": "guess", "uses": ["kafka"]},
+        {"type": "text/plain", "tool": "ticket_import_text", "args": {"text": "$text"}, "gives": {"kind": "ticket", "id": "ticket.id"}, "does": {"es": "Lee el ticket pegado y lleva la compra a la despensa", "en": "Reads the pasted receipt and puts the groceries in the pantry"}, "time": "seconds", "quality": "guess"},
+        {"type": ["text/plain", "text/markdown"], "tool": "shopping_import_text", "args": {"text": "$text"}, "gives": {"kind": "shopping", "uri": "list.uri"}, "does": {"es": "Añade cada línea a la lista de la compra", "en": "Adds each line to the shopping list"}, "time": "seconds", "quality": "guess"},
         {"type": ["item", "product"], "tool": "shopping_add_lines", "args": {"items": [{"name": "$title", "source": {"uri": "$uri", "title": "$title"}}]}, "gives": {"kind": "shopping", "uri": "list.uri"}, "does": {"es": "Lo apunta en la lista de la compra", "en": "Adds it to the shopping list"}, "time": "seconds"}
       ],
       "delivers": [

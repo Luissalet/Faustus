@@ -401,7 +401,36 @@
           "quality": "guess"
         }
       ]
-    }
+    },
+    "news": [
+      {
+        "id": "develop",
+        "since": "2026-12-22",
+        "says": {
+          "es": "Revela tus fotos con la luz y el color que quieras; el original no se toca",
+          "en": "Develop your photos with the light and colour you want; the original stays as it is"
+        },
+        "try": {
+          "open": "/photos/"
+        },
+        "words": "retocar editar foto brillo contraste recortar enderezar exposicion crop retouch"
+      },
+      {
+        "id": "retouch-together",
+        "since": "2026-12-22",
+        "says": {
+          "es": "Pide un retoque y míralo sobre la foto: te quedas con cada ajuste o lo quitas",
+          "en": "Ask for a retouch and see it on the photo: keep or drop each setting"
+        },
+        "try": {
+          "ask": {
+            "es": "Mira mi última foto y propón cómo mejorar su luz y su encuadre",
+            "en": "Look at my latest photo and propose how to improve its light and crop"
+          }
+        },
+        "words": "propuesta mejorar foto agente retoque arreglar proposal fix"
+      }
+    ]
   },
   "provides": {
     "skills": {

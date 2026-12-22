@@ -24,7 +24,12 @@
     "hosted-reading-links",
     "markdown-document-check",
     "cited-drafts",
-    "chapter-delivery"
+    "chapter-delivery",
+    "cast-reading",
+    "book-setting",
+    "character-knowledge",
+    "book-translation",
+    "beta-readers"
   ],
   "placeholders": [
     "WRITER_DIR",
@@ -86,6 +91,16 @@
     ]
   },
   "x-family": {
+    "model_tasks": {"scene-rehearsal": {"es": "Ensayar una escena", "en": "Rehearsing a scene"}},
+    "news": [
+      {"id": "printed-book", "since": "2026-12-22", "says": {"es": "Tu novela se ve como el libro impreso y sale lista para la imprenta, con cubierta y EPUB", "en": "Your novel shows as the printed book and comes out ready for the printer, with its cover and EPUB"}, "try": {"open": "hoard://writer/project/$id#book", "with": "writer/project"}, "words": "libro imprimir maquetar imprenta pdf epub cubierta lomo pruebas corrector"},
+      {"id": "cut-passages", "since": "2026-12-22", "goal": "write", "weight": 1.5, "says": {"es": "Lo que quitas de un capítulo se guarda en un cajón con su fecha, y se trae de vuelta cuando quieras", "en": "What you take out of a chapter is kept in a drawer with its date, and comes back whenever you like"}, "does": {"es": "Recupera lo que quitaste de tus capítulos", "en": "Recovers what you took out of your chapters"}, "try": {"open": "hoard://writer/project/$id#drawer", "with": "writer/project"}, "words": "recuperar rescatar parrafo frase escena quitar borrar cortar descartar cajon version anterior perdido recover cut deleted passage"},
+      {"id": "cast-reading", "since": "2026-12-22", "says": {"es": "Tu novela se lee en voz alta con una voz distinta para cada personaje", "en": "Your novel is read aloud with a different voice for each character"}, "try": {"ask": {"es": "Haz un audio del último capítulo de mi novela, con una voz por personaje", "en": "Make an audio of the last chapter of my novel, with a voice for each character"}}, "words": "leer escuchar audiolibro voces capitulo narrador reparto dialogos"},
+      {"id": "beta-readers", "since": "2026-12-22", "says": {"es": "Cinco lectores leen tu novela sin saber el final y apuntan dónde se pierden, qué ven venir y qué se quedó sin cerrar", "en": "Five readers read your novel without knowing the end: where they get lost, what they see coming, what was never paid"}, "try": {"ask": {"es": "Que los lectores beta lean mi novela esta noche", "en": "Have the beta readers read my novel tonight"}}, "words": "lectores beta leer novela opinion giro aburrido entender capitulo final suspense margen"},
+      {"id": "who-knows-what", "since": "2026-12-22", "says": {"es": "Avisa cuando un personaje dice algo que todavía no podía saber, y enseña dónde se cuenta", "en": "It warns when a character says something they could not know yet, and shows where it is told"}, "try": {"ask": {"es": "¿Dice alguien en mi novela algo que no podía saber?", "en": "Does anybody in my novel say something they could not know?"}}, "words": "continuidad secreto error trama personaje sabe contradiccion"},
+      {"id": "play-your-novel", "since": "2026-12-22", "says": {"es": "Tu novela se puede jugar: eres uno de sus personajes y los demás tienen sus propios planes", "en": "Your novel can be played: you are one of its characters, and the others have plans of their own"}, "try": {"ask": {"es": "Empieza una partida dentro de mi novela", "en": "Start a game inside my novel"}}, "words": "jugar partida aventura novela personaje mundo dados escena rol"},
+      {"id": "rehearse-scene", "since": "2026-12-22", "says": {"es": "Tus personajes improvisan una escena, y cada uno solo sabe lo que ha vivido hasta esa página", "en": "Your characters improvise a scene, and each one knows only what they have lived up to that page"}, "try": {"ask": {"es": "Ensaya cómo seguiría el último capítulo de mi novela y enséñame dos tomas", "en": "Rehearse how the last chapter of my novel would go on and show me two takes"}}, "words": "ensayo improvisar escena dialogo actores toma personajes hablar bloqueo"}
+    ],
     "materials": {
       "v": 1,
       "things": [
@@ -94,22 +109,32 @@
         {"kind": "place", "type": "place", "label": {"es": "Lugar", "en": "Place"}, "formats": ["place/json", "text/markdown", "image/png"]},
         {"kind": "codex", "type": "text", "label": {"es": "Ficha del Códex", "en": "Codex card"}, "formats": ["text/markdown", "data/json", "image/png"]},
         {"kind": "note", "type": "text", "label": {"es": "Nota", "en": "Note"}, "formats": ["text/markdown", "text/plain"]},
-        {"kind": "map", "type": "image", "label": {"es": "Mapa", "en": "Map"}, "formats": ["image/png"]},
-        {"kind": "project", "type": "document", "label": {"es": "Libro", "en": "Book"}, "formats": ["document/epub", "document/docx", "document/pdf", "text/markdown"]}
+        {"kind": "map", "type": "image", "label": {"es": "Mapa", "en": "Map"}, "formats": ["image/png", "place/relief"]},
+        {"kind": "world", "type": "place", "label": {"es": "Mundo", "en": "World"}, "formats": ["place/relief", "image/png"]},
+        {"kind": "relief", "type": "place", "label": {"es": "Maqueta de un mapa", "en": "Relief model"}, "formats": ["place/relief"]},
+        {"kind": "reading", "type": "text", "label": {"es": "Lectura beta", "en": "Beta reading"}, "formats": ["text/markdown"]},
+        {"kind": "project", "type": "document", "label": {"es": "Libro", "en": "Book"}, "formats": ["document/epub", "document/docx", "document/pdf", "text/markdown"]},
+        {"kind": "translation", "type": "document", "label": {"es": "Libro traducido", "en": "Translated book"}, "formats": ["document/epub", "document/docx", "document/pdf", "text/markdown"]},
+        {"kind": "play", "type": "game", "label": {"es": "Partida", "en": "Game"}, "formats": ["text/markdown", "text/plain"]},
+        {"kind": "rehearsal", "type": "text", "label": {"es": "Ensayo de una escena", "en": "Scene rehearsal"}, "formats": ["text/markdown", "text/plain"]}
       ],
       "accepts": [
         {"id": "chapter", "type": ["text/markdown", "text/plain"], "into": "project", "tool": "wh_create_writing", "args": {"projectId": "$into", "title": "$title", "content": "$text"}, "gives": {"kind": "writing", "id": "id"}, "does": {"es": "Crea un capítulo del libro con el texto", "en": "Creates a chapter of the book with the text"}, "time": "seconds"},
         {"id": "append", "type": ["text/markdown", "text/plain"], "into": "writing", "tool": "wh_append_writing", "args": {"id": "$into", "content": "$text"}, "does": {"es": "Añade el texto al final del capítulo", "en": "Adds the text to the end of the chapter"}, "time": "seconds"},
         {"id": "note", "type": ["text/markdown", "text/plain"], "tool": "wh_create_note", "args": {"inbox": true, "title": "$title?", "text": "$text", "source": "$uri?"}, "gives": {"kind": "note", "id": "id"}, "does": {"es": "Guarda el texto como nota", "en": "Keeps the text as a note"}, "time": "seconds"},
+        {"id": "translate", "type": ["text/markdown", "text/plain"], "tool": "wh_translate_text", "args": {"text": "$text", "title": "$title?"}, "asks": [{"arg": "target", "label": {"es": "Idioma: en-US, fr, de, pt-BR…", "en": "Language: en-US, fr, de, pt-BR…"}, "required": true}], "gives": {"type": "text/markdown", "text": "text", "title": "title"}, "does": {"es": "Traduce el texto a otra lengua en tres pasadas", "en": "Translates the text into another language in three passes"}, "time": "minutes", "needs": ["model"], "quality": "guess"},
         {"id": "document", "type": ["document/docx", "document/epub", "document/pdf"], "into": "project", "tool": "wh_receive_document", "args": {"projectId": "$into", "path": "$path", "name": "$name?"}, "gives": {"kind": "writing", "id": "id"}, "does": {"es": "Importa el documento como capítulos nuevos", "en": "Imports the document as new chapters"}, "time": "seconds", "quality": "good"},
         {"id": "portrait", "type": ["image/png", "image/jpeg", "image/webp"], "into": "character", "tool": "wh_receive_image", "args": {"entryId": "$into", "path": "$path", "name": "$title?", "portrait": true}, "does": {"es": "Pone la imagen de retrato del personaje", "en": "Makes the picture the character’s portrait"}, "time": "seconds"},
         {"id": "place-picture", "type": ["image/png", "image/jpeg", "image/webp"], "into": "place", "tool": "wh_receive_image", "args": {"entryId": "$into", "path": "$path", "name": "$title?", "portrait": true}, "does": {"es": "Pone la imagen en la ficha del lugar", "en": "Puts the picture on the place’s card"}, "time": "seconds"},
         {"id": "character", "type": "character/json", "into": "project", "tool": "wh_receive_card", "args": {"projectId": "$into", "kind": "character", "card": "$json", "uri": "$uri?"}, "gives": {"kind": "character", "id": "id"}, "does": {"es": "Crea la ficha del personaje en el Códex", "en": "Creates the character’s card in the Codex"}, "time": "seconds"},
         {"id": "place", "type": "place/json", "into": "project", "tool": "wh_receive_card", "args": {"projectId": "$into", "kind": "place", "card": "$json", "uri": "$uri?"}, "gives": {"kind": "place", "id": "id"}, "does": {"es": "Crea la ficha del lugar en el Códex", "en": "Creates the place’s card in the Codex"}, "time": "seconds"}
       ],
-      "delivers": []
+      "delivers": [
+        {"id": "beta-readers", "kind": "project", "tool": "wh_beta_read", "args": {"projectId": "$id"}, "wait": {"job": "job", "tool": "wh_beta_read_status", "args": {"job": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "no-model", "stopped", "idle"], "every_s": 20}, "gives": {"kind": "reading", "id": "reading"}, "does": {"es": "Los lectores leen lo que hay de nuevo y apuntan lo que les pasa", "en": "The readers read what is new and note what happens to them"}, "time": "hours", "needs": ["model"], "quality": "guess"}
+      ]
     },
     "link_check": {"health_tool": "writer_link_health"},
+    "record_dir": "..",
     "isolated_instance": {
       "data_env": "WH_USER_DATA_DIR",
       "port_env": "WH_AIBRIDGE_PORT"
@@ -141,7 +166,11 @@
       {"uri": "hoard://borges/document/{id}", "locator": "unit/{unit}", "path": "/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://borges/document/{id}", "path": "/#/open?uri={uri}"},
       {"uri": "hoard://writer/project/{id}", "locator": "writing/{writing}", "path": "/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://writer/project/{id}", "locator": "engine/{engine}", "path": "/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://writer/project/{id}", "locator": "book", "path": "/#/open?uri={uri}&locator={locator}"},
+      {"uri": "hoard://writer/project/{id}", "locator": "drawer", "path": "/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://writer/project/{id}", "path": "/#/open?uri={uri}"},
+      {"uri": "hoard://writer/reading/{id}", "path": "/#/open?uri={uri}"},
       {"uri": "hoard://writer/writing/{id}", "locator": "quote/{quote}", "path": "/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://writer/writing/{id}", "locator": "block/{block}", "path": "/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://writer/writing/{id}", "path": "/#/open?uri={uri}"},
@@ -161,7 +190,10 @@
       {"uri": "hoard://writer/storyboard/{id}", "path": "/#/open?uri={uri}"},
       {"uri": "hoard://writer/biography/{id}", "path": "/#/open?uri={uri}"},
       {"uri": "hoard://writer/seed/{id}", "path": "/#/open?uri={uri}"},
-      {"uri": "hoard://writer/citation/{id}", "path": "/#/open?uri={uri}"}
+      {"uri": "hoard://writer/citation/{id}", "path": "/#/open?uri={uri}"},
+      {"uri": "hoard://writer/rehearsal/{id}", "path": "/#/open?uri={uri}"},
+      {"uri": "hoard://writer/translation/{id}", "path": "/#/open?uri={uri}"},
+      {"uri": "hoard://writer/play/{id}", "path": "/#/open?uri={uri}"}
     ],
     "copilot": {
       "contract_version": "1.0",

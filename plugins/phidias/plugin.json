@@ -21,7 +21,17 @@
     "material-look",
     "model-library",
     "model-directed-sculpt",
-    "added-detail-patterns"
+    "added-detail-patterns",
+    "figure-cutting",
+    "print-joints",
+    "print-bed-packing",
+    "surface-zones",
+    "relief-preview",
+    "picture-relief",
+    "printable-part-detail",
+    "proposals",
+    "scan-cleanup",
+    "scan-real-scale"
   ],
   "x-family": {
     "hosted": true,
@@ -31,7 +41,66 @@
       {"uri": "hoard://phidias/export/{id}", "path": "/#/project/{id}"},
       {"uri": "hoard://phidias/export/{id}/{result}", "path": "/#/project/{id}/result/{result}"},
       {"uri": "hoard://phidias/material/{id}/{material}", "path": "/#/project/{id}/material/{material}"},
-      {"uri": "hoard://phidias/source/{id}", "path": "/#/source/{id}"}
+      {"uri": "hoard://phidias/source/{id}", "path": "/#/source/{id}"},
+      {"uri": "hoard://phidias/cut/{id}", "path": "/cut.html#/cut/{id}"},
+      {"uri": "hoard://phidias/scan/{id}", "path": "/scan.html#/scan/{id}"}
+    ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "project", "type": "mesh", "label": {"es": "Pieza esculpida", "en": "Sculpted part"}, "formats": ["mesh/stl", "mesh/3mf", "mesh/glb", "mesh/obj", "image/png"]},
+        {"kind": "cut", "type": "mesh", "label": {"es": "Figura en piezas", "en": "Figure in parts"}, "formats": ["mesh/3mf", "document/html", "data/zip", "image/png"]},
+        {"kind": "scan", "type": "mesh", "label": {"es": "Escaneo", "en": "Scan"}, "formats": ["mesh/glb", "mesh/3mf", "mesh/stl", "mesh/ply", "image/png"]}
+      ],
+      "accepts": [
+        {"type": ["mesh/stl", "mesh/3mf", "mesh/obj", "mesh/glb"], "tool": "part_detail", "args": {"path": "$path", "name": "$title?", "source_uri": "$uri?"},
+          "gives": {"kind": "project", "id": "id", "title": "name"},
+          "wait": {"job": "job_id", "tool": "job_status", "args": {"job_id": "$job"}, "state": "state", "done": ["done"], "failed": ["error", "cancelled"], "every_s": 2},
+          "asks": [
+            {"arg": "pattern", "label": {"es": "Qué se esculpe", "en": "What is sculpted"}, "required": false, "options": [
+              {"value": "rock", "label": {"es": "Roca", "en": "Rock"}}, {"value": "bricks", "label": {"es": "Ladrillo", "en": "Bricks"}}, {"value": "planks", "label": {"es": "Tablas", "en": "Planks"}},
+              {"value": "carved_wood", "label": {"es": "Madera tallada", "en": "Carved wood"}}, {"value": "bark", "label": {"es": "Corteza", "en": "Bark"}}, {"value": "scales", "label": {"es": "Escamas", "en": "Scales"}},
+              {"value": "cobble", "label": {"es": "Adoquines", "en": "Cobbles"}}, {"value": "tiles", "label": {"es": "Tejas", "en": "Roof tiles"}}, {"value": "moss", "label": {"es": "Musgo", "en": "Moss"}},
+              {"value": "cracks", "label": {"es": "Grietas", "en": "Cracks"}}, {"value": "ripples", "label": {"es": "Ondas", "en": "Ripples"}}, {"value": "flutes", "label": {"es": "Estrías", "en": "Flutes"}}]},
+            {"arg": "depth_mm", "label": {"es": "Profundidad en mm", "en": "Depth in mm"}, "required": false}],
+          "does": {"es": "Esculpe madera, piedra o escamas en los lados de la pieza, sin cambiar sus medidas", "en": "Sculpts wood, stone or scales on the sides of the part, keeping its size"}, "time": "minutes", "quality": "good"},
+        {"type": ["mesh/stl", "mesh/3mf", "mesh/obj", "mesh/ply", "mesh/glb", "mesh/gltf"], "tool": "cut_open", "args": {"path": "$path", "name": "$title?", "uri": "$uri?"},
+          "gives": {"kind": "cut", "id": "id", "title": "name"},
+          "asks": [{"arg": "size_mm", "label": {"es": "Lado mayor en mm", "en": "Longest side in mm"}, "required": false}],
+          "does": {"es": "Busca por dónde partir la figura para imprimirla en piezas que encajan", "en": "Finds where to take the figure apart to print it in parts that fit together"}, "time": "minutes"},
+        {"type": ["mesh/ply", "mesh/glb", "mesh/obj", "mesh/stl"], "id": "scan_open", "tool": "scan_open",
+          "args": {"path": "$path", "name": "$title?", "source_uri": "$uri?", "source_revision": "$revision?", "wait": true},
+          "gives": {"kind": "scan", "id": "id", "title": "name"},
+          "does": {"es": "Limpia el escaneo de un objeto y lo deja cerrado y a su tamaño para imprimirlo", "en": "Cleans the scan of an object and leaves it closed and at its real size to print"}, "time": "minutes", "quality": "good"},
+        {"type": ["mesh/stl", "mesh/3mf", "mesh/obj", "mesh/glb"], "id": "project_open", "tool": "project_create", "args": {"source": "$path", "name": "$title?"},
+          "gives": {"kind": "project", "id": "id", "title": "name"},
+          "does": {"es": "Abre el modelo para elegir a mano dónde y cómo se esculpe", "en": "Opens the model to choose by hand where and how it is sculpted"}, "time": "seconds"},
+        {"type": ["image/png", "image/jpeg", "image/webp"], "into": "project", "tool": "image_on_part", "args": {"project_id": "$into", "path": "$path", "name": "$title?"},
+          "asks": [
+            {"arg": "side", "label": {"es": "En qué lado", "en": "On which side"}, "required": false, "options": [
+              {"value": "front", "label": {"es": "Delante", "en": "Front"}}, {"value": "back", "label": {"es": "Detrás", "en": "Back"}}, {"value": "left", "label": {"es": "Izquierda", "en": "Left"}},
+              {"value": "right", "label": {"es": "Derecha", "en": "Right"}}, {"value": "top", "label": {"es": "Arriba", "en": "Top"}}]},
+            {"arg": "size_mm", "label": {"es": "Tamaño en mm", "en": "Size in mm"}, "required": false}],
+          "does": {"es": "Pone la imagen en relieve sobre la pieza", "en": "Puts the picture in relief on the part"}, "time": "seconds", "quality": "good"}
+      ],
+      "delivers": [
+        {"kind": "project", "tool": "result_export", "args": {"project_id": "$id", "result": "sculpt"}, "gives": {"type": "mesh/stl", "path": "path"},
+          "does": {"es": "Guarda la pieza esculpida lista para el laminador", "en": "Saves the sculpted part ready for the slicer"}, "time": "seconds", "quality": "good"}
+      ]
+    },
+    "news": [
+      {"id": "cut-for-printing", "since": "2026-12-22",
+       "says": {"es": "Una figura se parte en piezas con sus pasadores, imanes o rótulas por donde menos se nota y más soporte ahorra", "en": "A figure comes apart into parts with dowels, magnets or ball joints where it shows least and saves most support"},
+       "try": {"open": "/cut.html"}, "words": "partir cortar figura piezas pasador iman rotula soporte cama encaje cut parts dowel magnet"},
+      {"id": "scan-to-piece", "since": "2026-12-22",
+       "says": {"es": "Suelta el escaneo de un objeto y sale una pieza cerrada, sin mesa ni ruido y a su tamaño", "en": "Drop the scan of an object and get a closed piece, without table or noise and at its size"},
+       "try": {"open": "/scan.html"}, "words": "escanear escaneo fotogrametria nube de puntos ply copiar objeto scan photogrammetry"},
+      {"id": "detail-any-part", "since": "2026-12-22",
+       "says": {"es": "Cualquier pieza para imprimir puede llevar madera, piedra o escamas donde tú pulses, y lo que tiene que encajar se queda liso", "en": "Any part to print can carry wood, stone or scales where you click, and what has to fit stays smooth"},
+       "try": {"open": "/"}, "words": "textura relieve mango soporte stl madera ladrillo escamas wood stone texture"},
+      {"id": "picture-in-relief", "since": "2026-12-22",
+       "says": {"es": "Suelta un dibujo sobre una pieza y sale en relieve, a la medida que quieras", "en": "Drop a drawing on a part and it comes out in relief, at the size you want"},
+       "try": {"tool": "image_on_part"}, "words": "logo grabar imagen escudo litofania engrave emblem"}
     ],
     "isolated_instance": {
       "data_env": "PHIDIAS_DATA_DIR",

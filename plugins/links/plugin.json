@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "x-family": {
+    "news": [
+      {"id": "video-read", "since": "2026-12-22", "says": {"es": "Un vídeo guardado se ve y se lee a la vez: pulsas una frase y suena desde ahí", "en": "A saved video is watched and read at once: press a sentence and it plays from there"}, "try": {"open": "/#/videos"}, "words": "vídeo charla conferencia transcripción capítulos resumen ver leer buscar dicho"},
+      {"id": "saved-copy", "since": "2026-12-22", "says": {"es": "Cuando cambia una página que guardaste, te enseña qué ha cambiado y rehace lo que hiciste con ella", "en": "When a page you saved changes, it shows what changed and redoes what you made with it"}, "try": {"open": "/#/vigia"}, "words": "vigilar cambio versión precio norma web copia presentación poner al día"}
+    ],
+    "milestones": {"v": 1},
     "materials": {
       "v": 1,
       "things": [
@@ -56,6 +61,7 @@
   "purpose": "Read-later bookmark library with extracted article text, tags and highlights, stored locally; downloads the video, audio or photos behind a link (YouTube, X, Instagram, TikTok…) to disk, signs in to sites from the app, and leaves a layered text digest of a video (speech, frames, on-screen text, what it sounds like) that an assistant can read, search and question; reads a saved link aloud through the family voice studio (narrated MP3 kept with the link, resume point, a «listen later» queue; a digested video is narrated from its summary); listens to audio locally (what a sound is, music and effects by section, loudness, recorded or synthesized) with its Sentidos engine.",
   "capabilities": [
     "bookmarks",
+    "page_versions",
     "read-later",
     "extraction",
     "tags",

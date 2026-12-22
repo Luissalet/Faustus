@@ -5,6 +5,7 @@
   "purpose": "Prepara la venta de lo que uno hace: fichas, fotos, precio, publicaciones con fecha, página propia y paquete para subir. Lleva también catálogo, ventas, analítica web y CRM local.",
   "capabilities": [
     "product-launch",
+    "piece-listings-in-series",
     "project-metrics",
     "user-growth",
     "worker-traffic",
@@ -87,6 +88,20 @@
     ]
   },
   "x-family": {
+    "news": [
+      {
+        "id": "folder-to-listings",
+        "since": "2026-12-22",
+        "says": {
+          "es": "Una carpeta de piezas 3D se convierte en fichas de venta con sus fotos, su vídeo y su precio",
+          "en": "A folder of 3D pieces becomes shop listings with photos, a video and a price"
+        },
+        "try": {
+          "open": "/#lanzamientos"
+        },
+        "words": "vender piezas fotos producto ficha tienda serie laminar impresora sell photos listing"
+      }
+    ],
     "hosted": {"sleep": false},
     "link_check": {
       "health_tool": "mercator_link_health"
@@ -120,6 +135,10 @@
       {
         "uri": "hoard://mercator/launch/{id}",
         "path": "/#lanzamiento-{id}"
+      },
+      {
+        "uri": "hoard://mercator/series/{id}",
+        "path": "/#serie-{id}"
       },
       {
         "uri": "hoard://mercator/post/{id}",

@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "x-family": {
+    "news": [
+      {"id": "wordless-film", "since": "2026-12-22",
+       "says": {"es": "Haz un corto sin narrador: lo cuentan las imágenes y los sonidos, con los mismos personajes en cada plano", "en": "Make a short with no narrator: pictures and sounds tell it, with the same characters in every shot"},
+       "try": {"ask": {"es": "Hazme un corto sin narrador de 30 segundos, en stop-motion, sobre un farero que no quiere apagar la luz. Enséñame antes los planos.", "en": "Make me a 30 second short with no narrator, in stop motion, about a lighthouse keeper who will not put out the light. Show me the shots first."}},
+       "words": "pelicula cine animacion mudo marionetas stop-motion silent film"},
+      {"id": "sound-by-words", "since": "2026-12-22",
+       "says": {"es": "Pide un sonido con tus palabras, como «se rompe un vaso en el piso de arriba», y lo tienes en segundos", "en": "Ask for a sound in your own words, like \"a glass breaks upstairs\", and have it in seconds"},
+       "try": {"ask": {"es": "Hazme el sonido de un vaso que se rompe en el piso de arriba.", "en": "Make me the sound of a glass breaking upstairs."}},
+       "words": "efecto ruido ambiente lluvia pasos golpe sound effect foley"}
+    ],
     "hosted": {"ok": false, "why": {"es": "Sus estudios y sus renders ocupan la gráfica durante horas.", "en": "Its studios and renders use the graphics card for hours."}},
     "compiled_ui": [
       {
@@ -9,7 +19,7 @@
         "route": "/generation/",
         "asset_base": "/generation/",
         "html_inserts": {
-          "head_start": {"bytes": 302, "sha256": "91b24a759fb6267d71d42a72bffa1b44b1c963e1c562847f9c89fb601cd7ed38"}
+          "head_start": {"bytes": 360, "sha256": "48db06358610bd73938c6e15a13c10a3d722ebf67039fe77f699464936b8cfee"}
         }
       },
       {
@@ -18,7 +28,7 @@
         "route": "/editing/",
         "asset_base": "/editing/",
         "html_inserts": {
-          "head_start": {"bytes": 299, "sha256": "b3f5db848588d68209553c9ed1f7eea2898ea25a650dac697c1b57240191552f"},
+          "head_start": {"bytes": 357, "sha256": "a9aa6d90cfe172fa25b6fcfe6485368b9fb86596dc5c14a4d9d795fa95e362a8"},
           "body_end": {"bytes": 70, "sha256": "bd05f8d38ba436e39de92842fc117de4574df631848790d00925dbf2c9bfbabf"}
         }
       }
@@ -54,79 +64,38 @@
     "materials": {
       "v": 1,
       "things": [
-        {"kind": "production", "type": "video", "label": {"es": "Vídeo", "en": "Video"},
-         "formats": ["video/mp4", "text/markdown", "text/srt", "image/jpeg"]},
+        {"kind": "production", "type": "video", "label": {"es": "Vídeo", "en": "Video"}, "formats": ["video/mp4", "text/markdown", "text/srt", "image/jpeg"]},
         {"kind": "project", "type": "data", "label": {"es": "Proyecto", "en": "Project"}, "formats": ["text/markdown"]},
-        {"kind": "asset", "type": "image", "label": {"es": "Recurso", "en": "Asset"},
-         "formats": ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm", "audio/wav", "audio/mp3"]},
+        {"kind": "asset", "type": "image", "label": {"es": "Recurso", "en": "Asset"}, "formats": ["image/png", "image/jpeg", "image/webp", "video/mp4", "video/webm", "audio/wav", "audio/mp3"]},
         {"kind": "character", "type": "character", "label": {"es": "Personaje", "en": "Character"}, "formats": ["character/json", "image/png"]},
         {"kind": "timeline", "type": "video", "label": {"es": "Corte", "en": "Cut"}, "formats": ["data/xml", "text/srt"]},
         {"kind": "space", "type": "data", "label": {"es": "Lienzo", "en": "Canvas"}, "formats": []},
         {"kind": "board", "type": "data", "label": {"es": "Tablero", "en": "Board"}, "formats": []}
       ],
       "accepts": [
-        {"id": "montage_from_media", "type": ["video", "audio", "image"], "tool": "media_receive",
-         "args": {"path": "$path", "name": "$title?", "create_project": "$title"},
-         "gives": {"kind": "production", "id": "project.id"},
-         "does": {"es": "Abre un montaje nuevo con el archivo en la línea de tiempo", "en": "Opens a new edit with the file on the timeline"},
-         "time": "seconds"},
-        {"type": ["video", "audio", "image"], "into": "project", "tool": "studio_import",
-         "args": {"project": "$into", "path": "$path"},
-         "does": {"es": "Guarda el archivo en la biblioteca del proyecto", "en": "Keeps the file in the project's library"},
-         "time": "seconds"},
-        {"type": ["text/plain", "text/markdown"], "tool": "studio_short_create",
-         "args": {"name": "$title", "script": "$text"},
-         "gives": {"kind": "production", "id": "production.slug"},
-         "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5},
-         "does": {"es": "Hace un vídeo corto narrado con el texto, sus imágenes y sus subtítulos", "en": "Makes a narrated short from the text, with pictures and captions"},
-         "time": "minutes", "needs": ["gpu"]},
-        {"type": ["text/plain", "text/markdown"], "tool": "studio_create_project", "args": {"name": "$title", "brief": "$text"},
-         "gives": {"kind": "project", "id": "id"},
-         "does": {"es": "Crea un proyecto con el texto como encargo", "en": "Creates a project with the text as its brief"},
-         "time": "seconds"},
-        {"type": "character/json", "tool": "cast_import_character", "args": {"card": "$json", "source_ref": "$uri?"},
-         "gives": {"kind": "character", "id": "character_id"},
-         "does": {"es": "Añade el personaje al reparto con su aspecto y su retrato", "en": "Adds the character to the cast with its look and portrait"},
-         "time": "seconds"},
-        {"type": ["image/png", "image/jpeg", "image/webp"], "tool": "clip_from_image", "args": {"path": "$path", "title": "$title?"},
-         "gives": {"kind": "asset", "id": "asset_ids.0"},
-         "wait": {"job": "job", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5},
-         "asks": [{"arg": "prompt", "label": {"es": "Qué se mueve", "en": "What moves"}, "required": false}],
-         "does": {"es": "Anima la imagen y la convierte en un clip", "en": "Animates the picture into a clip"},
-         "time": "minutes", "needs": ["gpu"]},
-        {"type": "link/url", "tool": "website_walkthrough", "args": {"url": "$url", "title": "$title?"},
-         "gives": {"kind": "asset", "id": "asset_ids.0"},
-         "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5},
-         "does": {"es": "Graba un recorrido por la página con rótulos", "en": "Records a captioned walkthrough of the page"},
-         "time": "minutes", "needs": ["internet"]},
-        {"type": "video", "tool": "video_compress", "args": {"path": "$path"},
-         "gives": {"type": "video/mp4", "path": "result.path"},
-         "wait": {"job": "id", "tool": "job_status", "args": {"job": "$job"}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "canceled"], "every_s": 3},
-         "asks": [{"arg": "max_mb", "label": {"es": "Tamaño máximo en MB", "en": "Maximum size in MB"}, "required": false}],
-         "does": {"es": "Hace una copia más ligera del vídeo", "en": "Makes a lighter copy of the video"},
-         "time": "minutes", "quality": "good"}
+        {"id": "montage_from_media", "type": ["video", "audio", "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"], "tool": "media_receive", "args": {"path": "$path", "name": "$title?", "create_project": "$title"}, "gives": {"kind": "production", "id": "project.id"}, "does": {"es": "Abre un montaje nuevo con el archivo en la línea de tiempo", "en": "Opens a new edit with the file on the timeline"}, "time": "seconds"},
+        {"type": ["deck", "page", "document", "text", "audio", "table", "recipe"], "tool": "video_from_thing", "args": {"uri": "$uri", "title": "$title?"}, "gives": {"kind": "production", "id": "production"}, "does": {"es": "Hace un vídeo editable con lo que contiene y avisa cuando cambia", "en": "Makes an editable video of what is in it and tells you when it changes"}, "time": "seconds"},
+        {"type": ["video", "audio", "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"], "into": "project", "tool": "studio_import", "args": {"project": "$into", "path": "$path"}, "does": {"es": "Guarda el archivo en la biblioteca del proyecto", "en": "Keeps the file in the project's library"}, "time": "seconds"},
+        {"type": ["text/markdown", "text/plain"], "tool": "studio_text_picture", "args": {"text": "$text", "title": "$title?"}, "gives": {"kind": "asset", "id": "asset_ids.0", "formats": ["image/png"]}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 4}, "says": "direction", "does": {"es": "Hace el cartel o la ilustración del texto, con su título compuesto", "en": "Makes the poster or the illustration of the text, with its title set in type"}, "time": "minutes", "needs": ["gpu"]},
+        {"type": ["text/markdown", "text/plain"], "tool": "studio_text_trailer", "args": {"text": "$text", "title": "$title?", "language": "$lang?"}, "gives": {"kind": "production", "id": "production"}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 4}, "says": "direction", "does": {"es": "Hace el tráiler del texto: planos, narrador, música y título", "en": "Makes the trailer of the text: shots, narrator, music and title"}, "time": "minutes", "needs": ["gpu"]},
+        {"type": ["text/plain", "text/markdown"], "tool": "studio_short_create", "args": {"name": "$title", "script": "$text"}, "gives": {"kind": "production", "id": "production.slug"}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5}, "does": {"es": "Hace un vídeo corto narrado con el texto, sus imágenes y sus subtítulos", "en": "Makes a narrated short from the text, with pictures and captions"}, "time": "minutes", "needs": ["gpu"]},
+        {"type": ["text/plain", "text/markdown"], "tool": "studio_create_project", "args": {"name": "$title", "brief": "$text"}, "gives": {"kind": "project", "id": "id"}, "does": {"es": "Crea un proyecto con el texto como encargo", "en": "Creates a project with the text as its brief"}, "time": "seconds"},
+        {"type": "place/json", "tool": "cast_import_character", "id": "cast_place", "args": {"card": "$json", "source_ref": "$uri?", "element": "location"},
+         "reads": ["look", "mood", "layout"], "gives": {"kind": "character", "id": "character_id"},
+         "does": {"es": "Añade el lugar al reparto con su aspecto", "en": "Adds the place to the cast with its look"}, "time": "seconds"},
+        {"kinds": ["writer/codex"], "tool": "cast_import_character", "id": "cast_prop", "args": {"card": "$json", "source_ref": "$uri?", "element": "prop"},
+         "reads": ["look"], "gives": {"kind": "character", "id": "character_id"},
+         "does": {"es": "Añade el objeto al reparto con su aspecto", "en": "Adds the object to the cast with its look"}, "time": "seconds"},
+        {"type": "character/json", "tool": "cast_import_character", "reads": ["look", "clothes", "age"], "args": {"card": "$json", "source_ref": "$uri?"}, "gives": {"kind": "character", "id": "character_id"}, "does": {"es": "Añade el personaje al reparto con su aspecto y su retrato", "en": "Adds the character to the cast with its look and portrait"}, "time": "seconds"},
+        {"type": ["image/png", "image/jpeg", "image/webp"], "tool": "clip_from_image", "args": {"path": "$path", "title": "$title?"}, "gives": {"kind": "asset", "id": "asset_ids.0", "formats": ["video/mp4"]}, "wait": {"job": "job", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5}, "asks": [{"arg": "prompt", "label": {"es": "Qué se mueve", "en": "What moves"}, "required": false}], "does": {"es": "Anima la imagen y la convierte en un clip", "en": "Animates the picture into a clip"}, "time": "minutes", "needs": ["gpu"]},
+        {"type": "link/url", "tool": "website_walkthrough", "args": {"url": "$url", "title": "$title?"}, "gives": {"kind": "asset", "id": "asset_ids.0", "formats": ["video/mp4"]}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5}, "does": {"es": "Graba un recorrido por la página con rótulos", "en": "Records a captioned walkthrough of the page"}, "time": "minutes", "needs": ["internet"]},
+        {"type": "video", "tool": "video_compress", "args": {"path": "$path"}, "gives": {"type": "video/mp4", "path": "result.path"}, "wait": {"job": "id", "tool": "job_status", "args": {"job": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "canceled"], "every_s": 3}, "asks": [{"arg": "max_mb", "label": {"es": "Tamaño máximo en MB", "en": "Maximum size in MB"}, "required": false}], "does": {"es": "Hace una copia más ligera del vídeo", "en": "Makes a lighter copy of the video"}, "time": "minutes", "quality": "good"}
       ],
       "delivers": [
-        {"kind": "production", "tool": "video_export", "args": {"production": "$id"},
-         "gives": {"type": "video/mp4", "path": "path"},
-         "wait": {"job": "job", "tool": "video_export", "args": {"job": "$job"}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "cancelled", "canceled"], "every_s": 4},
-         "does": {"es": "Exporta el vídeo terminado en MP4", "en": "Exports the finished video as MP4"},
-         "time": "minutes"},
-        {"kind": "timeline", "tool": "production_export_lumiere", "args": {"production": "", "timeline_id": "$id", "reuse": true},
-         "gives": {"kind": "production", "id": "project_id"},
-         "does": {"es": "Abre el corte en Montaje con sus planos sueltos", "en": "Opens the cut in the editor with its shots apart"},
-         "time": "seconds"},
-        {"kind": "character", "tool": "studio_character_sheet", "args": {"character_id": "$id"},
-         "gives": {"kind": "asset", "id": "result.contact_sheet_id"},
-         "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state",
-                  "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5},
-         "does": {"es": "Dibuja la hoja del personaje desde todos los ángulos", "en": "Draws the character's model sheet from every angle"},
-         "time": "minutes", "needs": ["gpu"]}
+        {"kind": "production", "tool": "video_export", "args": {"production": "$id"}, "gives": {"type": "video/mp4", "path": "path"}, "wait": {"job": "job", "tool": "video_export", "args": {"job": "$job"}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled", "canceled"], "every_s": 4}, "does": {"es": "Exporta el vídeo terminado en MP4", "en": "Exports the finished video as MP4"}, "time": "minutes"},
+        {"kind": "timeline", "tool": "production_export_lumiere", "args": {"production": "", "timeline_id": "$id", "reuse": true}, "gives": {"kind": "production", "id": "project_id"}, "does": {"es": "Abre el corte en Montaje con sus planos sueltos", "en": "Opens the cut in the editor with its shots apart"}, "time": "seconds"},
+        {"kind": "character", "tool": "studio_character_art", "args": {"character_id": "$id"}, "gives": {"kind": "asset", "id": "asset_ids.0", "formats": ["image/png"]}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 4}, "says": "direction", "does": {"es": "Dibuja el retrato del personaje de cuerpo entero", "en": "Draws the character's full-length portrait"}, "time": "minutes", "needs": ["gpu"]},
+        {"kind": "character", "tool": "studio_character_sheet", "args": {"character_id": "$id"}, "gives": {"kind": "asset", "id": "result.contact_sheet_id"}, "wait": {"job": "job.id", "tool": "studio_job", "args": {"job_id": "$job", "wait_s": 20}, "state": "state", "done": ["done"], "failed": ["failed", "cancelled"], "every_s": 5}, "does": {"es": "Dibuja la hoja del personaje desde todos los ángulos", "en": "Draws the character's model sheet from every angle"}, "time": "minutes", "needs": ["gpu"]}
       ]
     },
     "handoffs": [

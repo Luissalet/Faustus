@@ -138,6 +138,27 @@
   },
   "notes": "Three independent modules and automatic work start OFF. Cold110-tool discovery never instantiates factories/stores or workers. Global LLM uses exact Sparks selection through Faustus938. Theseus development is incomplete and in progress, resumed on 20 October 2026; this incorporation does not complete its pending reverse-engineering scope.",
   "x-family": {
+    "news": [
+      {"id": "canvas-proposals", "since": "2026-12-22", "says": {"es": "Lo que un agente cambia en tu página se ve marcado encima, antes y después, y te quedas con lo que quieras", "en": "What an agent changes on your page is marked on it, before and after, and you keep what you like"}, "try": {"open": "/design/#/projects"}, "words": "lienzo cambios conservar descartar propuesta pagina web"},
+      {"id": "look-fix", "since": "2026-12-22", "says": {"es": "Una página que parece hecha por una máquina se arregla cambio a cambio, cada uno con su medida", "en": "A page that looks machine-made is fixed change by change, each one with its measure"}, "try": {"open": "/design/#/critique"}, "words": "aspecto contraste degradado pildora critica diseño"},
+      {"id": "house-look", "since": "2026-12-22", "says": {"es": "Una aplicación nueva puede nacer ya con el aspecto de tus apps: lista, editor, tablero o visor", "en": "A new application can start with the look of your own apps: list, editor, board or viewer"}, "try": {"open": "/design/#/tokens"}, "words": "tema estilo hoard plantilla crear"}
+    ],
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "project", "type": "design", "label": {"es": "Aplicación", "en": "Application"}, "formats": ["design/html", "code/zip", "image/jpeg"]},
+        {"kind": "diagram", "type": "image", "label": {"es": "Diagrama", "en": "Diagram"}, "formats": ["image/svg", "image/png", "document/pdf", "text/markdown", "data/json"]},
+        {"kind": "design-system", "type": "style", "label": {"es": "Sistema de diseño", "en": "Design system"}, "formats": ["style/css", "style/json"]},
+        {"kind": "motion", "type": "design", "label": {"es": "Pieza en movimiento", "en": "Motion piece"}, "formats": ["design/html"]},
+        {"kind": "reference", "type": "image", "label": {"es": "Referencia de diseño", "en": "Design reference"}, "formats": ["image/webp", "link/url"]}
+      ],
+      "accepts": [
+        {"type": "link/url", "tool": "reference_add", "args": {"url": "$url", "video": false, "analyze": false}, "gives": {"kind": "reference", "id": "id"}, "does": {"es": "Guarda cómo es esa web: capturas, colores y tipografías", "en": "Keeps what that website looks like: captures, colours and typefaces"}, "time": "seconds", "needs": ["internet"]}
+      ],
+      "delivers": [
+        {"kind": "motion", "tool": "motion_render", "args": {"id": "$id", "video": true}, "gives": {"type": "video/mp4", "path": "file"}, "does": {"es": "Saca la pieza en movimiento como vídeo", "en": "Renders the motion piece as a video"}, "time": "minutes"}
+      ]
+    },
     "hosted": {"ok": false, "why": {"es": "El lienzo mantiene un navegador abierto con cada página.", "en": "The canvas keeps a browser open with every page."}},
     "compiled_ui": {
       "output": "vitruvius_hoard/static",
@@ -150,6 +171,9 @@
       {"uri": "hoard://vitruvius/diagram/{id}", "locator": "node:{node}", "path": "/design/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://vitruvius/diagram/{id}", "path": "/design/#/open?uri={uri}"},
       {"uri": "hoard://vitruvius/project/{id}", "path": "/design/#/projects/{id}?from=hoard"},
+      {"uri": "hoard://vitruvius/design-system/{id}", "path": "/design/#/tokens/{id}"},
+      {"uri": "hoard://vitruvius/motion/{id}", "path": "/design/#/motion/{id}"},
+      {"uri": "hoard://vitruvius/reference/{id}", "path": "/design/#/gallery/{id}"},
       {"uri": "hoard://vitruvius/document/{id}", "locator": "section:{section}", "path": "/design/#/open?uri={uri}&locator={locator}"},
       {"uri": "hoard://vitruvius/source/{id}", "path": "/design/#/open?uri={uri}"},
       {"uri": "hoard://vitruvius/document/{id}", "path": "/design/#/open?uri={uri}"},

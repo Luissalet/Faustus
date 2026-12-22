@@ -25,6 +25,14 @@
       "path": "/item?uri={uri}&locator={locator}",
       "note": "Any hoard:// URI the memory holds opens here (title, app, dates, fragments, links); see docs/STORE.md, Item page."
     },
+    "news": [
+      {"id": "already-known", "since": "2026-12-22",
+       "says": {"es": "Al abrir algo en cualquier app ves lo que ya sabías de eso: notas, fechas y dónde más sale", "en": "Open something in any app and see what you already knew about it: notes, dates and where else it appears"},
+       "try": {"tool": "mopple_known"}, "words": "memoria recordar notas contexto relacionado sabe"},
+      {"id": "keep-anything", "since": "2026-12-22",
+       "says": {"es": "Guarda en la memoria un texto, un enlace o un archivo desde la barra, sin elegir dónde va", "en": "Keep a text, a link or a file in the memory from the bar, without choosing where it goes"},
+       "try": {"tool": "mopple_keep"}, "words": "guardar apuntar nota archivo pdf enlace"}
+    ],
     "materials": {
       "v": 1,
       "things": [

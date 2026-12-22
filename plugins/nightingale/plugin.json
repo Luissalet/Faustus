@@ -84,6 +84,23 @@
   "notes": "Start explicitly from Hoard Hub. Data and Calculation default OFF. MCP discovery reads the static catalog without starting the server or engines. Full native tools and data remain available after explicit activation.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "dataset", "type": "table", "label": {"es": "Tabla", "en": "Table"}, "formats": ["table/csv", "table/xlsx", "table/json", "table/parquet"]},
+        {"kind": "chart", "type": "image", "label": {"es": "Gráfico", "en": "Chart"}, "formats": ["image/png", "table/csv"]},
+        {"kind": "story", "type": "document", "label": {"es": "Relato", "en": "Story"}, "formats": ["text/markdown", "document/html"]},
+        {"kind": "saved-dashboard", "type": "data", "label": {"es": "Panel", "en": "Dashboard"}, "formats": []},
+        {"kind": "workbook", "type": "table", "label": {"es": "Libro calculado", "en": "Compiled workbook"}, "formats": ["table/xlsx"]}
+      ],
+      "accepts": [
+        {"type": ["table/csv", "table/tsv", "table/xlsx", "table/json", "table/parquet"], "tool": "table_open", "args": {"file": "$path", "origin": "$origin?", "title": "$title?"}, "gives": {"kind": "dataset", "id": "id"}, "does": {"es": "Abre la tabla para trabajar en ella; si viene de una app, los cambios vuelven a su sitio", "en": "Opens the table to work on it; if it comes from an app, the changes go back to their place"}, "time": "seconds"},
+        {"type": "table/xlsx", "tool": "data_workbook", "args": {"action": "compile", "path": "$path", "name": "$title?"}, "gives": {"kind": "workbook", "id": "id"}, "does": {"es": "Convierte las fórmulas del libro en un cálculo que se prueba con otros valores", "en": "Turns the workbook's formulas into a calculation to try with other values"}, "time": "seconds"}
+      ],
+      "delivers": [
+        {"kind": "dataset", "tool": "story_build", "args": {"dataset": "$id"}, "gives": {"kind": "story", "id": "story_id"}, "does": {"es": "Cuenta lo que dicen los datos: hallazgos con su cifra y su consulta", "en": "Tells what the data says: findings with their figure and query"}, "time": "seconds"}
+      ]
+    },
     "link_check": {"health_tool": "nightingale_link_health"},
     "status_path": "/data/api/health",
     "handoffs": [
@@ -173,6 +190,7 @@
         "versions.sql",
         "versions.table_name",
         "versions.columns_json",
+        "versions.step_id",
         "quality_rules.name",
         "quality_rules.params_json",
         "quality_results.sample_json",

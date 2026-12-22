@@ -5,6 +5,9 @@
   "purpose": "Native resource scheduling and product configuration with explicit constraints and verified results.",
   "capabilities": [
     "resource-scheduling",
+    "tasks-before-deadlines",
+    "plan-revisions",
+    "plan-proposals",
     "resource-calendars",
     "alternative-resources",
     "precedence",
@@ -79,6 +82,24 @@
   "notes": "Explicit startup only. MCP stdio exposes the native planner, resource calendars and finite configurator; discovery starts no HTTP app. The running web app serves the same tools on the shared route (/api/agent/tools, /api/agent/call) for the Hub's proxy. Copilot uses the canonical family relay, without a separate conversation loop. Review and integration states are recorded in the dantzig Agora space.",
   "x-family": {
     "hosted": true,
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "plan", "type": "task", "label": {"es": "Plan de taller", "en": "Workshop plan"}, "formats": ["table/csv", "data/json"]},
+        {"kind": "run", "type": "task", "label": {"es": "Orden calculado", "en": "Schedule"}, "formats": ["table/csv", "deadline/ics", "data/json"]},
+        {"kind": "configuration", "type": "table", "label": {"es": "Lista de materiales", "en": "Bill of materials"}, "formats": ["table/csv", "data/json"]},
+        {"kind": "comparison", "type": "data", "label": {"es": "Comparación de planes", "en": "Plan comparison"}, "formats": ["table/csv", "data/json"]},
+        {"kind": "catalog", "type": "data", "label": {"es": "Catálogo con reglas", "en": "Catalogue with rules"}, "formats": ["data/json"]}
+      ],
+      "accepts": [
+        {"type": ["task/json", "deadline/json"], "tool": "dantzig_fit_tasks", "id": "fit", "args": {"tasks": "$json", "name": "$title?", "source_uri": "$uri?"}, "gives": {"kind": "run", "id": "run_id", "title": "name"}, "answers": {"es": "¿Llego a tiempo?", "en": "Will I make it?"}, "does": {"es": "Ordena las tareas en las horas que hay y dice si se llega a las fechas", "en": "Orders the tasks in the hours there are and says whether the dates are met"}, "time": "seconds", "asks": [{"arg": "hours_per_day", "label": {"es": "Horas al día", "en": "Hours a day"}, "default": 3}]},
+        {"type": ["text/markdown", "text/plain"], "tool": "dantzig_fit_tasks", "id": "fit-text", "args": {"tasks": "$text", "name": "$title?", "source_uri": "$uri?"}, "gives": {"kind": "run", "id": "run_id", "title": "name"}, "answers": {"es": "¿Llego a tiempo?", "en": "Will I make it?"}, "does": {"es": "Lee la lista de tareas del texto, la ordena y dice si se llega a las fechas", "en": "Reads the task list in the text, orders it and says whether the dates are met"}, "time": "seconds", "quality": "guess", "asks": [{"arg": "hours_per_day", "label": {"es": "Horas al día", "en": "Hours a day"}, "default": 3}]},
+        {"type": "table/csv", "tool": "dantzig_plan_from_table", "args": {"text": "$text", "name": "$title?"}, "gives": {"kind": "plan", "id": "id", "title": "name"}, "does": {"es": "Crea un plan de taller con las filas de la tabla", "en": "Creates a workshop plan from the rows of the table"}, "time": "seconds", "quality": "good"}
+      ],
+      "delivers": [
+        {"kind": "plan", "tool": "dantzig_solve_plan", "args": {"plan_id": "$id"}, "gives": {"kind": "run", "id": "id", "title": "name"}, "does": {"es": "Calcula el mejor orden y cuándo acaba cada pedido", "en": "Calculates the best order and when each job ends"}, "time": "seconds"}
+      ]
+    },
     "handoffs": [
       {"v": 1, "tool": "plan_from_parts", "accepts": ["shannon/design", "vulcan/model", "nikias/project"], "result_kind": "dantzig/plan"}
     ],

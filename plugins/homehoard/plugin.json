@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "homehoard",
   "name": "HomeHoard",
-  "purpose": "Inventario doméstico local que guarda la casa en el ordenador: dónde está cada objeto, la ficha de cada aparato (marca, modelo, compra, garantía, recambios, papeles en Kafka's Hoard) y las tareas de mantenimiento con su base legal o recomendación, avisadas a través de Kafka.",
+  "purpose": "Inventario doméstico local que guarda la casa en el ordenador: dónde está cada objeto, la ficha de cada aparato (marca, modelo, compra, garantía, recambios, papeles en Kafka's Hoard), las tareas de mantenimiento con su base legal o recomendación, avisadas a través de Kafka, y lo que se colecciona: qué hay, qué falta, repetidas y valor con su fuente.",
   "capabilities": [
     "household-inventory",
     "item-location",
@@ -24,7 +24,12 @@
     "physical-labels",
     "phone-label-pages",
     "faults-and-repairs",
-    "printable-parts"
+    "printable-parts",
+    "collections",
+    "collection-photo-reading",
+    "before-buying-check",
+    "filament-spools",
+    "photo-inventory"
   ],
   "placeholders": [
     "HOMEHOARD_DIR",
@@ -88,6 +93,18 @@
     ]
   },
   "x-family": {
+    "news": [
+      {"id": "photo-inventory", "since": "2026-12-22", "says": {"es": "Haz una foto a un cajón o a una estantería y Home propone apuntar lo que hay, con la foto de cada cosa", "en": "Take a photo of a drawer or a shelf and Home proposes writing down what is there, with a photo of each thing"},
+        "try": {"open": "/"}, "words": "inventario foto fotos cajón armario estantería apuntar qué hay falta"},
+      {"id": "collections", "since": "2026-12-22", "says": {"es": "Lo que coleccionas tiene su álbum: se ve lo que falta en su hueco y lo que tienes repetido", "en": "What you collect has its album: what is missing shows in its slot, and so do the repeats"},
+       "try": {"open": "/colecciones"}, "words": "colección coleccionar cartas cromos figuras libros juegos álbum faltas repetidas"},
+      {"id": "collection-photo", "since": "2026-12-22", "says": {"es": "Haz una foto a varias cartas juntas y se apuntan solas en tu colección", "en": "Take a photo of several cards together and they go into your collection by themselves"},
+       "try": {"open": "/colecciones?meter=1"}, "words": "foto escanear reconocer varias cartas inventario rápido"},
+      {"id": "have-it", "since": "2026-12-22", "says": {"es": "Antes de comprar una pieza, pregunta si ya la tienes o si viene en un lote a medias", "en": "Before buying a piece, ask whether you already have it or a half-owned lot brings it"},
+       "try": {"ask": {"es": "¿Tengo ya esta pieza en mis colecciones?", "en": "Do I already have this piece in my collections?"}}, "words": "comprar repetida la tengo lote"},
+      {"id": "filament", "since": "2026-12-22", "says": {"es": "Los rollos de la impresora 3D se guardan con lo que queda, y lo que se acaba pasa a la lista de la compra", "en": "The spools of the 3D printer are kept with what is left, and what runs out goes to the shopping list"},
+       "try": {"ask": {"es": "¿Cuánto filamento me queda?", "en": "How much filament is left?"}}, "words": "filamento rollo bobina PLA PETG impresora 3D gramos"}
+    ],
     "hosted": {"sleep": false},
     "link_check": {"health_tool": "homehoard_link_health"},
     "isolated_instance": {
@@ -99,6 +116,8 @@
       "v": 1,
       "things": [
         {"kind": "item", "type": "item", "label": {"es": "Objeto", "en": "Object"}, "formats": ["item/json", "text/markdown"]},
+        {"kind": "album", "type": "table", "label": {"es": "Colección", "en": "Collection"}, "formats": ["table/csv", "text/markdown", "document/html"]},
+        {"kind": "piece", "type": "item", "label": {"es": "Pieza de una colección", "en": "Piece of a collection"}, "formats": ["item/json", "product/json", "text/markdown", "image/jpeg", "image/png", "image/webp"]},
         {"kind": "room", "type": "table", "label": {"es": "Habitación", "en": "Room"}, "formats": ["table/csv", "text/markdown"]},
         {"kind": "container", "type": "table", "label": {"es": "Mueble o caja", "en": "Furniture or box"}, "formats": ["table/csv", "text/markdown"]},
         {"kind": "task", "type": "deadline", "label": {"es": "Mantenimiento", "en": "Maintenance"}, "formats": ["deadline/json", "deadline/ics"]},
@@ -108,6 +127,17 @@
         {"kind": "home", "type": "mesh", "label": {"es": "Plano de la casa", "en": "House plan"}, "formats": ["mesh/glb", "mesh/obj"]}
       ],
       "accepts": [
+        {"id": "album-from-list", "type": ["table/csv", "table/tsv", "table/xlsx"], "tool": "collection_import", "args": {"path": "$path", "name": "$title?"},
+         "gives": {"kind": "album", "id": "collection.id", "title": "collection.name"}, "time": "seconds", "quality": "good",
+         "does": {"es": "Hace una colección con la lista: lo que tienes y lo que te falta", "en": "Makes a collection from the list: what you have and what is missing"}},
+        {"id": "album-add-list", "type": ["table/csv", "table/tsv", "table/xlsx"], "into": "album", "tool": "collection_import", "args": {"collection": "$into", "path": "$path"}, "time": "seconds", "quality": "good",
+         "does": {"es": "Completa la colección con la lista, sin repetir lo que ya estaba", "en": "Completes the collection with the list, without repeating what was there"}},
+        {"id": "album-add-text", "type": ["text/plain", "text/markdown"], "into": "album", "tool": "collection_add", "args": {"collection": "$into", "text": "$text"}, "time": "seconds", "quality": "good",
+         "does": {"es": "Mete las piezas que dice el texto: 12, 14, 20-27…", "en": "Puts in the pieces the text says: 12, 14, 20-27…"}},
+        {"id": "album-add-photo", "type": ["image/jpeg", "image/png", "image/webp"], "into": "album", "tool": "collection_photo", "args": {"collection": "$into", "path": "$path", "add": true}, "uses": ["kafka"], "time": "seconds", "quality": "guess",
+         "does": {"es": "Reconoce las piezas de la foto y mete las que están claras", "en": "Recognises the pieces in the photo and puts in the clear ones"}},
+        {"id": "piece-photo", "type": ["image/jpeg", "image/png", "image/webp"], "into": "piece", "tool": "collection_piece", "args": {"action": "copy", "piece": "$into", "photo": "$path"}, "time": "seconds",
+         "does": {"es": "Pone la imagen como foto de la pieza", "en": "Uses the image as the photo of the piece"}},
         {"type": "product", "tool": "item_add_from_purchase", "args": {"name": "$title", "source_ref": "$uri?"}, "gives": {"kind": "item", "uri": "uri"}, "asks": [{"arg": "room", "label": {"es": "Habitación", "en": "Room"}, "required": false}, {"arg": "place", "label": {"es": "Mueble o caja", "en": "Furniture or box"}, "required": false}], "does": {"es": "Lo añade a la casa, por colocar si no dices dónde", "en": "Adds it to the home, to be put away if you give no place"}, "time": "seconds"},
         {"type": ["image/jpeg", "image/png", "image/webp"], "into": "item", "tool": "home_item_photo", "args": {"item": "$into", "path": "$path"}, "does": {"es": "Pone la imagen como foto del objeto", "en": "Uses the image as the photo of the object"}, "time": "seconds"},
         {"type": ["document/pdf", "document/docx", "image"], "into": "item", "tool": "home_item_add_paper", "args": {"item": "$into", "path": "$path"}, "asks": [{"arg": "kind", "label": {"es": "Tipo de papel", "en": "Kind of paper"}, "required": false}], "does": {"es": "Guarda el papel con el objeto: factura, garantía o manual", "en": "Keeps the paper with the object: invoice, warranty or manual"}, "time": "seconds"}
@@ -132,6 +162,9 @@
       {"uri": "hoard://homehoard/task/{id}", "path": "/maintenance?task={id}&from=hoard"},
       {"uri": "hoard://homehoard/label/{id}", "path": "/t/{id}"},
       {"uri": "hoard://homehoard/fault/{id}", "path": "/averia/{id}"},
+      {"uri": "hoard://homehoard/album/{id}", "path": "/colecciones/{id}"},
+      {"uri": "hoard://homehoard/piece/{id}", "path": "/colecciones/pieza/{id}"},
+      {"uri": "hoard://homehoard/copy/{id}", "path": "/colecciones/ejemplar/{id}"},
       {"uri": "hoard://homehoard/kit/{id}", "path": "/kits?kit={id}&from=hoard"},
       {"uri": "hoard://homehoard/loan/{id}", "path": "/loans?loan={id}&from=hoard"},
       {"uri": "hoard://homehoard/collection/{id}", "path": "/kits?collection={id}&from=hoard"},
