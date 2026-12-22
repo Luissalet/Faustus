@@ -299,19 +299,24 @@ def _test_note(found: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def make(request: str, *, owner: str = "", session: str = "", context: str = "", apps: Optional[List[str]] = None, model: str = "", endpoint: str = "", state: str = "draft",
-               by: str = "agent", lang: str = "", progress: Progress = None, ask: Optional[Ask] = None) -> Dict[str, Any]:
-    """Write the app a person asks for and keep it. Raises MakerError when there is nothing worth keeping."""
+               by: str = "agent", lang: str = "", uris: Optional[List[str]] = None, progress: Progress = None, ask: Optional[Ask] = None) -> Dict[str, Any]:
+    """Write the app a person asks for and keep it. `uris`: the things of other apps it is about (any `hoard://` address in
+    the texts counts too). Raises MakerError when there is nothing worth keeping."""
     import tempfile
     request = str(request or "").strip()
     if len(request) < 3:
         raise MakerError("Di qué app quieres.")
     w = _Work(lang or language(request), progress, ask or _asker(owner, model, endpoint))
-    about, chosen = await asyncio.to_thread(house.context_for, f"{request}\n{context}", apps=apps)
+    uris = list(dict.fromkeys([*(uris or []), *re.findall(r"hoard://[^\s<>()\"'`]+", f"{request} {context}")]))[:6]
+    if uris:
+        apps = [*(apps or []), *(u.split("/")[2] for u in uris)]
+        context = f"{context}\n\n{await asyncio.to_thread(house.told, uris)}".strip()
+    about, chosen = await asyncio.to_thread(house.context_for, f"{request}\n{context[:2000]}", apps=apps)
     likes = "\n\n".join(f"### {s['about']}\n```js\n{s['code']}\n```" for s in _like(request))
 
     def user(house_text: str) -> str:
         return ("# Two finished apps, to see how they are written\n" + likes + "\n\n" + (house_text + "\n\n" if house_text else "") +
-                (f"# What was being talked about\n{context.strip()[:4000]}\n\n" if context.strip() else "") +
+                (f"# What was being talked about\n{context.strip()[:9000]}\n\n" if context.strip() else "") +
                 f"# The request, in the person's words\n{request}\n\nToday is {time.strftime('%A %d %B %Y')}. Texts of the app in {'Spanish of Spain' if w.lang.startswith('es') else 'the language of the request'}.")
     head = [{"role": "user", "content": user(about)}]
     text = w.tr("Escribiéndola", "Writing it")

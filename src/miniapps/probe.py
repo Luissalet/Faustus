@@ -152,6 +152,21 @@ def run(page_html: str, boot: Dict[str, Any], *, build: Optional[str] = None, re
     return out
 
 
+def picture(page_html: str, boot: Dict[str, Any], path: Path, *, size: Any = (480, 720), build: Optional[str] = None, reader: Optional[Reader] = None) -> bool:
+    """The app as it is now, without touching anything."""
+    from playwright.sync_api import sync_playwright
+    with _one, sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            _ctx, page = _open(browser, page_html, boot, build if kits.exists(build) else kits.current(), reader=reader, calls=[], width=int(size[0]), height=int(size[1]), theme="dark", scale=1.5)
+            page.wait_for_function("() => document.querySelector('#app > *')", timeout=10_000)
+            page.wait_for_timeout(700)
+            page.screenshot(path=str(path))
+            return True
+        finally:
+            browser.close()
+
+
 def report(raw: Dict[str, Any], *, lang: str = "es", first_line: int = 0) -> Dict[str, Any]:
     """`{ok, tested, problems: [str], controls: [str], text, ms}`: what a person or a model has to know."""
     es, views, found = (lang or "es").startswith("es"), raw.get("views") or {}, []

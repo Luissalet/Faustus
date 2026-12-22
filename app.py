@@ -1424,6 +1424,9 @@ app.include_router(setup_panel_routes())
 # Mini apps (src/miniapps): made from a sentence, used in the conversation, in their own window and on the phone.
 from routes.miniapp_routes import setup_miniapp_routes
 app.include_router(setup_miniapp_routes())
+# ...and the kept ones answer as the things of any app of the family: the Desk of the Hub shows them.
+from src.miniapps.things import install as _install_miniapp_things
+_install_miniapp_things(app)
 from routes.loop_card_routes import setup_loop_card_routes
 app.include_router(setup_loop_card_routes())
 # Draft with an elephant, review with goldfish (src/goldfish.py).

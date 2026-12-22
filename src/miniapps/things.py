@@ -1,0 +1,185 @@
+"""src/miniapps/things.py -- the kept mini apps as things of the family.
+
+The routes every app of the family answers (`src/hoard_link/fam_materials.py`): which there are, a look at one with the
+picture of how it is now, and one of them as a file (`design/html`, the whole app in one page with its data;
+`data/json`, what it keeps). With them the Hub shows the apps on the Desk, opens each one in its window and offers them
+to the other apps; an earlier version can be compared with the one of today.
+
+The picture is taken again some seconds after the last change (`touched`), and then the Hub is told.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from src import panels
+from src.hoard_link import fam_materials as fm
+
+from . import data, probe, store
+
+logger = logging.getLogger(__name__)
+KIND = "miniapp"
+MANIFEST = Path(__file__).with_name("family.json")
+QUIET_S = 12.0              # a picture waits for this long without changes
+LONGEST_S = 120.0           # and never longer than this
+_waiting: Dict[str, List[float]] = {}
+_lock = threading.Lock()
+_wake = threading.Event()
+_worker: Optional[threading.Thread] = None
+
+
+def uri(app_id: str) -> str:
+    return fm.uri_of("faustus", KIND, app_id)
+
+
+def _card(app_id: str) -> Dict[str, Any]:
+    try:
+        return json.loads((store._folder(app_id) / "card.json").read_text(encoding="utf-8"))  # noqa: SLF001
+    except (OSError, ValueError):
+        return {}
+
+
+def things(q: fm.Query) -> List[Dict[str, Any]]:
+    out = []
+    for a in store.list_apps(drafts=False):
+        if q.id and a["id"] != q.id:
+            continue
+        card = _card(a["id"])
+        out.append(fm.thing(KIND, a["id"], a["name"], updated=max(str(a["changed"] or ""), str(card.get("at") or "")), created=a["created"],
+                            revision=f"{a['version']}.{card.get('seq', 0)}", summary=a["summary"] or a["description"]))
+    return out
+
+
+def _fields(rows: List[Dict[str, Any]]) -> List[str]:
+    seen: Dict[str, int] = {}
+    for r in rows:
+        for k, v in r.items():
+            if k not in ("id", "pos") and not isinstance(v, (dict, list)):
+                seen[k] = seen.get(k, 0) + 1
+    return sorted(seen, key=lambda k: -seen[k])[:7]
+
+
+def _tables(kept: Dict[str, Any]) -> List[Dict[str, Any]]:
+    out = []
+    for name, rows in sorted(kept["lists"].items(), key=lambda p: -len(p[1]))[:3]:
+        cols = _fields(rows[-200:])
+        if cols:
+            out.append(fm.table(cols, [[r.get(c) for c in cols] for r in reversed(rows[-50:])], total=len(rows)))
+    return out
+
+
+def preview(ref: fm.Ref) -> Optional[List[Dict[str, Any]]]:
+    try:
+        a = store.get(ref.id, code=False)
+        folder, kept = store._folder(ref.id), data.read(ref.id)  # noqa: SLF001
+    except panels.PanelError:
+        return None
+    shot = next((f for f in (folder / "card.png", folder / "check.png") if f.is_file()), None)
+    size = a["size"] if shot and shot.name == "card.png" else (900, 720)
+    blocks = [fm.image(shot, alt=a["name"], width=size[0], height=size[1])] if shot else []
+    blocks.append(fm.facts([(("Ahora", "Now"), a["summary"]), (("Qué hace", "What it does"), a["description"]), (("Se pidió", "Asked for"), a["request"]), (("Versión", "Version"), a["version"]),
+                            (("Usa", "Uses"), ", ".join(a["uses"]))]))
+    return blocks + _tables(kept)
+
+
+def material(ref: fm.Ref, wanted: str) -> Optional[Dict[str, Any]]:
+    try:
+        if wanted == "design/html":
+            return fm.content(store.single_file(ref.id), "design/html")
+        kept = data.read(ref.id)
+        return fm.data({"app": store.meta(ref.id)["name"], "lists": kept["lists"], "values": {k: v for k, v in kept["values"].items() if not k.startswith(data.CACHED)}}, "data/json")
+    except panels.PanelError:
+        return None
+
+
+def past(ref: fm.Ref, revision: str, at: str) -> Optional[Dict[str, Any]]:
+    """The code of an earlier version, and what had been asked for then."""
+    try:
+        rows = store.versions(ref.id)
+        if revision:
+            row = next((r for r in rows if str(r["version"]) == revision.split(".")[0]), None)
+        else:
+            when = fm.iso(at) or ""
+            row = next((r for r in rows if (fm.iso(r["at"]) or "") <= when), None)
+        if row is None:
+            return None
+        code = store.get(ref.id, version=row["version"])["code"]
+    except panels.PanelError:
+        return None
+    return {"revision": f"{row['version']}.0", "updated": row["at"], "blocks": [fm.code(code, "javascript"), fm.facts([(("Versión", "Version"), row["version"]), (("Se pidió", "Asked for"), row["note"])])]}
+
+
+def install(app: Any) -> None:
+    fm.install_fastapi(app, "faustus", things=things, preview=preview, material=material, manifest=str(MANIFEST), past=past)
+
+
+# -- the picture, and telling the Hub -------------------------------------------------------------------------------------------
+def tell(app_id: str, what: str, title: str = "") -> bool:
+    """Say on the family's bus that an app is new, has changed or is gone: the Desk asks again at once."""
+    try:
+        from src.night import family as night_family
+        status, _ = night_family.hub("POST", "/api/events", {"type": f"faustus.miniapp.{what}", "source": "faustus", "data": {"uri": uri(app_id), "title": title}}, 5)
+        return status is not None and status < 400
+    except Exception:  # noqa: BLE001 - without a Hub there is nobody to tell
+        return False
+
+
+def shoot(app_id: str) -> bool:
+    """The app as it is now, at its own size, for its card."""
+    a = store.get(app_id, code=False)
+    folder, seq = store._folder(app_id), data.read(app_id)["seq"]  # noqa: SLF001
+    done = False
+    try:
+        done = probe.picture(store.page(app_id), store.boot(app_id, mode="memory"), folder / "card.png", size=a["size"], build=store.meta(app_id)["app"].get("build"))
+    except Exception as exc:  # noqa: BLE001 - no browser: the last picture stays
+        logger.info("miniapps: no picture of %s: %s", app_id, str(exc)[:200])
+    panels._write(folder / "card.json", json.dumps({"at": datetime.now().astimezone().isoformat(timespec="seconds"), "seq": seq, "version": a["version"], "picture": done}))  # noqa: SLF001
+    return done
+
+
+def touched(app_id: str, what: str = "changed") -> None:
+    """Something of a kept app is another now. Called on every change; it answers at once."""
+    global _worker
+    now = time.monotonic()
+    with _lock:
+        if what == "removed":
+            _waiting.pop(app_id, None)
+            threading.Thread(target=tell, args=(app_id, "removed"), daemon=True).start()
+            return
+        first = _waiting.get(app_id, [now])[0]
+        _waiting[app_id] = [first, now if what == "changed" else now - QUIET_S]
+        if _worker is None or not _worker.is_alive():
+            _worker = threading.Thread(target=_work, name="miniapp-cards", daemon=True)
+            _worker.start()
+    _wake.set()
+
+
+def _work() -> None:
+    global _worker
+    while True:
+        now = time.monotonic()
+        with _lock:
+            ready = [a for a, (first, last) in _waiting.items() if now - last >= QUIET_S or now - first >= LONGEST_S]
+            for a in ready:
+                _waiting.pop(a)
+            if not ready and not _waiting:
+                _worker = None
+                return
+        for a in ready:
+            try:
+                if store.meta(a)["app"].get("state") == "draft":
+                    continue
+                shoot(a)
+                tell(a, "changed", store.meta(a)["name"])
+            except panels.PanelError:
+                continue
+            except Exception:  # noqa: BLE001
+                logger.exception("miniapps: the card of %s", a)
+        if not ready:
+            _wake.wait(1.0)
+            _wake.clear()

@@ -12,6 +12,7 @@ A draft is an app made in a conversation that nobody has kept yet: it works, and
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ from src import panels
 
 from . import data, kits, shell
 
+logger = logging.getLogger(__name__)
 TEST_KEYS = ("ok", "tested", "problems", "controls", "ms", "build", "at", "why")
 RESERVED = {"kit", "jobs", "make", "examples", "icon", "asset", "bring", "panel", "app", "apps"}      # words of the addresses: an app cannot be called just that
 
@@ -40,6 +42,15 @@ def meta(app_id: str) -> Dict[str, Any]:
     return m
 
 
+def touched(app_id: str, what: str = "changed") -> None:
+    """A kept app is another now, or its data is: its picture is taken again and the Hub hears about it (things.py)."""
+    try:
+        from . import things
+        things.touched(app_id, what)
+    except Exception:  # noqa: BLE001 - the change is made; the picture can wait
+        logger.debug("miniapps: touched", exc_info=True)
+
+
 def set_app(app_id: str, **changes: Any) -> Dict[str, Any]:
     """Change the `app` part of panel.json. A key set to None goes away."""
     with panels._lock:  # noqa: SLF001
@@ -48,7 +59,9 @@ def set_app(app_id: str, **changes: Any) -> Dict[str, Any]:
         app = {**(m.get("app") or {}), **changes}
         m["app"] = {k: v for k, v in app.items() if v is not None}
         panels._write(d / "panel.json", json.dumps(m, ensure_ascii=False, indent=2))  # noqa: SLF001
-        return m
+    if "changed" in changes and m["app"].get("state") != "draft":
+        touched(app_id)
+    return m
 
 
 def public(m: Dict[str, Any]) -> Dict[str, Any]:
@@ -164,6 +177,7 @@ def restore(app_id: str, version: Any, *, with_data: bool = False, by: str = "pe
 def keep(app_id: str, on: bool = True) -> Dict[str, Any]:
     """Keep a draft among the person's things, or take an app out of them (it stays as a draft, with its data)."""
     set_app(app_id, state="saved" if on else "draft", kept=datetime.now(timezone.utc).isoformat(timespec="seconds") if on else None)
+    touched(app_id, "kept" if on else "removed")
     return get(app_id, code=False)
 
 
@@ -274,12 +288,26 @@ def remove(app_id: str) -> None:
         shutil.rmtree(bin_ / app_id, ignore_errors=True)
         shutil.move(str(folder), str(bin_ / app_id))
     (bin_ / app_id / "removed").write_text(str(time.time()), encoding="utf-8")
+    touched(app_id, "removed")
     for old in bin_.iterdir():
         try:
             if time.time() - float((old / "removed").read_text(encoding="utf-8")) > 30 * 86400:
                 shutil.rmtree(old, ignore_errors=True)
         except (OSError, ValueError):
             continue
+
+
+def removed() -> List[Dict[str, Any]]:
+    """The ones that can still be brought back, the last removed first."""
+    out = []
+    for d in (panels.root() / "_trash").glob("*/panel.json"):
+        try:
+            m = json.loads(d.read_text(encoding="utf-8"))
+            if isinstance(m.get("app"), dict) and m["app"].get("state") != "draft":
+                out.append({"id": m["id"], "name": m.get("name"), "icon": m.get("icon"), "at": float((d.parent / "removed").read_text(encoding="utf-8"))})
+        except (OSError, ValueError, KeyError):
+            continue
+    return sorted(out, key=lambda r: -r["at"])
 
 
 def bring_back(app_id: str) -> Dict[str, Any]:
@@ -291,6 +319,7 @@ def bring_back(app_id: str) -> Dict[str, Any]:
     with panels._lock:  # noqa: SLF001
         shutil.move(str(panels.root() / "_trash" / app_id), str(panels.root() / app_id))
     (panels.root() / app_id / "removed").unlink(missing_ok=True)
+    touched(app_id, "kept")
     return get(app_id, code=False)
 
 

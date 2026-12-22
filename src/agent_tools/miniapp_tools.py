@@ -50,6 +50,11 @@ def _find(ref: Any) -> str:
     raise panels.PanelError(f"{ref!r} is more than one: " + ", ".join(f"{a['name']} [{a['id']}]" for a in found[:12]), "miniapp.bad_args")
 
 
+def _name(app_id: str) -> str:
+    from src.miniapps import store
+    return str(store.meta(app_id).get("name") or app_id)
+
+
 def _reporter(ctx: Dict[str, Any]):
     send = (ctx or {}).get("progress_cb")
 
@@ -216,7 +221,7 @@ class MiniappDataTool:
             return _error("miniapp_data", exc.detail, exc.error_class)
         except (TypeError, ValueError) as exc:
             return _error("miniapp_data", str(exc), "miniapp.bad_args")
-        return {"output": json.dumps(out, ensure_ascii=False, indent=1)[:24_000] + ("" if out.get("items") is not None or "lists" in out else f"\nThe open app shows it by itself: /apps/{out['id']}"), "exit_code": 0, "result": out}
+        return {"output": json.dumps(out, ensure_ascii=False, indent=1)[:24_000] + ("" if out.get("items") is not None or "lists" in out else f"\n«{_name(out['id'])}» shows it by itself: /apps/{out['id']}"), "exit_code": 0, "result": out}
 
 
 class MiniappKeepTool:

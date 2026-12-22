@@ -1,13 +1,14 @@
 """routes/miniapp_routes.py -- the HTTP side of the mini apps (src/miniapps).
 
 The window of an app (what a person opens, also on a phone)
+  GET  /apps/                              all of them, with the box to ask for one; ?job= follows one being made
   GET  /apps/{id}                          the window; /apps/{id}/page is the app itself in its frame
   GET  /apps/{id}/manifest.webmanifest, icon.svg, icon.png      to install it
   GET  /apps/_/{host.js,host.css,theme.css,fonts/…}, /apps/sw.js
 
 Making and changing
-  GET  /api/miniapps?drafts=1              the apps, latest first
-  POST /api/miniapps/make                  {request, context?, apps?, session?, state?} -> a job
+  GET  /api/miniapps?drafts=1              the apps, latest first, and the ones removed this month
+  POST /api/miniapps/make                  {request, context?, apps?, uris?, session?, state?} -> a job
   GET  /api/miniapps/jobs/{job}            its progress and, at the end, `result`; POST …/stop
   GET  /api/miniapps/examples              ready-made ones; POST /api/miniapps/examples/{id}/use
   POST /api/miniapps/bring                 {html} an app saved to a file, back with its data
@@ -81,6 +82,22 @@ def setup_miniapp_routes() -> APIRouter:
         found = host.asset(name)
         return Response(found[0], media_type=found[1], headers=IMMUTABLE if name.startswith("fonts/") else FRESH) if found else JSONResponse(status_code=404, content={"error": "not found"})
 
+    @router.get("/apps")
+    @router.get("/apps/")
+    async def home(request: Request):
+        require_admin(request)
+        return HTMLResponse(host.home(), headers=FRESH)
+
+    @router.get("/apps/manifest.webmanifest")
+    async def home_manifest(request: Request):
+        require_admin(request)
+        return Response(json.dumps(host.home_manifest(), ensure_ascii=False), media_type="application/manifest+json", headers=FRESH)
+
+    @router.get("/apps/icon.{kind}")
+    async def home_icon(kind: str):
+        body = await asyncio.to_thread(host.home_png) if kind == "png" else None
+        return Response(body, media_type="image/png", headers=FRESH) if body else Response(host.icon_svg("apps", "layout-grid"), media_type="image/svg+xml", headers=FRESH)
+
     @router.get("/apps/{app_id}")
     async def window(app_id: str, request: Request):
         require_admin(request)
@@ -88,7 +105,7 @@ def setup_miniapp_routes() -> APIRouter:
         try:
             return HTMLResponse(await asyncio.to_thread(host.page, app_id, job=busy[0] if busy else None), headers=FRESH)
         except panels.PanelError:
-            return HTMLResponse("<!doctype html><meta charset=utf-8><title>404</title><link rel=stylesheet href=/apps/_/theme.css><body class=h><div class=h-vacio><b>Esta app ya no está</b><a class=h-btn href=/panels>Ver las miniapps</a></div>", status_code=404)
+            return HTMLResponse("<!doctype html><meta charset=utf-8><title>404</title><link rel=stylesheet href=/apps/_/theme.css><body class=h><div class=h-vacio><b>Esta app ya no está</b><a class=h-btn href=/apps/>Ver las miniapps</a></div>", status_code=404)
 
     @router.get("/apps/{app_id}/page")
     async def app_page(app_id: str, request: Request, theme: str = "dark", version: int = 0):
@@ -124,7 +141,7 @@ def setup_miniapp_routes() -> APIRouter:
     @router.get("/api/miniapps")
     async def apps(request: Request, drafts: bool = False):
         require_admin(request)
-        return {"ok": True, "apps": await asyncio.to_thread(store.list_apps, drafts=drafts), "running": jobs.running(), "round": health.state()}
+        return {"ok": True, "apps": await asyncio.to_thread(store.list_apps, drafts=drafts), "running": jobs.running(), "removed": await asyncio.to_thread(store.removed), "round": health.state()}
 
     @router.post("/api/miniapps/make")
     async def make(request: Request):
@@ -132,7 +149,7 @@ def setup_miniapp_routes() -> APIRouter:
         b = await _json(request)
         if not str(b.get("request") or "").strip():
             return JSONResponse(status_code=400, content={"ok": False, "error": "Di qué app quieres."})
-        return {"ok": True, **jobs.start("make", str(b["request"]), owner=effective_user(request) or "", context=str(b.get("context") or ""), apps=b.get("apps") or None,
+        return {"ok": True, **jobs.start("make", str(b["request"]), owner=effective_user(request) or "", context=str(b.get("context") or ""), apps=b.get("apps") or None, uris=[str(u) for u in b.get("uris") or []],
                                          session=str(b.get("session") or ""), state="draft" if b.get("state") == "draft" else "saved", by="person")}
 
     @router.get("/api/miniapps/jobs/{job_id}")
@@ -282,6 +299,14 @@ def setup_miniapp_routes() -> APIRouter:
         except panels.PanelError as exc:
             return _fail(exc)
         return Response(body, media_type="text/html; charset=utf-8", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_quoted(name)}.html"})
+
+    @router.get(base + "/icon.png")
+    async def icon_png(app_id: str, request: Request):
+        require_admin(request)
+        try:
+            return Response(await asyncio.to_thread(host.icon_png, app_id, (await asyncio.to_thread(host._meta, app_id)).get("icon")) or b"", media_type="image/png", headers=FRESH)  # noqa: SLF001
+        except panels.PanelError as exc:
+            return _fail(exc)
 
     @router.get(base + "/shot.png")
     async def shot(app_id: str, request: Request, view: str = ""):

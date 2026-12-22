@@ -14,13 +14,14 @@ from fastapi.testclient import TestClient
 from src import constants as constants_mod
 from src import panels, tool_index, tool_schemas
 from src.agent_tools import TOOL_HANDLERS, TOOL_TAGS
-from src.miniapps import data, health, host, house, jobs, kits, maker, probe, reminders, shell, store
+from src.miniapps import data, health, host, house, jobs, kits, maker, probe, reminders, shell, store, things, words
 
 CODE = """function Lavadoras() {
   const cargas = useList('cargas', { order: 'newest' });
   return html`<App title="Lavadoras"><Button onClick=${() => cargas.add({ tipo: 'Blanca' })}>Blanca</Button></App>`;
 }
 run(Lavadoras);"""
+TOUCHED = []            # what would have been told to the Hub
 TOOLS = ["miniapp_make", "miniapp_change", "miniapp_list", "miniapp_data", "miniapp_keep"]
 
 
@@ -28,8 +29,10 @@ TOOLS = ["miniapp_make", "miniapp_change", "miniapp_list", "miniapp_data", "mini
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(constants_mod, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(house, "_hub", lambda *a, **k: (None, None))
+    monkeypatch.setattr(things, "touched", lambda app_id, what="changed": TOUCHED.append((app_id, what)))
     house._cache.clear()
     jobs._jobs.clear()
+    TOUCHED.clear()
     yield
 
 
@@ -446,3 +449,91 @@ def test_the_tools_are_offered_and_an_agent_keeps_the_data_by_words(tests_say, m
     listed = _tool("miniapp_list", {"id": "lavadoras"})["output"]
     assert "list `cargas`: 3 items" in listed and "ponle un botón" in listed
     assert _tool("miniapp_list", {"id": "nada"})["exit_code"] == 1
+
+
+# -- things of the family ----------------------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def family():
+    api = FastAPI()
+    things.install(api)
+    with TestClient(api) as c:
+        yield lambda path, **q: c.get(f"/api/family/{path}", params=q)
+
+
+def test_a_kept_app_is_a_thing_with_its_picture_and_its_files(family):
+    a = app(state="saved", size=[420, 640])["id"]
+    app("Borrador")
+    put(a, "cargas", {"id": "1", "tipo": "Blanca", "at": "2026-12-20T10:00:00"}, {"id": "2", "tipo": "Color"})
+    data.write(a, [{"k": "things:cookhoard/recipe", "t": "put", "v": [1]}])
+    store.summary(a, "2 esta semana")
+    rows = family("things").json()["things"]
+    assert [(r["title"], r["type"], r["summary"], r["formats"]) for r in rows] == [("Lavadoras", "design", "2 esta semana", ["design/html", "data/json"])]
+    uri = rows[0]["uri"]
+    assert uri == f"hoard://faustus/miniapp/{a}" == things.uri(a) and family("things", uri=uri).json()["things"][0]["title"] == "Lavadoras"
+    (store._folder(a) / "card.png").write_bytes(b"\x89PNG card")
+    view = family("things/preview", uri=uri).json()["blocks"]
+    assert [b["as"] for b in view] == ["image", "facts", "table"] and (view[0]["width"], view[0]["height"]) == (420, 640)
+    assert view[2]["columns"] == ["tipo", "at"] and view[2]["rows"][0] == ["Color", None]
+    kept = family("material", uri=uri, type="data/json").json()["json"]
+    assert len(kept["lists"]["cargas"]) == 2 and "things:cookhoard/recipe" not in kept["values"]
+    assert shell.is_app(family("material", uri=uri, type="design/html").json()["text"])
+    assert family("things/preview", uri="hoard://faustus/miniapp/nada").status_code == 404
+
+
+def test_the_version_of_another_day_can_be_seen(family):
+    a = app(state="saved")["id"]
+    was = family("things").json()["things"][0]["revision"]
+    store.change(a, code=CODE.replace("Blanca</", "Una</"), note="cámbiale el nombre")
+    uri = things.uri(a)
+    old = family("things/preview", uri=uri, revision=was).json()
+    assert "Blanca</Button>" in old["blocks"][0]["text"] and old["revision"].startswith("1.")
+    assert family("things/preview", uri=uri, revision="9.0").status_code == 404
+
+
+def test_what_changes_a_kept_app_is_told():
+    a = app()["id"]
+    assert TOUCHED == []                      # a draft is nobody's business
+    store.keep(a)
+    put(a, "cargas", {"id": "1"})
+    data.write(a, [{"k": "things:x", "t": "put", "v": [1]}])           # an answer of another app kept to open at once: not a change of the person's
+    store.keep(a, False)
+    store.keep(a)
+    store.remove(a)
+    store.bring_back(a)
+    assert TOUCHED == [(a, "kept"), (a, "changed"), (a, "removed"), (a, "kept"), (a, "removed"), (a, "kept")]
+
+
+def test_the_home_lists_brings_back_and_follows(client):
+    a = app(state="saved")["id"]
+    assert "home.js" in client.get("/apps/").text and client.get("/apps").status_code == 200 and "Hacerla" in client.get("/apps/_/home.js").text
+    assert client.get("/apps/manifest.webmanifest").json()["start_url"] == "/apps/" and client.get("/apps/icon.svg").status_code == 200
+    client.post(f"/api/miniapps/{a}/remove")
+    assert [r["id"] for r in client.get("/api/miniapps").json()["removed"]] == [a]
+    client.post(f"/api/miniapps/{a}/unremove")
+    assert client.get("/api/miniapps").json()["removed"] == []
+
+
+def test_an_app_about_something_in_hand_knows_what_it_is(monkeypatch, tests_say):
+    monkeypatch.setattr(house, "_hub", Hub())
+    ask = Script(ANSWER)
+    asyncio.run(maker.make("Una ruleta con esto", ask=ask, uris=["hoard://cookhoard/recipe/7"]))
+    said = ask.seen[0][-1]["content"]
+    assert "hoard://cookhoard/recipe/7" in said and "readThing(uri)" in said
+
+
+def test_asking_for_one_is_heard_without_the_index():
+    make = ["Hazme un contador de lavadoras", "una ruleta con mis recetas", "un tablero para los puntos de la partida", "necesito algo para apuntar cuándo riego", "quiero una app que me diga cuánto hace que cambié el filtro",
+            "make me a small app to track filament", "build a scoreboard for tonight", "¿qué miniapps tengo?"]
+    assert [q for q in make if "miniapp_make" not in tool_index.ToolIndex.keyword_tools_for_query(q)] == []
+    other = ["¿Qué tiempo hace mañana?", "resume este capítulo", "ponle un título al informe", "guárdala en la carpeta", "what does this function do"]
+    assert [q for q in other if words.tools_for(q)] == []
+    app("Lavadoras", state="saved", session="s1")
+    assert words.tools_for("apunta otra", "s1") >= {"miniapp_data", "miniapp_change"} and words.tools_for("apunta otra", "s2") == set()
+    assert "miniapp_data" in words.tools_for("apunta una lavadora de color") and "miniapp_change" in words.tools_for("ponle un botón para deshacer")
+    assert "miniapp_keep" in words.tools_for("guárdala") and words.tools_for("¿Qué tiempo hace mañana?") == set()
+
+
+def test_the_worker_of_the_chat_leaves_the_windows_of_the_apps_alone():
+    from pathlib import Path
+    code = (Path(panels.__file__).resolve().parents[1] / "static" / "sw.js").read_text(encoding="utf-8")
+    assert code.index("^\\/apps(") < code.index("caches.open(CACHE_NAME).then(async cache")      # it once answered their frames with the page of the chat

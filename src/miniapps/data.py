@@ -116,7 +116,7 @@ def write(app_id: str, ops: List[Dict[str, Any]], *, who: str = "person") -> int
         if name and kind != "del" and not isinstance(op.get("v"), dict):
             raise _err(f"an item of the list {name!r} must be an object")
         clean.append((name, key, kind, op.get("v")))
-    now, ts = _stamp(), time.time()
+    now, ts, real = _stamp(), time.time(), False
     with _open(app_id, write=True) as con:
         for name, key, kind, value in clean:
             row = con.execute("SELECT v FROM miniapp_items WHERE list=? AND id=?", (name, key)).fetchone()
@@ -136,6 +136,7 @@ def write(app_id: str, ops: List[Dict[str, Any]], *, who: str = "person") -> int
             if after is not None and len(after) > MAX_ITEM:
                 raise _err(f"one item takes more than {MAX_ITEM // 1000} KB", "miniapp.too_large")
             cached = not name and key.startswith(CACHED)
+            real = real or not cached
             seq = con.execute("INSERT INTO miniapp_log (ts, who, list, id, before, after) VALUES (?,?,?,?,?,?)",
                               (ts, who[:60], name, key, None if cached else before, None if cached else after)).lastrowid
             con.execute("INSERT INTO miniapp_items (list, id, v, seq, updated) VALUES (?,?,?,?,?) "
@@ -143,7 +144,10 @@ def write(app_id: str, ops: List[Dict[str, Any]], *, who: str = "person") -> int
         last = _seq(con)
         if last > KEEP_LOG and last % 500 < len(clean):
             con.execute("DELETE FROM miniapp_log WHERE seq <= ?", (last - KEEP_LOG,))
-        return last
+    if real:
+        from . import store
+        store.touched(app_id)
+    return last
 
 
 def at(app_id: str, ts: float) -> Dict[str, Any]:

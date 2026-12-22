@@ -300,3 +300,22 @@ def context_for(text: str, *, apps: Optional[List[str]] = None) -> Tuple[str, Li
     out = "## Apps of this house for this request\n" + ("\n".join(parts) if parts else "None seems needed.") + \
           f"\nOther apps, only if the request really needs one (then answer just `NEEDS: app` and you will be given its details): {index}"
     return out, [a["app"] for a in chosen]
+
+
+def told(uris: List[str]) -> str:
+    """The things a person has in hand, for the writer: their address, what they are and what is in them."""
+    lines = ["The app is about these things of the other apps. It reads them live by their address (`readThing(uri)`), so it is still right when they change:"]
+    for u in uris:
+        got, why = None, ""
+        for want in ("json", "text"):
+            try:
+                got = content(u, want)
+                break
+            except panels.PanelError as exc:
+                why = exc.detail
+        if got is None:
+            lines.append(f"- `{u}` (it could not be read now: {why})")
+            continue
+        body = got.get("json") if got.get("json") is not None else got.get("text") or got.get("url") or ""
+        lines.append(f"- `{u}` «{got.get('title') or ''}» ({got.get('type') or 'thing'}). What it holds: {_short(body, 1800) if not isinstance(body, str) else body[:1800]}")
+    return "\n".join(lines)

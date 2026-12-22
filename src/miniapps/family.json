@@ -1,0 +1,10 @@
+{
+  "x-family": {
+    "materials": {
+      "v": 1,
+      "things": [
+        {"kind": "miniapp", "type": "design", "label": {"es": "Miniapp", "en": "Mini app"}, "formats": ["design/html", "data/json"]}
+      ]
+    }
+  }
+}
