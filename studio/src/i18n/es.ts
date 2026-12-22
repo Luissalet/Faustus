@@ -10949,6 +10949,7 @@ export const es: Record<string, string> = {
   "You said it while showing it": "Lo dijiste al enseñarla",
   "You stopped it.": "Lo paraste tú.",
   "You typed a path but have not applied it yet — press Enter, or use this workspace, and then refresh.": "Has escrito una ruta pero todavía no la has aplicado: pulsa Intro, o usa este espacio de trabajo, y luego refresca.",
+  "You were here {when}.": "Estuviste aquí {when}.",
   "Your approval is needed": "Hace falta tu aprobación",
   "Your cards": "Tus tarjetas",
   "Your changes": "Tus cambios",

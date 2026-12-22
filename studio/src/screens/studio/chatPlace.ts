@@ -13,7 +13,8 @@ type Both = { es: string; en: string };
 export interface BesideItem { uri: string; title: string; app?: string; appName?: string }
 export interface FoundPlace {
   days: number;
-  last: { text: string; quote: string } | null;
+  /** `idle`: it was only looked at. */
+  last: { text: string; quote: string; idle: boolean } | null;
   left: string[];
   since: { by: string; text: string }[];
   beside: BesideItem[];
@@ -88,16 +89,16 @@ const rows = (value: unknown): Record<string, unknown>[] => (Array.isArray(value
 export function parsePlace(body: unknown): FoundPlace | null {
   const found = body as Record<string, unknown> | null;
   if (!found || found.ok !== true || typeof found.days !== 'number') return null;
-  const last = found.last as { text?: unknown; quote?: unknown } | null;
+  const last = found.last as { text?: unknown; quote?: unknown; idle?: unknown } | null;
   const place: FoundPlace = {
     days: found.days,
-    last: last && text(last.text) ? { text: text(last.text), quote: text(last.quote) } : null,
+    last: last && text(last.text) ? { text: text(last.text), quote: text(last.quote), idle: last.idle === true } : null,
     left: rows(found.left).map((row) => text(row.text)).filter(Boolean).slice(0, 3),
     since: rows(found.since).map((row) => ({ by: text(row.by), text: text(row.text) })).filter((row) => row.text).slice(0, 2),
     beside: rows(found.beside).map((row) => ({ uri: text(row.uri), title: text(row.title), app: text(row.app) || undefined, appName: text(row.app_name) || undefined }))
       .filter((row) => row.uri.startsWith('hoard://') && row.title).slice(0, 4),
   };
-  return place.last && (place.left.length || place.since.length || place.beside.length || place.last.text) ? place : null;
+  return place.last && (place.left.length || place.since.length || place.beside.length || !place.last.idle) ? place : null;
 }
 
 const HEADERS = { 'Content-Type': 'application/json', [CLIENT_VERSION_HEADER]: String(CLIENT_API_VERSION) };

@@ -5369,7 +5369,7 @@ aside.fs-panel {
 }
 
 /* Where a conversation was left, under it, when it is opened again after days. */
-.fs-ido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-block: 12px; }
+.fs-ido { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; inline-size: min(100%, 720px); margin: 12px auto; }
 .fs-ido p { flex: 1 1 320px; min-inline-size: 0; margin: 0; }
 .fs-ido strong { font-weight: 500; color: var(--fs-text-1); }
 .fs-ido__beside { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

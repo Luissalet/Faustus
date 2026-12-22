@@ -56,5 +56,6 @@ test('the answer of the Hub, reduced to what the line says', () => {
   assert.equal(found.beside.length, 1);
   assert.equal(found.left.length, 1);
   assert.equal(found.since[0].by, 'Faustus');
-  assert.ok(found.last.text.includes('Resúmelo'));
+  assert.ok(found.last.text.includes('Resúmelo') && found.last.idle === false);
+  assert.equal(parsePlace({ ok: true, days: 4, last: { text: { es: 'La abriste', en: 'You opened it' }, idle: true } }), null, 'only looked at, with nothing beside: there is nothing to say');
 });

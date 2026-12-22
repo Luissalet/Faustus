@@ -55,6 +55,8 @@ export function WhereYouWere({ sessionId, place }: { sessionId: string; place: F
   if (closed) return null;
   const days = Math.round(place.days);
   const lower = (value: string) => value.charAt(0).toLowerCase() + value.slice(1);
+  const upper = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+  const ago = tn(days, '{n} day ago', '{n} days ago');
   const open = async (key: string, uris: string[]) => {
     setBusy(key);
     setFailed(!(await openBeside(sessionId, uris)));
@@ -63,7 +65,7 @@ export function WhereYouWere({ sessionId, place }: { sessionId: string; place: F
   return (
     <aside className="fs-notice fs-ido" aria-label={t('Where you left it')} data-testid="studio-where-you-were">
       <p>
-        <strong>{t('{when}: {what}.', { when: tn(days, '{n} day ago', '{n} days ago'), what: lower(place.last?.text ?? '') })}</strong>
+        <strong>{upper(place.last?.idle ? t('You were here {when}.', { when: ago }) : t('{when}: {what}.', { when: ago, what: lower(place.last?.text ?? '') }))}</strong>
         {place.left.length > 0 && ` ${t('Still to do: {what}.', { what: place.left.join('; ') })}`}
         {place.since.length > 0 && ` ${t('Since then: {what}.', { what: place.since.map((row) => (row.by ? `${row.by}, ${lower(row.text)}` : row.text)).join('; ') })}`}
         {failed && <span role="alert"> {t('It could not be opened.')}</span>}
