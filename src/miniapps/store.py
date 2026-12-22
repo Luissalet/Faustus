@@ -110,6 +110,8 @@ def create(name: str, code: str, css: str = "", *, icon: str = "", description: 
     set_app(out["id"], kit=kits.VERSION, build=build, lang=lang, state=state, request=request[:2000], session=session or None, size=_size(size), uses=uses or None,
             changed=datetime.now().astimezone().isoformat(timespec="seconds"))
     _note(out["id"], 1, {"note": request[:2000], "by": by, "model": model, "build": build})
+    if state != "draft":
+        touched(out["id"], "kept")
     return get(out["id"], code=False)
 
 
