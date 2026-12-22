@@ -5,6 +5,7 @@ Singleton ChromaDB HTTP client.
 Connects to a ChromaDB instance running as a standalone service.
 """
 
+import importlib.util
 import os
 import socket
 import logging
@@ -38,13 +39,11 @@ def get_chroma_client():
     if _client is not None:
         return _client
 
-    try:
-        import chromadb
-    except ImportError as e:
+    if importlib.util.find_spec("chromadb") is None:
         raise RuntimeError(
             "ChromaDB integration is not installed. Install the optional "
             "dependency with: pip install chromadb-client"
-        ) from e
+        )
 
     host = os.getenv("CHROMADB_HOST", "localhost")
     port = int(os.getenv("CHROMADB_PORT", "8100"))
@@ -63,6 +62,7 @@ def get_chroma_client():
             f"CHROMADB_PORT to point at a running instance."
         )
 
+    import chromadb  # with its telemetry it takes a second: only when somebody answers
     client = chromadb.HttpClient(host=host, port=port)
 
     # Health check before caching — if the port is open but the service isn't

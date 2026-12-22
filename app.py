@@ -1,4 +1,8 @@
 # app.py — slim orchestrator
+# Importing the app makes a million objects that all stay: looking for garbage
+# among them on the way was a tenth of the start. Back on at the end of the file.
+import gc
+gc.disable()
 import mimetypes
 import os
 import sys
@@ -141,11 +145,15 @@ install_secret_redaction()
 # Lifespan is defined below (after all helpers it references are in scope)
 # and passed to FastAPI so we can use the modern context-manager lifecycle
 # instead of the deprecated @app.on_event("startup"/"shutdown") decorators.
+from core import quick_routes
+
+quick_routes.install()
 app = FastAPI(
     title="AI Chat Application",
     description="Comprehensive AI chat with memory, research, and multi-modal capabilities",
     version="1.0.0",
 )
+quick_routes.include_directly(app)
 
 
 # ========= OPENAPI VERSION EXTENSION (OPS-06) =========
@@ -3299,6 +3307,9 @@ def _insecure_bind_warning(bind_host: str, ssl_certfile: Optional[str],
         "terminating reverse proxy, or set APP_SSL_CERTFILE/APP_SSL_KEYFILE."
     )
 
+
+gc.freeze()
+gc.enable()
 
 if __name__ == "__main__":
     import uvicorn
