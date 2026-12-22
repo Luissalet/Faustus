@@ -124,6 +124,9 @@ def _keep(owner: str, piece: Dict[str, Any], only: Optional[List[int]]) -> Dict[
     text = store.read_file(piece["id"], piece["file"]) or ""
     if piece.get("edits") and ref.get("document_id"):
         return _keep_edits(owner, piece, [c for c in piece["edits"] if only is None or c["n"] in only])
+    if only and not piece.get("edits") and (piece.get("language") or "markdown") == "markdown":
+        from src.night import make
+        text = make.only_sections(text, only)
     if form == "deck":
         made = family.convert({"text": as_slides(text), "to": "deck", "title": piece["title"]})
         if made["ok"]:

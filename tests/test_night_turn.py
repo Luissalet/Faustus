@@ -483,6 +483,15 @@ async def test_an_app_that_writes_for_real_is_left_at_once(monkeypatch):
     assert "no guardó el cambio como propuesta" in store.pieces(OWNER)[0]["reason"] and not family.takes_proposals("writer")
 
 
+def test_a_new_piece_can_be_kept_by_its_sections():
+    from src.night import make
+    text = "# Guía\n\nPara quien llega.\n\n## Riego\n\n### Verano\n\nCada día.\n\n### Invierno\n\nCada semana.\n\n## Poda\n\nEn enero.\n"
+    assert [name for name, _ in make._sections(text, "Guía")] == ["Guía", "Verano", "Invierno", "Poda"]
+    assert make.only_sections(text, [3]) == "# Guía\n\n## Riego\n\n### Invierno\n\nCada semana.\n"
+    assert make.only_sections(text, [1, 4]) == "# Guía\n\nPara quien llega.\n\n## Poda\n\nEn enero.\n"
+    assert make.only_sections(text, [1, 2, 3, 4]) == text
+
+
 def test_a_deck_goes_to_the_presentations_app_one_heading_a_slide():
     text = "# Huerto\n\nCon la asociación\n\n## Agua\n\n- Goteo\n- Lluvia\n\nNotas: contar lo de julio\ny lo de agosto\n\n## Cierre\n\n- Gracias\n"
     assert targets.as_slides(text) == ("# Huerto\n\nCon la asociación\n\n# Agua\n\n- Goteo\n- Lluvia\n\n<!-- Notas: contar lo de julio\ny lo de agosto -->\n\n"

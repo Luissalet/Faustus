@@ -251,6 +251,27 @@ def _sections(text: str, title: str) -> List[Tuple[str, str]]:
     return out[:20]
 
 
+def only_sections(text: str, wanted: List[int]) -> str:
+    """A new piece with the sections the person kept (their numbers in `_sections`). The title stays, and so does the heading of a kept part."""
+    heads = gaps.headings(text)
+    if len(heads) < 2:
+        return text
+    ends = [h[0] for h in heads[1:]] + [len(text)]
+    n, kept = 0, []
+    for (_start, end, _level, _name), stop in zip(heads, ends):
+        filled = bool(text[end:stop].strip())
+        n += filled
+        kept.append(filled and (n in wanted or n > 20))
+    out = [text[:heads[0][0]]]
+    for i, ((start, end, level, _name), stop) in enumerate(zip(heads, ends)):
+        inside = next((j for j in range(i + 1, len(heads)) if heads[j][2] <= level), len(heads))
+        if kept[i]:
+            out.append(text[start:stop])
+        elif i == 0 or any(kept[i + 1:inside]):
+            out.append(text[start:end].rstrip() + "\n\n")
+    return "".join(out).rstrip() + "\n"
+
+
 async def _complete(brain: Brain, cand: Candidate, piece: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     base, language = cand.base, cand.language or "markdown"
     found = [g for g in gaps.find(base, language) if g.kind != "open_box"]
