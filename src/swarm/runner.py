@@ -106,9 +106,9 @@ def resolve_route(spec: Dict[str, Any], owner: str) -> Tuple[str, str, Optional[
 async def _llm_call(url: str, model: str, messages: List[Dict[str, Any]], *,
                     headers: Optional[Dict[str, str]], timeout: float,
                     response_schema: Optional[Dict[str, Any]] = None,
-                    max_tokens: int = 0) -> str:
+                    max_tokens: int = 0, effort: str = "") -> str:
     from src.llm_core import llm_call_async
-    kwargs: Dict[str, Any] = {}
+    kwargs: Dict[str, Any] = {"gen_overrides": {"reasoning_effort": effort}} if effort else {}
     if max_tokens:
         kwargs["max_tokens"] = max_tokens
     return await llm_call_async(

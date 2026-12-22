@@ -49,9 +49,10 @@ def _route(owner: str, model: str = "", endpoint_id: str = "") -> Tuple[str, str
 async def ask(owner: str, messages: List[Dict[str, Any]], *, model: str = "", endpoint_id: str = "",
               timeout: float = DEFAULT_TIMEOUT, max_tokens: int = 0, run_id: str = "fresh",
               parallel: int = 1, response_schema: Optional[Dict[str, Any]] = None,
-              route: Optional[Tuple[str, str, Optional[Dict[str, str]], str]] = None) -> Tuple[str, Dict[str, Any]]:
+              route: Optional[Tuple[str, str, Optional[Dict[str, str]], str]] = None, effort: str = "") -> Tuple[str, Dict[str, Any]]:
     """(reply text, {model, endpoint, source}) for one stateless call. `route` is an already resolved
-    (url, model, headers, source), for a caller that chooses the model by its own rule."""
+    (url, model, headers, source), for a caller that chooses the model by its own rule. `effort`: how much it thinks first
+    (none, low, medium, high), when the caller knows better than the default."""
     from src.swarm import capacity, lane, runner
     url, resolved_model, headers, source = route or _route(owner, model, endpoint_id)
     try:
@@ -63,7 +64,7 @@ async def ask(owner: str, messages: List[Dict[str, Any]], *, model: str = "", en
     with ctx:
         text = await asyncio.wait_for(
             runner._llm_call(url, resolved_model, messages, headers=headers, timeout=timeout,
-                             response_schema=response_schema, max_tokens=max_tokens),
+                             response_schema=response_schema, max_tokens=max_tokens, **({"effort": effort} if effort else {})),
             timeout=timeout + 30)
     text = text if isinstance(text, str) else str(text or "")
     return strip_thinking(text).strip(), {"model": resolved_model, "endpoint": url, "source": source}

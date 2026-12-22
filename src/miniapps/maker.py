@@ -61,6 +61,7 @@ class ModelAway(MakerError):
     """The model is not loaded now, and whoever keeps it says so: what was asked for waits for it."""
 
 
+EFFORT = ""                # how much the model thinks before writing: "" leaves it as the person has it
 AWAY_EVERY_S = 30.0
 AWAY_S = 12 * 3600.0
 
@@ -253,7 +254,7 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                 return url, name, headers, role
         return None
 
-    async def ask(messages: List[Dict[str, str]]) -> Tuple[str, str]:
+    async def ask(messages: List[Dict[str, str]], effort: str = EFFORT) -> Tuple[str, str]:
         from src import fresh_llm
         from src.hoard_link import modelq
         own = bool(model) and not failed and not endpoint.startswith("faustus-cli")
@@ -261,7 +262,7 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
             route = None if mine else await asyncio.to_thread(usual)
             try:
                 with modelq.task("miniapps", fresh=True):                # asked for twice, it is another app and not the first one again
-                    text, info = await fresh_llm.ask(owner or "", messages, model=model if mine else "", route=route, max_tokens=16_000, timeout=timeout, run_id="miniapps")
+                    text, info = await fresh_llm.ask(owner or "", messages, model=model if mine else "", route=route, max_tokens=24_000, timeout=timeout, run_id="miniapps", effort=effort)
                 return text, str(info.get("model") or model)
             except Exception as exc:  # noqa: BLE001
                 if mine:
@@ -277,6 +278,7 @@ def _asker(owner: str, model: str = "", endpoint: str = "", *, timeout: float = 
                     raise ModelAway("El modelo no contesta" if lang != "en" else "The model does not answer") from exc
                 raise MakerError(f"El modelo no contesta: {why[:300]}") from exc
         raise MakerError("El modelo no contesta")
+    ask.calmer = lambda messages: ask(messages, "low")  # type: ignore[attr-defined]
     return ask
 
 
@@ -305,7 +307,7 @@ class _Work:
         for attempt in (1, 2):
             clock = asyncio.ensure_future(beat())
             try:
-                answer, self.model = await self.ask(messages)
+                answer, self.model = await (self.ask if attempt == 1 else getattr(self.ask, "calmer", self.ask))(messages)      # what it thought left no room for the code
             except ModelAway as exc:
                 clock.cancel()
                 answer = await self.wait(messages, exc, step, text)

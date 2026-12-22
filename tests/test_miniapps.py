@@ -824,3 +824,20 @@ def test_what_is_not_clear_is_read_by_the_model_with_the_code_in_front(monkeypat
     assert now["lists"]["lavadoras"] == [{"tipo": "Color", "id": "a0"}] and "meta" not in now["values"]
     with pytest.raises(panels.PanelError, match="De qué tipo"):
         asyncio.run(tell.tell(made["id"], "apunta algo raro", ask=Script('{"ask": "¿De qué tipo?"}')))
+
+
+def test_an_answer_without_code_is_asked_for_again_with_less_thinking(monkeypatch, tests_say):
+    from src import endpoint_resolver
+    from src.swarm import capacity, runner
+    efforts = []
+
+    async def call(url, model, messages, *, effort="", **kw):
+        efforts.append(effort)
+        return "Voy a pensar en los colores…" if len(efforts) == 1 else ANSWER
+
+    async def parallel(url):
+        return {"local": False}
+    monkeypatch.setattr(endpoint_resolver, "resolve_endpoint", lambda role, owner=None: ("http://127.0.0.1:9/v1/chat/completions", "guion", {}))
+    monkeypatch.setattr(capacity, "effective_parallel", parallel)
+    monkeypatch.setattr(runner, "_llm_call", call)
+    assert asyncio.run(maker.make("Hazme un contador de lavadoras"))["name"] == "Lavadoras" and efforts == ["", "low"]
