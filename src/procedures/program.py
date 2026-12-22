@@ -577,10 +577,10 @@ def normalise(doc: Mapping[str, Any]) -> Dict[str, Any]:
                 row[gate] = _condition(s[gate], f"{sid}: {gate}", refs_known)
         rehearse = s.get("rehearse")
         if rehearse:
-            if not isinstance(rehearse, Mapping) or not isinstance(rehearse.get("args"), Mapping):
-                raise ProcedureError(f"{sid}: rehearse is {{\"args\": {{…}}}}")
+            if not isinstance(rehearse, Mapping) or not isinstance(rehearse.get("args", {} if rehearse.get("tool") else None), Mapping):
+                raise ProcedureError(f"{sid}: rehearse is {{\"args\": {{…}}, \"tool\": the one that rehearses it, when it is another}}")
             refs_known(rehearse, f"{sid}: rehearse")
-            row["rehearse"] = {"args": dict(rehearse["args"])}
+            row["rehearse"] = {"args": dict(rehearse.get("args") or {}), **({"tool": _words(rehearse["tool"], 200)} if rehearse.get("tool") else {})}
         row["checks"] = _check_list(s.get("checks"), sid, lambda v, w=sid: refs_known(v, w))
         seen.append(sid)
         steps.append(row)

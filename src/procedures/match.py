@@ -18,6 +18,8 @@ _HOLE = re.compile(r"\{(\w+)\}")
 _COURTESY = r"(?:(?:oye|hola|por favor|porfa|venga|please|hey|hi|faustus)\W+)*"
 _THANKS = r"(?:\W+(?:por favor|porfa|gracias|please|thanks|thank you))*"
 _BY_NAME = re.compile(r"^\W*(?:ejecuta|lanza|corre|haz|usa|run|launch|start|use)\s+(?:el procedimiento\s+|the procedure\s+|procedure\s+)?(.+?)\W*$", re.I | re.S)
+_ABOUT = re.compile(r"\b(?:haz(?:me|lo)?|hacer|repite|repiteme|repetir|do|repeat)\s+(?:otra vez\s+|again\s+)?(?:lo\s+(?:mismo\s+)?(?:de|del|con)|the|that)\s+(.+)", re.S)
+_PLURAL = re.compile(r"(?<=[lrndzj])es$|(?<=[aeiou])s$")
 _JOINS = re.compile(r"[;\n]|\b(?:y luego|y despues|y manda|y envia|y dime|and then|then|pero|but|ademas|also)\b")
 
 
@@ -151,4 +153,10 @@ def find(owner: str, request: str) -> List[Match]:
         if len(sure) == 1 or sure[0].score > sure[1].score:
             return sure[:1]
         return [Match(m.proc, m.inputs, False, m.score, "more than one procedure fits") for m in sure[:2]]
+    if not offers and (about := _ABOUT.search(fold(request))):      # "haz lo de las facturas con esta otra"
+        said = {_PLURAL.sub("", w) for w in re.findall(r"\w+", re.split(r"\b(?:con|with|para|for)\b", about.group(1))[0]) if w not in STOP}
+        for proc in active:
+            shared = said & {_PLURAL.sub("", w) for phrase in [proc["name"], *proc["phrases"]] for w in _literal_words(phrase) if w not in STOP}
+            if shared:
+                offers.append(Match(proc, {}, False, len(shared) / 10, "asked for by what it is about"))
     return sorted(offers, key=lambda m: -m.score)[:2]

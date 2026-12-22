@@ -61,7 +61,7 @@ def test_on_screen_the_values_of_the_case_become_parameters():
     assert plan["params"][0]["choices"][1:3] == ["Eléctrica Norte", "Aguas del Sur"]
     by_id = {s["id"]: s for s in plan["steps"]}
     amount = next(s for s in plan["steps"] if s["args"].get("target", {}).get("name") == "Importe")
-    assert amount["args"]["value"] == {"$input": "importe", "as": "dec2_comma"} and amount["rehearse"] == {"args": {"dry_run": True}}
+    assert amount["args"]["value"] == {"$input": "importe", "as": "dec2_comma"} and amount["rehearse"]["tool"].endswith("demo_try")
     save = plan["steps"][-1]
     assert save["args"]["commit"] and save["args"]["expect"] == [{"text": "guardada"}] and len(plan["steps"]) == 8 and plan["dropped"][0]["n"] == 9
     assert plan["steps"][0]["args"]["first"] is True and not any(s["args"].get("first") for s in plan["steps"][1:]) and by_id
@@ -155,7 +155,7 @@ def test_a_row_is_found_by_what_the_person_would_say():
     press["target"].update({"row": ["2", "Papelería Sol", "Folios"], "of": 2, "nth": 1})
     demo = {**invoice(), "title": "Borrar una factura", "steps": [step(1, "open", url="http://127.0.0.1:21191/"), press]}
     plan = understand.build(demo, tools={})
-    assert plan["params"][0]["example"] == "Papelería Sol" and plan["phrases"] == ["Borrar una factura: {cual}"]
+    assert plan["params"][0]["example"] == "Papelería Sol" and plan["phrases"] == ["Borra una factura: {cual}", "Borrar una factura: {cual}"]
     target = plan["steps"][1]["args"]["target"]
     assert target["row"] == [{"$input": "cual"}] and target["anchored"] and "nth" not in target and plan["steps"][1]["args"]["dialog"]["accept"]
     rows = {"items": [{"id": 1, "supplier": "Eléctrica Norte"}, {"id": 2, "supplier": "Papelería Sol"}]}
@@ -253,4 +253,42 @@ def test_a_lesson_goes_from_the_demonstration_to_a_procedure_with_a_name(family)
         assert kept["state"] == "kept" and kept["procedure"]["status"] == "active" and kept["procedure"]["name"] == "Apunta la factura"
         assert procedures.get("luis", "Apunta la factura")["source_ref"] == "demo-20261221-230000-abcd"
         assert lessons.brief(kept)["params"] == ["proveedor", "importe", "vence"]
+        procedures.create("luis", name="Otra cosa", steps=[{"tool": "invoices_list", "args": {}}], status="active")
+        with pytest.raises(lessons.LessonError, match="that name"):
+            await lessons.keep("luis", lesson["id"], name="otra cosa")
+        from src.procedures import match
+        offered = match.find("luis", "haz lo de las facturas con esta otra")
+        assert [m.proc["name"] for m in offered] == ["Apunta la factura"] and not offered[0].sure
+        assert match.find("luis", "¿cuántas facturas hay?") == []
+        by_words = match.find("luis", "apunta una factura con proveedor Aguas del Sur, importe 33,10, vence 2027-01-15")
+        assert by_words[0].sure and by_words[0].inputs == {"proveedor": "Aguas del Sur", "importe": 33.1, "vence": "2027-01-15"}
     asyncio.run(go())
+
+
+def test_a_task_in_the_windows_of_the_computer_names_its_window_in_every_step():
+    window = {"title": "Factura 12 - Gestor", "app": "gestor"}
+    rows = [step(1, "type", "Concepto", value="Luz"), step(2, "type", "Importe", value="45,20"), step(3, "select", "Proveedor", "combobox", value="Aguas del Sur"),
+            step(4, "type", "Clave de firma", secret=True), step(5, "check", "Domiciliada", "checkbox"),
+            step(6, "click", "Guardar", "button", commit=True, proof=["Guardada: Luz, 45,20"])]
+    plan = understand.build({"id": "demo-20261222-000000-abcd", "title": "Apuntar una factura", "language": "es", "surface": "pc", "said": [], "windows": [window],
+                             "steps": [{**s, "window": window} for s in rows]}, tools={})
+    args = [s["args"] for s in plan["steps"]]
+    assert all(a["surface"] == "pc" and a["window"] == window for a in args) and [a["action"] for a in args] == ["type", "type", "select", "type", "check", "click"]
+    assert args[3]["secret"] is True and "value" not in args[3] and not any(a.get("optional") for a in args)     # it signs, it is not a way in
+    assert args[-1]["commit"] and {p["name"] for p in plan["params"]} == {"concepto", "importe", "proveedor"}
+
+
+def test_a_run_that_needs_the_person_says_so_in_the_chat(family):
+    from src.procedures import runner, turn
+
+    async def go(raw):
+        made = procedures.create("luis", name=f"Tarea {len(raw)}", steps=[{"tool": "mcp__baird__demo_act", "args": {"action": "read"}, "effect": "write"}], status="active")
+        run = runner.new_run(made, {})
+
+        async def call(_step, _args, _call_id):
+            return raw
+        return [json.loads(c[6:]) async for c in turn._program(made, run, call, [])], run
+    card = {"kind": "tool_approval", "approval_id": "a1", "question": "Allow this task to continue?"}
+    seen, _run = asyncio.run(go({"output": "", "exit_code": None, "approval_required": True, "ask_user": card}))
+    assert [e["type"] for e in seen] == ["tool_start", "tool_output", "ask_user"] and seen[-1]["data"]["approval_id"] == "a1"
+    assert [turn._choice(o) for o in ("Sigue", {"label": "Salta"})] == ["Sigue", "Salta"]

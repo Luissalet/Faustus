@@ -117,6 +117,12 @@ async def _program(proc: Mapping[str, Any], run: Dict[str, Any], call: Any, even
             shown.update(ask_user=run["approval"], output="Waiting for an exact user approval.")
         events.append(shown)
         yield _event({"type": "tool_output", **shown})
+        if shown.get("ask_user"):
+            yield _event({"type": "ask_user", "data": shown["ask_user"]})
+
+
+def _choice(option: Any) -> str:
+    return str(option.get("label") or option.get("value") or "") if isinstance(option, Mapping) else str(option)
 
 
 def _line(proc: Mapping[str, Any], spanish: bool) -> str:
@@ -223,7 +229,7 @@ async def drive(body: Callable[..., AsyncGenerator[str, None]], bound: Any) -> A
                 yield chunk
             writes = run["state"] == "done" and run.get("writes")
             if run["state"] != "failed" and not writes:
-                text = run["answer"] or run.get("question") or ("Hecho." if _spanish(request) else "Done.")
+                text = run["answer"] or "\n- ".join([run["question"], *map(_choice, run.get("options") or ())] if run.get("question") else []) or ("Hecho." if _spanish(request) else "Done.")
                 if run["state"] == "done":
                     text += "\n\n" + _line(proc, _spanish(request))
                 store.save_run(owner, run)

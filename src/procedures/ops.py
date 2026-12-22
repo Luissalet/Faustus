@@ -6,7 +6,7 @@ import json
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from src import procedures
-from src.procedures.program import ProcedureError, normalise
+from src.procedures.program import Env, ProcedureError, normalise, resolve
 from src.procedures.schemas import PROCEDURE_TOOL_SCHEMAS, TOOLS
 
 def _case_row(case: Mapping[str, Any]) -> Dict[str, Any]:
@@ -88,10 +88,12 @@ async def call(tool: str, args: Mapping[str, Any], *, owner: str, ctx: Optional[
 
 
 async def scheduled_entry(owner: str, prompt: str = "", **_kwargs: Any) -> Tuple[str, bool]:
-    """The `run_procedure` task action. The task's prompt is {"procedure": id or name, "inputs": {...}}."""
+    """The `run_procedure` task action. The task's prompt is {"procedure": id or name, "inputs": {...}}. An input may be
+    {"$date": 14}: that many days from the day it runs."""
     try:
         wanted = json.loads(prompt) if prompt.strip().startswith("{") else {"procedure": prompt.strip()}
-        run = await procedures.run(owner or "", str(wanted.get("procedure") or ""), wanted.get("inputs") or {}, trigger="task")
+        inputs = resolve(wanted.get("inputs") or {}, Env({}))
+        run = await procedures.run(owner or "", str(wanted.get("procedure") or ""), inputs, trigger="task")
     except (ValueError, ProcedureError) as exc:
         return str(exc), False
     if run["state"] == "done":

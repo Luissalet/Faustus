@@ -285,6 +285,21 @@ class Values:
         return parts[0] if len(parts) == 1 else {"$text": parts}
 
 
+_ORDERS = {"poner": "pon", "hacer": "haz", "decir": "di", "tener": "ten", "venir": "ven", "salir": "sal", "ir": "ve", "cerrar": "cierra", "pedir": "pide", "mover": "mueve",
+           "encontrar": "encuentra", "empezar": "empieza", "contar": "cuenta", "renovar": "renueva", "devolver": "devuelve", "recordar": "recuerda", "probar": "prueba",
+           "mostrar": "muestra", "comprobar": "comprueba", "elegir": "elige", "corregir": "corrige", "repetir": "repite", "seguir": "sigue", "enviar": "envía", "vaciar": "vacía"}
+
+
+def ordered(title: str, lang: str = "es") -> str:
+    """«Apuntar una factura» as it is asked for: «Apunta una factura»."""
+    verb, _, rest = title.partition(" ")
+    word = fold(verb)
+    if lang == "en" or not re.fullmatch(r"\w+[aei]r", word):
+        return title
+    said = _ORDERS.get(word) or word[:-2] + ("a" if word.endswith("ar") else "e")
+    return (said.capitalize() if verb[:1].isupper() else said) + (f" {rest}" if rest else "")
+
+
 # ── The tool that does the same ──────────────────────────────────────────
 
 def _flat(sent: Any) -> Dict[str, Any]:
@@ -546,7 +561,7 @@ def build(demo: Mapping[str, Any], *, tools: Mapping[str, Sequence[Mapping[str, 
     rest = [p for p in asked if p not in which]
     phrase = title + "".join(f": {{{p['name']}}}" for p in which[:1]) + (" " + _t(lang, "con ", "with ") + ", ".join(f"{fold(p['description'])} {{{p['name']}}}" for p in rest) if rest else "")
     answer = _t(lang, "Hecho", "Done") + (": " + ", ".join(f"{p['description']} {{{{{p['name']}{'|date_es' if p['type'] == 'date' and lang != 'en' else ''}}}}}" for p in params) if params else "") + "."
-    return {"name": title, "intent": title, "phrases": [phrase], "params": params, "steps": program, "answer": {"text": answer}, "from": origin,
+    return {"name": title, "intent": title, "phrases": list(dict.fromkeys([ordered(phrase, lang), phrase])), "params": params, "steps": program, "answer": {"text": answer}, "from": origin,
             "values": [{k: v[k] for k in ("n", "label", "value", "kind", "why", "because", "param") if k in v} for v in sorted(values.kinds.values(), key=lambda v: abs(v.get("n", 0))) if "label" in v],
             "dropped": sorted(dropped, key=lambda d: d["n"]), "replaced": replaced, "questions": questions}
 
@@ -662,7 +677,7 @@ class _Screen:
             if step["n"] in needed:
                 sid = f"leer-{step['n']}" if self.lang != "en" else f"read-{step['n']}"
                 self.read_ids[step["n"]] = sid
-                out.append((self._call({"action": "read"}, {"es": f"Lee «{step['window'].get('title') or 'la página'}»", "en": f"Reads “{step['window'].get('title') or 'the page'}”"},
+                out.append((self._call({"action": "read", **self._where(step)}, {"es": f"Lee «{step['window'].get('title') or 'la página'}»", "en": f"Reads “{step['window'].get('title') or 'the page'}”"},
                                        effect="read", _id=sid), [step["n"]]))
         return out
 
@@ -673,10 +688,13 @@ class _Screen:
         if at is None:
             return set()
         first = at
-        while first and part[first - 1]["action"] in ("type", "click", "check") and part[first - 1]["window"].get("path") == part[at]["window"].get("path"):
+        while first and part[first - 1]["action"] in ("type", "select", "click", "check", "uncheck") and _place(part[first - 1]) == _place(part[at]):
             first -= 1
         end = next((i for i in range(at, len(part)) if part[i]["action"] in ("click", "key") and (part[i].get("commit") or part[i].get("seen", {}).get("url") or part[i].get("seen", {}).get("title"))), at)
-        return {s["n"] for s in part[first:end + 1]}
+        form = part[first:end + 1]
+        if sum(s["action"] == "type" and not s.get("secret") for s in form) > 2 or any(s["action"] == "select" for s in form):
+            return set()        # a form of the task that asks for a password to sign, not the way in
+        return {s["n"] for s in form}
 
     def _call(self, args: Dict[str, Any], label: Dict[str, str], *, effect: str, _id: str = "") -> Dict[str, Any]:
         full = {"session": self.session, "language": self.lang, **args, "name": label[self.lang if self.lang in label else "es"][:160]}
@@ -685,13 +703,20 @@ class _Screen:
             self.started = True
         row = {**self.act, "_id": _id, "args": full, "label": label, "effect": effect, "timeout_s": 100, "checks": [{"field": "/ok", "op": "eq", "expected": True}]}
         if effect != "read":
-            row["rehearse"] = {"args": {"dry_run": True}}
+            row["rehearse"] = {"tool": re.sub("demo_act$", "demo_try", row["tool"]), "args": {}}     # it can do nothing else, and says so
         return row
+
+    def _where(self, step: Mapping[str, Any]) -> Dict[str, Any]:
+        """A window of the computer says which one it is; a page is always the one the task has open."""
+        window = step["window"]
+        if not window.get("app"):
+            return {}
+        return {"surface": "pc", "window": {k: self.values.swap(window[k]) for k in ("app", "title", "origin", "path") if window.get(k)}}
 
     def _one(self, step: Mapping[str, Any], login: bool) -> Dict[str, Any]:
         values, action = self.values, step["action"]
         label = outline(step, values)
-        args: Dict[str, Any] = {"action": action}
+        args: Dict[str, Any] = {"action": action, **self._where(step)}
         if action == "open":
             args["url"] = values.swap(step["url"])
         else:
@@ -720,6 +745,11 @@ class _Screen:
         if (proof := _stable(said, values)):
             args["expect"] = [{"text": next((r for r in proof if _SAVED.search(r)), proof[0])}]
         return self._call(args, label, effect="write", _id="")
+
+
+def _place(step: Mapping[str, Any]) -> Tuple[Any, ...]:
+    window = step["window"]
+    return (window.get("origin"), window.get("path")) if window.get("origin") else (window.get("app"), window.get("title"))
 
 
 def outline(step: Mapping[str, Any], values: Values) -> Dict[str, str]:

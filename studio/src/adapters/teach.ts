@@ -46,7 +46,7 @@ export interface Lesson {
 }
 export interface DemoRow { id: string; title: string; started_at: string; steps: number }
 export interface Recording { state: string; title?: string; seconds?: number; steps?: number; outline?: string[]; shortcut?: string }
-export interface Overview { lessons: { id: string; title: string; state: LessonState; created_at: string; demos: string[] }[]; demos: DemoRow[]; current: Recording; baird?: string }
+export interface Overview { lessons: { id: string; title: string; state: LessonState; created_at: string; demos: string[] }[]; demos: DemoRow[]; current: Recording; pc?: boolean; baird?: string }
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api/teach${path}`, {
@@ -73,7 +73,7 @@ export const plain = (v: unknown): string => (v === true ? '✓' : v === false ?
 
 /** The arguments a step would use, without the ones that only say how Baird works. */
 export function shownArgs(args: Record<string, unknown>): [string, string][] {
-  const inner = new Set(['session', 'language', 'first', 'fresh', 'name', 'action', 'target', 'expect', 'commit', 'dry_run', 'quiet', 'optional', 'secret', 'dialog', 'answer', 'url', 'keys', 'source']);
+  const inner = new Set(['session', 'language', 'first', 'fresh', 'name', 'action', 'target', 'expect', 'commit', 'dry_run', 'quiet', 'optional', 'secret', 'dialog', 'answer', 'url', 'keys', 'source', 'surface', 'window']);
   return Object.entries(args).filter(([k, v]) => !inner.has(k) && v !== undefined && v !== null && v !== '').map(([k, v]) => [k, plain(v)]);
 }
 

@@ -59,7 +59,7 @@ def setup_teach_lessons_routes() -> APIRouter:
     async def shot(request: Request, lesson_id: str, of: str, name: str):
         async def picture():
             lesson = lessons.get(_owner(request), lesson_id)
-            if of not in (*lesson["demos"], lesson["session"], f"{lesson['session']}-ensayo"):
+            if of not in (*lesson["demos"], *(lesson["session"] + end for end in ("", "-ensayo", "-pc", "-pc-ensayo"))):
                 raise lessons.LessonError("There is no such picture", "teach.not_found")
             return await lessons.picture(of, name)
         data, kind = await _do(picture())

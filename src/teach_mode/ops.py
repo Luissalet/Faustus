@@ -10,11 +10,10 @@ ACTIONS = ("watch", "note", "done", "status", "learn", "list", "get", "answer", 
 
 TEACH_TOOL_SCHEMAS = [{"type": "function", "function": {
     "name": "teach_task",
-    "description": ("Learn a task by watching the person do it once, repeat it with another case and keep it under a name. Baird records the screen; Faustus works out what is fixed, what belongs "
-                    "to the case and which steps an app's own tool already does. watch starts looking (give the url of the page, or nothing for this PC's windows); note keeps what the person says "
-                    "meanwhile; done ends it, writes the procedure and rehearses it with other data without saving anything. learn does the same with an earlier demonstration (list shows them). "
-                    "answer settles its questions and says which values change or stay; try rehearses with the inputs given; go_on answers a rehearsal that stopped to ask; keep gives it its name, "
-                    "and from then on it is run by asking for it, or with procedures_run, or scheduled. Enseñar una tarea: mira esto, mira cómo lo hago, aprende a hacer esto, ya está, repítelo con otro."),
+    "description": ("Learn a task by watching the person do it once, repeat it with another case and keep it under a name. watch starts looking (url of the page, or nothing for this PC's windows); "
+                    "note keeps what the person says; done ends it, writes the procedure and rehearses it with other data, saving nothing. learn does that with an earlier demonstration (list shows them). "
+                    "answer settles its questions; try rehearses with other inputs; go_on answers a rehearsal that stopped; keep names it: then it runs by asking for it, with procedures_run or on a schedule. "
+                    "Enseñar una tarea: mira esto, mira cómo lo hago, ya está, repítelo con otro."),
     "parameters": {"type": "object", "required": ["action"], "properties": {
         "action": {"type": "string", "enum": list(ACTIONS)},
         "title": {"type": "string", "description": "watch: what the task is, in the person's words"},
@@ -69,7 +68,7 @@ async def _shown() -> Dict[str, Any]:
     """Baird's demonstrations; the lessons are listed even when Baird is off."""
     try:
         rows = await lessons.baird("demo_list")
-        return {"demos": rows.get("demos") or [], "current": rows.get("current") or {"state": "idle"}}
+        return {"demos": rows.get("demos") or [], "current": rows.get("current") or {"state": "idle"}, "pc": bool(rows.get("pc_ready"))}
     except Exception as exc:  # noqa: BLE001
         return {"demos": [], "current": {"state": "off"}, "baird": str(exc)[:200]}
 

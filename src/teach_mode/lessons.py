@@ -289,24 +289,12 @@ async def answer(owner: str, lesson_id: str = "", *, answers: Optional[Mapping[s
     return await _plan(owner, lesson)
 
 
-def _rehearser(owner: str) -> Any:
-    """The normal dispatcher, with Baird's steps on ``demo_try``: the tool that can only rehearse, and says so."""
-    from src.procedures import runner
-    dispatch = runner.Dispatcher(owner)
-
-    async def call(step: Mapping[str, Any], args: Dict[str, Any], call_id: str) -> Any:
-        if step["tool"].endswith("demo_act") and args.get("dry_run"):
-            step, args = {**step, "tool": step["tool"][:-len("demo_act")] + "demo_try"}, {k: v for k, v in args.items() if k != "dry_run"}
-        return await dispatch(step, args, call_id)
-    return call
-
-
 async def rehearse(owner: str, lesson_id: str = "", inputs: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Repeat the task with another case. Pages are filled in and nothing is saved; tools say what they would do."""
     lesson = get(owner, lesson_id)
     given = {**(lesson.get("suggested") or {}), **{k: v for k, v in (inputs or {}).items() if v not in (None, "")}}
     lesson["inputs"] = given
-    run = await procedures.run(owner, lesson["procedure_id"], given, mode="rehearse", executor=_rehearser(owner))
+    run = await procedures.run(owner, lesson["procedure_id"], given, mode="rehearse")
     lesson["run"] = _slim_run(run)
     lesson["state"] = "tried" if run["state"] == "rehearsed" else "asking" if run["state"] == "paused" else "failed"
     return view(owner, _save(owner, lesson))
@@ -317,7 +305,7 @@ async def resume(owner: str, lesson_id: str = "", reply: Any = None) -> Dict[str
     lesson = get(owner, lesson_id)
     if not lesson.get("run") or lesson["run"]["state"] != "paused":
         raise LessonError("This lesson is not waiting for an answer")
-    run = await procedures.resume(owner, lesson["run"]["run_id"], answer=reply, executor=_rehearser(owner))
+    run = await procedures.resume(owner, lesson["run"]["run_id"], answer=reply)
     lesson["run"] = _slim_run(run)
     lesson["state"] = "tried" if run["state"] == "rehearsed" else "asking" if run["state"] == "paused" else "failed"
     return view(owner, _save(owner, lesson))
@@ -341,12 +329,15 @@ async def keep(owner: str, lesson_id: str = "", *, name: str = "", phrases: Opti
     if lesson.get("questions"):
         raise LessonError("There are questions left to answer before keeping it", "teach.questions")
     current = procedures.get(owner, lesson["procedure_id"])
+    if any(p["id"] != current["id"] and p["status"] != "disabled" and fold(p["name"]) == fold(name or current["name"]) for p in procedures.listing(owner)):
+        raise LessonError("There is already one with that name", "teach.same_name")
     changes: Dict[str, Any] = {}
     if name.strip():
         changes["name"] = lesson["name"] = lesson["title"] = " ".join(name.split())[:120]
     if phrases is not None or name.strip():
         old = [p for p in current.get("phrases") or ()]
-        changes["phrases"] = list(dict.fromkeys([*(phrases or ()), *([name.strip()] if name.strip() else []), *old]))
+        called = " ".join(name.split())
+        changes["phrases"] = list(dict.fromkeys([*(phrases or ()), *([called, understand.ordered(called, lesson.get("language") or "es")] if called else []), *old]))
     if changes:
         procedures.edit(owner, lesson["procedure_id"], changes, note="named by the person")
     procedures.set_status(owner, lesson["procedure_id"], "active")

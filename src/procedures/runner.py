@@ -77,6 +77,7 @@ async def carry_out(proc: Mapping[str, Any], run: Dict[str, Any], call: Call, *,
                 args = resolve(step["args"], env)
                 if rehearsing:
                     args = {**args, **resolve(step["rehearse"]["args"], env)}
+                    step = {**step, "tool": step["rehearse"].get("tool") or step["tool"]}
             except (Unresolved, ProcedureError) as exc:
                 if rehearsing or (run["mode"] == "rehearse" and any(r["state"] == "would" for r in run["steps"])):
                     row.update(state="would", args=_loosely(step["args"], env), note=str(exc))

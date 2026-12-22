@@ -39,7 +39,7 @@ A request solved by the model with the same calls but other words teaches the pr
 | `steps[].confirm` | The earlier runs asked for approval here: it always asks again |
 | `steps[].when`, `unless` | `{value, op, expected}`: the step runs only when it holds, or only when it does not |
 | `answer.when`, `else` | The answer to give when the condition holds, and the one to give otherwise |
-| `steps[].rehearse` | `{"args": {...}}`: arguments to add when rehearsing, for a tool that has its own dry run |
+| `steps[].rehearse` | `{"args": {...}, "tool": "..."}`: arguments to add when rehearsing, for a tool that has its own dry run, and the tool that rehearses the step when it is another one |
 | `steps[].checks` | `{field, op, expected}`; `field` is a JSON pointer or a list of them (the first that exists). `op`: `eq ne contains gte lte exists type between min_items matches` |
 
 Values, at any depth of `args`:
@@ -66,7 +66,7 @@ A step that read a page becomes `page_fields {url, fields}`. The rules are learn
 
 ## Running
 
-A request runs a procedure when it reads as one of its phrases and the values are believable for its parameters. A request that only resembles it goes to the model with the procedure offered as a tool. "Run <name> with what=Blue mug" also works. The steps go through the normal tool dispatcher with the turn's owner, folder and approval gate. The chat shows them as tool calls and the answer ends with a line naming the procedure; that turn makes no model call, not even for the chat's title.
+A request runs a procedure when it reads as one of its phrases and the values are believable for its parameters. A request that only resembles it, or names what it is about («do the invoices thing with this one»), goes to the model with the procedure offered as a tool. "Run <name> with what=Blue mug" also works. The steps go through the normal tool dispatcher with the turn's owner, folder and approval gate. The chat shows them as tool calls and the answer ends with a line naming the procedure; that turn makes no model call, not even for the chat's title.
 
 - **Something fails.** The run stops at that step. The model receives the inputs, what every step answered, which check failed and what was found, and goes on from there. A field that moved keeps both places, so earlier answers still work; a tool that is gone is replaced by the call the model used; a step that answered well but had nothing to go on with opens a second way. The new version is replayed against the new case and the earlier ones and is used at once if they pass. After three failures without a correction the procedure goes back to draft.
 - **An answer called wrong.** "No, that is wrong" after a procedure's answer puts it in doubt: the model solves the next request that fits and the two are compared. If they agree the doubt is lifted; if not, a new version is made. After three the procedure goes back to draft.

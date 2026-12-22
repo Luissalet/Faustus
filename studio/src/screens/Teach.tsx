@@ -46,7 +46,7 @@ function Shot({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-function Watch({ current, onChange, onLearned }: { current: api.Recording; onChange: () => void; onLearned: (id: string) => void }) {
+function Watch({ current, pc, onChange, onLearned }: { current: api.Recording; pc: boolean; onChange: () => void; onLearned: (id: string) => void }) {
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [note, setNote] = useState('');
@@ -54,7 +54,7 @@ function Watch({ current, onChange, onLearned }: { current: api.Recording; onCha
   const [error, setError] = useState('');
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true); setError('');
-    try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); onChange(); }
+    try { await work(); } catch (e) { setError(t((e as Error).message)); } finally { setBusy(false); onChange(); }
   };
   const on = ['recording', 'paused', 'waiting'].includes(current.state);
   if (on) {
@@ -78,7 +78,7 @@ function Watch({ current, onChange, onLearned }: { current: api.Recording; onCha
   return (
     <form className="fs-teach__form" onSubmit={(e) => { e.preventDefault(); void run(() => api.recorder('watch', { title, url, language: getLang() })); }}>
       <label className="fs-teach__grow"><span>{t('Task to show')}</span><input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <label className="fs-teach__grow"><span>{t('Page where you do it')}</span><input value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" spellCheck={false} /></label>
+      <label className="fs-teach__grow"><span>{t('Page where you do it')}</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={pc ? t('Empty: the windows of this PC') : ''} inputMode="url" spellCheck={false} /></label>
       <Button type="submit" variant="primary" size="sm" icon={Eye} label={t('Watch this')} loading={busy} disabled={current.state === 'off'} testId="teach-watch" />
       {error && <p role="alert" className="fs-teach__error">{error}</p>}
     </form>
@@ -198,18 +198,25 @@ function Plan({ lesson }: { lesson: api.Lesson }) {
   const [day, setDay] = useState(1);
   const [time, setTime] = useState('09:00');
   const [done, setDone] = useState('');
+  const [days, setDays] = useState<Record<string, number>>({});
+  const inputs = lesson.inputs ?? lesson.suggested;
+  const dates = lesson.procedure.params.filter((p) => p.type === 'date' && inputs[p.name]);
+  // A date is kept as days from the day it runs: the same due date every month would be of no use.
+  const away = (p: api.Param) => days[p.name] ?? Math.max(0, Math.round((Date.parse(String(inputs[p.name])) - Date.now()) / 864e5) || 0);
   const save = async () => {
     try {
       await createAutomation({ name: lesson.procedure.name, task_type: 'action', action: 'run_procedure', schedule: when, scheduled_time: time, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        ...(when === 'daily' ? {} : { scheduled_day: when === 'weekly' ? day - 1 : day }), prompt: JSON.stringify({ procedure: lesson.procedure.id, inputs: lesson.inputs ?? lesson.suggested }) });
+        ...(when === 'daily' ? {} : { scheduled_day: when === 'weekly' ? day - 1 : day }), 
+        prompt: JSON.stringify({ procedure: lesson.procedure.id, inputs: { ...inputs, ...Object.fromEntries(dates.map((p) => [p.name, { $date: away(p) }])) } }) });
       setDone(t('Added to your automations.'));
-    } catch (e) { setDone((e as Error).message); }
+    } catch (e) { setDone(t((e as Error).message)); }
   };
   return (
     <form className="fs-teach__form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <label><span>{t('Repeat it')}</span><select value={when} onChange={(e) => { setWhen(e.target.value as Schedule); setDay(1); }}><option value="daily">{t('Every day')}</option><option value="weekly">{t('Every week')}</option><option value="monthly">{t('Every month')}</option></select></label>
       {when !== 'daily' && <label><span>{when === 'weekly' ? t('Day of the week (1 = Monday)') : t('Day of the month')}</span><input type="number" min={1} max={when === 'weekly' ? 7 : 28} value={day} onChange={(e) => setDay(Number(e.target.value))} /></label>}
       <label><span>{t('Time')}</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+      {dates.map((p) => <label key={p.name}><span>{t('{name}: days after each time', { name: p.description || p.name })}</span><input type="number" min={0} max={730} value={away(p)} onChange={(e) => setDays({ ...days, [p.name]: Number(e.target.value) })} /></label>)}
       <Button type="submit" size="sm" label={t('Schedule')} testId="teach-schedule" />
       {done && <span role="status">{done} <Link to="/automations">{t('Automations')}</Link></span>}
     </form>
@@ -222,7 +229,7 @@ function Detail({ lesson, onChange, onGone }: { lesson: api.Lesson; onChange: (l
   const act: Act = async (action, body = {}) => {
     setBusy(true); setError('');
     try { const next = await api.act(lesson.id, action, body); if (action === 'discard') onGone(); else onChange(next); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    catch (e) { setError(t((e as Error).message)); } finally { setBusy(false); }
   };
   return (
     <article className="fs-teach__detail" data-testid="teach-lesson" data-state={lesson.state}>
@@ -259,11 +266,11 @@ export function TeachScreen() {
   const [reading, setReading] = useState('');
   const asked = useRef('');
 
-  const reload = useCallback(async () => { try { setAll(await api.overview()); setError(''); } catch (e) { setError((e as Error).message); } }, []);
+  const reload = useCallback(async () => { try { setAll(await api.overview()); setError(''); } catch (e) { setError(t((e as Error).message)); } }, []);
   const open = useCallback((id: string) => setParams({ lesson: id }), [setParams]);
   const learn = useCallback(async (demo: string) => {
     setReading(demo); setError('');
-    try { const made = await api.learn(demo); open(made.id); await reload(); } catch (e) { setError((e as Error).message); setParams({}); } finally { setReading(''); }
+    try { const made = await api.learn(demo); open(made.id); await reload(); } catch (e) { setError(t((e as Error).message)); setParams({}); } finally { setReading(''); }
   }, [open, reload, setParams]);
 
   useEffect(() => { void reload(); }, [reload]);
@@ -271,7 +278,7 @@ export function TeachScreen() {
   useEffect(() => {
     let alive = true;
     setLesson((cur) => (cur?.id === openId ? cur : null));
-    if (openId) api.lesson(openId).then((l) => alive && setLesson(l)).catch((e) => alive && setError((e as Error).message));
+    if (openId) api.lesson(openId).then((l) => alive && setLesson(l)).catch((e) => alive && setError(t((e as Error).message)));
     return () => { alive = false; };
   }, [openId]);
   const live = ['recording', 'paused', 'waiting'].includes(all?.current.state ?? '');
@@ -285,7 +292,7 @@ export function TeachScreen() {
         <Button variant="ghost" size="sm" icon={RefreshCw} label={t('Reload')} onClick={() => void reload()} /></header>
       {error && <p role="alert" className="fs-teach__error">{error}</p>}
       {all?.baird && <p role="alert" className="fs-teach__error">{t('Baird does not answer: {why}', { why: all.baird })}</p>}
-      {all && <Watch current={all.current} onChange={() => void reload()} onLearned={(id) => { open(id); void reload(); }} />}
+      {all && <Watch current={all.current} pc={Boolean(all.pc)} onChange={() => void reload()} onLearned={(id) => { open(id); void reload(); }} />}
       {all === null && !error && <Skeleton label={t('Reading the lessons')} count={3} height="36px" />}
       {all && all.lessons.length === 0 && waiting.length === 0 && !live && <EmptyState icon={Eye} title={t('No tasks shown yet')} body={t('Write the page above and do the task there once.')} />}
       {all && (all.lessons.length > 0 || waiting.length > 0) && (
