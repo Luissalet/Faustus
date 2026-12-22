@@ -856,6 +856,24 @@ async def _auto_summarize_pass_single(days_back: int = 1, account_id: str | None
                         )
                         reply = _apply_email_style_mechanics(_extract_reply(reply or ""))
                         if reply:
+                            # What reads as written by a machine goes back once more, twice at most (src/prose_check.py).
+                            from src import prose_check
+
+                            async def _again(advice: str, _said: str = reply) -> str:
+                                raw = await task_llm_call_async(
+                                    messages=[
+                                        {"role": "system", "content": sys_prompt},
+                                        {"role": "user", "content": f"Original email:\nFrom: {sender}\nSubject: {subject}\n\n{body_for_llm[:12000]}\n\nDraft a reply. Return only the reply body text."},
+                                        {"role": "assistant", "content": _said},
+                                        {"role": "user", "content": f"{advice}\n\nReturn only the corrected reply, between the <<<REPLY>>> and <<<END>>> markers."},
+                                    ],
+                                    fallback_url=url, fallback_model=model, fallback_headers=headers,
+                                    owner=account_owner or None,
+                                    temperature=0.4, max_tokens=1024, timeout=90,
+                                )
+                                return _apply_email_style_mechanics(_extract_reply(raw or ""))
+
+                            reply = await prose_check.correct(reply, "mail", _again)
                             _c = _sql3.connect(SCHEDULED_DB)
                             _c.execute("""
                                 INSERT OR REPLACE INTO email_ai_replies

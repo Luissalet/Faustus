@@ -5122,94 +5122,75 @@ def setup_email_routes():
         account_id: str | None = Query(None),
         owner: str = Depends(require_owner),
     ):
-        """Extract writing style from sent emails using LLM.
+        """Work out how the person writes from the email they have sent, when they ask for it.
 
-        IMAP fetch is offloaded to a worker thread; the LLM call uses the
-        async client. Otherwise this handler froze the event loop for ~5s
-        on the IMAP step alone with a remote server.
+        Their measures come from the text itself (src/mail_voice.py) and need no
+        model; with one, a few sentences about the tone go before them. The IMAP
+        fetch and the counting run in a worker thread; the LLM call uses the
+        async client. Otherwise this handler froze the event loop for ~5s on the
+        IMAP step alone with a remote server.
         """
+        from src import mail_voice
+
         if account_id:
             _assert_owns_account(account_id, owner)
 
-        def _gather_samples() -> tuple[list[str], str | None]:
+        def _gather() -> tuple[list[str], dict | None, str | None]:
             try:
                 with _imap(account_id, owner=owner) as imap:
                     imap.select(_q(_detect_sent_folder(imap)), readonly=True)
-                    status, data = imap.search(None, "ALL")
-                    if status != "OK" or not data[0]:
-                        return [], "No sent emails found"
-                    uid_list = data[0].split()[-req.sample_count:]
-
-                    out = []
-                    for uid in uid_list:
-                        try:
-                            status, msg_data = imap.fetch(uid, "(RFC822)")
-                            if status != "OK":
-                                continue
-                            raw = msg_data[0][1]
-                            msg = email_mod.message_from_bytes(raw)
-                            body = ""
-                            if msg.is_multipart():
-                                for part in msg.walk():
-                                    if part.get_content_type() == "text/plain":
-                                        payload = part.get_payload(decode=True)
-                                        if payload:
-                                            charset = part.get_content_charset() or "utf-8"
-                                            body = payload.decode(charset, errors="replace")
-                                            break
-                            else:
-                                payload = msg.get_payload(decode=True)
-                                if payload:
-                                    charset = msg.get_content_charset() or "utf-8"
-                                    body = payload.decode(charset, errors="replace")
-                            if body.strip() and len(body) > 20:
-                                out.append(body[:1000])
-                        except Exception:
-                            continue
-                    return out, None
+                    texts = mail_voice.sent_texts(imap, max(int(req.sample_count or 0), mail_voice.MESSAGES))
+                return texts, mail_voice.learn(texts, "Correo"), None
             except Exception as e:
-                return [], str(e)
+                return [], None, str(e)
 
         try:
-            samples, err = await asyncio.to_thread(_gather_samples)
+            samples, voice, err = await asyncio.to_thread(_gather)
             if err and not samples:
                 return {"success": False, "error": err}
 
             if len(samples) < 3:
                 return {"success": False, "error": f"Only found {len(samples)} usable sent emails, need at least 3"}
 
-            # Call LLM to analyze writing style. Prefer the utility model;
-            # fall back to the default chat model when utility isn't set
-            # (matches how the background email tasks behave).
+            # The tone, by a model. Prefer the utility model; fall back to the
+            # default chat model when utility isn't set (matches how the
+            # background email tasks behave).
             from src.endpoint_resolver import resolve_endpoint
 
             url, model, headers = resolve_endpoint("utility", owner=owner)
             if not url or not model:
                 url, model, headers = resolve_endpoint("default", owner=owner)
-            if not url or not model:
+            described = ""
+            if url and model:
+                sample_text = "\n\n---EMAIL---\n\n".join(text[:1000] for text in samples[-15:])
+                messages = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are analyzing a user's email writing style. Based on the sample emails below, "
+                            "describe their writing style in 3-5 concise sentences, in the language of the emails. Cover: tone "
+                            "(formal/informal), humor, how direct they are, typical greeting and sign-off patterns, "
+                            "any distinctive phrases or habits, and overall communication approach. "
+                            "Name nobody and quote no facts from the emails. "
+                            "Write this as instructions for an AI to mimic this style. "
+                            "Start with 'Write emails in this style:'"
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Here are {len(samples[-15:])} recently sent emails:\n\n{sample_text}",
+                    },
+                ]
+                try:
+                    described = _strip_think(await llm_call_async(url, model, messages, headers=headers, max_tokens=2048) or "")
+                except Exception as e:
+                    if not voice:
+                        raise
+                    logger.warning(f"Tone of the sent mail not described: {e}")
+            elif not voice:
                 return {"success": False, "error": "No LLM endpoint configured — set a Utility or Default Chat model in Settings → AI Defaults."}
 
-            sample_text = "\n\n---EMAIL---\n\n".join(samples[:15])
-            messages = [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are analyzing a user's email writing style. Based on the sample emails below, "
-                        "describe their writing style in 3-5 concise sentences. Cover: tone (formal/informal), "
-                        "typical greeting and sign-off patterns, sentence structure (short/long), "
-                        "any distinctive phrases or habits, and overall communication approach. "
-                        "Write this as instructions for an AI to mimic this style. "
-                        "Start with 'Write emails in this style:'"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": f"Here are {len(samples)} recently sent emails:\n\n{sample_text}",
-                },
-            ]
-
-            style = await llm_call_async(url, model, messages, headers=headers, max_tokens=2048)
-            style = _strip_think(style or "")
+            style = mail_voice.style_text(voice["style"] if voice else None, described)
             if not style:
                 return {"success": False, "error": "LLM failed to generate style description"}
 
@@ -5217,9 +5198,10 @@ def setup_email_routes():
             settings = _load_settings()
             _set_email_writing_style_for_account(settings, style, account_id)
             _save_settings(settings)
+            shared = bool(voice) and await asyncio.to_thread(mail_voice.share, voice["profile"], account_id)
 
             logger.info("Writing style extracted and saved")
-            return {"success": True, "style": style}
+            return {"success": True, "style": style, "messages": len(samples), "words": voice["profile"]["words"] if voice else 0, "shared": shared}
 
         except Exception as e:
             logger.error(f"Failed to extract writing style: {e}")
@@ -5763,6 +5745,19 @@ def setup_email_routes():
             if not reply:
                 _attempted = ", ".join(f"{m}@{u.split('/')[2] if '/' in u else u}" for u, m, _ in _candidates) or "no candidates"
                 return {"success": False, "error": f"AI reply returned blank text after retrying: {_attempted}"}
+
+            # What reads as written by a machine goes back before anybody sees it, twice at most (src/prose_check.py).
+            from src import prose_check
+
+            async def _again(advice: str) -> str:
+                raw = await llm_call_async_with_fallback(
+                    _candidates,
+                    messages=[*_messages, {"role": "assistant", "content": reply}, {"role": "user", "content": f"{advice}\n\nReturn only the corrected reply, between the <<<REPLY>>> and <<<END>>> markers."}],
+                    temperature=0.4, max_tokens=1024 if fast_reply else 6144, timeout=60 if fast_reply else 180,
+                )
+                return _apply_email_style_mechanics(_extract_reply(raw or ""))
+
+            reply = await prose_check.correct(reply, "mail", _again)
 
             # Cache so next click is instant
             if message_id:

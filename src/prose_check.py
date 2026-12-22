@@ -20,7 +20,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +169,30 @@ def hold(tool: str, content: str, session_id: Optional[str] = None) -> Optional[
     except Exception:  # noqa: BLE001 - without the rules the email goes as it is
         logger.debug("prose check skipped", exc_info=True)
         return None
+
+
+async def correct(text: str, genre: str, again: Callable[[str], Awaitable[str]]) -> str:
+    """A text a model has just written, corrected before anybody sees it. ``again(advice)`` writes it once more; twice at most, and
+    the better one stays: a version that loses a figure or a third of the text is thrown away."""
+    try:
+        from src.hoard_link import fam_prose
+        kept, load = text, len(places(text, genre))
+        for _round_ in range(MAX_ROUNDS):
+            if not load:
+                break
+            advice = fam_prose.advice(fam_prose.check(kept, genre=genre))
+            new = (await again(f"{advice}\n\n{kept}") or "").strip()
+            facts = lambda value: set(re.findall(r"\d+(?:[.,:]\d+)*", value))  # noqa: E731
+            if len(new.split()) < 0.66 * len(kept.split()) or not facts(kept) <= facts(new):
+                break
+            left = len(places(new, genre))
+            if left >= load:
+                break
+            kept, load = new, left
+        return kept
+    except Exception:  # noqa: BLE001 - the first version is still good
+        logger.debug("prose not corrected", exc_info=True)
+        return text
 
 
 def reset() -> None:

@@ -19349,4 +19349,6 @@ Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_pros
 - **Un correo** (`send_email`, `reply_to_email`) no sale hasta haber pasado: la llamada vuelve con los sitios que hay que corregir. Las mismas palabras mandadas otra vez salen tal cual, porque son las que la persona ha dictado, y lo que ella ya ha aprobado no se vuelve a mirar.
 - **Dos vueltas como mucho** por documento o correo. Si el Hub guarda una voz de la persona para esa clase de escritura (`hub_voice`), la primera corrección trae cómo escribe.
 - **De noche**, las piezas pasan las mismas reglas (`src/night/checks.py`).
-- **Pruebas.** `tests/test_prose_check.py`.
+- **Los borradores de respuesta** (a mano y los que se preparan solos) pasan por ahí antes de verse: dos vueltas como mucho, y se tira la que pierde una cifra, la que se queda corta y la que no mejora (`prose_check.correct`).
+- **Cómo escribe sus correos** (`src/mail_voice.py`). «Extraer de los enviados», en los ajustes del correo, mide sus últimos 400 mensajes enviados (sin citas, firmas ni avisos legales) y lo guarda como estilo de los borradores, con unas frases del modelo sobre el tono si hay modelo. Son medidas y palabras, nunca pasajes, para que una respuesta no lleve nada escrito a otra persona. Deja una copia en el Hub como voz de clase `mail`. Solo se calcula con ese botón.
+- **Pruebas.** `tests/test_prose_check.py`, `tests/test_mail_voice.py`.

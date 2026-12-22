@@ -100,6 +100,8 @@ TRAITS: tuple[tuple[str, float, str, str, str], ...] = (
 _TRAIT = {t[0]: t for t in TRAITS}
 
 
+#: A text under this is read together with its neighbours.
+SHORT = 150
 #: How far apart the pages of one writer usually are, and how much of what is beyond that counts.
 WIDE, SLOW = 3.2, 0.3
 
@@ -129,6 +131,27 @@ def _texts(source: Any) -> list[dict[str, Any]]:
         entry["text"] = str(entry.get("text") or "").replace("\r\n", "\n")
         if entry["text"].strip():
             out.append(entry)
+    return out
+
+
+def _bundles(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Messages and lines of dialogue are too short to measure one by one: those under :data:`SHORT` words are read together, a
+    page at a time."""
+    out: list[dict[str, Any]] = []
+    pile: list[dict[str, Any]] = []
+    words = 0
+    for item in items:
+        n = sum(1 for _ in WORD.finditer(item["text"]))
+        if n >= SHORT:
+            out.append(item)
+            continue
+        pile.append(item)
+        words += n
+        if words >= CHUNK:
+            out.append(pile[0] if len(pile) == 1 else {"text": "\n\n".join(p["text"] for p in pile)})
+            pile, words = [], 0
+    if pile:
+        out.append(pile[0] if len(pile) == 1 else {"text": "\n\n".join(p["text"] for p in pile)})
     return out
 
 
@@ -316,7 +339,7 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     passages: list[dict[str, Any]] = []
     lengths: list[int] = []
     total = sentences = 0
-    for number, item in enumerate(items):
+    for number, item in enumerate(_bundles(items)):
         view = fam_prose._View(item["text"], tongue, kind)
         if not view.blocks:
             continue
@@ -361,10 +384,10 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
         for s, _ in view.speech:
             if view.clean[s:s + 1] in "«“\"‘":
                 marks[view.clean[s]] = marks.get(view.clean[s], 0) + 1
-        if kind == "mail":
-            _letter(view, greetings, farewells)
         if total > MAX_WORDS:
             break
+    for item in items[:2000] if kind == "mail" else ():
+        _letter(fam_prose._View(item["text"], tongue, kind), greetings, farewells)
     for w in [w for w in counts if w not in plain and (w in named or w not in table["words"])]:      # the names that also start sentences
         total -= counts.pop(w)
         for page in spread.pop(w):
