@@ -551,7 +551,7 @@ export function Reader({ mail, account, folders, ctx, urgency, translateLanguage
           items={[
             { label: `${translateLanguage} · ${t('default')}`, onSelect: () => void translate(translateLanguage) },
             null,
-            ...LANGUAGES.filter((l) => l !== translateLanguage).map((l) => ({ label: l, onSelect: () => void translate(l) })),
+            ...LANGUAGES.filter((l) => l !== translateLanguage).map((l) => ({ label: t(l), onSelect: () => void translate(l) })),
             null,
             { label: t('Another language…'), onSelect: () => setCustomLang('') },
           ]}
