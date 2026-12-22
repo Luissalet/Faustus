@@ -182,7 +182,7 @@ Cuando el servidor del modelo aborta una respuesta por repetición, Faustus la r
 
 Faustus puede usar máquinas DGX Spark como backend de modelos. En **Ajustes → Sparks**, configura la dirección del servicio, activa las Sparks como backend predeterminado para los chats nuevos y fija una receta preferida. Faustus usa esa preferencia para elegir entre las recetas que ya están sirviendo. Los administradores pueden arrancar o parar una receta mediante `POST /api/sparks/deploy`.
 
-Con la cola de la familia delante del modelo, un turno tuyo entra al momento y el trabajo que nadie espera (títulos, memoria, tareas programadas, turno de noche) se pausa a medias y sigue sin perder una palabra. Si un turno tiene que esperar, la conversación dice su puesto y su tiempo; con el modelo descargado, hasta cuándo. Si solo falla la cola, Faustus habla con el propio modelo.
+Con la cola de la familia delante del modelo, un turno tuyo entra al momento y el trabajo que nadie espera (títulos, memoria, tareas programadas, turno de noche) se pausa a medias y sigue sin perder una palabra. Si un turno tiene que esperar, la conversación dice su puesto y su tiempo; con el modelo descargado, hasta cuándo. Lo que escribes desde el móvil cuenta como tuyo, y se te dice igual. Si solo falla la cola, Faustus habla con el propio modelo.
 
 El Hoard Hub puede trasladar el servidor de Faustus del PC a una DGX Spark y traerlo de vuelta. Mientras Faustus se ejecuta en la Spark, puedes seguir usándolo desde el móvil o el portátil con el PC apagado.
 

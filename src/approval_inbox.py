@@ -201,8 +201,10 @@ async def resume_tool(row, granted):
             "tool_approval_id": row["id"], "tool_approval_decision": "approve_action" if granted else "deny"}
     from src.chat_bridges.turn import get_session
     session = get_session(row["session_id"])
+    from src import model_line
     headers = {INTERNAL_TOOL_HEADER: INTERNAL_TOOL_TOKEN,
-               "X-Odysseus-Owner": getattr(session, "owner", None) or row["owner"]}
+               "X-Odysseus-Owner": getattr(session, "owner", None) or row["owner"],
+               **model_line.person_headers("approval")}          # a person has just answered, and the turn goes on for them
     client = httpx.AsyncClient(base_url=internal_api_base(), timeout=httpx.Timeout(15, read=1800), trust_env=False)
     try:
         response = await client.send(client.build_request("POST", "/api/chat_stream", json=body, headers=headers), stream=True)

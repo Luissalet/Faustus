@@ -452,17 +452,21 @@ class XChatBridge:
             sid = turn_mod.create_session(owner, "X · chat propio", self.cfg.model)
             self.store.set_session(conv, sid, "X · chat propio")
         result = await self._run_turn(turn_mod.TurnRequest(owner=owner, session_id=sid, text=text,
-                                                           mode=self.cfg.mode, model=self.cfg.model, source="xchat"))
+                                                           mode=self.cfg.mode, model=self.cfg.model, source="xchat",
+                                                           notice=lambda said: self._send(conv, said)))
         reply = (result.text or "").strip() or (f"(sin respuesta: {result.error})" if result.error else "(sin respuesta)")
         if result.approvals:
             reply += "\n\nHay una aprobación pendiente en Faustus Studio para seguir."
-        body = self._crypto.encrypt(conv, reply[:9000])
+        await self._send(conv, reply)
+        self.store.touch(conv)
+
+    async def _send(self, conv: str, text: str) -> None:
+        body = self._crypto.encrypt(conv, text[:9000])
         self._remember_sent(str(body.get("message_id") or ""))
         sent = await self._api.send(conv, body)
         sent_id = str(((sent or {}).get("data") or {}).get("event_id") or ((sent or {}).get("data") or {}).get("id") or "")
         if sent_id:
             self._remember_sent(sent_id)
-        self.store.touch(conv)
 
     def status(self) -> Dict[str, Any]:
         try:

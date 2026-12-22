@@ -289,3 +289,30 @@ def test_with_login_switched_off_the_local_owner_is_used(tmp_path, monkeypatch):
     assert turn_mod.resolve_owner("") == DEFAULT_LOCAL_OWNER
     monkeypatch.setenv("AUTH_ENABLED", "true")
     assert turn_mod.resolve_owner("") == ""                     # nobody to own it: the bridge says so
+
+
+def test_who_writes_from_the_phone_goes_ahead_and_is_told_when_the_model_is_not_there(world, monkeypatch):
+    from src.hoard_link import modelq
+    sid, said, seen = new_session(world), [], []
+
+    async def notice(text):
+        said.append(text)
+
+    async def look():
+        seen.append(modelq.need_of())
+
+    def away(text):
+        return {"type": "harness_check", "status": "auto_continue", "reason": "sparks_service_unavailable", "detail": f"{text}. El turno sigue cuando esté."}
+
+    def ask(**more):
+        return asyncio.run(turn_mod.run_turn(TurnRequest(owner="alice", session_id=sid, text="hola", **more)))
+
+    script(monkeypatch, [look, away("Modelo descargado, vuelve a las 05:00"), away("Modelo descargado, vuelve a las 05:00"), {"delta": "ya está"}])
+    result = ask(notice=notice)
+    assert (result.text, result.error, seen) == ("ya está", "", ["person"])
+    assert said == ["Modelo descargado, vuelve a las 05:00. Te contesto cuando esté."], "said once"
+    script(monkeypatch, [away("Modelo descargado"), {"delta": "nunca llega"}])
+    result = ask(notice=notice)
+    assert (result.text, result.error, len(said)) == ("", "Modelo descargado. Escríbeme otra vez cuando esté.", 1), "nobody knows when: nobody is kept waiting"
+    script(monkeypatch, [look, away("Modelo descargado"), {"delta": "sigue"}])
+    assert ask().text == "sigue" and seen[-1] == "back", "a turn nobody has written waits as it did"

@@ -12027,6 +12027,7 @@ Prometheus pone una cola delante del modelo de las Sparks y Faustus entra por el
 - La espera en la cola no cuenta en ningún plazo: ni el del primer token, ni el de inactividad, ni el de las llamadas sin streaming, que por la cola se piden a trozos y se devuelven enteras.
 - La conversación dice el puesto y el tiempo («Tercero, 40 s») y, con el modelo descargado, hasta cuándo.
 - Con el modelo descargado, Prometheus sigue dando la cola en su catálogo y la conexión se queda en ella: el turno dice al momento «Modelo descargado» (y la hora, si se sabe), una vez, y sigue solo cuando vuelve. Antes la conexión se apagaba y la conversación se quedaba sin modelo elegido.
+- Lo que se escribe desde el móvil (Telegram, el chat propio de X, la app) y lo que se responde a una aprobación también es de una persona. Con el modelo descargado y sin hora de vuelta, el mensaje recibe «Modelo descargado. Escríbeme otra vez cuando esté» y el turno acaba ahí; con hora, lo dice y contesta al volver. Antes el chat se quedaba escribiendo media hora.
 - Si la cola no contesta y el modelo sí (Prometheus reiniciándose), `sparks.go_direct` apunta la conexión al propio modelo; la siguiente sincronización vuelve a la cola.
 - Conservar o descartar una pieza de la noche se apunta a la función que gastó el modelo en ella. Se ve en Hub, Sistema, Modelo.
 

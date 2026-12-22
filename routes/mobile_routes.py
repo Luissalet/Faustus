@@ -55,7 +55,7 @@ from core.middleware import (
     INTERNAL_TOOL_TOKEN,
     require_admin,
 )
-from src import notifications as notifications_bus
+from src import model_line, notifications as notifications_bus
 from src.auth_helpers import effective_user
 from src.constants import internal_api_base
 
@@ -469,6 +469,7 @@ def setup_mobile_routes() -> APIRouter:
             INTERNAL_TOOL_HEADER: INTERNAL_TOOL_TOKEN,
             "X-Odysseus-Owner": owner,
             "Content-Type": "application/json",
+            **model_line.person_headers("phone"),          # somebody has written it: ahead of the background in the model's queue
         }
 
         client = httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(10.0, read=300.0))

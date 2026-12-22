@@ -24,9 +24,12 @@ import json
 import logging
 import re
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+from src import model_line
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,8 @@ class TurnRequest:
     #: False when the turn's input is already in the history (a mailbox wake:
     #: the agent's message was saved there, framed, by src/agent_mailbox.py).
     save_user_message: bool = True
+    #: Somebody has written and waits for the answer: they go ahead in the model's queue, and this tells them that the model is not there.
+    notice: Optional[Callable[[str], Awaitable[None]]] = None
 
 
 @dataclass
@@ -202,6 +207,11 @@ def _note_card(acc: Dict[str, Any], payload: Dict[str, Any]) -> None:
         acc["approvals"].append(card)
 
 
+def _not_coming(away: str) -> bool:
+    """Unloaded, and nobody knows until when: whoever has written is told, instead of being kept waiting for half an hour."""
+    return away.startswith("Modelo descargado") and "vuelve a las" not in away
+
+
 async def _agent_turn(sess, messages, req: TurnRequest, acc: Dict[str, Any]) -> None:
     from src.agent_loop import stream_agent_loop
     try:
@@ -239,6 +249,14 @@ async def _agent_turn(sess, messages, req: TurnRequest, acc: Dict[str, Any]) -> 
             if not isinstance(event, dict):
                 continue
             kind = event.get("type")
+            if kind == "harness_check" and req.notice is not None and (away := model_line.away_text(event.get("detail") or "")):
+                if _not_coming(away):
+                    acc["error"] = f"{away}. Escríbeme otra vez cuando esté."
+                    return
+                if away != acc.get("away"):
+                    acc["away"] = away
+                    await req.notice(f"{away}. Te contesto cuando esté.")
+                continue
             if "delta" in event:
                 delta = event.get("delta")
                 if isinstance(delta, str) and not event.get("thinking"):
@@ -305,10 +323,12 @@ async def run_turn(req: TurnRequest) -> TurnResult:
         messages = sess.get_context_messages()
         runner = _chat_turn if req.mode == "chat" else _agent_turn
         try:
-            await asyncio.wait_for(runner(sess, messages, req, acc), timeout=max(1.0, req.timeout_s))
+            with model_line.somebody("phone") if req.notice is not None else nullcontext():
+                await asyncio.wait_for(runner(sess, messages, req, acc), timeout=max(1.0, req.timeout_s))
         except asyncio.TimeoutError:
             stop_reason = "timeout"
-            acc["error"] = acc["error"] or "The turn took too long and was stopped."
+            acc["error"] = acc["error"] or (f"{acc['away']}. Escríbeme otra vez cuando esté." if acc.get("away") and not acc["text"]
+                                            else "The turn took too long and was stopped.")
         except TurnUnavailable:
             raise
         except asyncio.CancelledError:
@@ -316,7 +336,8 @@ async def run_turn(req: TurnRequest) -> TurnResult:
             raise
         except Exception as exc:  # noqa: BLE001 - a failed turn is a message, not a crash
             logger.warning("telegram bridge: turn failed: %s", exc)
-            acc["error"] = f"{type(exc).__name__}: {exc}"[:300]
+            away = model_line.away_text(str(getattr(exc, "detail", "") or ""))
+            acc["error"] = f"{away}. Escríbeme otra vez cuando esté." if away else f"{type(exc).__name__}: {exc}"[:300]
         metadata: Dict[str, Any] = {"model": acc["model"], "source": req.source}
         if acc["tool_events"]:
             metadata["tool_events"] = acc["tool_events"]

@@ -653,7 +653,8 @@ class TelegramBridge:
             if item.author:
                 from src.chat_bridges import people as people_mod
                 text = people_mod.group_turn_text(self.store, chat_id, state.title, item.author, item.text)
-            request = turn_mod.TurnRequest(owner=owner, session_id=sid, text=text, mode=cfg.mode, model=cfg.model)
+            request = turn_mod.TurnRequest(owner=owner, session_id=sid, text=text, mode=cfg.mode, model=cfg.model,
+                                           notice=lambda said: self._say(api, chat_id, said))
             try:
                 result = await self._backend.run_turn(request)
             except turn_mod.TurnUnavailable as exc:

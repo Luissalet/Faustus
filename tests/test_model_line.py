@@ -274,3 +274,12 @@ def test_with_nothing_loaded_the_queue_is_still_the_way_in(monkeypatch):
     sparks.sync()
     with cdb.SessionLocal() as db:
         assert not db.query(ModelEndpoint).filter(ModelEndpoint.id == ident).first().is_enabled, "without a queue, as before"
+
+
+def test_what_goes_in_with_the_token_of_the_house_says_that_a_person_is_behind():
+    from src.hoard_link import modelq
+
+    said = model_line.person_headers("phone")
+    assert said["X-Hoard-Class"] == "person" and said["X-Hoard-Turn"].startswith("phone.faustus.") and not modelq.current().get("turn")
+    with modelq.person_turn("page"):
+        assert model_line.person_headers("approval")["X-Hoard-Turn"] == modelq.current()["turn"], "the turn that is already open"

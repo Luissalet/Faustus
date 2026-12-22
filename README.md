@@ -183,7 +183,7 @@ When the model server aborts a reply for repetition, Faustus retries once and di
 
 Faustus can use DGX Spark machines as its model backend. In **Settings → Sparks**, set the service address, enable Sparks as the default backend for new chats and set a recipe preference. Faustus uses that preference when choosing among recipes already serving. Administrators can start or stop a recipe through `POST /api/sparks/deploy`.
 
-With the family's queue in front of the model, a turn you start goes in at once and the work nobody is waiting for (titles, memory, scheduled tasks, the night shift) is paused half way and goes on without losing a word. When a turn has to wait, the conversation says its place and time; with the model unloaded, until when. If only the queue is down, Faustus talks to the model itself.
+With the family's queue in front of the model, a turn you start goes in at once and the work nobody is waiting for (titles, memory, scheduled tasks, the night shift) is paused half way and goes on without losing a word. When a turn has to wait, the conversation says its place and time; with the model unloaded, until when. A message from your phone counts as you, and is told the same. If only the queue is down, Faustus talks to the model itself.
 
 The Hoard Hub can move the Faustus server from the PC to a DGX Spark and back. While Faustus runs on the Spark, you can still use it from a phone or laptop with the PC switched off.
 

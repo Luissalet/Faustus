@@ -46,6 +46,20 @@ def person_asks(request: Any, how: str = "chat", *, fresh: bool = False) -> None
     modelq._context.set({**modelq._context.get(), "where": how, **({"fresh": True} if fresh else {})})             # noqa: SLF001
 
 
+def somebody(how: str) -> Any:
+    """Somebody has just asked for this where there is no page: ``with somebody("phone"):``."""
+    return modelq.person_turn(how, modelq.new_turn(how, APP))
+
+
+def person_headers(how: str) -> Dict[str, str]:
+    """What a call to our own chat takes with it when it goes in with the token of the house and there is a person behind: the
+    phone, an answer to a question. The turn that is already open, or a new one."""
+    if modelq.current().get("turn"):
+        return modelq.passing()
+    with somebody(how):
+        return modelq.passing()
+
+
 def _purpose(default: str = "") -> str:
     """The name of the part of Faustus that makes the call, for a call that says nothing: the first file outside the ones that
     only carry it."""
@@ -154,7 +168,7 @@ def away_text(raw: Any) -> str:
     stopped it."""
     text = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
     found = re.search(r"(Modelo descargado|El modelo (?:se está cargando|no responde)|Parado por ti en la cola)[^\"\\}]*", text)
-    return found.group(0).strip().rstrip(".") if found else ""
+    return found.group(0).split(". ")[0].strip().rstrip(".") if found else ""
 
 
 # ── a whole answer, asked for in pieces ─────────────────────────────────────
