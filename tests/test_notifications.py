@@ -211,9 +211,9 @@ def test_task_scheduler_hook_skips_quiet_housekeeping_and_strips_markdown():
     notify_task_finished(task_name="Chat Sessions Tidy", owner="example-user", task_id="t5",
                          status="error", error="db locked", action="tidy_sessions")
     notify_task_finished(task_name="Tiempo", owner="example-user", task_id="t6", status="success",
-                         result="**Tiempo en Móstoles** — hoy ### nublado\nmás")
+                         result="**Tiempo en Cáceres** — hoy ### nublado\nmás")
     rows, _ = N.list_events(owner="example-user", since_id=0)
-    assert [r["body"] for r in rows] == ["db locked", "Tiempo en Móstoles — hoy nublado"]
+    assert [r["body"] for r in rows] == ["db locked", "Tiempo en Cáceres — hoy nublado"]
 
 
 def test_task_scheduler_hook_never_raises_on_a_broken_bus(monkeypatch):

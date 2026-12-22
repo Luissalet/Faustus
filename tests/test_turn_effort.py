@@ -88,7 +88,7 @@ def test_an_empty_message_is_not_small_talk():
 
 def test_an_unrecognised_message_keeps_its_reasoning():
     """The default is to think. Only the whitelist buys the shortcut."""
-    assert te.is_small_talk("El tiempo en Móstoles") is False
+    assert te.is_small_talk("El tiempo en Cáceres") is False
     assert te.is_small_talk("cosas varias del proyecto") is False
 
 

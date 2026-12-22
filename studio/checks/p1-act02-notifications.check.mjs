@@ -36,8 +36,8 @@ const tidyDone = { id: 't3', kind: 'task', status: 'succeeded', title: 'Chat Ses
 assert.equal(payloadForRun(tidyDone), null);
 assert.equal(payloadForRun({ ...tidyDone, status: 'failed', error: 'db locked' }).type, 'task_failed');
 // A result's Markdown reads as plain text in the tray and the desktop alert.
-const weather = { id: 't4', kind: 'task', status: 'succeeded', title: 'Tiempo', detail: '**Tiempo en Móstoles** — hoy ### Headline: [AEMET](https://x) `ok`', repeats: 1, task: { action: '' } };
-assert.equal(payloadForRun(weather).detail, 'Tiempo en Móstoles — hoy Headline: AEMET ok');
+const weather = { id: 't4', kind: 'task', status: 'succeeded', title: 'Tiempo', detail: '**Tiempo en Cáceres** — hoy ### Headline: [AEMET](https://x) `ok`', repeats: 1, task: { action: '' } };
+assert.equal(payloadForRun(weather).detail, 'Tiempo en Cáceres — hoy Headline: AEMET ok');
 
 // The reconnect-storm behaviour, client side: the same run seen on twenty
 // consecutive poll ticks must only ever be handed to emit() once.

@@ -29,7 +29,7 @@ REJECTED = [
 
 KEPT = [
     "User's GitHub account is named sample-maintainer.",
-    "User lives in or is located in Mostoles.",
+    "User lives in or is located in Caceres.",
     "User communicates in Spanish.",
     "User prefers working in millimeters (mm) for physical dimensions.",
     "User's pipeline converts PNG to watertight STL with SVG as single source of truth.",

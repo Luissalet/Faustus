@@ -203,7 +203,7 @@ async def test_weather_watcher_when_param_is_not_reinterpreted(monkeypatch):
             "action": "create",
             "task_type": "action",
             "action_name": "weather_report",
-            "params": {"place": "Móstoles", "when": "tomorrow"},
+            "params": {"place": "Cáceres", "when": "tomorrow"},
             "schedule": "daily",
             "scheduled_time": "08:00",
             "timezone": "UTC",

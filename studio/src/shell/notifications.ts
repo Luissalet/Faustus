@@ -125,7 +125,7 @@ const QUIET_WHEN_DONE = new Set([
 
 /** A task result as one line of plain text: the tray and the desktop
  *  notification show `detail` as text, so Markdown marks (`**`, `###`,
- *  backticks, links) read as noise ("**Tiempo en Móstoles** — …"). */
+ *  backticks, links) read as noise ("**Tiempo en Cáceres** — …"). */
 export function plainDetail(text: string): string {
   return (text || '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

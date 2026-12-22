@@ -171,7 +171,7 @@ def sha(text: Any) -> str:
 
 
 def fold(text: Any) -> str:
-    """Case- and accent-insensitive key: 'Móstoles ' -> 'mostoles'."""
+    """Case- and accent-insensitive key: 'Cáceres ' -> 'caceres'."""
     raw = unicodedata.normalize("NFKD", str(text or ""))
     raw = "".join(ch for ch in raw if not unicodedata.combining(ch))
     return " ".join(raw.casefold().split())

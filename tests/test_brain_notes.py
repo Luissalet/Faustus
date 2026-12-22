@@ -246,17 +246,17 @@ def test_delete_personal_note_removes_from_memory_json(brain):
 # ── search ────────────────────────────────────────────────────────────────
 
 def test_search_is_accent_insensitive_with_title_boost(brain):
-    engine.add_item("Fact about Móstoles and its history", owner=OWNER, category="a")
-    engine.add_item("Unrelated fact that only briefly mentions Mostoles in passing", owner=OWNER, category="b")
-    notes.create_note(OWNER, "Mostoles", folder="Notes", content="A note whose title IS the place.")
+    engine.add_item("Fact about Cáceres and its history", owner=OWNER, category="a")
+    engine.add_item("Unrelated fact that only briefly mentions Caceres in passing", owner=OWNER, category="b")
+    notes.create_note(OWNER, "Caceres", folder="Notes", content="A note whose title IS the place.")
     vault.sync(OWNER)
 
-    results = notes.search(OWNER, "mostoles")
+    results = notes.search(OWNER, "caceres")
     assert results, "accent-insensitive search should find matches"
     paths = [r["path"] for r in results]
-    assert "Notes/Mostoles.md" in paths
+    assert "Notes/Caceres.md" in paths
     # the note whose TITLE matches should outrank the ones matching only in body
-    assert paths.index("Notes/Mostoles.md") == 0
+    assert paths.index("Notes/Caceres.md") == 0
 
 
 def test_search_empty_query_returns_nothing(brain):

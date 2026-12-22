@@ -348,7 +348,7 @@ EXAMPLES: Dict[str, List[str]] = {
         "busca skills relacionadas con redacción",
     ],
     "manage_tasks": [
-        "¿qué tiempo hace en Móstoles mañana? que se repita cada día",
+        "¿qué tiempo hace en Cáceres mañana? que se repita cada día",
         "hazme un briefing diario de noticias sobre IA local",
         "avísame cuando vuelva a haber stock de este producto en la tienda",
         "resúmeme cada mañana los correos que he recibido",

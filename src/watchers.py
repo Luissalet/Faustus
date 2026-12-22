@@ -9,8 +9,8 @@ model only has to create the task with the right parameters:
 
 * `weather_report`  — Open-Meteo (no key): geocode the place, daily/hourly
   forecast, a short Spanish/English text plus the numbers. Params in the
-  task prompt: JSON ``{"place": "Móstoles", "when": "tomorrow"}`` or plain
-  text ("Móstoles mañana").
+  task prompt: JSON ``{"place": "Cáceres", "when": "tomorrow"}`` or plain
+  text ("Cáceres mañana").
 * `watch_page`      — fetch a page, decide "available / not available /
   changed" from its text, keep the last state under DATA_DIR/watchers/ and
   only report (and notify) when the state CHANGES; an unchanged check is a
@@ -221,8 +221,8 @@ async def action_weather_report(owner: str, **kwargs) -> Tuple[str, bool]:
     params = parse_params(kwargs.get("prompt"), {"when": "today", "language": "es"}, text_key="place")
     place = str(params.get("place") or "").strip()
     if not place:
-        return "weather_report needs a place: {\"place\": \"Móstoles\", \"when\": \"tomorrow\"}", False
-    # "Móstoles mañana" written as plain text
+        return "weather_report needs a place: {\"place\": \"Cáceres\", \"when\": \"tomorrow\"}", False
+    # "Cáceres mañana" written as plain text
     m = re.search(r"\b(mañana|manana|tomorrow|hoy|today|pasado mañana|semana|week)\b", place, re.I)
     if m and "when" not in (params if kwargs.get("prompt", "").strip().startswith("{") else {}):
         params["when"] = m.group(1).lower()

@@ -116,7 +116,7 @@ def test_the_gate_still_stops_what_was_not_asked(monkeypatch):
     "What do you remember about me?",
     "show me your memories",
 ])
-@pytest.mark.parametrize("content", ["list", '{"action": "list"}', "search\nmóstoles"])
+@pytest.mark.parametrize("content", ["list", '{"action": "list"}', "search\ncáceres"])
 def test_asking_what_is_remembered_lets_the_memory_read_through(text, content):
     assert allows("manage_memory", content, text) is True
 

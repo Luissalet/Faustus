@@ -424,7 +424,7 @@ def test_entities_module_absent_degrades_gracefully(brain):
 # ── atomic, Windows-safe, BOM-free writes ────────────────────────────────
 
 def test_writes_are_utf8_no_bom_and_lf_newlines(brain):
-    engine.add_item("Café con Bruno en Móstoles", owner=OWNER)
+    engine.add_item("Café con Bruno en Cáceres", owner=OWNER)
     vault.sync(OWNER)
     root = vault.vault_root(OWNER)
     found = False
