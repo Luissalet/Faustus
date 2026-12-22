@@ -203,10 +203,11 @@ def carry_block(session_id: str, *, owner: Optional[str] = None) -> Optional[str
         return None
     lines = [CARRY_PREFIX]
     for rec in sorted(pending, key=lambda r: r.get("queued_at", "")):
-        text = " ".join(str(rec.get("text") or "").split())
+        # Whole, line breaks included: it is what the person asked for, and this is the only time it is carried.
+        text = str(rec.get("text") or "").strip()
         if not text:
             continue
-        lines.append(f"- {text[:1000]} [{rec.get('reason') or 'not delivered'}]")
+        lines.append(f"- {text} [{rec.get('reason') or 'not delivered'}]")
         transition(rec["receipt_id"], "redelivered", session_id=rec.get("session_id", ""), run_id=rec.get("run_id", ""),
                    owner=rec.get("owner", ""), reason="carried into the next turn's context", mode=rec.get("mode", ""))
     return "\n".join(lines) if len(lines) > 1 else None

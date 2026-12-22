@@ -93,6 +93,15 @@ def test_restart_drops_what_the_dead_process_left_unresolved(monkeypatch):
     assert "first" in block and "second" in block and "fourth" in block and "third" not in block
 
 
+def test_a_long_message_left_by_a_restart_is_carried_whole(monkeypatch):
+    asked = "Rewrite the chapter with these changes:\n" + "\n".join(f"{n}. change number {n} in full" for n in range(400))
+    sj.queued("s-long", "run-long", owner="alice", text=asked, source="user", mode="send_after")
+    monkeypatch.setattr(xl, "BOOT_ID", "another-process")
+    sj.recover_after_restart()
+    assert asked in sj.carry_block("s-long", owner="alice")
+    assert sj.carry_block("s-long", owner="alice") is None
+
+
 def test_owner_scoping_of_receipts_and_carry():
     rid = sj.queued("s5", "r", owner="alice", text="private", source="user", mode="steer")["receipt_id"]
     sj.transition(rid, "dropped", session_id="s5", run_id="r", owner="alice", reason="x")
