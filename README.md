@@ -57,7 +57,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Paste screenshots, upload attachments and reference workspace files with `@`.
 - What Faustus touches opens beside the conversation in its own shape: a chapter as a page, data as a table, code with what changes, a 3D piece turning. Proposed changes sit in their place with the reason in the margin, and are kept or discarded one by one from the keyboard (J, K, A, X, Z), those the apps propose included. See [beside the talk](docs/ui/beside.md).
 - Annotate a plan, a Markdown or HTML file, a document or a local page served live from `localhost`, and send every note to the agent as one message (`/anotar`). Review uncommitted changes or a branch diff with notes per line and a reading order in chapters (`/revisar`).
-- Leave a conversation while the server keeps its turn running, with its queue position, tool use and approvals in sight; after a disconnect Studio reconnects and replays what it missed.
+- Leave a conversation while the server keeps its turn running, with its queue position, tool use and approvals in sight, and with a turn that waits for the model told from one that works; after a disconnect Studio reconnects and replays what it missed.
 - Stop an answer with Esc and go on later from where it stopped. While Faustus works, steer it with Enter or queue the next message with Alt+Enter, where you can edit it, take it out or send it at once.
 - Branch a side thread from any passage and wire references, documents and notes into a turn.
 - Go on with a long conversation without your model server reading it again: what a chat has in front stays the same from turn to turn, and a chat the server had let go of is read while you start to write.

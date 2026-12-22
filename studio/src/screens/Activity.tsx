@@ -220,7 +220,7 @@ function QueuePanel({
               <span className="fs-run__main">
                 <span className="fs-row__name">{item.label}</span>
                 <span className="fs-row__meta">
-                  {[item.position ? t('Position {n}', { n: item.position }) : null, relativeTime(item.startedAt)].filter(Boolean).join(' · ')}
+                  {[item.position ? t('Position {n}', { n: item.position }) : null, item.waitingFor === 'model' ? t('Waiting for the model') : null, relativeTime(item.startedAt)].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <StatusBadge status={status} label={label} size="sm" />

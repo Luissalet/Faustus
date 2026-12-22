@@ -438,7 +438,7 @@ button.fs-agx-quote:hover span { color: var(--fs-text-1); }
   .fs-agx-members { inline-size: 100%; box-shadow: none; border-inline-start: 0; }
   .fs-agx-row, .fs-agx-member { min-block-size: 40px; }
   .fs-agx-main__head { padding-inline: var(--fs-space-2); }
-  .fs-agx-main__hub, .fs-agx-composer__hint { display: none; }
+  .fs-agx-main__hub, .fs-agx-main__dev, .fs-agx-composer__hint { display: none; }
   .fs-agx-composer { padding-inline: var(--fs-space-2); padding-block-end: var(--fs-space-2); }
   .fs-agx-msg { padding-inline-end: var(--fs-space-3); }
   .fs-agx-files__image { max-inline-size: 100%; }

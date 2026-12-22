@@ -2663,6 +2663,8 @@ export interface RunActivityDetail {
   tool: string;
   detail: string;
   queuedPosition: number;
+  /** What the turn waits for instead of working: 'model' while it is not there or is busy with others; empty while it works. */
+  waitingFor: string;
 }
 
 export interface SkillAuditJob {
@@ -2689,6 +2691,8 @@ export interface ChatActivity {
   workers?: Record<string, unknown>;
   /** Scheduled automation runs currently executing. */
   activeAutomations?: number;
+  /** Those of them that wait for the model instead of working. */
+  waitingAutomations?: number;
   /** Active Agora workers, read independently by the shell's shared poller. */
   agoraWorkers?: number;
   /** Sessions with a run going (queued ones included). */
@@ -2717,6 +2721,7 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
     unverified?: unknown;
     background_jobs?: unknown;
     active_automations?: unknown;
+    waiting_automations?: unknown;
     workers?: Record<string, unknown>;
   }>('/api/chat/activity', signal);
   // The server could not confirm some runs this time (a busy database): the
@@ -2748,6 +2753,7 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
         tool: str(d.tool),
         detail: str(d.detail),
         queuedPosition: num(d.queued_position) ?? 0,
+        waitingFor: str(d.waiting_for),
       };
     }
   }
@@ -2773,6 +2779,7 @@ export async function chatActivity(signal?: AbortSignal): Promise<ChatActivity> 
     running: ids(raw.running),
     workers: raw.workers ?? {},
     activeAutomations: num(raw.active_automations),
+    waitingAutomations: num(raw.waiting_automations),
     runs: map(raw.runs, String),
     details: detailMap,
     awaiting: ids(raw.awaiting_approval),

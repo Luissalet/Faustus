@@ -180,7 +180,7 @@ export function VisualIndexScreen() {
             ? t('Checking which vision model answers…')
             : status.visionAvailable
             ? `${t('Vision model')}: ${status.visionModel}`
-            : `${t('No vision model')}: ${status.visionNote || t('strips can be searched but not read')}`}
+            : `${t('No vision model')}: ${t(status.visionNote || 'strips can be searched but not read')}`}
           {status.device ? ` · ${status.device}` : ''}
         </p>
       ) : null}

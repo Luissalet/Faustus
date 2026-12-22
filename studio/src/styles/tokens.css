@@ -254,10 +254,14 @@
   --fs-accent: var(--hoard-acento-tinta);
   --fs-accent-ink: var(--hoard-acento-tinta);
   --fs-accent-veil: var(--hoard-acento-velo);
+  /* What is on, or going, said in words: the accent here, plain ink over a palette of the person's own. */
+  --fs-lit: var(--hoard-acento-tinta);
+  --fs-lit-veil: var(--hoard-acento-velo);
 
   --fs-focus: var(--hoard-acento);
   --fs-success: var(--hoard-bien);
   --fs-warning: var(--hoard-acento-tinta);
+  --fs-warning-veil: var(--hoard-acento-velo);
   --fs-danger: var(--hoard-peligro-tinta);
   --fs-on-danger: var(--hoard-base);
   --fs-danger-solid: var(--hoard-peligro);

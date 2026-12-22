@@ -52,11 +52,18 @@
   /* A user theme can pick any accent, so neither ink nor white is safe by construction. */
   --hoard-sobre-acento: var(--bg, #1d1503);
   --hoard-tono: var(--red, #d9cfb8);
+
+  /* Their accent may be a red: what is merely on does not shout with it, and what deserves a look is told from what failed. */
+  --fs-lit: var(--hoard-tinta);
+  --fs-lit-veil: var(--hoard-elegido);
+  --fs-warning: color-mix(in srgb, #e0a83c 80%, var(--fg, #ecebe8));
+  --fs-warning-veil: color-mix(in srgb, #e0a83c 16%, transparent);
 }
 
 :root[data-theme='light'] .fs-app[data-theme-source='faustus'] {
   --hoard-pozo: color-mix(in srgb, var(--bg, #ececea) 91%, #000000);
   --hoard-campo: color-mix(in srgb, var(--panel, #ffffff) 60%, #ffffff);
+  --fs-warning: color-mix(in srgb, #7a5200 88%, var(--fg, #1c1d1c));
 }
 
 @supports (color: contrast-color(red)) {

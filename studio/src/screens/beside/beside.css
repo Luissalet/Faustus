@@ -55,8 +55,8 @@
   flex: none;
   padding: 1px 7px;
   border-radius: var(--fs-radius-sm);
-  background: var(--fs-accent-veil);
-  color: var(--fs-accent-ink);
+  background: var(--fs-lit-veil);
+  color: var(--fs-lit);
   font-size: var(--fs-caption-size);
   font-weight: 500;
   white-space: nowrap;

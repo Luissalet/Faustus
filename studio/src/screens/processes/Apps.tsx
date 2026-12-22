@@ -193,9 +193,8 @@ function AppCard({
       <div className="fs-apps__card-actions">
         <Button
           size="sm"
-          variant="primary"
           icon={running ? Plug : Play}
-          label={running ? t('Open') : t('Start')}
+          label={running ? t('Open') : t('Start#app')}
           disabled={busy || unknown}
           onClick={() => void run(running ? 'open' : 'start')}
           testId={running ? 'apps-open' : 'apps-start'}

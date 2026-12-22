@@ -111,4 +111,5 @@ export const en: Record<string, string> = {
   'working#test_users': 'working',
   'Computer#device': 'Computer',
   'Phone#device': 'Phone',
+  'Start#app': 'Start',
 };

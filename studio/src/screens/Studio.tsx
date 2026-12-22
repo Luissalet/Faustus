@@ -133,13 +133,14 @@ import { autoOpenEnabled, isWideTab } from './studio/panel';
 import { LINE_BACK, lineIsOff } from '../shell/useLine';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
-import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
+import { listApps as listDockApps, openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
 import { needWhileHidden } from '../adapters/liveEvents';
 import { AppWindow, Cpu, PenTool, Bot } from 'lucide-react';
 import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
 import { SessionsPane } from './studio/SessionsPane';
 import { AskCard, Transcript, type Decision, type TranscriptHandlers } from './studio/Transcript';
+import { ModelAway } from './studio/ModelAway';
 import { WhereYouWere, useChatPlace } from './studio/WhereYouWere';
 import { useSteady } from '../lib/steady';
 import SideThreadsPanel from './studio/SideThreadsPanel';
@@ -790,6 +791,22 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [paneKeep, setPaneKeep] = useState(false);
   useEffect(() => { if (!(panel.open && isWideTab(panel.tab))) setPaneKeep(false); }, [panel.open, panel.tab]);
   const dockWanted = params.get('dock');
+  // Where the model is loaded: beside the chat, with what was written left as it is; in its own window before there is a chat.
+  const openPrometheus = async () => {
+    try {
+      if (sessionId) {
+        const snap = await openDockApp(sessionId, 'prometheus');
+        setDockSel(sessionId, { appId: snap.app_id || 'prometheus', name: snap.name || 'Prometheus', url: snap.url || '' });
+        panelDispatch({ type: 'open', tab: 'app' });
+        return;
+      }
+      const app = (await listDockApps()).apps.find((a) => a.id === 'prometheus');
+      if (!app) throw new Error(t('it is not in the Hub'));
+      window.open(app.url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      say(t('Could not open {name}: {reason}', { name: 'Prometheus', reason: (e as Error).message }), 'danger');
+    }
+  };
   useEffect(() => {
     if (!dockWanted) return;
     if (!sessionId) { say(t(dockWanted === 'pick' ? 'Send a first message and the app picker will open beside it.' : 'Send a first message and {name} will open beside it.', { name: dockWanted })); return; }
@@ -3730,7 +3747,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     listModels(undefined, true)
       .then((list) => {
         setRoutes(list);
-        say(`${list.length} modelos en ${new Set(list.map((r) => r.endpointId)).size} endpoints.`);
+        say(t('{n} models in {places} endpoints.', { n: list.length, places: new Set(list.map((r) => r.endpointId)).size }));
       })
       .catch(() => say(t('Could not refresh the models.'), 'danger'))
       .finally(() => setRefreshingModels(false));
@@ -4732,6 +4749,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {executionFailed ? t('Could not load project execution preferences. Your draft is kept; retry before sending.') : t('Loading project execution preferences… Your draft is kept.')}
           {executionFailed && <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setExecutionReload(value => value + 1)} />}
         </div>}
+        {!groupMode && !loadError && !lineIsOff() && <ModelAway endpointId={route?.endpointId ?? ''} model={route?.model ?? ''} held={!!route?.missing} onLoad={() => void openPrometheus()}
+          onBack={() => { if (route?.missing) void listModels(undefined, true).then(setRoutes).catch(() => undefined); }} />}
         {groupConversation.ask && <div className="fs-room__ask">
           <AskCard ask={groupConversation.ask} busy={preparingMessage}
             onAnswer={(text, optionIds) => void groupConversation.resume(text, {question_id: groupConversation.ask?.questionId,

@@ -264,10 +264,35 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
   -webkit-backdrop-filter: var(--hoard-desenfoque-denso);
   backdrop-filter: var(--hoard-desenfoque-denso);
   box-shadow: 0 0 0 1px var(--hoard-borde), var(--fs-shadow-overlay);
-  color: var(--fs-accent-ink);
+  color: var(--fs-warning);
   font-size: var(--fs-label-size);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* ── Said once: there are new colours ── */
+
+.fs-colours-note {
+  position: fixed;
+  /* Over the end of the list on the left, never over what is being written. */
+  inset-block-end: calc(var(--fs-status-h) + 8px);
+  inset-inline-start: 8px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 4px;
+  inline-size: 264px;
+  padding: 10px;
+  border-radius: var(--fs-radius-panel);
+  background: var(--fs-surface-1);
+  box-shadow: 0 0 0 1px var(--fs-border-strong), var(--fs-shadow-overlay);
+  color: var(--fs-text-1);
+  font-size: var(--fs-label-size);
+}
+
+.fs-colours-note > span {
+  flex: 1 1 100%;
 }
 
 .fs-status-bar > :is(a, button) {
@@ -301,7 +326,7 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 }
 
 .fs-status-bar__item[data-lit] {
-  color: var(--fs-accent-ink);
+  color: var(--fs-lit);
 }
 
 .fs-status-bar .fs-live {
@@ -849,6 +874,11 @@ html[data-desktop-window='on'] .fs-bar :is(a, button) {
 @media (max-width: 767px) {
   .fs-shell:has(> .fs-line-note) {
     padding-block-start: calc(24px + env(safe-area-inset-top));
+  }
+
+  .fs-colours-note {
+    inset: calc(env(safe-area-inset-top) + 8px) 8px auto;
+    inline-size: auto;
   }
 
   .fs-line-note {

@@ -1099,8 +1099,8 @@ summary.fs-step__line:hover,
   gap: 10px;
   padding: 11px 12px 12px;
   border-radius: var(--fs-radius-panel);
-  background: var(--fs-accent-veil);
-  box-shadow: inset 2px 0 0 var(--fs-brand);
+  background: var(--fs-warning-veil);
+  box-shadow: inset 2px 0 0 var(--fs-warning);
 }
 
 .fs-studio__ask > p {
@@ -1109,7 +1109,7 @@ summary.fs-step__line:hover,
 
 .fs-studio__ask-title {
   font-weight: 600;
-  color: var(--fs-accent-ink);
+  color: var(--fs-warning);
 }
 
 /* Why the gate fired, in the server's words. */
@@ -2095,6 +2095,17 @@ button.fs-studio__git-chip:hover {
   inline-size: min(100% - 40px, 720px);
   margin: 0 auto 8px;
   animation: fs-rise var(--fs-duration-normal) var(--fs-ease-out) both;
+}
+
+.fs-model-away {
+  align-items: center;
+  color: var(--fs-text-2);
+  font-size: var(--fs-label-size);
+}
+
+.fs-model-away > span {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 .fs-studio__notice-text {

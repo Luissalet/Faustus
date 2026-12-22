@@ -1,4 +1,4 @@
-import { CloudOff, ListChecks, Moon } from 'lucide-react';
+import { CloudOff, Hourglass, ListChecks, Moon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { nightPlan, type NightPlan } from '../adapters/nightTurn';
@@ -7,7 +7,7 @@ import { SparkVitals } from '../screens/studio/SparkVitals';
 import { SphereChip } from '../screens/studio/SphereChip';
 import { Vitals } from '../screens/studio/Vitals';
 import { relativeTime } from '../adapters/home';
-import { useChatActivity } from './activity';
+import { sessionActivity, useChatActivity, waitsForModel } from './activity';
 import { useLine } from './useLine';
 
 /**
@@ -17,9 +17,12 @@ import { useLine } from './useLine';
  */
 export function StatusBar({ sphere }: { sphere: boolean }) {
   const activity = useChatActivity();
-  const chats = activity.running.length;
+  const held = activity.running.filter((id) => waitsForModel(activity, id));
+  const chats = activity.running.filter((id) => !held.includes(id) && sessionActivity(activity, id) !== 'waiting').length;
+  const automationsHeld = Math.min(activity.waitingAutomations ?? 0, activity.activeAutomations ?? 0);
+  const forModel = held.length + automationsHeld;
   const others = Object.keys(activity.workers ?? {}).length + (activity.backgroundJobs?.filter((job) => job.active).length ?? 0)
-    + (activity.activeAutomations ?? 0) + (activity.agoraWorkers ?? 0);
+    + (activity.activeAutomations ?? 0) - automationsHeld + (activity.agoraWorkers ?? 0);
   const waiting = activity.awaiting.length;
   const parts = [
     chats ? tn(chats, '{n} conversation working', '{n} conversations working') : '',
@@ -31,6 +34,11 @@ export function StatusBar({ sphere }: { sphere: boolean }) {
         {parts.length > 0 && <span className="fs-live" data-state="running"><span className="fs-live__dot" aria-hidden="true" /></span>}
         <span>{parts.length ? parts.join(', ') : t('Nothing running')}</span>
       </NavLink>
+      {forModel > 0 && (
+        <Link to="/activity" className="fs-status-bar__item" title={activity.details[held[0]]?.detail || undefined} data-testid="status-for-model">
+          <Hourglass size={12} aria-hidden="true" /><span>{tn(forModel, '{n} waits for the model', '{n} wait for the model')}</span>
+        </Link>
+      )}
       {waiting > 0 && (
         <Link to="/approvals" className="fs-status-bar__item" data-lit="" data-testid="status-waiting">
           <ListChecks size={13} aria-hidden="true" /><span>{tn(waiting, '{n} waits for your answer', '{n} wait for your answer')}</span>

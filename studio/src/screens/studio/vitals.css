@@ -44,7 +44,7 @@
 /* The trace: brand by default; the busiest card's level recolours it. */
 .fs-vitals__trace {
   flex: none;
-  color: var(--fs-accent-ink);
+  color: var(--fs-lit);
   overflow: visible;
 }
 
@@ -126,7 +126,7 @@
 }
 
 .fs-vitals__model[data-off] {
-  color: var(--fs-warning);
+  color: var(--fs-text-3);
 }
 
 /* The one thing that shouts. */
@@ -311,7 +311,7 @@
 
 .fs-vt__idx {
   margin-inline-end: var(--fs-space-1);
-  color: var(--fs-accent-ink);
+  color: var(--fs-lit);
 }
 
 .fs-vt__models {

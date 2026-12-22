@@ -323,8 +323,8 @@ export function AgoraApp({ lockedSpace, project, embedded = false }: { lockedSpa
             <input name="q" placeholder={channel && searchScoped ? t('Search in this channel') : t('Search')} aria-label={t('Search the Agora')} data-testid="agora-search-box" />
           </form>
           <IconButton size="sm" icon={RefreshCw} label={t('Refresh')} onClick={refresh} />
-          <Link className="fs-chip" to={'/agora?space_id=' + encodeURIComponent(spaceId) + '&mode=development'}>
-            <ListChecks size={15} aria-hidden="true" /> {t('Development')}
+          <Link className="fs-chip" to={'/agora?space_id=' + encodeURIComponent(spaceId) + '&mode=development'} aria-label={t('Development')} title={t('Development')}>
+            <ListChecks size={15} aria-hidden="true" /> <span className="fs-agx-main__dev">{t('Development')}</span>
           </Link>
           <a className="fs-agx-main__hub" href={'/api/hoard/agora/open?space_id=' + encodeURIComponent(spaceId)} target="_blank" rel="noopener" title={t('Open this server in the hub console')}>
             <ExternalLink size={15} aria-hidden="true" /><span className="fs-sr-only">{t('Open in the hub')}</span></a>

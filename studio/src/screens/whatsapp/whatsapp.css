@@ -114,7 +114,7 @@
 
 .fs-wa__panes {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: var(--fs-space-4);
   flex: 1;
   min-block-size: 0;
@@ -866,7 +866,7 @@
 
 @media (max-width: 900px) {
   .fs-wa__panes {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .fs-wa__panes[data-open='list'] .fs-wa__pane--chat {

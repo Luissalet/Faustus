@@ -91,6 +91,7 @@
 
 .fs-agents__leases {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-2);
   margin-block-end: var(--fs-space-4);
   padding: var(--fs-space-3);
@@ -107,6 +108,7 @@
 
 .fs-agents__leases-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-1);
   margin: 0;
   padding: 0;

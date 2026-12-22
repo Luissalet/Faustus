@@ -272,9 +272,12 @@
 
 .fs-status[data-status='running'],
 .fs-status[data-status='waiting'] {
-  --fs-status-color: var(--fs-accent-ink);
-  background: var(--fs-accent-veil);
+  --fs-status-color: var(--fs-lit);
+  background: var(--fs-lit-veil);
   box-shadow: none;
+}
+.fs-status[data-status='waiting'] {
+  --fs-status-color: var(--fs-warning);
 }
 .fs-status[data-status='succeeded'] {
   --fs-status-color: var(--fs-success);
@@ -313,9 +316,11 @@
   margin-inline: 6px 0;
 }
 
-.fs-live[data-state='running'],
+.fs-live[data-state='running'] {
+  --fs-live-color: var(--fs-lit);
+}
 .fs-live[data-state='waiting'] {
-  --fs-live-color: var(--fs-accent-ink);
+  --fs-live-color: var(--fs-warning);
 }
 
 .fs-live__dot {
@@ -862,7 +867,7 @@ select.fs-field:not([multiple]) {
 }
 
 .fs-notice[data-tone='warning'] {
-  background: var(--fs-accent-veil);
+  background: var(--fs-warning-veil);
   box-shadow: none;
   color: var(--fs-text-1);
 }

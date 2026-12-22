@@ -84,6 +84,8 @@
 1 search	1 búsqueda
 1 variable	1 variable
 1. What to measure	1. Qué medir
+1.1B Llama-architecture model; fits anywhere.	1.1B con arquitectura Llama; cabe en cualquier sitio.
+12B built with NVIDIA; 128K context, strong multilingual.	12B hecho con NVIDIA; contexto de 128K, bueno en muchos idiomas.
 2. Budget and run	2. Presupuesto y ejecución
 2× resample	Remuestrear 2×
 3 is the exploratory starting point this bench is built around	3 es el punto de partida exploratorio para el que está pensado este banco
@@ -583,6 +585,7 @@ Archived. The Library keeps it under "Archive".	Archivada. La Biblioteca la guar
 Archived…	Archivadas…
 Archives this conversation.	Archiva esta conversación.
 Archiving keeps them and lets you get them back.	Archivarlas las conserva y te deja recuperarlas.
+Arctic embed family, retrieval-optimised.	Familia Arctic Embed, hecha para buscar.
 Args (JSON list)	Args (lista JSON)
 Args must be a JSON list and Env a JSON object.	Args tiene que ser una lista JSON y Env un objeto JSON.
 Argument (dotted path)	Argumento (ruta con puntos)
@@ -731,6 +734,7 @@ Back	Volver
 Back to before this turn	Volver a antes de este turno
 Back to before this turn: {r} restored, {d} deleted{f}.	Vuelto a antes de este turno: {r} restaurados, {d} borrados{f}.
 Back to draft	Volver a borrador
+Back to mine	Volver a los míos
 Back to the chain	Volver a la cadena
 Back to the conversations	Volver a las conversaciones
 Back to the generated command	Volver al comando generado
@@ -870,6 +874,7 @@ CalDAV account saved.	Cuenta CalDAV guardada.
 Calculate	Calcular
 Calendar	Calendario
 Calendar (CalDAV)	Calendario (CalDAV)
+Calendar Classify Events	Clasificar el calendario
 Calendar provider	Proveedor de calendario
 Calendar redirect URI	URI de redirección del calendario
 Calendar write	Calendario (escribir)
@@ -973,6 +978,7 @@ Chat actions	Acciones del chat
 Chat copied	Chat copiado
 Chat deleted	Conversación borrada
 Chat only talks. Agent uses tools — reads files, runs commands, browses — and shows you every step it took.	Chat solo habla. Agente usa herramientas —lee archivos, ejecuta comandos, navega— y te enseña cada paso que dio.
+Chat Sessions Tidy	Ordenar las conversaciones
 Chat team	Equipo del chat
 Chat turn integration: pending (MOD-05).	Integración con el turno de chat: pendiente (MOD-05).
 Chat versions	Versiones del chat
@@ -1130,6 +1136,7 @@ Code	Programar
 Code 	Programa 
 Code block	Bloque de código
 Code index	Índice de código
+Code Llama: completion, infilling and instruct variants.	Code Llama: para completar, rellenar huecos y seguir instrucciones.
 Code Mode	Modo código
 Code#thing	Código
 Codex	Codex
@@ -1183,6 +1190,8 @@ Committed {sha}	Commit {sha} hecho
 Committed {sha} on {branch}	Commit {sha} hecho en {branch}
 Communication	Comunicación
 Compact	Compacta
+Compact embedding model for on-device retrieval.	Modelo de embeddings compacto para buscar en el propio equipo.
+Compact vision model with good OCR.	Modelo de visión compacto que lee bien el texto.
 Compaction has not run for this conversation yet.	La compactación aún no se ha ejecutado en esta conversación.
 Company reports with their evidence	Informes de empresas con sus pruebas
 Compare	Comparar
@@ -1976,6 +1985,7 @@ Documents	Documentos
 Documents & files	Documentos y archivos
 Documents integration is not available	Los documentos no están disponibles
 Documents that link here	Documentos que enlazan aquí
+Documents Tidy	Ordenar los documentos
 Documents write	Documentos (escribir)
 Documents: the ones the agent wrote and the ones you imported. Opening one is a full editor.	Documentos: los que escribió el agente y los que importaste. Abrir uno es un editor completo.
 Does not run the proposed action.	No ejecuta la acción propuesta.
@@ -2132,6 +2142,9 @@ Effective settings — what is actually in force, and why — live in the main S
 Effects	Efectos
 Elapsed	Tiempo transcurrido
 Email	Correo
+Email (Summary)	Resumir el correo
+Email AI Auto Reply	Preparar respuestas de correo
+Email Auto Translate	Traducir el correo
 Email redirect URI	URI de redirección del correo
 Emails	Correos
 Embedding model (no chat)	Modelo de embeddings (sin chat)
@@ -2577,6 +2590,7 @@ Full MCP tool listing every turn	Listar todas las herramientas MCP en cada turno
 Full rebuild — open every file, not only the changed ones	Reconstrucción completa: abre todos los archivos, no solo los que han cambiado
 Full screen	Pantalla completa
 Full-width transcript	Transcripción a todo el ancho
+Fully open OLMo 2 models (weights, data and code).	OLMo 2, abiertos del todo: pesos, datos y código.
 Fun	Diversión
 Future or expired facts detected across all results: {n}.	Hechos futuros o caducados en el conjunto de resultados: {n}.
 GET /api/app-connectors failed — it may not be wired up yet on this build.	GET /api/app-connectors ha fallado; puede que esta build todavía no lo tenga conectado.
@@ -2615,6 +2629,8 @@ GPU {n} — not listed on this endpoint	GPU {n} — no está en este endpoint
 GPUs	GPU
 GPUs ({n})	GPUs ({n})
 GPUs to use	GPU a usar
+Granite 3.3 — enterprise-friendly, 128K context, fill-in-the-middle.	Granite 3.3: para empresa, contexto de 128K, completa en medio del texto.
+Granite code models.	Modelos Granite para código.
 GUI, never a worker	GUI, nunca worker
 Gallery	Galería
 Gamma	Gamma
@@ -2748,6 +2764,7 @@ Held still, and checked	Se mantuvo, y se comprobó
 Held still, and measured to be. This word costs an observation and a threshold; a row that could not pay is in "Not checked" instead.	Se mantuvo, y se midió que así fue. Esta palabra cuesta una observación y un umbral; una fila que no pudo pagarlo está en «Sin comprobar».
 Help me finish this:	Ayúdame a terminar esto:
 Here is the latest run of my scheduled task "{name}". Let's review it.	Aquí está la última ejecución de mi tarea programada «{name}». Vamos a revisarla.
+Hermes 3 — Llama 3.1 fine-tune with strong function calling.	Hermes 3: Llama 3.1 ajustado, fuerte en llamadas a funciones.
 Heuristic	Heurística
 Heuristic signal — not confirmed by the runtime itself	Señal heurística — no confirmada por el runtime
 Hide	Ocultar
@@ -3074,6 +3091,7 @@ Keep in context until you withdraw it	Mantener en el contexto hasta que lo retir
 Keep it	Conservarlo
 Keep mine	Conservar el mío
 Keep mine (overwrite)	Mantener la mía (sobrescribir)
+Keep my colours	Quedarme con los míos
 Keep newer	Mantener la más reciente
 Keep older	Mantener la más antigua
 Keep proportions	Mantener proporciones
@@ -3134,6 +3152,7 @@ Language and appearance of this interface. They apply at once and follow you to 
 Language model only	Solo el modelo de lenguaje
 Language, light or dark, the palette, type, the background and what the transcript shows. A theme saved in the previous interface is the same theme here.	Idioma, claro u oscuro, la paleta, la tipografía, el fondo y lo que enseña la transcripción. Un tema guardado en la interfaz anterior es el mismo tema aquí.
 Large	Grande
+Large embedding model, strong on MTEB.	Modelo de embeddings grande, con buena nota en MTEB.
 Larger	Más grande
 Lasso	Lazo
 Last activity	Última actividad
@@ -3261,6 +3280,10 @@ Live usage	Uso en vivo
 Live usage (click for the detail)	Uso en vivo (clic para el detalle)
 Live usage: GPU, VRAM, loaded model, RAM	Uso en vivo: GPU, VRAM, modelo cargado, RAM
 Live view	Vista en directo
+Llama 3.1 — the 8B is still a solid default for tools and chat.	Llama 3.1: el 8B sigue siendo una buena opción para herramientas y chat.
+Llama 3.2 with image understanding.	Llama 3.2 que entiende imágenes.
+Llama 3.3 70B — quality close to the 405B at a fraction of the size.	Llama 3.3 70B: calidad cercana al 405B con una fracción del tamaño.
+LLaVA fine-tuned from Llama 3 Instruct.	LLaVA ajustado a partir de Llama 3 Instruct.
 LoRA	LoRA
 LoRA modules	Módulos LoRA
 LoRA paths	Rutas LoRA
@@ -3276,6 +3299,7 @@ Load more commits	Cargar más commits
 Load older messages	Cargar mensajes anteriores
 Load project	Cargar proyecto
 Load remote images in every mail	Cargar las imágenes remotas en todos los correos
+Load the model	Cargar el modelo
 Load the model first — calibration never loads one on its own	Cárgalo primero — la calibración nunca carga un modelo por su cuenta
 Loaded ({backend}) since {time}.	Cargado ({backend}) desde las {time}.
 Loaded ({backend}).	Cargado ({backend}).
@@ -3446,6 +3470,7 @@ Mail account saved.	Cuenta de correo guardada.
 Mail accounts	Cuentas de correo
 Mail account…	Cuenta de correo…
 Mail body	Cuerpo del correo
+Mail digest	Resumen del correo
 Mail drafts	Borradores de correo
 Mail operation failed	El correo no ha respondido
 Mail send	Enviar correo
@@ -3556,6 +3581,7 @@ Memory on	Memoria activa
 Memory on.	Memoria activada.
 Memory store is temporarily unreadable — no changes were made.	La memoria no se puede leer ahora. No se ha cambiado nada.
 Memory store is temporarily unreadable — nothing was imported.	La memoria no se puede leer ahora. No se ha importado nada.
+Memory Tidy	Ordenar la memoria
 Memory write	Memoria (escribir)
 Merge	Fusionar
 Merge "{label}" into the main copy?	¿Fusionar «{label}» en la copia principal?
@@ -3676,6 +3702,7 @@ Models: the endpoints, local or remote, and everything they serve.	Modelos: los 
 Moderate	Moderado
 Modes	Modos
 Modify existing documents	Modifica documentos existentes
+MoE code model; the 16B runs on consumer cards.	Modelo de código MoE; el 16B cabe en tarjetas domésticas.
 Mon	Lun
 Monday	lunes
 Monday morning	El lunes por la mañana
@@ -3712,6 +3739,8 @@ Moved to spam.	Movido a spam.
 Moved to {folder}.	Movido a {folder}.
 Multi-agent	Multiagente
 Multi-step model workflows	Flujos de varios pasos con modelos
+Multilingual text embeddings from the Qwen 3 family.	Embeddings de texto en muchos idiomas, de la familia Qwen 3.
+Multilingual, multi-granularity embeddings.	Embeddings en muchos idiomas y a varias escalas.
 Multiply	Multiplicar
 Music	Música
 Must be the folder llama-server was started with (--slot-save-path). Empty uses the slot_cache folder in Faustus's data folder.	La carpeta con la que arrancó llama-server (--slot-save-path). Vacío = slot_cache, en los datos de Faustus.
@@ -3830,6 +3859,7 @@ New {provider} account	Nueva cuenta de {provider}
 Newer	Más reciente
 Newest	Más nuevos
 Newest first	Más recientes
+News brief	Resumen de noticias
 Newsletter	Boletín
 Next	Siguientes
 Next 60 days	Próximos 60 días
@@ -4497,6 +4527,7 @@ Open the thread	Abrir el hilo
 Open this conversation to review and answer its permission request.	Abre esta conversación para revisar y responder a su solicitud de permiso.
 Open {path}	Abrir {path}
 Open#issue_status	Abierta
+OpenAI's open-weight models; the 20B runs in 16 GB.	Modelos de pesos abiertos de OpenAI; el 20B funciona en 16 GB.
 OpenAI.	OpenAI.
 OpenRouter	OpenRouter
 OpenRouter endpoint	Endpoint de OpenRouter
@@ -4538,6 +4569,7 @@ Or write your own answer	O escribe tu propia respuesta
 Or write your own answer…	O escribe tu propia respuesta…
 Origin	Origen
 Original	Original
+Original open vision assistant (CLIP + Vicuna).	El primer asistente abierto con visión (CLIP + Vicuna).
 Originating run	Ejecución de origen
 Orphaned runner	Runner huérfano
 Orphaned runners	Runners huérfanos
@@ -4679,6 +4711,10 @@ Persona for {model}	Personaje para {model}
 Persona name	Nombre del personaje
 Personal	Personal
 Petals	Pétalos
+Phi-3 lightweight models.	Modelos ligeros Phi-3.
+Phi-4 14B — strong reasoning for its size.	Phi-4 14B: razona muy bien para su tamaño.
+Phi-4 fine-tuned for step-by-step reasoning.	Phi-4 ajustado para razonar paso a paso.
+Phi-4 mini 3.8B with function calling.	Phi-4 mini 3.8B con llamadas a funciones.
 Phone	Teléfono
 Phone (optional)	Teléfono (opcional)
 Phones	Teléfonos
@@ -4947,6 +4983,10 @@ Queues a message for once this turn finishes.	Encola un mensaje para cuando term
 Quick draft	Borrador rápido
 Quote	Cita
 Quote#text	Citar
+Qwen 2.5 — reliable instruction models in every size; 128K context.	Qwen 2.5: modelos fiables en todos los tamaños; contexto de 128K.
+Qwen 3 dense and MoE models; hybrid thinking / non-thinking modes.	Qwen 3, densos y MoE; con y sin razonamiento.
+Qwen 3.5 — general-purpose family with tool calling and optional thinking.	Qwen 3.5: familia de uso general, con herramientas y razonamiento opcional.
+Qwen 3.8 — the current 27B, dense; tool calling and optional thinking. The q8_0 build is 28 GB of weights before any context.	Qwen 3.8: el 27B actual, denso; usa herramientas y razona si se le pide. La versión q8_0 ocupa 28 GB antes de contar el contexto.
 RAG / documents	RAG / documentos
 RAM	RAM
 RAM (GB)	RAM (GB)
@@ -5701,6 +5741,7 @@ Searching the archive	Buscando en el archivo
 Searching…	Buscando…
 Search…	Buscar…
 Second tier	Segundo nivel
+Second-generation compact embedding model: 768-dim vectors (Matryoshka 512/256/128); the 440M and 740M sizes also embed images.	Segunda generación de embeddings compactos: vectores de 768 (Matryoshka 512/256/128); los de 440M y 740M también admiten imágenes.
 Seconds	Segundos
 Seconds to wait for the answer	Segundos de espera para la respuesta
 Seconds without any output from the model before the request is abandoned.	Segundos sin respuesta del modelo antes de dejarlo.
@@ -5713,6 +5754,7 @@ See all projects	Ver todos los proyectos
 See the agent's chat	Ver el chat del agente
 See the archived ones	Ver las archivadas
 See the pack	Ver el paquete
+See them	Verlos
 Seed	Semilla
 Seen	Visto
 Segment	Segmento
@@ -5949,6 +5991,7 @@ Skill	Skill
 Skill URL	URL de la skill
 Skill added as a draft	Skill añadida como borrador
 Skills	Skills
+Skills Audit	Revisar las skills
 Skills could not be loaded	No se han podido cargar las skills
 Skills import review	Revisión de habilidades importadas
 Skills injected at most	Skills inyectadas como máximo
@@ -6047,6 +6090,7 @@ Stale — some evidence changed since it was recorded	Caducada — algo de la ev
 Stall threshold (s)	Parado a partir de (s)
 Stalled	Parado
 Star	Marcar con estrella
+StarCoder2 code completion.	StarCoder2, para completar código.
 Starred	Con estrella
 Starred.	Con estrella.
 Start	Empezar
@@ -6078,6 +6122,7 @@ Start the engine	Arrancar el motor
 Start the engine when a chat needs it	Arrancar el motor cuando un chat lo necesite
 Start turn	Turno inicial
 Start workflow	Iniciar workflow
+Start#app	Arrancar
 Started	En marcha
 Started a second run beside the first	Segunda ejecución en marcha junto a la primera
 Started by Faustus	Iniciado por Faustus
@@ -6568,10 +6613,12 @@ The mirror is switched off, so nothing may probe this machine. What is shown sta
 The model did not answer.	El modelo no ha respondido.
 The model found nothing to fill.	El modelo no encontró nada que rellenar.
 The model has failed.	El modelo ha fallado.
+The model is being loaded.	El modelo se está cargando.
 The model is reading the context	El modelo está leyendo el contexto
 The model is reading {n} tokens of context	El modelo está leyendo {n} tokens de contexto
 The model is spilling to RAM ({v} of {s} GB in VRAM) — slow	El modelo se está desbordando a RAM ({v} de {s} GB en VRAM): va lento
 The model is spilling to RAM — slow	El modelo se está desbordando a RAM: va lento
+The model is unloaded.	El modelo está descargado.
 The model may need time to load. You can keep using the app.	El modelo puede tardar en cargar. Puedes seguir usando la aplicación.
 The model noticed these might disagree, but was not certain enough to flag them outright. Nothing changes until you accept or dismiss.	El modelo notó que estos podrían no coincidir, pero no tenía suficiente certeza para marcarlos directamente. Nada cambia hasta que aceptes o descartes.
 The model of this chat; with a name, switches to it.	El modelo de este chat; con un nombre, cambia a él.
@@ -6738,6 +6785,7 @@ Then every colour on its own. The whole interface follows these tokens, so nothi
 Then run	Después ejecutar
 Then runs	Después ejecuta
 There are more repetitions than the server expands; narrow the range.	Hay más repeticiones de las que el servidor expande; acota el rango.
+There are new colours, like the ones in the Hub	Hay colores nuevos, como los del Hub
 There are older comparisons than these.	Hay comparaciones más antiguas que estas.
 There are older decisions than these.	Hay decisiones más antiguas que estas.
 There are several places like it.	Hay varios sitios iguales.
@@ -6749,6 +6797,7 @@ There is nothing to review for this message — it changed no files, or review m
 there is work left	queda trabajo
 There was not enough to compact.	No había bastante que compactar.
 There was nothing to tidy.	No había nada que ordenar.
+These are the new colours	Estos son los colores nuevos
 These parts could not be turned into anything checkable. They are kept on the record and not silently dropped, and a comparison carrying them cannot come back as a full match:	Estas partes no se pudieron convertir en nada comprobable. Quedan registradas y no se descartan en silencio, y una comparación que las lleve no puede volver como coincidencia completa:
 These sections are still edited there. Each link opens the right tab and you come back with "Studio".	Estas secciones todavía se editan allí. Cada enlace abre la pestaña justa y vuelves con «Studio».
 These texts are too long to compare line by line.	Estos textos son demasiado largos para compararlos línea a línea.
@@ -6914,6 +6963,8 @@ Timeout	Tiempo máximo
 Timeout (seconds)	Tiempo de espera (segundos)
 Timer	Temporizador
 Tint	Tinte
+Tiny sentence embeddings.	Embeddings de frases, diminutos.
+Tiny vision model for edge devices.	Modelo de visión diminuto para equipos modestos.
 Title	Título
 title is required	Falta el título
 Titles, calendar in your words, classifications. A small one is best.	Títulos, calendario en tus palabras, clasificaciones. Conviene uno pequeño.
@@ -7457,6 +7508,7 @@ What you already have, and the form that launches it with the right engine and f
 What you archive from a note appears here and can be recovered.	Lo que archives desde una nota aparece aquí y se puede recuperar.
 What you asked for	Lo que pediste
 What you want to achieve (the steps go below)	Qué quieres conseguir (los pasos van abajo)
+What you write stays here.	Lo que escribas se queda aquí.
 Whatever a seat asks for, this room grants at most {ceiling}: the ceiling is the policy’s, and the server lowers a profile and never raises one.	Pida lo que pida un asiento, esta sala concede como mucho {ceiling}: el techo es el de la política, y el servidor baja un perfil pero nunca lo sube.
 WhatsApp	WhatsApp
 WhatsApp QR code	Código QR de WhatsApp
@@ -7817,6 +7869,7 @@ Comma-separated extra models fanout_run offers as default candidates, alongside 
 Comma-separated list. When set, a worker that names any other model (directly or through a tier) is refused before it starts, and the coordinator is told why. Empty = any model. A worker that inherits the coordinator's model is always allowed.	Separados por comas. Un trabajador que pida otro modelo no empieza, y se dice por qué. Vacío = cualquiera.
 comma-separated, e.g. python, build, vllm	separadas por comas, p. ej. python, build, vllm
 command or prefix	comando o prefijo
+Command R — RAG and tool use at long context.	Command R: RAG y herramientas con contexto largo.
 command_id	command_id
 command_id (optional, dedupe key)	command_id (opcional, clave de deduplicado)
 complete	completo
@@ -7919,9 +7972,11 @@ edit	edición
 Edit (Alt+↑)	Editar (Alt+↑)
 edited	editado
 email calendar cache	caché de eventos del correo
+Email Calendar Events	Pasar citas del correo al calendario
 Email integration is not available	El correo no está disponible
 Email not found	Ese correo ya no existe
 email summaries	resúmenes de correo
+Email Tags	Etiquetar el correo
 email tags	etiquetas del correo
 email translations	traducciones de correo
 enabled	activadas
@@ -8879,6 +8934,7 @@ yours	tuyo
 {n} model selected	{n} modelo elegido
 {n} model(s) allowed	{n} modelo(s) permitido(s)
 {n} models	{n} modelos
+{n} models in {places} endpoints.	{n} modelos en {places} endpoints.
 {n} models loaded — tick what to unload	{n} modelos cargados — marca cuáles descargar
 {n} models selected	{n} modelos elegidos
 {n} month	{n} mes
@@ -8986,8 +9042,10 @@ yours	tuyo
 {n} selected#f	{n} seleccionada
 {n} selected#fs	{n} seleccionadas
 {n} session	{n} sesión
+{n} session cleaned, folders not sorted	{n} conversación limpiada, carpetas sin ordenar
 {n} session live.	{n} sesión en marcha.
 {n} sessions	{n} sesiones
+{n} sessions cleaned, folders not sorted	{n} conversaciones limpiadas, carpetas sin ordenar
 {n} sessions live.	{n} sesiones en marcha.
 {n} skill	{n} skill
 {n} skills	{n} skills
@@ -9053,7 +9111,9 @@ yours	tuyo
 {n} voices	{n} voces
 {n} vote in this browser.	{n} voto en este navegador.
 {n} votes in this browser.	{n} votos en este navegador.
+{n} wait for the model	{n} esperan al modelo
 {n} wait for your answer	{n} esperan tu respuesta
+{n} waits for the model	{n} espera al modelo
 {n} waits for your answer	{n} espera tu respuesta
 {n} warning	{n} aviso
 {n} warnings	{n} avisos
@@ -9209,6 +9269,8 @@ Selector	Selector
 Semantic	Semántico
 Show matches	Mostrar coincidencias
 Small automations attached to a point in the agent's turn — run a command and feed its output back, inject a fixed note, or warn. A hook never denies or blocks a call by itself; that is what argument rules are for.	Pequeñas automatizaciones ligadas a un punto del turno del agente — ejecutar un comando y devolver su salida, inyectar una nota fija, o avisar. Un hook nunca deniega ni bloquea una llamada por sí mismo; para eso están las reglas de argumentos.
+Small Command R for RAG and tools.	Command R pequeño para RAG y herramientas.
+Small Llama 3.2 models for edge and quick chat; 128K context.	Llama 3.2 pequeños para equipos modestos y chat rápido; contexto de 128K.
 The library could not be loaded	No se pudo cargar la biblioteca
 This account cannot change lifecycle hooks.	Esta cuenta no puede cambiar los hooks de ciclo de vida.
 This account cannot change the selector.	Esta cuenta no puede cambiar el selector.
@@ -9453,6 +9515,7 @@ Engine state unknown	Estado desconocido
 Vision model	Modelo de visión
 Vision question timeout (s)	Visión: espera (s)
 Vision tools	Herramientas de visión
+Vision-language Qwen: documents, charts, screenshots, video frames.	Qwen con visión: documentos, gráficos, capturas y fotogramas.
 Describes images for a model that cannot see them. Empty: one is found automatically, local first.	Describe las imágenes para un modelo que no puede verlas. Vacío: se busca uno automáticamente, primero los locales.
 Vision is off.	La visión está apagada.
 Vision minimum image size (px)	Visión: tamaño mínimo (px)
@@ -9463,6 +9526,8 @@ Auto#think_mode	Auto
 Fast#think_mode	Rápido
 Think#think_mode	Pensar
 Deep#think_mode	A fondo
+DeepSeek-R1 reasoning models, including distilled Qwen/Llama variants.	DeepSeek-R1, de razonamiento, con variantes destiladas de Qwen y Llama.
+DeepSeek-V3 671B MoE — flagship general model.	DeepSeek-V3 671B MoE: el modelo general de la casa.
 Decides per message: quick for small talk, reasoning for code, maths or analysis.	Decide en cada mensaje: rápido para la charla, razonando para código, cálculos o análisis.
 Answers straight away, without reasoning first.	Responde enseguida, sin razonar antes.
 Reasons before answering, with the normal budget.	Razona antes de responder, con el presupuesto normal.
@@ -9516,11 +9581,13 @@ Minimal#effort	Mínimo
 Low#effort	Bajo
 Medium#effort	Medio
 High#effort	Alto
+High-quality text embeddings; 8K context. The usual RAG default.	Embeddings de texto de calidad; contexto de 8K. Lo habitual para RAG.
 Maximum#effort	Máximo
 Level#effort	Nivel
 Follow the mode#effort	Según el modo
 This model's own reasoning levels. A level picked here wins over the modes below.	Niveles de razonamiento del propio modelo. El que elijas aquí manda sobre los modos de abajo.
 Reasoning level	Nivel de razonamiento
+Reasoning model that thinks out loud before answering.	Modelo que razona en voz alta antes de contestar.
 Answers without reasoning. Quick, but it gets dates and counts wrong.	Responde sin razonar. Rápido, pero se equivoca en fechas y cuentas.
 {n} skill found	{n} habilidad encontrada
 {n} skills found	{n} habilidades encontradas
@@ -9917,6 +9984,7 @@ recreate_empty = start a fresh, empty sandbox and say so (the result lists what 
 Retries	Reintentos
 Retrieval from a long embedded document	Encontrar un dato en un documento largo
 This failed, but it may already have taken effect. Check the destination before trying again.	Esto falló, pero puede que ya haya surtido efecto. Comprueba el destino antes de volver a intentarlo.
+This Faustus server	Este servidor de Faustus
 Turn time	Duración del turno
 Turn wall-clock ceiling (seconds)	Duración máxima de un turno (s)
 Where did the cost go?	¿Dónde se fue el coste?
@@ -10060,6 +10128,7 @@ Model name for these conversations on the default endpoint. Empty = the default 
 Model name used to write the notes, on the utility endpoint. Empty = the utility model.	Modelo que escribe las notas. Vacío = el auxiliar.
 Model notice	Aviso del modelo
 Owner account	Cuenta propietaria
+Owner of this server (desktop app / launcher)	Quien arrancó este servidor (app de escritorio o lanzador)
 The Faustus account that owns the conversations and whose tools and settings the agent uses. Empty = the first administrator.	La cuenta de Faustus que es dueña de las conversaciones y cuyas herramientas y ajustes usa el agente. Vacío = el primer administrador.
 API base URL	URL base de la API
 Where the bot API lives. Leave the default unless you run a local test server.	Dónde está la API del bot. Deja el valor por defecto salvo que uses un servidor de pruebas local.
@@ -10279,6 +10348,7 @@ Load a model	Cargar un modelo
 Loaded	Cargado
 Loading {name}: the panel shows its progress.	Cargando {name}: el panel muestra el progreso.
 New chats	Chats nuevos
+New colours	Colores nuevos
 Nothing is loaded on the Sparks: new chats use this PC until a recipe serves.	No hay nada cargado en las Sparks: los chats nuevos usan este PC hasta que una receta sirva.
 Open Prometheus's Hoard	Abrir Prometheus's Hoard
 Preferred recipe	Receta preferida
@@ -10292,6 +10362,7 @@ Sparks	Sparks
 Sparks · {model}	Sparks · {model}
 Sparks: monitoring paused	Sparks: sondeo en pausa
 Sparks: unreachable	Sparks: sin conexión
+Sparse mixture-of-experts models.	Modelos de mezcla dispersa de expertos.
 Synced.	Sincronizado.
 The Sparks by default	Las Sparks por defecto
 The cluster runs in Prometheus's Hoard. Faustus offers each model it serves as an endpoint and, if you want, makes it the default for new chats; this PC's GPUs keep their own models.	El clúster lo maneja Prometheus's Hoard. Faustus ofrece cada modelo que sirve como un endpoint y, si quieres, lo pone por defecto para los chats nuevos; las GPUs de este PC conservan sus propios modelos.
@@ -10568,6 +10639,9 @@ Assign to an agent	Asignar a un agente
 In progress by an agent	En curso por agente
 Agent finished	Agente terminó
 Agent: needs review	Agente: revisar
+Agentic coding model (MoE); strong at multi-file edits and tool use.	Modelo para programar como agente (MoE); fuerte en cambios de varios archivos y herramientas.
+Agentic coding model built for software-engineering tasks.	Modelo para programar como agente en tareas de ingeniería de software.
+Agentic coding MoE (80B, ~3B active): repo-scale edits and tool use; needs a big pool even at Q4.	MoE para programar como agente (80B, unos 3B activos): cambios en repositorios enteros y herramientas; pide mucha memoria incluso en Q4.
 Agent failed	El agente falló
 Handed to an agent. It runs in the background.	Entregado a un agente. Se ejecuta en segundo plano.
 Could not assign the todo to an agent.	No se pudo asignar la tarea a un agente.
@@ -10651,6 +10725,7 @@ no orphaned runners	ninguno
 no runner is holding VRAM without a server	ningún proceso de modelo ocupa VRAM sin un servidor
 nvidia-smi answered for {n} cards	nvidia-smi detectó {n} tarjetas
 nvidia-smi failed	falló nvidia-smi
+nvidia-smi reported no usable GPU	nvidia-smi no encuentra ninguna GPU utilizable
 probe failed	falló la comprobación
 probe timed out	se agotó el tiempo de comprobación
 push notifications	notificaciones push
@@ -10767,6 +10842,7 @@ Renew	Renovar
 Forget	Olvidar
 It is still true: restart its lease	Sigue siendo cierto: reinicia su vigencia
 It is no longer true: delete it	Ya no es cierto: bórralo
+it is not in the Hub	no está en el Hub
 Replaced by newer facts	Sustituidos por datos más recientes
 replaced by a newer fact	sustituido por un dato más reciente
 expired today	caducó hoy
@@ -10928,6 +11004,7 @@ Filter by Hoard	Filtrar por Hoard
 All Hoards	Todos los Hoards
 Faustus conversations	Conversaciones de Faustus
 Code discipline (Karpathy)	Criterios de código (Karpathy)
+Code generation in 80+ languages.	Genera código en más de 80 lenguajes.
 Code graph	Mapa del código
 Choose the code criteria used in projects with detected programming languages. This app-wide choice does not apply outside code projects.	Elige los criterios para proyectos con lenguajes de programación detectados. Este ajuste global no se aplica fuera de proyectos de código.
 Choose the folder of this conversation to open its files.	Elige la carpeta de esta conversación para abrir sus archivos.
@@ -11008,6 +11085,7 @@ Loading collections	Cargando colecciones
 No collections yet	Aún no hay colecciones
 No strips matched.	Ninguna franja coincide.
 No vision model	Sin modelo de visión
+No vision model available	no hay ninguno disponible
 PDF pages	Páginas del PDF
 Paths or URLs (one per line)	Rutas o URLs (una por línea)
 Paths picked with @ in the composer are re-resolved server-side and handed to the model.	Las rutas elegidas con @ se comprueban y se pasan al modelo.
@@ -11623,6 +11701,7 @@ Optional JSON object {model: re-sends per turn} that replaces the number above f
 Paste a PRD or goal; each planned part is marked as built, partly built or missing.	Pega un PRD u objetivo; cada parte prevista se marca como construida, parcial o ausente.
 Re-send skipped after {s} s: the server had {n} requests waiting	Reenvío omitido tras {s} s: el servidor tenía {n} peticiones en espera
 Re-send skipped after {s} s: this turn already used its re-sends	Reenvío omitido tras {s} s: este turno ya había usado sus reenvíos
+Re-send the same request to the same server	Repetir la misma petición al mismo servidor
 Re-send: after the delay the same request goes again to the same server and model, the silent one is closed; skipped when the server reports requests waiting. Automatic ends here when there is no other route.	Reenvío: pasado el plazo, la misma petición vuelve al mismo servidor y modelo y se cierra la que no responde; se omite si el servidor informa de peticiones en espera. Automático termina aquí si no hay otra ruta.
 Re-sends per model	Reenvíos por modelo
 Re-sends per model must be a JSON object like {"model": 1}	Los reenvíos por modelo deben ser un objeto JSON como {"modelo": 1}
@@ -12556,6 +12635,7 @@ It will be {name}.	Será {name}.
 Its work	Su trabajo
 Keep the sidebar open	Dejar la barra lateral fija
 Keep the start of a chat's requests the same	Mantener igual el principio de las peticiones
+Keep them	Quedármelos
 Leave {name} out	Quitar {name}
 Looking at what can be started	Mirando qué se puede arrancar
 Looking at who would go	Mirando quién se iría
@@ -12623,6 +12703,7 @@ Model call traces: days kept	Trazas de llamadas: días que se guardan
 Mute this server	Silenciar este servidor
 Muted	Silenciado
 Muted servers	Servidores silenciados
+My colours	Mis colores
 None. A server is muted from its own menu.	Ninguno. Un servidor se silencia desde su propio menú.
 On {server}. The sessions you start here begin with it, and each provider answers with it from the hub. A chat you already have open in its own app keeps the model chosen there.	En {server}. Las sesiones que arranques aquí empiezan con él y cada proveedor contesta con él desde el Hub. Un chat que ya tengas abierto en su propia aplicación sigue con el modelo que elegiste allí.
 Saved. Faustus takes it as soon as its session is free.	Guardado. Faustus lo coge en cuanto su sesión quede libre.
@@ -12639,6 +12720,7 @@ Ultra#effort	Ultra
 Unmute	Quitar el silencio
 Unmute this server	Quitar el silencio a este servidor
 Very high#effort	Muy alto
+Very small models for constrained devices.	Modelos muy pequeños para equipos con pocos recursos.
 What the Agora tells you outside itself: in the bell, on the desktop and on your phone. Its inbox keeps everything that waits for you either way.	Lo que el Ágora te avisa fuera de ella: en la campana, en el escritorio y en el teléfono. Su bandeja guarda igualmente todo lo que te espera.
 Whatever it is set to	El que tenga puesto
 When someone mentions you	Cuando alguien te menciona
@@ -12936,6 +13018,7 @@ Task not found	Esa tarea ya no existe
 Research model	Modelo de investigación
 Research not found	Esa investigación ya no existe
 Research review	Revisión de la investigación
+Research Tidy	Ordenar las investigaciones
 Reranking	Reordenación de resultados
 Configured use	Uso configurado
 User overrides	Ajustes por usuario
@@ -13172,6 +13255,9 @@ Import from other agents	Importar de otros agentes
 Import {n} selected	Importar {n} seleccionados
 Imported {n}, failed {f}.	Importados {n}, fallidos {f}.
 Missing: {what}	Falta: {what}
+Mistral 7B — the classic small instruct model.	Mistral 7B: el pequeño clásico para seguir instrucciones.
+Mistral Small 3.2 — 24B with vision and improved instruction following.	Mistral Small 3.2: 24B con visión; sigue mejor las instrucciones.
+Mistral's reasoning model (24B).	El modelo de razonamiento de Mistral (24B).
 None: the coordinator's model	Ninguna: el modelo del coordinador
 Not configured.	Sin configurar.
 not confirmed	sin confirmar
@@ -13379,6 +13465,7 @@ Steps finished	Pasos terminados
 1 step	1 paso
 {n} steps	{n} pasos
 Code#work	Código
+Code-specialised Qwen 2.5; fill-in-the-middle and repo-level completion.	Qwen 2.5 para código; completa en medio del texto y a escala de repositorio.
 Research#work	Investigación
 Research-streak nudge threshold	Lecturas seguidas antes de avisar
 Researcher	Investigador
@@ -13439,6 +13526,7 @@ Dojo	Dojo
 Dojo attempts	Intentos del Dojo
 Dojo sections	Secciones del Dojo
 Dollars spent today across every turn, task and sub-agent on paid endpoints, from the provider's reported cost. 0 = no dollar limit.	Dólares gastados hoy en servicios de pago, según su precio. 0 = sin límite.
+Dolphin 3.0 — uncensored general assistant on Llama 3.1 8B.	Dolphin 3.0: asistente general sin censura sobre Llama 3.1 8B.
 Earlier reviews	Revisiones anteriores
 Exam title	Título del examen
 Exam version	Versión del examen
@@ -14127,6 +14215,7 @@ Watching	Mirando
 What it would do	Lo que haría
 What you did	Lo que hiciste
 What you have written about yourself	Lo que has escrito sobre ti
+What you send is answered when it is back.	Lo que envíes se contesta cuando vuelva.
 Would do this	Haría esto
 Write the page above and do the task there once.	Escribe arriba la página y haz allí la tarea una vez.
 You chose it	Lo has elegido tú
@@ -14153,6 +14242,8 @@ Walked	Recorrida
 Thought it was done	Creyó que estaba hecho
 Got it done	Lo hizo
 Gave up	Lo dejó
+Gemma 3 — multimodal (except 1B), 128K context, 140+ languages.	Gemma 3: multimodal (salvo el 1B), contexto de 128K, más de 140 idiomas.
+Gemma 3n — designed for everyday devices; effective 2B/4B footprint.	Gemma 3n: para equipos corrientes; ocupa como un 2B o un 4B.
 Did not get there	No llegó a hacerlo
 an icon	un icono
 An inlined attachment body shorter than this many characters is never treated as a plan to track, no matter how many tasks its structure would parse.	Un adjunto más corto nunca se trata como un plan, tenga las tareas que tenga.
@@ -14167,6 +14258,7 @@ Goes back	Vuelve atrás
 Waits	Espera
 Takes it for done	Lo da por hecho
 Gives up#test_users	Lo deja
+GLM-4 9B — bilingual (zh/en) chat.	GLM-4 9B: chat bilingüe, chino e inglés.
 Serious	Graves
 Medium#severity	Medios
 Slight	Leves

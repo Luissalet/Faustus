@@ -34,3 +34,27 @@ Existing navigation, home-card and recap checks, TypeScript, translation
 consistency, production build and backend card/assistant tests remain required.
 Browser and native MCP evidence uses an isolated data directory; a simulated
 provider can verify chat transport without loading a model.
+
+## Language, colours and a model that is not there
+
+Until a language is chosen (`ui_language`), the interface speaks the browser's: the first of its languages that
+Studio has, or English. A choice made once goes on ruling, here and in other browsers.
+
+Whoever wears a palette of their own is told once that there are new colours (`shell/ColoursNote.tsx`). Resting on
+**See them** tries them on, leaving takes them off, and pressing it keeps them on screen until the person decides.
+Only **Keep them** writes the theme; colours made by hand are first saved as a palette to come back to. The answer
+is kept in `/api/prefs/new_colours`. Over a palette of the person's own, `--fs-lit` (what is on) is plain ink and
+`--fs-warning` is always an amber, so an accent that is a red is not read as a failure.
+
+When the model of the conversation belongs to the Sparks and nothing of it is loaded, one line above the composer
+says so before anything is sent (`screens/studio/ModelAway.tsx`, `modelOfSparks` in `adapters/sparks.ts`), with
+**Load the model**, which opens Prometheus beside the chat. What was written stays. If Prometheus does not answer,
+nothing is claimed.
+
+A turn at the model's door waits, it does not work: `GET /api/chat/activity` gives its `details` with
+`waiting_for: "model"`, `waiting_since` and what the model's queue said, and counts the runs of automations in the
+same state in `waiting_automations`; `/api/queue` and the runs of a task carry `waiting_for` too. The status bar,
+the list of conversations, Activity and the status pulse read it. After twelve hours (`WAIT_LIMIT_S` in
+`src/model_line.py`) the turn ends with an error of class `model_away` that says so, and can be sent again.
+
+Checks: `studio/checks/model-away.check.mjs`, `studio/checks/status-pulse.check.mjs` and `tests/test_model_line.py`.

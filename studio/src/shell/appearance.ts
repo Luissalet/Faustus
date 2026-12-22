@@ -240,6 +240,15 @@ export function themeFromPreset(name: string): Theme {
   return t;
 }
 
+let synced: () => void = () => undefined;
+/** Settles once the server's copy of the theme has been read (or could not be). */
+export const appearanceRead = new Promise<void>((done) => { synced = done; });
+
+/** Studio's own palette with the rest of the person's look as it is: type, density and size are not colours. */
+export function studioColours(): Theme {
+  return { name: 'studio', font: current.font, density: current.density, textSize: current.textSize, frosted: current.frosted };
+}
+
 export async function syncAppearanceFromServer(): Promise<void> {
   try {
     const r = await fetch('/api/prefs/theme', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -248,6 +257,8 @@ export async function syncAppearanceFromServer(): Promise<void> {
     if (d.value && typeof d.value === 'object' && JSON.stringify(normalize(d.value)) !== JSON.stringify(current)) setTheme(normalize(d.value), { persist: false });
   } catch {
     /* offline */
+  } finally {
+    synced();
   }
   try {
     const r = await fetch('/api/prefs/custom-themes', { credentials: 'same-origin', headers: { Accept: 'application/json' } });

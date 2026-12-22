@@ -114,6 +114,8 @@
 
 .fs-stm__card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
   gap: 4px;
   padding: var(--fs-space-3);
   border: 1px solid var(--fs-border);

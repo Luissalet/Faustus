@@ -283,6 +283,12 @@
   gap: var(--fs-space-2);
 }
 
+/* The actions of a whole screen: as many rows as the phone needs, none past its edge. */
+.fs-screen__head > .fs-set__row-actions {
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
 .fs-set__spacer {
   flex: 1;
 }

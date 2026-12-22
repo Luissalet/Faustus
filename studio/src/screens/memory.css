@@ -239,8 +239,8 @@
 .fs-mem__cat[data-cat='identity'] { color: var(--fs-info); }
 .fs-mem__cat[data-cat='preference'] { color: var(--fs-success); }
 .fs-mem__cat[data-cat='contact'] { color: var(--fs-warning); }
-.fs-mem__cat[data-cat='project'] { color: var(--fs-accent-ink); }
-.fs-mem__cat[data-cat='goal'] { color: var(--fs-accent-ink); }
+.fs-mem__cat[data-cat='project'] { color: var(--fs-lit); }
+.fs-mem__cat[data-cat='goal'] { color: var(--fs-lit); }
 .fs-mem__cat[data-cat='task'] { color: var(--fs-danger); }
 
 .fs-mem__session {
