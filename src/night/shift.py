@@ -519,7 +519,7 @@ def deliveries(owner: str, *, day: str = "") -> Dict[str, Any]:
             (night or {}).get("state") or "none", "ready_at": (night or {}).get("announced") or (night or {}).get("ends"),
             "enabled": conf["enabled"], "window": {"start": conf["start"], "end": conf["end"]},
             "pieces": [{**targets.view(p), "older": p["id"] not in ids} for p in pieces], "waiting": sum(p["state"] == "ready" for p in pieces),
-            "questions": [{"id": p["id"], "title": p["title"], "question": p.get("reason"), "thing": targets.view(p)["thing"]} for p in rows
+            "questions": [{"id": p["id"], "title": p["title"], "question": p.get("reason"), "mark": p["mark_id"], "thing": targets.view(p)["thing"]} for p in rows
                           if p["state"] == "needs_you" and p.get("mark_id")],
-            "not_delivered": [{"id": p["id"], "title": p["title"], "reason": p.get("reason"), "asked": bool(p.get("mark_id"))} for p in rows if p["state"] == "dropped"],
+            "not_delivered": [{"id": p["id"], "title": p["title"], "reason": p.get("reason"), "asked": bool(p.get("mark_id")), "mark": p.get("mark_id") or None} for p in rows if p["state"] == "dropped"],
             "suggestion": offers.view(offers.today(owner)) if conf["suggestions"] else None}

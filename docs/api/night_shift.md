@@ -51,7 +51,7 @@ piece at once.
 
 | Route | |
 |---|---|
-| `GET /api/night-shift/deliveries` (`?night=`) | pieces, questions, what was not delivered and the suggestion |
+| `GET /api/night-shift/deliveries` (`?night=`) | pieces, questions, what was not delivered and the suggestion; `mark` is the queued thing each comes from |
 | `GET /api/night-shift/deliveries/{id}`, `/preview`, `/preview.png` | one piece whole; its page and picture |
 | `POST /api/night-shift/deliveries/{id}/decide` | `{decision: keep, discard, continue or undo, reason?, changes?}` |
 | `GET /api/night-shift/plan` · `GET /api/night-shift/pick` | hours, queue and progress · what it would choose now |

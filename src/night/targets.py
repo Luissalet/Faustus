@@ -388,7 +388,7 @@ def view(piece: Dict[str, Any], *, full: bool = False) -> Dict[str, Any]:
     out = {
         "id": ident, "night": piece["day"], "state": state, "title": piece["title"], "summary": piece.get("summary") or "",
         "kind": "app" if piece.get("proposal") else (piece.get("brief") or {}).get("form") or "document", "kind_label": _label(piece),
-        "why": piece.get("why") or {}, "asked": bool(piece.get("mark_id")),
+        "why": piece.get("why") or {}, "asked": bool(piece.get("mark_id")), "mark": piece.get("mark_id") or None,
         "thing": {"title": ref.get("document_title") or piece.get("source_title") or piece["title"], "source": piece["source"], "app": ref.get("app") or "faustus",
                   "app_name": ref.get("app_name") or "Faustus", "uri": ref.get("uri"), "type": ref.get("type"),
                   "url": _document_url(ref["document_id"], ref.get("session_id")) if ref.get("document_id") else

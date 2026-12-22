@@ -257,13 +257,13 @@ async def test_a_piece_that_does_not_pass_is_corrected_and_if_it_still_fails_it_
 
 async def test_a_marked_request_becomes_a_new_document_in_its_chat(monkeypatch):
     chat = add_chat([("user", "Quiero un guion de dos minutos sobre el huerto"), ("assistant", "Vale")], name="Huerto")
-    shift.queue(OWNER, {"session_id": chat, "title": "Guion del huerto", "instruction": "Escribe el guion"})
+    asked = shift.queue(OWNER, {"session_id": chat, "title": "Guion del huerto", "instruction": "Escribe el guion"})
     script = "# Guion del huerto\n\n" + "El huerto se riega al amanecer y se recoge por la tarde, con calma y sin prisa. " + "Cada bancal tiene su momento y su cuidado. " * 3 + \
              "\n\n## Final\n\nLa cámara se queda en la puerta mientras las vecinas cierran el huerto y vuelven a casa hablando de lo que plantarán en primavera, que ya está cerca."
     ok = {"requirements": [{"n": 1, "met": True, "quote": "se riega al amanecer"}], "invented": [], "wrong": []}
     _, done = await night(monkeypatch, brief={**BRIEF, "title": "Guion del huerto", "requirements": ["Habla del riego"], "words": 80}, draft=f"<piece>{script}</piece>", reread=ok)
     piece = shift.deliveries(OWNER)["pieces"][0]
-    assert done["state"] == "done" and piece["asked"] and piece["preview"]["text"].startswith("# Guion")
+    assert done["state"] == "done" and piece["asked"] and piece["mark"] == asked["id"] and piece["preview"]["text"].startswith("# Guion")
     kept = targets.decide(OWNER, piece["id"], "keep")["result"]
     assert kept["new"] and kept["url"] == f"/studio?s={chat}&doc={kept['document_id']}" and document(kept["document_id"])[0].startswith("# Guion")
     assert store.marks(OWNER, state="queued") == []
@@ -272,9 +272,10 @@ async def test_a_marked_request_becomes_a_new_document_in_its_chat(monkeypatch):
 
 
 async def test_a_question_only_the_person_can_answer_is_asked_in_the_morning(monkeypatch):
-    shift.queue(OWNER, {"title": "Carta", "instruction": "Escribe la carta"})
+    asked = shift.queue(OWNER, {"title": "Carta", "instruction": "Escribe la carta"})
     await night(monkeypatch, brief={**BRIEF, "needs_person": "¿A quién va dirigida?"})
     seen = shift.deliveries(OWNER)
+    assert seen["questions"][0]["mark"] == asked["id"]
     assert not seen["pieces"] and seen["questions"][0]["question"] == "¿A quién va dirigida?"
     mark = shift.queue(OWNER, {"answer_to": seen["questions"][0]["id"], "instruction": "A la directora"})
     assert mark["when"] == "now" and mark["ask"].endswith("¿A quién va dirigida?\nA la directora") and not shift.deliveries(OWNER)["questions"]
