@@ -5889,7 +5889,7 @@ def setup_chat_routes(
         _verify_session_owner(request, rec.get("session_id", ""))
         rec = steering_journal.withdraw(receipt_id, owner=_owner)
         if rec is None:
-            raise HTTPException(409, "This message is already on its way")
+            raise HTTPException(409, {"reason": "message_on_its_way", "message": "This message is already on its way"})
         return {"ok": True, "receipt": rec}
 
     @router.post("/api/chat/steer/receipt/{receipt_id}/ack")
