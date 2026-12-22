@@ -65,6 +65,7 @@ On Windows without Docker, `Start-Faustus-Desktop.bat` opens the desktop app and
 - Search and navigate with **Ctrl+K**. English and Spanish, themes, density, adjustable text and reduced motion.
 - Install Studio on a phone as a PWA with push notifications, or open a floating quick-question window from any Windows app.
 - Read Mermaid diagrams drawn in the reply, in the colours of the theme: copy or download the SVG, see the source, or open it full screen with zoom.
+- Hold `Ctrl+K`, or the microphone of the top bar, and talk to the whole family: keep or discard what waits, note something, open an app, ask what is due. You see what was understood before anything changes, and one press takes it back. What is for Faustus lands in the composer.
 - Dictate by holding `Ctrl+Space` (or the microphone) and letting go to transcribe. A short press keeps recording until the next one, and Esc discards it.
 
 ### Coding, tools and agent teams

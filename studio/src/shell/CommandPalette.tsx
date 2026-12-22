@@ -8,6 +8,7 @@ import { DESTINATIONS, TOOLS } from './routes';
 import { CONTEXT_LABELS, TOOL_PLACEMENT, toolContext, toolHref, toolsIn } from './toolPlacement';
 import { useCreatorAvailable } from '../adapters/creator';
 import { useShell } from './store';
+import { talkNow, useTalk } from './talk';
 import { useNavHidden } from './navSize';
 import { flipNav } from './navToggle';
 import { usePlatform } from './platform';
@@ -112,6 +113,7 @@ export function CommandPalette() {
   const open = useShell((state) => state.paletteOpen);
   const setOpen = useShell((state) => state.setPaletteOpen);
   const navIsHidden = useNavHidden();
+  const able = useTalk();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const creatorAvailable = useCreatorAvailable();
@@ -302,6 +304,11 @@ export function CommandPalette() {
           >
             {t('Search conversations')}
           </Command.Item>
+          {able && (
+            <Command.Item value={t('Talk')} keywords={['hablar', 'voz', 'talk', 'voice', 'microphone']} onSelect={() => { setOpen(false); talkNow(); }} className="fs-palette__item" data-testid="palette-talk">
+              {t('Talk')}
+            </Command.Item>
+          )}
           <Command.Item value={t('Help and tours')} onSelect={() => { setOpen(false); useShell.getState().setTour(tourForPath(pathname, search)?.id ?? 'demo'); }} className="fs-palette__item">
             {t('Help and tours')}
           </Command.Item>

@@ -1735,6 +1735,9 @@ from routes.teach_lessons_routes import setup_teach_lessons_routes
 app.include_router(setup_teach_lessons_routes())
 from routes.hoard_hub_routes import setup_hoard_hub_routes
 app.include_router(setup_hoard_hub_routes())
+# Hold and talk in Studio: the family's shared page modules and the Hub's routes they ask.
+from routes.family_page_routes import setup_family_page_routes
+app.include_router(setup_family_page_routes())
 # The Agora as servers and channels: the hub's spaces proxied for Studio, written as the person signed in.
 from routes.agora_routes import is_production_choice, setup_agora_routes
 app.include_router(setup_agora_routes())

@@ -2,7 +2,7 @@
    foot and the screen between them, over a smoked-glass ground. The sidebar
    is a column for whoever asks for it; on a phone it is the tab bar. */
 
-html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root):not(svg) {
+html[data-studio-shell='on'] body > *:not(#studio-root):not(#fs-overlay-root):not(hoard-gestures):not(svg) {
   display: none !important;
 }
 

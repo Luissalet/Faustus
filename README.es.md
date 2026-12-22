@@ -67,6 +67,7 @@ En Windows sin Docker, `Start-Faustus-Desktop.bat` abre la aplicación de escrit
 - Busca y navega con **Ctrl+K**. Inglés y español, temas, densidad, tamaño de texto y movimiento reducido.
 - Instala Studio en el móvil como PWA con notificaciones. Las conversaciones, documentos, notas y calendario que ya has abierto se leen también sin conexión, y un mensaje escrito sin conexión sale al recuperarla. En Windows puedes abrir una ventana flotante de pregunta rápida desde cualquier aplicación de Windows.
 - Los diagramas Mermaid de una respuesta se ven dibujados con los colores del tema: copia o descarga el SVG, mira el código o ábrelos a pantalla completa con zoom.
+- Mantén pulsado `Ctrl+K`, o el micrófono de la barra de arriba, y habla a toda la familia: conserva o descarta lo que espera, apunta algo, abre una app, pregunta qué caduca. Se ve lo entendido antes de cambiar nada y se deshace con un toque. Lo que es para Faustus llega al compositor.
 - Dicta manteniendo pulsado `Ctrl+Espacio` (o el micrófono): al soltar se transcribe. Una pulsación corta sigue grabando hasta la siguiente y Esc lo descarta.
 
 ### Programación, herramientas y equipos de agentes

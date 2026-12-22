@@ -8144,6 +8144,8 @@ export const es: Record<string, string> = {
   "Search model…": "Buscar modelo…",
   "Search only in": "Buscar solo en",
   "Search or do": "Buscar o hacer",
+  "Talk": "Hablar",
+  "Hold and talk": "Mantén pulsado y habla",
   "Search parts, files, routes, requests": "Buscar partes, archivos, rutas, peticiones",
   "Search passages": "Buscar pasajes",
   "Search passages or paste a family address": "Buscar pasajes o pegar una dirección de la familia",

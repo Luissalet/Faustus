@@ -26,6 +26,7 @@ import { toolsIn } from './toolPlacement';
 import { AgoraNavLink } from '../screens/agora/AgoraNavLink';
 import { ensureOverlayRoot, removeOverlayRoot } from './overlayRoot';
 import { useShell } from './store';
+import { talkWhileHeld } from './talk';
 import { usePlatform } from './platform';
 
 /* Studio is the single entry. Other destinations stay lazy route chunks. */
@@ -344,9 +345,14 @@ export function AppShell() {
     function onKey(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setPaletteOpen(true);
+        if (!event.repeat) { held = false; setPaletteOpen(true); return; }
+        // Still down: it is not a press, somebody is going to talk.
+        if (held) return;
+        held = true;
+        void talkWhileHeld().then((listening) => { if (listening) setPaletteOpen(false); });
       }
     }
+    let held = false;
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [setPaletteOpen]);

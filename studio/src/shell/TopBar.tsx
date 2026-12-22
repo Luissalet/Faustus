@@ -10,6 +10,7 @@ import { BrandMark } from './BrandMark';
 import { NotificationTray } from './notifications-tray';
 import { DESTINATIONS } from './routes';
 import { useShell } from './store';
+import { TalkButton } from './talk';
 import { ThemeToggle } from './ThemeToggle';
 import { toolsIn } from './toolPlacement';
 
@@ -42,6 +43,7 @@ export function TopBar({ gutter, sidebar }: { gutter: ReactNode; sidebar: boolea
         <Search size={14} aria-hidden="true" /><span>{t('Search or do')}</span><kbd>Ctrl K</kbd>
       </button>
       <div className="fs-bar__end">
+        <TalkButton />
         {!sidebar && (
           <nav className="fs-bar__daily" aria-label={t('Personal')} data-testid="nav-personal">
             <AgoraNavLink />
