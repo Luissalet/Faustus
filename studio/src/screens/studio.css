@@ -1671,7 +1671,7 @@ button.fs-studio__git-chip:hover {
     flex-wrap: wrap;
   }
 
-  .fs-turn[data-last] .fs-turn__foot > .fs-turn__actions {
+  .fs-turn:is([data-last], :hover, :focus-within) .fs-turn__foot > .fs-turn__actions {
     position: static;
     inline-size: 100%;
     margin-inline-start: -8px;
