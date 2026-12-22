@@ -3061,6 +3061,24 @@ def _browser_only_observation_request(text: str) -> bool:
     )
 
 
+#: Words of _WORKSPACE_CODE_TARGET_RE that name code as well as things of any person's day.
+_EVERYDAY_TARGETS = frozenset("""proyecto project lista listado plan plans planes tarea tareas todo objective objectives menú menu clase clases class
+página páginas pagina paginas tarjeta tarjetas ruta rutas route problema problemas posible video movie galería galeria
+carga cargar inicio vista vistas contador formulario barra diseño diseno usuario usuarios guardar guardado borrar borrado eliminar""".split())
+
+
+def _coding_only_by_everyday_words(text: str) -> bool:
+    """Whether a request reads as coding work just because of words that also name something else: «añade a la lista de la
+    compra», «cambia el menú del jueves», «las notas del proyecto». Code named in any other way is not one of these."""
+    text = str(text or "")
+    if (_WORKSPACE_FAILURE_REPORT_RE.search(text) or re.search(r"\b(?:pull request|pr|diff|patch)\b", text, re.IGNORECASE)
+            or _has_concrete_programming_signal(text)):
+        return False
+    text = _workspace_intent_text(_runner_request_signals(text)[1])
+    targets = {found.group(0).lower() for found in _WORKSPACE_CODE_TARGET_RE.finditer(text)}
+    return bool(targets) and targets <= _EVERYDAY_TARGETS
+
+
 def _looks_like_workspace_coding_request(text: str) -> bool:
     """Best-effort signal that a request itself asks for coding work.
 
@@ -3991,6 +4009,8 @@ def _classify_agent_request(messages: List[Dict], last_user: str, *,
     # notes_calendar_tasks and then skip this fallback because domains was
     # already non-empty).
     workspace_work = attached_implementation or _looks_like_workspace_coding_request(retrieval_query)
+    everyday_words = (workspace_work and not attached_implementation and "files" not in domains
+                      and _coding_only_by_everyday_words(retrieval_query))
     if workspace_work:
         domains.add("files")
 
@@ -4017,6 +4037,7 @@ def _classify_agent_request(messages: List[Dict], last_user: str, *,
         "retrieval_query": retrieval_query,
         "freshness_reasons": _freshness_hits,
         "workspace_work": workspace_work,
+        "everyday_words": everyday_words,
     }
 
 
@@ -5968,13 +5989,13 @@ def _ody_qwen_temperature_cap(temperature):
 _MCP_DESCRIPTION_SOURCES = ("MCP tools", "MCP tools (remote servers)")
 
 
-def _mcp_tool_description_message(mcp_mgr, disabled_map, relevant_tools):
+def _mcp_tool_description_message(mcp_mgr, disabled_map, relevant_tools, *, schemas_sent=False):
     """Keep external MCP descriptions in an untrusted message."""
     if not mcp_mgr:
         return None
     try:
         description = mcp_mgr.get_tool_descriptions_for_prompt(
-            disabled_map or {}, relevant_tools=relevant_tools,
+            disabled_map or {}, relevant_tools=relevant_tools, **({"schemas_sent": True} if schemas_sent else {}),
         )
         if description:
             try:
@@ -6910,11 +6931,12 @@ def _build_system_prompt(
         except Exception as _integ_err:
             logger.debug(f"Integration prompt injection skipped: {_integ_err}")
 
-    # On a native route it says "already sent as schemas": only of those that
-    # are. Where they can also come at the end, only what each app has.
+    # On a native route the definitions go as schemas and the block only counts
+    # them: those that are sent. Where they can also come at the end, only what
+    # each app has.
     _mcp_desc_message = _mcp_tool_description_message(
         mcp_mgr, mcp_disabled_map,
-        relevant_tools if not compact else set() if late_tools else _prompt_tools)
+        relevant_tools if not compact else set() if late_tools else _prompt_tools, schemas_sent=bool(compact))
 
     # Assistant configuration is keyed by the canonical chat, never by the
     # shared base-prompt cache. Re-read it for interactive and scheduled turns.
@@ -10839,6 +10861,11 @@ async def _stream_agent_loop_body(
         if _hot_seed is None:
             _hot_seed = set(_relevant_tools)
             _exposure_pool = set(_relevant_tools)
+
+    if _app_kit and _intent.get("everyday_words") and not workspace and not uploaded_files:
+        # «Añade a la lista de la compra lo que falta» is about the person's apps. Read as code it brought the shell, the
+        # file tools and the rules of a coding task: three thousand tokens that send the model to look for a folder.
+        _intent = {**_intent, "domains": set(_intent.get("domains") or ()) - {"files"}, "workspace_work": False}
 
     # A request that names one of the user's installed applications brings the
     # plugin tools with it. Seen live: «Arranca Jobhunter's Hoard y dime si
