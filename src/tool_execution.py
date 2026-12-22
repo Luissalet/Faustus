@@ -2984,6 +2984,12 @@ _FORMATTER_HANDLED_KEYS = {
     # Identity of a skill file the model just read (version, hash): kept for the
     # audit trail, not something the model needs echoed back.
     "skill_receipt",
+    # Receipts of the step and of the argument check: identities and hashes for
+    # the trace. They were five hundred tokens under every result, on each
+    # later step of the turn. A refusal says why in its own error.
+    "step_snapshot", "schema_validation_receipt",
+    # The code a server refused with: it is already in its answer.
+    "refused",
 }
 
 
@@ -3145,6 +3151,13 @@ def format_tool_result(description: str, result: Dict, *, tool: str = "", comman
                     _duplicate_payload_keys.add("deliverable")
             elif json.loads(result["output"]) == result["deliverable"]:
                 _duplicate_payload_keys.add("deliverable")
+        except (TypeError, ValueError):
+            pass
+    if isinstance(result.get("lookup_tools"), dict) and isinstance(result.get("output"), str):
+        # The search of tools answers with this same payload as its text.
+        try:
+            if json.loads(result["output"]) == result["lookup_tools"]:
+                _duplicate_payload_keys |= {"lookup_tools", "promote"}
         except (TypeError, ValueError):
             pass
     extra = {

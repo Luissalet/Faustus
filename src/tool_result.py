@@ -166,7 +166,9 @@ def effect_certainty(result: Optional[ToolResult], *, effect_class: str = "",
     ``partial``   part of it happened
     ``unknown``   it may have happened; do not repeat it without checking
 
-    A generic failure of an execution or external-effect call without an explicit
+    A connector whose server answers that it did not do it (``refused``: the call
+    was wrong, or what it names is not there) is ``none``: the call can be put
+    right and repeated. A generic failure of an execution or external-effect call without an explicit
     not-dispatched marker is ``unknown``: an error string after dispatch does
     not prove the destination did nothing.
     """
@@ -177,7 +179,7 @@ def effect_certainty(result: Optional[ToolResult], *, effect_class: str = "",
         return "partial"
     if result.status == "succeeded":
         return "none" if effect_class in ("", "read") else "confirmed"
-    if result.status in ("denied", "conflict") or raw.get("effect_not_dispatched") or raw.get("blocked"):
+    if result.status in ("denied", "conflict") or raw.get("effect_not_dispatched") or raw.get("blocked") or raw.get("refused"):
         return "none"
     return "unknown" if effect_class in _UNCERTAIN_ON_GENERIC_FAILURE else "none"
 

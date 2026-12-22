@@ -614,6 +614,17 @@ def _takes_meta(session: Any) -> bool:
         return False
 
 
+#: The largest integer a script holds exactly: a schema generator writes it as the bound of every number that has none.
+_NO_BOUND = 9007199254740991
+
+
+def _says_nothing(key: str, value: Any) -> bool:
+    """Whether a keyword only repeats what is so without it: the dialect, names that are text, any extra field, no bound."""
+    return (key == "$schema" or (key == "propertyNames" and value == {"type": "string"})
+            or (key == "additionalProperties" and (value is True or value == {}))
+            or (key in ("maximum", "minimum") and value in (_NO_BOUND, -_NO_BOUND)))
+
+
 def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
     """The schema as the model reads it, without what says nothing to it.
 
@@ -622,7 +633,8 @@ def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
     Leaving it out means the same as sending null there, so the plain type says
     all a caller needs. On a real catalogue of 6,000 tools that was one token
     in seven, and over a third of the heaviest definitions. The definition kept
-    for the server is not touched. `_names`: the keys of `schema` are names of
+    for the server is not touched. A choice among constants is written as the
+    list of its values. `_names`: the keys of `schema` are names of
     parameters or definitions (a parameter may be called "title")."""
     if isinstance(schema, list):
         return [offered_tool_schema(child) for child in schema]
@@ -630,7 +642,7 @@ def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
         return schema
     out: Dict[str, Any] = {}
     for key, value in schema.items():
-        if not _names and key == "title" and isinstance(value, str):
+        if not _names and (key == "title" and isinstance(value, str) or _says_nothing(key, value)):
             continue
         if not _names and key in _SCHEMA_VALUE_KEYS:
             out[key] = value
@@ -640,6 +652,10 @@ def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
     if _names:
         return out
     options = out.get("anyOf")
+    if isinstance(options, list) and len(options) > 1 and all(
+            isinstance(option, dict) and set(option) == {"type", "const"} and option["type"] == options[0]["type"] for option in options):
+        out = {**{k: v for k, v in out.items() if k != "anyOf"}, "type": options[0]["type"], "enum": [option["const"] for option in options]}
+        options = None
     if "default" in out and out["default"] is None and isinstance(options, list) and _NULL_TYPE in options:
         left = [option for option in options if option != _NULL_TYPE]
         rest = {k: v for k, v in out.items() if k not in ("anyOf", "default")}
@@ -817,6 +833,31 @@ def _sent_argument(field: Any, arguments: Dict) -> bool:
         else:
             return False
     return True
+
+
+#: Codes with which a server says that it did not do what it was asked: the call was wrong, or what it names is not there or
+#: has changed. A code for a failure half way ("failed", "timeout", "tool_error") is not one of them.
+_REFUSAL_CODES = frozenset({
+    "invalid", "invalid_arguments", "unknown_argument", "unknown_field", "schema.unknown_field", "validation_error", "not_found",
+    "conflict", "stale", "ambiguous", "confirm_required", "forbidden", "unsupported", "proposals_unsupported", "too_large",
+    "not_configured", "not_running"})
+#: What the protocol's own servers answer when the arguments do not fit the tool, before running it.
+_REFUSED_ARGUMENTS_RE = re.compile(r"^\s*(?:MCP error -3260[12]\b|Input validation error\b|Unknown tool\b|Error executing tool \S+: \d+ validation errors? for )", re.I)
+
+
+def refusal_of(answer: str) -> str:
+    """The code with which a server turned a call down without doing it, or empty when its answer does not say so."""
+    if _REFUSED_ARGUMENTS_RE.match(answer or ""):
+        return "invalid_arguments"
+    try:
+        said = json.loads(answer)
+    except (TypeError, ValueError, RecursionError):
+        return ""
+    if not isinstance(said, dict) or said.get("outcome_unknown") or said.get("partial"):
+        return ""
+    inner = said.get("error")
+    code = said.get("code") or (inner.get("code") if isinstance(inner, dict) else "")
+    return code if isinstance(code, str) and code in _REFUSAL_CODES else ""
 
 
 def _is_unknown_argument_rejection(result: Dict, arguments: Dict) -> bool:
@@ -3157,6 +3198,8 @@ class McpManager:
                     "state before any retry."
                 )
                 result_dict["reconcile_action"] = "read_current_state_before_retry"
+            elif refused := refusal_of(output):
+                result_dict["refused"] = refused
         if images:
             result_dict["images"] = images
         return result_dict
@@ -3830,8 +3873,13 @@ class McpManager:
         self,
         disabled_map: Optional[Dict[str, set]] = None,
         relevant_tools: Optional[Set[str]] = None,
+        schemas_sent: bool = False,
     ) -> str:
         """Generate text describing MCP tools for the agent system prompt. Cached.
+
+        ``schemas_sent``: the turn carries the definitions of ``relevant_tools``,
+        so the block does not repeat what each one does. It says how many tools
+        of each server the turn has and how many more there are to look up.
 
         With no ``relevant_tools`` (or with the ``agent_mcp_prompt_full_listing``
         setting on), this is the historical behaviour: every non-disabled MCP
@@ -3875,6 +3923,7 @@ class McpManager:
             full_listing,
             budget,
             frozenset(relevant_tools) if relevant_tools is not None else None,
+            schemas_sent,
         )
         if self._cached_prompt_desc is not None and self._cached_prompt_desc_key == cache_key:
             return self._cached_prompt_desc
@@ -3884,7 +3933,7 @@ class McpManager:
             return ""
 
         if relevant_tools is not None and not full_listing:
-            result = self._scoped_tool_descriptions(by_server, relevant_tools, budget)
+            result = self._scoped_tool_descriptions(by_server, relevant_tools, budget, schemas_sent)
         else:
             result = self._full_tool_descriptions(by_server)
 
@@ -3929,6 +3978,7 @@ class McpManager:
         by_server: Dict[str, List[Dict]],
         relevant_tools: Set[str],
         budget_tokens: int,
+        schemas_sent: bool = False,
     ) -> str:
         """One line per selected tool (grouped by server) + what every other
         connected server is for: the model can only look up what it knows is
@@ -3939,9 +3989,7 @@ class McpManager:
         """
         chosen = any(t["qualified_name"] in relevant_tools for tools in by_server.values() for t in tools)
         lines = [
-            "\n\nExternal MCP tools relevant to this turn (already sent as native "
-            "function schemas — this is just a one-line reminder of what each "
-            "does)." if chosen else "\n"
+            "\n\nExternal MCP tools relevant to this turn:" if chosen and not schemas_sent else "\n"
         ]
         char_budget = max(0, budget_tokens) * 4
         used = len(lines[0])
@@ -3962,6 +4010,11 @@ class McpManager:
             sid = server_tools[0]["server_id"] if server_tools else ""
             identity = self._connections.get(sid, {}).get("identity", "")
             label = f"{server_name} ({identity})" if identity else server_name
+            if schemas_sent:
+                more = len(server_tools) - len(selected)
+                if not _add(f"- {label}: {len(selected)} of its tools are loaded" + (f", {more} more with `lookup_tools`" if more else "")):
+                    break
+                continue
             if not _add(f"\n**{label}:**"):
                 break
             for t in selected:
