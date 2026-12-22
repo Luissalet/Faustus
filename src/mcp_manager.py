@@ -6,6 +6,8 @@ Each server exposes tools that are made available to the agent loop.
 """
 
 import ast
+import contextvars
+import inspect
 import json
 import logging
 import math
@@ -581,6 +583,28 @@ def llm_safe_tool_schema(schema: Any) -> Any:
 
 
 _NULL_TYPE = {"type": "null"}
+
+
+#: The conversation whose turn is making the calls. One connector answers many of them, and a family app keeps what each one
+#: does apart: a proposal takes the writes of the conversation that opened it, and what a conversation did is undone as one.
+_CONVERSATION: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_conversation", default="")
+
+
+@contextmanager
+def calls_of(conversation: Any):
+    """The calls made inside belong to this conversation."""
+    token = _CONVERSATION.set(str(conversation or ""))
+    try:
+        yield
+    finally:
+        _CONVERSATION.reset(token)
+
+
+def _takes_meta(session: Any) -> bool:
+    try:
+        return "meta" in inspect.signature(session.call_tool).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def offered_tool_schema(schema: Any, *, _names: bool = False) -> Any:
@@ -2675,6 +2699,9 @@ class McpManager:
             }
         timeout_s = _tool_timeout_s(captured_tool)
         call_options = {"timeout_s": timeout_s} if timeout_s is not None else {}
+        conversation = _CONVERSATION.get()
+        if conversation and _takes_meta(session) and self._is_family(server_id):
+            call_options["meta"] = {"hoard/agent": "faustus", "hoard/session": conversation}
         captured_connection = deepcopy(connection_scope())
         captured_connection_present = server_id in self._connections
         captured_oauth = self._oauth_providers.get(server_id)
@@ -3029,13 +3056,15 @@ class McpManager:
             return True
 
     async def _do_call(self, session, tool_name: str, arguments: Dict,
-                       *, timeout_s: Optional[float] = None) -> Dict:
+                       *, timeout_s: Optional[float] = None, meta: Optional[Dict[str, str]] = None) -> Dict:
         """Execute a single MCP tool call and return result dict."""
         # The SDK also has a request deadline: notifications do not reset it.
         # Leave its legacy call shape unchanged for tools without a hint.
         from src import model_line
         options = {**({"read_timeout_seconds": timedelta(seconds=timeout_s)} if timeout_s is not None else {}),
                    **model_line.tool_options()}
+        if meta:
+            options["meta"] = {**(options.get("meta") or {}), **meta}
         result = await asyncio.wait_for(
             session.call_tool(tool_name, arguments, **options),
             timeout=MCP_CALL_TIMEOUT_S if timeout_s is None else timeout_s,

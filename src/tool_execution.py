@@ -2879,7 +2879,9 @@ async def _execute_tool_block_impl(
                         effective_tool = f"mcp__{session_server_id}__{tool[len(BROWSER_MCP_PREFIX):]}"
                     result = await _run_browser_action_with_precondition(mcp, effective_tool, args)
                 else:
-                    result = await mcp.call_tool(tool, args)
+                    from src.mcp_manager import calls_of
+                    with calls_of(session_id):
+                        result = await mcp.call_tool(tool, args)
                     if (scope := current_worker_scope()) and scope.apps and tool == "mcp__agora__hub_call_app":
                         try:
                             if scope.apps.observe(args, result):
