@@ -77,6 +77,7 @@ TOPICS: Dict[str, Tuple[str, ...]] = {
     "hermes": ("cuándo llega un paquete", "vigilar un producto o su precio", "organizar un viaje", "track a parcel",
                "watch a page for changes"),
     "homehoard": ("dónde está guardada una cosa en casa", "inventario de casa y garantías",
+                  "mantenimiento de la casa, qué toca limpiar, cambiar o revisar", "home maintenance and what is due",
                   "what I lent and to whom", "where is an item stored at home", "appliance warranty"),
     "hyde": ("responder como lo haría yo", "practicar cómo sonaría yo", "reply in my own voice"),
     "hypatia": ("estudiar para un examen", "tarjetas de repaso", "corregir un examen con rúbrica", "study plan",
