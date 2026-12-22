@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
+from src.process_hidden import popen_hidden
+
 FPS = 15
 MAX_SECONDS = 38.0
 INK, PAPER, QUIET, MARK = (240, 238, 232), (27, 27, 25), (166, 163, 154), (233, 163, 59)
@@ -105,7 +107,7 @@ class _Film:
         else:
             shape = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.width}x{self.height}", "-r", str(FPS), "-i", "-",
                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-        self.process = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", *shape, str(target)], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.process = popen_hidden([ffmpeg, "-y", "-loglevel", "error", *shape, str(target)], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def put(self, image: Image.Image, seconds: float) -> None:
         if self.pictures:

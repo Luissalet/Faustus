@@ -18,6 +18,8 @@ import subprocess
 from pathlib import Path
 from typing import List, Tuple
 
+from src.process_hidden import run_hidden
+
 _PY_SUFFIXES = (".py", ".pyi")
 _JS_SUFFIXES = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
 _PY_DEF = re.compile(r"^(?:async\s+def|def|class)\s+([A-Za-z][A-Za-z0-9_]*)\b")
@@ -82,7 +84,7 @@ def removed_public_names(workspace: str, timeout: float = 10.0) -> List[Tuple[st
     if not workspace or not root.is_dir():
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "-M", "-U0", "HEAD", "--"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )

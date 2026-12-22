@@ -20,6 +20,8 @@ import subprocess
 from collections import OrderedDict
 from typing import Dict, FrozenSet, List, Optional, Tuple
 
+from src.process_hidden import run_hidden
+
 logger = logging.getLogger(__name__)
 
 MAX_FILES = 40000
@@ -41,7 +43,7 @@ _MAX_HISTORY_CHECKS = 12
 
 def _git(root: str, *args: str, timeout: float = 15.0) -> Optional[subprocess.CompletedProcess]:
     try:
-        return subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True,
+        return run_hidden(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -121,7 +123,7 @@ def _dirty_paths(root: str, timeout: float = 30.0, quiet: bool = False) -> Optio
     """Paths under root that differ from the last commit, or None when that
     cannot be told. Reads only: it takes no lock another git command would wait on."""
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", root, "diff", "--name-only", "--relative", "-z", "HEAD", "--"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )

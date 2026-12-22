@@ -26,6 +26,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from src.process_hidden import run_hidden
 from src.test_users import apps, errands
 
 logger = logging.getLogger(__name__)
@@ -94,7 +95,7 @@ def fetch(app: str) -> apps.Checkout:
     with tarfile.open(fileobj=io.BytesIO(body)) as tar:
         tar.extractall(fresh, filter="data")
     for args in (["init", "-q"], ["add", "-A", "-f"], ["-c", "user.name=test-users", "-c", "user.email=test-users@localhost", "commit", "-qm", commit]):
-        subprocess.run(["git", "-C", str(fresh), "-c", "core.autocrlf=false", *args], check=True, capture_output=True, timeout=180)
+        run_hidden(["git", "-C", str(fresh), "-c", "core.autocrlf=false", *args], check=True, capture_output=True, timeout=180)
     (fresh / ".git" / "test-users-commit").write_text(commit)
     for kept in (".venv", "node_modules"):                   # installed once; prepare() renews it when the lists change
         if (ours / kept).is_dir() and not (fresh / kept).exists():

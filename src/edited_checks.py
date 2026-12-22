@@ -45,6 +45,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Iterable, List, Optional, Tuple
 
+from src.process_hidden import run_hidden
 from src.removed_public_names import _is_test_path
 
 _CODE_SUFFIXES = (
@@ -304,7 +305,7 @@ def _import_facts(source: str) -> Optional[Tuple[set, dict]]:
 
 def _head_text(root: Path, path: str, timeout: float) -> Optional[str]:
     try:
-        proc = subprocess.run(["git", "--no-optional-locks", "-C", str(root), "show", f"HEAD:./{path}"],
+        proc = run_hidden(["git", "--no-optional-locks", "-C", str(root), "show", f"HEAD:./{path}"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -420,7 +421,7 @@ def edited_checks(workspace: str, own_paths: Optional[Iterable[str]], timeout: f
     if not any(_is_code(p) and not _is_test_path(p) for p in own):
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
              "-U0", "HEAD", "--", *checks],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
@@ -599,7 +600,7 @@ def changed_head_lines(workspace: str, path: str, timeout: float = 10.0) -> Opti
     if not workspace or not root.is_dir():
         return None
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
              "-U0", "HEAD", "--", rel],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
@@ -625,7 +626,7 @@ def changed_existing_lines(workspace: str, path: str, timeout: float = 10.0) -> 
     if not workspace or not root.is_dir():
         return False
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
              "-U0", "HEAD", "--", rel],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,

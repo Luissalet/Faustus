@@ -9,11 +9,11 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 from collections import Counter
 from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional
 
+from src.process_hidden import run_hidden
 from . import gaps
 from .edits import END, NEW
 
@@ -83,7 +83,7 @@ def opens(text: str, language: str) -> Dict[str, Any]:
             if tags.bad:
                 problem = "unbalanced " + ", ".join(tags.bad[:5])
         elif lang in ("javascript", "js") and shutil.which("node"):
-            run = subprocess.run(["node", "--check", "-"], input=text.encode(), capture_output=True, timeout=30)
+            run = run_hidden(["node", "--check", "-"], input=text.encode(), capture_output=True, timeout=30)
             if run.returncode:
                 problem = run.stderr.decode("utf-8", "replace").strip()[-300:]
         elif lang in ("markdown", "text", "plain", ""):

@@ -83,6 +83,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 from urllib.parse import urlsplit
 
+from src.process_hidden import popen_hidden, run_hidden
 from src import project_origin
 
 #: Local commits looked for in the published history: HEAD and its first-parent ancestors.
@@ -385,7 +386,7 @@ def _git_version() -> tuple:
     global _version
     if _version is None:
         try:
-            out = subprocess.run(["git", "--version"], capture_output=True, text=True, timeout=10).stdout
+            out = run_hidden(["git", "--version"], capture_output=True, text=True, timeout=10).stdout
             found = re.search(r"(\d+)\.(\d+)", out)
             _version = (int(found.group(1)), int(found.group(2))) if found else (0, 0)
         except (OSError, subprocess.SubprocessError):
@@ -460,7 +461,7 @@ def _remove(path: Path) -> None:
 def _stop(proc: subprocess.Popen) -> None:
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+            run_hidden(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
         else:
             os.killpg(proc.pid, signal.SIGKILL)
     except (OSError, subprocess.SubprocessError):
@@ -560,7 +561,7 @@ class Origin:
         env = _environment(home, self.trace, allow)
         if network:
             env.update(getattr(self.transport, "environment", dict)())
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+        proc = popen_hidden(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                                 env=env, cwd=home, **group)
         over = threading.Event()
         if network:
@@ -643,12 +644,12 @@ def _local_commits(workspace: str) -> List[tuple]:
     base = ["git", "--no-optional-locks", *_ALWAYS, *_OFFLINE, "-C", workspace]
     env = _environment(tempfile.gettempdir(), None)
     try:
-        top = subprocess.run([*base, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10, env=env)
+        top = run_hidden([*base, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10, env=env)
         if top.returncode != 0 or not top.stdout.strip():
             return []
         if Path(top.stdout.strip()).resolve() != Path(workspace).resolve():
             return []
-        proc = subprocess.run([*base, "log", "--first-parent", f"-n{ANCESTORS}", "--format=%H %ct", "HEAD"],
+        proc = run_hidden([*base, "log", "--first-parent", f"-n{ANCESTORS}", "--format=%H %ct", "HEAD"],
                               capture_output=True, text=True, timeout=10, env=env)
     except (OSError, subprocess.SubprocessError, RuntimeError):
         return []
@@ -718,7 +719,7 @@ def _start(origin: Origin) -> None:
     if (origin.repo / _DISCARDED).exists():
         raise Refused("what an earlier fetch left behind could not be cleared")
     if not origin.repo.exists():
-        made = subprocess.run(["git", *_ALWAYS, *_OFFLINE, "init", "--quiet", "--bare", str(origin.repo)],
+        made = run_hidden(["git", *_ALWAYS, *_OFFLINE, "init", "--quiet", "--bare", str(origin.repo)],
                               capture_output=True, env=_environment(str(origin.store), None), timeout=20)
         if made.returncode != 0:
             raise Refused("the store for the published history could not be created")

@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
+from src.process_hidden import run_hidden
+
 
 class Fact(NamedTuple):
     session: str
@@ -132,7 +134,7 @@ def run_sessions(k_values=(1, 3, 5)) -> dict:
         # Isolate settings and journal before the worker imports the engine.
         # The parent also owns the temp tree when a worker exceeds its timeout.
         with tempfile.TemporaryDirectory(prefix="faustus_sessions_") as folder:
-            result = subprocess.run(
+            result = run_hidden(
                 [sys.executable, "-B", "-X", "utf8", "-c",
                  "from src.bench.memory_sessions import _worker; _worker()", *map(str, cuts)],
                 env={**os.environ, "ODYSSEUS_DATA_DIR": folder, "TEMP": folder,

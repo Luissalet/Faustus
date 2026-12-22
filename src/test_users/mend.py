@@ -10,10 +10,10 @@ import json
 import logging
 import re
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from src.process_hidden import run_hidden
 from src.test_users import apps
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class NoMend(Exception):
 
 
 def _files(folder: Path) -> List[Path]:
-    out = subprocess.run(["git", "-C", str(folder), "ls-files"], capture_output=True, text=True, timeout=30)
+    out = run_hidden(["git", "-C", str(folder), "ls-files"], capture_output=True, text=True, timeout=30)
     rows = [folder / name for name in out.stdout.splitlines() if Path(name).suffix in _SOURCE and not _SKIP.search(name)]
     return [path for path in rows if path.is_file() and path.stat().st_size < 600_000]
 
@@ -170,8 +170,8 @@ def copy_with(checkout: apps.Checkout, edits: List[Dict[str, str]], target: Path
 def patch(copied: apps.Checkout) -> str:
     """What changed, compiled page included when the app keeps it in its repository."""
     git = ["git", "-C", str(copied.folder), "-c", "core.autocrlf=false"]
-    subprocess.run([*git, "add", "-A"], check=True, capture_output=True, timeout=60)
-    out = subprocess.run([*git, "diff", "--cached", "--binary", "HEAD"], check=True, capture_output=True, timeout=60)
+    run_hidden([*git, "add", "-A"], check=True, capture_output=True, timeout=60)
+    out = run_hidden([*git, "diff", "--cached", "--binary", "HEAD"], check=True, capture_output=True, timeout=60)
     return out.stdout.decode("utf-8", "surrogateescape")
 
 

@@ -17,6 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Iterable, List, Optional, Set, Tuple
 
+from src.process_hidden import run_hidden
+
 #: Below this, numbers are too common (sizes, counts, ports) to mean anything.
 MIN_VALUE = 4096
 #: How far after an example marker the example is read.
@@ -77,7 +79,7 @@ def example_only_numbers(request: str) -> Set[int]:
 
 def _head_numbers(workspace: str, rel: str) -> Set[int]:
     try:
-        shown = subprocess.run(
+        shown = run_hidden(
             ["git", "-C", workspace, "show", f"HEAD:{rel}"],
             capture_output=True, text=True, timeout=10,
         )

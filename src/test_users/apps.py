@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from src.process_hidden import popen_hidden, run_hidden
+
 logger = logging.getLogger(__name__)
 
 MANIFEST = "faustus-plugin.json"
@@ -70,7 +72,7 @@ class Checkout:
 
     def commit(self) -> str:
         try:
-            out = subprocess.run(["git", "-C", str(self.folder), "rev-parse", "HEAD"], capture_output=True,
+            out = run_hidden(["git", "-C", str(self.folder), "rev-parse", "HEAD"], capture_output=True,
                                  text=True, timeout=10)
             return out.stdout.strip() if out.returncode == 0 else ""
         except (OSError, subprocess.SubprocessError):
@@ -127,7 +129,7 @@ def _run(cmd: List[str], cwd: Path, log: Path, *, timeout: int, env: Optional[Di
         out.write(("\n$ " + " ".join(cmd) + "\n").encode())
         out.flush()
         try:
-            done = subprocess.run(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            done = run_hidden(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                   timeout=timeout, env={**os.environ, "PATH": _path(), **(env or {})})
         except subprocess.TimeoutExpired as exc:
             raise AppError(f"{cmd[0]} took more than {timeout} s; see {log}") from exc
@@ -215,7 +217,7 @@ def _has_compiled_ui(folder: Path) -> bool:
         return False
     out_dir = found[1].lstrip("./") or "."
     try:
-        out = subprocess.run(["git", "-C", str(folder), "ls-files", f"{out_dir}/index.html"],
+        out = run_hidden(["git", "-C", str(folder), "ls-files", f"{out_dir}/index.html"],
                              capture_output=True, text=True, timeout=20)
         return bool(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
@@ -331,7 +333,7 @@ class Instance:
             return
         try:
             if IS_WINDOWS:
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=20)
+                run_hidden(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=20)
             else:
                 os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=10)
@@ -392,7 +394,7 @@ def start(checkout: Checkout, work: Path, *, port: int = 0, python: Optional[Pat
     with log.open("ab") as out:
         kwargs: Dict[str, Any] = {"start_new_session": True} if not IS_WINDOWS else {"creationflags": 0x08000200}
         try:
-            process = subprocess.Popen([executable, *map(expand, argv)], cwd=checkout.folder, env=env,
+            process = popen_hidden([executable, *map(expand, argv)], cwd=checkout.folder, env=env,
                                        stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **kwargs)
         except OSError as exc:
             raise AppError(f"{executable}: {exc}") from exc

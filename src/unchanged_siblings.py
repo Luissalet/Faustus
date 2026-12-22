@@ -62,6 +62,7 @@ import tokenize
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+from src.process_hidden import run_hidden
 from src.edited_checks import _HUNK, _is_code
 from src.removed_public_names import _is_test_path
 
@@ -295,7 +296,7 @@ def unchanged_siblings(workspace: str, own_paths: Optional[Iterable[str]], modif
     if not changed or not others:
         return []
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", str(root), "diff", "--no-color", "--no-ext-diff", "--relative",
              "-U0", "HEAD", "--", *changed],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
@@ -375,7 +376,7 @@ _NAME = re.compile(r"[A-Za-z_]\w*")
 def _tracked(root: Path, timeout: float) -> List[str]:
     """Paths the project tracks, or [] when that cannot be told (then nothing is claimed)."""
     try:
-        proc = subprocess.run(["git", "--no-optional-locks", "-C", str(root), "ls-files", "-z"],
+        proc = run_hidden(["git", "--no-optional-locks", "-C", str(root), "ls-files", "-z"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return []

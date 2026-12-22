@@ -53,6 +53,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
+from src.process_hidden import run_hidden
+
 #: Bytes read of any one file; a larger manifest is not read at all.
 MAX_BYTES = 400_000
 #: Seconds for the one local git call.
@@ -396,7 +398,7 @@ def _remotes(root: Path, found: _Found) -> None:
     if not (root / ".git").exists():
         return
     try:
-        proc = subprocess.run(
+        proc = run_hidden(
             ["git", "--no-optional-locks", "-C", str(root), "config", "--local", "--get-regexp", r"^remote\..+\.url$"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_SECONDS)
     except (OSError, subprocess.SubprocessError):
