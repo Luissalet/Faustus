@@ -49,6 +49,55 @@ def test_truncated_response_cannot_be_reported_as_a_completed_call(tmp_path):
     thread.join(3)
 
 
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def hub(monkeypatch):
+    """The Hub of this computer, with what it was asked and what it will answer."""
+    from src import hoard_hub, hub_link
+    state = {'asked': [], 'answer': (200, {'ok': True, 'result': {'version': '4.5.18', 'version_tuple': [4, 5, 18]}, 'stdout': 'hecho'})}
+    monkeypatch.setattr(hub_link, 'link', lambda: state.get('link'))
+    monkeypatch.setattr(hoard_hub, '_call', lambda method, path, body=None, **kw: state['asked'].append((method, path, body)) or (*state['answer'], {}))
+    return state
+
+
+def test_without_the_official_server_the_blender_of_the_family_answers(tmp_path, hub):
+    client = live.BridgeClient(port=free_port(), directory=tmp_path)
+    assert client.execute('result = 1', timeout=None)['result']['version'] == '4.5.18'
+    assert hub['asked'] == [('POST', '/api/blender/run', {'code': 'result = 1', 'timeout_s': 1800})]
+    probe = client.probe()
+    assert probe['connected'] and probe['service'] == 'hoard-mesa' and probe['port'] is None and probe['supported'] is True
+    hub['answer'] = (200, {'ok': False, 'error': 'NameError: x'})
+    with pytest.raises(RuntimeError, match='NameError: x'):
+        client.execute('x')
+
+
+@pytest.mark.parametrize('answer', [(None, None), (409, {'ok': False, 'code': 'no_blender'}), (401, {'ok': False}), (404, None)])
+def test_no_blender_anywhere_says_how_to_have_one(tmp_path, hub, answer):
+    hub['answer'] = answer
+    with pytest.raises(RuntimeError, match='Mesa'):
+        live.BridgeClient(port=free_port(), directory=tmp_path).execute('result = 1')
+
+
+def test_a_job_does_not_go_to_a_blender_of_another_machine(tmp_path, hub):
+    hub['link'] = {'url': 'http://pc:8810'}
+    with pytest.raises(RuntimeError, match='Mesa'):
+        live.BridgeClient(port=free_port(), directory=tmp_path).execute('result = 1')
+    assert hub['asked'] == []
+
+
+def test_what_reached_blender_and_was_cut_is_not_sent_again(tmp_path, hub):
+    port, thread = socket_server(b'{"status":"ok","result":{', [])
+    with pytest.raises(RuntimeError, match='servidor MCP oficial'):
+        live.BridgeClient(port=port, directory=tmp_path).execute('result={}')
+    thread.join(3)
+    assert hub['asked'] == []
+
+
 def test_engine_error_is_preserved(tmp_path):
     body = json.dumps({'status':'error','message':'Invalid socket identifier'}).encode() + b'\0'
     port, thread = socket_server(body, [])

@@ -29,6 +29,15 @@ No hosted API, asset subscription or external model is required. Text reasoning
 uses the configured global Sparks service; this extension does not load a text
 model on the PC.
 
+## Which Blender answers
+
+A job goes first to the official MCP server (its port, `connection.json` or 9876). When nobody listens there, it goes to the
+Blender that carries the family's add-on, **Mesa**, through `POST /api/blender/run` of the Hub: the same native operations, with
+one undo step per job, and nothing else to install. `probe` says which one answered in `service` (`blender-lab-mcp` or
+`hoard-mesa`, which works from Blender 3.6). A request that reached Blender and was cut is never sent again by the other way. When Faustus runs on another
+machine only the Hub's own `hub_blender_*` tools reach the Blender of the computer. The `blender_official_…` tools need the
+official extension.
+
 ## Tools and routes
 
 The existing five typed scene tools remain available. The same built-in MCP

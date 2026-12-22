@@ -28,6 +28,21 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+def through_the_hub(code, timeout):
+    """The same code in the open Blender that carries the family's add-on, by way of the Hub of this computer; None when
+    there is none. The Hub answers when Blender has finished, in one undo step."""
+    from src import hoard_hub, hub_link
+    if hub_link.link():                  # Faustus runs on another machine: what a job loads from disk is not beside that Blender
+        return None
+    limit = 1800 if timeout is None else max(5, timeout)
+    status, answer, _where = hoard_hub._call("POST", "/api/blender/run", {"code": code, "timeout_s": limit}, timeout=limit + 30)
+    if status in (None, 401, 403, 404) or isinstance(answer, dict) and answer.get("code") == "no_blender":
+        return None
+    if not isinstance(answer, dict) or not answer.get("ok"):
+        raise RuntimeError(str((answer or {}).get("error") or "Blender no ha dado una respuesta que se pueda leer."))
+    return {"status": "ok", "result": answer.get("result"), "stdout": answer.get("stdout") or "", "service": "hoard-mesa"}
+
+
 class BridgeClient:
     def __init__(self, port=None, directory=None):
         self.directory = Path(directory or connection_directory()).resolve()
@@ -41,7 +56,14 @@ class BridgeClient:
         # JSON. The official add-on executes bpy on Blender's main thread.
         request = json.dumps({"type": "execute", "code": code, "strict_json": True}).encode() + b"\0"
         try:
-            with socket.create_connection(("127.0.0.1", self.port), timeout=timeout) as sock:
+            sock = socket.create_connection(("127.0.0.1", self.port), timeout=timeout)
+        except OSError as exc:           # nobody took the request: it can go the other way without running twice
+            answer = through_the_hub(code, timeout)
+            if answer is not None:
+                return answer
+            raise RuntimeError("No hay ningún Blender abierto al que llegar. Ábrelo con la Mesa puesta (se instala desde la página Blender del Hub) o con el complemento MCP oficial (Blender 5.1 o posterior).") from exc
+        try:
+            with sock:
                 sock.settimeout(timeout)
                 sock.sendall(request)
                 response = bytearray()
@@ -59,9 +81,10 @@ class BridgeClient:
 
     def probe(self):
         try:
-            value = self.execute("import bpy\nresult = {'version': bpy.app.version_string, 'version_tuple': list(bpy.app.version), 'background': bpy.app.background, 'file': bpy.data.filepath}", timeout=5)["result"]
-            return {"connected": True, "service": "blender-lab-mcp", "port": self.port,
-                    "supported": tuple(value["version_tuple"]) >= (5, 1, 0), **value, "operations": list(OPERATIONS)}
+            value = self.execute("import bpy\nresult = {'version': bpy.app.version_string, 'version_tuple': list(bpy.app.version), 'background': bpy.app.background, 'file': bpy.data.filepath}", timeout=5)
+            value, service = value["result"], value.get("service") or "blender-lab-mcp"
+            return {"connected": True, "service": service, "port": self.port if service == "blender-lab-mcp" else None,
+                    "supported": tuple(value["version_tuple"]) >= ((5, 1, 0) if service == "blender-lab-mcp" else (3, 6, 0)), **value, "operations": list(OPERATIONS)}
         except (RuntimeError, ValueError) as exc:
             return {"connected": False, "message": str(exc), "port": self.port, "operations": list(OPERATIONS)}
 
