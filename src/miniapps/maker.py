@@ -94,7 +94,72 @@ def tidy(code: str) -> str:
     code = re.sub(r"^\s*<script[^>]*>\s*\n?|\n?\s*</script>\s*$", "", code.strip("\n"))
     code = re.sub(r"^\s*(?:import\s.+?from\s+['\"].+?['\"];?|import\s+['\"].+?['\"];?|export\s+default\s+\w+;?)\s*$\n?", "", code, flags=re.M)
     code = re.sub(r"^\s*(?:const|let|var)\s*\{[^}]*\}\s*=\s*(?:window\.)?(?:kit|preact|preactHooks|React|htm|window)\s*;?\s*$\n?", "", code, flags=re.M)
-    return re.sub(r"^export\s+(?:default\s+)?(?=function|const|class)", "", code, flags=re.M).strip("\n")
+    return _templates(re.sub(r"^export\s+(?:default\s+)?(?=function|const|class)", "", code, flags=re.M).strip("\n"))
+
+
+def _templates(code: str) -> str:
+    """The habits of JSX inside html`…`, said as templates say them: `={x}` and `{x}` are `${x}`, `{/* … */}` goes away and
+    `<>…</>` is a Fragment. What is outside the templates is left as it is."""
+    if not re.search(r"[^$]\{/\*|=\{|</?>|>\s*\{|\}\s*<", code):
+        return code
+    out: List[str] = []
+    stack: List[str] = ["js"]              # js, html (inside html`…`), text (any other template)
+    depth, i, n = [0], 0, len(code)
+    while i < n:
+        c, two = code[i], code[i:i + 2]
+        if stack[-1] == "js":
+            if two in ("//", "/*"):
+                end = code.find("\n", i) if two == "//" else code.find("*/", i + 2) + 2
+                end = n if end < i + 2 else end
+                out.append(code[i:end])
+                i = end
+                continue
+            if c in "'\"" or c == "/" and re.search(r"(?:^|[(,=:\[!&|?{};\n]|return|=>)\s*$", "".join(out[-40:])):
+                m = re.compile(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/[a-z]*").match(code, i)
+                if m:
+                    out.append(m.group(0))
+                    i = m.end()
+                    continue
+            if c == "`":
+                stack.append("html" if re.search(r"\bhtml\s*$", "".join(out[-12:])) else "text")
+            elif c == "{":
+                depth[-1] += 1
+            elif c == "}":
+                if depth[-1] == 0 and len(stack) > 1:
+                    stack.pop()
+                    depth.pop()
+                else:
+                    depth[-1] -= 1
+        elif c == "\\":
+            out.append(two)
+            i += 2
+            continue
+        elif c == "`":
+            stack.pop()
+        elif two == "${":
+            stack.append("js")
+            depth.append(0)
+            out.append(two)
+            i += 2
+            continue
+        elif stack[-1] == "html":
+            note = re.compile(r"\{\s*/\*.*?\*/\s*\}", re.S).match(code, i)
+            if note:
+                i = note.end()
+                continue
+            if two == "<>" or code.startswith("</>", i):
+                out.append("<${Fragment}>" if two == "<>" else "</${Fragment}>")
+                i += 2 if two == "<>" else 3
+                continue
+            if c == "{":
+                stack.append("js")
+                depth.append(0)
+                out.append("${")
+                i += 1
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out) if len(stack) == 1 else code
 
 
 def apply_edits(code: str, edits: List[Tuple[str, str]]) -> Tuple[str, List[str]]:
@@ -118,7 +183,7 @@ def apply_edits(code: str, edits: List[Tuple[str, str]]) -> Tuple[str, List[str]
         gap = len(have[at[0]]) - len(have[at[0]].lstrip()) - (len(old.strip("\n")) - len(old.strip("\n").lstrip(" ")))
         shifted = [(" " * gap + x if gap > 0 else x[min(-gap, len(x) - len(x.lstrip())):]) if x.strip() else x for x in new.split("\n")] if gap else new.split("\n")
         code = "\n".join(have[:at[0]] + shifted + have[at[0] + len(want):])
-    return code, lost
+    return _templates(code), lost
 
 
 def lint(code: str, lang: str = "es") -> List[str]:

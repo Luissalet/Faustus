@@ -7,6 +7,7 @@ import json
 import re
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -535,6 +536,21 @@ def test_when_and_how_it_is_told(family):
     assert again["name"] == "Lavadoras 2" and app()["name"] == "Lavadoras 3"            # two on the Desk are told apart
     store.remove(a)
     assert app(state="saved")["name"] == "Lavadoras"
+
+
+def test_the_habits_of_another_way_of_writing_templates_are_mended_alone():
+    habits = """function A() {
+  const [q, setQ] = useState(''), re = /[`{]/g, s = `hola {q}`;   // ` y {
+  return html`<App title="A" summary={s}>{/* lista */}<><Field value={q} onChange={v => { setQ(v); }} style={{ color: 'x' }} />{q && html`<Text>{q.length} de ${"`"}</Text>`}</></App>`;
+}
+run(A);"""
+    good = maker.tidy(habits)
+    assert "summary=${s}" in good and "lista" not in good and "value=${q} onChange=${v => { setQ(v); }} style=${{ color: 'x' }}" in good and "${q && html`<Text>${q.length} de ${\"`\"}</Text>`}</${Fragment}>" in good
+    assert "`hola {q}`;   // ` y {" in good and maker.tidy(good) == good
+    for f in (Path(maker.__file__).parent / "patterns").glob("*.js"):
+        code = f.read_text(encoding="utf-8").strip("\n")
+        assert maker._templates(code + "\n//={") == code + "\n//={"
+    assert "title=${x}" in maker.apply_edits("a = html`<Item />`", [("<Item />", "<Item title={x} />")])[0]
 
 
 def test_a_button_with_nothing_to_choose_from_is_asked_about_once(tests_say):

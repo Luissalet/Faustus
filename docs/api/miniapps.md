@@ -32,7 +32,7 @@ Named lists of items and single values, in the app's own database (`data.py`). E
 
 An app reads the things of the family and calls their tools through the Hub, with the materials and the tools each app declares: `useThings('cookhoard/recipe')`, `readThing(uri)`, `callApp('cookhoard', 'shopping_add', {…})`, `sendTo('presentation', …)`. It can also ask the person's model (`askModel`), give a notice now (`notify`) or leave one for later (`remind`), also with the app closed.
 
-The saved ones answer `/api/family/things`, `/things/preview` and `/material` as `hoard://faustus/miniapp/<id>` (`things.py`): the Desk shows them with a picture of how they are now, they can be compared with an earlier version, and any thing of another app can become a mini app.
+The saved ones answer `/api/family/things`, `/things/preview` and `/material` as `hoard://faustus/miniapp/<id>` (`things.py`): the Desk shows them with a picture of how they are now, they can be compared with an earlier version, their longest list goes to a spreadsheet (`table/csv`), and any thing of another app can become a mini app.
 
 ## The window
 
