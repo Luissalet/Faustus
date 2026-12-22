@@ -1,5 +1,7 @@
 # Faustus Browser Session
 
+With Hoard Hub, its browser extension (`hoard_link/hub/extension`) includes this one whole, has the same id and takes its place in the browser; this one is for whoever has Faustus alone. Both speak to the same relay. The Hub copies `controller.js`, `journeys.js`, `capture.js` and `relay.js` from here.
+
 Own Manifest V3 extension for the browser session in which it is installed. It connects only to `ws://127.0.0.1:7016`, identifies as `cneonpjikbdhbaddfpmmdjemfdphlppa` through the fixed public manifest key, and uses `chrome.debugger` on an explicit tab. Connecting starts no server, tab, browser or profile. No external scripts or dependencies.
 
 `tabs` lists metadata without activating anything. `snapshot` reads main-frame Accessibility roles, names, values and properties with references scoped to this connection, tab, document and snapshot generation. Cross-frame targeting is not implemented. New snapshots, navigation, detach and reconnection invalidate references. DOM references are resolved with backend DOM ids; the original eight actions do not evaluate page JavaScript or framework callbacks. The added `download` uses only fixed product readers for an observed link/Blob; it never accepts caller code or invokes Writer internals.

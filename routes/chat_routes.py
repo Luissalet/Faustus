@@ -3054,6 +3054,7 @@ def setup_chat_routes(
                 _usual = await asyncio.to_thread(_family_taste.context_message, _hoard_context)
                 if _usual is not None:
                     _doc_context_msgs.append(_usual)
+                _doc_context_msgs.extend(_hoard_copilot.web_page_messages(_hoard_context))
                 from src.hoard_copilot_turn import (
                     connect_origin_app as _connect_origin,
                     current_origin_data_spaces,
