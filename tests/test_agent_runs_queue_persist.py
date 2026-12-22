@@ -209,3 +209,17 @@ async def test_old_finished_logs_are_pruned(monkeypatch, tmp_path):
     os.utime(path, (old, old))
     assert agent_runs.recover_interrupted_runs(None) == []
     assert not os.path.exists(path)
+
+
+def test_what_a_slow_model_wrote_is_on_disk_before_the_process_dies(monkeypatch):
+    """Five words a second never filled the batch of 25: a kill lost all of them, under a note that said they were kept."""
+    run = agent_runs._Run("slow")
+    log = agent_runs._RunLog("slow", run)
+    clock = [log._flushed_at]
+    monkeypatch.setattr(agent_runs.time, "monotonic", lambda: clock[0])
+    for i in range(10):
+        clock[0] += 0.3
+        log.event(i, 'data: {"delta": "word%d "}\n\n' % i, False)
+    partial = agent_runs._partial_from_events(agent_runs._read_log(log.path)["events"])
+    log.orphan()
+    assert partial["text"].split() == [f"word{i}" for i in range(10)]

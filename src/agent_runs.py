@@ -731,14 +731,18 @@ def _read_status_sidecar(path: str) -> Optional[str]:
 
 class _RunLog:
     """Append-only JSONL mirror of a run's replay buffer. Deltas are flushed in
-    small batches; every other event (tool cards, harness, status) is flushed
-    immediately so a crash loses at most a few tokens of prose."""
+    small batches, never held longer than FLUSH_EVERY_S; every other event
+    (tool cards, harness, status) is flushed immediately. A crash loses at most
+    a few tokens of prose, also with a model that writes five words a second."""
+
+    FLUSH_EVERY_S = 0.2
 
     def __init__(self, session_id: str, run: _Run):
         self.path = _run_log_path(session_id, run.run_id, run.started_at)
         self.session_id = session_id
         self._f = None
         self._pending = 0
+        self._flushed_at = 0.0
         self._orphaned = False
         self._lock = threading.Lock()
         _OPEN_RUN_LOGS.add(self)
@@ -777,9 +781,11 @@ class _RunLog:
             try:
                 self._f.write(json.dumps(obj, ensure_ascii=False) + "\n")
                 self._pending += 1
-                if flush or self._pending >= 25:
+                now = time.monotonic()
+                if flush or self._pending >= 25 or now - self._flushed_at >= self.FLUSH_EVERY_S:
                     self._f.flush()
                     self._pending = 0
+                    self._flushed_at = now
             except (OSError, ValueError):
                 self._f = None
 
