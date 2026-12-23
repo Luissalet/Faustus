@@ -499,6 +499,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
 
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
   const [routes, setRoutes] = useState<ModelRoute[]>([]);
+  /** Until the list of models comes, or fails: what is sent waits for it. */
+  const [routesPending, setRoutesPending] = useState(true);
   const [routeId, setRouteId] = useState<string | null>(() => pickedRouteId());
   /* The list as it is now, for replies that arrive after it: a history that lands late must not match against an empty one. */
   const routesRef = useRef(routes);
@@ -1296,7 +1298,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       say(t('Could not read your conversations.'), 'danger',
           { label: t('Retry'), onClick: () => window.location.reload() });
     });
-    listModels(controller.signal).then(setRoutes).catch(() => setRoutes([]));
+    listModels(controller.signal).then(setRoutes).catch(() => { if (!controller.signal.aborted) setRoutes([]); })
+      .finally(() => { if (!controller.signal.aborted) setRoutesPending(false); });
     return () => controller.abort();
   }, []);
   // The line is back: what failed without it is asked again.
@@ -4710,7 +4713,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           busy={busy}
           pending={pending}
           preparing={preparingMessage}
-          sendBlocked={executionBlocked}
+          sendBlocked={executionBlocked || (!groupMode && (routesPending || (Boolean(sessionId) && turns === null && !loadError))) || catchingUp}
           knobs={{ ...knobs, autonomyPreset: effectiveAutonomy }}
           onSetAutonomyPreset={value => pickExecution('autonomy_preset', value)}
           initialResponseTimeoutS={executionPicks.initial_response_timeout_s ?? executionDefaults.initial_response_timeout_s}

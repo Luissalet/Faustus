@@ -508,8 +508,14 @@ export function Composer({
   }, [docContext]);
   /** A sent turn has consumed its attached context — cleared here so the
    *  next message starts from nothing, exactly like attachments do. */
+  /* Enter while something is still getting ready (an upload, the chat's own settings, the list of models)
+     is not lost: it goes out by itself the moment it can. Touching the text takes it back. */
+  const [armed, setArmed] = useState(false);
+  const blocked = uploads.hasPending() || Boolean(preparing) || Boolean(sendBlocked && !busy);
+  useEffect(() => { setArmed(false); }, [sessionId]);
   const trySend = () => {
-    if (uploads.hasPending() || preparing || (sendBlocked && !busy)) return;
+    if (blocked) { if (draftRef.current.trim() || attachments.length || uploads.hasPending()) setArmed(true); return; }
+    setArmed(false);
     flushDraft();
     // `draftRef`, not `draft`: the ref is written synchronously on every
     // keystroke while the state behind `draft` is a render behind. Typing
@@ -761,8 +767,13 @@ export function Composer({
     if (el) autosizeBatcher.current?.push(el);
   }, []);
 
+  const sendNow = useRef(trySend);
+  sendNow.current = trySend;
+  useEffect(() => { if (armed && !blocked) sendNow.current(); }, [armed, blocked]);
+
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const el = event.target;
+    setArmed(false);
     if (sessionId && el.value) prepareChat(sessionId);
     setDraft(el.value);
     scheduleAutosize();
@@ -1328,8 +1339,9 @@ export function Composer({
               onQueueSend={onQueueSend}
             />
           ) : (
-            <button type="submit" className="fs-studio__go" disabled={!canSend || preparing || sendBlocked} aria-label={t(preparing ? 'Creating…' : 'Send')} data-testid="studio-send">
-              <ArrowUp size={16} aria-hidden="true" />
+            <button type="submit" className="fs-studio__go" disabled={!canSend && !armed} title={armed ? t('It goes out as soon as it can') : undefined}
+              aria-label={armed ? t('It goes out as soon as it can') : t(preparing ? 'Creating…' : 'Send')} data-testid="studio-send">
+              {armed ? <Loader2 size={16} className="fs-spin" aria-hidden="true" /> : <ArrowUp size={16} aria-hidden="true" />}
             </button>
           )}
         </div>
