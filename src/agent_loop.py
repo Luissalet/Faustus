@@ -4041,6 +4041,18 @@ def _classify_agent_request(messages: List[Dict], last_user: str, *,
     }
 
 
+# "Sugiere mejoras", "corrige las erratas", "hazlo más corto": the whole message is an order to edit that names nothing else,
+# so with a document open beside the chat it is that one. The English of these always counted (see the last rule below).
+_BARE_EDIT_ORDER = re.compile(
+    r"[¿¡\s]*(?:(?:por favor|puedes|podr[ií]as|me|oye|a ver|anda|ahora|y|quiero que)[,\s]+)*"
+    r"(?:(?:sugi[eé]re?|sug[ie]er\w*|suger\w*|prop[oó]n\w*|mej[oó]ra\w*|corr[ií]g\w*|corregir\w*|rev[ií]s\w*|rep[aá]s\w*|p[uú]le\w*|pulir\w*|ret[oó]ca\w*)"
+    r"(?:\s+(?:me|unas?|unos|algunas?|alg[uú]n|tus|m[aá]s|las?|los|el|su|de|en|y|todas?|todos|posibles?|"
+    r"mejoras?|cambios?|sugerencias?|correcciones|correcci[oó]n|errores|erratas|faltas|ortograf[ií]a|gram[aá]tica|puntuaci[oó]n|redacci[oó]n|estilo|tono|claridad|ritmo|repeticiones|adverbios))*"
+    r"|(?:reescr[ií]be|ac[oó]rta|al[aá]rga|res[uú]me|ampl[ií]a|red[uú]ce|simplif[ií]ca|trad[uú]ce|haz|pon|d[eé]ja)l[oa](?:\s+\w+){0,5})"
+    r"[,\s]*(?:por favor)?[\s.!?]*"
+)
+
+
 def _turn_targets_active_document(intent: Dict[str, object], last_user: str, active_document) -> bool:
     """Return whether an open document should affect this turn.
 
@@ -4064,6 +4076,9 @@ def _turn_targets_active_document(intent: Dict[str, object], last_user: str, act
     text = str(last_user or "").strip().lower()
     if not text:
         return False
+    # With a project open the same words are about its code.
+    if not intent.get("workspace_work") and "files" not in (intent.get("domains") or set()) and _BARE_EDIT_ORDER.fullmatch(text):
+        return True
     # Naming it is the plainest way to mean it: "repasa el capítulo 7" with
     # "Capítulo 7. La lámpara" open beside the chat.
     for part in (title_l, *re.split(r"[.:;,|]|\s[-–—]\s", title_l)):
@@ -6390,7 +6405,8 @@ def _build_system_prompt(
                     _content = " ".join(b.get("text", "") for b in _content if isinstance(b, dict))
                 _last_user_msg = _content.lower()
                 break
-        _suggest_keywords = ["suggest", "review", "improve", "feedback", "critique", "proofread", "check my", "look over"]
+        _suggest_keywords = ["suggest", "review", "improve", "feedback", "critique", "proofread", "check my", "look over",
+                             "sugier", "suger", "propón", "propon", "revisa", "repasa", "mejora", "corrige"]
         if any(kw in _last_user_msg for kw in _suggest_keywords):
             _doc_message["content"] += (
                 "\n\nTrusted instruction for this turn: the user appears to want "

@@ -59,3 +59,25 @@ class _Chapter:
 def test_naming_the_open_document_is_meaning_it(message, meant):
     from src.agent_loop import _turn_targets_active_document
     assert _turn_targets_active_document({"domains": set()}, message, _Chapter()) is meant
+
+
+@pytest.mark.parametrize("message, meant", [
+    ("Sugiere mejoras", True),
+    ("¿Me sugieres algún cambio?", True),
+    ("Propón mejoras, por favor.", True),
+    ("Corrige las erratas", True),
+    ("Repasa la ortografía y el estilo", True),
+    ("Hazlo más corto", True),
+    ("Tradúcelo al inglés", True),
+    ("Sugiere un restaurante en Zaragoza", False),
+    ("Sugiere mejoras para mi casa", False),
+    ("Revisa el correo", False),
+    ("Propón un nombre para el perro", False),
+    ("Hazlo mañana y luego busca un vuelo barato a Lisboa para dos", False),
+])
+def test_a_bare_order_to_edit_means_the_open_document(message, meant):
+    assert _rel(message) is meant
+
+
+def test_the_same_words_are_about_the_code_in_a_project():
+    assert not _turn_targets_active_document({"domains": {"files"}, "workspace_work": True}, "corrige los errores", _Doc())
