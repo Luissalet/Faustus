@@ -42,6 +42,7 @@ import { sharedVoiceText } from '../adapters/sharedVoice';
 import {
   addEndpoint,
   comboFromEvent,
+  CHANGE_KEYS,
   DEFAULT_KEYBINDS,
   deleteEndpoint,
   getAgentSchema,
@@ -1723,6 +1724,12 @@ function ShortcutsSection({ settings, onSave, say }: { settings: Settings | null
               {recording === k ? t('press a combination…') : binds[k] ? binds[k].split('+').map((p) => (p === 'ctrl' ? 'Ctrl' : p === 'alt' ? 'Alt' : p === 'shift' ? t('Shift') : p.length === 1 ? p.toUpperCase() : p)).join(' + ') : '—'}
             </kbd>
             <Button variant="ghost" size="sm" label={recording === k ? t('Cancel') : t('Change')} onClick={() => setRecording(recording === k ? null : k)} />
+          </div>
+        ))}
+        {CHANGE_KEYS.map(([keys, label]) => (
+          <div key={keys} className="fs-set__key-row">
+            <span className="fs-set__key-label">{t(label)}</span>
+            <kbd className="fs-set__kbd">{keys}</kbd>
           </div>
         ))}
       </div>

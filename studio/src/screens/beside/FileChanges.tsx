@@ -7,6 +7,7 @@ import { fileChanges, type FileChange } from '../../lib/fileChanges';
 import { t } from '../../i18n';
 import type { Turn } from '../studio/model';
 import { ChangeCard } from './ChangeCard';
+import { ChangeKeys } from './ChangeKeys';
 
 type Notice = (text: string, tone?: 'info' | 'warning' | 'danger') => void;
 
@@ -105,13 +106,14 @@ export function FileChanges({ file, data, onData, onGone, onReload, author, onNo
   };
 
   if (!active && !decided.length) return null;
+  const move = (delta: 1 | -1) => setMarked(pending[(index + delta + pending.length) % pending.length].id);
   return (
-    <>
+    <ChangeKeys busy={busy} onMove={active && move} onKeep={active && (() => keep([active.id]))} onDiscard={active && (() => discard(active))} onUndo={decided.length ? back : undefined}>
       {active && <ChangeCard testId="file-change" index={index} total={pending.length} busy={busy}
         change={{ id: active.id, before: active.was, after: active.now }}
-        onMove={(delta) => setMarked(pending[(index + delta + pending.length) % pending.length].id)}
+        onMove={move}
         onKeep={() => keep([active.id])} onDiscard={() => discard(active)} onKeepAll={() => keep(pending.map((c) => c.id))} onDiscardAll={discardAll} />}
       {decided.length > 0 && <div className="fs-panel__row"><Button size="sm" icon={Undo2} label={t('Undo the last decision')} disabled={busy} onClick={back} testId="file-undo-decision" /></div>}
-    </>
+    </ChangeKeys>
   );
 }

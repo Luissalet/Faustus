@@ -31,6 +31,7 @@ import { SourceControlPanel } from '../source-control/SourceControlPanel';
 import { BoardCompact } from '../board/BoardCompact';
 import FrameSelection, {type VisualSelection} from './FrameSelection';
 import { changedBy, FileChanges } from '../beside/FileChanges';
+import { ChangeKeys } from '../beside/ChangeKeys';
 import { FileShape, isBytes, shapeOf } from '../beside/FileShape';
 import { ProposalsTab } from '../beside/ProposalsTab';
 import type { Proposal } from '../../adapters/proposals';
@@ -326,7 +327,9 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
   };
 
   const suggestions = session?.suggestions ?? [];
-  const current = suggestions[0];
+  const [suggestionAt, setSuggestionAt] = useState(0);
+  const at = suggestionAt < suggestions.length ? suggestionAt : 0;
+  const current = suggestions[at];
 
   /** Removes `ids` from BOTH the session (so they stay gone across a mode
    *  switch) and the panel's live `doc.suggestions` (so the merge effect
@@ -343,6 +346,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     tellDecided(doc.id, sgs[0].id, sgs.map((sg) => ({ find: sg.find, replace: sg.replace, reason: sg.reason, kept })));
     setDecided((all) => [...all, { sgs, before }]);
   };
+  const skip = (sg: PendingSuggestion) => { settle([sg], false, null); removeSuggestions([sg.id]); };
   const undoDecision = async () => {
     const last = decided[decided.length - 1];
     if (!last || !doc.id || saving) return;
@@ -462,14 +466,18 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
         />
       )}
 
+      <ChangeKeys busy={saving} onMove={suggestions.length > 1 ? (delta) => setSuggestionAt((at + delta + suggestions.length) % suggestions.length) : undefined}
+        onKeep={current && !doc.streaming && !occurrences ? () => applySuggestion(current) : undefined}
+        onDiscard={current && !doc.streaming && !occurrences ? () => skip(current) : undefined}
+        onUndo={decided.length > 0 && !dirty && !doc.streaming && !occurrences ? () => void undoDecision() : undefined}>
       {current && !doc.streaming && !occurrences && (
         <div className="fs-panel__suggestion" data-testid="doc-suggestion">
-          <p>{t('Suggestion')}{suggestions.length > 1 ? ` · 1 / ${suggestions.length}` : ''}</p>
+          <p>{t('Suggestion')}{suggestions.length > 1 ? ` · ${at + 1} / ${suggestions.length}` : ''}</p>
           {current.reason && <p>{current.reason}</p>}
           <pre className="fs-panel__diff"><span className="fs-diff-del">− {current.find}</span><span className="fs-diff-add">+ {current.replace}</span></pre>
           <div className="fs-panel__row">
             <Button size="sm" variant="primary" icon={Check} label={t('Apply')} disabled={saving} onClick={() => applySuggestion(current)} />
-            <Button size="sm" icon={SkipForward} label={t('Skip')} disabled={saving} onClick={() => { settle([current], false, null); removeSuggestions([current.id]); }} />
+            <Button size="sm" icon={SkipForward} label={t('Skip')} disabled={saving} onClick={() => skip(current)} />
             {suggestions.length > 1 && <Button size="sm" label={t('Apply all')} disabled={saving} onClick={() => void applyAllSuggestions()} />}
           </div>
         </div>
@@ -478,6 +486,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
       {decided.length > 0 && !dirty && !doc.streaming && !occurrences && (
         <div className="fs-panel__row"><Button size="sm" icon={Undo2} label={t('Undo the last decision')} disabled={saving} onClick={() => void undoDecision()} testId="doc-undo-decision" /></div>
       )}
+      </ChangeKeys>
 
       {selection.range && !doc.streaming && !preview && (
         <div className="fs-panel__row fs-selchip-row">

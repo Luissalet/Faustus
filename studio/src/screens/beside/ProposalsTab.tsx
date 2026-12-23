@@ -6,6 +6,7 @@ import { decideProposal, getProposal, listProposals, undoProposal, type Proposal
 import { relativeTime } from '../../adapters/home';
 import { t, tn } from '../../i18n';
 import { ChangeCard } from './ChangeCard';
+import { ChangeKeys } from './ChangeKeys';
 
 /** The proposals waiting, asked for now and then: more often while there are some. */
 export function useProposals(): { list: Proposal[]; reload: () => void } {
@@ -94,15 +95,18 @@ export function ProposalsTab({ list, reload, sessionId, onNotice }: {
       </div>
     );
   }
+  const move = (delta: 1 | -1) => setMarked(waiting[(index + delta + waiting.length) % waiting.length].id);
+  const back = () => void work(async () => { if (!whole) return; await undoProposal(whole.app, whole.id); setDecided((n) => n - 1); });
   return (
     <div className="fs-panel__body" data-testid="proposal-open">
+      <ChangeKeys busy={busy} onMove={active && move} onKeep={active && (() => decide({ keep: [active.id] }))} onDiscard={active && (() => decide({ discard: [active.id] }))} onUndo={decided > 0 ? back : undefined}>
       <p className="fs-panel__page">
         <strong title={whole?.request}>{whole?.title ?? list.find((p) => p.id === open.id)?.title ?? ''}</strong>
         {whole && <span>{whole.appName}</span>}
       </p>
       <div className="fs-panel__row">
         {list.length > 1 && <Button size="sm" icon={ArrowLeft} label={t('All that waits')} onClick={() => setOpen(null)} />}
-        {decided > 0 && whole && <Button size="sm" icon={Undo2} label={t('Undo the last decision')} disabled={busy} onClick={() => void work(async () => { await undoProposal(whole.app, whole.id); setDecided((n) => n - 1); })} testId="proposal-undo" />}
+        {decided > 0 && whole && <Button size="sm" icon={Undo2} label={t('Undo the last decision')} disabled={busy} onClick={back} testId="proposal-undo" />}
         {whole && <FamilyLink uri={whole.uri} className="fs-link">{t('Open in {app}', { app: whole.appName })}</FamilyLink>}
       </div>
       {!whole ? <Skeleton label={t('Loading the changes')} count={6} height="18px" />
@@ -111,9 +115,10 @@ export function ProposalsTab({ list, reload, sessionId, onNotice }: {
             id: active.id, where: active.label, reason: active.reason, note: active.status === 'stale' ? t(WHY_STALE[active.staleReason ?? ''] ?? 'It no longer fits.') : undefined,
             before: active.anchor ? active.anchor.quote : said(active.before), after: said(active.after),
           }}
-          onMove={(delta) => setMarked(waiting[(index + delta + waiting.length) % waiting.length].id)}
+          onMove={move}
           onKeep={() => decide({ keep: [active.id] })} onDiscard={() => decide({ discard: [active.id] })} onKeepAll={() => decide({ keep: 'all' })} onDiscardAll={() => decide({ discard: 'all' })} />
           : <p className="fs-studio__hint">{t('Everything here is decided.')}</p>}
+      </ChangeKeys>
     </div>
   );
 }

@@ -87,7 +87,7 @@ import {
 } from '../adapters/sessions';
 import { loadSessionDraft, saveSessionDraft } from '../adapters/session-draft';
 import { relativeTime } from '../adapters/home';
-import { getKeybinds, getSettings, KEYBIND_LABELS, matchesCombo } from '../adapters/settings';
+import { CHANGE_KEYS, getKeybinds, getSettings, KEYBIND_LABELS, matchesCombo } from '../adapters/settings';
 import { listCheckpoints } from '../adapters/workspace';
 import { addMemory, deleteMemory, listMemories } from '../adapters/memory';
 import { createNote, deleteNote } from '../adapters/notes';
@@ -3482,6 +3482,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               ...Object.entries(binds)
                 .filter(([, combo]) => combo)
                 .map(([action, combo]) => `| \`${combo}\` | ${t(KEYBIND_LABELS[action] ?? action)} |`),
+              ...CHANGE_KEYS.map(([keys, label]) => `| \`${keys}\` | ${t(label)} |`),
               '',
               t('[Settings](/settings?s=shortcuts) is where they change.'),
             ].join('\n'),

@@ -444,6 +444,14 @@ export const KEYBIND_LABELS: Record<string, string> = {
   open_theme: 'Open the theme',
 };
 
+/** The keys of a change that waits beside the chat (screens/beside/ChangeKeys.tsx): fixed, and only with the keyboard on it. */
+export const CHANGE_KEYS: [string, string][] = [
+  ['J, K', 'On a change: next and previous'],
+  ['A', 'On a change: keep it'],
+  ['X', 'On a change: discard it'],
+  ['Z', 'On a change: undo the last decision'],
+];
+
 export interface SpendCapStatus {
   enabled: boolean;
   limit_usd: number;
