@@ -273,6 +273,12 @@ class _View:
         i = bisect.bisect_right(self._talks, middle) - 1
         return i >= 0 and middle < self.speech[i][1]
 
+    def beside(self, a: int, b: int) -> bool:
+        """Words of the narrator's that go with a line of dialogue, before it or after it, in the same sentence."""
+        i = bisect.bisect_right(self._talks, a) - 1
+        gaps = ([self.clean[self.speech[i][1]:a]] if i >= 0 else []) + ([self.clean[b:self.speech[i + 1][0]]] if i + 1 < len(self.speech) else [])
+        return not self.spoken(a, b) and any(len(gap) <= 60 and not re.search(r"[.!?;\n]", gap) for gap in gaps)
+
     def told(self, sentence: dict[str, Any]) -> bool:
         """A sentence of the narrator's: in no line of dialogue."""
         return sentence["kind"] in ("body", "quote") and not self.spoken(sentence["start"], sentence["end"])
@@ -596,8 +602,8 @@ class _Reader:
                 else:
                     i += 1
         if view.speech:
-            fancy = [(a, b) for word in self.words["said"] for _, a, b in places.get(word, ()) if not view.spoken(a, b)]
-            plain = sum(1 for word in self.words["plain"] for _, a, b in places.get(word, ()) if not view.spoken(a, b))
+            fancy = [(a, b) for word in self.words["said"] for _, a, b in places.get(word, ()) if view.beside(a, b)]
+            plain = sum(1 for word in self.words["plain"] for _, a, b in places.get(word, ()) if view.beside(a, b))
             if len(fancy) >= 3 and len(fancy) > 0.6 * (len(fancy) + plain):
                 for a, b in sorted(fancy):
                     self.add("said", a, b)
@@ -850,7 +856,7 @@ _FACT = re.compile(r"\d+(?:[.,:]\d+)*")
 def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general", lang: Optional[str] = None, voice: Optional[dict[str, Any]] = None, tries: int = 2) -> dict[str, Any]:
     """Check what an agent is about to hand over; with faults, ``again(text, advice)`` writes it once more, at most ``tries``
     times (two at the very most). Returns the best version: ``{"text", "seen", "rounds", "changed"}``. A version that loses
-    figures or a third of its length is thrown away, and so is one that is no better."""
+    figures or too much of its length is thrown away, and so is one that is no better."""
     def facts(value: str) -> set[str]:
         return set(_FACT.findall(value))
     options = {"genre": genre, "lang": lang, "voice": voice}
@@ -859,7 +865,7 @@ def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general
     seen = check(best, **options)
     rounds: list[dict[str, Any]] = [{"round": 0, "score": seen["score"], "faults": seen["counts"]["fault"], "checks": seen["counts"]["check"], "fixed": len(done["applied"])}]
     for n in range(1, max(0, 2 if tries > 2 else tries) + 1):
-        if seen["verdict"] in ("clean", "short") and not seen["counts"]["fault"]:
+        if seen["verdict"] in ("clean", "short") and not seen["counts"]["fault"] and len({f["id"] for f in seen["findings"] if f["grade"] == "check"}) < 2:
             break
         said = advice(seen)
         if not said:
@@ -869,7 +875,7 @@ def polish(text: str, again: Callable[[str, str], Any], *, genre: Any = "general
         except Exception as exc:  # noqa: BLE001 - the text at hand is still good
             rounds.append({"round": n, "error": f"{type(exc).__name__}: {exc}"[:200]})
             break
-        if not new or not facts(best) <= facts(new) or len(new) < 0.6 * len(best) or len(new) > 1.6 * len(best):
+        if not new or not facts(best) <= facts(new) or len(new) < (0.6 if len(best) > 800 else 0.4) * len(best) or len(new) > 1.6 * len(best):
             rounds.append({"round": n, "rejected": "facts" if new and not facts(best) <= facts(new) else "length"})
             continue
         new = fix(new, genre=genre, lang=lang)["text"]

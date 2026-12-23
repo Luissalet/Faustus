@@ -671,8 +671,14 @@ class Handle {
         a.setAttribute('aria-busy', 'true');
         done = await this.post(ep, headers, uri, locator, true);
       }
-      if (done && done.ok && done.opened) {
+      if (done && done.ok && (done.opened || ['url', 'page'].includes(done.mode))) {
         notice(detail.exact ? '' : t.notExact(app), lang);
+        // Nobody sits at that computer (a trip), or a phone asks: the Hub names the address and this page goes there.
+        if (['url', 'page'].includes(done.mode) && isLocalUrl(done.url)) {
+          if (window.hoardGestures?.arrive) window.hoardGestures.arrive(done, app);
+          else if (window.name === 'hoard-away' && window.parent !== window) window.parent.postMessage({ type: 'hoard-open', url: done.url, app: done.app, name: app }, '*');
+          else if (!window.open(done.url, '_blank')) location.assign(done.url);
+        }
         return;
       }
       if (done && done.code === 'unavailable') { notice(t.unavailable(app), lang); return; }
@@ -687,7 +693,7 @@ class Handle {
 
   async post(ep, headers, uri, locator, start) {
     try {
-      const body = { uri, start };
+      const body = { uri, start, origin: window.hoardGestures?.here?.(), mode: window.hoardGestures?.openMode?.() };
       if (locator) body.locator = locator;
       const r = await fetch(ep, { method: 'POST', credentials: 'same-origin',
         headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

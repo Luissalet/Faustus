@@ -50,7 +50,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -189,7 +188,11 @@ def process_created(pid: int) -> Optional[float]:
         from ctypes import wintypes
 
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         k32.OpenProcess.restype = wintypes.HANDLE
+        k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
         handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not handle:
             return None
@@ -267,34 +270,10 @@ def spawn_orphan(argv: list[str], cwd: Optional[str], env: dict[str, str], log_p
 _spawn_orphan = spawn_orphan
 
 
-def _kill_tree(pid: int, grace_s: float = 6.0) -> None:
-    if IS_WIN:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        run_hidden(["taskkill", "/PID", str(pid), "/T"], capture_output=True, creationflags=flags, timeout=20)
-        deadline = time.monotonic() + grace_s
-        while time.monotonic() < deadline and process_created(pid) is not None:
-            time.sleep(0.3)
-        if process_created(pid) is not None:
-            run_hidden(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=flags, timeout=20)
-        return
-    try:
-        os.killpg(pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-    deadline = time.monotonic() + grace_s
-    while time.monotonic() < deadline and process_created(pid) is not None:
-        time.sleep(0.2)
-    if process_created(pid) is not None:
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+def _kill_tree(pid: int, grace_s: float = 6.0, *, created_at: Optional[float] = None) -> bool:
+    from .proc import kill_tree
+
+    return kill_tree(pid, created_at=created_at, grace_s=grace_s)
 
 
 # --------------------------------------------------------------- launcher --
@@ -858,10 +837,9 @@ class Launcher:
             # Killing only the listener (or only our recorded launcher) can respawn it.
             if svc is not None and svc.stop_argv:
                 result = self._run_stop_script(svc)
-                if result.get("ok") and own is not None and self._owned(service_id) is not None:
-                    _kill_tree(int(own["pid"]))
-                    if self._owned(service_id) is not None:
-                        return {"ok": False, "service": service_id, "error": "the service supervisor is still alive"}
+                if result.get("ok") and own is not None:
+                    if not _kill_tree(int(own["pid"]), created_at=own.get("created")):
+                        return {"ok": False, "service": service_id, "error": "could not verify or stop the service supervisor"}
                 if result.get("ok"):
                     state.pop(service_id, None)
                     self._save_state(state)
@@ -880,13 +858,12 @@ class Launcher:
                     return {"ok": False, "service": service_id,
                             "error": "it is running but was not started from the Hoard family; stop it where it runs"}
                 return {"ok": True, "service": service_id, "detail": "not running"}
-            _kill_tree(int(own["pid"]))
-            gone = process_created(int(own["pid"])) is None
+            gone = _kill_tree(int(own["pid"]), created_at=own.get("created"))
             if gone:
                 state.pop(service_id, None)
                 self._save_state(state)
             return {"ok": gone, "service": service_id, "pid": own["pid"],
-                    **({} if gone else {"error": "the process is still alive after the stop request"})}
+                    **({} if gone else {"error": "could not verify or stop the process"})}
 
 
 # ------------------------------------------------------------- memory --

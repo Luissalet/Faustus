@@ -8,8 +8,7 @@ Standard library only (``psutil`` is used for the process tree when it is instal
 * :func:`run_streaming` — feed every output line to a callback while the command runs (ffmpeg ``-progress``, yt-dlp, pip…).
 * :func:`popen` — ``subprocess.Popen`` with the same defaults; ``detached=True`` for a server that must outlive the app,
   ``low_priority=True`` for background work.
-* :func:`kill_tree`, :func:`request_stop` — stop a process and everything it started (``taskkill /T`` on Windows, the process
-  group on POSIX).
+* :func:`kill_tree`, :func:`request_stop` — stop verified process trees on Windows and process groups on POSIX.
 * :func:`find_exe`, :func:`exe_candidates` — where a program lives: explicit path, environment variables, PATH
   (``.exe``/``.com`` only on Windows), WinGet links, WindowsApps, Program Files, ``$HOARD_HOME/bin``.
 * :func:`reveal_in_file_manager` — ``explorer /select,`` as an argument **list** (never a string with quotes in it).
@@ -28,12 +27,13 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from ._process import popen_hidden, run_hidden
 from .errors import HoardLinkError
-from .launch import hoard_home
+from .launch import hoard_home, process_created
 
 __all__ = [
     "Cancelled", "IS_WIN", "no_window_kwargs", "build_env", "popen", "run", "run_streaming", "kill_tree", "request_stop",
@@ -97,8 +97,7 @@ def popen(args: Sequence[Any], *, detached: bool = False, low_priority: bool = F
     """``subprocess.Popen`` with the family's defaults.
 
     * ``stdin`` is closed unless you pass one; text mode (``text=True`` / ``encoding=``) decodes as UTF-8 with ``errors="replace"``.
-    * Windows: ``CREATE_NO_WINDOW`` always and ``CREATE_NEW_PROCESS_GROUP`` (so Ctrl+Break and ``taskkill /T`` can address the
-      child). POSIX: a new session (the child leads its own process group, :func:`kill_tree` kills the group).
+    * Windows: ``CREATE_NO_WINDOW`` always and ``CREATE_NEW_PROCESS_GROUP`` (so Ctrl+Break can address the child). POSIX: a new session (the child leads its own process group, :func:`kill_tree` kills the group).
     * ``detached=True``: the child must outlive this process — stdio goes to the null device, ``close_fds``, and on Windows
       ``CREATE_BREAKAWAY_FROM_JOB`` is tried first (a Task Manager "end tree" then does not take it down).
     * ``low_priority=True``: below-normal priority (``BELOW_NORMAL_PRIORITY_CLASS`` / ``nice 10``).
@@ -172,12 +171,209 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def _taskkill(pid: int, force: bool) -> None:
-    cmd = ["taskkill", "/PID", str(pid), "/T"] + (["/F"] if force else [])
-    try:
-        run_hidden(cmd, capture_output=True, timeout=20, stdin=subprocess.DEVNULL, **no_window_kwargs())
-    except (OSError, subprocess.SubprocessError):
-        pass
+class _WindowsProcesses:
+    """Open handles pin process identities across enumeration, waiting and termination."""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class ProcessEntry(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", wintypes.LONG),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        self.ctypes = ctypes
+        self.filetime = wintypes.FILETIME
+        self.entry = ProcessEntry
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        self.kernel = k32
+
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.GetProcessId.argtypes = [wintypes.HANDLE]
+        k32.GetProcessId.restype = wintypes.DWORD
+        k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.WaitForSingleObject.restype = wintypes.DWORD
+        k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
+        k32.Process32NextW.argtypes = k32.Process32FirstW.argtypes
+
+    def open(self, pid: int) -> int:
+        # PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+        handle = self.kernel.OpenProcess(0x00101001, False, pid)
+        if not handle:
+            error = self.ctypes.get_last_error()
+            if error == 87:  # ERROR_INVALID_PARAMETER: no process with this PID
+                raise ProcessLookupError(pid)
+            raise self.ctypes.WinError(error)
+        return handle
+
+    def pid(self, handle: int) -> int:
+        return self.kernel.GetProcessId(handle)
+
+    def close(self, handle: int) -> None:
+        self.kernel.CloseHandle(handle)
+
+    def alive(self, handle: int) -> bool:
+        return self.kernel.WaitForSingleObject(handle, 0) == 258  # WAIT_TIMEOUT
+
+    def created(self, handle: int) -> int:
+        times = [self.filetime() for _ in range(4)]
+        if not self.kernel.GetProcessTimes(handle, *(self.ctypes.byref(t) for t in times)):
+            raise self.ctypes.WinError()
+        created = times[0]
+        return (created.dwHighDateTime << 32) | created.dwLowDateTime
+
+    def parents(self) -> dict[int, int]:
+        snapshot = self.kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+        if snapshot == self.ctypes.c_void_p(-1).value:
+            raise self.ctypes.WinError()
+        try:
+            entry = self.entry()
+            entry.dwSize = self.ctypes.sizeof(entry)
+            row = self.ctypes.byref(entry)
+            parents = {}
+            found = self.kernel.Process32FirstW(snapshot, row)
+            while found:
+                parents[entry.th32ProcessID] = entry.th32ParentProcessID
+                found = self.kernel.Process32NextW(snapshot, row)
+            if self.ctypes.get_last_error() != 18:  # ERROR_NO_MORE_FILES
+                raise self.ctypes.WinError()
+            return parents
+        finally:
+            self.close(snapshot)
+
+    def terminate(self, handle: int) -> None:
+        self.kernel.TerminateProcess(handle, 1)
+
+
+def _windows_tree(processes: _WindowsProcesses, pid: int, root: int, created: int,
+                  handles: ExitStack, previous: tuple[tuple[int, int], ...] = ()) -> list[tuple[int, int]]:
+    """Extend the pinned family using links that still hold after opening both handles."""
+    children: dict[int, list[int]] = {}
+    for child, parent in processes.parents().items():
+        children.setdefault(parent, []).append(child)
+
+    verified = {pid: root}
+    verified.update(previous)
+    family = [(pid, root, created, 0)]
+    family.extend((child, handle, processes.created(handle), 0)
+                  for child, handle in previous if child != pid)
+    known_count = len(family)
+    opened = set(verified)
+    for parent, _, parent_created, _ in family:
+        for child in children.get(parent, ()):
+            if child in opened:
+                continue
+            try:
+                handle = processes.open(child)
+                handles.callback(processes.close, handle)
+                child_created = processes.created(handle)
+            except OSError:
+                continue
+            if child_created > parent_created and processes.alive(handle):
+                family.append((child, handle, child_created, parent))
+                opened.add(child)
+
+    if len(family) == known_count:
+        return list(verified.items())
+    parents = processes.parents()
+    for child, handle, _, parent in family[known_count:]:
+        if parent in verified and parents.get(child) == parent:
+            verified[child] = handle
+    return list(verified.items())
+
+
+def _windows_creation_matches(ticks: int, expected: float) -> bool:
+    """Match both persisted FILETIME conversions without a time tolerance."""
+    epoch_ticks = 116_444_736_000_000_000
+    # psutil subtracts in integer ticks and casts to a C double before dividing.
+    bridge_time = float(ticks - epoch_ticks) / 10_000_000
+    launcher_time = ticks / 10_000_000 - 11_644_473_600
+    return expected in (bridge_time, launcher_time)
+
+
+def _windows_kill_tree(pid: int, created_at: Optional[float], *, root: Optional[int], grace_s: float, force: bool) -> bool:
+    if pid <= 0:
+        return False
+
+    processes = _WindowsProcesses()
+    borrowed = root is not None
+    with ExitStack() as handles:
+        if root is None:
+            try:
+                root = processes.open(pid)
+            except ProcessLookupError:
+                return True
+            except OSError:
+                return False
+            handles.callback(processes.close, root)
+        elif processes.pid(root) != pid:
+            return False
+
+        try:
+            if not processes.alive(root):
+                return True
+            created = processes.created(root)
+            if not borrowed and (created_at is None or not 0 < created_at < float("inf")):
+                return False
+            if created_at is not None and not _windows_creation_matches(created, created_at):
+                return True  # The recorded process is gone; this handle belongs to its replacement.
+            family = _windows_tree(processes, pid, root, created, handles)
+        except OSError:
+            return False
+
+        def survivors() -> list[tuple[int, int]]:
+            return [(child, handle) for child, handle in reversed(family) if processes.alive(handle)]
+
+        def wait(seconds: float) -> list[tuple[int, int]]:
+            deadline = time.monotonic() + seconds
+            while remaining := survivors():
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(_POLL_S)
+            return remaining
+
+        complete = True
+        if grace_s > 0:
+            remaining = survivors()
+            if remaining:
+                command = ["taskkill"]
+                for child, _ in remaining:
+                    command.extend(["/PID", str(child)])
+                try:
+                    run_hidden(command, capture_output=True, timeout=20, stdin=subprocess.DEVNULL, **no_window_kwargs())
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            wait(grace_s)
+            # Pinned handles still identify the original parents if they exited during grace.
+            try:
+                family = _windows_tree(processes, pid, root, created, handles, tuple(family))
+            except OSError:
+                complete = False
+            remaining = survivors()
+            if not force:
+                return complete and not remaining
+        else:
+            remaining = survivors()
+
+        for _, handle in remaining:
+            processes.terminate(handle)
+        return not wait(3.0) and complete
 
 
 def _children_pids(pid: int) -> list[int]:
@@ -229,21 +425,35 @@ def _signal_tree(pid: int, sig: int) -> None:
             pass
 
 
-def kill_tree(target: "int | subprocess.Popen", *, grace_s: float = 5.0, force: bool = True) -> bool:
-    """Stop a process and everything it started; returns True when it is gone.
+def kill_tree(target: "int | subprocess.Popen", *, created_at: Optional[float] = None,
+              grace_s: float = 5.0, force: bool = True) -> bool:
+    """Stop a process and its descendants. Return True when the verified family is gone.
 
-    Windows: ``taskkill /T`` (polite), then ``/F`` after ``grace_s`` when ``force``. POSIX: ``SIGTERM`` to the process group
-    (or to the process and its descendants when it does not lead one), then ``SIGKILL``. ``grace_s=0`` goes straight to the
-    forced kill. Pass the ``Popen`` when you have it (its exit is then reaped and a zombie is never mistaken for a live process).
+    On Windows a PID requires its recorded creation time (Unix seconds), or pass the
+    original Popen, whose handle pins the root. Only verified descendants are signalled.
+    POSIX uses the process group where available. Zero grace goes straight to forced stop.
     """
     proc = target if hasattr(target, "pid") else None
     pid = int(target.pid if proc is not None else target)  # type: ignore[union-attr, arg-type]
 
+    if IS_WIN:
+        if proc is not None and proc.poll() is not None:
+            return True
+        root = getattr(proc, "_handle", None)  # subprocess holds this Windows handle until the Popen is released.
+        if proc is not None and root is None:
+            return False
+        stopped = _windows_kill_tree(pid, created_at, root=root, grace_s=grace_s, force=force)
+        if proc is not None:
+            proc.poll()
+        return stopped
+
     def alive() -> bool:
-        return proc.poll() is None if proc is not None else pid_alive(pid)
+        if proc is not None:
+            return proc.poll() is None
+        return process_created(pid) == created_at if created_at else pid_alive(pid)
 
     def wait(seconds: float) -> bool:
-        deadline = time.monotonic() + max(0.0, seconds)
+        deadline = time.monotonic() + seconds
         while alive():
             if time.monotonic() >= deadline:
                 return False
@@ -253,24 +463,18 @@ def kill_tree(target: "int | subprocess.Popen", *, grace_s: float = 5.0, force: 
     if not alive():
         return True
     polite = grace_s > 0
-    if IS_WIN:
-        _taskkill(pid, force=not polite)
-    else:
-        _signal_tree(pid, signal.SIGTERM if polite else signal.SIGKILL)
+    _signal_tree(pid, signal.SIGTERM if polite else signal.SIGKILL)
     if wait(grace_s if polite else 2.0):
         return True
-    if force and polite:
-        if IS_WIN:
-            _taskkill(pid, force=True)
-        else:
-            _signal_tree(pid, signal.SIGKILL)
+    if force and polite and alive():
+        _signal_tree(pid, signal.SIGKILL)
         if proc is not None:
             try:
                 proc.kill()
             except OSError:
                 pass
         return wait(3.0)
-    return False
+    return not alive()
 
 
 def request_stop(proc: subprocess.Popen) -> None:

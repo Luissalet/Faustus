@@ -634,7 +634,8 @@ def iso(value: Any) -> Optional[str]:
 def thing(kind: str, id: Any, title: Any, *, updated: Any = None, created: Any = None, revision: Any = None, summary: Any = "",
           project: Any = None, type: Optional[str] = None, uri: Optional[str] = None, **extra: Any) -> dict[str, Any]:
     """One row of ``things``. ``type`` and the formats come from the manifest unless given; ``project`` is
-    ``{uri, title}`` (or a ``hoard://`` address); ``extra`` is kept as it is."""
+    ``{uri, title}`` (or a ``hoard://`` address); ``extra`` is kept as it is. ``touched`` in it: when somebody last did
+    something with the thing, for an app that rewrites its things by itself (reads them again, migrates them)."""
     return {**extra, "kind": kind, "id": str(id), "title": title, "updated": updated, "created": created, "revision": revision,
             "summary": summary, "project": project, **({"type": type} if type else {}), **({"uri": uri} if uri else {})}
 
@@ -1032,6 +1033,7 @@ class Provider:
         rest = {k: v for k, v in raw.items() if k not in ("id", "file")}
         return {**rest, "uri": raw.get("uri") or uri_of(self.app, raw["kind"], raw["id"]), "type": kind, "title": title or str(raw["id"]),
                 "updated": updated, "created": iso(raw.get("created")), "revision": revision,
+                **({"touched": iso(raw["touched"])} if raw.get("touched") else {}),
                 "summary": " ".join(str(raw.get("summary") or "").split())[:160], "project": project if isinstance(project, dict) else None,
                 "formats": list(known.get("formats") or []) if raw.get("formats") is None else [f for f in _list(raw["formats"]) if is_type(f)]}
 

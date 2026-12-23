@@ -20,7 +20,8 @@ A journal line (``kind`` ``write``)::
 
 ``objects`` are slash-separated paths (``deck:X/slide:Y``); two writes touch the same object when one path is the other or
 a parent of it. ``before`` is what the tool's ``capture`` hook saw before the write (kept in the file, not served by default).
-An undo is a line of kind ``undo`` with ``undoes`` naming the write.
+An undo is a line of kind ``undo`` with ``undoes`` naming the write. In an app that keeps proposals a write also says what
+it changed place by place (``changes``) and an undo which steps it took back (``links``): see :mod:`hoard_link.fam_undo`.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
 from .ids import new_ulid
 
 __all__ = ["JOURNAL_FILE", "MAX_JOURNAL_BYTES", "Journal", "mask_secrets", "summarize_args", "digest_args", "result_ids",
-           "default_objects", "objects_overlap", "undo_session", "clean_identity"]
+           "default_objects", "objects_overlap", "undo_session", "undone_steps", "clean_identity"]
 
 JOURNAL_FILE = "agent_journal.jsonl"
 MAX_JOURNAL_BYTES = 5 * 1024 * 1024
@@ -177,6 +178,35 @@ def objects_overlap(left: Sequence[str], right: Sequence[str]) -> bool:
     return False
 
 
+# ------------------------------------------------------------------------------------------------ what is undone
+
+def undone_steps(rows: Sequence[Mapping[str, Any]]) -> "tuple[set[str], dict[str, set[int]]]":
+    """``(lines undone whole, steps undone of each line)``. Read from the newest row back: an undo that was itself taken
+    back does not count."""
+    whole: set[str] = set()
+    some: dict[str, set[int]] = {}
+    for row in reversed(rows):
+        if row.get("kind") != "undo" or not row.get("ok"):
+            continue
+        mine, own = str(row.get("id")), some.get(str(row.get("id")), set())
+        count = int(row.get("count") or len(row.get("changes") or ()))
+        if mine in whole or (count and len(own) >= count):
+            continue
+        links = row.get("links")
+        if links is None:
+            if row.get("undoes"):
+                whole.add(str(row["undoes"]))
+            continue
+        for line, step, places in links:
+            if places and all(p in own for p in places):
+                continue
+            if step is None:
+                whole.add(str(line))
+            else:
+                some.setdefault(str(line), set()).add(int(step))
+    return whole, some
+
+
 # ------------------------------------------------------------------------------------------------ the file
 
 _locks: dict[str, threading.RLock] = {}
@@ -277,9 +307,14 @@ class Journal:
                 continue
 
     def undone_ids(self, rows: Optional[Sequence[Mapping[str, Any]]] = None) -> set[str]:
-        """Ids of the writes that a successful undo line has reversed."""
-        return {str(r.get("undoes")) for r in (rows if rows is not None else self.entries())
-                if r.get("kind") == "undo" and r.get("ok") and r.get("undoes")}
+        """Ids of the writes that are undone whole (an undo that was itself taken back does not count)."""
+        rows = list(self.entries()) if rows is None else rows
+        whole, some = undone_steps(rows)
+        for row in rows:
+            count = int(row.get("count") or len(row.get("changes") or ()))
+            if count and len(some.get(str(row.get("id")), ())) >= count:
+                whole.add(str(row.get("id")))
+        return whole
 
     def query(self, *, session: str = "", agent: str = "", limit: int = 100, kind: str = "", full: bool = False,
               since: float = 0.0, undoable: Optional[Callable[[str], bool]] = None) -> list[dict[str, Any]]:
@@ -308,6 +343,12 @@ class Journal:
             if not full and "before" in row:
                 row["has_snapshot"] = row.get("before") is not None
                 row.pop("before")
+            if not full and row.get("changes"):                    # their values are read with GET /api/agent/changes
+                row["steps"] = int(row.get("count") or len(row["changes"]))
+                row.pop("changes")
+            if not full:
+                for key in ("net", "result", "links"):
+                    row.pop(key, None)
             out.append(row)
         return out
 

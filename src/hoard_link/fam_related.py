@@ -7,7 +7,7 @@ knows; this module asks it on behalf of a detail view and answers in one stable 
     from .hoard_link import fam_related
     fam_related.related(uri="hoard://kafka/document/41", title="Lease renewal 2026",
                         text=first_page_text, scope={"sphere": "personal"})
-    # {"ok": True, "items": [{"uri", "title", "app", "kind", "snippet", "when", "locator", "score"}, ...],
+    # {"ok": True, "items": [{"uri", "title", "app", "kind", "snippet", "when", "locator", "score", "scope"}, ...],
     #  "apps": [{"app", "name", "url", "icon", "count"}], "terms": [...], "took_ms": 84, "reason": None}
 
     fam_related.install_fastapi(app)        # GET /api/family/related, /api/family/related/open, /api/family/related.js
@@ -24,11 +24,14 @@ How the question is built: the title, then the most distinctive words of the tex
 capital, not a common Spanish or English word, not already in the title), cut at :data:`MAX_QUERY_CHARS`. The text
 itself never leaves the app: only those few words do. The memory is asked for passages; the answer drops the calling
 app (``exclude_app``, by default the configured app), the item itself (``uri``) and anything outside the scope asked
-for (the default scope of the memory, ``{sphere: "personal"}``, when none is given: scopes are never mixed), keeps one
-entry per document and at most :data:`PER_APP` of each app, and lists them grouped by app.
+for (personal by default). With :data:`ALL_SCOPE` (also accepted as "todos"), recall reads all scopes and each item
+carries its original scope. The answer keeps one entry per document and at most :func:`per_app_cap` of each app,
+then groups the items by app.
 
-Never raises and never waits long: the memory gets ``timeout_s`` (1.5 s by default); a slow or absent memory gives
-``{"ok": False, "reason": "timeout" | "memory_unavailable" | ...}`` within that time. Answers are kept
+Never raises and never waits long: the caller waits ``timeout_s`` (1.5 s by default); a slow or absent memory gives
+``{"ok": False, "reason": "timeout" | "memory_unavailable" | ...}`` within that time. A slow question goes on by itself
+for :data:`LATE_S` seconds: the same question asked again meanwhile waits for the one already running, and its answer is
+kept for the next, so «timeout» means «ask again in a moment» and never «the memory is down». Answers are kept
 :data:`CACHE_S` seconds per (uri, hash of title and text, scope, excluded app, limit); a failure is kept
 :data:`FAIL_CACHE_S` seconds so a page that re-renders does not hammer a memory that is down.
 
@@ -41,7 +44,8 @@ memory never queues later questions behind it.
 
 ``reason`` values: ``None`` (ok), ``"declined"`` (the app refused this item: :data:`DECLINE` / :class:`Declined`),
 ``"busy"`` (too many questions in flight; not kept), ``"no_query"`` (nothing to
-ask: ok with no items), ``"memory_unavailable"`` (the hub or the memory app is not there), ``"timeout"``, ``"auth"``
+ask: ok with no items), ``"memory_unavailable"`` (the hub or the memory app is not there; ``detail`` says which:
+``hub_down``, ``app_down``, ``app_missing``, ``tool_missing``), ``"timeout"`` (still working on it), ``"auth"``
 (the hub refused this app's token), ``"memory_error"`` (the memory answered with an error), ``"error"`` (anything
 else). Standard library only; ``fastapi``/``starlette`` are
 imported only by :func:`install_fastapi`.
@@ -68,7 +72,7 @@ RELATED_PATH = "/api/family/related"
 OPEN_SUFFIX = "/open"
 SCRIPT_PATH = "/api/family/related.js"
 #: what a session guard must let through for the element to load (the JSON routes stay behind it)
-RELATED_PUBLIC_PATHS = (SCRIPT_PATH,)
+RELATED_PUBLIC_PATHS = (SCRIPT_PATH, "/api/family/known.js")
 
 DEFAULT_LIMIT = 6
 MAX_LIMIT = 20
@@ -85,6 +89,7 @@ FAIL_CACHE_S = 5.0
 APPS_CACHE_S = 60.0
 _CACHE_SIZE = 256
 DEFAULT_SCOPE = {"sphere": "personal", "project": None, "world": None}
+ALL_SCOPE = "all"
 
 #: common Spanish and English words that say nothing about a document (compared folded: no case, no accents)
 STOPWORDS = frozenset("""
@@ -117,6 +122,21 @@ _apps_cache: dict[str, tuple[float, dict]] = {}
 #: HTTP timeout, so nothing piles up behind it)
 MAX_INFLIGHT = 8
 _slots = threading.BoundedSemaphore(MAX_INFLIGHT)
+#: how long a question goes on after its caller stopped waiting (the memory's own HTTP timeout)
+LATE_S = 12.0
+
+
+class _Question:
+    """One question in flight: whoever asks the same one waits for it instead of asking twice."""
+
+    __slots__ = ("done", "answer")
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.answer: dict[str, Any] = {}
+
+
+_pending: dict[tuple, _Question] = {}
 #: passages asked per item shown (``overfetch``) and the extra few for the item itself and the calling app's hits:
 #: ``min(MAX_ASK, limit * overfetch + ASK_MARGIN)``; one passage per document (the answer keeps one entry per document)
 DEFAULT_OVERFETCH = 2
@@ -209,13 +229,16 @@ def query_for(title: Any = None, text: Any = None) -> dict[str, Any]:
 # scope, apps, items
 # ---------------------------------------------------------------------------------------------------------------------
 
-def normalize_scope(scope: Any) -> Optional[dict[str, Any]]:
-    """``{sphere, project, world}`` from a dict, a JSON object string or a bare sphere name; None for no scope.
+def normalize_scope(scope: Any) -> dict[str, Any] | str | None:
+    """``{sphere, project, world}`` from a dict, a JSON object string or a sphere name.
+    ALL_SCOPE for all scopes, None for no scope.
     Raises ``ValueError`` for anything else."""
     if scope is None or (isinstance(scope, str) and not scope.strip()):
         return None
     if isinstance(scope, str):
         text = scope.strip()
+        if text in (ALL_SCOPE, "todos"):
+            return ALL_SCOPE
         if text.startswith("{"):
             try:
                 scope = json.loads(text)
@@ -239,13 +262,13 @@ def _scope_args(scope: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in scope.items() if value is not None}
 
 
-def _same_scope(hit_scope: Any, wanted: dict[str, Any]) -> bool:
-    if not isinstance(hit_scope, dict):
-        return False
-    try:
-        return normalize_scope(hit_scope) == wanted
-    except ValueError:
-        return False
+def _hit_scope(hit_scope: Any) -> dict[str, Any] | None:
+    if isinstance(hit_scope, dict):
+        try:
+            return normalize_scope(hit_scope)
+        except ValueError:
+            pass
+    return None
 
 
 def app_of(uri: Any, fallback: Any = "") -> str:
@@ -294,6 +317,7 @@ def _item(hit: dict) -> dict[str, Any]:
         "when": _when(hit),
         "locator": hit.get("locator") if isinstance(hit.get("locator"), str) and hit.get("locator") else None,
         "score": _score(hit.get("score")),
+        "scope": _hit_scope(hit.get("scope")),
     }
 
 
@@ -302,10 +326,10 @@ def per_app_cap(limit: int) -> int:
 
 
 def select(hits: Iterable[Any], *, uri: Optional[str] = None, exclude: Iterable[str] = (),
-           scope: Optional[dict[str, Any]] = None, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
-    """The items to show for these memory hits (best first): other apps only, not ``uri`` itself, only ``scope``
-    (the memory's default when None), one per document, at most :func:`per_app_cap` per app, grouped by app (apps in
-    the order of their best item)."""
+           scope: dict[str, Any] | str | None = None, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
+    """The items to show for these memory hits (best first): other apps only, not ``uri`` itself, within ``scope``
+    (personal by default; all with ALL_SCOPE), one per document, at most :func:`per_app_cap` per app, grouped by app
+    (apps in the order of their best item)."""
     wanted = scope or dict(DEFAULT_SCOPE)
     banned = {str(app).strip().lower() for app in exclude if str(app or "").strip()}
     me = str(uri or "").strip()
@@ -321,7 +345,7 @@ def select(hits: Iterable[Any], *, uri: Optional[str] = None, exclude: Iterable[
             continue
         if not item["app"] or item["app"] in banned or item["uri"] in seen:
             continue
-        if not _same_scope(hit.get("scope"), wanted):
+        if wanted != ALL_SCOPE and item["scope"] != wanted:
             continue
         seen.add(item["uri"])
         if taken.get(item["app"], 0) >= cap:
@@ -437,51 +461,75 @@ def forget() -> None:
     with _lock:
         _cache.clear()
         _apps_cache.clear()
+        _pending.clear()
     _fam_open.forget()
 
 
-def _ask(query: str, terms: list[str], uri: Optional[str], scope: Optional[dict], exclude: list[str], limit: int,
+def _ask(query: str, terms: list[str], uri: Optional[str], scope: dict[str, Any] | str | None, exclude: list[str], limit: int,
          timeout_s: float, started: float, overfetch: int = DEFAULT_OVERFETCH, icons: bool = False) -> dict[str, Any]:
     deadline = started + timeout_s
-    answer = _know.recall(query, scope=_scope_args(scope) if scope else None, limit=ask_size(limit, overfetch),
-                          granularity="passage", per_document=1, timeout_s=max(1.0, timeout_s))
+    scope_options = (
+        {"options": {"scope_mode": ALL_SCOPE}} if scope == ALL_SCOPE else {"scope": _scope_args(scope) if scope else None}
+    )
+    answer = _know.recall(query, limit=ask_size(limit, overfetch), granularity="passage", per_document=1,
+                          timeout_s=max(LATE_S, timeout_s), **scope_options)
     if not answer.get("ok"):
-        return _failure(_reason(answer.get("kind")), started)
+        kind = answer.get("kind")
+        return _failure(_reason(kind), started, **({"detail": str(kind)} if kind in _UNAVAILABLE else {}))
     result = answer.get("result")
     hits = result.get("hits") if isinstance(result, dict) else result
     items = select(hits if isinstance(hits, list) else [], uri=uri, exclude=exclude, scope=scope, limit=limit)
-    listing = _apps(min(0.5, deadline - time.monotonic())) if items else {}
+    left = deadline - time.monotonic()
+    listing = _apps(min(0.5, left) if left > 0 else 0.5) if items else {}      # a late answer still gets the names
     return {"ok": True, "items": items, "apps": _app_rows(items, listing, icons), "terms": terms,
             "took_ms": int((time.monotonic() - started) * 1000), "reason": None,
             **({"cached": True} if answer.get("cached") else {})}
 
 
-def _run(work: Callable[[], dict[str, Any]], started: float, timeout_s: float) -> dict[str, Any]:
-    """``work()`` in a daemon thread of its own, waited for until the deadline. Holds one of :data:`MAX_INFLIGHT`
-    slots until the work really ends (a hung memory frees it at the call's own HTTP timeout); with none free the
-    answer is ``reason: "busy"`` at once."""
-    if not _slots.acquire(blocking=False):
-        return _failure("busy", started)
-    box: dict[str, Any] = {}
-    done = threading.Event()
+def _keep(key: tuple, answer: dict[str, Any]) -> None:
+    """Keep an answer for the next one who asks the same (call it holding :data:`_lock`)."""
+    if len(_cache) >= _CACHE_SIZE:
+        _cache.pop(next(iter(_cache)))
+    _cache[key] = (time.monotonic() + (CACHE_S if answer["ok"] else FAIL_CACHE_S), json.dumps(answer))
+
+
+def _run(key: tuple, work: Callable[[], dict[str, Any]], started: float, timeout_s: float) -> dict[str, Any]:
+    """``work()`` in a daemon thread of its own, waited for until the deadline; its answer is kept whenever it comes,
+    also when the caller no longer waits. The same question in flight is joined, not repeated. Holds one of
+    :data:`MAX_INFLIGHT` slots until the work really ends (a hung memory frees it at the call's own HTTP timeout); with
+    none free the answer is ``reason: "busy"`` at once (not kept: a slot may be free for the very next question)."""
+    with _lock:
+        question = _pending.get(key)
+        mine = question is None
+        if mine:
+            if not _slots.acquire(blocking=False):
+                return _failure("busy", started)
+            question = _pending[key] = _Question()
 
     def target() -> None:
         try:
-            box["answer"] = work()
+            answer = work()
         except Exception as exc:  # noqa: BLE001
-            box["answer"] = _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
-        finally:
-            _slots.release()
-            done.set()
-
-    try:
-        threading.Thread(target=target, name="hoard-related", daemon=True).start()
-    except RuntimeError:
+            answer = _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
+        question.answer = answer
+        with _lock:
+            if _pending.get(key) is question:
+                del _pending[key]
+                _keep(key, answer)
         _slots.release()
-        return _failure("busy", started)
-    if not done.wait(max(0.05, started + timeout_s - time.monotonic())):
+        question.done.set()
+
+    if mine:
+        try:
+            threading.Thread(target=target, name="hoard-related", daemon=True).start()
+        except RuntimeError:
+            with _lock:
+                _pending.pop(key, None)
+            _slots.release()
+            return _failure("busy", started)
+    if not question.done.wait(max(0.05, started + timeout_s - time.monotonic())):
         return _failure("timeout", started)
-    return box["answer"]
+    return question.answer
 
 
 def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Optional[str] = None, scope: Any = None,
@@ -491,8 +539,8 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
 
     ``uri``: the item's URI in the memory, when it has one (it is left out of the answer and keys the cache).
     ``title`` and ``text``: what the question is built from (only the title and a few words of the text are sent).
-    ``scope``: a dict ``{sphere, project, world}``, a JSON string of one or a sphere name; None asks in the memory's
-    default scope. ``exclude_app``: an app id or a list of them (default: this app). ``limit``: 1-20 items.
+    ``scope``: a dict ``{sphere, project, world}``, a JSON string of one or a sphere name. None uses the default scope.
+    ALL_SCOPE (or "todos") searches across scopes. ``exclude_app``: an app id or a list of them (default: this app). ``limit``: 1-20 items.
     ``icons``: add each app's ``icon`` URL (on the hub's origin; off by default). ``overfetch`` (1-4, default 2):
     passages asked per item shown, see :func:`ask_size`. With :data:`MAX_INFLIGHT` questions already running the
     answer is ``{ok: False, reason: "busy"}`` at once (not kept)."""
@@ -540,24 +588,26 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
             if saved and saved[0] > now:
                 return {**json.loads(saved[1]), "took_ms": 0, "cached": True}
             _cache.pop(key, None)
-        answer = _run(lambda: _ask(built["query"], built["terms"], uri, wanted, exclude, limit, timeout_s, started,
-                                   overfetch, icons), started, timeout_s)
-        if answer.get("reason") == "busy":
-            return answer                      # not kept: a slot may be free for the very next question
-        keep = CACHE_S if answer["ok"] else FAIL_CACHE_S
-        with _lock:
-            if len(_cache) >= _CACHE_SIZE:
-                _cache.pop(next(iter(_cache)))
-            _cache[key] = (time.monotonic() + keep, json.dumps(answer))
-        return answer
+        return _run(key, lambda: _ask(built["query"], built["terms"], uri, wanted, exclude, limit, timeout_s, started,
+                                      overfetch, icons), started, timeout_s)
     except Exception as exc:  # noqa: BLE001 - the contract: never raise into a detail view
         return _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
 
 
-def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5) -> dict[str, Any]:
-    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact, via}``. The shared «family
-    links» resolver, :func:`hoard_link.fam_open.open_target`, kept here under its old name. Never raises."""
+def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5, full: bool = False) -> dict[str, Any]:
+    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact, via}``; ``full`` adds the
+    Hub's ``action`` (``open`` | ``start`` | ``unavailable``), ``app_name`` and ``note``. The shared «family links»
+    resolver, :func:`hoard_link.fam_open.open_target`, kept here under its old name. Never raises."""
+    if full:
+        return _fam_open.open_target(uri, locator, timeout_s=timeout_s, full=True, fetch=_fetch)
     return _fam_open.open_target(uri, locator, timeout_s=timeout_s, fetch=_fetch)
+
+
+def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str = "window",
+                origin: Any = None, title: Any = None) -> dict[str, Any]:
+    """Open ``uri`` the way the Hub's Buscar and palette do: the Hub's ``POST /api/open`` (its own window, the app's
+    bridge, a start only with ``start=True``), relayed with this app's token (:func:`hoard_link.fam_open.open_in_app`)."""
+    return _fam_open.open_in_app(uri, locator, start=start, mode=mode, origin=origin, title=title)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -571,7 +621,10 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
     * ``GET <path>?uri=&title=&text=&scope=&limit=`` → :func:`related` (the page's own call; same origin, behind the
       app's guard like the rest of its API),
-    * ``GET <path>/open?uri=&locator=`` → :func:`open_target` (the hub's ``/api/open`` relayed with the app's token),
+    * ``GET <path>/open?uri=&locator=`` → :func:`open_target` (the hub's ``/api/open`` relayed with the app's token,
+      with the Hub's ``action``),
+    * ``POST <path>/open {uri, locator?, start?, mode?}`` → :func:`open_in_app` (the Hub opens it: its window, the
+      app's bridge, a stopped app started only with ``start: true``),
     * ``GET /api/family/related.js`` → the ``<hoard-related>`` element (``script=False`` leaves it out).
 
     ``scope``: a fixed scope, or ``scope(request)`` returning one, which wins over the page's ``scope`` parameter (an
@@ -615,16 +668,36 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
     async def open_route(request: Any) -> Any:
         q = request.query_params
-        body = await asyncio.to_thread(open_target, q.get("uri"), q.get("locator") or None, timeout_s=timeout_s)
+        body = await asyncio.to_thread(open_target, q.get("uri"), q.get("locator") or None, timeout_s=timeout_s,
+                                       full=True)
         return JSONResponse(body, status_code=200, headers={"Cache-Control": "no-store"})
+
+    async def open_post_route(request: Any) -> Any:
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            payload = None
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "reason": "bad_request"}, status_code=400,
+                                headers={"Cache-Control": "no-store"})
+        body = await asyncio.to_thread(open_in_app, payload.get("uri"), payload.get("locator"),
+                                       start=payload.get("start") is True,
+                                       mode=payload["mode"] if payload.get("mode") in ("browser", "page") else "window", title=payload.get("title"),
+                                       origin=_fam_open.page_origin(payload.get("origin"), request.headers.get("referer")))
+        return JSONResponse(body, status_code=int(body.get("status") or 200), headers={"Cache-Control": "no-store"})
 
     async def script_route(request: Any) -> Any:
         return Response(RELATED_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+    # What the memory already knows about the thing goes with its related items: same rules, same panel.
+    from . import fam_known
+    fam_known.install_fastapi(app, scope=scope, script=script)
 
     routes = getattr(getattr(app, "router", None), "routes", None)
     before = len(routes) if isinstance(routes, list) else 0
     app.add_route(path, related_route, methods=["GET"], include_in_schema=False)
     app.add_route(path + OPEN_SUFFIX, open_route, methods=["GET"], include_in_schema=False)
+    app.add_route(path + OPEN_SUFFIX, open_post_route, methods=["POST"], include_in_schema=False)
     if script:
         app.add_route(SCRIPT_PATH, script_route, methods=["GET"], include_in_schema=False)
     if isinstance(routes, list) and len(routes) > before:
@@ -636,5 +709,5 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
 __all__ = ["RELATED_PATH", "OPEN_SUFFIX", "SCRIPT_PATH", "RELATED_PUBLIC_PATHS", "DEFAULT_LIMIT", "MAX_QUERY_CHARS",
            "STOPWORDS", "fold", "distinctive_terms", "query_for", "normalize_scope", "app_of", "per_app_cap", "select",
-           "related", "open_target", "forget", "install_fastapi", "ask_size", "MAX_INFLIGHT", "DEFAULT_OVERFETCH",
+           "related", "open_target", "open_in_app", "forget", "install_fastapi", "ask_size", "MAX_INFLIGHT", "DEFAULT_OVERFETCH",
            "DECLINE", "Declined", "declined"]

@@ -21,6 +21,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
@@ -177,15 +178,36 @@ def _safe_file(root: Path, relative: str) -> Optional[Path]:
         return None
 
 
+_VITE_HASH = re.compile(r".+-[A-Za-z0-9_-]{8}$")
+
+
 def _is_hashed(path: Path) -> bool:
     stem = path.stem
     tail = stem.rsplit("-", 1)[-1] if "-" in stem else stem.rsplit(".", 1)[-1] if "." in stem else ""
-    return len(tail) >= 8 and tail.replace("_", "").isalnum()
+    if len(tail) >= 8 and tail.replace("_", "").isalnum():
+        return True
+    # Vite names a build file [name]-[hash] with an 8-character base64url hash, which can itself hold "-" or "_"
+    # (index-DAV-ezrw.js): the last split above would only see "ezrw".
+    return _VITE_HASH.search(stem) is not None
 
 
 # ------------------------------------------------------------------------------------------------ SPA
 
-def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_prefix: str = "/api") -> None:
+def not_built_page(accept_language: str = "") -> str:
+    """What a person sees when they start an app from its source and its interface was never built."""
+    es = accept_language.strip().lower().startswith("es")
+    title, text, after = (("Falta compilar la interfaz", "La app está en marcha, pero su interfaz no está compilada. En la carpeta de la app:",
+                           "El README dice los pasos exactos. Después, recarga esta página.") if es else
+                          ("The interface is not built", "The app is running, but its interface has not been built. In the app's folder:",
+                           "The README has the exact steps. Then reload this page."))
+    return (f'<!doctype html><html lang="{"es" if es else "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>{title}</title><style>:root{{color-scheme:light dark}}body{{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:18vh auto 0;padding:0 1.5rem}}"
+            "h1{font-size:1.25rem}pre{font:14px/1.6 ui-monospace,monospace;padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:6px}"
+            f"</style></head><body><h1>{title}</h1><p>{text}</p><pre>npm install\nnpm run build</pre><p>{after}</p></body></html>")
+
+
+def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_prefix: str = "/api",
+                copilot: Optional[bool] = None, gestures: Optional[bool] = None) -> None:
     """Serve a built single-page app (``static_dir``, the Vite ``dist``) from ``app``.
 
     * ``<api_prefix>/*`` that nothing matched: ``404 {"error": "Not found.", "code": "not_found"}`` (any method).
@@ -194,7 +216,12 @@ def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_pre
       ``immutable``; everything else is ``no-cache`` (the stale ``index.html`` that pointed at deleted hashed assets).
     * A missing file under ``assets/`` or with a static extension: 404 (an HTML page served as a script is worse).
     * Anything else: ``index.html`` with ``Cache-Control: no-cache`` (client-side routes).
-    * ``static_dir`` not built (no ``index.html``): ``503 {"error": ..., "code": "not_built"}``."""
+    * ``static_dir`` not built (no ``index.html``): ``503 {"error": ..., "code": "not_built"}``, and to a browser a page
+      that says which commands are missing.
+    * The Faustus copilot on every page (relay + launcher, ``hoard_link.copilot.install_copilot``) when the app called
+      ``family.configure`` and has no relay of its own; ``copilot=False`` or ``HOARD_COPILOT=0`` leaves it out.
+    * The family's gestures, theme and fonts (``hoard_link.fam_gestures``: Space, Ctrl K, the tray); ``gestures=False`` or
+      ``HOARD_GESTURES=0`` leaves them out."""
     from starlette.requests import Request
     from starlette.responses import FileResponse, JSONResponse, Response
 
@@ -217,6 +244,9 @@ def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_pre
         index = root / "index.html"
         if index.is_file():
             return FileResponse(index, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+        if "text/html" in request.headers.get("accept", ""):
+            return Response(not_built_page(request.headers.get("accept-language", "")), status_code=503, media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store"})
         return JSONResponse({"error": "The client is not built yet: run `npm install && npm run build`.", "code": "not_built"},
                             status_code=503)
 
@@ -225,6 +255,56 @@ def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_pre
                   include_in_schema=False)
     app.add_route("/{path:path}", spa, methods=["GET", "HEAD"], include_in_schema=False)
     app.state.hoard_spa = (prefix, str(root))
+    try:
+        from .fast import install as install_shrink
+        install_shrink(app)      # text goes compressed to a phone
+    except Exception:  # noqa: BLE001 - an addition: never stops the app
+        logging.getLogger("hoard_link.service").warning("compression not installed", exc_info=True)
+    if gestures is not False:
+        _auto_gestures(app, root, required=gestures is True)
+    if copilot is not False:
+        _auto_copilot(app, required=copilot is True)
+
+
+def _auto_gestures(app: Any, root: Path, *, required: bool = False) -> None:
+    """The gestures, the theme and its fonts on every page (``hoard_link.fam_gestures``). Never fails the app unless it
+    asked for them (``gestures=True``)."""
+    if os.environ.get("HOARD_GESTURES", "1").strip().lower() in ("0", "false", "no", "off") and not required:
+        return
+    try:
+        from .fam_gestures import install_fastapi
+        install_fastapi(app, root=root)
+    except Exception:  # noqa: BLE001 - an addition: an app with an older copy of the package still starts
+        if required:
+            raise
+        logging.getLogger("hoard_link.service").warning("gestures not installed", exc_info=True)
+
+
+def _auto_copilot(app: Any, *, required: bool = False) -> None:
+    """Give a family app the Faustus copilot on every page (``hoard_link.copilot.install_copilot``) when it is wired into
+    the family (``family.configure``) and did not mount its own relay. ``HOARD_COPILOT=0`` turns it off. Never fails the
+    app unless the caller asked for it explicitly (``copilot=True``)."""
+    if os.environ.get("HOARD_COPILOT", "1").strip().lower() in ("0", "false", "no", "off"):
+        return
+    from .copilot import has_copilot
+    if has_copilot(app):
+        return
+    try:
+        from . import family
+        from .copilot import install_copilot
+        state = family.status()
+        app_id = str(state.get("app") or "").strip()
+        if not app_id:
+            if required:
+                raise RuntimeError("install_spa(copilot=True) needs family.configure(app_id, data_dir) first")
+            return
+        token_file = str(state.get("token_file") or "")
+        data_dir = os.path.dirname(token_file) if token_file else os.path.join(os.path.expanduser("~"), ".hoard-link", app_id)
+        install_copilot(app, app_id, data_dir, app_name=getattr(app, "title", None) or app_id)
+    except Exception:  # noqa: BLE001 - the copilot is an addition; a missing dependency must not stop the app
+        if required:
+            raise
+        logging.getLogger("hoard_link.service").warning("copilot not installed", exc_info=True)
 
 
 def _keep_spa_last(app: Any) -> None:
@@ -373,11 +453,19 @@ def _build_id(static_dir: Optional[Path], version: str) -> str:
 
 def install_pwa(app: Any, *, name: str, short_name: str, theme: str, background: str, cache: str, icons: Sequence[Mapping[str, Any]] = (),
                 start_url: str = "/", lang: str = "en", static_dir: Union[str, "os.PathLike[str]", None] = None,
-                version: str = "0") -> None:
+                version: str = "0", reads: Sequence[str] = (), sends: Sequence[str] = (), share: Optional[Mapping[str, Any]] = None) -> None:
     """``/manifest.webmanifest`` and ``/sw.js`` (the worker described in the module's template: network-first navigations,
     cache-first ``/assets/``, never ``/api/``). ``cache`` is the cache-name prefix (``"kafka-hoard"``); the build id after it is
     the hash of ``<static_dir>/index.html`` (so a new build starts a new cache) or ``version`` when there is no built client.
-    ``icons`` empty means the two standard ``/icon-192.png`` / ``/icon-512.png``."""
+    ``icons`` empty means the two standard ``/icon-192.png`` / ``/icon-512.png``.
+
+    ``reads`` (addresses answered from what was kept when there is no connection), ``sends`` (requests that may leave later) or
+    ``share`` (receive what the phone shares) bring in the worker of ``fam_offline`` (``docs/commons/offline.md``)."""
+    if reads or sends or share:
+        from . import fam_offline
+        fam_offline.install_fastapi(app, name=name, short_name=short_name, prefix=cache, theme=theme, background=background, icons=icons, start_url=start_url,
+                                    lang=lang, static_dir=static_dir, version=version, reads=reads, sends=sends, share=share)
+        return
     from starlette.requests import Request
     from starlette.responses import Response
 
@@ -399,13 +487,15 @@ def install_pwa(app: Any, *, name: str, short_name: str, theme: str, background:
 
 # ------------------------------------------------------------------------------------------------ health
 
-def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any], Callable[..., Mapping[str, Any]], None] = None) -> Any:
+def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any], Callable[..., Mapping[str, Any]], None] = None,
+                  family_health: Optional[Callable[[], Mapping[str, Any]]] = None) -> Any:
     """``GET /api/health`` -> ``{"service", "version", **extra, "hoard_link": family.health_block()}``.
 
     ``service`` (``"kafka-hoard"``) is what the launcher, the MCP bridge, :func:`hoard_link.net.already_running` and the hub
     match on. ``extra`` is a dict or a callable returning one (it may declare a ``request`` parameter and gets the Starlette
     request); keep it cheap, the launcher polls this. A failing ``extra`` never fails the probe: the answer stays 200 with
-    ``"health_error"``. ``service`` and ``hoard_link`` cannot be overridden by ``extra``."""
+    ``"health_error"``. ``service`` and ``hoard_link`` cannot be overridden by ``extra``. An app-scoped
+    ``family_health`` callback can supply the family state for this router."""
     from fastapi import APIRouter, Request
 
     router = APIRouter()
@@ -421,7 +511,7 @@ def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any],
                 log.warning("health extra failed: %s", error)
                 body["health_error"] = f"{type(error).__name__}: {str(error)[:200]}"
         body["service"] = service
-        body["hoard_link"] = family.health_block()
+        body["hoard_link"] = family_health() if family_health is not None else family.health_block()
         return body
 
     # This module uses ``from __future__ import annotations`` and ``Request`` is imported here, so tell fastapi what the parameter is.

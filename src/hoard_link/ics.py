@@ -23,6 +23,11 @@ People ``calendar.js``).
                    ``{"at": "2026-10-02T08:00:00Z"}`` (absolute); optional ``text``.
 =================  ============================================================================================
 
+Python only, for whole calendars: ``end_tz`` (a flight lands on another clock), ``exdates``, ``rdates``, ``recurrence_id`` (one
+moved time of a series), ``sequence``, ``modified``, ``private``; :func:`build_ics` ``(..., zones=True, refresh_minutes=60)`` writes
+the ``VTIMEZONE`` of every zone it uses; :func:`parse_calendar` reads a file with its zones (also the private names some programs
+write), its days taken out and its moved ones.
+
 :func:`parse_ics` is the reverse for the same shape (see its docstring) and is enough to read what these exporters and
 common calendar apps write; it is not a validator.
 """
@@ -34,7 +39,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
-__all__ = ["ics_escape", "ics_unescape", "fold_line", "build_ics", "parse_ics"]
+__all__ = ["ics_escape", "ics_unescape", "fold_line", "build_ics", "parse_ics", "parse_calendar"]
 
 DEFAULT_PRODID = "-//Hoard//Family//EN"
 
@@ -212,7 +217,8 @@ def _event_lines(ev: dict[str, Any], stamp: str, cal_tz: str) -> list[str]:
         if end is not None:
             if end["k"] == "date":
                 end = {**end, "k": start["k"]}
-            ehead = f";TZID={tz}" if (end["k"] == "local" and tz) else ""
+            etz = _text(ev, "end_tz") or tz
+            ehead = f";TZID={etz}" if (end["k"] == "local" and etz) else ""
             dtend = f"DTEND{ehead}:{_compact(end)}"
             key += _compact(end)
     uid = _text(ev, "uid", "id").strip()
@@ -226,6 +232,22 @@ def _event_lines(ev: dict[str, Any], stamp: str, cal_tz: str) -> list[str]:
     rrule = _text(ev, "rrule").strip()
     if rrule:
         lines.append("RRULE:" + re.sub(r"^RRULE:", "", rrule, flags=re.I))
+    for name, values in (("EXDATE", ev.get("exdates")), ("RDATE", ev.get("rdates")), ("RECURRENCE-ID", [ev.get("recurrence_id")])):
+        for value in values or ():
+            w = _when(value)
+            if w is None:
+                continue
+            if all_day:
+                lines.append(f"{name};VALUE=DATE:{_ymd(w)}")
+            else:
+                w = {**w, "k": start["k"], **({"h": start["h"], "mi": start["mi"], "s": start["s"]} if w["k"] == "date" else {})} if w["k"] != "utc" else w
+                lines.append(f"{name}{f';TZID={tz}' if w['k'] == 'local' and tz else ''}:{_compact(w)}")
+    if ev.get("modified") and _when(ev["modified"]):
+        lines.append("LAST-MODIFIED:" + _stamp(ev["modified"]))
+    if str(ev.get("sequence") or "").isdigit():
+        lines.append(f"SEQUENCE:{int(ev['sequence'])}")
+    if ev.get("private"):
+        lines.append("CLASS:PRIVATE")
     lines.append(f"SUMMARY:{ics_escape(title)}")
     desc = _text(ev, "description", "detail", "notes")
     if desc:
@@ -256,18 +278,28 @@ def _event_lines(ev: dict[str, Any], stamp: str, cal_tz: str) -> list[str]:
 
 
 def build_ics(events: Iterable[dict[str, Any]], *, name: Optional[str] = None, prodid: str = DEFAULT_PRODID,
-              tz: Optional[str] = None, now: Any = None) -> str:
+              tz: Optional[str] = None, now: Any = None, zones: bool = False, refresh_minutes: int = 0) -> str:
     """The calendar text (CRLF line ends, folded at 75 octets, ending with a CRLF). ``name`` -> ``X-WR-CALNAME``,
     ``tz`` -> ``X-WR-TIMEZONE`` and the ``TZID`` of local times, ``now`` (ISO text, ``datetime``) -> every DTSTAMP
-    (default: the current UTC time; pass it for reproducible output). Events without a usable ``start`` are skipped."""
+    (default: the current UTC time; pass it for reproducible output). Events without a usable ``start`` are skipped.
+    ``zones`` writes a ``VTIMEZONE`` per zone used; ``refresh_minutes`` tells the calendar how often to come back."""
     stamp = _stamp(now)
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{prodid}", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
     if name:
         lines.append(f"X-WR-CALNAME:{ics_escape(name)}")
     if tz:
         lines.append(f"X-WR-TIMEZONE:{tz}")
+    if refresh_minutes:
+        lines += [f"REFRESH-INTERVAL;VALUE=DURATION:PT{int(refresh_minutes)}M", f"X-PUBLISHED-TTL:PT{int(refresh_minutes)}M"]
+    body: list[str] = []
     for ev in events:
-        lines += _event_lines(ev, stamp, tz or "")
+        body += _event_lines(ev, stamp, tz or "")
+    if zones:
+        from .tz import vtimezone
+        used = {name for line in body for name in re.findall(r"^(?:DTSTART|DTEND|EXDATE|RDATE|RECURRENCE-ID);TZID=([^:;]+):", line)}
+        for name in sorted(used):
+            lines += vtimezone(name)
+    lines += body
     lines.append("END:VCALENDAR")
     return "\r\n".join(fold_line(x) for x in lines) + "\r\n"
 
@@ -410,3 +442,105 @@ def _event_from(props: list[tuple[str, dict[str, str], str]], alarms: list[Any])
         "url": first["URL"][1].strip() if "URL" in first else "", "status": txt("STATUS").upper(), "categories": cats,
         "alarms": list(alarms),
     }
+
+
+# ------------------------------------------------------------------------------------------------ a whole calendar
+def _values(params: dict[str, str], value: str) -> list[str]:
+    out = []
+    for piece in value.split(","):
+        w = _parse_when_prop(piece.split("/")[0], params)
+        if w:
+            out.append(_iso(w))
+    return out
+
+
+def parse_calendar(text: str) -> dict[str, Any]:
+    """``{name, description, tz, method, events, zones}`` of an iCalendar text. Each event has the keys of :func:`parse_ics` and
+    ``end_tzid, exdates, rdates, recurrence_id, sequence, transp, organizer``. ``tzid`` names are IANA ones when they can be
+    told; ``zones`` maps the ones that cannot to a ``tzinfo`` made from their own ``VTIMEZONE``."""
+    from .tz import zone_from_vtimezone, zone_name
+
+    out: dict[str, Any] = {"name": "", "description": "", "tz": "", "method": "", "events": [], "zones": {}}
+    stack: list[str] = []
+    props: list[tuple[str, dict[str, str], str]] = []
+    alarm: list[tuple[str, dict[str, str], str]] = []
+    alarms: list[Any] = []
+    zone_id, zone_parts, part = "", [], {}               # type: ignore[var-annotated]
+    raw_zones: dict[str, list[dict[str, str]]] = {}
+    found: list[tuple[list[tuple[str, dict[str, str], str]], list[Any]]] = []
+    for line in _unfold(text or ""):
+        name, params, value = _split_line(line)
+        if name == "BEGIN":
+            comp = value.strip().upper()
+            stack.append(comp)
+            if comp == "VEVENT":
+                props, alarms = [], []
+            elif comp == "VALARM":
+                alarm = []
+            elif comp == "VTIMEZONE":
+                zone_id, zone_parts = "", []
+            elif comp in ("STANDARD", "DAYLIGHT"):
+                part = {"kind": comp}
+            continue
+        if name == "END":
+            comp = value.strip().upper()
+            if stack and stack[-1] == comp:
+                stack.pop()
+            if comp == "VEVENT":
+                found.append((props, alarms))
+            elif comp == "VALARM" and "VEVENT" in stack:
+                a = _parse_alarm(alarm)
+                if a is not None:
+                    alarms.append(a)
+            elif comp in ("STANDARD", "DAYLIGHT"):
+                zone_parts.append(part)
+            elif comp == "VTIMEZONE" and zone_id:
+                raw_zones[zone_id] = zone_parts
+            continue
+        top = stack[-1] if stack else ""
+        if top == "VEVENT":
+            props.append((name, params, value))
+        elif top == "VALARM":
+            alarm.append((name, params, value))
+        elif top == "VTIMEZONE" and name == "TZID":
+            zone_id = value.strip()
+        elif top in ("STANDARD", "DAYLIGHT"):
+            part.setdefault(name, value.strip())
+        elif top == "VCALENDAR":
+            key = {"X-WR-CALNAME": "name", "NAME": "name", "X-WR-CALDESC": "description", "X-WR-TIMEZONE": "tz", "METHOD": "method"}.get(name)
+            if key and not out[key]:
+                out[key] = ics_unescape(value).strip()
+    out["tz"] = zone_name(out["tz"]) or ""
+
+    def known(tzid: str) -> str:
+        clean = zone_name(tzid)
+        if clean or not tzid:
+            return clean or ""
+        if tzid not in out["zones"]:
+            made = zone_from_vtimezone(raw_zones.get(tzid) or [])
+            if made is None:
+                return ""
+            out["zones"][tzid] = made
+        return tzid
+
+    for props, alarms in found:
+        event = _event_from(props, alarms)
+        if not event["start"]:
+            continue
+        extra: dict[str, Any] = {"end_tzid": "", "exdates": [], "rdates": [], "recurrence_id": "", "sequence": 0, "transp": "", "organizer": ""}
+        for name, params, value in props:
+            if name in ("EXDATE", "RDATE"):
+                extra["exdates" if name == "EXDATE" else "rdates"] += _values(params, value)
+            elif name == "RECURRENCE-ID":
+                extra["recurrence_id"] = (_values(params, value) or [""])[0]
+            elif name == "DTEND":
+                extra["end_tzid"] = known(params.get("TZID", ""))
+            elif name == "SEQUENCE" and value.strip().isdigit():
+                extra["sequence"] = int(value)
+            elif name == "TRANSP":
+                extra["transp"] = value.strip().upper()
+            elif name == "ORGANIZER":
+                extra["organizer"] = params.get("CN", "") or re.sub(r"^mailto:", "", value.strip(), flags=re.I)
+        event.update(extra, tzid=known(event["tzid"]))
+        out["events"].append(event)
+    return out

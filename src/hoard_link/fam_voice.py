@@ -295,9 +295,9 @@ def _raw(rates: list[float], traits: dict[str, float], bag: dict[str, int], size
     return (total / max(n, 1)) / SPREADS[0] + (sum(apart) / max(len(apart), 1)) / SPREADS[1] + (sum(known) / max(len(known), 1)) / SPREADS[2]
 
 
-def _own_words(view: Any, named: Optional[set[str]] = None, plain: Optional[set[str]] = None) -> list[tuple[str, int, int]]:
+def _own_words(view: Any, named: Optional[dict[str, int]] = None, plain: Optional[dict[str, int]] = None) -> list[tuple[str, int, int]]:
     """Every word with its place, without the proper names (a capital in the middle of a sentence). ``named`` and ``plain``
-    collect the ones seen with such a capital and the ones seen without: a name also starts sentences."""
+    count the ones seen with such a capital and the ones seen without: a name also starts sentences."""
     starts = {s["start"] for s in view.sentences}
     out = []
     for m in WORD.finditer(view.clean):
@@ -306,10 +306,10 @@ def _own_words(view: Any, named: Optional[set[str]] = None, plain: Optional[set[
         if w[0].isupper():
             if low != "i" and not low.startswith("i'") and m.start() not in starts and not re.search(r"[¿¡«“\"(—–\-:.!?…]\s*$", view.clean[max(0, m.start() - 3):m.start()]):
                 if named is not None:
-                    named.add(low)
+                    named[low] = named.get(low, 0) + 1
                 continue
         elif plain is not None:
-            plain.add(low)
+            plain[low] = plain.get(low, 0) + 1
         out.append((low, m.start(), m.end()))
     return out
 
@@ -327,8 +327,8 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     small: list[list[float]] = []
     bags: list[dict[str, int]] = []
     origin: list[int] = []
-    named: set[str] = set()
-    plain: set[str] = set()
+    named: dict[str, int] = {}
+    plain: dict[str, int] = {}
     counts: dict[str, int] = {}
     spread: dict[str, set[int]] = {}
     openings: dict[str, int] = {}
@@ -398,7 +398,9 @@ def profile(texts: Any, *, name: str = "", genre: Any = "general", lang: Optiona
     own = _on_themselves(pages, small, bags, origin, counts, spread, total, table, side)
     lengths.sort()
     at = lambda q: lengths[min(len(lengths) - 1, int(q * len(lengths)))] if lengths else 0  # noqa: E731
-    favourites, never = _vocabulary(counts, spread, len(pages), total, table, tongue, side)
+    names = {w for w, n in named.items() if n > plain.get(w, 0)}                                 # Concha, though there is a shell on some page
+    favourites, never = _vocabulary(counts, spread, len(pages), total, table, names, side)
+    openings = {k: v for k, v in openings.items() if names.isdisjoint(k.split(" "))}
     found = {
         "v": 1, "name": name, "genre": kind, "lang": tongue, "texts": len(items), "words": total, "pages": len(pages), "enough": total >= MIN_WORDS, "traits": figures,
         "sentences": {"p10": at(.1), "p50": at(.5), "p90": at(.9), "p99": at(.99)}, "favourites": favourites, "never": never,
@@ -505,13 +507,13 @@ def _letter(view: Any, greetings: dict[str, int], farewells: dict[str, int]) -> 
             return
 
 
-def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int, total: int, table: dict[str, Any], lang: str, side: str) -> tuple[list[list[Any]], list[str]]:
+def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int, total: int, table: dict[str, Any], names: set[str], side: str) -> tuple[list[list[Any]], list[str]]:
     """Words used far more than people use them, on enough pages not to be the subject of one; and common ones never used."""
     usual = table["words"]
     column = 0 if side == "novel" else 1
     strong: list[tuple[float, str, int, float]] = []
     for word, n in counts.items():
-        if n < 4 or len(word) < 2 or len(spread[word]) < max(3, 0.08 * pages):
+        if n < 4 or len(word) < 2 or word in names or len(spread[word]) < max(3, 0.08 * pages):
             continue
         entry = usual.get(word)
         base = max(entry[0], entry[1], 12) if entry else 12               # both kinds of writing: a favourite stands out in either
@@ -523,7 +525,7 @@ def _vocabulary(counts: dict[str, int], spread: dict[str, set[int]], pages: int,
             strong.append((z * (len(spread[word]) / max(pages, 1)) ** 0.5, word, n, rate / base))
     strong.sort(key=lambda x: (-x[0], x[1]))
     never = []
-    for word, entry in usual.items():
+    for word, entry in usual.items() if total >= 5000 else ():           # in a chapter or two an absence says nothing
         wanted = min(entry[column], entry[2]) * total / 1e6
         if wanted >= 5 and word not in counts and len(word) > 2:
             never.append((wanted, word))
@@ -622,8 +624,8 @@ def distance(text: str, voice: dict[str, Any], *, limit: int = 8) -> dict[str, A
     known_words = {items[i]: float(items[i + 1]) for i in range(0, len(items) - 1, 2)}
     unseen, usual = voice.get("unseen", 0.0), table["words"]
     bag: dict[str, int] = {}
-    named: set[str] = set()
-    plain: set[str] = set()
+    named: dict[str, int] = {}
+    plain: dict[str, int] = {}
     found_words = _own_words(view, named, plain)
     for w, _, _ in found_words:
         if w in named and w not in plain:

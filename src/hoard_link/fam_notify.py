@@ -37,12 +37,15 @@ _lock = threading.Lock()
 
 
 def notify(title: str, body: str = "", *, priority: str = "normal", url: str = "", group: str = "",
-           dedupe_key: str = "", sphere: Optional[str] = None, timeout: float = 5.0) -> dict[str, Any]:
+           dedupe_key: str = "", sphere: Optional[str] = None, timeout: float = 5.0, expires: Any = None, action: str = "",
+           thing: str = "", topic: str = "") -> dict[str, Any]:
     """Ask the hub to notify the person (blocking POST). Returns the hub's answer
     (``{ok, id, held, channels, delivered, ...}``; ``held`` says why nothing was pushed), or
     ``{"ok": False, "error": "hub unreachable"}`` when nothing answered."""
     payload: dict[str, Any] = {"title": str(title or ""), "body": str(body or ""), "priority": str(priority or "normal")}
-    for key, value in (("url", url), ("group", group), ("dedupe_key", dedupe_key), ("sphere", sphere)):
+    # What expires interrupts; the rest waits for the summary (docs/commons/modes-and-summaries.md).
+    for key, value in (("url", url), ("group", group), ("dedupe_key", dedupe_key), ("sphere", sphere), ("expires", expires),
+                       ("action", action), ("thing", thing), ("topic", topic)):
         if value:
             payload[key] = str(value)
     status, data = _f._post("/api/notify", payload, timeout)
@@ -133,20 +136,20 @@ class Router:
         return {"setting": setting, "effective": "hub" if (setting == "hub" or (setting == "auto" and up)) else "own", "hub_available": up}
 
     def send(self, title: str, body: str = "", *, priority: str = "normal", url: Optional[str] = None, group: Optional[str] = None,
-             dedupe_key: Optional[str] = None, sphere: Optional[str] = None) -> dict[str, Any]:
-        """Deliver one notification. Never raises. ``{"via": "hub" | "own", "ok": bool, "why": str}``; with the hub also ``held``
+             dedupe_key: Optional[str] = None, sphere: Optional[str] = None, **about: Any) -> dict[str, Any]:
+        """Deliver one notification (``about``: ``expires``, ``action``, ``thing``, ``topic``, for the hub). Never raises. ``{"via": "hub" | "own", "ok": bool, "why": str}``; with the hub also ``held``
         (why it kept the message back, if it did), ``id`` and ``hub`` (the hub's whole answer)."""
         via = self.via_setting()
         if via != "own" and (via == "hub" or self.hub_up()):
-            res = self._via_hub(title, body, priority, url, group, dedupe_key, sphere)
+            res = self._via_hub(title, body, priority, url, group, dedupe_key, sphere, **about)
             if res["ok"] or via == "hub":
                 return res
         return self._via_own(title, body, priority, url, group, dedupe_key, sphere)
 
-    def _via_hub(self, title, body, priority, url, group, dedupe_key, sphere) -> dict[str, Any]:
+    def _via_hub(self, title, body, priority, url, group, dedupe_key, sphere, **about) -> dict[str, Any]:
         try:
             answer = self.hub.notify(title, body, priority=priority or "normal", url=url or "", group=group or "",
-                                     dedupe_key=dedupe_key or "", sphere=sphere or None)
+                                     dedupe_key=dedupe_key or "", sphere=sphere or None, **about)
         except Exception as exc:  # noqa: BLE001
             return {"via": "hub", "ok": False, "why": f"hub notify: {type(exc).__name__}"}
         if not isinstance(answer, dict):

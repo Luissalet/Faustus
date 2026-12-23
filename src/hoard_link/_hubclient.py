@@ -283,7 +283,7 @@ def start_headless(url: str = DEFAULT_URL, repo: Optional[Path] = None) -> bool:
     return True
 
 
-def ensure_hub(url: Optional[str] = None, wait_s: float = AUTOSTART_WAIT_S) -> bool:
+def ensure_hub(url: Optional[str] = None, wait_s: float = AUTOSTART_WAIT_S, *, explicit: bool = False) -> bool:
     """True when a hub answers at ``url`` — starting one headless first
     when none does and auto-start is allowed."""
     url = hub_url(url)
@@ -291,8 +291,20 @@ def ensure_hub(url: Optional[str] = None, wait_s: float = AUTOSTART_WAIT_S) -> b
         return True
     if not autostart_enabled():
         return False
+    if not explicit:
+        # A manual shutdown persists until login or an explicit start. The
+        # shared client can also be installed without the Hub package.
+        repo = hub_repo_dir()
+        data = os.environ.get("HOARD_HUB_DATA_DIR") or (repo and repo / "data")
+        if data and (Path(data) / "hub-closed.json").is_file():
+            try:
+                from .hub.watchdog import closed_by_person
+            except ImportError:
+                return False
+            if closed_by_person(str(data)):
+                return False
     with _lock:
-        if time.monotonic() - _last_failed.get(url, -1e9) < AUTOSTART_RETRY_S:
+        if not explicit and time.monotonic() - _last_failed.get(url, -1e9) < AUTOSTART_RETRY_S:
             return False
         if hub_up(url):
             return True

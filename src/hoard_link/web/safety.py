@@ -25,6 +25,7 @@ The Node twin is ``js/hoard-commons/web.js`` (``checkUrl``, ``classifyIp``), che
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import re
 import socket
@@ -319,6 +320,14 @@ def resolve_public(url: Any, profile: str = PUBLIC, resolver: Optional[Resolver]
     return addrs
 
 
+@functools.lru_cache(maxsize=8)
+def _tls_context(verify: Any, http2: bool) -> Any:
+    """One context for every request with the same settings: reading the list of authorities again takes a tenth of a second each time,
+    and watching pages from the Hub came to two thirds of its work. Apart with and without HTTP/2, because the pool writes that into it."""
+    import httpx
+    return httpx.create_ssl_context(verify=verify)
+
+
 # ---- connection pinning -----------------------------------------------------------------------
 
 def pinned_transport(ip: str, *, verify: Any = True, http2: bool = False) -> Any:
@@ -384,7 +393,7 @@ def pinned_transport(ip: str, *, verify: Any = True, http2: bool = False) -> Any
 
     class _Pinned(httpx.BaseTransport):
         def __init__(self) -> None:
-            context = verify if isinstance(verify, ssl.SSLContext) else (httpx.create_ssl_context(verify=verify))
+            context = verify if isinstance(verify, ssl.SSLContext) else _tls_context(verify, bool(http2))
             self._pool = httpcore.ConnectionPool(ssl_context=context, http1=True, http2=http2, network_backend=_Backend())
 
         def handle_request(self, request: "httpx.Request") -> "httpx.Response":

@@ -36,3 +36,22 @@ def popen_hidden(*args: Any, **options: Any) -> subprocess.Popen:
     """Start with subprocess.Popen semantics and no Windows console window."""
     _hide_console(options)
     return subprocess.Popen(*args, **options)
+
+
+def run_service_console_probe(sid: str) -> subprocess.CompletedProcess:
+    """Test console separation only inside the bundled Windows service's private Session 0 job."""
+    if not IS_WIN or getattr(sys, "frozen", False) is not True:
+        raise OSError("The bundled worker service controller is required")
+    from pathlib import Path
+    from .hub.worker_service.console_check import _identity
+    from .hub.worker_service.runtime import checked_path
+
+    _identity(sid)
+    exe = checked_path(Path(sys.executable).resolve(), directory=False)
+    if exe.name != "HoardAgoraPilotCtl.exe":
+        raise OSError("Unexpected service controller")
+    return subprocess.run(
+        [str(exe), "console-check", "--child", "--service-sid", sid], capture_output=True, check=True,
+        stdin=subprocess.DEVNULL, timeout=8,
+        creationflags=subprocess.CREATE_NEW_CONSOLE | subprocess.BELOW_NORMAL_PRIORITY_CLASS,
+    )

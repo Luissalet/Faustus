@@ -961,7 +961,8 @@ def _pdf_parse(data: bytes, max_pages: int = 400, strip_headers: bool = True) ->
     total = 0
     engine = ""
     try:
-        import pypdfium2 as pdfium  # type: ignore
+        from .pdfium import pdfium as in_turn
+        pdfium = in_turn()
     except ImportError:
         pdfium = None
     if pdfium is not None:

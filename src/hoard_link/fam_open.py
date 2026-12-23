@@ -36,7 +36,7 @@ import re
 import threading
 import time
 from typing import Any, Callable, Optional
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 from . import fam_know as _know
 from . import family as _family
@@ -232,12 +232,26 @@ def _app_of(uri: str) -> str:
     return match.group(1).lower() if match else ""
 
 
+def page_origin(origin: Any, referer: Any = None) -> dict[str, Any]:
+    """Where the page that opens something is, for the way back: what it sends (``window.hoardGestures.here()``:
+    ``{page, title, uri, row, scroll}``), or the page the browser names in ``Referer``. ``{}`` when neither says it."""
+    if isinstance(origin, dict) and str(origin.get("page") or "").startswith("/"):
+        return {k: origin[k] for k in ("page", "title", "uri", "row", "scroll", "view") if origin.get(k)}
+    if _HTTP.match(str(referer or "")):
+        parts = urlsplit(str(referer))
+        if len(parts.path or "/") > 1 or parts.query:          # "/" may be any page of an app that routes with #
+            return {"page": (parts.path or "/") + (f"?{parts.query}" if parts.query else "")}
+    return {}
+
+
 def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str = "window",
-                timeout_s: Optional[float] = None) -> dict[str, Any]:
+                timeout_s: Optional[float] = None, origin: Any = None, title: Any = None) -> dict[str, Any]:
     """Open ``uri`` in the owning app's usual window: the hub's ``POST /api/open {uri, locator, start, mode}``,
     relayed with this app's token. Answers the hub's body plus ``status`` (its HTTP status): ``opened``, ``mode``,
     ``url``, ``exact``, ``action``... A stopped app is only started with ``start=True`` (otherwise ``status: 409``,
-    ``code: "not_running"``). ``mode="browser"`` asks for a browser tab. ``{ok: False, reason: "bad_uri"}`` before
+    ``code: "not_running"``). ``mode="browser"`` asks for a browser tab,
+    ``"page"`` only for the address: the page that asks goes there itself, as on a phone. ``origin``
+    (:func:`page_origin`) and ``title`` let the page that opens offer the way back. ``{ok: False, reason: "bad_uri"}`` before
     asking anyone when ``uri`` is not a family URI; ``reason: "hub_unavailable"`` when the hub does not answer.
     ``timeout_s`` defaults to :data:`DEFAULT_TIMEOUT_S` (or :data:`START_TIMEOUT_S` with ``start``). Never raises."""
     try:
@@ -247,8 +261,12 @@ def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str
         body: dict[str, Any] = {"uri": str(uri).strip(), "start": bool(start) is True}
         if (loc := _locator(locator)) is not None:
             body["locator"] = loc
-        if mode == "browser":
-            body["mode"] = "browser"
+        if mode in ("browser", "page"):
+            body["mode"] = mode
+        if back := page_origin(origin):
+            body["origin"] = back
+        if title:
+            body["title"] = str(title)[:MAX_TITLE]
         wait = float(timeout_s) if timeout_s is not None else (START_TIMEOUT_S if start else DEFAULT_TIMEOUT_S)
         status, answer = _fetch(_family._hub() + "/api/open", body, method="POST", timeout=max(0.2, wait),
                                 headers=_family._headers())
@@ -354,6 +372,23 @@ def describe(uri: Any, *, timeout_s: float = DESCRIBE_TIMEOUT_S) -> dict[str, An
 # the routes
 # ---------------------------------------------------------------------------------------------------------------------
 
+_installed_script: Optional[str] = None
+
+
+def installed_script() -> Optional[str]:
+    """The address of the «family links» browser script this process serves (after :func:`install_fastapi` with its
+    script, or :func:`declare_script`), else None. The assistant's launcher reads it through ``/api/copilot/info``
+    (``family_links``) and only then asks for the script, so an app without these routes is never asked."""
+    return _installed_script
+
+
+def declare_script(path: Optional[str] = SCRIPT_PATH) -> None:
+    """For an app that serves the script and the routes by its own means (no FastAPI): say where the script is, or
+    None to take it back."""
+    global _installed_script
+    _installed_script = path if isinstance(path, str) and path.startswith("/") and not path.startswith("//") else None
+
+
 def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, timeout_s: float = DEFAULT_TIMEOUT_S,
                     describe_timeout_s: float = DESCRIBE_TIMEOUT_S) -> dict[str, Any]:
     """Add to a FastAPI/Starlette app, ahead of any catch-all the app registered (and, like the rest of its API, behind
@@ -393,8 +428,9 @@ def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, tim
             return JSONResponse({"ok": False, "reason": "bad_request"}, status_code=400, headers=headers)
         start = payload.get("start") is True
         body = await asyncio.to_thread(open_in_app, payload.get("uri"), payload.get("locator"), start=start,
-                                       mode="browser" if payload.get("mode") == "browser" else "window",
-                                       timeout_s=START_TIMEOUT_S if start else max(timeout_s, 3.0))
+                                       mode=payload["mode"] if payload.get("mode") in ("browser", "page") else "window",
+                                       timeout_s=START_TIMEOUT_S if start else max(timeout_s, 3.0), title=payload.get("title"),
+                                       origin=page_origin(payload.get("origin"), request.headers.get("referer")))
         return JSONResponse(body, status_code=int(body.get("status") or 200), headers=headers)
 
     async def describe_route(request: Any) -> Any:
@@ -414,6 +450,8 @@ def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, tim
     app.add_route(path + DESCRIBE_SUFFIX, describe_route, methods=["GET"], include_in_schema=False)
     if script:
         app.add_route(SCRIPT_PATH, script_route, methods=["GET"], include_in_schema=False)
+        # The page's default endpoint is OPEN_PATH: the assistant's panel is only told about the links when both match.
+        declare_script(SCRIPT_PATH if path == OPEN_PATH else None)
     if isinstance(routes, list) and len(routes) > before:
         ours = routes[before:]
         del routes[before:]
@@ -422,5 +460,5 @@ def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, tim
 
 
 __all__ = ["OPEN_PATH", "DESCRIBE_SUFFIX", "SCRIPT_PATH", "OPEN_PUBLIC_PATHS", "URI_RE", "MAX_URI", "parse",
-           "find_uris", "TEXT_URI_RE", "open_target", "open_in_app", "describe", "apps", "forget", "install_fastapi", "DESCRIBE_TIMEOUT_S",
+           "find_uris", "TEXT_URI_RE", "open_target", "open_in_app", "describe", "apps", "forget", "install_fastapi", "installed_script", "declare_script", "DESCRIBE_TIMEOUT_S",
            "DEFAULT_TIMEOUT_S", "MAX_INFLIGHT"]

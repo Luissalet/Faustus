@@ -40,6 +40,8 @@ from email.message import EmailMessage
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import urlsplit
 
+from ._process import is_native_runner, run_hidden
+
 POWERSHELL_APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
 HTTP_TIMEOUT_S = 10.0
 TOAST_TIMEOUT_S = 20
@@ -134,26 +136,34 @@ def ps_quote(text: Any) -> str:
 
 def build_toast_ps1(title: str, body: str = "", url: Optional[str] = None, app_name: Optional[str] = None,
                     app_id: str = POWERSHELL_APP_ID, *, display_name: Optional[str] = None,
-                    icon: Optional[str] = None) -> str:
+                    icon: Optional[str] = None, buttons: Iterable[tuple[str, str]] = (), opens: Optional[str] = None,
+                    handler: Optional[str] = None) -> str:
     """PowerShell that shows one toast through Windows.UI.Notifications (no module needed). Only an http(s) ``url`` becomes the
-    click target. ``app_name`` adds a small attribution line under the text. Title is cut at 120 characters, body at 300.
+    click target.
+
+    With ``handler`` (the command that answers ``hoard:`` addresses, ``"…pythonw.exe" "…relaunch.py" --uri "%1"``) the script
+    registers that protocol for the current user, and the toast can have up to four ``buttons`` (``(label, hoard://…)``) and
+    ``opens``, the ``hoard://`` address of a press on the toast itself, in place of ``url``.
+ ``app_name`` adds a small attribution line under the text. Title is cut at 120 characters, body at 300.
 
     With ``display_name`` (and a custom ``app_id``) the script first registers that application id for the current user
     (``HKCU\\Software\\Classes\\AppUserModelId\\<app_id>``: ``DisplayName`` and, with ``icon``, ``IconUri``), so Windows shows the
     toast as coming from the app, with its name and icon, instead of from PowerShell; no Start-menu shortcut is needed.
     ``icon`` (an absolute image path) also becomes the toast's logo."""
     title, body = str(title or ""), str(body or "")
-    launch = http_url(url)
+    own = [(str(label), str(uri)) for label, uri in buttons if str(uri).startswith("hoard://")][:4] if handler else []
+    launch = str(opens) if handler and str(opens or "").startswith("hoard://") else http_url(url)
+    actions = "".join(f'<action content="{xml_escape(label[:40])}" activationType="protocol" arguments="{xml_escape(uri)}"/>' for label, uri in own)
     attrs = f' activationType="protocol" launch="{xml_escape(launch)}"' if launch else ""
     attribution = f'<text placement="attribution">{xml_escape(str(app_name)[:60])}</text>' if app_name else ""
     icon = str(icon or "").strip()
     logo = f'<image placement="appLogoOverride" src="{xml_escape(file_uri(icon))}"/>' if icon else ""
     xml = (f'<toast{attrs}><visual><binding template="ToastGeneric"><text>{xml_escape(title[:120])}</text>'
-           f'<text>{xml_escape(body[:300])}</text>{attribution}{logo}</binding></visual></toast>')
-    register = ""
+           f'<text>{xml_escape(body[:300])}</text>{attribution}{logo}</binding></visual>{f"<actions>{actions}</actions>" if actions else ""}</toast>')
+    register = _protocol_ps1(handler) if own or launch.startswith("hoard://") else ""
     if display_name and app_id != POWERSHELL_APP_ID:
         key = ps_quote("HKCU:\\Software\\Classes\\AppUserModelId\\" + app_id)
-        register = (
+        register += (
             f"$k = {key}\n"
             "if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }\n"
             f"Set-ItemProperty -LiteralPath $k -Name DisplayName -Value {ps_quote(str(display_name)[:60])}\n"
@@ -168,6 +178,21 @@ def build_toast_ps1(title: str, body: str = "", url: Optional[str] = None, app_n
         "$doc.LoadXml($xml)\n"
         "$toast = [Windows.UI.Notifications.ToastNotification]::new($doc)\n"
         f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{app_id}').Show($toast)\n"
+    )
+
+
+def _protocol_ps1(handler: str) -> str:
+    """``hoard:`` answered by ``handler`` for the current user; written only when it says something else."""
+    return (
+        "$p = 'HKCU:\\Software\\Classes\\hoard'\n"
+        f"$c = {ps_quote(handler)}\n"
+        "$now = (Get-ItemProperty -LiteralPath \"$p\\shell\\open\\command\" -ErrorAction SilentlyContinue).'(default)'\n"
+        "if ($now -ne $c) {\n"
+        "  New-Item -Path \"$p\\shell\\open\\command\" -Force | Out-Null\n"
+        "  Set-ItemProperty -LiteralPath $p -Name '(default)' -Value 'URL:Hoard'\n"
+        "  Set-ItemProperty -LiteralPath $p -Name 'URL Protocol' -Value ''\n"
+        "  Set-ItemProperty -LiteralPath \"$p\\shell\\open\\command\" -Name '(default)' -Value $c\n"
+        "}\n"
     )
 
 
@@ -208,7 +233,8 @@ def toast_text(body: str, max_lines: int = 4) -> str:
 def run_ps1(script: str, *, runner: Optional[Callable[..., Any]] = None, timeout: float = TOAST_TIMEOUT_S) -> dict[str, Any]:
     """Run a PowerShell script from a temporary ``.ps1`` (UTF-8 with BOM, which Windows PowerShell 5.1 needs to read accents),
     without a console window. ``{"ok": True}`` or ``{"ok": False, "error": "powershell exit N" | "<ExceptionName>"}``."""
-    if (runner is None or runner is subprocess.run) and dry_run():
+    native_runner = is_native_runner(runner)
+    if native_runner and dry_run():
         return {"ok": True, "dry_run": True}
     fd, path = tempfile.mkstemp(suffix=".ps1", prefix="hoard-toast-")
     try:
@@ -216,8 +242,9 @@ def run_ps1(script: str, *, runner: Optional[Callable[..., Any]] = None, timeout
             fh.write(script)
         exe = shutil.which("powershell") or "powershell"
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        done = (runner or subprocess.run)([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path],
-                                          capture_output=True, text=True, timeout=timeout, creationflags=flags)
+        launch = run_hidden if native_runner else runner
+        done = launch([exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path],
+                      capture_output=True, text=True, timeout=timeout, creationflags=flags)
         code = getattr(done, "returncode", 1)
         return {"ok": True} if code == 0 else {"ok": False, "error": f"powershell exit {code}"}
     except (OSError, subprocess.SubprocessError) as exc:
@@ -366,7 +393,7 @@ def default_smtp(cfg: dict[str, Any]) -> Any:
 
 def send_smtp(cfg: dict[str, Any], to: Any, subject: str, body: str = "", *, html: Optional[str] = None,
               smtp_factory: Optional[Callable[[dict[str, Any]], Any]] = None,
-              default_from: str = "hoard@localhost") -> dict[str, Any]:
+              default_from: str = "hoard@localhost", hermes_kind: str = "notification") -> dict[str, Any]:
     """Send one mail with plain SMTP. ``cfg``: ``host, port, user, password, tls, from``. ``html`` adds an alternative part.
     Errors: ``not configured: missing SMTP host or recipient``, ``authentication failed``, or the exception name; the password
     is scrubbed from every error."""
@@ -381,6 +408,9 @@ def send_smtp(cfg: dict[str, Any], to: Any, subject: str, body: str = "", *, htm
     msg.set_content(str(body or subject or ""))
     if html:
         msg.add_alternative(str(html), subtype="html")
+    if hermes_kind:
+        from .mail_helper import mark_hermes
+        mark_hermes(msg, hermes_kind)
     secret = cfg.get("password") or ""
     try:
         client = (smtp_factory or default_smtp)(cfg)
@@ -399,14 +429,33 @@ def send_smtp(cfg: dict[str, Any], to: Any, subject: str, body: str = "", *, htm
             client.quit()
         except Exception:  # noqa: BLE001
             pass
+    if hermes_kind and str(cfg.get("host") or "").lower() in ("smtp.gmail.com", "smtp.googlemail.com"):
+        from .mail_helper import label_hermes
+        import imaplib
+
+        def connect():
+            conn = imaplib.IMAP4_SSL("imap.gmail.com", timeout=SMTP_TIMEOUT_S)
+            try:
+                conn.login(cfg.get("user") or "", secret)
+            except Exception:
+                try:
+                    conn.logout()
+                except Exception:
+                    pass
+                raise
+            return conn
+
+        label_hermes(connect, str(msg["Message-ID"]))
     return {"ok": True}
 
 
 def send_via_helper(run: Callable[..., Any], subject: str, body: str = "", *, html: Optional[str] = None,
-                    to: Optional[Iterable[str]] = None, timeout: float = 60.0) -> dict[str, Any]:
+                    to: Optional[Iterable[str]] = None, timeout: float = 60.0, hermes_kind: str = "") -> dict[str, Any]:
     """Send a notification mail through the Faustus account: ``run`` is ``fam_mail.FaustusHelper(...).run`` (or anything with the
     same ``run(action, payload, timeout)`` shape). Without ``to`` the account's own address receives it."""
     payload: dict[str, Any] = {"subject": str(subject or "")[:200], "text": str(body or subject or "")}
+    if hermes_kind:
+        payload["hermes_kind"] = hermes_kind
     if html:
         payload["html"] = str(html)
     if to:

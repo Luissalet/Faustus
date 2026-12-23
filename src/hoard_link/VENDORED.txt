@@ -4,13 +4,16 @@ Byte-identical copy of the upstream hoard_link/ package (every .py file except t
 hub/ subpackage, which only the hub itself runs) plus its LICENSE. Do not edit these
 files; run scripts/sync_vendored.py in the HoardLink repository to update every copy.
 
-Faustus is not in the automatic copy (scripts/sync_vendored.py). On 2026-12-09 the files Faustus
-imports, plus fam_know.py, fam_open.py, uri_links_element.py, fam_related.py, the closure of their
-relative imports and _data/family-services.json, were refreshed by hand from the master copy
-(Hoard Hub hoard_link/, commit 361260b). Other files keep the 0.8.2 copy; nothing in Faustus
-imports them. How to refresh: FAUSTUS.md, "Copia vendorizada de src/hoard_link".
+Faustus is not in the automatic copy (scripts/sync_vendored.py). On 2026-12-23 every file of this
+folder was made equal to the master copy (HoardLink, branch screens, commit 3a06015), except
+ui/hoard-theme.css, which Faustus does not use and keeps as it was. The files a refreshed module
+needs came with it: trace.py, tz.py, _data/zones.json, docs/pdfium.py, fam_known.py and
+known_element.py. Not here, because nothing in Faustus reaches them: the shared windows and
+elements for pages (ui/, fam_gestures.py, copilot.py), the proposals and the undo of an app
+(fam_proposals.py, fam_undo.py), skills.py, fast.py and fam_offline.py. How to refresh:
+FAUSTUS.md, "Copia vendorizada de src/hoard_link".
 
-Refreshed from the master copy (66 files in the closure, byte-identical to it):
+The modules Faustus reaches (their relative imports included):
   __init__.py
   _chat_routing.py
   _chat_timing.py
@@ -39,7 +42,7 @@ Refreshed from the master copy (66 files in the closure, byte-identical to it):
   errors.py
   fam_docs.py
   fam_know.py
-  fam_materials.py (Hoard Hub commit bb997e39)
+  fam_materials.py
   fam_media.py
   fam_open.py
   fam_related.py

@@ -30,12 +30,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from ._process import run_hidden
-from . import _chat_timing, _faustus, _probes, where
+from . import _chat_timing, _faustus, _probes, modelq, where
 from ._chat_routing import ChatRouting
 from ._comfy import ComfyClient
 from ._sync import SyncFacade
 from .config import CapabilityConfig, LinkConfig
-from .errors import BackendError, InvalidModel, Unavailable
+from .errors import BackendError, InvalidModel, ModelAway, ModelStopped, Unavailable
 from .gpu import GpuMemory, gpu_free_mb
 from .lease import Lease, LeaseError, LeaseTimeout
 from . import reasoning as _reasoning
@@ -55,6 +55,70 @@ async def _chat_deadline(deadline: Optional[float]):
         yield
     finally:
         _CHAT_DEADLINE.reset(token)
+
+
+class _Patience:
+    """How long one call may take. What it spends in the line of the model is not counted; there, only silence ends it (the queue speaks every few
+    seconds)."""
+
+    SILENCE_S = 60.0
+
+    def __init__(self, deadline: Optional[float], limit: Optional[asyncio.Timeout] = None):
+        self.deadline, self.limit, self.since = deadline, limit, None
+
+    def told(self, state: str) -> None:
+        now = time.monotonic()
+        if state != "running":
+            if self.since is None:
+                self.since = now
+                if self.limit is not None:
+                    self.limit.reschedule(None)
+        elif self.since is not None:
+            if self.deadline is not None:
+                self.deadline += now - self.since
+            self.since = None
+            if self.limit is not None:
+                self.limit.reschedule(self.deadline)
+
+    def left(self) -> Optional[float]:
+        if self.since is not None:
+            return self.SILENCE_S
+        return None if self.deadline is None else self.deadline - time.monotonic()
+
+
+_PATIENCE: ContextVar[Optional[_Patience]] = ContextVar("hoard_link_patience", default=None)
+_ON_WAIT: ContextVar[Optional[Callable[[dict[str, Any]], None]]] = ContextVar("hoard_link_on_wait", default=None)
+
+
+@asynccontextmanager
+async def _patient(patience: _Patience):
+    token = _PATIENCE.set(patience)
+    try:
+        yield
+    finally:
+        _PATIENCE.reset(token)
+
+
+def _refused(provider: Optional[str], status: int, raw: str) -> BackendError:
+    """The error of a server that did not answer. When it is the queue that says no, it says why in words for a person."""
+    try:
+        error = json.loads(raw).get("error")
+    except (ValueError, AttributeError):
+        error = None
+    error = error if isinstance(error, dict) else {}
+    code, es, en = error.get("code"), str(error.get("message") or ""), str(error.get("message_en") or "")
+    if not status:
+        status = code if isinstance(code, int) else {"model_away": 503, "cancelled": 499, "paused_by_person": 429}.get(str(code), 500)
+    out: BackendError
+    if code == "model_away":
+        out = ModelAway(provider, status, es[:200], es=es, en=en, why=str(error.get("why") or ""), back_at=error.get("back_at"), retry_after=error.get("retry_after"))
+    elif code in ("cancelled", "paused_by_person"):
+        out = ModelStopped(provider, status, es[:200], code=str(code), es=es, en=en)
+    else:
+        out = BackendError(provider, status, raw[:200])
+    out.body = raw[:4000]  # type: ignore[attr-defined]
+    return out
+
 
 _THINK_RE = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 _THINK_OPEN_RE = re.compile(r"<think>", re.IGNORECASE)
@@ -1212,6 +1276,24 @@ class Link:
             timeout_s=self.config.lease_timeout_s, hub_url=self.config.hub_url, client=self._client,
         ))
 
+    async def _in_the_line(self, res: Resolution, model: Optional[str], images: Any) -> Resolution:
+        """Nobody serves the model now. If the family's queue is there, what can wait goes and waits in it, and whoever is in front is told
+        when it will be back."""
+        row = modelq.remembered() if res.capability == "llm" and not images else None
+        if row is not None and model in (None, row["model"]):
+            try:
+                state = (await self._client.get(modelq.root_of(row["base"]) + "/hoard/queue", timeout=3.0)).json()
+            except (httpx.HTTPError, ValueError):
+                state = None
+            if isinstance(state, dict) and state.get("ok"):
+                if state.get("state") == "ready" or modelq.need_of() in modelq.MACHINE:
+                    return Resolution(capability=res.capability, provider="queue", url=row["base"], model=row["model"], api="openai",
+                                      state="resolved", reason="in the family's model queue", details={})
+                text = state.get("text") or {}
+                raise ModelAway("queue", 503, str(text.get("es") or ""), es=str(text.get("es") or ""), en=str(text.get("en") or ""),
+                                why=str(state.get("why") or state.get("state") or ""), back_at=state.get("back_at"))
+        raise Unavailable(res.capability, res.details.get("reasons", [res.reason]))
+
     async def _post_json(
         self,
         provider: Optional[str],
@@ -1243,6 +1325,7 @@ class Link:
         server that refuses the reasoning fields (400 naming them) gets the
         call once more without them, at its own default."""
         deadline = _CHAT_DEADLINE.get()
+        queued = not url.endswith("/api/chat") and modelq.is_queue(url)
 
         def remaining():
             if deadline is None:
@@ -1252,8 +1335,17 @@ class Link:
                 raise TimeoutError("total timeout")
             return left
 
+        async def post():
+            if queued:
+                return await self._post_queue(provider, url, payload, level)
+            said = {"headers": modelq.headers(app=self.config.app or "")} if modelq.near(url) else {}
+            resp = await self._post_json(provider, url, payload, timeout=remaining(), **said)
+            if said:
+                modelq.learn(url, str(payload.get("model") or ""), "x-hoard-ticket" in resp.headers)
+            return resp
+
         try:
-            return await self._post_json(provider, url, payload, timeout=remaining())
+            return await post()
         except BackendError as exc:
             body = getattr(exc, "body", None) or exc.body_excerpt
             if not _reasoning.looks_like_reasoning_error(exc.status, body):
@@ -1262,15 +1354,67 @@ class Link:
             # ask again with the nearest one before giving the reasoning up.
             if _reasoning.remap_effort(payload, _reasoning.supported_efforts(body)):
                 try:
-                    return await self._post_json(provider, url, payload,
-                                                 timeout=remaining())
+                    return await post()
                 except BackendError as exc2:
                     body2 = getattr(exc2, "body", None) or exc2.body_excerpt
                     if not _reasoning.looks_like_reasoning_error(exc2.status, body2):
                         raise
             if not _reasoning.strip(payload):
                 raise
-            return await self._post_json(provider, url, payload, timeout=remaining())
+            return await post()
+
+    async def _post_queue(self, provider: Optional[str], url: str, payload: dict[str, Any], level: Optional[str]) -> httpx.Response:
+        """The same POST to the family's model queue. It is asked for in pieces, so that while it waits its place is known and the wait
+        does not count as time of the call; what comes back is the whole answer."""
+        patience = _PATIENCE.get() or _Patience(None)
+        silence = _reasoning.timeout_for(120.0, level)
+        ticket, on_wait, whole = modelq.new_ticket(), _ON_WAIT.get(), modelq.Whole()
+        asked = {**payload, "stream": True, "stream_options": {"include_usage": True}}
+        ended = False
+        try:
+            with modelq.call(ticket, base=url, on_wait=on_wait) as tell:
+                async with self._client.stream("POST", url, json=asked, headers=modelq.headers(ticket=ticket, app=self.config.app or ""),
+                                               timeout=httpx.Timeout(None, connect=15.0), **_chat_timing.http_options()) as resp:
+                    modelq.learn(url, str(payload.get("model") or ""), "x-hoard-ticket" in resp.headers)
+                    if resp.status_code >= 400 or "text/event-stream" not in resp.headers.get("content-type", "text/event-stream"):
+                        raw = await asyncio.wait_for(resp.aread(), silence)
+                        if resp.status_code >= 400:
+                            raise _refused(provider, resp.status_code, raw.decode("utf-8", "replace"))
+                        return httpx.Response(resp.status_code, content=raw, headers={"content-type": "application/json"})
+                    lines = resp.aiter_lines()
+                    while not ended:
+                        left = patience.left()
+                        try:
+                            line = await asyncio.wait_for(anext(lines), silence if left is None else min(silence, max(0.001, left)))
+                        except StopAsyncIteration:
+                            break
+                        note = modelq.note_of(line)
+                        if note is not None:
+                            patience.told(str(note.get("state") or ""))
+                            tell(note)
+                        elif line.startswith("data:"):
+                            patience.told("running")
+                            raw = line[5:].strip()
+                            if raw == "[DONE]":
+                                ended = True
+                                continue
+                            try:
+                                chunk = json.loads(raw)
+                            except ValueError as exc:
+                                raise BackendError(provider, 200, "invalid streaming JSON") from exc
+                            if not isinstance(chunk, dict) or chunk.get("error"):
+                                raise _refused(provider, 0, raw)
+                            whole.add(chunk)
+        except httpx.HTTPError as exc:
+            raise BackendError(provider, 0, f"{type(exc).__name__} at {_host(url)}: {exc}"[:200]) from exc
+        except TimeoutError as exc:
+            left = patience.left()
+            if left is not None and left <= 0:
+                raise TimeoutError("total timeout") from exc
+            raise BackendError(provider, 0, f"no answer from {_host(url)} in {silence:.0f} s") from exc
+        if whole.finish is None:
+            raise BackendError(provider, 200, "stream ended without a finish reason")
+        return httpx.Response(200, json=whole.body())
 
     @staticmethod
     @_chat_timing.measure("backend_decode")
@@ -1294,12 +1438,20 @@ class Link:
         timeout: Optional[float] = None,
         *,
         model: Optional[str] = None,
+        need: Optional[str] = None,
+        due: Optional[float] = None,
+        work: Optional[str] = None,
+        fresh: Optional[bool] = None,
+        on_wait: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> ChatResult:
         """One chat call to the resolved model.
 
         `task` (e.g. ``"code"``) asks for the model measured best for that
         task in ``~/.hoard/routes.json`` among the servers already resident
-        (see :meth:`resolve`).
+        (see :meth:`resolve`). It is also the name of the function in the
+        family's model queue; ``need``, ``due``, ``work`` and ``fresh`` say
+        the rest of it (:mod:`hoard_link.modelq`) and ``on_wait`` is called
+        with each place and time the queue gives while this waits.
 
         `effort` (``off`` / ``low`` / ``medium`` / ``high`` / ``max``) is how
         hard the model reasons before answering; None or ``auto`` uses the
@@ -1310,19 +1462,28 @@ class Link:
 
         ``timeout`` optionally bounds the whole call, including resolution,
         loading and reasoning negotiation. Omitted, the existing backend
-        timeout chosen for the reasoning effort remains in effect.
+        timeout chosen for the reasoning effort remains in effect. Time spent
+        waiting in the queue is not counted in either.
         """
         if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
                                     or not math.isfinite(timeout) or timeout <= 0):
             raise ValueError("timeout must be a positive finite number")
         deadline = time.monotonic() + timeout if timeout is not None else None
-        async with asyncio.timeout_at(deadline), _chat_deadline(deadline):
+        with modelq.task(task or "", need=need, due=due, work=work, fresh=fresh):
+            async with asyncio.timeout_at(deadline) as limit, _chat_deadline(deadline), _patient(_Patience(deadline, limit)):
+                return await self._chat(messages, images, max_tokens, temperature, capability, response_format, effort, task,
+                                        chat_template_kwargs, model, on_wait)
+
+    async def _chat(self, messages, images, max_tokens, temperature, capability, response_format, effort, task,
+                    chat_template_kwargs, model, on_wait) -> ChatResult:
+        token = _ON_WAIT.set(on_wait)
+        try:
             level = _reasoning.normalize(effort)
             if level is None and (effort is None or str(effort).strip().lower() in ("", "auto")):
                 level = _reasoning.normalize(self.config.capability(capability).effort)
             res = await self._resolve_chat(capability, task, model)
             if not res.resolved:
-                raise Unavailable(capability, res.details.get("reasons", [res.reason]))
+                res = await self._in_the_line(res, model, images)
             if not res.url:
                 raise Unavailable(capability, [f"resolved provider '{res.provider}' has no URL to chat with"])
 
@@ -1365,6 +1526,8 @@ class Link:
                 finish_reason=(raw.get("done_reason") if res.api == "ollama" else
                                ((raw.get("choices") or [{}])[0].get("finish_reason"))),
             )
+        finally:
+            _ON_WAIT.reset(token)
 
     async def stream_chat(
         self, messages: list[dict[str, Any]], images: Optional[list[bytes]] = None,
@@ -1376,8 +1539,17 @@ class Link:
         chat_template_kwargs: Optional[dict[str, Any]] = None,
         *,
         model: Optional[str] = None,
+        need: Optional[str] = None,
+        due: Optional[float] = None,
+        work: Optional[str] = None,
+        fresh: Optional[bool] = None,
     ):
         """Yield real status/text/reasoning/tool_call/usage/finish events.
+
+        While the call waits in the family's model queue it yields ``status``
+        events with ``state`` (``waiting``, ``paused``, ``away``, ``running``),
+        ``place``, ``eta_s``, ``es``, ``en`` and ``ticket``; that wait counts
+        in neither timeout.
 
         Closing this async iterator closes the upstream response and its lease.
         No request is retried. ``timeout`` covers resolution and generation;
@@ -1393,22 +1565,25 @@ class Link:
         started = time.monotonic()
         text, reasoning, calls, usage = [], [], {}, None
         finish_reason = None
-        deadline = started + timeout
+        patience = _Patience(started + timeout)
 
         def remaining():
-            left = deadline - time.monotonic()
+            left = patience.left()
             if left <= 0:
                 raise TimeoutError("total timeout")
             return left
 
         async def bounded(awaitable):
             # Do not keep a task timeout active across a yield to the caller.
-            async with asyncio.timeout_at(deadline):
+            async with asyncio.timeout_at(patience.deadline):
                 return await awaitable
 
         remaining()
         yield {"type": "status", "state": "resolving"}
         res = await bounded(self._resolve_chat(capability, task, model))
+        if not res.resolved:
+            with modelq.task(task or "", need=need, due=due, work=work, fresh=fresh):          # not kept across a yield
+                res = await bounded(self._in_the_line(res, model, images))
         if not res.resolved or not res.url:
             raise Unavailable(capability, res.details.get("reasons", [res.reason]))
         meta = {"model": res.model, "provider": res.provider, "effort": level}
@@ -1428,21 +1603,27 @@ class Link:
             payload["stream_options"] = {"include_usage": True}
         endpoint = (_ollama_endpoint(res.url, "/api/chat") if res.api == "ollama" else
                     _openai_endpoint(res.url, "/chat/completions"))
+        near = modelq.near(endpoint)
+        ticket = modelq.new_ticket()
+        with modelq.task(task or "", need=need, due=due, work=work, fresh=fresh):
+            said = {"headers": modelq.headers(ticket=ticket, app=self.config.app or "")} if near else {}
+            asked = modelq.call(ticket, base=endpoint if near else "")
+            tell = asked.__enter__()
         remaining()
-        yield {"type": "status", "state": "waiting_backend", **meta}
         try:
+            yield {"type": "status", "state": "waiting_backend", **meta}
             async with AsyncExitStack() as stack:
                 remaining()
                 with _chat_timing.stage("lease"):
                     await bounded(stack.enter_async_context(self._load_lease(res)))
                 remaining()
                 response = await bounded(stack.enter_async_context(self._client.stream("POST", endpoint, json=payload,
-                    timeout=httpx.Timeout(None, connect=min(idle_timeout, 15.0)), **_chat_timing.http_options())))
+                    timeout=httpx.Timeout(None, connect=min(idle_timeout, 15.0)), **said, **_chat_timing.http_options())))
+                if near:
+                    modelq.learn(endpoint, str(res.model or ""), "x-hoard-ticket" in response.headers)
                 if response.status_code >= 400:
                     raw = (await bounded(response.aread())).decode("utf-8", "replace")
-                    error = BackendError(res.provider, response.status_code, raw[:300])
-                    error.body = raw[:4000]
-                    raise error
+                    raise _refused(res.provider, response.status_code, raw)
                 data_lines = []
                 lines = response.aiter_lines()
                 last_activity = None
@@ -1459,9 +1640,20 @@ class Link:
                     except StopAsyncIteration:
                         break
                     except TimeoutError as exc:
-                        if time.monotonic() >= deadline:
+                        left = patience.left()
+                        if left is not None and left <= 0:
                             raise TimeoutError("total timeout") from exc
                         raise TimeoutError("upstream inactivity timeout") from exc
+                    note = modelq.note_of(line)
+                    if note is not None:
+                        patience.told(str(note.get("state") or ""))
+                        if last_activity is not None and note.get("state") != "running":
+                            last_activity = time.monotonic()         # paused half way: it goes on where it was
+                        tell(note)
+                        yield {"type": "status", **meta, **note}
+                        continue
+                    if line.startswith("data:"):
+                        patience.told("running")
                     if res.api == "ollama":
                         raw = line.strip()
                     else:
@@ -1480,6 +1672,8 @@ class Link:
                         chunk = json.loads(raw)
                     except ValueError as exc:
                         raise BackendError(res.provider, 200, "invalid streaming JSON") from exc
+                    if isinstance(chunk, dict) and isinstance(chunk.get("error"), dict) and chunk["error"].get("message_en"):
+                        raise _refused(res.provider, 0, raw)             # the queue, in words for a person
                     if not isinstance(chunk, dict) or chunk.get("error"):
                         raise BackendError(res.provider, 200, str(chunk.get("error") if isinstance(chunk, dict) else chunk)[:300])
                     if res.api == "ollama":
@@ -1547,6 +1741,8 @@ class Link:
             exc.resolved_endpoint = resolved_endpoint
             self._chat_failure(capability, task, model, res, exc.status, getattr(exc, "body", ""))
             raise
+        finally:
+            asked.__exit__(None, None, None)
         if finish_reason is None:
             error = BackendError(res.provider, 200, "stream ended without a finish reason")
             error.resolved_endpoint = resolved_endpoint
