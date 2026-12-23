@@ -72,6 +72,7 @@ const WorkflowsScreen = lazyChunk(() => import('../screens/workflows/WorkflowsSc
 const CreatorScreen = lazyChunk(() => import('../screens/creator/CreatorScreen').then((m) => ({ default: m.CreatorScreen })));
 const OnboardingScreen = lazyChunk(() => import('../screens/Onboarding'));
 /* cmdk rides in with the first Ctrl+K, not with the page. */
+const FamilyTalk = lazyChunk(() => import('./FamilyTalk'));
 const CommandPalette = lazyChunk(() => import('./CommandPalette').then((m) => ({ default: m.CommandPalette })));
 const Tour = lazyChunk(() => import('./Tour').then((m) => ({ default: m.Tour })));
 
@@ -378,6 +379,9 @@ function RouteBody() {
 export function AppShell() {
   const setPaletteOpen = useShell((state) => state.setPaletteOpen);
   const paletteOpen = useShell((state) => state.paletteOpen);
+  const talkOpen = useShell((state) => state.talkOpen);
+  const setTalkOpen = useShell((state) => state.setTalkOpen);
+  const talkCombo = useNavCombo('talk_apps');
   const [paletteLoaded, setPaletteLoaded] = useState(false);
   useEffect(() => {
     if (paletteOpen) setPaletteLoaded(true);
@@ -434,6 +438,18 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setPaletteOpen]);
 
+  // So does talking to the apps.
+  useEffect(() => {
+    if (!talkCombo) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || !matchesCombo(event, talkCombo)) return;
+      event.preventDefault();
+      setTalkOpen(true);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [talkCombo, setTalkOpen]);
+
   // The sidebar's shortcut works on every screen. Studio's own listener takes
   // the key first while a conversation is open (it stops what it knows at the
   // window), so the sidebar never moves twice for one press.
@@ -482,6 +498,7 @@ export function AppShell() {
         {navMode === 'hidden' && <NavPeek />}
         <RouteStage />
         <LineNote />
+        {talkOpen && <Suspense fallback={null}><FamilyTalk /></Suspense>}
         {paletteLoaded && (
           <Suspense fallback={null}>
             <CommandPalette />

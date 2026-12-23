@@ -33,11 +33,14 @@ interface ShellState {
   context: ShellContext;
   layout: ShellLayout;
   paletteOpen: boolean;
+  /** Talking to the apps of the family (FamilyTalk.tsx). */
+  talkOpen: boolean;
   /** The guided tour that is running, by id (lib/tours.ts). */
   tourId: string | null;
   setContext: (patch: Partial<ShellContext>) => void;
   setLayout: (patch: Partial<ShellLayout>) => void;
   setPaletteOpen: (open: boolean) => void;
+  setTalkOpen: (open: boolean) => void;
   setTour: (id: string | null) => void;
 }
 
@@ -77,6 +80,7 @@ export const useShell = create<ShellState>((set, get) => ({
   },
   layout: readLayout(),
   paletteOpen: false,
+  talkOpen: false,
   tourId: null,
   setContext: (patch) => set({ context: { ...get().context, ...patch } }),
   setLayout: (patch) => {
@@ -85,6 +89,7 @@ export const useShell = create<ShellState>((set, get) => ({
     set({ layout });
   },
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setTalkOpen: (talkOpen) => set({ talkOpen }),
   setTour: (tourId) => set({ tourId }),
 }));
 

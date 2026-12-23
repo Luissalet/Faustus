@@ -4,14 +4,14 @@ import { DEFAULT_KEYBINDS, getKeybinds, subscribeSettings } from '../adapters/se
 import { t } from '../i18n';
 import { setNavPeek, toggleNavHidden, useNavHidden, useNavPeek } from './navSize';
 
-/** The sidebar's shortcut as the person has it in Settings, kept current when they change it. */
-export function useNavCombo(): string {
-  const [combo, setCombo] = useState(DEFAULT_KEYBINDS.toggle_nav ?? '');
+/** The sidebar's shortcut (or another one) as the person has it in Settings, kept current when they change it. */
+export function useNavCombo(action = 'toggle_nav'): string {
+  const [combo, setCombo] = useState(DEFAULT_KEYBINDS[action] ?? '');
   useEffect(() => {
     let alive = true;
     const load = () =>
       void getKeybinds().then((binds) => {
-        if (alive) setCombo(binds.toggle_nav ?? '');
+        if (alive) setCombo(binds[action] ?? '');
       });
     load();
     const off = subscribeSettings(load);
@@ -19,7 +19,7 @@ export function useNavCombo(): string {
       alive = false;
       off();
     };
-  }, []);
+  }, [action]);
   return combo;
 }
 

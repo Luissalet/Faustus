@@ -302,6 +302,9 @@ export function CommandPalette() {
           >
             {t('Search conversations')}
           </Command.Item>
+          <Command.Item value={t('Talk to the apps')} onSelect={() => { setOpen(false); useShell.getState().setTalkOpen(true); }} className="fs-palette__item" data-testid="palette-talk">
+            {t('Talk to the apps')}
+          </Command.Item>
           <Command.Item value={t('Help and tours')} onSelect={() => { setOpen(false); useShell.getState().setTour(tourForPath(pathname, search)?.id ?? 'demo'); }} className="fs-palette__item">
             {t('Help and tours')}
           </Command.Item>

@@ -92,7 +92,7 @@ import { listCheckpoints } from '../adapters/workspace';
 import { addMemory, deleteMemory, listMemories } from '../adapters/memory';
 import { createNote, deleteNote } from '../adapters/notes';
 import { getSummary } from '../adapters/board';
-import { startTour } from '../shell/store';
+import { startTour, useShell } from '../shell/store';
 import { refreshActivity, sessionActivity, useChatActivity } from '../shell/activity';
 import {
   createExternalFollowGate,
@@ -4247,6 +4247,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       if (last) void speak(last.text, { sessionId, onUnavailable: (message) => say(message, 'info') })
         .catch(() => say(t('No voice available.'), 'warning'));
     },
+    talk_apps: () => useShell.getState().setTalkOpen(true),
     incognito: () => setKnobs((k) => ({ ...k, incognito: !k.incognito })),
     settings: () => navigate('/settings'),
     focus_input: () => textareaRef.current?.focus(),

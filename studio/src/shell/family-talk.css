@@ -1,0 +1,16 @@
+/* Talking to the apps: the words, what was understood and the answer, inside the usual dialog. */
+.fs-talk__say { display: flex; align-items: center; gap: var(--fs-space-2); }
+.fs-talk__say .fs-field { flex: 1; min-inline-size: 0; }
+.fs-talk__steps, .fs-talk__lines { display: grid; margin: 0; padding: 0; list-style: none; }
+.fs-talk__steps { max-block-size: 50vh; overflow-y: auto; }
+.fs-talk__steps > li { display: flex; align-items: flex-start; gap: var(--fs-space-3); padding-block: var(--fs-space-3); max-inline-size: none; }
+.fs-talk__steps > li + li { border-block-start: 1px solid var(--fs-border); }
+.fs-talk__steps > li > div { display: grid; flex: 1; gap: var(--fs-space-1); min-inline-size: 0; }
+.fs-talk__steps p { margin: 0; color: var(--fs-text-1); overflow-wrap: anywhere; }
+.fs-talk__steps small { color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-talk__steps > li[data-ok='false'] p { color: var(--fs-text-2); }
+.fs-talk__lines { gap: var(--fs-space-1); }
+.fs-talk__lines > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--fs-space-1) var(--fs-space-2); max-inline-size: none; }
+.fs-talk__done { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); }
+.fs-talk__done p { margin: 0; overflow-wrap: anywhere; }
+.fs-talk__steps input[type='checkbox'] { accent-color: var(--fs-brand); }

@@ -5,11 +5,11 @@ import { playSharedVoice, SHARED_VOICE_PROVIDER, SharedVoiceFallback } from './s
 /** Dictation and read-aloud share Jarvis's explicit provider and cleanup rules. */
 export interface Dictation { done: Promise<string>; stop(): void; cancel(): void }
 
-export async function startDictation(lang = 'auto', signal?: AbortSignal, project?: string): Promise<Dictation> {
+export async function startDictation(lang = 'auto', signal?: AbortSignal, project?: string, /** It ends by itself when the person stops talking. */ autoStop = false): Promise<Dictation> {
   const controller = new AbortController();
   const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   const config = await capabilities('stt', combined);
-  const recording = await capture(config, { signal: combined, lang, autoStop: false, natural: true, project });
+  const recording = await capture(config, { signal: combined, lang, autoStop, natural: true, project });
   return { done: recording.done, stop: recording.stop, cancel: () => controller.abort() };
 }
 
