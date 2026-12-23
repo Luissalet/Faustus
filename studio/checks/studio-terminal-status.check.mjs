@@ -102,6 +102,9 @@ await build({ stdin: { contents: `
 import React, {useState,useEffect,useRef,useCallback} from '${pathToFileURL(join(root, 'node_modules/react/index.js')).href}';
 import {createExternalFollowGate,mayApplyExternalFollow} from './studio/src/screens/studio/externalFollow.ts';
 export function Harness({sessionId,fixture}) {
+ // Reopening a chat as it was left (memory of this window) stays empty here.
+ const reopen=0,openedBefore=new Map(),turnsOf=useRef(null),setCatchingUp=()=>{},setOpenedAs=()=>{};
+ class ApiError extends Error {}
  const {loadHistory,loadTurnStatus,blankTurn,cleanUserText,restoreFromMetadata,restoreTerminalStatus,
    metricsFrom,apply,appendSteer,readAttachmentsFor,loadAgentProgress,panelDispatch,
    refreshStaleWires,pendingOutboxFor,settleLandedOutbox,executionForSend,resolveExecutionAutonomy,
