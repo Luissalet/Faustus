@@ -13783,6 +13783,8 @@ export const es: Record<string, string> = {
   "{name} asked for a new permission it did not have before and is quarantined until approved.": "{name} ha solicitado un permiso nuevo que antes no tenía y está en cuarentena hasta que se apruebe.",
   "{name} asks you: {title}": "{name} te pregunta: {title}",
   "{name} deleted from the corpus": "{name} borrado del corpus",
+  "{name} has no connector: its folder is not known.": "{name} no tiene conector: falta saber su carpeta.",
+  "{name} has no connector: something of it is not set.": "{name} no tiene conector: le falta algún dato.",
   "{name} in the library is replaced with the flattened result. The previous pixels are gone; layers stay only in the draft and in project files.": "{name} se sustituye en la biblioteca por el resultado aplanado. Los píxeles anteriores desaparecen; las capas solo quedan en el borrador y en los archivos de proyecto.",
   "{name} installed": "{name} instalado",
   "{name} is already on this server.": "{name} ya está en este servidor.",

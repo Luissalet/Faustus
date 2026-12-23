@@ -199,7 +199,8 @@ export interface FamilyAdoption {
   reason?: string;
   added: { preset_id: string; server_id: string; name: string }[];
   linked: string[];
-  skipped: { preset_id: string; why: string }[];
+  /** `needs`: what stops an installed app from having its connector. One the person removed has none. */
+  skipped: { preset_id: string; why: string; name?: string; needs?: 'folder' | 'settings' }[];
 }
 export const addFamilyConnectors = () => post<FamilyAdoption>('/api/app-connectors/family', {}, 'connectors/family');
 

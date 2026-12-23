@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components';
-import { addFamilyConnectors, catalogSummary, type CatalogApp, type CatalogSummary } from '../../adapters/connectors';
+import { addFamilyConnectors, catalogSummary, type CatalogApp, type CatalogSummary, type FamilyAdoption } from '../../adapters/connectors';
 import { locale, t } from '../../i18n';
 
 /**
@@ -39,6 +39,7 @@ export function CatalogTable({ onNotice, onChanged }: { onNotice: (msg: string) 
   const [view, setView] = useState<CatalogSummary | null>(null);
   const [failed, setFailed] = useState('');
   const [adding, setAdding] = useState(false);
+  const [skipped, setSkipped] = useState<FamilyAdoption['skipped']>([]);
 
   const load = useCallback(() => {
     catalogSummary()
@@ -57,8 +58,10 @@ export function CatalogTable({ onNotice, onChanged }: { onNotice: (msg: string) 
     setAdding(true);
     try {
       const r = await addFamilyConnectors();
+      const left = r.skipped.filter((app) => app.needs);
+      setSkipped(left);
       if (!r.ok) onNotice(t('The Hub does not answer.'));
-      else if (r.added.length === 0) onNotice(t('Every installed app has its connector.'));
+      else if (r.added.length === 0) { if (!left.length) onNotice(t('Every installed app has its connector.')); }
       else onNotice(t('Connected: {name}', { name: r.added.map((a) => a.name).join(', ') }));
       load();
       if (r.added.length) onChanged();
@@ -80,6 +83,9 @@ export function CatalogTable({ onNotice, onChanged }: { onNotice: (msg: string) 
         </span>
         <Button size="sm" variant="secondary" label={t('Look for missing apps')} loading={adding} onClick={() => void add()} testId="catalog-add-family" />
       </div>
+      {skipped.map((app) => <p key={app.preset_id} role="status" className="fs-catalog__state" data-tone="warn" data-testid="catalog-skipped">
+        {app.needs === 'folder' ? t('{name} has no connector: its folder is not known.', { name: app.name ?? app.preset_id }) : t('{name} has no connector: something of it is not set.', { name: app.name ?? app.preset_id })}
+      </p>)}
       <table className="fs-catalog__table">
         <thead>
           <tr>

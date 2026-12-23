@@ -76,7 +76,8 @@ def plan(servers: Mapping[str, str], entries: List[Dict[str, Any]], plugins: Map
             values["APP_URL"] = str(app["app_url"])
         resolved = connectors.resolve_preset_values(preset, values, check_paths=False)
         if not resolved["ok"]:
-            steps.append({"do": "skip", "preset_id": pid, "why": "; ".join(resolved["reasons"])})
+            steps.append({"do": "skip", "preset_id": pid, "why": "; ".join(resolved["reasons"]), "name": display_name(plugin.name),
+                          "needs": "folder" if key and key in (resolved.get("missing") or []) else "settings"})
             continue
         steps.append({"do": "add", "preset_id": pid, "name": display_name(plugin.name), "values": values,
                       "transport": preset.transport, "command": resolved["command"], "args": resolved["args"],
@@ -169,7 +170,7 @@ async def adopt(manager: Any = None) -> Dict[str, Any]:
         await asyncio.gather(*(manager._connect_at_startup(row) for row in rows), return_exceptions=True)
     return {"ok": True, "added": [{"preset_id": s["preset_id"], "server_id": s["server_id"], "name": s["name"]} for s in added],
             "linked": [s["preset_id"] for s in done if s["do"] == "link"],
-            "skipped": [{"preset_id": s["preset_id"], "why": s["why"]} for s in steps if s["do"] == "skip"]}
+            "skipped": [{k: s[k] for k in ("preset_id", "why", "name", "needs") if k in s} for s in steps if s["do"] == "skip"]}
 
 
 def summary(manager: Any) -> Dict[str, Any]:
