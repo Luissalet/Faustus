@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CircleDashed, FileDiff, GitCommitHorizontal, History, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, CircleDashed, FileDiff, GitCommitHorizontal, History, ListChecks, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button, IconButton } from '../../components';
 import type { CanvasCheck, HarnessCheck, HarnessSummary } from '../../adapters/chat';
@@ -45,6 +45,51 @@ const CHECK_WORDS: Record<string, string> = {
   plan_continue: 'Continues the plan on its own',
   plan_continue_stop: 'Plan pending',
   contract_criteria: 'Requirements of the task',
+  compacted: 'Earlier part summarised to make room',
+  loop_stopped: 'Stopped: it was repeating itself',
+  plan_gap: 'Parts of the request missing from the plan',
+  teacher_takeover: 'A stronger model takes over',
+  teacher_failed: 'The stronger model did not solve it either',
+  skill_not_saved: 'Nothing new learned from this',
+  round_thinking: 'Reasoning changed for this step',
+  hooks: 'Hooks run',
+  recovery: 'Recovering from a failure',
+  todo_stall: 'The task list is not moving',
+  no_progress: 'No progress: it tries another way',
+  web_read_streak: 'Many pages read in a row',
+  empty_search: 'Searches with no results',
+  required_action: 'An action was missing',
+  thinking_length_recovery: 'The reasoning ran long: shorter from here',
+  language_mismatch: 'Another language: it writes it again in yours',
+  design_check: 'Design problems found',
+  design_pass: 'Design checked',
+  draft_first_requested: 'It writes a draft first',
+  handoff_requested: 'It leaves notes to go on later',
+};
+
+/** Why a check spoke, when the server sends a code and not a sentence. */
+const WHY_WORDS: Record<string, string> = {
+  rounds: 'more steps needed',
+  progress_continue: 'there is work left',
+  length: 'the answer was cut for its length',
+  stream_interrupted: 'the connection was cut',
+  transport_retry: 'the connection failed',
+  engine_lost_recovered: 'the model server came back',
+  image_input_refused: 'this model takes no images',
+  context_overflow_compact: 'the conversation did not fit',
+  degenerate_output_retry: 'the answer came out garbled',
+  approval_echo: 'it repeated the permission question',
+  local_no_cost_stop: 'local model, no cost',
+  completion_audit: 'it checks that nothing is missing',
+  completion_verifier: 'the last check found something',
+  contract_gap: 'a requirement is missing',
+  reference_context_echo: 'it repeated the context instead of answering',
+  reference_context_echo_clean_retry: 'it repeated the context instead of answering',
+  no_workspace_action: 'it said it would act and did not',
+  undelivered_message: 'a message it announced was not sent',
+  project_objective_unavailable: 'the project objective is not available',
+  loop_breaker_stall: 'it was going in circles',
+  time_limit: 'time ran out',
 };
 
 const GATE_WORDS: Record<string, string> = {
@@ -81,7 +126,7 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
       {checks.map((c, i) => {
         const checkpointRunning = c.status === 'checkpoint_running';
         if (checkpointRunning && i < checks.length - 1) return null;
-        const bad = ['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool', 'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial'].includes(c.status);
+        const bad = ['unverified', 'rejected', 'syntax_error', 'tests_failed', 'review_issues', 'target_substituted', 'unknown_tool', 'ui_smoke_failed', 'completion_gated', 'rewrite_policy', 'canvas_not_met', 'canvas_partial', 'loop_stopped', 'teacher_failed'].includes(c.status);
         const good = c.status === 'verified' || c.status === 'ui_smoke_ok' || c.status === 'canvas_met';
         // The design-canvas closure check (src/design_canvas_check.py) sends
         // its sentence already written in the turn's language.
@@ -94,12 +139,13 @@ export function CheckList({ checks }: { checks: HarnessCheck[] }) {
             </li>
           );
         }
-        const detail = c.status === 'completion_gated' && c.detail && GATE_WORDS[c.detail] ? t(GATE_WORDS[c.detail]) : c.detail;
+        const words = c.detail && (GATE_WORDS[c.detail] ?? WHY_WORDS[c.detail] ?? REASON_WORDS[c.detail]);
+        const detail = words ? t(words) : c.detail;
         return (
           <li key={`${c.status}-${i}`} className="fs-harness__check" data-tone={bad ? 'danger' : good ? 'success' : 'info'}>
             {good ? <ShieldCheck size={13} aria-hidden="true" /> : bad ? <ShieldAlert size={13} aria-hidden="true" /> : <CircleDashed size={13} aria-hidden="true" />}
             <span>
-              {checkpointRunning ? c.label : (CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status)}
+              {checkpointRunning ? c.label : (CHECK_WORDS[c.status] ? t(CHECK_WORDS[c.status]) : c.status.replace(/_/g, ' '))}
               {c.label && !checkpointRunning ? ` · ${c.label}` : ''}
               {c.model ? ` · ${c.model}` : ''}
               {c.reasons && c.reasons.length > 0 ? `: ${c.reasons.map((r) => (REASON_WORDS[r] ? t(REASON_WORDS[r]) : r)).join(', ')}` : ''}
@@ -153,7 +199,7 @@ export function PlanCard({ plan }: { plan: string }) {
   );
 }
 
-function ChangedFile({ path, workspace, checkpoint, onNotice }: { path: string; workspace?: string; checkpoint?: string; onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void }) {
+function ChangedFile({ path, workspace, checkpoint, onNotice, onOpen }: { path: string; workspace?: string; checkpoint?: string; onOpen?: (path: string) => void; onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void }) {
   const [diff, setDiff] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -190,6 +236,7 @@ function ChangedFile({ path, workspace, checkpoint, onNotice }: { path: string; 
       <div className="fs-harness__file-row">
         <code className="fs-harness__path">{path}</code>
         <span className="fs-turn__actions" style={{ opacity: 1 }}>
+          {onOpen && <IconButton icon={ListChecks} label={t('Keep or undo its changes one by one')} size="sm" disabled={gone} onClick={() => onOpen(path)} testId="changed-file-open" />}
           <IconButton icon={FileDiff} label={open ? t('Hide diff') : t('Show diff')} size="sm" disabled={!workspace} onClick={() => void showDiff()} />
           <IconButton icon={Undo2} label={t('Revert this file')} size="sm" disabled={!workspace || busy || gone} onClick={() => void revert()} />
         </span>
@@ -204,12 +251,14 @@ export function HarnessCard({
   checks,
   answer,
   onNotice,
+  onOpenFile,
   permissionAnswered = false,
 }: {
   summary: HarnessSummary;
   checks: HarnessCheck[];
   answer: string;
   permissionAnswered?: boolean;
+  onOpenFile?: (path: string) => void;
   onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void;
 }) {
   const [committing, setCommitting] = useState(false);
@@ -323,7 +372,7 @@ export function HarnessCard({
       {summary.mutations.length > 0 && (
         <ul className="fs-harness__files" aria-label={t('Changed files')}>
           {summary.mutations.map((path) => (
-            <ChangedFile key={path} path={path} workspace={summary.workspace} checkpoint={summary.checkpoint} onNotice={onNotice} />
+            <ChangedFile key={path} path={path} workspace={summary.workspace} checkpoint={summary.checkpoint} onNotice={onNotice} onOpen={onOpenFile} />
           ))}
         </ul>
       )}
@@ -359,6 +408,7 @@ export default function Harness(props: {
   summary?: HarnessSummary;
   permissionAnswered?: boolean;
   answer: string;
+  onOpenFile?: (path: string) => void;
   onNotice: (t: string, tone?: 'info' | 'warning' | 'danger') => void;
 }) {
   if (props.mode === 'live') {
@@ -370,7 +420,7 @@ export default function Harness(props: {
     );
   }
   if (props.summary) {
-    return <HarnessCard summary={props.summary} checks={props.checks} answer={props.answer} onNotice={props.onNotice} permissionAnswered={props.permissionAnswered} />;
+    return <HarnessCard summary={props.summary} checks={props.checks} answer={props.answer} onNotice={props.onNotice} onOpenFile={props.onOpenFile} permissionAnswered={props.permissionAnswered} />;
   }
   return <CheckList checks={props.checks} />;
 }

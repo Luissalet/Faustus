@@ -66,9 +66,9 @@
 }
 .dojo textarea { resize: vertical; }
 .dojo summary { cursor: pointer; padding: var(--fs-space-2) 0; font-weight: 600; overflow-wrap: anywhere; }
-.dojo-assignment summary { display: flex; align-items: center; gap: var(--fs-space-1); }
-.dojo-assignment summary > svg { flex: none; color: var(--fs-text-2); }
-.dojo-assignment details[open] > summary > svg { rotate: 90deg; }
+:is(.dojo-assignment, .dojo-new-round) summary { display: flex; align-items: center; gap: var(--fs-space-1); }
+:is(.dojo-assignment, .dojo-new-round) summary > svg { flex: none; color: var(--fs-text-2); }
+:is(.dojo-assignment details, .dojo-new-round)[open] > summary > svg { rotate: 90deg; }
 .dojo-status {
   display: inline-block; padding: 2px var(--fs-space-2); border: 1px solid var(--fs-border);
   border-radius: var(--fs-radius-pill); color: var(--fs-text-2); font-size: .78rem; font-weight: 600;
@@ -109,7 +109,9 @@
 .dojo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; text-align: start; }
 .dojo :is(th, td) { padding: var(--fs-space-3); border-bottom: 1px solid var(--fs-border); text-align: start; }
 .dojo th { font-weight: 600; }
-.dojo th small { display: block; color: var(--fs-text-2); font-weight: 400; }
+.dojo .dojo-rounds { flex: 1 1 320px; max-width: 640px; }
+.dojo-exams h3 { margin-top: var(--fs-space-2); }
+.dojo :is(th, td) small { display: block; color: var(--fs-text-2); font-weight: 400; }
 .dojo-ladder { display: flex; flex-wrap: wrap; padding: 0; margin: 0; list-style: none; gap: var(--fs-space-2); }
 .dojo-ladder li { padding: var(--fs-space-2); border-bottom: 1px solid var(--fs-border); color: var(--fs-text-2); }
 .dojo-ladder li[aria-current] { color: var(--fs-text-1); border-color: var(--fs-brand); font-weight: 600; }

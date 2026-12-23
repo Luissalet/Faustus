@@ -1,3 +1,4 @@
+import { ToolRouterPanel } from './ToolRouter';
 import { ChevronDown, Plus, Search, ShieldAlert, Sparkles, Star, Trash2, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, EmptyState, Skeleton } from '../../components';
@@ -143,6 +144,7 @@ export function ToolsSection({ say }: { say: (t: string) => void }) {
         )}
       </section>
       <ToolCatalogPanel say={say} />
+      <ToolRouterPanel />
       <ToolFootprintPanel />
       <ArgRulesPanel say={say} />
       <LifecycleHooksPanel say={say} />

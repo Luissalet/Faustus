@@ -11,7 +11,7 @@ import { t } from '../../i18n';
  * State and reducer only; SidePanel.tsx paints it.
  */
 
-export type PanelTab = 'outputs' | 'files' | 'sources' | 'progress' | 'agents' | 'browser' | 'doc' | 'file' | 'git' | 'board' | 'app' | 'pizarra' | 'hoja' | 'anotar';
+export type PanelTab = 'outputs' | 'files' | 'sources' | 'progress' | 'agents' | 'browser' | 'doc' | 'file' | 'git' | 'board' | 'app' | 'pizarra' | 'hoja' | 'anotar' | 'propuestas';
 export interface SurfaceRef { id: string; title: string }
 /** Tabs that open wide and can take the whole work area: the App tab, the whiteboard, the spreadsheet and Annotate. */
 export const isWideTab = (tab: PanelTab): boolean => tab === 'app' || tab === 'pizarra' || tab === 'hoja' || tab === 'anotar';

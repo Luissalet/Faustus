@@ -67,6 +67,21 @@ export async function saveWorkspaceFile(workspace:string,path:string,content:str
   return response.json();
 }
 
+/** Where the bytes of a file inside the workspace are served, for the shapes a browser draws itself. */
+export const workspaceRawUrl = (workspace: string, path: string, revision = ''): string =>
+  `/api/workspace/raw?${q({ workspace, path, v: revision })}`;
+
+/** The text a file had before a turn touched it; `exists` false when the turn created it. */
+export async function readFileBefore(workspace: string, sha: string, path: string, signal?: AbortSignal): Promise<{ text: string; exists: boolean; binary: boolean }> {
+  const raw = await getJson<{ text?: string; exists?: boolean; binary?: boolean }>(`/api/workspace/checkpoint/file?${q({ workspace, sha, path })}`, signal);
+  return { text: raw.text ?? '', exists: Boolean(raw.exists), binary: Boolean(raw.binary) };
+}
+
+/** Puts one stretch of a file back as it was; the rest of what the turn did stays. */
+export async function undoFileChange(workspace: string, path: string, revision: string, change: { start: number; now: string; was: string }): Promise<WorkspaceFileText> {
+  return (await post('/api/workspace/undo_change', { workspace, path, revision, ...change })) as unknown as WorkspaceFileText;
+}
+
 export interface FileDiff {
   git: boolean;
   diff: string;

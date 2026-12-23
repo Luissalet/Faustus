@@ -1,8 +1,8 @@
-import { Highlighter, PenTool, AppWindow, Archive, Check, Copy, FileText, FolderOpen, GitBranch, Globe, History, Kanban, ListChecks, Monitor, MessageSquarePlus, MoreHorizontal, Redo2, Save, SkipForward, Undo2, X, Users, Paperclip, Files, FolderTree, Table2 } from 'lucide-react';
+import { Highlighter, PenTool, AppWindow, Archive, Check, Copy, FileText, FolderOpen, GitBranch, Globe, History, Kanban, ListChecks, Monitor, MessageSquarePlus, MoreHorizontal, Redo2, Save, SkipForward, SquarePen, Undo2, X, Users, Paperclip, Files, FolderTree, Table2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { Button, IconButton, Menu, Popover, Skeleton } from '../../components';
-import { archiveDoc, docPdfUrl, getDoc, listDocVersions, renameDoc, restoreDocVersion, revealDoc, saveDoc, type DocVersion } from '../../adapters/documents';
+import { archiveDoc, docPdfUrl, getDoc, listDocVersions, renameDoc, restoreDocVersion, revealDoc, saveDoc, tellDecided, type DocVersion } from '../../adapters/documents';
 import { readWorkspaceFile, revealWorkspaceFile, saveWorkspaceFile, type WorkspaceFileText } from '../../adapters/workspace';
 import { ApiError } from '../../adapters/api';
 import FileTree from './FileTree';
@@ -30,6 +30,10 @@ import { ProgressList } from './ProgressList';
 import { SourceControlPanel } from '../source-control/SourceControlPanel';
 import { BoardCompact } from '../board/BoardCompact';
 import FrameSelection, {type VisualSelection} from './FrameSelection';
+import { changedBy, FileChanges } from '../beside/FileChanges';
+import { FileShape, isBytes, shapeOf } from '../beside/FileShape';
+import { ProposalsTab } from '../beside/ProposalsTab';
+import type { Proposal } from '../../adapters/proposals';
 import { aggregateFileChanges } from '../../adapters/workbenchChanges';
 import { isInsecureRemoteAccess } from '../../adapters/remoteAccess';
 import type {Turn} from './model';
@@ -59,11 +63,16 @@ export interface SidePanelProps {
   onVisualSelection?:(selection:VisualSelection)=>Promise<void>;
   /** The chat this panel belongs to (the App tab docks an app in it). */
   sessionId?: string | null;
+  /** Changes the apps propose, gathered by the Hub, and a way to ask again. */
+  proposals?: Proposal[];
+  onProposalsChanged?: () => void;
   /** `dock/message` from the framed app: text for the composer, sent right away when asked. */
   onDockMessage?: (text: string, send: boolean) => void;
 }
 
 const TABS: { id: PanelTab; label: string; icon: typeof Globe }[] = [
+  // What the family's apps have waiting: changes to keep or discard one by one (adapters/proposals.ts).
+  { id: 'propuestas', label: 'Proposals', icon: SquarePen },
   {id:'outputs',label:'Results',icon:Files},
   {id:'files',label:'Files',icon:FolderTree},
   {id:'sources',label:'Sources',icon:Paperclip},
@@ -241,6 +250,8 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
   const [versions, setVersions] = useState<DocVersion[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [occurrences, setOccurrences] = useState<{ sg: PendingSuggestion; occ: Occurrence[] } | null>(null);
+  /** What was decided here, for one step back: the suggestions and the text before, when it changed. */
+  const [decided, setDecided] = useState<{ sgs: PendingSuggestion[]; before: string | null }[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const selection = useTextSelection(doc?.id, textareaRef);
 
@@ -326,6 +337,24 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     dispatch({ type: 'suggestions', docId: doc.id, suggestions: doc.suggestions.filter((s) => !ids.includes(s.id)) });
   };
 
+  /** What the person keeps or skips teaches the family their taste; without cases it is taken back. */
+  const settle = (sgs: PendingSuggestion[], kept: boolean, before: string | null) => {
+    if (!doc.id || !sgs.length) return;
+    tellDecided(doc.id, sgs[0].id, sgs.map((sg) => ({ find: sg.find, replace: sg.replace, reason: sg.reason, kept })));
+    setDecided((all) => [...all, { sgs, before }]);
+  };
+  const undoDecision = async () => {
+    const last = decided[decided.length - 1];
+    if (!last || !doc.id || saving) return;
+    if (last.before !== null && last.before !== text) {
+      setDraftText(doc.id, last.before, { record: true });
+      if (!(await save(last.before, t("Agent's suggestion undone")))) return;
+    }
+    setDecided((all) => all.slice(0, -1));
+    tellDecided(doc.id, last.sgs[0].id, []);
+    mergeSuggestions(doc.id, last.sgs);
+  };
+
   /** Applies ONE suggestion at a known, already-disambiguated span (or the
    *  single unambiguous occurrence) — never at "the first occurrence". */
   const applyAt = async (sg: PendingSuggestion, range: DocRange | 'all') => {
@@ -335,6 +364,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
     setDraftText(doc.id, next, { record: true });
     setOccurrences(null);
     if (next !== before && !(await save(next, t("Agent's suggestion applied")))) return;
+    settle([sg], true, before);
     removeSuggestions([sg.id]);
   };
 
@@ -410,6 +440,7 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
       setDraftText(doc.id, working, { record: true });
       if (!(await save(working, t("Agent's suggestions applied")))) return;
     }
+    if (working !== text) settle(suggestions.filter((sg) => resolved.includes(sg.id)), true, text);
     if (resolved.length) removeSuggestions(resolved);
   };
 
@@ -438,10 +469,14 @@ function DocTab({ doc, dispatch, onNotice, workspace }: { doc: DocState | null; 
           <pre className="fs-panel__diff"><span className="fs-diff-del">− {current.find}</span><span className="fs-diff-add">+ {current.replace}</span></pre>
           <div className="fs-panel__row">
             <Button size="sm" variant="primary" icon={Check} label={t('Apply')} disabled={saving} onClick={() => applySuggestion(current)} />
-            <Button size="sm" icon={SkipForward} label={t('Skip')} disabled={saving} onClick={() => removeSuggestions([current.id])} />
+            <Button size="sm" icon={SkipForward} label={t('Skip')} disabled={saving} onClick={() => { settle([current], false, null); removeSuggestions([current.id]); }} />
             {suggestions.length > 1 && <Button size="sm" label={t('Apply all')} disabled={saving} onClick={() => void applyAllSuggestions()} />}
           </div>
         </div>
+      )}
+
+      {decided.length > 0 && !dirty && !doc.streaming && !occurrences && (
+        <div className="fs-panel__row"><Button size="sm" icon={Undo2} label={t('Undo the last decision')} disabled={saving} onClick={() => void undoDecision()} testId="doc-undo-decision" /></div>
       )}
 
       {selection.range && !doc.streaming && !preview && (
@@ -604,10 +639,16 @@ function ConflictView({ base, mine, theirs, saving, onKeepMine, onTakeTheirs, on
 
 /* ── File ── */
 
-function FileTab({ file,draft,dispatch, onNotice }: { file: PanelState['file']; draft?:PanelDraft; dispatch:SidePanelProps['dispatch']; onNotice: SidePanelProps['onNotice'] }) {
+function FileTab({ file,draft,dispatch, onNotice,turns,busy }: { file: PanelState['file']; draft?:PanelDraft; dispatch:SidePanelProps['dispatch']; onNotice: SidePanelProps['onNotice']; turns: Turn[]; busy: boolean }) {
   const [data, setData] = useState<WorkspaceFileText | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview,setPreview]=useState(true),[saving,setSaving]=useState(false),[reload,setReload]=useState(0);
+  const [shaped,setShaped]=useState(false);
+  const shape=file?shapeOf(file.path):null,bytes=Boolean(file&&isBytes(file.path));
+  // The answer that was being written has ended: what it did to this file is on disk now.
+  const wasBusy=useRef(busy);
+  useEffect(()=>{if(wasBusy.current&&!busy)setReload(n=>n+1);wasBusy.current=busy;},[busy]);
+  const author=useMemo(()=>(file&&!busy?changedBy(turns,file.path):null),[turns,file,busy]);
   // BENCH-04: a 409 (routes/workspace_routes.py — the file's revision moved
   // under the draft) parks the conflict here instead of discarding either
   // side; `mine` is exactly what was about to be saved.
@@ -665,12 +706,15 @@ function FileTab({ file,draft,dispatch, onNotice }: { file: PanelState['file']; 
       </p>
       {error && <p className="fs-notice" data-tone="danger">{error}</p>}
       {!data && !error && <Skeleton label={t('Reading the file')} count={8} height="16px" />}
-      {data?.binary && <p className="fs-studio__hint">{t('It is a binary file.')}</p>}
+      {data?.binary && !bytes && <p className="fs-studio__hint">{t('It is a binary file.')}</p>}
+      {data&&!data.binary&&!data.truncated&&data.revision&&author&&!draft&&!conflict&&<FileChanges key={author.checkpoint} file={file} data={data} author={author} onNotice={onNotice} onData={setData} onReload={()=>setReload(n=>n+1)} onGone={()=>dispatch({type:'forget',key:fileKey(file)})}/>}
+      {shape&&!bytes&&data&&!data.binary&&<div className="fs-panel__row"><Button size="sm" label={shaped?t('Source code'):t('Preview')} aria-pressed={shaped} onClick={()=>setShaped(v=>!v)} testId="file-shape"/></div>}
+      {(bytes||shaped)&&data&&<FileShape workspace={file.workspace} path={file.path} revision={data.revision} text={text}/>}
       {editable&&<div className="fs-panel__row"><Button label={t('Save')} disabled={!draft} loading={saving} onClick={()=>void save()}/><Button label={t(preview?'Edit':'Preview')} onClick={()=>setPreview(v=>!v)}/><Button label={t('Reload file')} disabled={saving} onClick={()=>setReload(n=>n+1)}/>{draft&&<Button label={t('Discard draft')} disabled={saving} onClick={()=>dispatch({type:'draft',key:fileKey(file),draft:null})}/>}</div>}
       {draft&&data&&draft.base!==data.text&&!conflict&&<p role="status">{t('The file changed outside this editor. Your draft is preserved.')}</p>}
       {conflict&&data&&<ConflictView base={draft?.base??data.text} mine={conflict.mine} theirs={conflict.theirs.text} saving={saving} onKeepMine={()=>void keepMine()} onTakeTheirs={takeTheirs} onCancel={()=>setConflict(null)}/>}
       {editable&&!conflict&&(preview?<div className="fs-panel__preview"><Rich text={text}/></div>:<textarea className="fs-panel__editor" aria-label={t('File content')} value={text} disabled={saving} onChange={e=>dispatch({type:'draft',key:fileKey(file),draft:{text:e.target.value,base:draft?.base??data!.text,revision:draft?.revision??data!.revision,draftId:newCompositionId()}})}/>)}
-      {data && !data.binary && !editable && (
+      {data && !data.binary && !editable && !shaped && !bytes && (
         <pre className="fs-panel__code">
           {lines.map((line, i) => (
             <span key={i} className="fs-panel__line">
@@ -772,7 +816,9 @@ function OpenDocChip({ doc, active, dispatch }: { doc: DocState; active: boolean
   );
 }
 
-export default function SidePanel({ state, dispatch, onNotice,turns,workspace,project,busy,onRerun,onVisualSelection,sessionId=null,onDockMessage }: SidePanelProps) {
+const NO_PROPOSALS: Proposal[] = [];
+
+export default function SidePanel({ state, dispatch, onNotice,turns,workspace,project,busy,onRerun,onVisualSelection,sessionId=null,onDockMessage,proposals=NO_PROPOSALS,onProposalsChanged }: SidePanelProps) {
   const dockSel=useDockSel(sessionId);
   // Annotate keeps its framed page and its open review while another tab is shown.
   const [anotarSeen,setAnotarSeen]=useState(false);
@@ -781,13 +827,14 @@ export default function SidePanel({ state, dispatch, onNotice,turns,workspace,pr
   useEffect(()=>{tabStrip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});},[state.tab]);
   const availableTabs=TABS.filter(tab=>
     (tab.id!=='doc'||state.doc) &&
+    (tab.id!=='propuestas'||proposals.length>0||state.tab==='propuestas') &&
     (tab.id!=='file'||state.file) &&
     (tab.id!=='files'||Boolean(workspace)) &&
     (tab.id!=='git'||Boolean(workspace||project)) &&
     (tab.id!=='board'||Boolean(project)),
   );
   const workers=[...new Map(turns.flatMap(turn=>turn.workers).map(worker=>[worker.id,worker])).values()];
-  const tabs = availableTabs.filter(tab => ['outputs', 'files', 'sources'].includes(tab.id) || tab.id === state.tab || (tab.id === 'progress' && state.todos.length > 0) || (tab.id === 'app' && Boolean(dockSel)) || (tab.id === 'pizarra' && Boolean(state.pizarra)) || (tab.id === 'hoja' && Boolean(state.hoja)) || (tab.id === 'agents' && workers.length > 0) || (tab.id === 'anotar' && anotarSeen));
+  const tabs = availableTabs.filter(tab => ['propuestas', 'outputs', 'files', 'sources'].includes(tab.id) || tab.id === state.tab || (tab.id === 'progress' && state.todos.length > 0) || (tab.id === 'app' && Boolean(dockSel)) || (tab.id === 'pizarra' && Boolean(state.pizarra)) || (tab.id === 'hoja' && Boolean(state.hoja)) || (tab.id === 'agents' && workers.length > 0) || (tab.id === 'anotar' && anotarSeen));
   const otherTabs = availableTabs.filter(tab => !tabs.includes(tab));
   // #247: what the current turn has read / written, for the Files tab.
   const fileMarks=useMemo(()=>turnFileMarks(turns,workspace),[turns,workspace]);
@@ -876,6 +923,7 @@ export default function SidePanel({ state, dispatch, onNotice,turns,workspace,pr
             >
               <tab.icon size={13} aria-hidden="true" />
               <span>{t(tab.label)}</span>
+              {tab.id==='propuestas'&&proposals.length>0&&<small className="fs-panel__tabcount" data-written>{proposals.length}</small>}
               {tab.id==='files'&&fileCounts.read+fileCounts.written>0&&<small className="fs-panel__tabcount" data-testid="files-tab-count" data-written={fileCounts.written>0||undefined}>{fileCounts.read+fileCounts.written}</small>}
             </button>
           ))}
@@ -927,9 +975,10 @@ export default function SidePanel({ state, dispatch, onNotice,turns,workspace,pr
             : <p>{t('No agents have worked in this conversation yet. Configure a team beside the model picker.')}</p>}
         </div>
       )}
+      {state.tab === 'propuestas' && <ProposalsTab list={proposals} reload={() => onProposalsChanged?.()} sessionId={sessionId} onNotice={onNotice} />}
       {state.tab === 'browser' && <BrowserTab state={state} dispatch={dispatch} onVisualSelection={onVisualSelection} />}
       {state.tab === 'doc' && <DocTab key={state.doc?.id||'streaming'} doc={state.doc} dispatch={dispatch} onNotice={onNotice} workspace={workspace} />}
-      {state.tab === 'file' && <FileTab key={state.file?fileKey(state.file):'none'} file={state.file} draft={state.file?state.drafts[fileKey(state.file)]:undefined} dispatch={dispatch} onNotice={onNotice} />}
+      {state.tab === 'file' && <FileTab key={state.file?fileKey(state.file):'none'} file={state.file} draft={state.file?state.drafts[fileKey(state.file)]:undefined} dispatch={dispatch} onNotice={onNotice} turns={turns} busy={busy} />}
       {state.tab === 'git' && (workspace || project) && (
         <div className="fs-panel__body">
           <SourceControlPanel compact projectId={project?.id} workspace={workspace} />

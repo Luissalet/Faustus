@@ -24,11 +24,13 @@ import { AgoraNavLink } from '../screens/agora/AgoraNavLink';
 import { ensureOverlayRoot, removeOverlayRoot } from './overlayRoot';
 import { useShell } from './store';
 import { usePlatform } from './platform';
+import { LineNote } from './LineNote';
 
 /* Studio is the single entry. Other destinations stay lazy route chunks. */
 const loadStudio = () => import('../screens/Studio');
 const StudioScreen = lazyChunk(() => loadStudio().then((m) => ({ default: m.StudioScreen })));
 const ActivityScreen = lazyChunk(() => import('../screens/Activity').then((m) => ({ default: m.ActivityScreen })));
+const TestUsersScreen = lazyChunk(() => import('../screens/test-users/TestUsers').then((m) => ({ default: m.TestUsersScreen })));
 const DojoScreen = lazyChunk(() => import('../screens/dojo/Dojo').then((m) => ({ default: m.DojoScreen })));
 const AutomationsScreen = lazyChunk(() => import('../screens/Automations').then((m) => ({ default: m.AutomationsScreen })));
 const LibraryScreen = lazyChunk(() => import('../screens/Library').then((m) => ({ default: m.LibraryScreen })));
@@ -46,7 +48,9 @@ const CompareScreen = lazyChunk(() => import('../screens/compare/Compare').then(
 const ContextScreen = lazyChunk(() => import('../screens/Context').then((m) => ({ default: m.ContextScreen })));
 const AgoraScreen = lazyChunk(() => import('../screens/Agora').then((m) => ({default: m.AgoraScreen})));
 const StateMirrorScreen = lazyChunk(() => import('../screens/StateMirror').then((m) => ({ default: m.StateMirrorScreen })));
+const ProceduresScreen = lazyChunk(() => import('../screens/procedures/Procedures').then((m) => ({ default: m.ProceduresScreen })));
 const RecipesScreen = lazyChunk(() => import('../screens/Recipes').then((m) => ({ default: m.RecipesScreen })));
+const TeachScreen = lazyChunk(() => import('../screens/Teach').then((m) => ({ default: m.TeachScreen })));
 const DeliveryScreen = lazyChunk(() => import('../screens/Delivery').then((m) => ({ default: m.DeliveryScreen })));
 const LoopCardsScreen = lazyChunk(() => import('../screens/LoopCards').then((m) => ({ default: m.LoopCardsScreen })));
 const GoldfishScreen = lazyChunk(() => import('../screens/Goldfish').then((m) => ({ default: m.GoldfishScreen })));
@@ -279,7 +283,7 @@ function RouteStage() {
     || pathname === '/agora';
   // A project's Agora (group chat) and its board use the full width.
   const projectFull = /^\/projects\/[^/]+$/.test(pathname) && /[?&](tab=(agora|objetivos|tasks|board|requisitos)|view=agora)(&|$)/.test(search);
-  const screen = pathname.startsWith('/studio') ? 'studio' : editing ? 'editor' : projectFull ? 'full' : pathname.startsWith('/activity') || pathname.startsWith('/dojo') || pathname.startsWith('/email') || pathname.startsWith('/compare') || pathname.startsWith('/council') || (pathname.startsWith('/memory') && /[?&]t=provenance/.test(search)) || (pathname.startsWith('/agents') && /[?&]t=tournament/.test(search)) || pathname.startsWith('/cookbook') || pathname.startsWith('/source-control') || pathname.startsWith('/workflows') || pathname.startsWith('/creator') || pathname.startsWith('/whatsapp') || pathname.startsWith('/brain') || pathname.startsWith('/panels') ? 'wide' : undefined;
+  const screen = pathname.startsWith('/studio') ? 'studio' : editing ? 'editor' : projectFull ? 'full' : pathname.startsWith('/activity') || pathname.startsWith('/dojo') || pathname.startsWith('/test-users') || pathname.startsWith('/email') || pathname.startsWith('/compare') || pathname.startsWith('/council') || (pathname.startsWith('/memory') && /[?&]t=provenance/.test(search)) || (pathname.startsWith('/agents') && /[?&]t=tournament/.test(search)) || pathname.startsWith('/cookbook') || pathname.startsWith('/source-control') || pathname.startsWith('/workflows') || pathname.startsWith('/creator') || pathname.startsWith('/whatsapp') || pathname.startsWith('/brain') || pathname.startsWith('/panels') ? 'wide' : undefined;
   return (
     <main className="fs-main" id="fs-main" tabIndex={-1} data-screen={screen}>
       <div className="fs-main__inner">
@@ -317,6 +321,7 @@ function RouteBody() {
         <Route path="/documents/:id" element={<DocumentScreen />} />
         <Route path="/activity" element={<ActivityScreen />} />
         <Route path="/dojo" element={<DojoScreen />} />
+        <Route path="/test-users" element={<TestUsersScreen />} />
         <Route path="/approvals" element={<ApprovalInbox />} />
         <Route path="/automations" element={<AutomationsScreen />} />
         <Route path="/notes" element={<NotesScreen />} />
@@ -331,7 +336,9 @@ function RouteBody() {
         <Route path="/agora" element={<AgoraScreen />} />
         <Route path="/state" element={<StateMirrorScreen />} />
         <Route path="/deltas" element={<DeltasScreen />} />
+        <Route path="/procedures" element={<ProceduresScreen />} />
         <Route path="/recipes" element={<RecipesScreen />} />
+        <Route path="/teach" element={<TeachScreen />} />
         <Route path="/delivery" element={<DeliveryScreen />} />
         <Route path="/loops" element={<LoopCardsScreen />} />
         <Route path="/goldfish" element={<GoldfishScreen />} />
@@ -474,6 +481,7 @@ export function AppShell() {
         )}
         {navMode === 'hidden' && <NavPeek />}
         <RouteStage />
+        <LineNote />
         {paletteLoaded && (
           <Suspense fallback={null}>
             <CommandPalette />

@@ -239,6 +239,7 @@ export default function Annotate({ sessionId, turns, workspace, documents, hidde
   useEffect(() => { setTarget(null); setNotes([]); setReview(null); void refresh(); }, [sessionId, refresh]);
   useEffect(() => { if (!hidden) void refresh(); }, [hidden, refresh]);
   useEffect(() => onSurfaceEvent(e => {
+    if (e.event === 'missed') { void refresh(); return; }
     const kind = (e.data as { kind?: string })?.kind;
     if (kind !== 'anotar') return;
     if (e.event === 'open') {

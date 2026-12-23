@@ -1,6 +1,6 @@
 import {
   Activity,
-  BookOpenCheck,
+  BookOpenCheck, Eye,
   PackageCheck,
   PanelsTopLeft,
   Repeat,
@@ -21,6 +21,7 @@ import {
   GitFork,
   Library,
   ListChecks,
+  ListTree,
   Mail,
   MessageCircle,
   Network,
@@ -34,6 +35,7 @@ import {
   Telescope,
   Columns3,
   Users,
+  UserRoundSearch,
   Scale,
   Settings2,
   Wand2,
@@ -120,6 +122,8 @@ export const TOOLS: Tool[] = [
   { path: '/research', label: 'Research', icon: Telescope },
   { path: '/compare', label: 'Compare', icon: Columns3 },
   { path: '/agora', label: 'Agora', icon: Users },
+  // Somebody new, one errand, a throwaway copy of an app (src/test_users/).
+  { path: '/test-users', label: 'Test users', icon: UserRoundSearch },
   { path: '/state', label: 'State Mirror', icon: Database },
   { path: '/deltas', label: 'Deltas', icon: GitCompare },
   { path: '/alternatives', label: 'Alternatives', icon: GitFork },
@@ -127,8 +131,12 @@ export const TOOLS: Tool[] = [
   { path: '/cookbook', label: 'Cookbook', icon: ChefHat },
   { path: '/context', label: 'Context', icon: Gauge },
   { path: '/workflows', label: 'Workflows', icon: Network },
+  // Saved procedures: repeated work that now runs without a model (src/procedures).
+  { path: '/procedures', label: 'Procedures', icon: ListTree },
   // Learned recipes: what Faustus can repeat, and what each real run verified.
   { path: '/recipes', label: 'Recipes', icon: BookOpenCheck },
+  // Tasks shown once to Baird on their way to a procedure with a name.
+  { path: '/teach', label: 'Teach a task', icon: Eye },
   // Delivery packages: editables and exports reopened from the sources and from the zip.
   { path: '/delivery', label: 'Delivery', icon: PackageCheck },
   // Loop cards: the metric of a goal, its noise and what counts as an improvement.
@@ -155,6 +163,7 @@ export const SERVER_ROUTES = [
   '/automations',
   '/activity',
   '/dojo',
+  '/test-users',
   '/notes',
   '/brain',
   '/source-control',
@@ -181,7 +190,9 @@ export const SERVER_ROUTES = [
   '/cookbook',
   '/context',
   '/workflows',
+  '/procedures',
   '/recipes',
+  '/teach',
   '/delivery',
   '/loops',
   '/goldfish',

@@ -1,0 +1,20 @@
+/* What waits for a decision beside the chat: the changes of a file, one at a time, and what the apps propose.
+   The card itself is the panel's own suggestion (studio.css). */
+.fs-changes__at { color: var(--fs-text-3); font-size: var(--fs-code-size); }
+.fs-changes__grow { flex: 1; }
+.fs-panel__suggestion .fs-panel__diff { max-block-size: 40vh; overflow: auto; }
+
+.fs-proposals { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fs-space-1); margin: 0; padding: 0; list-style: none; }
+.fs-proposals small { display: block; color: var(--fs-text-3); overflow-wrap: anywhere; }
+.fs-proposals .fs-workbench-item { inline-size: 100%; block-size: auto; }
+.fs-proposals .fs-workbench-item > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+
+.fs-file-shape { inline-size: 100%; border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); background: var(--fs-surface-1); }
+iframe.fs-file-shape { flex: 1; min-block-size: 420px; background: var(--fs-embed-page); }
+img.fs-file-shape { block-size: auto; max-inline-size: 100%; inline-size: auto; }
+.fs-file-shape__page { display: flex; flex: 1; min-block-size: 420px; }
+.fs-file-shape__page > * { flex: 1; min-inline-size: 0; }
+.fs-beside__piece { position: relative; flex: 1; min-block-size: 320px; border: 1px solid var(--fs-border); border-radius: var(--fs-radius-control); background: var(--fs-surface-1); overflow: hidden; }
+.fs-beside__piece > div { position: absolute; inset: 0; }
+.fs-beside__piece canvas { display: block; }
+.fs-beside__piece p { position: absolute; inset: auto auto 8px 12px; margin: 0; color: var(--fs-text-2); font-size: var(--fs-code-size); }

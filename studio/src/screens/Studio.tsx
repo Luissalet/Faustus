@@ -124,13 +124,19 @@ import { StudioGroupControls } from './group/StudioGroupControls';
 import { acknowledgeCoordinationAttempt, coordinationAttempt } from '../components/coordinationNavigation';
 import { Composition, nextText, type TextUpdate } from '../lib/composition';
 import { Composer, type Knobs } from './studio/Composer';
+import { QUEUE_CHANGED, Queued } from './studio/Queued';
+import { ModelAway } from './studio/ModelAway';
+import { WhereYouWere, useChatPlace } from './studio/WhereYouWere';
+import { useProposals } from './beside/ProposalsTab';
+import { LINE_BACK, lineIsOff } from '../shell/useLine';
+import { needWhileHidden } from '../adapters/liveEvents';
 import { CoordinationStatus } from './studio/CoordinationStatus';
-  import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, type Turn } from './studio/model';
+  import { apply, beginApproval, blankTurn, cleanUserText, closeApproval, restoreFromMetadata, restoreTerminalStatus, appendSteer, SCROLL_TO_TURN_EVENT, shownTurns, summariesOver, type Turn } from './studio/model';
 import { useChatPanel } from './studio/useChatPanel';
 import { isWideTab } from './studio/panel';
 import { createBoard, createSheet, listBoards, listSheets, onSurfaceEvent, useSurfaceEvents } from '../adapters/surfaces';
 import { openReview as openAnnotationReview, openTarget as openAnnotationTarget, planTitle, type AnnotateTarget } from '../adapters/annotations';
-import { openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
+import { listApps as listDockApps, openApp as openDockApp, setSel as setDockSel, useAppDockEvents } from '../adapters/appDock';
 import { AppWindow, PenTool, Bot } from 'lucide-react';
 import { ThreadAgentPanel, useThreadAgent } from './studio/ThreadAgent';
 import ChatTeam from './studio/ChatTeam';
@@ -763,6 +769,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [panel, panelDispatch] = useChatPanel(sessionId,knobs.incognito);
   // App Dock: the agent's app_open opens the App tab; its calls and `changed` reach the framed page.
   useAppDockEvents(sessionId, () => panelDispatch({ type: 'open', tab: 'app' }));
+  // While it answers, what the agent opens has to find this window, also with nobody looking at it.
+  const answering = useRef(false); answering.current = busy;
+  useEffect(() => needWhileHidden(() => answering.current), []);
   // Whiteboard and spreadsheet: a surface the agent opens or creates shows up in its tab.
   useSurfaceEvents(sessionId, (kind, id, title, focus) => panelDispatch({ type: 'surface', kind, id, title, focus }));
   // Annotate: what the agent opens with annotate_open / review_open shows up in the Annotate tab.
@@ -773,6 +782,22 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [paneKeep, setPaneKeep] = useState(false);
   useEffect(() => { if (!(panel.open && isWideTab(panel.tab))) setPaneKeep(false); }, [panel.open, panel.tab]);
   const dockWanted = params.get('dock');
+  // Where the model is loaded: beside the chat, with what was written left as it is; in its own window before there is a chat.
+  const openPrometheus = async () => {
+    try {
+      if (sessionId) {
+        const snap = await openDockApp(sessionId, 'prometheus');
+        setDockSel(sessionId, { appId: snap.app_id || 'prometheus', name: snap.name || 'Prometheus', url: snap.url || '' });
+        panelDispatch({ type: 'open', tab: 'app' });
+        return;
+      }
+      const app = (await listDockApps()).apps.find((a) => a.id === 'prometheus');
+      if (!app) throw new Error(t('it is not in the Hub'));
+      window.open(app.url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      say(t('Could not open {name}: {reason}', { name: 'Prometheus', reason: (e as Error).message }), 'danger');
+    }
+  };
   useEffect(() => {
     if (!dockWanted) return;
     if (!sessionId) { say(t(dockWanted === 'pick' ? 'Send a first message and the app picker will open beside it.' : 'Send a first message and {name} will open beside it.', { name: dockWanted })); return; }
@@ -898,6 +923,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     if (hit) setRouteId(hit.id);
   }, [routes, sessionId]);
   const current = useMemo(() => sessions?.find((s) => s.id === sessionId) ?? null, [sessions, sessionId]);
+  /* Changes the family's apps propose; the panel beside the chat keeps or discards them. */
+  const proposals = useProposals();
   const visibleSession = useRef(sessionId);
   visibleSession.current = sessionId;
   const [voiceSession, setVoiceSession] = useState<string | null>(null);
@@ -1260,6 +1287,16 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     listModels(controller.signal).then(setRoutes).catch(() => setRoutes([]));
     return () => controller.abort();
   }, []);
+  // The line is back: what failed without it is asked again.
+  useEffect(() => {
+    const back = () => {
+      setExecutionReload((n) => n + 1);
+      void listModels().then(setRoutes).catch(() => undefined);
+      void listSessions().then(setSessions).catch(() => undefined);
+    };
+    window.addEventListener(LINE_BACK, back);
+    return () => window.removeEventListener(LINE_BACK, back);
+  }, []);
 
   /* Per-session generation knobs. A brand-new chat gets its id on the first
    * send: whatever was set before that (`/think on` typed into the empty
@@ -1419,8 +1456,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [turns]);
 
   const turnsFromHistory = useCallback(
-    async (sid: string, signal?: AbortSignal) => {
-      const result = await loadHistory(sid, signal);
+    async (sid: string, signal?: AbortSignal, opening = false) => {
+      // Only opening a conversation may show the copy kept on this device: a re-read replaces what is on screen,
+      // and an older copy would take away the question and the answer so far.
+      const result = await loadHistory(sid, signal, !opening);
       // A tool approval is stored as its own short assistant message ("Allow
       // this task to continue?") right before the real answer. Reading it
       // back as a bubble of its own is noise; the answer that follows is the
@@ -1457,6 +1496,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         turn.streaming = false;
         turn.attachments = atts;
         turn.dbId = typeof m.metadata._db_id === 'string' ? m.metadata._db_id : undefined;
+        if (typeof m.metadata.folded_into === 'string') turn.foldedInto = m.metadata.folded_into;
         if (m.role === 'user') {
           // A saved steer is a steer, never the reply to a pending send: the
           // two kinds of ids are kept apart by this flag.
@@ -1469,7 +1509,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           turn.metrics = metricsFrom(m.metadata);
           return restoreFromMetadata(turn, m.metadata);
         }
-        if (m.role === 'system') {
+        if (m.role === 'system' && typeof m.metadata.fold_id === 'string') {
+          turn.folded = { id: m.metadata.fold_id, count: Number(m.metadata.summarized_count) || 1 };
+        } else if (m.role === 'system') {
           // F3: `src/condense.py::condense`'s own metadata shape —
           // `range: [start, end]`, both 0-based and inclusive.
           const range = Array.isArray(m.metadata.range) ? (m.metadata.range as unknown[]) : null;
@@ -1541,7 +1583,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     setTurns(null);
     const epoch = runEpoch.current;
     const controller = new AbortController();
-    turnsFromHistory(sessionId, controller.signal)
+    turnsFromHistory(sessionId, controller.signal, true)
       .then((result) => {
         if (controller.signal.aborted || visibleSession.current !== sessionId || runEpoch.current !== epoch || controllerRef.current) return;
         setTitle(result.name);
@@ -1612,6 +1654,24 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
+  /* Summaries of earlier messages: which ones are open, and what is drawn. */
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
+  const shown = useMemo(() => (turns ? shownTurns(turns, openFolds) : turns), [turns, openFolds]);
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
+  const toggleFold = useCallback((id: string) => {
+    pinnedRef.current = false;
+    setOpenFolds((open) => {
+      const next = new Set(open);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const revealTurn = useCallback((turn: Turn) => {
+    const over = summariesOver(turns ?? [], turn);
+    if (over.length) setOpenFolds((open) => new Set([...open, ...over]));
+  }, [turns]);
+
   /* A project's agent activity links to the exact answer: ?m=<message id>. */
   useEffect(() => {
     const m = params.get('m');
@@ -1619,14 +1679,26 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     const next = new URLSearchParams(params);
     next.delete('m');
     setParams(next, { replace: true });
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`.fs-turn[data-db-id="${CSS.escape(m)}"]`);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center' });
-      el.setAttribute('data-flash', '');
-      window.setTimeout(() => el.removeAttribute('data-flash'), 2400);
-    });
-  }, [params, setParams, turns]);
+    const wanted = turns.find((turn) => turn.dbId === m);
+    if (!wanted) return;
+    revealTurn(wanted);
+    pinnedRef.current = false;
+    // It may be under a summary or far from what is mounted: the transcript
+    // knows where every row is, and mounts it a frame or two later.
+    let tries = 0;
+    const look = () => {
+      if (tries === 1) {
+        const index = shownNow.current?.findIndex((turn) => turn.id === wanted.id) ?? -1;
+        if (index >= 0) scrollRef.current?.dispatchEvent(new CustomEvent(SCROLL_TO_TURN_EVENT, { detail: { index } }));
+      }
+      const el = tries > 1 ? document.querySelector<HTMLElement>(`.fs-turn[data-db-id="${CSS.escape(m)}"]`) : null;
+      if (el) {
+        el.setAttribute('data-flash', '');
+        window.setTimeout(() => el.removeAttribute('data-flash'), 2400);
+      } else if (tries++ < 60) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, [params, setParams, turns, revealTurn]);
 
   /* The palette's "Buscar conversaciones" lands on the filter. */
   useEffect(() => {
@@ -1825,6 +1897,17 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             const differentRow = mine.dbId
               ? mine.dbId !== theirs.dbId
               : mine.historyIndex !== undefined && mine.historyIndex !== theirs.historyIndex;
+            if (theirs.folded && !mine.folded) {
+              // The chat was summarized during the turn: what is older now
+              // sits under the summary, open if someone is reading it.
+              const older = out.slice(0, i + 1);
+              if (older.some((turn) => turn.pendingAdmission || turn.terminalRun)) break;
+              if (!pinnedRef.current) {
+                const id = theirs.folded.id;
+                setOpenFolds((open) => new Set([...open, id]));
+              }
+              return [...saved.slice(0, j + 1), ...out.slice(i + 1)];
+            }
             if (mine.role !== theirs.role || differentRow) break;
             out[i] = {
               ...mine,
@@ -3586,6 +3669,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
     let after = 0;
     for (const turn of turns ?? []) {
       if (turn.condensed) after = Math.max(after, turn.condensed.to + 1);
+      if (turn.folded) after = Math.max(after, (turn.historyIndex ?? 0) + 1);
     }
     return after;
   }, [turns]);
@@ -3864,7 +3948,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (!stopped) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
       });
     }
-    patchLast((t) => apply(t, { type: 'done' }));
+    patchLast((t) => ({ ...apply(t, { type: 'done' }), halted: 'stopped' }));
     setBusy(false);
   }, [sessionId, patchLast, say, groupId, groupConversation]);
 
@@ -3884,42 +3968,39 @@ export function StudioScreen({ groupContext }: { groupContext?: {
         if (!ok) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
       });
     }
-    patchLast((t) => apply(t, { type: 'done' }));
+    patchLast((t) => ({ ...apply(t, { type: 'done' }), halted: 'stopped' }));
     setBusy(false);
   }, [sessionId, patchLast, say]);
 
+  /* The turn stays on screen until the server says it has stopped: it keeps
+     what was written, its message id and its numbers. A tool in flight ends
+     its step first; asking a second time cuts the run without waiting. */
+  const haltAsked = useRef(false);
+  useEffect(() => { if (!busy) haltAsked.current = false; }, [busy]);
   const pauseGeneration = useCallback(() => {
-    interruptedRejoinRef.current = null;
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-    const runId = runIdRef.current;
-    runIdRef.current = null;
-    if (sessionId) {
-      void pauseChat(sessionId, runId).then((ok) => {
-        refreshActivity();
-        if (!ok) say(t('I could not stop it: it is finishing on the server. It will save what it has.'), 'warning');
-      });
-    }
-    patchLast((t) => apply(t, { type: 'done' }));
-    setBusy(false);
-  }, [sessionId, patchLast, say]);
+    const controller = controllerRef.current;
+    if (!sessionId || !controller || haltAsked.current) { stop(); return; }
+    haltAsked.current = true;
+    patchLast((turn) => (turn.streaming ? { ...turn, halting: true } : turn));
+    void pauseChat(sessionId, runIdRef.current).then((ok) => {
+      refreshActivity();
+      if (!ok && controllerRef.current === controller) stop();
+    });
+  }, [sessionId, patchLast, stop]);
 
   const cancelTask = useCallback(() => stopScoped('task'), [stopScoped]);
   const cancelWork = useCallback(() => stopScoped('work'), [stopScoped]);
 
   // "Enviar después" — held server-side, delivered as a new turn once this
   // one ends; never touches the live turn.
-  const queueSend = useCallback((text: string) => {
+  const queueSend = useCallback((text: string, composed?: string) => {
     if (!sessionId) return;
     void steerChat(sessionId, text, { runId: runIdRef.current, mode: 'queue' }).then((ok) => {
-      say(
-        ok
-          ? t('Queued — it will be sent once this turn finishes.')
-          : t('I could not queue that — nothing is running right now.'),
-        ok ? 'info' : 'warning',
-      );
+      if (!ok) { say(t('I could not queue that — nothing is running right now.'), 'warning'); return; }
+      clearSent(composed);
+      window.dispatchEvent(new Event(QUEUE_CHANGED));
     });
-  }, [sessionId, say]);
+  }, [sessionId, say, clearSent]);
 
   // H19: a "send after" message is handed to the client once its turn has
   // ended (the server never starts a turn by itself). The client sends it as
@@ -4232,6 +4313,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   }, [layout, setLayout]);
 
   const pending = Boolean(groupConversation.ask) || (turns?.length ? Boolean(turns[turns.length - 1].ask) : false);
+  const place = useChatPlace({ sessionId, title, turns, draft, off: groupMode || quickQuestion || knobs.incognito });
   const isEmpty = !sessionId && turns !== null && turns.length === 0;
   const groupSessions: ChatSession[] | null = groups?.map((group) => sessions?.find((session) => session.id === group.parentId) ?? {
     id: group.parentId, name: '[GRP] ' + group.name, model: group.participants.map(speakerName).join(', '), endpointUrl: '',
@@ -4421,7 +4503,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           {turns && turns.length > 0 && (
             <RichReply.Provider value={replyFromBlock}>
             <Transcript
-              turns={turns}
+              turns={shown ?? turns}
+              openFolds={openFolds}
+              onToggleFold={toggleFold}
+              onResume={() => { if (sessionId) void run(sessionId, t('Go on from where you left off.')); }}
               busy={busy}
               sessionId={sessionId}
               onApproval={(turn, decision) => {
@@ -4442,7 +4527,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
               onNotice={say}
               answerVersions={answerVersions}
               onUseVersion={(id) => void adoptVersion(id)}
-              onOpenFile={workspace ? (path) => panelDispatch({ type: 'file', workspace, path }) : undefined}
+              onOpenFile={workspace || turns.some((turn) => turn.summary?.workspace) ? (path, folder) => {
+                const where = folder || workspace;
+                if (where) panelDispatch({ type: 'file', workspace: where, path });
+              } : undefined}
               onOpenDoc={(docId, title) => {
                 const open = (id: string) => panelDispatch({ type: 'doc', doc: { streaming: false, id, title: '', language: '', content: '', version: 0, suggestions: [] } });
                 if (docId) { open(docId); return; }
@@ -4470,9 +4558,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             />
             </RichReply.Provider>
           )}
+          {place && sessionId && <WhereYouWere key={sessionId} sessionId={sessionId} place={place} />}
         </div>
 
-        {turns&&<MessageNavigator key={sessionId||'new'} turns={turns} scrollRef={scrollRef} onJump={()=>{pinnedRef.current=false;}}/>}
+        {turns&&<MessageNavigator key={sessionId||'new'} turns={shown??turns} all={turns} onReveal={revealTurn} scrollRef={scrollRef} onJump={()=>{pinnedRef.current=false;}}/>}
         {/* OBJ-1 in the chat: the model of this turn does not fit next to what is loaded. */}
         <VramAdmissionDialog
           blocked={turns?.map((tn) => tn.vram).find((v) => v && v.ticket !== vramAnswered) ?? null}
@@ -4560,10 +4649,12 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             brain={!knobs.noMemory && !knobs.incognito} onBrain={on => setKnobs(k => ({ ...k, noMemory: !on }))} />
         </Suspense>}
         <CoordinationStatus sessionId={sessionId} projectId={project?.id} busy={busy} />
-        {executionBlocked && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
+        {executionBlocked && !(executionFailed && lineIsOff()) && <div className="fs-studio__notice" role="status" data-testid="execution-preferences-status">
           {executionFailed ? t('Could not load project execution preferences. Your draft is kept; retry before sending.') : t('Loading project execution preferences… Your draft is kept.')}
           {executionFailed && <Button size="sm" variant="ghost" label={t('Retry')} onClick={() => setExecutionReload(value => value + 1)} />}
         </div>}
+        {!groupMode && !loadError && !lineIsOff() && <ModelAway endpointId={route?.endpointId ?? ''} model={route?.model ?? ''} held={!!route?.missing} onLoad={() => void openPrometheus()}
+          onBack={() => { if (route?.missing) void listModels(undefined, true).then(setRoutes).catch(() => undefined); }} />}
         {groupConversation.ask && <div className="fs-room__ask">
           <AskCard ask={groupConversation.ask} busy={preparingMessage}
             onAnswer={(text, optionIds) => void groupConversation.resume(text, {question_id: groupConversation.ask?.questionId,
@@ -4571,6 +4662,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             onApproval={(decision) => void groupConversation.resume('', {tool_approval_id: groupConversation.ask?.approvalId,
               tool_approval_decision: decision}).catch((error: Error) => say(error.message, 'danger'))} />
         </div>}
+        {!groupMode && <Queued sessionId={sessionId} busy={busy} onNotice={say}
+          onNow={(text) => void steerLive(text).then((ok) => { if (!ok) setDraft(draft.trim() ? `${text}\n\n${draft}` : text); })}
+          onEdit={(text) => { setDraft(draft.trim() ? `${text}\n\n${draft}` : text); textareaRef.current?.focus(); }} />}
         <Composer
           projectId={project?.id}
           draft={draft}
@@ -4615,7 +4709,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           onCancelTask={groupMode ? undefined : cancelTask}
           onCancelWork={groupMode ? undefined : cancelWork}
           onSteer={groupMode ? (text, composed) => void send(text, composed) : steerLive}
-          onQueueSend={groupMode ? (text) => void send(text) : queueSend}
+          onQueueSend={groupMode ? (text, composed) => void send(text, composed) : queueSend}
           onVoice={() => {
             if (voiceSession) { setVoiceSession(null); return; }
             void ensureSession(t('Voice conversation')).then(sid => {
@@ -4651,7 +4745,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       {chatTool && <ChatToolWorkspace tool={chatTool} onClose={() => { openChatWorkspace(null); requestAnimationFrame(() => textareaRef.current?.focus()); }} onUse={text => { setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); openChatWorkspace(null); requestAnimationFrame(() => textareaRef.current?.focus()); }} />}
       {panel.open && !chatTool && (
         <Suspense fallback={<aside className="fs-panel" aria-busy="true" />}>
-          <SidePanel state={panel} dispatch={panelDispatch} onNotice={say} turns={turns||[]} workspace={workspace} project={project} busy={busy} onRerun={rerunWorker} sessionId={sessionId} onDockMessage={(text, sendNow) => { if (sendNow) void send(text); else setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); }} onVisualSelection={async selection=>{
+          <SidePanel state={panel} dispatch={panelDispatch} onNotice={say} turns={turns||[]} workspace={workspace} project={project} busy={busy} onRerun={rerunWorker} sessionId={sessionId} proposals={proposals.list} onProposalsChanged={proposals.reload} onDockMessage={(text, sendNow) => { if (sendNow) void send(text); else setDraft(current => [current.trimEnd(), text].filter(Boolean).join('\n\n')); }} onVisualSelection={async selection=>{
             const sid=sessionId;
             const file=await selectionImage(selection);
             if(visibleSession.current!==sid)return;

@@ -8,11 +8,12 @@ import {
   copy, destinationLabel, dimensions, formatAverage, getAttempt, getExamKey, getSnapshot, modelKey, post, root, stageLabel,
   statusLabel, stopLabel, verdictLabel, type Attempt, type ExamKey, type Lesson, type Mark, type Model, type Receipt, type Section, type Snapshot,
 } from './data';
+import { Errands } from './Errands';
 import { ExamForm, GradeForm, LessonForm, MarkForm, type Mutate } from './Forms';
 import './dojo.css';
 
 const sections: [Section, string][] = [
-  ['exams', 'Exams'], ['models', 'Models'], ['lessons', 'Classes'], ['grades', 'Station grades'],
+  ['exams', 'Exams'], ['errands', 'Errands'], ['models', 'Models'], ['lessons', 'Classes'], ['grades', 'Station grades'],
 ];
 
 function when(date: string, lang: Lang) {
@@ -369,6 +370,7 @@ export function DojoScreen() {
       </div>
     </div> : <div className="dojo-empty"><ClipboardList size={26} aria-hidden="true" /><h2>{t('No exams yet')}</h2>
       <Button label={t('Create an exam')} onClick={() => setCreating(true)} /></div>)}
+    {section === 'errands' && <Errands lang={lang} busy={busy} mutate={mutate} />}
     {data && section === 'models' && <Comparisons data={data} lang={lang} />}
     {data && section === 'lessons' && <div className="dojo-stack">
       <h2>{t('Shared studio lessons')}</h2>

@@ -4,19 +4,20 @@ import {
 } from 'react';
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowDownAZ, ArrowUpZA, Baseline, Bold, ChartColumn, ChartLine, ChartPie, ChartScatter, Download, Highlighter, Italic,
-  ListFilter, Maximize2, Minimize2, PaintBucket, Percent, Plus, Redo2, Snowflake, Sigma, Undo2, Upload, WrapText, X,
+  ChevronDown, ListChecks, ListFilter, Maximize2, Minimize2, PaintBucket, Pencil, Percent, Plus, Redo2, Snowflake, Sigma, Table2, TableCellsMerge, Undo2, Upload, WrapText, X,
 } from 'lucide-react';
 import { IconButton, Menu } from '../../components';
 import {
   CLIENT_ID, editSheet, getSheet, importSheet, onSurfaceEvent, redoSheet, renameSheet, sheetCsvUrl, sheetState, sheetWindow, sheetXlsxUrl, undoSheet,
-  type HojaChanges, type HojaTab, type SurfaceActor,
+  type HojaChanges, type HojaRule, type HojaTab, type SurfaceActor,
 } from '../../adapters/surfaces';
 import {
-  DEFAULT_COL_W, DEFAULT_ROW_H, MAX_COLS, MAX_ROWS, addr, clamp, colLetters, inSel, makeAxis, normSel, parseAddr, parseTsv, planFill, rangeText, summarise,
+  DEFAULT_COL_W, DEFAULT_ROW_H, MAX_COLS, MAX_ROWS, addr, clamp, colLetters, growSel, inSel, makeAxis, mergeAt, parseAddr, parseTsv, planFill, rangeText, summarise,
   tableFromHtml, toHtmlTable, toTsv,
-  type Cell, type Sel, type Style,
+  type Cell, type Merge, type Sel, type Style,
 } from '../../lib/hojaModel';
 import HojaChart from './HojaChart';
+import { ChartPanel, FilterPanel, PivotPanel, RulePanel, type PivotField } from './HojaPanels';
 import { getLang, locale, t } from '../../i18n';
 import './hoja.css';
 
@@ -41,11 +42,27 @@ interface Editing { r: number; c: number; text: string; src: 'cell' | 'bar' }
 interface Cursor { actor: SurfaceActor; tab: string; r: number; c: number; at: number; state: 'working' | 'idle' }
 interface Ctx { x: number; y: number; kind: 'row' | 'col' | 'tab'; index: number }
 interface Prompt { title: string; label: string; initial: string; onSubmit: (value: string) => void }
+/** The small window that is open, and for the ones that hang from a cell, which. */
+type Open = { kind: 'filter'; c: number } | { kind: 'rule' } | { kind: 'pivot' } | { kind: 'chart'; id: string } | { kind: 'options'; r: number; c: number } | null;
+const NO_MERGES: Merge[] = [];
 
 const key = (r: number, c: number) => r * 20000 + c;
 
 function Tb({ pressed, ...rest }: { pressed?: boolean } & React.ComponentProps<typeof IconButton>) {
   return <span className="fs-hj-tb" data-on={pressed || undefined}><IconButton {...rest} /></span>;
+}
+
+/** A value a cell does not take, said with the rule of that cell; anything else as the server words it. */
+function refusal(error: { code: string; message: string; cell?: string }, rules: readonly HojaRule[]): string {
+  const p = error.code === 'not_accepted' && error.cell ? parseAddr(error.cell) : null;
+  const rule = p ? rules.find((d) => d.rg[0] <= p.r && p.r <= d.rg[2] && d.rg[1] <= p.c && p.c <= d.rg[3]) : undefined;
+  if (!rule) return error.message;
+  if (rule.message) return rule.message;
+  const day = (n: number) => new Date(Date.UTC(1899, 11, 30) + n * 86400000).toLocaleDateString(locale(), { timeZone: 'UTC' });
+  const show = (n: number) => (rule.type === 'date' ? day(n) : new Intl.NumberFormat(locale()).format(n));
+  const limits = [rule.min != null ? `≥ ${show(rule.min)}` : '', rule.max != null ? `≤ ${show(rule.max)}` : ''].filter(Boolean).join(' · ');
+  const kind = { list: (rule.options ?? []).slice(0, 10).join(', '), number: t('a number'), integer: t('a whole number'), date: t('a date'), text: t('a text of this length'), formula: rule.formula ?? '' }[rule.type];
+  return t('{cell} only takes: {what}', { cell: error.cell ?? '', what: kind + (limits ? ` (${limits})` : '') });
 }
 
 const inkCache = new Map<string, string | null>();
@@ -116,7 +133,10 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   const [anchor, setAnchor] = useState({ r: 1, c: 1 });
   const [focus, setFocus] = useState({ r: 1, c: 1 });
   const [whole, setWhole] = useState<Whole>(null);
-  const sel = useMemo<Sel>(() => normSel({ r0: anchor.r, c0: anchor.c, r1: focus.r, c1: focus.c }), [anchor, focus]);
+  const merges = tab?.merges ?? NO_MERGES;
+  const rulesRef = useRef<readonly HojaRule[]>([]);
+  rulesRef.current = tab?.dv ?? [];
+  const sel = useMemo<Sel>(() => growSel({ r0: anchor.r, c0: anchor.c, r1: focus.r, c1: focus.c }, whole ? NO_MERGES : merges), [anchor, focus, merges, whole]);
   const selRef = useRef(sel);
   selRef.current = sel;
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -132,6 +152,9 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   const [titleText, setTitleText] = useState(title);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const closePanel = useCallback(() => { setOpen(null); window.setTimeout(() => scrollRef.current?.focus({ preventScroll: true }), 0); }, []);
+  const [chartBox, setChartBox] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   const [renamingTab, setRenamingTab] = useState<string | null>(null);
   const clip = useRef<{ tab: string; sel: Sel; cut: boolean; text: string } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -217,7 +240,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
       sheetWindow(sheetId, tabId, ra, ca, ra + BR - 1, ca + BC - 1).then((w) => {
         const m = tabCells(w.tab);
         for (let r = ra; r < ra + BR; r += 1) for (let c = ca; c < ca + BC; c += 1) m.delete(key(r, c));
-        for (const row of w.cells) m.set(key(row[0], row[1]), { r: row[0], c: row[1], v: row[2], shown: row[3], formula: row[4], sid: row[5], ov: row[6] });
+        for (const row of w.cells) m.set(key(row[0], row[1]), { r: row[0], c: row[1], v: row[2], shown: row[3], formula: row[4], sid: row[5], ov: row[6], from: row[7], fx: row[8] });
         for (const [id, st] of Object.entries(w.styles)) styles.current.set(Number(id), st);
         blocks.current.set(`${w.tab}:${bk}`, 'done');
         bump();
@@ -248,6 +271,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   /* what the agent and other windows do */
   useEffect(() => onSurfaceEvent((ev) => {
     const d = ev.data;
+    if (ev.event === 'missed') { blocks.current.clear(); setFetchTick((n) => n + 1); void reloadTabs().then(bump).catch(() => undefined); return; }
     if (d.kind !== 'hoja' || d.id !== sheetId) return;
     if (ev.event === 'cells') {
       if (d.origin === CLIENT_ID) return;
@@ -318,12 +342,13 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
       try {
         const res = await editSheet(sheetId, ops, tabIdRef.current);
         stale(res, CLIENT_ID);
-        if (res.error) onNotice(res.error.message, 'danger');
+        if (res.error) { onNotice(refusal(res.error, rulesRef.current), 'danger'); blocks.current.clear(); setFetchTick((n) => n + 1); }   // what was drawn ahead of the answer goes back
         setSave(res.error ? 'error' : 'saved');
         after?.();
       } catch (e) {
         setSave('error');
         onNotice((e as Error).message, 'danger');
+        blocks.current.clear();
         setFetchTick((n) => n + 1);
       }
     });
@@ -383,11 +408,13 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
     const vx = e.clientX - box.left, vy = e.clientY - box.top;
     const x = fc && vx < frozenW ? vx : vx + el.scrollLeft;
     const y = fr && vy < frozenH ? vy : vy + el.scrollTop;
-    return { r: rowAxis.at(y), c: colAxis.at(x) };
+    const p = { r: rowAxis.at(y), c: colAxis.at(x) };
+    const m = mergeAt(merges, p.r, p.c);
+    return m ? { r: m[0], c: m[1] } : p;
   };
   const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.fs-hj-edit, .fs-hj-chart, .fs-hj-menu')) return;
+    if (target.closest('.fs-hj-edit, .fs-hj-chart, .fs-hj-menu, .fs-hj-cellbtn, .fs-hj-options')) return;
     if (e.button === 2) { const p = hit(e); if (!inSel(sel, p.r, p.c)) moveTo(p.r, p.c); return; }
     if (e.button !== 0) return;
     const el = e.currentTarget;
@@ -441,6 +468,28 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
     }
   };
 
+  /* charts: carried by their frame, sized from the corner */
+  const dragChart = (e: RPointerEvent<HTMLElement>, id: string, box: { x: number; y: number; w: number; h: number }, sizing: boolean) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault(); e.stopPropagation();
+    const target = e.currentTarget, x0 = e.clientX, y0 = e.clientY;
+    target.setPointerCapture(e.pointerId);
+    const at = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      return sizing ? { ...box, w: clamp(box.w + dx, 180, 2400), h: clamp(box.h + dy, 120, 1800) } : { ...box, x: Math.max(0, box.x + dx), y: Math.max(0, box.y + dy) };
+    };
+    const move = (ev: PointerEvent) => setChartBox({ id, ...at(ev) });
+    const up = (ev: PointerEvent) => {
+      target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up);
+      const next = at(ev);
+      if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 3) { setChartBox(null); return; }
+      const op = sizing ? { w: Math.round(next.w), h: Math.round(next.h) } : { at: addr(rowAxis.at(next.y + 1), colAxis.at(next.x + 1)) };
+      setChartBox({ id, ...next });
+      void run([{ op: 'chart', id, ...op }]).then(() => reloadTabs()).then(() => setChartBox(null), () => setChartBox(null));
+    };
+    target.addEventListener('pointermove', move); target.addEventListener('pointerup', up);
+  };
+
   /* column / row headers */
   const startResize = (e: RPointerEvent<HTMLElement>, axis: 'col' | 'row', index: number) => {
     e.stopPropagation(); e.preventDefault();
@@ -485,6 +534,26 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
     const single = sel.r0 === sel.r1 && sel.c0 === sel.c1 || whole === 'col';
     const range = single ? usedRange() : rangeText(sel);
     void run([{ op: 'sort', range, by: colLetters(anchor.c), desc, header: single ? hasHeader() : false }]);
+  };
+  const single = sel.r0 === sel.r1 && sel.c0 === sel.c1;
+  const onlyMerge = merges.some((m) => m[0] === sel.r0 && m[1] === sel.c0 && m[2] === sel.r1 && m[3] === sel.c1);
+  const ruleAt = (r: number, c: number) => (tab?.dv ?? []).find((d) => d.rg[0] <= r && r <= d.rg[2] && d.rg[1] <= c && c <= d.rg[3]) ?? null;
+  const activeRule = ruleAt(anchor.r, anchor.c);
+  const filterBy = tab?.filter ? (tab.filter.by ?? [tab.filter]) : [];
+  /** The columns of the data around the selection, with what they hold, for the summary. */
+  const pivotFields = (): PivotField[] => {
+    const m = cells.current.get(tabId);
+    if (!m || !tab) return [];
+    const out: PivotField[] = [];
+    for (let c = 1; c <= tab.used[1]; c += 1) {
+      const head = m.get(key(1, c));
+      if (!head?.shown) continue;
+      let sample: Cell | undefined;
+      for (let r = 2; r <= Math.min(tab.used[0], BR) && !sample; r += 1) { const x = m.get(key(r, c)); if (x && x.v != null && x.v !== '') sample = x; }
+      const date = typeof sample?.v === 'number' && /[ymd]/i.test(styleOf(sample)?.nf ?? '');
+      out.push({ name: head.shown, date, number: typeof sample?.v === 'number' && !date });
+    }
+    return out;
   };
   const chartOf = (type: string) => {
     const single = sel.r0 === sel.r1 && sel.c0 === sel.c1;
@@ -544,7 +613,15 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
     if (editingRef.current || (e.target as HTMLElement).closest('input, textarea')) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
-    const step = (dr: number, dc: number) => { e.preventDefault(); const f = e.shiftKey ? focus : anchor; moveTo(f.r + dr, f.c + dc, e.shiftKey); };
+    const step = (dr: number, dc: number) => {
+      e.preventDefault();
+      const f = e.shiftKey ? focus : anchor;
+      const from = mergeAt(merges, f.r, f.c);          // out of a merged block by its edge, into another by its first cell
+      const r = (dr > 0 && from ? from[2] : f.r) + dr, c = (dc > 0 && from ? from[3] : f.c) + dc;
+      const into = mergeAt(merges, Math.max(1, r), Math.max(1, c));
+      moveTo(into ? into[0] : r, into ? into[1] : c, e.shiftKey);
+    };
+    if (e.altKey && k === 'ArrowDown' && activeRule?.options) { e.preventDefault(); setOpen({ kind: 'options', r: anchor.r, c: anchor.c }); return; }
     if (mod) {
       const low = k.toLowerCase();
       if (low === 'z') { e.preventDefault(); void history(e.shiftKey ? 'redo' : 'undo'); return; }
@@ -575,7 +652,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
       case 'F2': e.preventDefault(); return startEdit(anchor.r, anchor.c);
       case 'Delete': case 'Backspace':
         e.preventDefault(); void run([{ op: 'clear', range: rangeArg(), what: 'values' }]); return;
-      case 'Escape': clip.current = null; return;
+      case 'Escape': clip.current = null; setOpen(null); return;
       default:
         if (k.length === 1 && !e.altKey) { e.preventDefault(); startEdit(anchor.r, anchor.c, k); }
     }
@@ -606,12 +683,14 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   };
 
   /* ── drawing ── */
-  const filterCol = tab?.filter?.col ?? 0;
   const now = Date.now();
   const drawCell = (r: number, c: number, layer: string) => {
-    const h = rowAxis.size(r);
-    if (h === 0) return null;
+    const block = merges.length ? mergeAt(merges, r, c) : undefined;
+    if (block && (block[0] !== r || block[1] !== c)) return null;
+    const h = block ? rowAxis.start(block[2] + 1) - rowAxis.start(r) : rowAxis.size(r);
+    if (h <= 0) return null;
     const cell = cellAt(r, c);
+    const filterHead = tab?.filter && tab.filter.rg[0] === r && tab.filter.rg[1] <= c && c <= tab.filter.rg[3];
     const st = styleOf(cell);
     const isSel = inSel(sel, r, c);
     const isActive = r === anchor.r && c === anchor.c;
@@ -619,17 +698,25 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
     const v = cell?.v;
     const align = st?.al ? (st.al === 'l' ? 'left' : st.al === 'c' ? 'center' : 'right') : typeof v === 'number' ? 'right' : typeof v === 'boolean' || (typeof v === 'string' && v.startsWith('#') && v === cell?.shown) ? 'center' : 'left';
     const wasFresh = fresh.current.get(key(r, c));
-    const isLastSel = isSel && !whole && !editing && r === sel.r1 && c === sel.c1;
+    const endR = block ? block[2] : r, endC = block ? block[3] : c;
+    const isLastSel = isSel && !whole && !editing && endR === sel.r1 && endC === sel.c1;
     return (
       <div
         key={`${layer}${r}:${c}`} className="fs-hj-c" data-cell={addr(r, c)} data-sel={isSel || undefined} data-active={isActive || undefined}
-        data-top={(isSel && r === sel.r0) || undefined} data-bottom={(isSel && r === sel.r1) || undefined} data-left={(isSel && c === sel.c0) || undefined} data-right={(isSel && c === sel.c1) || undefined}
+        data-top={(isSel && r === sel.r0) || undefined} data-bottom={(isSel && endR === sel.r1) || undefined} data-left={(isSel && c === sel.c0) || undefined} data-right={(isSel && endC === sel.c1) || undefined}
+        data-merged={block ? true : undefined} data-bad={cell?.ov?.bad ? true : undefined} title={cell?.ov?.bad ? t('Not one of the accepted values') : undefined}
         data-fill={isFill || undefined} data-err={(typeof v === 'string' && v.startsWith('#') && v === cell?.shown) || undefined}
         data-fresh={(wasFresh && now - wasFresh < 900) || undefined} data-fcol={c <= fc || undefined} data-frow={r <= fr || undefined}
-        style={{ left: colAxis.start(c), top: rowAxis.start(r), width: colAxis.size(c), height: h, textAlign: align, ...cssFor(st, cell?.ov ?? null) }}
+        style={{ left: colAxis.start(c), top: rowAxis.start(r), width: block ? colAxis.start(block[3] + 1) - colAxis.start(c) : colAxis.size(c), height: h, textAlign: align, ...cssFor(st, cell?.ov ?? null) }}
       >
         <span className="fs-hj-t">{cell?.shown ?? ''}</span>
-        {r === 1 && filterCol === c && <span className="fs-hj-filter" aria-hidden="true"><ListFilter size={11} /></span>}
+        {filterHead && (
+          <button type="button" className="fs-hj-cellbtn" data-on={filterBy.some((f) => f.col === c) || undefined} aria-label={t('Filter {col}', { col: cell?.shown || colLetters(c) })} data-testid={`hoja-filter-${colLetters(c)}`}
+            onClick={() => setOpen({ kind: 'filter', c })}><ListFilter size={11} aria-hidden="true" /></button>
+        )}
+        {isActive && !editing && activeRule?.options && (
+          <button type="button" className="fs-hj-cellbtn" data-on="true" aria-label={t('Choose a value')} data-testid="hoja-options-open" onClick={() => setOpen({ kind: 'options', r, c })}><ChevronDown size={12} aria-hidden="true" /></button>
+        )}
         {isLastSel && <span className="fs-hj-fh" data-handle="1" />}
       </div>
     );
@@ -637,15 +724,19 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   const drawRange = (ra: number, rb: number, ca: number, cb: number, layer: string) => {
     const out = [];
     for (let r = ra; r <= rb; r += 1) for (let c = ca; c <= cb; c += 1) out.push(drawCell(r, c, layer));
+    // a merged block that starts above or left of what is in view is still seen
+    for (const [r0, c0, r1, c1] of merges) if (r0 <= rb && r1 >= ra && c0 <= cb && c1 >= ca && (r0 < ra || c0 < ca)) out.push(drawCell(r0, c0, layer));
     return out;
   };
 
   const chartsOf = (tb: HojaTab) => tb.charts.map((ch) => {
     const p = ch.at ? parseAddr(ch.at) : null;
-    const x = p ? colAxis.start(p.c) : 40, y = p ? rowAxis.start(p.r) : 40;
+    const box = chartBox?.id === ch.id ? chartBox : { x: p ? colAxis.start(p.c) : 40, y: p ? rowAxis.start(p.r) : 40, w: ch.w, h: ch.h };
     return (
-      <div key={ch.id} className="fs-hj-chart" style={{ left: x, top: y, width: ch.w, height: ch.h }} data-testid="hoja-chart">
-        <HojaChart chart={ch} />
+      <div key={ch.id} className="fs-hj-chart" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} data-testid="hoja-chart" onPointerDown={(e) => dragChart(e, ch.id, box, false)} onDoubleClick={() => setOpen({ kind: 'chart', id: ch.id })}>
+        <HojaChart chart={{ ...ch, w: box.w, h: box.h }} />
+        <button type="button" className="fs-hj-chart-x fs-hj-chart-edit" aria-label={t('Edit the chart')} title={t('Edit the chart')} data-testid="hoja-chart-edit" onClick={() => setOpen({ kind: 'chart', id: ch.id })}><Pencil size={12} aria-hidden="true" /></button>
+        <span className="fs-hj-chart-size" aria-hidden="true" data-testid="hoja-chart-size" onPointerDown={(e) => dragChart(e, ch.id, box, true)} />
         <button type="button" className="fs-hj-chart-x" aria-label={t('Remove the chart')} title={t('Remove the chart')} onClick={() => void run([{ op: 'chart_delete', id: ch.id }])}><X size={12} aria-hidden="true" /></button>
       </div>
     );
@@ -660,7 +751,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
   }, [sel, tabId, tick]);
 
   const num4 = new Intl.NumberFormat(locale(), { maximumFractionDigits: 4 });
-  const barText = editing ? editing.text : rawOf(active);
+  const barText = editing ? editing.text : active?.fx ?? rawOf(active);
   const nameBox = whole === 'col' ? `${colLetters(sel.c0)}:${colLetters(sel.c1)}` : whole === 'row' ? `${sel.r0}:${sel.r1}` : rangeText(sel);
   const colHeads = [];
   const colList: number[] = [];
@@ -794,10 +885,12 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
         <IconButton icon={ArrowDownAZ} label={t('Sort A to Z')} size="sm" onClick={() => sortBy(false)} testId="hoja-sort-asc" />
         <IconButton icon={ArrowUpZA} label={t('Sort Z to A')} size="sm" onClick={() => sortBy(true)} />
         <Tb icon={ListFilter} label={tab?.filter ? t('Clear the filter') : t('Filter this column')} size="sm" pressed={!!tab?.filter} testId="hoja-filter"
-          onClick={() => (tab?.filter ? void run([{ op: 'filter', clear: true }]) : setPrompt({
-            title: t('Filter'), label: t('Show only rows of column {col} where it is (for example >10, Madrid)', { col: colLetters(anchor.c) }), initial: '',
-            onSubmit: (v) => void run([{ op: 'filter', range: usedRange(), column: colLetters(anchor.c), where: v }]),
-          }))} />
+          onClick={() => (tab?.filter ? void run([{ op: 'filter', clear: true }]) : setOpen({ kind: 'filter', c: anchor.c }))} />
+        <Tb icon={TableCellsMerge} label={onlyMerge ? t('Split the cells') : t('Merge the cells')} size="sm" pressed={onlyMerge} testId="hoja-merge"
+          onClick={() => { if (onlyMerge || !single) void run([{ op: onlyMerge ? 'unmerge' : 'merge', range: rangeText(sel) }]); else onNotice(t('Select the cells to merge.'), 'info'); }} />
+        <Tb icon={ListChecks} label={t('Accepted values')} size="sm" pressed={!!activeRule} testId="hoja-rule" onClick={() => setOpen({ kind: 'rule' })} />
+        <IconButton icon={Table2} label={t('Summarise the data')} size="sm" testId="hoja-pivot"
+          onClick={() => (pivotFields().length ? setOpen({ kind: 'pivot' }) : onNotice(t('The first row needs the name of each column.'), 'info'))} />
         <Tb icon={Snowflake} label={fr || fc ? t('Unfreeze panes') : t('Freeze the top row')} size="sm" pressed={!!(fr || fc)} onClick={() => void run([{ op: 'freeze', rows: fr || fc ? 0 : 1, cols: 0 }])} testId="hoja-freeze" />
         <Menu testId="hoja-cond" trigger={<IconButton icon={Highlighter} label={t('Conditional formatting')} size="sm" />} items={[
           { label: t('Colour scale'), onSelect: () => void run([{ op: 'cond', range: rangeArg(), rule: 'scale', scale: ['white', 'green'] }]) },
@@ -823,7 +916,8 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
         <span className="fs-hj-name" data-testid="hoja-name" aria-label={t('Selected cells')}>{nameBox}</span>
         <span className="fs-hj-fxl" aria-hidden="true">fx</span>
         <input
-          className="fs-hj-formula" data-testid="hoja-formula" aria-label={t('Formula bar')} spellCheck={false} value={barText}
+          className="fs-hj-formula" data-testid="hoja-formula" aria-label={t('Formula bar')} spellCheck={false} value={barText} data-from={(!editing && active?.from) || undefined}
+          title={!editing && active?.from ? t('Filled by the formula of {cell}', { cell: active.from }) : undefined}
           onFocus={() => { if (!editingRef.current) startEdit(anchor.r, anchor.c, undefined, 'bar'); }}
           onChange={(e) => setEditing({ r: editing?.r ?? anchor.r, c: editing?.c ?? anchor.c, text: e.target.value, src: 'bar' })}
           onKeyDown={(e) => {
@@ -843,7 +937,7 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
           onScroll={(e) => { const el = e.currentTarget; setView((v) => (v.left === el.scrollLeft && v.top === el.scrollTop ? v : { ...v, left: el.scrollLeft, top: el.scrollTop })); }}
           onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onKeyDown={onKeyDown}
           
-          onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('.fs-hj-edit, .fs-hj-chart')) return; const p = hit(e); startEdit(p.r, p.c); }}
+          onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('.fs-hj-edit, .fs-hj-chart, .fs-hj-cellbtn, .fs-hj-options')) return; const p = hit(e); startEdit(p.r, p.c); }}
           onContextMenu={(e) => e.preventDefault()}
         >
           <div className="fs-hj-sizer" style={{ width: colAxis.total, height: rowAxis.total }}>
@@ -858,6 +952,22 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
               ))}
               {editBox}
             </div>
+            {open?.kind === 'options' && activeRule?.options && (
+              <div className="fs-hj-layer fs-hj-over">
+                <div className="fs-hj-menu fs-hj-options" role="listbox" aria-label={t('Choose a value')} data-testid="hoja-options" style={{ left: colAxis.start(open.c), top: rowAxis.start(open.r) + rowAxis.size(open.r), minWidth: colAxis.size(open.c) }}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    const items = [...e.currentTarget.querySelectorAll('button')], i = items.indexOf(document.activeElement as HTMLButtonElement);
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+                    else if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
+                  }}>
+                  {activeRule.options.map((o) => (
+                    <button key={o} type="button" role="option" aria-selected={o === active?.shown} ref={o === (activeRule.options?.includes(active?.shown ?? '') ? active?.shown : activeRule.options?.[0]) ? (el) => el?.focus({ preventScroll: true }) : undefined}
+                      onClick={() => { putLocal(open.r, open.c, o); void run([{ op: 'set', at: addr(open.r, open.c), values: [[o]] }]); closePanel(); }}>{o}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             {fr > 0 && <div className="fs-hj-layer fs-hj-frozen-rows" style={{ height: frozenH }}>{drawRange(1, fr, Math.max(c0v, fc + 1), c1v, 'r')}</div>}
             {fc > 0 && <div className="fs-hj-layer fs-hj-frozen-cols" style={{ width: frozenW }}>{drawRange(Math.max(r0v, fr + 1), r1v, 1, fc, 'c')}</div>}
             {fr > 0 && fc > 0 && <div className="fs-hj-layer fs-hj-frozen-corner" style={{ width: frozenW, height: frozenH }}>{drawRange(1, fr, 1, fc, 'x')}</div>}
@@ -895,6 +1005,27 @@ export default function Hoja({ sheetId, title, sessionId, hidden, maximized, onT
             <button key={it.label} type="button" role="menuitem" data-danger={it.danger || undefined} onClick={() => { setCtx(null); it.run(); }}>{it.label}</button>
           ))}
         </div>
+      )}
+      {open?.kind === 'filter' && tab && (
+        <FilterPanel sheetId={sheetId} tab={tabId} column={colLetters(open.c)} range={tab.filter?.range ?? usedRange()} where={filterBy.find((f) => f.col === open.c)?.where ?? ''}
+          style={{ insetInlineStart: clamp(ROW_HEAD_W + colAxis.start(open.c) - (open.c <= fc ? 0 : view.left), 8, Math.max(8, view.w + ROW_HEAD_W - 270)) }} onClose={closePanel}
+          onApply={(op) => { closePanel(); void run([{ op: 'filter', ...op }]); }} onSort={(desc) => { closePanel(); void run([{ op: 'sort', range: tab.filter?.range ?? usedRange(), by: colLetters(open.c), desc, header: true }]); }}
+          onClear={filterBy.some((f) => f.col === open.c) ? () => { closePanel(); void run([{ op: 'filter', clear: true, column: colLetters(open.c) }]); } : null} />
+      )}
+      {open?.kind === 'rule' && (
+        <RulePanel range={activeRule && single ? activeRule.range : rangeArg()} rule={activeRule} onClose={closePanel} onApply={(op) => { closePanel(); void run([{ op: 'validate', ...op }]); }}
+          onClear={activeRule ? () => { closePanel(); void run([{ op: 'validate', clear: true, range: activeRule.range }]); } : null} />
+      )}
+      {open?.kind === 'pivot' && tab && (
+        <PivotPanel fields={pivotFields()} range={usedRange()} onClose={closePanel} onApply={(op) => {
+          closePanel();
+          const before = new Set(tabs.map((x) => x.id));
+          void run([{ op: 'pivot', ...op, source: `'${tab.name.replace(/'/g, "''")}'!${String(op.source)}`, to: t('Summary of {tab}', { tab: tab.name }) + (tabs.some((x) => x.name === t('Summary of {tab}', { tab: tab.name })) ? ` ${tabs.length + 1}` : '') }])
+            .then(() => reloadTabs()).then((r) => { const made = r.tabs.find((x) => !before.has(x.id)); if (made) { setTabId(made.id); moveTo(1, 1); scrollRef.current?.scrollTo(0, 0); } }).catch(() => undefined);
+        }} />
+      )}
+      {open?.kind === 'chart' && tab?.charts.some((c) => c.id === open.id) && (
+        <ChartPanel chart={tab.charts.find((c) => c.id === open.id) as (typeof tab.charts)[number]} onClose={closePanel} onApply={(op) => { closePanel(); void run([{ op: 'chart', ...op }]); }} />
       )}
       {prompt && (
         <form className="fs-hj-prompt" role="dialog" aria-label={prompt.title} onSubmit={(e) => { e.preventDefault(); const v = (new FormData(e.currentTarget).get('v') as string) ?? ''; const p = prompt; setPrompt(null); if (v.trim()) p.onSubmit(v.trim()); }}>

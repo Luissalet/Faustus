@@ -95,8 +95,8 @@
 3D projects, analysis and jobs	Proyectos 3D, análisis y trabajos
 4× resample	Remuestrear 4×
 993 for IMAPS, 143 for plain or STARTTLS.	993 para IMAPS, 143 para plano o STARTTLS.
-@ file mentions	Menciones de archivos con @
-@file	@archivo
+@ file mentions	Menciones de ficheros con @
+@file	@fichero
 A CUDA process always parks a few hundred MB here — that is not a spill.	Un proceso CUDA siempre aparca aquí unos cientos de MB — eso no es un desbordamiento.
 A ChatGPT or Claude conversations.json, a folder of LM Studio chats, or one of this app’s own JSON exports. Nothing is written until you have seen the preview.	Un conversations.json de ChatGPT o Claude, una carpeta de chats de LM Studio o una de las exportaciones JSON de esta app. No se escribe nada hasta que hayas visto la vista previa.
 A GPU without a stable identity cannot be reconciled (index {idx})	Una GPU sin identidad estable no se puede reconciliar (índice {idx})
@@ -119,8 +119,8 @@ A declared capability is not a tool and a completion mode is not a permission: w
 A dispatched job (Fable workers, above) stops its verification fix loop as soon as the rounds stop producing change — the size, edit distance and similarity of successive rounds. `fix_rounds` becomes a maximum instead of an exact count, and a request may ask for up to 4 of them. Off = the fixed counter, capped at 2.	Deja de arreglar cuando las rondas ya no cambian nada. fix_rounds pasa a ser un máximo, de 4 como mucho. Apagado, un número fijo de 2 como mucho.
 A dot marks the ones you have already seen. `/tours reset` offers them again.	Un punto marca las que ya has visto. `/tours reset` vuelve a ofrecerlas.
 A driver and a navigator on one task.	Un piloto y un copiloto sobre una tarea.
-A durable room where several models think, object and review the same matter, and exactly one of them owns each task and each file. Unlike the tournament, a council can also WRITE: in the collaborate and pair policies the designated driver edits the workspace behind a claim, and reviewers stay read-only.	Una sala donde varios modelos piensan y discuten lo mismo, y uno solo lleva cada tarea y cada archivo. En colaborar y en pareja, quien conduce puede escribir; quien revisa solo lee.
-A file from this computer…	Un archivo de este equipo…
+A durable room where several models think, object and review the same matter, and exactly one of them owns each task and each file. Unlike the tournament, a council can also WRITE: in the collaborate and pair policies the designated driver edits the workspace behind a claim, and reviewers stay read-only.	Una sala donde varios modelos piensan y discuten lo mismo, y uno solo lleva cada tarea y cada fichero. En colaborar y en pareja, quien conduce puede escribir; quien revisa solo lee.
+A file from this computer…	Un fichero de este equipo…
 A finding is a claim with evidence behind it, posted while work is in flight. Nothing is being served right now.	Un hallazgo es una afirmación con pruebas detrás, publicada mientras el trabajo está en marcha. Ahora mismo no se está sirviendo ninguno.
 A finished dispatched job carries a proof packet: proved (the verification passed and every claimed file really changed), partial (something is unaccounted for), unproved (nothing ran that could show it — honest, not a failure) or contradicted (the disk or the tests say otherwise), with the confidence and a named reason for every point it lost. Off = the job answers exactly what it answered before.	Un trabajo terminado dice si está probado, a medias, sin probar o si las pruebas dicen lo contrario, con el motivo. Apagado, responde como antes.
 A fortune cookie.	Una galleta de la suerte.
@@ -178,7 +178,7 @@ A rule with this id already exists.	Ya existe una regla con este id.
 A rule, a path, a session…	Una regla, una ruta, una sesión…
 A second run starts in parallel and both write their results.	Arranca una segunda ejecución en paralelo y las dos escriben su resultado.
 A session was detected, but environment settings may change the access method. Review the client configuration.	Se detectó una sesión, pero la configuración del entorno puede cambiar la vía de acceso. Revisa la configuración del cliente.
-A shell command like 'python server.py' or 'npm run dev', or the same launch inside the python tool via subprocess/os.system/runpy, whose target lives in exactly one subfolder runs from there (the result says so); with several candidates they are listed instead.	Un comando como 'python server.py' cuyo archivo está en una sola subcarpeta se lanza desde ella, y se dice. Si hay varias, se enseñan.
+A shell command like 'python server.py' or 'npm run dev', or the same launch inside the python tool via subprocess/os.system/runpy, whose target lives in exactly one subfolder runs from there (the result says so); with several candidates they are listed instead.	Un comando como 'python server.py' cuyo fichero está en una sola subcarpeta se lanza desde ella, y se dice. Si hay varias, se enseñan.
 A short instruction the writing tools receive.	Instrucción breve que reciben las herramientas de escritura.
 A snapshot before the first change of every turn, so you can restore without git.	Una instantánea antes del primer cambio de cada turno, para restaurar sin git.
 A source that is not answering does not freeze what it last said: every field it owns ages to stale on its own, which is why a panel can be honest about a probe that died.	Una fuente que no responde no congela lo último que dijo: cada campo suyo envejece hasta quedar obsoleto por sí solo, y por eso un panel puede ser honesto sobre una sonda que se murió.
@@ -321,7 +321,7 @@ Add server	Añadir servidor
 Add something above in your own words or with N.	Añade algo arriba en tus palabras o con N.
 Add step	Añadir paso
 Add the contact	Añadir el contacto
-Add the first one above, or import one from the sidecar file below if this project has one.	Añade el primero arriba, o importa uno del archivo sidecar de abajo si este proyecto tiene uno.
+Add the first one above, or import one from the sidecar file below if this project has one.	Añade el primero arriba, o importa uno del fichero sidecar de abajo si este proyecto tiene uno.
 Add the mouse_*_xy tools; only useful with a vision model looking at screenshots. Applies on the next browser action.	Añade el ratón por coordenadas; solo sirve a un modelo que ve. Vale desde la próxima acción.
 Add the selection to the inpaint mask	Añadir la selección a la máscara de inpaint
 Add the server	Añadir el servidor
@@ -404,7 +404,7 @@ All effects	Todos los efectos
 All enabled	Todos los habilitados
 All executors	Todos los ejecutores
 All experiments	Todos los experimentos
-All file uploads failed	No ha subido ningún archivo
+All file uploads failed	No ha subido ningún fichero
 All kinds	Todos los tipos
 All levels	Todos los niveles
 All paused	Todas pausadas
@@ -434,7 +434,7 @@ Allow once	Permitir una vez
 Allow page JavaScript	Permitir el JavaScript de la página
 Allow paid escalation	Permitir escalado a modelos de pago
 Allow routine desktop actions; ask when other approval checks require it.	Permite acciones habituales del escritorio; pregunta cuando otros controles requieren permiso.
-Allow run_code. Off by default. With the confined runtime the code runs in a container; with the host runtime it has direct file and network access as the Faustus process user.	Permite run_code. Confinado, el código va en un contenedor; en este equipo, tiene acceso a archivos y red.
+Allow run_code. Off by default. With the confined runtime the code runs in a container; with the host runtime it has direct file and network access as the Faustus process user.	Permite run_code. Confinado, el código va en un contenedor; en este equipo, tiene acceso a ficheros y red.
 Allow this exact action once?	¿Permitir esta acción exacta una vez?
 Allow this task to continue?	¿Dejar que esta tarea continúe?
 Allowed models	Modelos permitidos
@@ -472,7 +472,7 @@ An AGENTS.md belongs to a folder: pick a working folder first.	Un AGENTS.md es d
 An absolute path to the executable is required.	Se requiere una ruta absoluta al ejecutable.
 An adjustment layer on {layer}: the pixels stay untouched and you can change or remove it later.	Una capa de ajuste sobre {layer}: los píxeles no se tocan y puedes cambiarla o quitarla después.
 An admin account, a model provider and the data folder are all in place. Start a chat, or open Diagnostics for the full picture.	Ya hay una cuenta de administrador, un proveedor de modelos y la carpeta de datos. Empieza un chat, o abre Diagnóstico para ver el panorama completo.
-An agent is a file: what it may use, what it may touch, where it runs. Put its slug on a dispatched task and the worker starts under it.	Un agente es un archivo: qué puede usar, qué puede tocar, dónde corre. Pon su slug en una tarea despachada y el worker arranca bajo él.
+An agent is a file: what it may use, what it may touch, where it runs. Put its slug on a dispatched task and the worker starts under it.	Un agente es un fichero: qué puede usar, qué puede tocar, dónde corre. Pon su slug en una tarea despachada y el worker arranca bajo él.
 An app is one of your own local projects — a server, a desktop program or a web address — that you want to launch, watch and stop from here.	Una app es uno de tus proyectos locales — un servidor, un programa de escritorio o una dirección web — que quieres lanzar, ver en consola y parar desde aquí.
 An app-specific password from appleid.apple.com — not your Apple ID password.	Una contraseña específica de aplicación de appleid.apple.com, no tu contraseña de Apple ID.
 An arrow points at the record that accounts for its source — follow it and you walk towards the proof.	Una flecha apunta al registro que respalda su origen: síguela y caminas hacia la prueba.
@@ -518,7 +518,7 @@ Any confidence	Cualquier confianza
 Any endpoint	Cualquier endpoint
 Any engine	Cualquier motor
 Any evidence	Cualquier evidencia
-Any file#thing	Cualquier archivo
+Any file#thing	Cualquier fichero
 Any model	Cualquier modelo
 Any of these can be one of Faustus's workers: the checkpoint before, the diff after, Faustus's own verification and the honest proof — around an agent Faustus did not write.	Cualquiera de estos puede ser uno de los workers de Faustus: el punto de control antes, la comparación después, la verificación de Faustus y la prueba honesta — alrededor de un agente que Faustus no escribió.
 Any priority	Cualquier prioridad
@@ -536,7 +536,7 @@ Applied by itself	Aplicado automáticamente
 Applied by itself after trying it	Aplicado automáticamente tras probarlo
 Applied the "{tier}" profile — {n} settings updated{fixes}.	Aplicado el perfil «{tier}» — {n} ajustes cambiados{fixes}.
 Applied to every request for this model on this endpoint, under anything the chat sets explicitly.	Se aplica a cada petición de este modelo en este endpoint, por debajo de lo que el chat fije explícitamente.
-Applied {n} file(s) into the main copy.	Se aplicaron {n} archivo(s) a la copia principal.
+Applied {n} file(s) into the main copy.	Se aplicaron {n} fichero(s) a la copia principal.
 Applied: {keys}	Aplicado: {keys}
 Applies now	Se aplica ahora
 Applies to Studio's own palette.	Se aplica a la paleta propia de Studio.
@@ -926,7 +926,7 @@ Captured	Capturado
 CardDAV	CardDAV
 CardDAV saved.	CardDAV guardado.
 CardDAV sync	Sincronización CardDAV
-Carried by this folder. It loaded because you approved this folder's instruction files.	Lo trae esta carpeta. Cargó porque aprobaste sus archivos de instrucciones.
+Carried by this folder. It loaded because you approved this folder's instruction files.	Lo trae esta carpeta. Cargó porque aprobaste sus ficheros de instrucciones.
 Carry chat approval across resends	Mantener el permiso al reenviar
 Cases planned	Casos planificados
 Cases run	Casos ejecutados
@@ -953,7 +953,7 @@ Change the picture	Cambiar la imagen
 Change theme, layout, settings	Cambia tema, disposición, ajustes
 Change {n} of {total}	Cambio {n} de {total}
 Changed	Cambiado
-Changed files	Archivos cambiados
+Changed files	Ficheros cambiados
 Changed on disk	Cambiado en disco
 Changed since approval — approval no longer covers this content	Cambió desde la aprobación — la aprobación ya no cubre este contenido
 Changed these without saying so: {files}	Cambió esto sin decirlo: {files}
@@ -977,7 +977,7 @@ Chat	Chat
 Chat actions	Acciones del chat
 Chat copied	Chat copiado
 Chat deleted	Conversación borrada
-Chat only talks. Agent uses tools — reads files, runs commands, browses — and shows you every step it took.	Chat solo habla. Agente usa herramientas —lee archivos, ejecuta comandos, navega— y te enseña cada paso que dio.
+Chat only talks. Agent uses tools — reads files, runs commands, browses — and shows you every step it took.	Chat solo habla. Agente usa herramientas —lee ficheros, ejecuta comandos, navega— y te enseña cada paso que dio.
 Chat Sessions Tidy	Ordenar las conversaciones
 Chat team	Equipo del chat
 Chat turn integration: pending (MOD-05).	Integración con el turno de chat: pendiente (MOD-05).
@@ -1017,7 +1017,7 @@ Checking what is set up	Comprobando qué está configurado
 Checking whether this is still current…	Comprobando si sigue vigente…
 Checking…	Comprobando…
 Checklist lines only — struck-through/[x] import as done, active ones as open.	Solo líneas de checklist — las tachadas o [x] se importan como completadas, las activas como abiertas.
-Checkpoint file cap (MB)	Copias de antes: tope por archivo (MB)
+Checkpoint file cap (MB)	Copias de antes: tope por fichero (MB)
 Checkpoint repo cap (MB)	Copias de antes: tope por repositorio (MB)
 Checkpoint retention (days)	Copias de antes: días que se guardan
 Checkpoint saved	Punto de control guardado
@@ -1027,7 +1027,7 @@ Checkpoints go with the working folder: pick one first.	Los puntos de control va
 Checkpoints of the working folder (one per turn with changes).	Puntos de control de la carpeta de trabajo (uno por turno con cambios).
 Checks (heuristic — a detector, not a judge)	Comprobaciones (heurísticas — un detector, no un juez)
 Checks completed	Comprobaciones realizadas
-Checks that a delegated job names its files, has an exact verify command and one outcome. warn attaches the findings and runs; enforce refuses with needs_detail.	Mira que un encargo nombre sus archivos, cómo comprobarlo y un solo resultado. warn avisa; enforce lo devuelve.
+Checks that a delegated job names its files, has an exact verify command and one outcome. warn attaches the findings and runs; enforce refuses with needs_detail.	Mira que un encargo nombre sus ficheros, cómo comprobarlo y un solo resultado. warn avisa; enforce lo devuelve.
 Checks that the model endpoints answer.	Comprueba que los endpoints de modelos responden.
 Checks your arguments against the schema and shows what would be rejected or auto-corrected. Nothing runs.	Comprueba tus argumentos contra el esquema y muestra qué se rechazaría o corregiría automáticamente. No se ejecuta nada.
 Children	Hijos
@@ -1093,7 +1093,7 @@ Cleared {n} items	Vaciados {n} elementos
 Clears memory.json, the Memory table and the vector store. Skills are not affected.	Vacía memory.json, la tabla Memory y el índice vectorial. Las skills no se tocan.
 Clears the screen; the conversation stays on the server.	Limpia la pantalla; la conversación sigue en el servidor.
 Click	Clic
-Click a file in a turn's card to see it here.	Pulsa un archivo en la tarjeta de un turno para verlo aquí.
+Click a file in a turn's card to see it here.	Pulsa un fichero en la tarjeta de un turno para verlo aquí.
 Click a node to see why the agent believes it — the ordered chain of stored records behind it.	Pulsa un nodo para ver por qué el agente lo cree: la cadena ordenada de registros guardados que hay detrás.
 Click a page to place it	Pulsa una página para colocarlo
 Click a region to select the similar pixels around it. Shift adds, Alt subtracts.	Pulsa una zona para seleccionar los píxeles parecidos de alrededor. Mayús suma, Alt resta.
@@ -1367,7 +1367,7 @@ Copy the winner	Copiar la ganadora
 Copy this token; it will not be shown again.	Copia este token; no se volverá a mostrar.
 Copy to layer	Copiar a capa
 Copy {hex}	Copiar {hex}
-Corpus files	Archivos del corpus
+Corpus files	Ficheros del corpus
 Corpus size	Tamaño del corpus
 Correct	Correcta
 Corrections accepted	Correcciones aceptadas
@@ -1387,7 +1387,7 @@ Could not approve.	No se ha podido aprobar.
 Could not archive	No se ha podido archivar
 Could not archive the note.	No he podido archivar la nota.
 Could not archive.	No he podido archivar.
-Could not attach the file.	No se ha podido adjuntar el archivo.
+Could not attach the file.	No se ha podido adjuntar el fichero.
 Could not attach {name}.	No se ha podido adjuntar {name}.
 Could not attach.	No se ha podido adjuntar.
 Could not build the block	No he podido montar el bloque
@@ -1449,7 +1449,7 @@ Could not extract the style.	No se ha podido extraer el estilo.
 Could not find that project	No he encontrado ese proyecto
 Could not forget the rule.	No se pudo olvidar la regla.
 Could not fork	No he podido bifurcar
-Could not import the file.	No he podido importar el archivo.
+Could not import the file.	No he podido importar el fichero.
 Could not import: {error}	No se pudo importar: {error}
 Could not inspect this host. Check its address, port and network, then retry.	No se ha podido inspeccionar el servidor. Comprueba su dirección, puerto y red, y vuelve a intentarlo.
 Could not interpret it	No he podido interpretarlo
@@ -1513,7 +1513,7 @@ Could not read the diff	No he podido leer el diff
 Could not read the document: {error}	No se pudo leer el documento: {error}
 Could not read the effective configuration	No se pudo leer la configuración efectiva
 Could not read the failure candidates.	No se pudieron leer los candidatos a fallo.
-Could not read the file.	No he podido leer el archivo.
+Could not read the file.	No he podido leer el fichero.
 Could not read the grounding report.	No se pudo leer el informe de respaldo.
 Could not read the learned rules.	No he podido leer las reglas aprendidas.
 Could not read the library	No he podido leer la biblioteca
@@ -1772,14 +1772,14 @@ Degraded	Degradado
 Degraded: some answers or the judge failed; the table says which.	Degradado: algunas respuestas o el juez fallaron; la tabla dice cuáles.
 Delegate	Delegar
 delegate_agents: the workers, their watchdog and the control board.	Los trabajadores de delegate_agents, su vigilante y su panel.
-Delegates each part to a sub-agent (up to 4). [f1, f2] before a task gives it those files exclusively; {model} picks its model.	Delega cada parte a un sub-agente (hasta 4). [f1, f2] antes de una tarea le da esos archivos en exclusiva; {modelo} elige su modelo.
+Delegates each part to a sub-agent (up to 4). [f1, f2] before a task gives it those files exclusively; {model} picks its model.	Delega cada parte a un sub-agente (hasta 4). [f1, f2] antes de una tarea le da esos ficheros en exclusiva; {modelo} elige su modelo.
 Delegating	Delegando
 Delegating to sub-agents does not ask either.	Delegar en sub-agentes tampoco pregunta.
 Delegation depth ceiling	Niveles de delegación como mucho
 Delete	Borrar
 Delete "{name}" with all its events?	¿Borrar «{name}» con todos sus eventos?
 Delete "{name}"?	¿Borrar «{name}»?
-Delete "{name}"? Its corpus files and index go with it.	¿Borrar «{name}»? Sus archivos del corpus y su índice se van con él.
+Delete "{name}"? Its corpus files and index go with it.	¿Borrar «{name}»? Sus ficheros del corpus y su índice se van con él.
 Delete adjustment	Borrar ajuste
 Delete album	Borrar álbum
 Delete all chats	Borrar todos los chats
@@ -1839,7 +1839,7 @@ Delete {file}?	¿Borrar {file}?
 Delete {name}	Borrar {name}
 Delete {name} from disk?	¿Borrar {name} del disco?
 Delete {name} from the corpus	Borrar {name} del corpus
-Delete {name} from this Ollama? The files are removed from disk; pull it again to get it back.	¿Borrar {name} de este Ollama? Los archivos se eliminan del disco; vuelve a descargarlo para recuperarlo.
+Delete {name} from this Ollama? The files are removed from disk; pull it again to get it back.	¿Borrar {name} de este Ollama? Los ficheros se eliminan del disco; vuelve a descargarlo para recuperarlo.
 Delete {n}	Borrar {n}
 Delete {n} automation?	¿Borrar {n} automatización?
 Delete {n} automations?	¿Borrar {n} automatizaciones?
@@ -1982,7 +1982,7 @@ Document title	Título del documento
 Document view	Vista del documento
 Document with no content yet.	Documento sin contenido todavía.
 Documents	Documentos
-Documents & files	Documentos y archivos
+Documents & files	Documentos y ficheros
 Documents integration is not available	Los documentos no están disponibles
 Documents that link here	Documentos que enlazan aquí
 Documents Tidy	Ordenar los documentos
@@ -2052,7 +2052,7 @@ Draw over a photo	Dibujar sobre una foto
 Draw something first.	Dibuja algo primero.
 Drawing	Dibujo
 Drawing surface	Superficie de dibujo
-Drop .woff2, .ttf or .otf files into static/fonts/custom/ and reload: they appear in the font list.	Deja archivos .woff2, .ttf u .otf en static/fonts/custom/ y recarga: aparecen en la lista de fuentes.
+Drop .woff2, .ttf or .otf files into static/fonts/custom/ and reload: they appear in the font list.	Deja ficheros .woff2, .ttf u .otf en static/fonts/custom/ y recarga: aparecen en la lista de fuentes.
 Drop the objective	Descartar el objetivo
 Drop the tools that cannot work in this turn (no project, no mailbox…) before the tool list goes out. Saves rounds and schema tokens for small local models.	Quita las herramientas que ahora no pueden funcionar (sin proyecto, sin correo…). Ahorra rondas a los modelos pequeños.
 Drop to add as a layer	Suelta para añadir como capa
@@ -2128,7 +2128,7 @@ Edited	Editada
 Edited 1 file	1 archivo editado
 Edited {n} files	{n} archivos editados
 Editing a file	Editando un archivo
-Editing files	Editando archivos
+Editing files	Editando ficheros
 Editing {n} files	Editando {n} archivos
 Edits save themselves as drafts while you work; the ones you have not finished show up here.	Las ediciones se guardan solas como borradores mientras trabajas; las que no has terminado aparecen aquí.
 Edits stay pending until you accept them file by file.	Las ediciones quedan pendientes hasta que las aceptes archivo a archivo.
@@ -2303,7 +2303,7 @@ Evidences	Evidencia
 Exact command	Comando exacto
 Example	Ejemplo
 Examples must fit within 20,000 characters.	Los ejemplos deben caber en 20.000 caracteres.
-Exclude a file or folder from retrieval, or pin one to always be offered — for this project. Never deletes the source itself.	Excluye un archivo o carpeta de la recuperación, o fija uno para que se ofrezca siempre — para este proyecto. Nunca borra la fuente en sí.
+Exclude a file or folder from retrieval, or pin one to always be offered — for this project. Never deletes the source itself.	Excluye un fichero o carpeta de la recuperación, o fija uno para que se ofrezca siempre — para este proyecto. Nunca borra la fuente en sí.
 Exclude a folder	Excluir una carpeta
 Exclude a source	Excluir una fuente
 Exclude {name} from this turn	Excluir {name} de este turno
@@ -2419,28 +2419,28 @@ Fetch	Obtener
 Fetched	Obtenido
 Fewer steps, smaller budget — for small, well-defined tasks.	Menos pasos, presupuesto menor — para tareas pequeñas y bien definidas.
 Field	Campo
-File	Archivo
+File	Fichero
 File content	Contenido del archivo
 File deleted	Archivo borrado
 File name	Nombre del archivo
-File neighborhood	Vecindario del archivo
-File not found	El archivo ya no está donde estaba
-file not found	El archivo ya no está donde estaba.
-File path	Ruta del archivo
+File neighborhood	Vecindario del fichero
+File not found	El fichero ya no está donde estaba
+file not found	El fichero ya no está donde estaba.
+File path	Ruta del fichero
 File provenance	Procedencia del archivo
 File saved.	Archivo guardado.
-File silently substituted	Archivo sustituido en silencio
+File silently substituted	Fichero sustituido en silencio
 File writes inside the folder skip the approval gate (shell and deletions still ask).	Escribir archivos dentro de la carpeta no pide aprobación (la shell y los borrados sí).
 Filed as {id}.	Registrada como {id}.
-Files	Archivos
+Files	Ficheros
 Files and documents produced in this conversation. Open one to read or edit it alongside the chat.	Archivos y documentos creados en esta conversación. Abre uno para leerlo o editarlo junto al chat.
-Files changed	Archivos modificados
-Files it names are not on disk any more	Los archivos que nombra ya no están en disco
-Files larger than this are left out of the snapshot.	Los archivos más grandes no entran en la copia.
-Files made#source	Archivos hechos
-Files of every project, one copy for all apps	Los archivos de cada proyecto, una sola copia para todas las apps
-Files, one per line	Archivos, uno por línea
-files_and_external	archivos y fuera
+Files changed	Ficheros modificados
+Files it names are not on disk any more	Los ficheros que nombra ya no están en disco
+Files larger than this are left out of the snapshot.	Los ficheros más grandes no entran en la copia.
+Files made#source	Ficheros hechos
+Files of every project, one copy for all apps	Los ficheros de cada proyecto, una sola copia para todas las apps
+Files, one per line	Ficheros, uno por línea
+files_and_external	ficheros y fuera
 Fill	Rellenar
 Fill GPU {n} first — {name} ({gb} GB)	Llenar primero la GPU {n} — {name} ({gb} GB)
 Fill first	Llenar primero
@@ -2479,7 +2479,7 @@ Find a branch	Buscar una rama
 Find a branch…	Buscar una rama…
 Find and replace (Ctrl+F)	Buscar y sustituir (Ctrl+F)
 Find and replace in documents	Busca y sustituye en documentos
-Find files	Buscar archivos
+Find files	Buscar ficheros
 Findings on the blackboard	Hallazgos de la pizarra
 Finding…	Buscando…
 Fingerprint	Huella
@@ -2573,7 +2573,7 @@ Fri	Vie
 Friday	viernes
 From	De
 From a conversation	De una conversación
-From a file	De un archivo
+From a file	De un fichero
 From a file…	Desde un archivo…
 From the clipboard	Desde el portapapeles
 From the library…	Desde la biblioteca…
@@ -2588,7 +2588,7 @@ Full	Completo
 Full access to everything.	Acceso total a todo.
 Full editor	Editor completo
 Full MCP tool listing every turn	Listar todas las herramientas MCP en cada turno
-Full rebuild — open every file, not only the changed ones	Reconstrucción completa: abre todos los archivos, no solo los que han cambiado
+Full rebuild — open every file, not only the changed ones	Reconstrucción completa: abre todos los ficheros, no solo los que han cambiado
 Full screen	Pantalla completa
 Full-width transcript	Transcripción a todo el ancho
 Fully open OLMo 2 models (weights, data and code).	OLMo 2, abiertos del todo: pesos, datos y código.
@@ -2746,7 +2746,7 @@ Harmonizing…	Armonizando…
 Harmony	Armonía
 Harmony: a whole palette from one accent.	Armonía: una paleta entera a partir de un acento.
 Harness checks	Comprobaciones del arnés
-Harness policies aimed at a small local model on long, multi-turn implementations (src/dependency_drift.py, src/rewrite_policy.py, src/test_debt.py): tell it what is not installed before it runs anything, discourage rewriting the same large file whole several times in one turn instead of editing it, and keep a persistent journal of tests exempted as pre-existing so one never stays silently forgiven for days.	Para modelos pequeños en trabajos largos: dice qué falta por instalar, evita reescribir entero el mismo archivo y recuerda las pruebas que ya fallaban.
+Harness policies aimed at a small local model on long, multi-turn implementations (src/dependency_drift.py, src/rewrite_policy.py, src/test_debt.py): tell it what is not installed before it runs anything, discourage rewriting the same large file whole several times in one turn instead of editing it, and keep a persistent journal of tests exempted as pre-existing so one never stays silently forgiven for days.	Para modelos pequeños en trabajos largos: dice qué falta por instalar, evita reescribir entero el mismo fichero y recuerda las pruebas que ya fallaban.
 Has at least announced capabilities	Tiene al menos capacidades anunciadas
 Has known (tested) capabilities	Tiene capacidades conocidas (probadas)
 Hash	Hash
@@ -2877,7 +2877,7 @@ Image analysis for the agent (OCR, tagging, screenshots).	Análisis de imágenes
 Image attached	Imagen adjuntada
 Image deletion failed	No se ha podido borrar la imagen
 Image editor	Editor de imágenes
-Image file not found	El archivo de la imagen ya no está
+Image file not found	El fichero de la imagen ya no está
 Image generation	Generación de imágenes
 Image generation from the chat.	Generación de imágenes desde el chat.
 Image reference guidance:	Indicaciones para las imágenes de referencia:
@@ -2894,14 +2894,14 @@ Import	Importar
 Import .ics	Importar .ics
 Import Canvas	Importar Canvas
 Import TXT or Markdown	Importar TXT o Markdown
-Import a file	Importar un archivo
+Import a file	Importar un fichero
 Import an export	Importar una exportación
 Import failed	La importación falló
 Import files, or ask the assistant to write one: documents it creates in a chat land here too.	Importa archivos o pide al asistente que escriba uno: los documentos que crea en un chat también acaban aquí.
 Import from the library	Importar desde la biblioteca
 Import into	Importar en
 Import into the board	Importar al tablero
-Import into: the file's	Importar en: el del archivo
+Import into: the file's	Importar en: el del fichero
 Import or paste JSON	Importar o pegar JSON
 Import templates	Importar plantillas
 Import them	Importarlas
@@ -2939,7 +2939,7 @@ Index	Índice
 Index a workspace's code graph in the background the first time a code turn opens it, so code_graph_search/trace/architecture already have a warm index to answer from.	Prepara el mapa del código la primera vez que se abre una carpeta, para tenerlo listo.
 Index behind the source	El índice va por detrás de la fuente
 Indexed	Indexado
-Indexed `{dir}` ({n} files).	Indexada `{dir}` ({n} archivos).
+Indexed `{dir}` ({n} files).	Indexada `{dir}` ({n} ficheros).
 Indexed chunks	Fragmentos indexados
 Indexes a folder.	Indexa una carpeta.
 Indexing	Indexando
@@ -2952,7 +2952,7 @@ Inherit from project	Heredar del proyecto
 Inherited	Heredado
 Inherited from the project.	Heredado del proyecto.
 Inherits this whole process's environment, including every provider key and the internal token — the widest access a server can have.	Hereda todo el entorno de este proceso, incluida cada clave de proveedor y el token interno — el acceso más amplio que puede tener un servidor.
-Initialize this project folder to track its files and publish it when you are ready.	Inicializa esta carpeta de proyecto para seguir sus archivos y publicarla cuando quieras.
+Initialize this project folder to track its files and publish it when you are ready.	Inicializa esta carpeta de proyecto para seguir sus ficheros y publicarla cuando quieras.
 Inject a note	Añadir una nota
 Inject concepts into context	Añadir conceptos al contexto
 Inject the rules and memories the store learned from turn outcomes (Brain → Learned rules), and credit or blame them with the turn's verification result.	Usa las reglas aprendidas de turnos anteriores (Cerebro, Reglas aprendidas) y las puntúa según cómo sale.
@@ -2987,7 +2987,7 @@ Installed models	Modelos instalados
 Installing	Instalando
 Installing the bridge (first time)… this can take a few minutes.	Instalando el puente (primera vez)… puede tardar unos minutos.
 Instruction	Instrucción
-Instruction file trust	Confianza en los archivos de instrucciones
+Instruction file trust	Confianza en los ficheros de instrucciones
 instruction is required	Falta decir qué cambiar
 Instructions	Instrucciones
 Instructions — the standing orders it reviews by	Instrucciones — las órdenes con las que revisa
@@ -3035,7 +3035,7 @@ It has no title.	No tiene título.
 It has standing instructions.	Tiene instrucciones permanentes.
 It helped	Ayudó
 It hurt	Perjudicó
-It is a binary file.	Es un archivo binario.
+It is a binary file.	Es un fichero binario.
 It is already running	Ya está en marcha
 It is at revision {n} now: reload it and re-apply your change.	Ahora va por la revisión {n}: recárgalo y vuelve a aplicar tu cambio.
 It is deleted for good. If you only want it out of the way, archive it.	Se borra del todo. Si solo quieres quitarla de en medio, archívala.
@@ -3046,7 +3046,7 @@ It leaves the documents list and waits in the archive, where you can restore it.
 It never switches to a paid model in silence: this only ever lets a decision report that escalation would be needed — a caller still has to read it and decide, every time.	Nunca pasa a un modelo de pago en silencio: esto solo permite que una decisión indique que haría falta escalar — quien la reciba tiene que leerlo y decidir, cada vez.
 It no longer fits.	Ya no encaja.
 It produced no output.	No produjo salida.
-It prunes the ledger by age, expires findings, refreshes the code index, marks experiences whose files are gone, audits the blocks and vacuums the store. None of that can be undone, and none of it is urgent.	Poda el registro por antigüedad, caduca hallazgos, refresca el índice de código, marca las experiencias cuyos archivos ya no están, audita los bloques y compacta el almacén. Nada de eso se puede deshacer, y nada de eso es urgente.
+It prunes the ledger by age, expires findings, refreshes the code index, marks experiences whose files are gone, audits the blocks and vacuums the store. None of that can be undone, and none of it is urgent.	Poda el registro por antigüedad, caduca hallazgos, refresca el índice de código, marca las experiencias cuyos ficheros ya no están, audita los bloques y compacta el almacén. Nada de eso se puede deshacer, y nada de eso es urgente.
 It ran out of budget.	Se quedó sin presupuesto.
 It says `{stop}` and the {what} budget line(s) have nothing left. The engine refuses to record that combination, so this row did not come through it; neither half is drawn as the answer here.	Dice «{stop}» y a la(s) línea(s) de presupuesto {what} no le queda nada. El motor se niega a registrar esa combinación, así que esta fila no pasó por él; aquí no se dibuja ninguna de las dos mitades como respuesta.
 It ships off because it runs third-party binaries on this machine. A dispatched task naming a	Viene apagado porque ejecuta binarios de terceros en esta máquina. Una tarea despachada que nombre un
@@ -3117,7 +3117,7 @@ Kept the first {n} messages. /versions recovers the deleted ones.	Conservados lo
 Kept the newer memory; the older one was forgotten.	Se mantuvo el recuerdo más reciente; el más antiguo se olvidó.
 Kept the older memory; the newer one was forgotten.	Se mantuvo el recuerdo más antiguo; el más reciente se olvidó.
 Key combo	Combinación de teclas
-Key file	Archivo de la clave
+Key file	Fichero de la clave
 Key generated	Clave generada
 Key of an external agent runner (Runners tab): that agent does the work instead of the built-in worker	Clave de un agent runner externo (pestaña Runners): ese agente hace el trabajo en vez del worker integrado
 Key: {key}	Clave: {key}
@@ -3236,7 +3236,7 @@ Limits	Límites
 line	línea
 Line	Línea
 Link	Enlace
-Link a project folder that contains a git repository (a .git directory or worktree file) to see it here.	Enlaza una carpeta de proyecto que contenga un repositorio git (un directorio .git o un archivo de worktree) para verlo aquí.
+Link a project folder that contains a git repository (a .git directory or worktree file) to see it here.	Enlaza una carpeta de proyecto que contenga un repositorio git (un directorio .git o un fichero de worktree) para verlo aquí.
 Link a project folder that contains a git repository to manage it from this chat.	Enlaza una carpeta del proyecto que contenga un repositorio git para gestionarlo desde este chat.
 Link a source	Vincular una fuente
 Link added	Enlace añadido
@@ -3663,7 +3663,7 @@ Model endpoint no longer exists	Ese servidor de modelos ya no existe
 Model endpoint not found	Ese servidor de modelos ya no existe
 Model endpoints	Endpoints de modelos
 Model evaluation, now in Pygmalion	Evaluación de modelos, ahora en Pygmalion
-Model file (GGUF)	Archivo del modelo (GGUF)
+Model file (GGUF)	Fichero del modelo (GGUF)
 Model folders	Carpetas de modelos
 Model for `tier: fast` — the cheap, quick tier for wide read-only reviews. Same format as above.	Modelo de `tier: fast`: barato y rápido, para revisar mucho. Mismo formato que arriba.
 Model for `tier: frontier` — the hardest step and final verification. Same format as above.	Modelo de `tier: frontier`: el paso más difícil y la comprobación final. Mismo formato que arriba.
@@ -3713,7 +3713,7 @@ Month	Mes
 More	Más
 More actions	Más acciones
 More actions for {name}	Más acciones para {name}
-More than one alternative touches the same file(s) — applying one, then another, will need a merge:	Más de una alternativa toca el/los mismo(s) archivo(s) — aplicar una y luego otra necesitará una fusión:
+More than one alternative touches the same file(s) — applying one, then another, will need a merge:	Más de una alternativa toca el/los mismo(s) fichero(s) — aplicar una y luego otra necesitará una fusión:
 Most disk the saved slots may use (MB)	Disco para los contextos guardados (MB)
 Most messages	Más mensajes
 Most recent tool-call batches kept verbatim before older ones spill. Oversized single results still spill.	Rondas recientes que se conservan enteras. Un resultado enorme se aparta igual.
@@ -3944,7 +3944,7 @@ No conversation matches "{q}".	Ninguna conversación coincide con «{q}».
 No conversations matched this selection	Ninguna conversación coincide
 No conversations yet. You start the first one below.	Todavía no hay conversaciones. La primera la empiezas abajo.
 No decision was given.	No se dio ninguna decisión.
-No decisions found for this file.	No se encontraron decisiones para este archivo.
+No decisions found for this file.	No se encontraron decisiones para este fichero.
 No decisions logged for this family yet.	Todavía no hay decisiones registradas para esta familia.
 No decisions logged yet.	Aún no hay decisiones registradas.
 No decisions recorded yet.	Todavía no hay decisiones registradas.
@@ -3967,15 +3967,15 @@ No entity by that id is visible to you. It may never have existed, or it may bel
 No experiments yet	Aún no hay experimentos
 No expert matches that search.	Ningún experto coincide con esa búsqueda.
 No experts yet	Todavía no hay expertos
-No files in this turn.	Ningún archivo en este turno.
-No files uploaded	No ha subido ningún archivo
-No files yet — add the books this expert corrects by.	Sin archivos aún — añade los libros con los que corrige este experto.
+No files in this turn.	Ningún fichero en este turno.
+No files uploaded	No ha subido ningún fichero
+No files yet — add the books this expert corrects by.	Sin ficheros aún — añade los libros con los que corrige este experto.
 No finding matches that search.	Ningún hallazgo coincide con esa búsqueda.
 No findings	Sin hallazgos
 No fit	No cabe
 No folder	Sin carpeta
 No folder is allowed for good.	Ninguna carpeta está permitida para siempre.
-No folder: the agent cannot read or edit files	Sin carpeta: el agente no puede leer ni editar archivos
+No folder: the agent cannot read or edit files	Sin carpeta: el agente no puede leer ni editar ficheros
 No git repositories found	No se encontró ningún repositorio git
 No git repository here	No hay ningún repositorio git aquí
 No history yet.	Aún no hay historial.
@@ -4063,7 +4063,7 @@ No recipe	Sin receta
 No registered parameter schema for this engine yet.	Todavía no hay un esquema de parámetros registrado para este motor.
 No repeat	No se repite
 No requirement selected	Ningún requisito seleccionado
-No requirements linked to this file yet.	Aún no hay requisitos enlazados a este archivo.
+No requirements linked to this file yet.	Aún no hay requisitos enlazados a este fichero.
 No requirements yet	Todavía no hay requisitos
 No requirements yet.	Todavía no hay requisitos.
 No research found for this session	Esta conversación no tiene investigaciones
@@ -4111,7 +4111,7 @@ No tags from the vision model yet.	Aún no hay etiquetas del modelo de visión.
 No takes yet — generate one above.	Aún no hay tomas — genera una arriba.
 No task has been opened.	No se ha abierto ninguna tarea.
 No templates yet	Todavía no hay plantillas
-No tests found for this file.	No se encontraron pruebas para este archivo.
+No tests found for this file.	No se encontraron pruebas para este fichero.
 No timeline content	Sin contenido de timeline
 No tools match.	Ninguna herramienta coincide.
 No tools reported yet — connect the server first.	Aún no se han listado herramientas: conecta antes el servidor.
@@ -4448,7 +4448,7 @@ Only the administrator can see and change the agent.	Solo el administrador puede
 Only the administrator sees the learned rules.	Solo el administrador ve las reglas aprendidas.
 Only the copy here goes; the original export stays where it is.	Solo se va la copia de aquí; la exportación original se queda donde está.
 Only the cover page could be extracted.	Solo se extrajo la portada.
-Only the files it actually wrote, edited or deleted that turn — never everything in the tree. Does not require a separate branch.	Solo los archivos que de verdad escribió, editó o borró ese turno — nunca todo el árbol. No exige una rama aparte.
+Only the files it actually wrote, edited or deleted that turn — never everything in the tree. Does not require a separate branch.	Solo los ficheros que de verdad escribió, editó o borró ese turno — nunca todo el árbol. No exige una rama aparte.
 Only the preview colour; the model always sees a hard mask	Solo el color de la vista previa; el modelo siempre ve una máscara dura
 Only the verdict word arrived with the event. Ask for the close to read the decisions, the changes and the verification behind it.	Del evento solo llegó la palabra del veredicto. Pide el cierre para leer las decisiones, los cambios y la verificación que hay detrás.
 Only what fits	Solo lo que cabe
@@ -4538,13 +4538,13 @@ OpenRouter.	OpenRouter.
 Opened	Abierta
 Opened once the app is running — its own browser tab or desktop window.	Se abre en cuanto la app está en marcha — su propia pestaña del navegador o ventana de escritorio.
 Opened pictures kept	Imágenes abiertas que se conservan
-Opening a file needs a working folder.	Para abrir un archivo hace falta una carpeta de trabajo.
+Opening a file needs a working folder.	Para abrir un fichero hace falta una carpeta de trabajo.
 Opening microphone…	Abriendo el micrófono…
 Opening the piece	Abriendo la pieza
 Opening voice mode…	Abriendo el modo de voz…
-Opens Studio with the full composer — model, files and the rest.	Abre Studio con el compositor completo: modelo, archivos y lo demás.
+Opens Studio with the full composer — model, files and the rest.	Abre Studio con el compositor completo: modelo, ficheros y lo demás.
 Opens a URL	Abre una URL
-Opens a file from the working folder in the side panel.	Abre un archivo de la carpeta de trabajo en el panel lateral.
+Opens a file from the working folder in the side panel.	Abre un fichero de la carpeta de trabajo en el panel lateral.
 Opens in the previous interface	Se abre en la interfaz anterior
 Opens the document panel (with a title, creates a new one).	Abre el panel de documento (con título, crea uno nuevo).
 Opens the endpoint manager.	Abre el gestor de endpoints.
@@ -4724,7 +4724,7 @@ Photo library by content, place and date	Fotos por contenido, lugar y fecha
 Photo on the note	Foto de la nota
 Physical GPUs	GPU físicas
 Physical identity (uuid/bus id), never an index — an index is only a runtime slot, and can point at a different card after a reconnect.	Identidad física (uuid/bus id), nunca un índice — un índice es solo una ranura en tiempo de ejecución y puede apuntar a otra tarjeta tras reconectar.
-Pick a changed file or a commit to see its diff.	Elige un archivo modificado o un commit para ver su diff.
+Pick a changed file or a commit to see its diff.	Elige un fichero modificado o un commit para ver su diff.
 Pick a chat	Elige un chat
 Pick a deployment from the list to see its full ficha.	Elige un despliegue de la lista para ver su ficha completa.
 Pick a layer to transform.	Elige una capa para transformar.
@@ -4936,7 +4936,7 @@ Published {n}#	Publicadas {n}
 Publishing status: Testing, then add your own Google account under Test users. Testing refresh tokens expire after 7 days — publishing without verification is fine for personal use.	Estado de publicación: Prueba, y añade tu propia cuenta de Google en Usuarios de prueba. En modo Prueba, el refresh token caduca a los 7 días — publicar sin verificación está bien para uso personal.
 Pull	Descargar
 Pull a model	Descargar un modelo
-Pull a model from Ollama or Hugging Face, GGUF file by GGUF file if you want.	Trae un modelo de Ollama o de Hugging Face, archivo GGUF a archivo GGUF si quieres.
+Pull a model from Ollama or Hugging Face, GGUF file by GGUF file if you want.	Trae un modelo de Ollama o de Hugging Face, fichero GGUF a fichero GGUF si quieres.
 Pull a repo, a GGUF or an Ollama tag	Traer un repo, un GGUF o una etiqueta de Ollama
 Pull cancelled	Descarga cancelada
 Pull failed: {why}	Descarga fallida: {why}
@@ -5025,8 +5025,8 @@ Read aloud (TTS) and dictate (STT). "Browser" uses what your browser ships; "Loc
 read and give a verdict	leer y dar un veredicto
 Read calendar events	Leer los eventos del calendario
 Read documents when a document API is enabled	Leer documentos cuando haya una API de documentos activa
-Read file	Leer archivo
-Read files from disk	Lee archivos del disco
+Read file	Leer fichero
+Read files from disk	Lee ficheros del disco
 Read mail when a mail API is enabled	Leer el correo cuando haya una API de correo activa
 Read my intent back	Léeme mi intención
 Read notes and checklists	Leer notas y listas
@@ -5042,7 +5042,7 @@ Read-only: pulling, loading and deleting models is for administrators.	Solo lect
 read_only	solo lectura
 read_write	leer y escribir
 Readiness URL (optional)	URL de disponibilidad (opcional)
-Reading files	Leyendo archivos
+Reading files	Leyendo ficheros
 Reading folders	Leyendo carpetas
 Reading hardware profiles	Leyendo perfiles de hardware
 Reading hardware…	Leyendo hardware…
@@ -5062,7 +5062,7 @@ Reading the diagnostics	Leyendo los diagnósticos
 Reading the experiences	Leyendo las experiencias
 Reading the experiment	Leyendo el experimento
 Reading the experiments	Leyendo los experimentos
-Reading the file	Leyendo el archivo
+Reading the file	Leyendo el fichero
 Reading the fragment	Leyendo el fragmento
 Reading the index	Leyendo el índice
 Reading the ledger	Leyendo el registro
@@ -5246,7 +5246,7 @@ Remove the endpoint	Quitar el endpoint
 Remove the folder	Quitar la carpeta
 Remove the generation settings	Quitar los ajustes de generación
 Remove the link. The source itself is never deleted.	Quita el vínculo. La fuente en sí no se borra nunca.
-Remove the model files from this Ollama	Quitar los archivos del modelo de este Ollama
+Remove the model files from this Ollama	Quitar los ficheros del modelo de este Ollama
 Remove the photo	Quitar la foto
 Remove the picture	Quitar la imagen
 Remove the preset	Quitar el preset
@@ -5405,7 +5405,7 @@ Reused a cached render.	Se reutilizó un renderizado en caché.
 Reveal without voting	Revelar sin votar
 Reverse engineering	Ingeniería inversa
 Revert	Revertir
-Revert this file	Revertir este archivo
+Revert this file	Revertir este fichero
 Revert to default	Volver a la de fábrica
 Revert to the built-in default?	¿Volver a la versión de fábrica?
 Reverted	Revertida
@@ -5431,7 +5431,7 @@ Revoke admin from "{name}"?	¿Quitar el admin a «{name}»?
 Revoke this concession now? {action} will need a fresh approval next time.	¿Revocar esta concesión ahora? {action} necesitará una nueva aprobación la próxima vez.
 Revoke this {word} agent token? Whatever uses it loses access.	¿Revocar este token del agente {word}? Lo que lo use perderá el acceso.
 Revoked.	Revocado.
-Rewrite policy	Reescribir archivos
+Rewrite policy	Reescribir ficheros
 Rewrite policy: block after N rewrites	Reescribir: no dejar tras N veces
 Rewrite policy: file size floor (lines)	Reescribir: líneas mínimas para vigilarlo
 Rewrite policy: require edit after N rewrites	Reescribir: pedir un cambio puntual tras N veces
@@ -5696,7 +5696,7 @@ Search experts	Buscar expertos
 Search experts…	Buscar expertos…
 Search findings…	Buscar hallazgos…
 Search health	Salud de la búsqueda
-Search in files	Buscar en archivos
+Search in files	Buscar en ficheros
 Search in this chat	Buscar en este chat
 Search in this conversation	Buscar en esta conversación
 Search in this conversation…	Buscar en esta conversación…
@@ -5899,9 +5899,9 @@ Sharpen amount	Cantidad de enfoque
 Sharpened	Enfocada
 Sharpening…	Enfocando…
 Shell	Terminal
-Shell / Python / Files	Terminal / Python / Archivos
+Shell / Python / Files	Terminal / Python / Ficheros
 Shift	Mayús
-Shipped with Faustus. Put a file with the same slug under DATA_DIR/agents to replace it.	Viene con Faustus. Un archivo con el mismo slug en DATA_DIR/agents lo sustituye.
+Shipped with Faustus. Put a file with the same slug under DATA_DIR/agents to replace it.	Viene con Faustus. Un fichero con el mismo slug en DATA_DIR/agents lo sustituye.
 Short	Corta
 Short and to the point	Corto y al grano
 Short by {n}.	Faltan {n}.
@@ -5954,7 +5954,7 @@ Shuffle the models	Barajar los modelos
 Shuffled	Al azar
 Shuffled from {n} models.	Barajado entre {n} modelos.
 Side panel	Panel lateral
-Side panel: browser, document, file	Panel lateral: navegador, documento, archivo
+Side panel: browser, document, file	Panel lateral: navegador, documento, fichero
 Side thread of	Excurso de
 Side thread opened.	Excurso abierto.
 Side threads	Excursos
@@ -6021,7 +6021,7 @@ Small	Pequeño
 Smallest first	Más pequeños primero
 Smart select	Selección inteligente
 Snapshot	Copia
-Snapshot `{name}` — {files} files, {size}, {seconds}s. Verified: {n} databases pass integrity_check.	Copia `{name}` — {files} archivos, {size}, {seconds}s. Verificada: {n} bases de datos pasan integrity_check.
+Snapshot `{name}` — {files} files, {size}, {seconds}s. Verified: {n} databases pass integrity_check.	Copia `{name}` — {files} ficheros, {size}, {seconds}s. Verificada: {n} bases de datos pasan integrity_check.
 Snapshot max chars	Página leída: letras como mucho
 Snapshot written, but it does **not** verify: {why}	La copia se ha escrito, pero **no** verifica: {why}
 Snapshots of a folder unused for this long are deleted (checked at start and daily). Snapshots of deleted or moved folders go at once. 0 keeps them.	Las copias de una carpeta sin usar se borran pasado este tiempo. Las de carpetas borradas se van al momento. 0 = guardarlas.
@@ -6039,7 +6039,7 @@ Some regions were excluded from the comparison and nothing is claimed about them
 Someone else already said it better.	Ya lo dijo mejor otro.
 Someone else changed this document — reload it.	Otra persona cambió este documento — recárgalo.
 Someone else saved this document while you were editing (now v{n}). Nothing was overwritten.	Otra persona guardó este documento mientras editabas (ahora v{n}). No se sobrescribió nada.
-Someone else saved this file first.	Otra persona guardó este archivo antes.
+Someone else saved this file first.	Otra persona guardó este fichero antes.
 Something is waiting for a person.	Algo espera a una persona.
 Something outside the engine ended this run.	Algo ajeno al motor terminó esta ejecución.
 Something that used to hold and no longer does.	Algo que antes se cumplía y ya no.
@@ -6364,8 +6364,8 @@ Teacher	Profesor (teacher)
 Team changes are available after the current turn.	Podrás cambiar el equipo cuando termine el turno actual.
 Tell it something while it keeps working…	Dile algo mientras sigue trabajando…
 Tell me what you want done…	Dime qué quieres que haga…
-Tell me what you want done…  @file · #rule · /command	Dime qué quieres que haga…  @archivo · #regla · /comando
-Tell me what you want done…  @file, #rule, /command	Dime qué quieres que haga…  @archivo, #regla, /comando
+Tell me what you want done…  @file · #rule · /command	Dime qué quieres que haga…  @fichero · #regla · /comando
+Tell me what you want done…  @file, #rule, /command	Dime qué quieres que haga…  @fichero, #regla, /comando
 Temp	Temp.
 Temperature	Temperatura
 Temperature of this chat (0-2). No value removes it.	Temperatura de este chat (0-2). Sin valor, se quita.
@@ -6382,7 +6382,7 @@ Test command override	Pruebas: otro comando
 Test debt journal	Cuenta de las pruebas pendientes
 Test debt: overdue after N turns	Pruebas pendientes: vencen tras N turnos
 Test every visible skill, fix the weak ones with the teacher, flag what still fails	Probar todas las skills visibles, arreglar las flojas con el profesor y marcar las que sigan fallando
-Test file	Archivo de prueba
+Test file	Fichero de prueba
 Test fix rounds	Rondas para arreglar pruebas
 Test notification sent.	Notificación de prueba enviada.
 Test prompt	Mensaje de prueba
@@ -6403,18 +6403,18 @@ Text size	Tamaño del texto
 Text to check	Texto a comprobar
 Text to write	Texto a escribir
 That calendar event is no longer there.	Ese evento del calendario ya no está.
-That change is no longer in the file. Nothing was undone.	Ese cambio ya no está en el archivo. No se ha deshecho nada.
+That change is no longer in the file. Nothing was undone.	Ese cambio ya no está en el fichero. No se ha deshecho nada.
 That does not look like an Ollama model name (letters, digits, . _ - / :).	Eso no parece un nombre de modelo de Ollama (letras, dígitos, . _ - / :).
 That draft no longer exists.	Ese borrador ya no existe.
 That file is not an image.	Ese archivo no es una imagen.
-that file is not part of this turn	Ese archivo no es de este turno
+that file is not part of this turn	Ese fichero no es de este turno
 That is not a review result	Eso no es un resultado de revisión
 That is not a theme JSON.	Eso no es un JSON de tema.
 That is not valid JSON.	Eso no es JSON válido.
 That message is not loaded — try Load older messages.	Ese mensaje no está cargado — prueba «Cargar mensajes anteriores».
 That model is no longer there.	Ese modelo ya no está.
 That path is outside the project workspace — it was not linked.	Esa ruta está fuera del workspace del proyecto — no se enlazó.
-That path will not do as a working folder (it does not exist, is a file, or is a protected root).	Esa ruta no vale como carpeta de trabajo (no existe, es un archivo, o es una raíz protegida).
+That path will not do as a working folder (it does not exist, is a file, or is a protected root).	Esa ruta no vale como carpeta de trabajo (no existe, es un fichero, o es una raíz protegida).
 That reference name is already used in this project.	Ese nombre de referencia ya se usa en este proyecto.
 That rule was already in the project instructions.	Esa regla ya estaba en las instrucciones del proyecto.
 That worker is no longer running.	Ese worker ya no está en marcha.
@@ -6445,7 +6445,7 @@ The agent sees and drives the server's desktop.	El agente ve y maneja el escrito
 The agent updated this document. Your draft is preserved; review before saving.	El agente ha actualizado este documento. Tu borrador se conserva; revísalo antes de guardar.
 The agent wants to do this and is waiting for you. Nothing happens until you decide.	El agente quiere hacer esto y te espera. No pasa nada hasta que decidas.
 The agent's file tools (read, write, edit) are confined to this folder. Its terminal is NOT sandboxed and can reach anywhere the Faustus process can.	Las herramientas de archivos del agente (leer, escribir, editar) están confinadas a esta carpeta. Su terminal NO está aislado y puede alcanzar cualquier lugar al que llegue el proceso de Faustus.
-The agent's file tools and terminal are confined to this folder.	Las herramientas de archivos y la terminal del agente quedan confinadas a esta carpeta.
+The agent's file tools and terminal are confined to this folder.	Las herramientas de ficheros y la terminal del agente quedan confinadas a esta carpeta.
 The agent's own persistent, per-project graph of architecture concepts — queried semantically before a task so understanding survives across sessions instead of being re-derived every time.	El mapa de conceptos de cada proyecto, que el agente consulta antes de una tarea.
 The allowlist is empty.	La lista blanca está vacía.
 The always-loaded ration	La ración de carga permanente
@@ -6486,7 +6486,7 @@ The catalogue ranked against this hardware	El catálogo ordenado contra este har
 The ceiling on how much of one revision is read into memory. Past it the adapter stops and the delta declares the excluded part in its coverage, rather than reporting a difference it never looked for.	Lo que se lee de cada versión. Si hay más, la comparación dice qué parte dejó fuera.
 The chat's	El del chat
 The chats stay, ungrouped. The folder on disk is not touched.	Las conversaciones se quedan, sin agrupar. La carpeta del disco no se toca.
-The chats, memories and objectives stay linked to this project — only where its files live on disk changes. The new folder must already exist.	Los chats, memorias y objetivos siguen vinculados a este proyecto — solo cambia dónde viven sus archivos en disco. La nueva carpeta debe existir ya.
+The chats, memories and objectives stay linked to this project — only where its files live on disk changes. The new folder must already exist.	Los chats, memorias y objetivos siguen vinculados a este proyecto — solo cambia dónde viven sus ficheros en disco. La nueva carpeta debe existir ya.
 The chosen model	El modelo elegido
 The client did not confirm a recognized access method. Check its sign-in status, then retry.	El cliente no confirmó una vía de acceso reconocida. Comprueba su sesión y reintenta.
 The client did not confirm the selected access method. Check its sign-in status, then retry.	El cliente no ha confirmado la vía de acceso elegida. Comprueba su sesión y vuelve a intentarlo.
@@ -6543,10 +6543,10 @@ The experiences could not be read	No se han podido leer las experiencias
 The failure it cites did not repeat across runs (noise).	El fallo que cita no se repitió entre ejecuciones (ruido).
 The feedback could not be recorded	No se ha podido anotar la valoración
 The file changed outside this editor. Your draft is preserved.	El archivo ha cambiado fuera de este editor. Tu borrador se conserva.
-The file changed since it was read. Nothing was undone.	El archivo ha cambiado desde que se leyó. No se ha deshecho nada.
+The file changed since it was read. Nothing was undone.	El fichero ha cambiado desde que se leyó. No se ha deshecho nada.
 The file goes with it. This cannot be undone.	El archivo se va con ella. No se puede deshacer.
 The file has no layers.	El archivo no tiene capas.
-The file no longer exists	El archivo ya no existe
+The file no longer exists	El fichero ya no existe
 The first start installs the bridge (Node.js needed) and can take a few minutes.	El primer inicio instala el puente (necesita Node.js) y puede tardar unos minutos.
 The folder `{ws}` does not belong to a project.	La carpeta `{ws}` no es de ningún proyecto.
 The folder already has {file}; nothing written.	La carpeta ya tiene {file}; no se ha escrito nada.
@@ -6554,7 +6554,7 @@ The folder has moved…	La carpeta se ha movido…
 The folder is not a git repository: nowhere to commit.	La carpeta no es un repositorio git: no hay dónde confirmar.
 The folder is now {path}.	La carpeta ahora es {path}.
 The folder the agent works in.	La carpeta en la que trabaja el agente.
-The folder the agent works in. With one bound, @file mentions a file and every change gets a checkpoint.	La carpeta en la que trabaja el agente. Con una vinculada, @archivo menciona un archivo y cada cambio deja un checkpoint.
+The folder the agent works in. With one bound, @file mentions a file and every change gets a checkpoint.	La carpeta en la que trabaja el agente. Con una vinculada, @fichero menciona un fichero y cada cambio deja un checkpoint.
 The folders indexed for your documents.	Las carpetas indexadas para tus documentos.
 The four modes	Los cuatro modos
 The fragment could not be read	No se pudo leer el fragmento
@@ -6569,7 +6569,7 @@ The identifier in the URL matches no project, or the API is not responding.	El i
 The image	La imagen
 The images	Las imágenes
 The images stay; only the album goes.	Las imágenes se quedan; solo se va el álbum.
-The import file is not valid	El archivo de importación no es válido
+The import file is not valid	El fichero de importación no es válido
 The index could not be refreshed	No se ha podido refrescar el índice
 The index status could not be read	No se ha podido leer el estado del índice
 The invariant it broke	El invariante que rompió
@@ -6647,7 +6647,7 @@ The old behaviour, kept as an escape hatch: every variable in this process goes 
 The old one stops working	La antigua deja de funcionar
 The one for new conversations.	El de las conversaciones nuevas.
 The only declared source is built and reachable.	La única fuente declarada está construida y accesible.
-The only mode allowed to fill the reviewer slot, which runs after everyone with the file locks off.	El único modo que puede ocupar el puesto de revisor, que corre al final con los bloqueos de archivo quitados.
+The only mode allowed to fill the reviewer slot, which runs after everyone with the file locks off.	El único modo que puede ocupar el puesto de revisor, que corre al final con los bloqueos de fichero quitados.
 The operation failed.	La operación ha fallado.
 The orphans endpoint did not answer; the graph tab may still work.	El endpoint de huérfanos no respondió; la pestaña del grafo puede seguir funcionando.
 The packet carried nothing: every candidate was left out.	El paquete no llevaba nada: se omitieron todos los candidatos.
@@ -6665,7 +6665,7 @@ The previous interface does not depend on this screen.	La interfaz anterior no d
 The previous interface stays in English; the models answer in whatever language you write.	La interfaz anterior sigue en inglés; los modelos responden en el idioma en que escribas.
 The previous interface's colour editor; Studio uses its tokens and honours the saved themes.	El editor de colores de la interfaz anterior; Studio usa sus tokens y respeta los temas guardados.
 The process tree is killed without a chance to save anything.	El árbol de procesos se mata sin dar tiempo a guardar nada.
-The project memory is text files in its folder. Faustus reads them when it works here, and you can edit them like any other file.	La memoria del proyecto son archivos de texto en su carpeta. Faustus los lee cuando trabaja aquí, y tú puedes editarlos como cualquier otro archivo.
+The project memory is text files in its folder. Faustus reads them when it works here, and you can edit them like any other file.	La memoria del proyecto son ficheros de texto en su carpeta. Faustus los lee cuando trabaja aquí, y tú puedes editarlos como cualquier otro fichero.
 The project needs a name	El proyecto necesita un nombre
 the project objective is not available	el objetivo del proyecto no está disponible
 The project of this conversation: folder, instructions and memory.	El proyecto de esta conversación: carpeta, instrucciones y memoria.
@@ -6794,7 +6794,7 @@ There are unsaved changes.	Hay cambios sin guardar.
 There is no preset called "{name}". The ones there are: {list}	No hay ningún preset que se llame «{name}». Los que hay: {list}
 There is no reply to read.	No hay ninguna respuesta que leer.
 There is nothing at this address	Aquí no hay nada
-There is nothing to review for this message — it changed no files, or review mode was off.	No hay nada que revisar para este mensaje — no cambió archivos, o el modo revisión estaba apagado.
+There is nothing to review for this message — it changed no files, or review mode was off.	No hay nada que revisar para este mensaje — no cambió ficheros, o el modo revisión estaba apagado.
 there is work left	queda trabajo
 There was not enough to compact.	No había bastante que compactar.
 There was nothing to tidy.	No había nada que ordenar.
@@ -6824,7 +6824,7 @@ This account cannot see the model router.	Esta cuenta no puede ver el router de 
 This account cannot see the tool catalog.	Esta cuenta no puede ver el catálogo de herramientas.
 This account has no SMTP or OAuth set up, so it cannot send. Check Settings → Integrations.	Esta cuenta no tiene SMTP ni OAuth configurados, así que no puede enviar. Míralo en Ajustes → Integraciones.
 This app has no address to open.	Esta app no tiene una dirección que abrir.
-This apply needs a human: these files changed on both sides since the experiment started, and nothing was written.	Este apply necesita a una persona: estos archivos cambiaron en ambos lados desde que empezó el experimento, y no se escribió nada.
+This apply needs a human: these files changed on both sides since the experiment started, and nothing was written.	Este apply necesita a una persona: estos ficheros cambiaron en ambos lados desde que empezó el experimento, y no se escribió nada.
 This arrives as an instruction from you, and it does not change what that seat is allowed to do.	Esto llega como una instrucción tuya y no cambia lo que ese asiento tiene permitido hacer.
 This block is what Faustus prepends to every conversation of this project. It was available in the API and no screen showed it: knowing what it knows before asking for anything is half of trusting it.	Este bloque es el que Faustus antepone a cada conversación de este proyecto. Estaba disponible en la API y no lo enseñaba ninguna pantalla: saber qué sabe antes de pedirle nada es la mitad de confiar en él.
 This branch has no history to show.	Esta rama no tiene historial que mostrar.
@@ -6840,7 +6840,7 @@ This build sent no policy for it.	Esta versión no envió ninguna política para
 This call's request was too large to store and cannot be forked	La petición era demasiado grande para guardarla y no se puede bifurcar
 This calls POST /api/workflows/runs against the live engine. Effectful nodes can run for real.	Esto llama a POST /api/workflows/runs contra el motor real. Los nodos con efectos pueden ejecutarse de verdad.
 This cannot be undone.	No se puede deshacer.
-This cannot be undone: the file goes back to its last committed content.	Esto no se puede deshacer: el archivo vuelve a su último contenido confirmado.
+This cannot be undone: the file goes back to its last committed content.	Esto no se puede deshacer: el fichero vuelve a su último contenido confirmado.
 This capture cannot be attached. Take a new browser capture.	No se puede adjuntar esta captura. Haz una nueva captura del navegador.
 This capture is too large. Take a smaller browser capture.	Esta captura es demasiado grande. Haz una captura del navegador más pequeña.
 This checks the model list, not generation access or every model capability.	Esto comprueba el catálogo, no el acceso a generar ni todas las capacidades de cada modelo.
@@ -6860,7 +6860,7 @@ This document has no layers yet.	Este documento aún no tiene capas.
 This document has no tracks yet.	Este documento todavía no tiene pistas.
 This document links to	Este documento enlaza a
 This engine serves the default model. Stop it anyway?	Este motor sirve el modelo por defecto. ¿Detenerlo de todas formas?
-This folder already has an instructions file (`{existing}`). Here is a fresh draft for reference; nothing was written.	Esta carpeta ya tiene archivo de instrucciones (`{existing}`). Aquí va un borrador nuevo como referencia; no se ha escrito nada.
+This folder already has an instructions file (`{existing}`). Here is a fresh draft for reference; nothing was written.	Esta carpeta ya tiene fichero de instrucciones (`{existing}`). Aquí va un borrador nuevo como referencia; no se ha escrito nada.
 This folder can be browsed but not chosen; go into one of its folders.	Esta carpeta se puede recorrer pero no elegir; entra en una subcarpeta.
 This folder has no subfolders.	Esta carpeta no tiene subcarpetas.
 This host has not been paired yet.	Este servidor aún no se ha emparejado.
@@ -7021,7 +7021,7 @@ Tour	Tour
 Tournament	Torneo
 Tournaments and blind rounds	Torneos y rondas a ciegas
 Trace a tool call	Trazar una llamada a herramienta
-Tracebacks and stack frames pasted into the message bring the lines around each frame along with the turn.	Un error pegado trae las líneas de alrededor de cada archivo que nombra.
+Tracebacks and stack frames pasted into the message bring the lines around each frame along with the turn.	Un error pegado trae las líneas de alrededor de cada fichero que nombra.
 Traced to	Rastreado hasta
 Track tests seen as pre-existing/exempt across turns per project (data/test_debt/<project>.json) instead of only comparing this turn's baseline.	Recuerda entre turnos las pruebas que ya fallaban (data/test_debt), no solo las de este.
 Track whether skills, tools, workflows and connectors are healthy; deduplicate failures, quarantine unsafe capabilities and gate repair promotion on proof and canary evidence.	Vigila si skills, herramientas, flujos y conectores están sanos, aparta lo que falla y pide pruebas antes de volver a usarlo.
@@ -7225,14 +7225,14 @@ Upscaling…	Escalando…
 Urgent	Urgente
 Usage hidden. /usage on brings it back.	Uso oculto. /usage on lo devuelve.
 Usage is back in the header.	El uso vuelve a estar en la cabecera.
-Usage: /agents task one | task two | task three — each part is a sub-agent. [file1, file2] in front gives it those files exclusively; {model} picks its model; --review adds a reviewer; --serial runs them one after another.	Uso: /agents tarea uno | tarea dos | tarea tres — cada parte es un sub-agente. [archivo1, archivo2] delante le da esos archivos en exclusiva; {modelo} elige su modelo; --review añade un revisor; --serial los ejecuta uno tras otro.
+Usage: /agents task one | task two | task three — each part is a sub-agent. [file1, file2] in front gives it those files exclusively; {model} picks its model; --review adds a reviewer; --serial runs them one after another.	Uso: /agents tarea uno | tarea dos | tarea tres — cada parte es un sub-agente. [fichero1, fichero2] delante le da esos ficheros en exclusiva; {modelo} elige su modelo; --review añade un revisor; --serial los ejecuta uno tras otro.
 Usage: /chats switch name (or part of it).	Uso: /chats switch nombre (o parte de él).
 Usage: /find text	Uso: /find texto
 Usage: /memory add what to remember	Uso: /memory add lo que hay que recordar
 Usage: /memory delete id (the ids come from /memory list).	Uso: /memory delete id (los ids salen de /memory list).
 Usage: /memory search text	Uso: /memory search texto
 Usage: /note what you want to remember	Uso: /note lo que quieres recordar
-Usage: /open path/to/file (relative to the working folder).	Uso: /open ruta/al/archivo (relativa a la carpeta de trabajo).
+Usage: /open path/to/file (relative to the working folder).	Uso: /open ruta/al/fichero (relativa a la carpeta de trabajo).
 Usage: /rag add /path/to/folder	Uso: /rag add /ruta/a/la/carpeta
 Usage: /rag remove /path/to/folder	Uso: /rag remove /ruta/a/la/carpeta
 Usage: /reminder when + what — e.g. "tomorrow 9am call the dentist"	Uso: /reminder cuándo + qué — p. ej. «tomorrow 9am call the dentist»
@@ -7412,7 +7412,7 @@ Weights on disk	Pesos en disco
 Welcome screen	Pantalla de bienvenida
 What "Start the app" and "Open the app" run. Create profiles under "Launch profiles".	Lo que ejecutan «Iniciar la app» y «Abrir la app». Crea perfiles en «Perfiles de arranque».
 What Faustus does on its own with new mail. The triage task in Automations does the work; these switches allow it.	Lo que Faustus hace por su cuenta con el correo nuevo. La tarea de triaje de Automatizaciones hace el trabajo; estos interruptores lo permiten.
-What a file must satisfy, which decisions condition it, what tests cover it, and what fell out of date — one path at a time.	Qué debe cumplir un archivo, qué decisiones lo condicionan, qué pruebas lo cubren y qué quedó desactualizado — una ruta a la vez.
+What a file must satisfy, which decisions condition it, what tests cover it, and what fell out of date — one path at a time.	Qué debe cumplir un fichero, qué decisiones lo condicionan, qué pruebas lo cubren y qué quedó desactualizado — una ruta a la vez.
 What a model's weights can take right now, KV cache not included.	Lo que pueden ocupar ahora mismo los pesos de un modelo, sin contar la caché KV.
 What a path rule cannot promise:	Lo que una regla de ruta no puede prometer:
 What a professional would not ship without	Lo que un profesional no entregaría sin ello
@@ -7445,7 +7445,7 @@ What if…	Y si…
 What is cached here, ready to launch	Lo que hay en caché aquí, listo para lanzar
 What is running because of Faustus — ports, background jobs, launched apps — and a Stop for each.	Qué está en marcha por culpa de Faustus — puertos, trabajos en segundo plano, apps lanzadas — y un botón de Parar para cada uno.
 What is this room about	De qué va esta sala
-What is true right now, when we last looked and how we know it: one row per project, service, model, run and artifact, with the time and the source printed beside every value. Nothing here is canonical. The mirror is a projection of the systems that own the facts, and anything about to act revalidates against those systems first.	Lo que consta ahora, cuándo se miró y cómo se sabe: una fila por proyecto, servicio, modelo, ejecución y archivo. Es un reflejo: antes de actuar se vuelve a mirar en el original.
+What is true right now, when we last looked and how we know it: one row per project, service, model, run and artifact, with the time and the source printed beside every value. Nothing here is canonical. The mirror is a projection of the systems that own the facts, and anything about to act revalidates against those systems first.	Lo que consta ahora, cuándo se miró y cómo se sabe: una fila por proyecto, servicio, modelo, ejecución y fichero. Es un reflejo: antes de actuar se vuelve a mirar en el original.
 What is true right now, when we last looked, and how we know. Nothing here is the original: every value is a projection of the system that owns it, and anything about to act checks that system first.	Qué es cierto ahora mismo, cuándo miramos por última vez y cómo lo sabemos. Nada de esto es el original: cada valor es una proyección del sistema que lo posee, y todo lo que va a actuar consulta antes a ese sistema.
 What is up and what went down, now in Talos	Qué funciona y qué se ha caído, ahora en Talos
 What is up right now, its output, and a diagnosis when a launch fails.	Lo que está en marcha ahora, su salida, y un diagnóstico cuando un lanzamiento falla.
@@ -7473,7 +7473,7 @@ What the Ollama server has installed, what sits in VRAM right now, and whether e
 What the agent may do on its own in this repository, on top of the global default.	Lo que el agente puede hacer por su cuenta en este repositorio, además del valor global por defecto.
 What the agent may use. Off here is off for every model and every chat; MCP servers live under Integrations.	Lo que el agente puede usar. Apagado aquí es apagado para todos los modelos y chats; los servidores MCP están en Integraciones.
 What the agent sees when it uses the browser or the desktop appears here.	Aquí aparece lo que ve el agente cuando usa el navegador o el escritorio.
-What the agent would actually receive for a task touching these files or ids — budgeted, with every omission and unknown id named explicitly.	Lo que el agente recibiría realmente para una tarea que toca estos archivos o identificadores — presupuestado, con cada omisión y cada identificador desconocido nombrado explícitamente.
+What the agent would actually receive for a task touching these files or ids — budgeted, with every omission and unknown id named explicitly.	Lo que el agente recibiría realmente para una tarea que toca estos ficheros o identificadores — presupuestado, con cada omisión y cada identificador desconocido nombrado explícitamente.
 What the assistant knows about you and uses when it fits; pinned ones always go.	Lo que el asistente sabe de ti y usa cuando viene al caso; lo fijado va siempre.
 What the assistant remembers about you, and the rules it has learned. Both editable, both deletable.	Lo que el asistente recuerda de ti, y las reglas que ha aprendido. Ambas se editan y se borran.
 What the assistant remembers about you. Add one by hand, or let it pull them out of a conversation.	Lo que el asistente recuerda de ti. Añade uno a mano, o deja que los saque de una conversación.
@@ -7517,15 +7517,15 @@ Wheel	Rueda
 When	Cuándo
 When a model does not fit in VRAM	Cuando un modelo no cabe en VRAM
 When a task, a render or an agent does something, it will appear here with its state and how long it took.	Cuando una tarea, un render o un agente hagan algo, aparecerá aquí con su estado y lo que tardó.
-When a user message inlines a spec/file over this size, the model sees the title and heading TOC instead of the full body. 0 = never trim.	Si tu mensaje trae un archivo más grande, el modelo ve el título y el índice en vez de todo. 0 = nunca recortar.
+When a user message inlines a spec/file over this size, the model sees the title and heading TOC instead of the full body. 0 = never trim.	Si tu mensaje trae un fichero más grande, el modelo ve el título y el índice en vez de todo. 0 = nunca recortar.
 When all snapshots together pass this, the least recently used go first. 0 = no cap.	Si las copias suman más, se van las menos usadas. 0 = sin tope.
 When it fires	Cuándo se dispara
 When it is triggered	Cuando se dispare
 When it may be used	Cuándo puede usarse
 When mail arrives	Cuando llega correo
-When one round asks for several independent calls, file edits (write_file, edit_file, apply_patch) on paths no other call in the group touches run side by side with them. Calls that could see each other's effect keep their order. Off while doubt review is on.	Si una ronda cambia varios archivos distintos, van a la vez. Si uno depende de otro, se respeta el orden. No se usa con la segunda opinión activada.
+When one round asks for several independent calls, file edits (write_file, edit_file, apply_patch) on paths no other call in the group touches run side by side with them. Calls that could see each other's effect keep their order. Off while doubt review is on.	Si una ronda cambia varios ficheros distintos, van a la vez. Si uno depende de otro, se respeta el orden. No se usa con la segunda opinión activada.
 When Python playwright + a Chromium build are installed, also load the page headless and capture real console errors and 4xx/5xx network responses, plus an accessibility + performance audit.	Si Playwright está instalado, abre la página y mira errores de consola, de red, accesibilidad y rendimiento.
-When read_file opens a file, the titles of the latest notes that touched it are added to the tool result (ids only; obs_details expands them).	Al abrir un archivo se añaden los títulos de sus últimas notas; obs_details las abre.
+When read_file opens a file, the titles of the latest notes that touched it are added to the tool result (ids only; obs_details expands them).	Al abrir un fichero se añaden los títulos de sus últimas notas; obs_details las abre.
 When the agent creates or edits a document, it appears here to read and edit.	Cuando el agente cree o edite un documento, aparece aquí para leerlo y editarlo.
 When the verification fails: at most how many times one fixer worker gets the failure output before Faustus gives up. Faustus stops earlier by itself when the rounds stop changing anything.	Cuando la verificación falla: como mucho cuántas veces un worker arreglador recibe la salida del fallo antes de que Faustus se rinda. Faustus para antes por sí solo cuando las rondas dejan de cambiar nada.
 When the webhook is called	Cuando llamen al webhook
@@ -7557,7 +7557,7 @@ Who is in the room	Quién está en la sala
 Who is signed in on this browser, the password and the second factor.	Quién ha entrado en este navegador, la contraseña y el segundo factor.
 Who sits at the table	Quién se sienta a la mesa
 Whole-file rewrite refused	Reescritura completa rechazada
-Whole-file write_file rewrites of the same existing, non-trivial file within one turn before write_file starts refusing and pointing at edit_file/apply_patch.	Veces que se puede reescribir entero un archivo en un turno antes de pedirle un cambio puntual.
+Whole-file write_file rewrites of the same existing, non-trivial file within one turn before write_file starts refusing and pointing at edit_file/apply_patch.	Veces que se puede reescribir entero un fichero en un turno antes de pedirle un cambio puntual.
 Why	Por qué
 Why a technical choice was made, and what it discarded — outlives the session or model that made it.	Por qué se tomó una decisión técnica, y qué descartó — sobrevive a la sesión o al modelo que la tomó.
 Why anything was left out	Por qué se omitió algo
@@ -7617,8 +7617,8 @@ Workspace access (confined)	Acceso a la carpeta (confinado)
 Workspace browsing is admin-only	Ver las carpetas del equipo es solo para la cuenta que administra
 Workspace checkpoints	Copias de antes de cada turno
 Workspace file	Archivo del espacio de trabajo
-Workspace files	Archivos del workspace
-Workspace files are admin-only	Los archivos de la carpeta son solo para la cuenta que administra
+Workspace files	Ficheros del workspace
+Workspace files are admin-only	Los ficheros de la carpeta son solo para la cuenta que administra
 Workspace path — empty means every workspace in this store	Ruta del espacio de trabajo: vacío significa todos los espacios de este almacén
 Workspace selection is admin-only	Elegir la carpeta es solo para la cuenta que administra
 Workspaces larger than this are not snapshotted.	De las carpetas más grandes no se hace copia.
@@ -7635,13 +7635,13 @@ Write a question above and press Start. Reports land in the Library too.	Escribe
 Write a script that sorts my downloads by type	Escribe un script que ordene mis descargas por tipo
 Write a style prompt first.	Escribe primero un prompt de estilo.
 Write above and press Enter. A list is created with one item per line.	Escribe arriba y pulsa Intro. Una lista se crea con un elemento por línea.
-Write above what you want it to remember, or pull it from a conversation or a file.	Escribe arriba lo que quieras que recuerde, o sácalo de una conversación o de un archivo.
+Write above what you want it to remember, or pull it from a conversation or a file.	Escribe arriba lo que quieras que recuerde, o sácalo de una conversación o de un fichero.
 Write an AGENTS.md from the folder	Escribir un AGENTS.md desde la carpeta
 Write below in your own words ("lunch with Marta on Friday at 2") or press N. Arrows move, T is today, and in the week you can drag.	Escribe abajo en tus palabras («comida con Marta el viernes a las 2») o pulsa N. Flechas para moverte, T para hoy, y en la semana puedes arrastrar.
 Write down after N looks at one image	Tomar nota tras mirar N veces una imagen
-Write file	Escribir archivo
+Write file	Escribir fichero
 Write here. Markdown works.	Escribe aquí. Markdown vale.
-Write or create files	Escribe o crea archivos
+Write or create files	Escribe o crea ficheros
 Write the cron expression	Escribe la expresión cron
 Write the note…	Escribe la nota…
 Write the prompt	Escribe el prompt
@@ -7651,7 +7651,7 @@ Write what should fill the masked area.	Escribe qué debe rellenar la zona enmas
 Write your note…	Escribe tu nota…
 Write-ahead record for effects that cannot be repeated (mail, messages, webhooks, third-party writes): the intent is saved before anything is sent, and a lost answer stays 'unknown' until it is reconciled. Off restores the previous behaviour.	Apunta lo que no se puede repetir (correos, mensajes, avisos) antes de enviarlo; si no hay respuesta, queda como dudoso.
 Writes it big.	Lo escribe en grande.
-Writes refused by the file locks	Escrituras rechazadas por los bloqueos de archivo
+Writes refused by the file locks	Escrituras rechazadas por los bloqueos de fichero
 Writing	Escribiendo
 Writing examples	Ejemplos de escritura
 Writing style	Estilo de escritura
@@ -7705,7 +7705,7 @@ Zoom in	Acercar
 Zoom out	Alejar
 [Settings](/settings?s=shortcuts) is where they change.	Se cambian en [Ajustes](/settings?s=shortcuts).
 [attachment]	[adjunto]
-`/backup now` takes one · `/backup verify N` checks that snapshot N would really restore. Restoring is manual and destructive: stop Faustus, then `python scripts/odysseus-backup restore <file> --yes`.	`/backup now` hace una · `/backup verify N` comprueba que la copia N restauraría de verdad. Restaurar es manual y destructivo: para Faustus y luego `python scripts/odysseus-backup restore <archivo> --yes`.
+`/backup now` takes one · `/backup verify N` checks that snapshot N would really restore. Restoring is manual and destructive: stop Faustus, then `python scripts/odysseus-backup restore <file> --yes`.	`/backup now` hace una · `/backup verify N` comprueba que la copia N restauraría de verdad. Restaurar es manual y destructivo: para Faustus y luego `python scripts/odysseus-backup restore <fichero> --yes`.
 `/help name` explains one command, its aliases and its subcommands.	`/help nombre` explica un comando, sus alias y sus subcomandos.
 `/memory delete id` removes one; [Memory](/memory) is the screen.	`/memory delete id` borra uno; la pantalla es [Memoria](/memory).
 `/researchfit apply` writes them.	`/researchfit apply` los escribe.
@@ -7727,7 +7727,7 @@ a goal declared in objectives.jsonl	un objetivo declarado en objectives.jsonl
 a mode this build cannot name	un modo que esta versión no sabe nombrar
 a model	un modelo
 a node in the provenance graph	un nodo del grafo de procedencia
-a path rule governs the file tools, not another program's shell.	una regla de ruta gobierna las herramientas de archivo, no la shell de otro programa.
+a path rule governs the file tools, not another program's shell.	una regla de ruta gobierna las herramientas de fichero, no la shell de otro programa.
 a person	una persona
 a person stopped it	una persona lo detuvo
 a remote worker	un worker remoto
@@ -8018,7 +8018,7 @@ ffmpeg available	ffmpeg disponible
 ffmpeg not available	ffmpeg no disponible
 field	campo
 file access	acceso a archivos
-File actions	Acciones del archivo
+File actions	Acciones del fichero
 finish	terminar
 finished	terminó
 finished (exit {code})	terminado (salida {code})
@@ -8046,7 +8046,7 @@ funded from the {line} line	financiado desde la línea {line}
 funded from the {line} line, which spends the {pot} pot	financiado desde la línea {line}, que gasta la bolsa {pot}
 Further identical repeats (past the block) before the turn ends with stop_reason "non_progressing_loop".	Repeticiones, tras quitarla, antes de terminar el turno.
 Further identical repeats (past the nudge) before that tool is hidden from the next round's schema.	Repeticiones, tras el aviso, antes de quitarle esa herramienta.
-Further whole-file rewrites of the same file (past require-edit) before the refusal escalates and the harness round injects a stronger 'read the file and the diff first' instruction.	Reescrituras de más, tras pedirle un cambio puntual, antes de negarse y mandarle leer el archivo.
+Further whole-file rewrites of the same file (past require-edit) before the refusal escalates and the harness round injects a stronger 'read the file and the diff first' instruction.	Reescrituras de más, tras pedirle un cambio puntual, antes de negarse y mandarle leer el fichero.
 gen	gen
 generated	generado
 generic	genérica
@@ -8162,7 +8162,7 @@ me	mí
 meaning	significado
 measured	medido
 medium	media
-mentions a file in the workspace,	menciona un archivo del workspace,
+mentions a file in the workspace,	menciona un fichero del workspace,
 minimal environment	entorno mínimo
 Minimal environment for new MCP servers	Pocas variables para los servidores MCP nuevos
 minor	menor
@@ -8183,8 +8183,8 @@ name	nombre
 name@domain	nombre@dominio
 name@domain, other@domain	nombre@dominio, otro@dominio
 named by the result	nombrado por el resultado
-names files it did not touch	nombra archivos que no tocó
-names files that do not exist	nombra archivos que no existen
+names files it did not touch	nombra ficheros que no tocó
+names files that do not exist	nombra ficheros que no existen
 native {n} ({detail})	nativo {n} ({detail})
 native: not reported	nativo: no reportado
 near-duplicate of	casi duplicado de
@@ -8214,7 +8214,7 @@ no delivery	sin entrega
 no evidence	sin evidencia
 no evidence attached	sin pruebas adjuntas
 no extractor version was recorded, so this cannot be reproduced exactly	no se registró la versión de ningún extractor, así que esto no se puede reproducir con exactitud
-no file changes	sin cambios en archivos
+no file changes	sin cambios en ficheros
 no fit	no cabe
 no folder	sin carpeta
 no git identity configured	sin identidad de git configurada
@@ -8342,8 +8342,8 @@ partly matched	coincidió en parte
 passed	pasó
 patch (JSON, merged into content)	patch (JSON, fusionado con el contenido)
 patch JSON	JSON del patch
-path/to/file.py@symbol	ruta/al/archivo.py@símbolo
-path:line references	referencias archivo:línea
+path/to/file.py@symbol	ruta/al/fichero.py@símbolo
+path:line references	referencias fichero:línea
 pending	pendiente
 perceptual metric	métrica perceptual
 permission answered	permiso respondido
@@ -8354,7 +8354,7 @@ pin one in Automations	fija una en Automatizaciones
 planning	planificando
 possibly irrelevant	posiblemente irrelevante
 pre_chorus	preestribillo
-Preallocated files that can be unlinked instantly when the disk gets tight, and the scoring of what Faustus itself created and could go. Nothing is ever deleted directly: a candidate is MOVED to data/_quarantine with an undo, and anything with a .git directory inside it is never touched at all.	Archivos de reserva que se sueltan si falta disco, y una lista de lo que ha creado Faustus y se puede quitar. No borra nada: lo aparta y se puede recuperar. Nunca toca una carpeta con .git.
+Preallocated files that can be unlinked instantly when the disk gets tight, and the scoring of what Faustus itself created and could go. Nothing is ever deleted directly: a candidate is MOVED to data/_quarantine with an undo, and anything with a .git directory inside it is never touched at all.	Ficheros de reserva que se sueltan si falta disco, y una lista de lo que ha creado Faustus y se puede quitar. No borra nada: lo aparta y se puede recuperar. Nunca toca una carpeta con .git.
 press a combination…	pulsa una combinación…
 Press and fill in through the app's accessibility tree, without moving your pointer or changing the window you are in, whenever the control allows it. The mouse is the fallback. Off = always the mouse.	Pulsa y escribe sin mover tu ratón ni cambiar de ventana, si el programa lo permite. Apagado, siempre con el ratón.
 previous interface	interfaz anterior
@@ -8525,7 +8525,7 @@ the default model is stepping aside	el modelo por defecto se está apartando
 the disk or the tests say otherwise	el disco o las pruebas dicen lo contrario
 the effect itself is denied here	el efecto en sí está denegado aquí
 the evidence aged out and did not revalidate	la evidencia caducó y no se revalidó
-the file budget ran out before the walk did, so this is a partial pass	el presupuesto de archivos se agotó antes que el recorrido, así que esta pasada es parcial
+the file budget ran out before the walk did, so this is a partial pass	el presupuesto de ficheros se agotó antes que el recorrido, así que esta pasada es parcial
 the folder's	de la carpeta
 the index could not be read	no se ha podido leer el índice
 the instance's defaults	los predeterminados de la instancia
@@ -8553,7 +8553,7 @@ the steps, commands or rules to follow — one per line	los pasos, comandos o re
 the target could not be read	no se pudo leer el destino
 the target was readable	el destino se pudo leer
 the tests fail	los tests fallan
-the tests passed and every claimed file really changed	las pruebas pasaron y cada archivo reclamado cambió de verdad
+the tests passed and every claimed file really changed	las pruebas pasaron y cada fichero reclamado cambió de verdad
 The text it wants to change is no longer in the document.	El texto que quiere cambiar ya no está en el documento.
 the unmodified setup	la configuración sin cambios
 the value did not clear the bar	el valor no superó el listón
@@ -8641,11 +8641,11 @@ what a person would call it	cómo lo llamaría una persona
 what actually ran	lo que realmente se ejecutó
 what problem does it solve?	¿qué problema resuelve?
 What rides along with the user's message, and how big one read may be.	Lo que acompaña a tu mensaje y cuánto puede leer de una vez.
-What runs on the files a turn changed before the turn is reported as done.	Lo que se pasa a los archivos cambiados antes de dar el turno por hecho.
+What runs on the files a turn changed before the turn is reported as done.	Lo que se pasa a los ficheros cambiados antes de dar el turno por hecho.
 what these alternatives are trying to answer	qué intentan responder estas alternativas
 when anything did not finish. The job gets its own	cuando algo no terminó. El trabajo tiene su propio chat
 When explicitly enabled, nudge a stalled worker once, then stop it. Disabled by default: a silent model or tool call keeps running until completion, an explicit deadline or Stop.	Avisa una vez a un trabajador atascado y después lo para. Apagado, sigue hasta terminar o hasta que lo pares.
-whole file	archivo completo
+whole file	fichero completo
 why the confidence is not 1	por qué la confianza no es 1
 winner	ganador
 withdrawn	retirado
@@ -8691,7 +8691,7 @@ yours	tuyo
 {entries} entries · {evictions} evicted	{entries} entradas · {evictions} desalojadas
 {fields} only takes effect on the next load — this requires a reload.	{fields} solo tiene efecto en la próxima carga — esto exige una recarga.
 {field} on {entity}	{field} en {entity}
-{files} files · indexed {when}	{files} archivos · indexado {when}
+{files} files · indexed {when}	{files} ficheros · indexado {when}
 {free} free of {total} where Ollama keeps its blobs ({path}).	{free} libres de {total} donde Ollama guarda sus blobs ({path}).
 {free} usable across {n} GPUs of {total}. Each row shows the weights on disk; the context window grows on top of them.	{free} aprovechables entre {n} GPUs de {total}. Cada fila enseña los pesos en disco; la ventana de contexto crece por encima.
 {free} usable of {total} on {gpu}. Each row shows the weights on disk; the context window grows on top of them.	{free} aprovechables de {total} en {gpu}. Cada fila enseña los pesos en disco; la ventana de contexto crece por encima.
@@ -8825,8 +8825,8 @@ yours	tuyo
 {n} declared sources are not available, so nothing they hold can reach a packet:	{n} fuentes declaradas no están disponibles, así que nada de lo que guardan puede llegar a un paquete:
 {n} deferred	{n} aplazados
 {n} definition	{n} definición
-{n} definition file did not load. It is not in force:	{n} archivo de definición no cargó. No está en vigor:
-{n} definition files did not load. They are not in force:	{n} archivos de definición no cargaron. No están en vigor:
+{n} definition file did not load. It is not in force:	{n} fichero de definición no cargó. No está en vigor:
+{n} definition files did not load. They are not in force:	{n} ficheros de definición no cargaron. No están en vigor:
 {n} definitions	{n} definiciones
 {n} document	{n} documento
 {n} document deleted	{n} documento borrado
@@ -8858,16 +8858,16 @@ yours	tuyo
 {n} field(s) sampled	{n} campo(s) muestreados
 {n} field(s), a complete snapshot	{n} campo(s), una instantánea completa
 {n} fields filled	{n} campos rellenos
-{n} file	{n} archivo
-{n} file added	{n} archivo añadido
-{n} file changed	{n} archivo cambiado
-{n} file staged	{n} archivo preparado
-{n} file(s) changed, +{a}/-{d}	{n} archivo(s) cambiado(s), +{a}/-{d}
+{n} file	{n} fichero
+{n} file added	{n} fichero añadido
+{n} file changed	{n} fichero cambiado
+{n} file staged	{n} fichero preparado
+{n} file(s) changed, +{a}/-{d}	{n} fichero(s) cambiado(s), +{a}/-{d}
 {n} filed into {f} folders	{n} archivadas en {f} carpetas
-{n} files	{n} archivos
-{n} files added	{n} archivos añadidos
-{n} files changed	{n} archivos cambiados
-{n} files staged	{n} archivos preparados
+{n} files	{n} ficheros
+{n} files added	{n} ficheros añadidos
+{n} files changed	{n} ficheros cambiados
+{n} files staged	{n} ficheros preparados
 {n} finding(s)	{n} hallazgo(s)
 {n} finding(s) arrived claiming to have been preserved with nothing measured behind the claim. They are shown under "Not checked", because not detected is not preserved.	{n} hallazgo(s) llegaron afirmando haberse preservado sin nada medido detrás de la afirmación. Se muestran en «Sin comprobar», porque no detectado no es preservado.
 {n} folder	{n} carpeta
@@ -9678,7 +9678,7 @@ Use these ({n})	Usar estas ({n})
 Recommended	Recomendada
 For	A favor
 For a local endpoint that appears stuck, Faustus confirms the problem with up to two trivial arithmetic probes before recovery. It can restart a managed engine, ask a verified launcher loop to restart its child, relaunch an identifiable llama-server only when its live model and launch arguments match, or run the configured host:port command. The background monitor probes only when all slots are idle and report zero retained prompt tokens; request-time recovery also handles repeated garbage and malformed dictation output (src/model_server_heal.py). Only loopback endpoints are eligible.	Si un modelo de este equipo parece colgado, lo comprueba con dos sumas fáciles antes de actuar. Puede reiniciar el motor, relanzar el servidor si coincide o usar tu comando. Solo mira cuando nadie lo usa y nunca toca servidores de fuera.
-For a short document pinned to a chat, llama-server's state with the document already read is saved to a file after the first turn and restored on later turns when the slot lost it, so the document is not read again. Needs the server started with --slot-save-path pointing at the folder below (an engine started from Faustus gets it added). Off by default.	Guarda en un archivo el estado de llama-server con el documento fijado ya leído y lo recupera después. Necesita arrancar con --slot-save-path en la carpeta de abajo.
+For a short document pinned to a chat, llama-server's state with the document already read is saved to a file after the first turn and restored on later turns when the slot lost it, so the document is not read again. Needs the server started with --slot-save-path pointing at the folder below (an engine started from Faustus gets it added). Off by default.	Guarda en un fichero el estado de llama-server con el documento fijado ya leído y lo recupera después. Necesita arrancar con --slot-save-path en la carpeta de abajo.
 Against	En contra
 Let's go with {name}.	Vamos con {name}.
 Choose	Elegir
@@ -9689,7 +9689,7 @@ No patterns found	No se ha encontrado ningún patrón
 It only points: stock phrases, "not only… but", rhetorical questions and the like. Nothing is changed.	Sólo señala: frases hechas, «no solo… sino», preguntas retóricas y demás. No cambia nada.
 Stock phrase	Frase hecha
 "Not only… but"	«No solo… sino»
-"off" never restricts write_file. Any other value enables the ladder below: from the Nth qualifying rewrite of an existing, non-trivial file within one turn, write_file is refused in favour of edit_file/apply_patch.	"off" no limita. Con otro valor, a partir de la reescritura N de un archivo se le pide un cambio puntual.
+"off" never restricts write_file. Any other value enables the ladder below: from the Nth qualifying rewrite of an existing, non-trivial file within one turn, write_file is refused in favour of edit_file/apply_patch.	"off" no limita. Con otro valor, a partir de la reescritura N de un fichero se le pide un cambio puntual.
 "It's not X, it's Y"	«No es X, es Y»
 Rhetorical question answered at once	Pregunta retórica respondida al momento
 Chatty opener	Arranque de charla
@@ -9726,7 +9726,7 @@ Parakeet detects the language automatically. Very short utterances can be mistak
 Local (Parakeet V3 · experimental)	Local (Parakeet V3 · experimental)
 Parakeet V3 runs on CPU and detects the language automatically. Very short utterances can be mistaken for another language. First use downloads about 670 MB plus a voice activity model. Optional dependencies: requirements-voice-parakeet.txt.	Parakeet V3 usa la CPU y detecta el idioma automáticamente. Las frases muy cortas pueden confundirse con otro idioma. El primer uso descarga unos 670 MB y un modelo de detección de voz. Dependencias opcionales: requirements-voice-parakeet.txt.
 Parallel agents	Agentes a la vez
-Parallel file edits	Cambiar varios archivos a la vez
+Parallel file edits	Cambiar varios ficheros a la vez
 Browser recognition may send audio to its speech service. Choose a local provider for local transcription.	El navegador puede enviar el audio a su servicio de reconocimiento. Elige un proveedor local para transcribir en local.
 Browser recognition needs a fixed language. Choose English or Spanish; automatic detection uses local recognition.	El reconocimiento del navegador necesita un idioma fijo. Elige inglés o español; la detección automática usa reconocimiento local.
 Project board	Tablero del proyecto
@@ -9775,7 +9775,7 @@ A guest call that needs a human's per-call approval (e.g. a desktop-input tool w
 A loop needs at least one node to repeat.	Un bucle necesita al menos un nodo que repetir.
 A managed process is stopped after this long (0 = never). Silent processes are not stopped earlier.	Un proceso se para pasado este tiempo (0 = nunca). Estar callado no lo corta antes.
 A path such as results.review.passed, or a literal.	Una ruta como results.review.passed, o un valor literal.
-A persistent, per-workspace graph of symbols/calls/imports/routes (code_graph_* tools) for architecture and call-tracing questions answered from an index instead of reading files.	Mapa del código de cada carpeta (símbolos, llamadas y rutas) para contestar sin leer los archivos.
+A persistent, per-workspace graph of symbols/calls/imports/routes (code_graph_* tools) for architecture and call-tracing questions answered from an index instead of reading files.	Mapa del código de cada carpeta (símbolos, llamadas y rutas) para contestar sin leer los ficheros.
 A run input or an upstream output, for example {{ results.fetch.text }}.	Una entrada de la ejecución o la salida de un nodo anterior, por ejemplo {{ results.fetch.text }}.
 A run_code call may carry allowed_hosts. Off (default): a list can only narrow a network the switch above already grants, and one that would open a closed network is refused. On: the call may open the network to exactly the hosts it names, enforced by an internal container network and a filtering proxy.	Una llamada puede traer su lista de destinos. Apagado, la lista solo puede reducir la red ya permitida. Encendido, abre la red a esos destinos y a ninguno más.
 A run_code program is killed and returns a diagnostic receipt after this long.	Un programa de run_code se corta pasado este tiempo y deja constancia.
@@ -9793,7 +9793,7 @@ Allow per-run overrides	Permitir ajustes por ejecución
 Allowed hosts	Hosts permitidos
 Allowed tools	Herramientas permitidas
 An object schema. A field the text does not give is left out, never invented.	Un esquema de objeto. Un campo que el texto no da se omite, nunca se inventa.
-An un-ranged read_file on a file too big to return whole answers with the line count, the symbol index, the first ~80 lines and the call that fetches any range — instead of a blind cut at the top.	De un archivo muy grande enseña las líneas, los símbolos, el principio y cómo leer el resto.
+An un-ranged read_file on a file too big to return whole answers with the line count, the symbol index, the first ~80 lines and the call that fetches any range — instead of a blind cut at the top.	De un fichero muy grande enseña las líneas, los símbolos, el principio y cómo leer el resto.
 Arguments (input schema)	Argumentos (esquema de entrada)
 Ask the model once more	Preguntar otra vez al modelo
 Below this the node is uncertain and takes the fallback.	Por debajo de este valor el nodo duda y toma la opción de respaldo.
@@ -9951,7 +9951,7 @@ Tools the agent may call	Herramientas que el agente puede llamar
 What a caller must pass. A workflow needs this before it can be published as a tool.	Lo que debe pasar quien llama. Un flujo lo necesita antes de poder publicarse como herramienta.
 When a check cannot be settled	Cuando una comprobación no se puede resolver
 When a code turn starts, compare the project's requirements.txt/pyproject.toml/package.json with what its interpreter and node_modules actually have and tell the model what is missing before it runs anything.	Compara lo que pide el proyecto con lo que hay instalado y avisa de lo que falta antes de empezar.
-When a dispatched job's verification fails, continue the worker that made the change — in its own session, with the files it already read — instead of building a fresh one from the task plus the failure text. Rebuilding that understanding is the expensive half of a fix round. A session that no longer has any history degrades silently to a fresh worker. Off = always a fresh one.	Si falla la comprobación de un trabajo, sigue el mismo trabajador, que ya ha leído los archivos. Apagado, empieza siempre otro nuevo.
+When a dispatched job's verification fails, continue the worker that made the change — in its own session, with the files it already read — instead of building a fresh one from the task plus the failure text. Rebuilding that understanding is the expensive half of a fix round. A session that no longer has any history degrades silently to a fresh worker. Off = always a fresh one.	Si falla la comprobación de un trabajo, sigue el mismo trabajador, que ya ha leído los ficheros. Apagado, empieza siempre otro nuevo.
 When a limit is reached before the exit condition	Cuando se alcanza un límite antes de la condición de salida
 When uncertain	Cuando hay duda
 attempt {n}	intento {n}
@@ -10076,7 +10076,7 @@ Loop breaker: failures of the same call	Detector de bucles: fallos de la misma l
 Loop breaker: nudge after N repeats	Contra bucles: avisar tras N repeticiones
 The same tool with the same arguments returning an error this many times closes that path: the next identical attempt is refused without running. 0 = off.	La misma herramienta con los mismos argumentos devolviendo un error este número de veces cierra ese camino: el siguiente intento idéntico se rechaza sin ejecutarse. 0 = desactivado.
 Advisor: a second model reads the session	Asesor: un segundo modelo lee la sesión
-At three moments (the first plan or write of a turn, the loop breaker's nudge, the final answer after files were written) a second model reads the whole transcript and writes advice of at most 300 words, injected as a note marked advisory. It never acts. Needs advisor_model or teacher_model. Off by default.	En tres momentos (el primer plan o escritura de un turno, el aviso del detector de bucles, la respuesta final tras escribir archivos) un segundo modelo lee toda la transcripción y escribe un consejo de como máximo 300 palabras, inyectado como una nota marcada como orientativa. Nunca actúa. Necesita advisor_model o teacher_model. Desactivado por defecto.
+At three moments (the first plan or write of a turn, the loop breaker's nudge, the final answer after files were written) a second model reads the whole transcript and writes advice of at most 300 words, injected as a note marked advisory. It never acts. Needs advisor_model or teacher_model. Off by default.	En tres momentos (el primer plan o escritura de un turno, el aviso del detector de bucles, la respuesta final tras escribir ficheros) un segundo modelo lee toda la transcripción y escribe un consejo de como máximo 300 palabras, inyectado como una nota marcada como orientativa. Nunca actúa. Necesita advisor_model o teacher_model. Desactivado por defecto.
 Advisor: model	Asesor: modelo
 The model that advises (endpoint/model as in the teacher setting). Empty = use the teacher model.	El modelo que aconseja (endpoint/modelo, como en el ajuste del profesor). Vacío = usar el modelo del profesor.
 Advisor: uses per turn	Asesor: usos por turno
@@ -10098,7 +10098,7 @@ Per old tool result, the classifier decides whether to keep it verbatim in the d
 Models declare the risk of state-changing calls	Los modelos declaran el riesgo de las llamadas que cambian estado
 State-changing tools get an optional security_risk parameter (LOW, MEDIUM, HIGH, UNKNOWN). HIGH forces the approval card even when policy would run the call; the others never lower anything. The parameter is removed before the tool runs.	Las herramientas que cambian estado reciben un parámetro opcional security_risk (LOW, MEDIUM, HIGH, UNKNOWN). HIGH fuerza la tarjeta de aprobación aunque la política ejecutaría la llamada; los demás nunca rebajan nada. El parámetro se quita antes de ejecutar la herramienta.
 The second model that reads a whole session and writes a short note (src/advisor.py). Auto = medium.	El segundo modelo que lee una sesión entera y escribe una nota corta (src/advisor.py). Auto = medio.
-Path patterns (comma separated; empty = every turn). The rule is shown once, with the first file read or edited that matches.	Patrones de ruta (separados por comas; vacío = todos los turnos). La regla se muestra una vez, con la primera lectura o edición de un archivo que coincida.
+Path patterns (comma separated; empty = every turn). The rule is shown once, with the first file read or edited that matches.	Patrones de ruta (separados por comas; vacío = todos los turnos). La regla se muestra una vez, con la primera lectura o edición de un fichero que coincida.
 Save patterns	Guardar patrones
 only for	solo para
 every turn	todos los turnos
@@ -10107,7 +10107,7 @@ every turn	todos los turnos
 Optional. Lets the agent see and tap a connected Android phone or an emulator: screenshots, UI elements, tap, swipe, type, open apps.\nNeeds Node 20 or newer and adb (Android platform-tools).\n1. On the phone: Settings > About phone > tap "Build number" 7 times, then Developer options > enable USB debugging\n2. Connect it by USB and accept the "Allow USB debugging" prompt\n3. Check that "adb devices" lists it as "device"\nadb is found on its own in %LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe (Windows) or on PATH. Only if the SDK is elsewhere, set ANDROID_HOME to that SDK folder (the one that contains platform-tools); leave it empty otherwise.\nThe agent acts on the real device with your accounts: keep the approval prompts on for this server.	Opcional. Permite al agente ver y tocar un teléfono Android conectado o un emulador: capturas, elementos de la interfaz, tocar, deslizar, escribir, abrir apps.\nRequiere Node 20 o superior y adb (Android platform-tools).\n1. En el teléfono: Ajustes > Acerca del teléfono > toca 7 veces "Número de compilación", luego Opciones de desarrollador > activa la depuración USB\n2. Conéctalo por USB y acepta el aviso "Permitir depuración USB"\n3. Comprueba que "adb devices" lo muestra como "device"\nadb se encuentra solo en %LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe (Windows) o en el PATH. Solo si el SDK está en otro sitio, pon en ANDROID_HOME la carpeta de ese SDK (la que contiene platform-tools); déjalo vacío en caso contrario.\nEl agente actúa sobre el dispositivo real con tus cuentas: deja activadas las aprobaciones para este servidor.
 outside Faustus (the program that started it has closed)	fuera de Faustus (el programa que lo arrancó ya se cerró)
 3D scenes	Escenas 3D
-Typed scene descriptions rendered headless with Blender (blender_scene tool and MCP server, src/blender_scene/): the model writes a list of checked operations, never free code, and every file stays inside the scene's own folder.	Escenas descritas con tipos y renderizadas con Blender sin ventana (herramienta blender_scene y servidor MCP, src/blender_scene/): el modelo escribe una lista de operaciones comprobadas, nunca código libre, y todos los archivos quedan dentro de la carpeta de la escena.
+Typed scene descriptions rendered headless with Blender (blender_scene tool and MCP server, src/blender_scene/): the model writes a list of checked operations, never free code, and every file stays inside the scene's own folder.	Escenas descritas con tipos y renderizadas con Blender sin ventana (herramienta blender_scene y servidor MCP, src/blender_scene/): el modelo escribe una lista de operaciones comprobadas, nunca código libre, y todos los ficheros quedan dentro de la carpeta de la escena.
 types	tipos
 Blender executable	Ejecutable de Blender
 Full path to blender.exe or blender. Empty = look at BLENDER_PATH, the PATH and the usual install folders, newest version first.	Ruta completa de blender.exe o blender. Vacío = buscar en BLENDER_PATH, el PATH y las carpetas de instalación habituales, de la versión más nueva a la más antigua.
@@ -10133,7 +10133,7 @@ Owner of this server (desktop app / launcher)	Quien arrancó este servidor (app 
 The Faustus account that owns the conversations and whose tools and settings the agent uses. Empty = the first administrator.	La cuenta de Faustus que es dueña de las conversaciones y cuyas herramientas y ajustes usa el agente. Vacío = el primer administrador.
 API base URL	URL base de la API
 Where the bot API lives. Leave the default unless you run a local test server.	Dónde está la API del bot. Deja el valor por defecto salvo que uses un servidor de pruebas local.
-Where the file tools may go besides the project data/ and temp directories.	A dónde pueden ir las herramientas de archivos, además de data/ y lo temporal.
+Where the file tools may go besides the project data/ and temp directories.	A dónde pueden ir las herramientas de ficheros, además de data/ y lo temporal.
 Chats that wrote and are not on the list: {chats}. Copy an id into the allowed list to let that chat in.	Chats que han escrito y no están en la lista: {chats}. Copia un id en la lista de permitidos para dejar entrar a ese chat.
 Enabled, but no bot token is saved.	Activado, pero no hay ningún token de bot guardado.
 Enabled, not running yet.	Activado, todavía no está en marcha.
@@ -10229,7 +10229,7 @@ Quick tools	Herramientas rápidas
 Reset timer	Reiniciar temporizador
 Runs while this view is open.	Sigue en marcha mientras esta vista esté abierta.
 Sphere	Esfera
-Spill tool results over (chars)	Sacar a un archivo los resultados de más de (letras)
+Spill tool results over (chars)	Sacar a un fichero los resultados de más de (letras)
 Text contrast	Contraste del texto
 The hub refused the switch.	El Hub rechazó el cambio.
 Timer finished	Temporizador finalizado
@@ -10243,7 +10243,7 @@ Showing all {total} characters	Mostrando los {total} caracteres
 Show full output	Ver la salida completa
 Show less	Ver menos
 Copy full output	Copiar la salida completa
-View the file	Ver el archivo
+View the file	Ver el fichero
 Open the document	Abrir el documento
 New messages: jump to the latest	Mensajes nuevos: ir a los más recientes
 Latest messages	Mensajes más recientes
@@ -10325,8 +10325,8 @@ Nothing to propose	Nada que proponer
 After a task, the assistant can suggest the smallest change to its own working state: project instructions, a skill, a memory or a subagent spec. The base system prompt is never touched. Nothing applies until you approve it, and every applied change can be undone.	Tras una tarea, el asistente puede sugerir el cambio más pequeño en su propio estado de trabajo: las instrucciones del proyecto, una skill, un recuerdo o la ficha de un subagente. El prompt de sistema base nunca se toca. Nada se aplica hasta que lo apruebas y todo cambio aplicado se puede deshacer.
 After a tool call	Después de usar una herramienta
 After a tool-backed answer, check every significant figure against the tool results and your message. Unsupported figures trigger one correction request, then are struck through with a note. Off by default.	Comprueba cada cifra con los resultados y con tu mensaje. Lo que no cuadra se corrige o se tacha con una nota.
-After a turn that changed files, run the project's own tests (pytest, npm test, cargo, go, make — detected).	Si el turno cambió archivos, pasa las pruebas del proyecto (pytest, npm, cargo, go o make).
-After a turn that touches static/templates/*.html/*.js/*.css, start the project's own web server and fetch its pages plus every script/stylesheet/ES import, checking HTTP status AND Content-Type (catches a `.mjs` served as text/plain, which passes every unit test while leaving the whole UI dead).	Si el turno cambia la interfaz, arranca la web del proyecto y pide sus páginas y archivos, mirando que lleguen y sean del tipo correcto.
+After a turn that changed files, run the project's own tests (pytest, npm test, cargo, go, make — detected).	Si el turno cambió ficheros, pasa las pruebas del proyecto (pytest, npm, cargo, go o make).
+After a turn that touches static/templates/*.html/*.js/*.css, start the project's own web server and fetch its pages plus every script/stylesheet/ES import, checking HTTP status AND Content-Type (catches a `.mjs` served as text/plain, which passes every unit test while leaving the whole UI dead).	Si el turno cambia la interfaz, arranca la web del proyecto y pide sus páginas y ficheros, mirando que lleguen y sean del tipo correcto.
 After each useful tool call the small model writes one short structured note (what changed or was learned, which files) into a local database. The agent finds them again in three steps: search, timeline, details. Writing runs in the background, only when the model is already loaded and nobody is waiting; a turn never waits for it.	Tras cada herramienta útil, el modelo pequeño escribe una nota corta en una base de datos de este equipo, y el agente la busca después. Va por detrás, solo si el modelo está cargado y libre.
 Automatic proposals after each task: on.	Propuestas automáticas tras cada tarea: activadas.
 Automatic proposals after each task: off. Turn on "Harness: propose refinements after a task" in Settings.	Propuestas automáticas tras cada tarea: desactivadas. Actívalas en Ajustes con «Harness: proponer refinamientos tras una tarea».
@@ -10400,8 +10400,8 @@ configured, not verified	configurado, sin verificar
 Add a second alternative to compare two of them.	Añade una segunda alternativa para poder compararlas.
 Alternative A	Alternativa A
 Alternative B	Alternativa B
-Binary file: the contents differ but cannot be shown as text.	Archivo binario: el contenido difiere, pero no se puede mostrar como texto.
-Both changed {n} file(s) relative to the base: {i} the same edit, {m} merge cleanly, {c} conflict.	Ambas cambiaron {n} archivo(s) respecto a la base: {i} con la misma edición, {m} se fusiona(n) sin problema, {c} en conflicto.
+Binary file: the contents differ but cannot be shown as text.	Fichero binario: el contenido difiere, pero no se puede mostrar como texto.
+Both changed {n} file(s) relative to the base: {i} the same edit, {m} merge cleanly, {c} conflict.	Ambas cambiaron {n} fichero(s) respecto a la base: {i} con la misma edición, {m} se fusiona(n) sin problema, {c} en conflicto.
 Changed against the base by: {who}	Cambiado respecto a la base por: {who}
 Compare two alternatives	Comparar dos alternativas
 Comparing the two alternatives	Comparando las dos alternativas
@@ -10409,24 +10409,24 @@ Diff cut: showing {shown} of {total} lines.	Diferencias recortadas: se muestran 
 Diff layout	Disposición de las diferencias
 Diff of {path}	Diferencias de {path}
 Diff reviewer	Revisor de cambios
-Files that differ	Archivos que difieren
+Files that differ	Ficheros que difieren
 Filter by kind of difference	Filtrar por tipo de diferencia
-Filter files by path	Filtrar archivos por ruta
+Filter files by path	Filtrar ficheros por ruta
 Merges cleanly	Se fusiona sin problema
-No file matches the filter.	Ningún archivo coincide con el filtro.
+No file matches the filter.	Ningún fichero coincide con el filtro.
 No textual difference to show.	No hay diferencias de texto que mostrar.
-Only A changed {a} file(s); only B changed {b}.	Solo A cambió {a} archivo(s); solo B cambió {b}.
+Only A changed {a} file(s); only B changed {b}.	Solo A cambió {a} fichero(s); solo B cambió {b}.
 Reload comparison	Recargar la comparación
 Same content in both; only the path changed.	Mismo contenido en ambas; solo cambió la ruta.
 Same edit	Misma edición
-See, file by file, how one alternative differs from another, and where choosing both would collide.	Mira, archivo a archivo, en qué se diferencia una alternativa de otra y dónde chocarían si eliges las dos.
-Select a file to see its diff.	Elige un archivo para ver sus diferencias.
-Showing the first {shown} of {total} files; {omitted} more are not listed.	Se muestran los primeros {shown} de {total} archivos; {omitted} más no aparecen en la lista.
+See, file by file, how one alternative differs from another, and where choosing both would collide.	Mira, fichero a fichero, en qué se diferencia una alternativa de otra y dónde chocarían si eliges las dos.
+Select a file to see its diff.	Elige un fichero para ver sus diferencias.
+Showing the first {shown} of {total} files; {omitted} more are not listed.	Se muestran los primeros {shown} de {total} ficheros; {omitted} más no aparecen en la lista.
 Side by side	En paralelo
 Swap A and B	Intercambiar A y B
 The total diff size limit was reached; later diffs are shortened.	Se alcanzó el límite total de tamaño de las diferencias; las siguientes se acortan.
-These two alternatives are identical: no file differs.	Estas dos alternativas son idénticas: ningún archivo difiere.
-This file is too large to compare line by line: the contents differ, no diff is made.	Este archivo es demasiado grande para compararlo línea a línea: el contenido difiere, pero no se calcula la diferencia.
+These two alternatives are identical: no file differs.	Estas dos alternativas son idénticas: ningún fichero difiere.
+This file is too large to compare line by line: the contents differ, no diff is made.	Este fichero es demasiado grande para compararlo línea a línea: el contenido difiere, pero no se calcula la diferencia.
 added line	línea añadida
 binary	binario
 removed line	línea eliminada
@@ -10436,8 +10436,8 @@ size in A: {a}, in B: {b}	tamaño en A: {a}, en B: {b}
 too large	demasiado grande
 unchanged line	línea sin cambios
 {n} diff(s) were cut short: at most {lines} lines of each are shown.	{n} diferencia(s) se recortaron: de cada una se muestran como máximo {lines} líneas.
-{n} file(s) are binary or larger than {size}: listed, not compared line by line.	{n} archivo(s) son binarios o pesan más de {size}: aparecen en la lista, pero no se comparan línea a línea.
-{n} file(s) differ going from {a} to {b}	{n} archivo(s) difieren al pasar de {a} a {b}
+{n} file(s) are binary or larger than {size}: listed, not compared line by line.	{n} fichero(s) son binarios o pesan más de {size}: aparecen en la lista, pero no se comparan línea a línea.
+{n} file(s) differ going from {a} to {b}	{n} fichero(s) difieren al pasar de {a} a {b}
 only in B	solo en B
 only in A	solo en A
 different	distinto
@@ -10552,7 +10552,7 @@ a weekday does not match its date	un día de la semana no coincide con su fecha
 the report contains unresolved working reasoning	la respuesta contiene razonamiento de trabajo sin resolver
 a proposed time overlaps an observed busy slot	un horario propuesto coincide con una ocupación observada
 a figure is not backed by observed sources	una cifra no está respaldada por las fuentes observadas
-A file at or under this many lines before the write is never restricted — the policy only guards files too large for a small model to hold in memory across several full rewrites.	Los archivos de estas líneas o menos se pueden reescribir siempre.
+A file at or under this many lines before the write is never restricted — the policy only guards files too large for a small model to hold in memory across several full rewrites.	Los ficheros de estas líneas o menos se pueden reescribir siempre.
 the answer did not confirm the saved-link total	la respuesta no confirmó el total de enlaces guardados
 no successful query supports the saved-link total	ninguna consulta válida respalda el total de enlaces guardados
 no such demonstration	Esa demostración ya no existe
@@ -10573,7 +10573,7 @@ Could not undo it.	No se pudo deshacer.
 No memory changes yet	Aún no hay cambios de memoria
 When the assistant learns, edits or forgets something, it shows up here with an undo.	Cuando el asistente aprende, edita u olvida algo, aparece aquí con su deshacer.
 before	antes
-Before a non-trivial edit lands on a HIGH-risk file (code_graph_risk), ask a fresh-context, tool-less reviewer (no history -- only the task, the file's risk summary and the proposed diff) to find reasons the change is wrong. Advisory: the edit still applies and the verdict is appended to the result.	Antes de cambiar un archivo de mucho riesgo, un modelo sin historial busca motivos para no hacerlo. Es un consejo: el cambio se hace y su opinión va al lado.
+Before a non-trivial edit lands on a HIGH-risk file (code_graph_risk), ask a fresh-context, tool-less reviewer (no history -- only the task, the file's risk summary and the proposed diff) to find reasons the change is wrong. Advisory: the edit still applies and the verdict is appended to the result.	Antes de cambiar un fichero de mucho riesgo, un modelo sin historial busca motivos para no hacerlo. Es un consejo: el cambio se hace y su opinión va al lado.
 Before a tool call	Antes de usar una herramienta
 Before compaction	Antes de resumir la conversación
 What was learned, edited or forgotten, by which conversation, with an undo for each change.	Qué se aprendió, editó u olvidó, en qué conversación, con un deshacer por cambio.
@@ -10586,7 +10586,7 @@ Legacy import	Importación antigua
 Entered by hand	A mano
 Promoted by use	Promovido por uso
 Observed in a session	Observado en una sesión
-Imported from file	Importado de un archivo
+Imported from file	Importado de un fichero
 Imported history	Historial importado
 Clear history	Vaciar historial
 Clear the change history?	¿Vaciar el historial de cambios?
@@ -10640,7 +10640,7 @@ Assign to an agent	Asignar a un agente
 In progress by an agent	En curso por agente
 Agent finished	Agente terminó
 Agent: needs review	Agente: revisar
-Agentic coding model (MoE); strong at multi-file edits and tool use.	Modelo para programar como agente (MoE); fuerte en cambios de varios archivos y herramientas.
+Agentic coding model (MoE); strong at multi-file edits and tool use.	Modelo para programar como agente (MoE); fuerte en cambios de varios ficheros y herramientas.
 Agentic coding model built for software-engineering tasks.	Modelo para programar como agente en tareas de ingeniería de software.
 Agentic coding MoE (80B, ~3B active): repo-scale edits and tool use; needs a big pool even at Q4.	MoE para programar como agente (80B, unos 3B activos): cambios en repositorios enteros y herramientas; pide mucha memoria incluso en Q4.
 Agent failed	El agente falló
@@ -10821,21 +10821,21 @@ Drafts release notes from the merged pull requests and commits since the last ta
 Checks a release is ready: clean tree, tag, CI status, blocker issues, version strings.	Comprueba que una versión está lista: árbol limpio, etiqueta, estado del CI, incidencias bloqueantes y versiones.
 Written in this turn	Escrito en este turno
 Read in this turn	Leído en este turno
-Holds files written in this turn	Contiene archivos escritos en este turno
-Holds files read in this turn	Contiene archivos leídos en este turno
-Files touched in this turn	Archivos tocados en este turno
+Holds files written in this turn	Contiene ficheros escritos en este turno
+Holds files read in this turn	Contiene ficheros leídos en este turno
+Files touched in this turn	Ficheros tocados en este turno
 {n} written	{n} escrito
 {n} read	{n} leído
 Could not list this folder	No se pudo listar esta carpeta
 Empty folder	Carpeta vacía
 Showing the first entries only	Solo se muestran las primeras entradas
-Files the agent reads or writes in the current turn light up here until the next message.	Los archivos que el agente lee o escribe en el turno actual se iluminan aquí hasta el siguiente mensaje.
-Files this turn changed	Archivos que ha cambiado este turno
+Files the agent reads or writes in the current turn light up here until the next message.	Los ficheros que el agente lee o escribe en el turno actual se iluminan aquí hasta el siguiente mensaje.
+Files this turn changed	Ficheros que ha cambiado este turno
 {n} written#	{n} escritos
 {n} read#	{n} leídos
 {n} hidden	{n} oculto
 {n} hidden#	{n} ocultos
-Touched files the tree cannot show (hidden files or beyond the listing)	Archivos tocados que el árbol no puede mostrar (ocultos o fuera del listado)
+Touched files the tree cannot show (hidden files or beyond the listing)	Ficheros tocados que el árbol no puede mostrar (ocultos o fuera del listado)
 Expired or due for review	Caducados / por revisar
 Facts about a moment (where you live, who you work for, what you are doing) stop being certain after a while. The expired ones still reach the model, marked as possibly outdated, until you renew or forget them.	Los datos sobre un momento (dónde vives, para quién trabajas, qué estás haciendo) dejan de ser seguros con el tiempo. Los caducados siguen llegando al modelo marcados como posiblemente desactualizados, hasta que los renueves u olvides.
 Nothing to review: every fact is within its lease.	Nada que revisar: todos los datos están dentro de su vigencia.
@@ -11008,7 +11008,7 @@ Code discipline (Karpathy)	Criterios de código (Karpathy)
 Code generation in 80+ languages.	Genera código en más de 80 lenguajes.
 Code graph	Mapa del código
 Choose the code criteria used in projects with detected programming languages. This app-wide choice does not apply outside code projects.	Elige los criterios para proyectos con lenguajes de programación detectados. Este ajuste global no se aplica fuera de proyectos de código.
-Choose the folder of this conversation to open its files.	Elige la carpeta de esta conversación para abrir sus archivos.
+Choose the folder of this conversation to open its files.	Elige la carpeta de esta conversación para abrir sus ficheros.
 Positive (short)	Positiva (breve)
 Tools offered	Herramientas ofrecidas
 tokens over	tokens en
@@ -11113,8 +11113,8 @@ Choose folder…	Elegir carpeta…
 Working folder set	Carpeta de trabajo guardada
 Saved as {path}	Guardado como {path}
 Start Ollama when it is closed	Arrancar Ollama si está cerrado
-The model file is no longer there (moved or deleted). Edit the engine and choose the file again.	El archivo del modelo ya no está ahí (movido o borrado). Edita el motor y vuelve a elegirlo.
-The vision projector file is no longer there (moved or deleted). Edit the engine and choose it again.	El archivo del proyector de visión ya no está ahí (movido o borrado). Edita el motor y vuelve a elegirlo.
+The model file is no longer there (moved or deleted). Edit the engine and choose the file again.	El fichero del modelo ya no está ahí (movido o borrado). Edita el motor y vuelve a elegirlo.
+The vision projector file is no longer there (moved or deleted). Edit the engine and choose it again.	El fichero del proyector de visión ya no está ahí (movido o borrado). Edita el motor y vuelve a elegirlo.
 read from a screenshot	leído de una captura
 Checking which vision model answers…	Comprobando qué modelo de visión responde…
 A member answers a peer with @name; the one mentioned speaks next. Whoever has nothing new to add stays quiet.	Un miembro contesta a otro con @nombre; el mencionado habla a continuación. Quien no tenga nada nuevo que aportar se calla.
@@ -11379,7 +11379,7 @@ Testing again	Probando de nuevo
 Finishing cancellation	Terminando la cancelación
 {done}/{total} completed	{done}/{total} completadas
 The audit result changed. Refresh its status.	El resultado de la auditoría ha cambiado. Actualiza su estado.
-The audit view over the memory and the workspace: why the agent believes a thing, what is floating unreferenced, what is said twice, and what breaks if you touch a file.	Por qué el agente cree algo, qué está suelto, qué se dice dos veces y qué se rompe si tocas un archivo.
+The audit view over the memory and the workspace: why the agent believes a thing, what is floating unreferenced, what is said twice, and what breaks if you touch a file.	Por qué el agente cree algo, qué está suelto, qué se dice dos veces y qué se rompe si tocas un fichero.
 Current skill	Skill actual
 Configured teacher	Profesor configurado
 Model for this phase	Modelo de esta fase
@@ -11496,7 +11496,7 @@ Recent	Recientes
 {n} new so far	{n} nuevos por ahora
 Hedged first token	Primer token con cobertura
 When the chat model has released no first token (text, reasoning or a tool call) after the delay below, the same request is also sent to a hedge target and the stream that answers first is used; the other is closed so its server stops generating. It only happens before anything was streamed, so no token or tool call is produced twice (src/model_hedge.py). Settings > Models has the same controls with the list of targets and the recent races.	Si el modelo del chat no ha soltado ningún primer token (texto, razonamiento o llamada a herramienta) tras la espera de abajo, la misma petición se envía también a un destino de cobertura y se usa el flujo que responda primero; el otro se cierra para que su servidor deje de generar. Solo ocurre antes de que se haya enviado nada, así que ningún token ni llamada a herramienta se produce dos veces (src/model_hedge.py). Ajustes > Modelos tiene los mismos controles con la lista de destinos y las carreras recientes.
-When the files add up to more than this, the ones used longest ago are deleted.	Si los archivos suman más, se borran los que llevan más tiempo sin usarse.
+When the files add up to more than this, the ones used longest ago are deleted.	Si los ficheros suman más, se borran los que llevan más tiempo sin usarse.
 When the round budget is hit but recent rounds each made progress, extend the budget automatically instead of ending the turn, up to the hard ceiling below.	Si se acaban las rondas pero avanza, se le dan más, hasta el tope de abajo.
 When the sandbox cannot serve	Si el espacio aislado no puede
 When the step cap hits mid-task, the harness continues by itself this many times (each grants another Max steps) before showing the Continue button. 0 = always ask.	Si se acaban los pasos a mitad de tarea, sigue solo estas veces antes de enseñar el botón. 0 = preguntar siempre.
@@ -11715,10 +11715,10 @@ the floorplan was refreshed first because the code had changed	el plano de códi
 {model} at {endpoint}: the same request is re-sent there after {s} s without a first token (up to {n} per turn).	{model} en {endpoint}: la misma petición se reenvía allí tras {s} s sin primer token (hasta {n} por turno).
 {n} described now, {m} reused, {p} waiting for the model	{n} descritos ahora, {m} reutilizados, {p} esperando al modelo
 {parts} parts · {files} files · {routes} routes · {requests} outgoing requests	{parts} partes · {files} archivos · {routes} rutas · {requests} peticiones salientes
-A commission keeps its scope versions, milestones, deliveries, contacts, files and decisions together.	Un encargo reúne sus versiones del alcance, hitos, entregas, contactos, archivos y decisiones.
+A commission keeps its scope versions, milestones, deliveries, contacts, files and decisions together.	Un encargo reúne sus versiones del alcance, hitos, entregas, contactos, ficheros y decisiones.
 Add contact	Añadir contacto
 Add decision	Añadir decisión
-Add file	Añadir archivo
+Add file	Añadir fichero
 Add milestone	Añadir hito
 Add version	Añadir versión
 Agreed	Acordado
@@ -11740,7 +11740,7 @@ Commissions	Encargos
 Compare scope	Comparar alcance
 Comparing…	Comparando…
 Contents	Contenido
-Create one with the files of a finished job.	Crea uno con los archivos de un trabajo terminado.
+Create one with the files of a finished job.	Crea uno con los ficheros de un trabajo terminado.
 Data source	Fuente de datos
 Data tables, charts and quick models	Tablas de datos, gráficas y modelos rápidos
 Decision map	Mapa de decisiones
@@ -11761,7 +11761,7 @@ First request	Petición inicial
 First request (optional)	Petición inicial (opcional)
 From the source	Desde el origen
 From the zip	Desde el zip
-Full path of the file	Ruta completa del archivo
+Full path of the file	Ruta completa del fichero
 Hours per step (optional, "node: min-max" per line)	Horas por paso (opcional, «nodo: mín-máx» por línea)
 Instructions and limitations	Instrucciones y limitaciones
 Left out of the package	Fuera del paquete
@@ -11789,7 +11789,7 @@ No delivery packages yet	Aún no hay paquetes de entrega
 No reader	Sin lector
 No scope written yet.	Aún no hay alcance escrito.
 None stated.	Ninguna indicada.
-None written; an instructions file may be in the package.	No hay texto; puede haber un archivo de instrucciones en el paquete.
+None written; an instructions file may be in the package.	No hay texto; puede haber un fichero de instrucciones en el paquete.
 Not ready	No lista
 Nothing depends on it	Nada depende de esto
 One clause per line	Una cláusula por línea
@@ -11802,11 +11802,11 @@ Pack the editable files, exports, data you may share, instructions and limitatio
 Packages	Paquetes
 Partial rework	Rehacer en parte
 Paste the agreed scope and the new request to see what is new, changed or already included.	Pega el alcance acordado y la nueva solicitud para ver qué es nuevo, qué cambia y qué ya estaba incluido.
-People, files and decisions	Personas, archivos y decisiones
+People, files and decisions	Personas, ficheros y decisiones
 Questions for the client	Preguntas para el cliente
 Reading the packages	Leyendo los paquetes
 Ready to deliver	Lista para entregar
-Remove file	Quitar archivo
+Remove file	Quitar fichero
 Reopen the zip again	Reabrir el zip otra vez
 Reopening…	Reabriendo…
 Reruns	Rehace
@@ -11818,11 +11818,11 @@ Software repository with a verified handoff (optional)	Repositorio con entrega d
 Software workbench: design and code	Taller de software: diseño y código
 Stage	Fase
 The new request	La nueva solicitud
-The zip changed or a file no longer opens	El zip cambió o un archivo ya no se abre
+The zip changed or a file no longer opens	El zip cambió o un fichero ya no se abre
 What is missing	Qué falta
 What is missing before it is ready	Qué falta para que esté lista
 What the reader saw	Qué vio el lector
-Zip unchanged and every file opens	Zip sin cambios y todos los archivos se abren
+Zip unchanged and every file opens	Zip sin cambios y todos los ficheros se abren
 adds to the agreement	se suma al acuerdo
 no package	sin paquete
 no range for	sin rango para
@@ -11916,11 +11916,11 @@ still open	sin resolver
 Compare from	Comparar desde
 Compare to	Comparar con
 Remark	Comentario
-Delete the package "{name}"? The copy kept by Faustus (folder and zip) is removed; the files it was built from are not touched.	¿Borrar el paquete «{name}»? Se elimina la copia que guarda Faustus (carpeta y zip); los archivos con los que se construyó no se tocan.
+Delete the package "{name}"? The copy kept by Faustus (folder and zip) is removed; the files it was built from are not touched.	¿Borrar el paquete «{name}»? Se elimina la copia que guarda Faustus (carpeta y zip); los ficheros con los que se construyó no se tocan.
 Delete this saved comparison? Commissions that used it keep their scope versions.	¿Borrar esta comparación guardada? Los encargos que la usaron conservan sus versiones del alcance.
-Delete the commission "{name}"? Its record, drafted proposals and scope comparisons are removed. Its delivery packages, review desks and imported meetings stay, and your own files are never touched.	¿Borrar el encargo «{name}»? Se eliminan su expediente, las propuestas redactadas y las comparaciones de alcance. Sus paquetes de entrega, mesas de revisión y reuniones importadas se quedan, y tus archivos no se tocan nunca.
+Delete the commission "{name}"? Its record, drafted proposals and scope comparisons are removed. Its delivery packages, review desks and imported meetings stay, and your own files are never touched.	¿Borrar el encargo «{name}»? Se eliminan su expediente, las propuestas redactadas y las comparaciones de alcance. Sus paquetes de entrega, mesas de revisión y reuniones importadas se quedan, y tus ficheros no se tocan nunca.
 Also delete the delivery packages and review desks filed under it? Cancel keeps them.	¿Borrar también los paquetes de entrega y las mesas de revisión de este encargo? Cancelar los conserva.
-Delete the review "{name}" with all its versions and comments? The snapshots kept by Faustus are removed; the original files are not touched.	¿Borrar la revisión «{name}» con todas sus versiones y comentarios? Se eliminan las copias que guarda Faustus; los archivos originales no se tocan.
+Delete the review "{name}" with all its versions and comments? The snapshots kept by Faustus are removed; the original files are not touched.	¿Borrar la revisión «{name}» con todas sus versiones y comentarios? Se eliminan las copias que guarda Faustus; los ficheros originales no se tocan.
 Delete the notes of the meeting "{name}"? Commissions that imported it keep their copy; the recording is not touched.	¿Borrar las notas de la reunión «{name}»? Los encargos que la importaron conservan su copia; la grabación no se toca.
 Anchor to open: p3@x,y,w,h, t=00:01:10, Sheet!B4, L10-20, sym:name, obj:Name	Ancla que abrir: p3@x,y,w,h, t=00:01:10, Hoja!B4, L10-20, sym:nombre, obj:Nombre
 Exact amount	Importe exacto
@@ -11958,14 +11958,14 @@ Or paste a draft exported from Talos, or an event list [{ts, type, app, title, t
 Propose recipe	Proponer receta
 Read the steps	Leer los pasos
 Recipe proposed	Receta propuesta
-Talos's Hoard drafts the steps it saw on screen (windows, clipboard, screenshots, files), with secrets masked and what it could not see listed. Map each step a Faustus tool should repeat; the rest stays manual and is written into the recipe's limits. Then try the recipe on a second case.	Talos's Hoard redacta los pasos que vio en pantalla (ventanas, portapapeles, capturas, archivos), con los secretos ocultos y lo que no pudo ver listado. Asigna a cada paso la herramienta de Faustus que debe repetirlo; el resto queda manual y se apunta en los límites de la receta. Después prueba la receta en un segundo caso.
+Talos's Hoard drafts the steps it saw on screen (windows, clipboard, screenshots, files), with secrets masked and what it could not see listed. Map each step a Faustus tool should repeat; the rest stays manual and is written into the recipe's limits. Then try the recipe on a second case.	Talos's Hoard redacta los pasos que vio en pantalla (ventanas, portapapeles, capturas, ficheros), con los secretos ocultos y lo que no pudo ver listado. Asigna a cada paso la herramienta de Faustus que debe repetirlo; el resto queda manual y se apunta en los límites de la receta. Después prueba la receta en un segundo caso.
 The arguments of a step are not valid JSON.	Los argumentos de un paso no son JSON válido.
 The pasted text is not JSON (a Talos draft or an event list).	El texto pegado no es JSON (un borrador de Talos o una lista de eventos).
 events	eventos
 inputs	entradas
 manual steps	pasos manuales
 Delete recipe	Borrar receta
-Delete the recipe "{name}" with its tries and executions? Files it delivered are not touched.	¿Borrar la receta «{name}» con sus pruebas y ejecuciones? Los archivos que entregó no se tocan.
+Delete the recipe "{name}" with its tries and executions? Files it delivered are not touched.	¿Borrar la receta «{name}» con sus pruebas y ejecuciones? Los ficheros que entregó no se tocan.
 This computer (Talos)	Este ordenador (Talos)
 This computer#source	Este equipo
 This connector has no UI URL or open_exe launch profile	Esta app no tiene ventana que abrir
@@ -11990,7 +11990,7 @@ Observations	Observaciones
 Observations: days kept	Observaciones: días que se guardan
 Observations: model	Observaciones: modelo
 Observations: most per turn	Observaciones: por turno como mucho
-Observations: notes about a file when it is read	Observaciones: notas de un archivo al leerlo
+Observations: notes about a file when it is read	Observaciones: notas de un fichero al leerlo
 Observations: pending calls kept	Observaciones: llamadas pendientes
 Observations: recap budget (characters)	Observaciones: letras del repaso
 Observations: recap when a chat starts	Observaciones: repaso al empezar
@@ -12113,9 +12113,9 @@ Saves on its own: {label}, {when}	Guarda solo: {label}, {when}
 From a template	Desde plantilla
 Start a chat with "New panel" and say what the page should show or do, or create one from a template.	Empieza un chat con «Nuevo panel» y di qué debe enseñar o hacer la página, o crea uno desde una plantilla.
 95 % interval	Intervalo del 95 %
-A base is a saved view of your notes: which notes (by tag, folder or property), which columns, how to sort and group. Obsidian opens the same .base files.	Una base es una vista guardada de tus notas: qué notas (por etiqueta, carpeta o propiedad), qué columnas y cómo ordenarlas y agruparlas. Obsidian abre los mismos archivos .base.
+A base is a saved view of your notes: which notes (by tag, folder or property), which columns, how to sort and group. Obsidian opens the same .base files.	Una base es una vista guardada de tus notas: qué notas (por etiqueta, carpeta o propiedad), qué columnas y cómo ordenarlas y agruparlas. Obsidian abre los mismos ficheros .base.
 A bash / python command that prints nothing for this long is killed with its whole process tree (a server left in the foreground, a prompt waiting for input). 0 = never.	Un comando que no escribe nada durante este tiempo se corta con todos sus procesos. 0 = nunca.
-A fresh reviewer compares the document with the source files it describes and lists what the code contradicts or the document leaves out.	Un revisor sin contexto compara el documento con los archivos de código que describe y enumera lo que el código contradice o el documento omite.
+A fresh reviewer compares the document with the source files it describes and lists what the code contradicts or the document leaves out.	Un revisor sin contexto compara el documento con los ficheros de código que describe y enumera lo que el código contradice o el documento omite.
 A scorecard of how you direct Faustus, read from your own chats (scheduled and delegated traffic is left out): status asks, corrections you repeat, kickoffs without an end, chats stuck without a measurement. Nothing leaves this machine and nothing is changed.	Un resumen de cómo diriges a Faustus, leído de tus propios chats (sin el tráfico programado ni el delegado): preguntas de estado, correcciones que repites, encargos sin final definido y chats atascados sin una medida. No sale nada de esta máquina y no se cambia nada.
 A/A noise floor {n}	ruido A/A {n}
 ACTED	con hallazgos
@@ -12156,7 +12156,7 @@ Delete the base {name}? The notes are not touched.	¿Borrar la base {name}? Las 
 Delete this run and its reports?	¿Borrar esta revisión y sus informes?
 Design critic	Crítico de diseño
 Difference	Diferencia
-Document (file path, or brain:Notes/x.md)	Documento (ruta de archivo, o brain:Notes/x.md)
+Document (file path, or brain:Notes/x.md)	Documento (ruta de fichero, o brain:Notes/x.md)
 Document vs code	Documento frente a código
 Draft and review	Redactar y revisar
 Drop	Descartar
@@ -12169,9 +12169,9 @@ Empty audio	No se ha grabado nada
 Empty audio file	El audio está vacío
 Extra condition (e.g. status != "done")	Condición extra (p. ej. status != "done")
 Extra file roots	Otras carpetas permitidas
-Faustus writes several hypotheses, a fresh worker turns each into a change of the files you name, every change is measured against an untouched copy, and only a change that clears the keep bar is merged into the folder and measured again. Rejected ideas stay in the ledger.	Faustus escribe varias hipótesis, un trabajador sin contexto convierte cada una en un cambio de los archivos que indiques, cada cambio se mide contra una copia sin tocar y solo el que supera el listón se fusiona en la carpeta y se vuelve a medir. Las ideas descartadas quedan en el registro.
+Faustus writes several hypotheses, a fresh worker turns each into a change of the files you name, every change is measured against an untouched copy, and only a change that clears the keep bar is merged into the folder and measured again. Rejected ideas stay in the ledger.	Faustus escribe varias hipótesis, un trabajador sin contexto convierte cada una en un cambio de los ficheros que indiques, cada cambio se mide contra una copia sin tocar y solo el que supera el listón se fusiona en la carpeta y se vuelve a medir. Las ideas descartadas quedan en el registro.
 Feature specification only	Solo especificación funcional
-Files it may change (relative to {cwd}, one per line)	Archivos que puede cambiar (relativos a {cwd}, uno por línea)
+Files it may change (relative to {cwd}, one per line)	Ficheros que puede cambiar (relativos a {cwd}, uno por línea)
 Filled	Con valor
 Five stages, each with fresh reviewers: zoom out, comprehension, critic, zoom out again, implementation readiness. One consolidated report.	Cinco etapas, cada una con revisores nuevos: vista de conjunto, comprensión, crítica, vista de conjunto otra vez y preparación para implementar. Un informe consolidado.
 Fixes applied	Correcciones aplicadas
@@ -12249,7 +12249,7 @@ Plan: keep working until every task is done	Plan: seguir hasta acabar todas las 
 Plan: run the typed goals of a task before sealing it	Plan: comprobar los objetivos antes de cerrar una tarea
 Plan: time limit per typed goal	Plan: tiempo por objetivo
 Planned	Planeada
-Reading list for the reviewers (files the document relies on, one per line)	Lecturas para los revisores (archivos en los que se apoya el documento, uno por línea)
+Reading list for the reviewers (files the document relies on, one per line)	Lecturas para los revisores (ficheros en los que se apoya el documento, uno por línea)
 Reading the run	Leyendo la revisión
 Reading the runs	Leyendo las revisiones
 Reason for the change (if results already exist)	Motivo del cambio (si ya hay resultados)
@@ -12285,7 +12285,7 @@ Variant	Variante
 Variants	Variantes
 Winner: {h}	Ganadora: {h}
 Write down what counts as a win before trying any change. Moving the bar later is recorded in the ledger with its reason.	Apunta qué cuenta como mejora antes de probar ningún cambio. Mover el listón después queda en el registro con su motivo.
-Write the fixes back to the file	Escribir las correcciones en el archivo
+Write the fixes back to the file	Escribir las correcciones en el fichero
 Write with the side that holds the context, review with workers that have never seen the conversation. A fresh reviewer trips exactly where a future reader will: undefined names, decisions taken in chat and never written down, steps nobody could follow.	Escribe con quien tiene el contexto y revisa con trabajadores que nunca han visto la conversación. Un revisor sin contexto tropieza justo donde tropezará un lector futuro: nombres sin definir, decisiones tomadas en el chat que nunca se escribieron, pasos que nadie podría seguir.
 applied to the folder	aplicada a la carpeta
 applying	aplicando
@@ -12299,7 +12299,7 @@ converged	convergida
 conversation	conversación
 drafting	redactando
 drift	deriva
-fixes written back	correcciones escritas en el archivo
+fixes written back	correcciones escritas en el fichero
 hypotheses	hipótesis
 isolating	aislando
 iteration {i} of {n}	iteración {i} de {n}
@@ -12387,7 +12387,7 @@ Enter sends · Shift + Enter new line · @ mentions · /tarea Title creates a ta
 Every message of this server, newest first	Todos los mensajes de este servidor, del más reciente al más antiguo
 Every message of this server, newest first, with the thread it belongs to.	Todos los mensajes de este servidor, del más reciente al más antiguo, con el hilo al que pertenecen.
 Every task of this server by state	Todas las tareas de este servidor por estado
-Files, merges, models and apps taken right now	Archivos, fusiones, modelos y apps ocupados ahora mismo
+Files, merges, models and apps taken right now	Ficheros, fusiones, modelos y apps ocupados ahora mismo
 Filter by title, owner or kind	Filtrar por título, responsable o tipo
 Filter tasks	Filtrar tareas
 First message	Primer mensaje
@@ -12413,7 +12413,7 @@ Its session: {state}	Su sesión: {state}
 Keep this server on view	Mantener este servidor a la vista
 Kind of message	Tipo de mensaje
 Kind of thread	Tipo de hilo
-Leases are shared by every server: files, merges, models and apps taken right now.	Los bloqueos son comunes a todos los servidores: archivos, fusiones, modelos y apps ocupados ahora mismo.
+Leases are shared by every server: files, merges, models and apps taken right now.	Los bloqueos son comunes a todos los servidores: ficheros, fusiones, modelos y apps ocupados ahora mismo.
 Leave it unassigned	Dejarla sin asignar
 Letter or emoji	Letra o emoji
 Load earlier messages	Cargar mensajes anteriores
@@ -12524,9 +12524,9 @@ What was done (optional)	Qué se hizo (opcional)
 What was sent to review, approved or closed	Lo que se envió a revisión, se aprobó o se cerró
 What was sent to review, approved or closed, with commits and result	Lo que se envió a revisión, se aprobó o se cerró, con commits y resultado
 What you checked	Qué has comprobado
-When an agent claims a task it takes its files, a repository merge, a model or an app; the leases show up here.	Cuando un agente reclama una tarea ocupa sus archivos, la fusión de un repositorio, un modelo o una app; esos bloqueos se ven aquí.
+When an agent claims a task it takes its files, a repository merge, a model or an app; the leases show up here.	Cuando un agente reclama una tarea ocupa sus ficheros, la fusión de un repositorio, un modelo o una app; esos bloqueos se ven aquí.
 When an agent submits a task, it shows up here with its commits so you or another agent can review it.	Cuando un agente entrega una tarea aparece aquí con sus commits para que tú u otro agente la reviséis.
-When an edit was previewed and reviewed, refuse to apply it if the file's size or modification time changed in between, even if the bytes look the same.	Si revisaste un cambio y el archivo se ha tocado después, no se aplica, aunque parezca igual.
+When an edit was previewed and reviewed, refuse to apply it if the file's size or modification time changed in between, even if the bytes look the same.	Si revisaste un cambio y el fichero se ha tocado después, no se aplica, aunque parezca igual.
 Where its agents read and write, on the PC.	Donde leen y escriben sus agentes, en el PC.
 Where its agents read and write.	Donde leen y escriben sus agentes.
 Where something was said	Dónde se dijo algo
@@ -12593,7 +12593,7 @@ Unpin this server	Dejar de fijar este servidor
 Hide the sidebar	Ocultar la barra lateral
 Show or hide the conversations	Mostrar u ocultar las conversaciones
 Show the sidebar	Mostrar la barra lateral
-A message carries up to {n} files.	Un mensaje lleva como mucho {n} archivos.
+A message carries up to {n} files.	Un mensaje lleva como mucho {n} ficheros.
 a message it announced was not sent	anunció un mensaje que no se envió
 A message shorter than this many characters (typed text plus text attachments) is never read as a contract.	Un mensaje más corto nunca se lee como un encargo con criterios.
 A picture…	Una imagen…
@@ -12614,7 +12614,7 @@ Do not quote it	No citarlo
 Do not retrieve personal memories for workspace coding turns; local models weave them into the code.	No busca recuerdos personales al programar: los modelos propios los meten en el código.
 Do the asked thing and nothing adjacent to it. Minimum diff, strict scope envelope, stop the moment the core is proved.	Hace lo pedido y nada más, con los cambios justos, y para en cuanto está probado.
 Effort	Esfuerzo
-Enter sends · Shift + Enter new line · @ mentions · paste or drop files · /tarea Title creates a task	Enter envía · Mayús + Enter salto de línea · @ menciona · pega o suelta archivos · /tarea Título crea una tarea
+Enter sends · Shift + Enter new line · @ mentions · paste or drop files · /tarea Title creates a task	Enter envía · Mayús + Enter salto de línea · @ menciona · pega o suelta ficheros · /tarea Título crea una tarea
 Go to that message	Ir a ese mensaje
 Goes back to open, for anyone to take	Vuelve a quedar abierto, para quien lo coja
 goes on by itself	sigue solo
@@ -12658,7 +12658,7 @@ Take off those who no longer come…	Dar de baja a los que ya no vienen…
 Take the task about…, or review what is waiting, or…	Coge la tarea de…, o revisa lo que está esperando, o…
 Take {name} off the server	Dar de baja a {name}
 Take {n} off the server	Dar de baja a {n}
-That file is not a picture the browser can read.	Ese archivo no es una imagen que el navegador sepa leer.
+That file is not a picture the browser can read.	Ese fichero no es una imagen que el navegador sepa leer.
 That message is further back: load earlier messages to reach it.	Ese mensaje queda más atrás: carga mensajes anteriores para llegar a él.
 The hub finds nothing it can start right now.	El Hub no encuentra nada que pueda arrancar ahora mismo.
 The message it answered is no longer there.	El mensaje al que respondía ya no está.
@@ -12983,7 +12983,7 @@ Semantic search	Búsqueda semántica
 Hybrid ranking	Ordenación híbrida
 Reading original	Leyendo el original
 Text search	Búsqueda textual
-Project files	Archivos del proyecto
+Project files	Ficheros del proyecto
 Second brain	Segundo cerebro
 From radar	Desde el radar
 To radar	Hasta el radar
@@ -13094,9 +13094,9 @@ Delete the annotation	Borrar la anotación
 Comment on line {n}	Comentar la línea {n}
 Core	Núcleo
 Glue	Pegamento
-{files} files	{files} archivos
+{files} files	{files} ficheros
 against {base}	frente a {base}
-By file	Por archivo
+By file	Por fichero
 By chapter	Por capítulo
 Guide again	Volver a guiar
 Guide	Guiar
@@ -13121,11 +13121,11 @@ Pick an element of the page	Elegir un elemento de la página
 Reload the page	Recargar la página
 Fill the window	Ocupar toda la ventana
 Fill this card first	Llenar primero esta tarjeta
-File (path in the workspace)	Archivo (ruta en la carpeta de trabajo)
-File access	Acceso a archivos
+File (path in the workspace)	Fichero (ruta en la carpeta de trabajo)
+File access	Acceso a ficheros
 Local address	Dirección local
 Compare against (HEAD = uncommitted changes, or a branch)	Comparar con (HEAD = cambios sin commitear, o una rama)
-Choose what to annotate: the agent's plan, a file, a document, a local web page or the uncommitted changes. Select text or a line, write a note, and send them all to the agent.	Elige qué anotar: el plan del agente, un archivo, un documento, una web local o los cambios sin commitear. Selecciona texto o una línea, escribe una nota y envíalas todas al agente.
+Choose what to annotate: the agent's plan, a file, a document, a local web page or the uncommitted changes. Select text or a line, write a note, and send them all to the agent.	Elige qué anotar: el plan del agente, un fichero, un documento, una web local o los cambios sin commitear. Selecciona texto o una línea, escribe una nota y envíalas todas al agente.
 That document is not open in this chat.	Ese documento no está abierto en este chat.
 Annotations	Anotaciones
 Press + on a line, or select code, to comment on it.	Pulsa + en una línea, o selecciona código, para comentarla.
@@ -13136,13 +13136,13 @@ Send to the agent ({n})	Enviar al agente ({n})
 Send to the agent	Enviar al agente
 Could not open it to annotate.	No se pudo abrir para anotar.
 Could not open the review.	No se pudo abrir la revisión.
-Annotate beside the chat: the agent's last answer (its plan), a file or a local web page; the notes go back to the agent as one message.	Anotar al lado del chat: la última respuesta del agente (su plan), un archivo o una web local; las notas vuelven al agente en un solo mensaje.
+Annotate beside the chat: the agent's last answer (its plan), a file or a local web page; the notes go back to the agent as one message.	Anotar al lado del chat: la última respuesta del agente (su plan), un fichero o una web local; las notas vuelven al agente en un solo mensaje.
 Review the working folder's changes (uncommitted, or against a branch) with notes per line and a guided reading order.	Revisar los cambios de la carpeta de trabajo (sin commitear o frente a una rama) con notas por línea y un orden de lectura guiado.
 Sent to the agent	Enviada al agente
-New file	Archivo nuevo
-Deleted file	Archivo borrado
-Renamed file	Archivo renombrado
-Modified file	Archivo modificado
+New file	Fichero nuevo
+Deleted file	Fichero borrado
+Renamed file	Fichero renombrado
+Modified file	Fichero modificado
 Key sentences	Frases clave
 Key idea	Idea clave
 One line per section	Una línea por sección
@@ -13153,7 +13153,7 @@ Open the original section	Abrir la sección original
 Hide the original	Ocultar el original
 Long text. Press 1 to 5 to change the level of detail.	Texto largo. Pulsa de 1 a 5 para cambiar el nivel de detalle.
 Long-implementation policies	Reglas para trabajos largos
-Longer instruction files are cut at this size.	Los archivos de instrucciones más largos se cortan aquí.
+Longer instruction files are cut at this size.	Los ficheros de instrucciones más largos se cortan aquí.
 Longest answer one image question may produce; 0 = no limit. Stops a vision model that falls into repeating itself from spending minutes on one question.	Lo más largo que puede contestar sobre una imagen; 0 = sin límite. Evita que se repita durante minutos.
 Longest side of a tool image; larger ones are shrunk (JPEG q80).	Lado más largo de una imagen; las mayores se reducen.
 Longest side of an image sent to the Vision model for one question, unless the agent asks for more. Smaller is faster; crop a region for detail.	Lado más largo de una imagen que se mira, salvo que pida más. Más pequeña es más rápido; para un detalle, recorta.
@@ -13222,9 +13222,9 @@ Nothing has expired. Put caduca: 2027-01-31 in a note, or give a fact an end dat
 Ratify this and archive the other	Ratificar este y archivar el otro
 New value	Valor nuevo
 filed by an agent	archivado por un agente
-files	archivos
-Files + symbols of the workspace before the user's message, so the model does not spend rounds on ls / grep.	Pone los archivos y símbolos de la carpeta antes de tu mensaje, para no gastar rondas buscándolos.
-files = every file call takes read or write claims first; a call that touches what another run is writing waits for it, and readers of the same file never wait for each other. files_and_external also claims MCP servers and named processes. off = no claims.	files = cada archivo se reserva para leer o escribir, y quien va a tocar lo que otro escribe espera. files_and_external reserva también servidores MCP y procesos. off = nada.
+files	ficheros
+Files + symbols of the workspace before the user's message, so the model does not spend rounds on ls / grep.	Pone los ficheros y símbolos de la carpeta antes de tu mensaje, para no gastar rondas buscándolos.
+files = every file call takes read or write claims first; a call that touches what another run is writing waits for it, and readers of the same file never wait for each other. files_and_external also claims MCP servers and named processes. off = no claims.	files = cada fichero se reserva para leer o escribir, y quien va a tocar lo que otro escribe espera. files_and_external reserva también servidores MCP y procesos. off = nada.
 read from the text	leído del texto
 Expired {date}	Caducó el {date}
 Expires {date}	Caduca el {date}
@@ -13297,7 +13297,7 @@ Mention inline chars	Menciones: letras dentro del mensaje
 Mentions, answers and questions of the agents	Menciones, respuestas y preguntas de los agentes
 Add people or agents	Añadir personas o agentes
 Mention {name} in the message	Mencionar a {name} en el mensaje
-Mentioned files up to this size ride along inline. 0 = list the paths only.	Los archivos mencionados van enteros hasta este tamaño. 0 = solo su ruta.
+Mentioned files up to this size ride along inline. 0 = list the paths only.	Los ficheros mencionados van enteros hasta este tamaño. 0 = solo su ruta.
 No agent around right now.	Ahora no hay ningún agente activo.
 in:	en:
 Search the whole server	Buscar en todo el servidor
@@ -13376,7 +13376,7 @@ App not running	App apagada
 Docs updated (FAUSTUS.md / README)	Documentación al día (FAUSTUS.md / README)
 Commit with the right identity	Commit con la identidad correcta
 Commit#step	Confirmar
-No evidence files committed	Sin archivos de evidencias en el commit
+No evidence files committed	Sin ficheros de evidencias en el commit
 Delivered in the Agora (submit / done)	Entregado en el Ágora (submit / done)
 {ok} met · {fail} failing · {open} missing	{ok} cumplidas · {fail} incumplidas · {open} faltan
 Plan#loop	Planear
@@ -13403,7 +13403,7 @@ It depends on another change.	Depende de otro cambio.
 1 agent	1 agente
 {n} agents	{n} agentes
 The Sparks model	El modelo de las Sparks
-The Sparks: models, files and temperature	Las Sparks: modelos, archivos y temperatura
+The Sparks: models, files and temperature	Las Sparks: modelos, ficheros y temperatura
 Rules only	Solo reglas
 {n} reply	{n} respuesta
 {n} replies	{n} respuestas
@@ -13470,7 +13470,7 @@ Code-specialised Qwen 2.5; fill-in-the-middle and repo-level completion.	Qwen 2.
 Research#work	Investigación
 Research-streak nudge threshold	Lecturas seguidas antes de avisar
 Researcher	Investigador
-Files and documents	Archivos y documentos
+Files and documents	Ficheros y documentos
 Operations#work	Operaciones
 Conversation#work	Conversación
 Lap#loop	Vuelta
@@ -13623,7 +13623,7 @@ Relief and sculpting for scenery	Relieve y escultura para escenarios
 Evidence reliability average	Media de fiabilidad de las notas citadas
 Lessons received	Clases recibidas
 Lessons: minimum tool calls in the turn	Lecciones: herramientas mínimas en el turno
-Let a council room run turns: several models answering, objecting and — under collaborate or pair — editing claimed files. Enabled by default; the existing switch remains available when you want to suspend council execution. Off = a room can still be opened and every room already recorded stays fully readable (transcript, ledger, decisions, evidence); only sending a message and issuing a command are refused.	Permite que un consejo trabaje: varios modelos contestan, objetan y, si toca, cambian archivos. Apagado, las salas se leen, pero no se puede enviar ni mandar nada.
+Let a council room run turns: several models answering, objecting and — under collaborate or pair — editing claimed files. Enabled by default; the existing switch remains available when you want to suspend council execution. Off = a room can still be opened and every room already recorded stays fully readable (transcript, ledger, decisions, evidence); only sending a message and issuing a command are refused.	Permite que un consejo trabaje: varios modelos contestan, objetan y, si toca, cambian ficheros. Apagado, las salas se leen, pero no se puede enviar ni mandar nada.
 Let a job use an external agent	Permitir un agente externo en un trabajo
 Let a run name its own hosts (confined)	Dejar que nombre sus propios destinos (confinado)
 Let agents, sub-agents and outside callers leave messages for each other's chats. A message from another agent is shown as such and is never an approval. Off refuses every send.	Deja que los agentes se escriban entre chats. Se ve quién escribe y nunca vale como permiso.
@@ -13791,7 +13791,7 @@ The selected model does not accept images, so the exam images were not sent to i
 Search passages or paste a family address	Buscar pasajes o pegar una dirección de la familia
 The central memory could not answer.	La memoria central no ha podido contestar.
 No passages match in the active sphere.	No hay pasajes que coincidan en la esfera activa.
-no paths	No has elegido ningún archivo
+no paths	No has elegido ningún fichero
 Direct link to this item	Enlace al sitio exacto
 The app has no direct link to this item.	La aplicación abre su portada para este elemento.
 Save passage	Guardar pasaje
@@ -13875,7 +13875,7 @@ Outside the file. Total lines: {n}	Fuera de rango. Total de líneas: {n}
 Partial preview	Vista parcial
 Preview lines	Ver líneas
 This file has no text preview.	Este archivo no tiene vista previa de texto.
-This file is empty.	Este archivo está vacío.
+This file is empty.	Este fichero está vacío.
 Voice note	Nota de voz
 No audio was recorded. Try again or choose a file.	No se grabó audio. Inténtalo otra vez o elige un archivo.
 no auth.json yet — first run has not created an owner	Todavía no hay ninguna cuenta creada
@@ -14437,7 +14437,7 @@ It did not work	No ha salido
 What app do you need?	¿Qué app necesitas?
 A laundry counter, a wheel with my recipes, the score of a game	Un contador de lavadoras, una ruleta con mis recetas, los puntos de la partida
 Make it	Hacerla
-Bring one from a file	Traer una de un archivo
+Bring one from a file	Traer una de un fichero
 Ready-made	Ya hechas
 You were here {when}.	Estuviste aquí {when}.
 Character	Carácter
@@ -14485,3 +14485,6 @@ solved requests remembered	peticiones resueltas recordadas
 It only opens on its own computer, which is not open to the phone.	Solo se abre en su ordenador, que no está abierto al móvil.
 Turn into: {what}	Convertir en: {what}
 First view\nWhat the page has\nResult	Vista inicial\nContenido de la página\nResultado
+Keep or undo its changes one by one	Conservar o deshacer sus cambios uno a uno
+On#device	En
+How somebody new gets on in an app	Cómo se las arregla alguien nuevo en una app

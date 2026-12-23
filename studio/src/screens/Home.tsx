@@ -17,6 +17,7 @@ import { Rich } from './rich';
 import './home.css';
 import { FleetCard } from './FleetCard';
 import { PersonalAssistants } from './home/PersonalAssistants';
+import { NightPieces } from './night/NightPieces';
 import { ContextualTools } from '../shell/contextualTools';
 import { t, tn } from '../i18n';
 
@@ -314,7 +315,7 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
     return () => { live = false; window.clearTimeout(timer); };
   }, [cardsRevision]);
   const reloadCards = () => setCardsRevision(value => value + 1);
-  const sessions = byRecency(data?.sessions ?? []).slice(0, 3);
+  const sessions = byRecency((data?.sessions ?? []).filter((session) => !session.origin)).slice(0, 3);
   const projects = byRecency(data?.projects ?? []).slice(0, 4);
 
   return <div className="fs-studio-start" data-testid="studio-start">
@@ -326,6 +327,7 @@ export function StudioStart({ onDraft, welcome = true }: { onDraft: (text: strin
       </div>
     </div>}
 
+    <NightPieces />
     <PersonalAssistants />
 
     {!!data?.approvals.length && <Block title={t('Needs your decision')} index={0}>

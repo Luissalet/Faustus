@@ -8,6 +8,7 @@ import {
   AudioLines,
   Bot,
   BookOpen,
+  Clock,
   Brain,
   Database,
   EyeOff,
@@ -92,7 +93,7 @@ import { createFileDropSession, isFileDrag } from '../../lib/file-drop';
 import {REFERENCE_ROLES} from '../../lib/image-references';
 import {MediaRecipes} from './MediaRecipes';
 import { createAttachmentUploads, type PendingAttachment } from '../../lib/attachment-uploads';
-import type { ContextOverrides, DocContextRef } from '../../adapters/chat';
+import { prepareChat, type ContextOverrides, type DocContextRef } from '../../adapters/chat';
 import { ContextPanel, pruneOverrides } from './ContextPanel';
 import { COMPOSER_CONTEXT_EVENT, type ComposerContextDetail } from '../../lib/docSession';
 import { addMaterial } from '../../adapters/sideThreads';
@@ -203,7 +204,7 @@ export interface ComposerProps {
   onCancelTask?: () => void;
   onCancelWork?: () => void;
   onSteer?: (text: string, composition?: string) => void;
-  onQueueSend?: (text: string) => void;
+  onQueueSend?: (text: string, composed?: string) => void;
   onVoice?: () => void;
   voiceActive?: boolean;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
@@ -541,6 +542,16 @@ export function Composer({
     }, 0);
   };
 
+  /** The box's text, held until this turn ends. */
+  const queueDraft = () => {
+    flushDraft();
+    const text = draftRef.current.trim();
+    if (!text || !onQueueSend) return;
+    remember(text);
+    historyRef.current = { list: loadHistory(), index: -1, recalled: null };
+    onQueueSend(text, composition.id);
+  };
+
   /* ── CMP-09/CMP-12: strategy profile + recipe, persisted server-side per
      owner (optionally scoped to this session) — see adapters/strategy.ts's
      module docstring for why this reads/writes the endpoint directly
@@ -752,6 +763,7 @@ export function Composer({
 
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const el = event.target;
+    if (sessionId && el.value) prepareChat(sessionId);
     setDraft(el.value);
     scheduleAutosize();
     refreshSuggestions(el.value, el.selectionStart ?? el.value.length);
@@ -851,7 +863,9 @@ export function Composer({
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      trySend();
+      // Alt+Enter waits its turn; Enter steers the one that is working.
+      if (event.altKey && busy && onQueueSend) queueDraft();
+      else trySend();
       return;
     }
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1300,6 +1314,9 @@ export function Composer({
             <button type="button" className="fs-studio__go" onClick={trySend} aria-label={t('Send')} data-testid="studio-steer-send">
               <ArrowUp size={16} aria-hidden="true" />
             </button>
+          )}
+          {busy && canSend && onQueueSend && (
+            <IconButton icon={Clock} label={t('Send it when this ends (Alt+Enter)')} onClick={queueDraft} testId="studio-queue-send" />
           )}
           {busy ? (
             <StopMenu

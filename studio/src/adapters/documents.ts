@@ -587,6 +587,13 @@ function docCommentFrom(raw: Record<string, unknown>): DocComment {
   };
 }
 
+/** What the person kept or discarded of the suggested changes: it teaches the family their taste. Without cases, it is taken back. */
+export function tellDecided(docId: string, group: string, cases: { find: string; replace: string; reason?: string; kept: boolean }[]): void {
+  void fetch(`/api/documents/${enc(docId)}/suggestions/decided`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group, cases }),
+  }).catch(() => undefined);
+}
+
 export async function listDocComments(docId: string, state?: 'open' | 'resolved' | 'orphan'): Promise<DocComment[]> {
   const q = state ? `?state=${enc(state)}` : '';
   const raw = await getJson<Record<string, unknown>>(`/api/documents/${enc(docId)}/comments${q}`);

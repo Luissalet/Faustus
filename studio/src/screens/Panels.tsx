@@ -7,6 +7,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button, EmptyState, Skeleton } from '../components';
 import * as api from '../adapters/panels';
 import { t, tn } from '../i18n';
+import { MiniAppRows, MiniAppView } from './miniapps/MiniApps';
+import MiniAppMaker from './miniapps/MiniAppMaker';
 import './panels.css';
 
 /**
@@ -354,6 +356,8 @@ export function PanelsScreen() {
           <Button variant="primary" icon={Plus} label={t('New panel')} testId="panels-new" onClick={() => navigate(api.newPanelDraftHref())} />
         </div>
       </header>
+      <MiniAppMaker />
+      {panels && <MiniAppRows panels={panels} />}
       {gallery && <TemplateGallery onClose={() => setGallery(false)} />}
       {panels === null && <Skeleton label={t('Reading the panels')} count={3} height="56px" />}
       {panels && panels.length === 0 && (
@@ -361,7 +365,7 @@ export function PanelsScreen() {
       )}
       {panels && panels.length > 0 && (
         <ul className="fs-pnl__list" aria-label={t('Panels')}>
-          {panels.map((p, i) => <Row key={p.id} panel={p} index={i} total={panels.length} />)}
+          {panels.map((p, i) => p.app ? null : <Row key={p.id} panel={p} index={i} total={panels.length} />)}
         </ul>
       )}
     </div>
@@ -381,6 +385,7 @@ export function PanelViewScreen() {
       </div>
     );
   }
+  if (panel.app) return <MiniAppView id={panel.id} />;
   return (
     <div className="fs-pnl fs-pnl--view" data-testid="panel-view">
       <header className="fs-pnl__bar">

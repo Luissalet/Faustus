@@ -1,8 +1,9 @@
-import { AlertTriangle, Archive, ArrowLeft, Bold, Check, ChevronDown, Code, Copy, Download, Eye, FileCode2, FileText, Heading1, Heading2, Heading3, History as HistoryIcon, Italic, Link2, List, ListChecks, ListOrdered, Mail, Minus, Play, Quote, Redo2, Search, SpellCheck, Strikethrough, Table, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowLeft, Bold, Check, ChevronDown, Code, Copy, Download, Eye, FileCode2, FileText, Heading1, Heading2, Heading3, History as HistoryIcon, Italic, Link2, List, ListChecks, ListOrdered, Mail, Minus, Play, Quote, Redo2, Search, SpellCheck, Strikethrough, Table, Trash2, Undo2, X, Moon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton, Toast } from '../../components';
 import { AppFrame } from '../../components/AppFrame';
+import { markTonight } from '../../adapters/nightTurn';
 import { ApiError } from '../../adapters/api';
 import { archiveDoc, deleteDoc, exportPdfBlob, getDoc, listDocVersions, prepareSignedReply, renameDoc, restoreDocVersion, runOnServer, saveDoc, type Doc, type DocVersion } from '../../adapters/documents';
 import { relativeTime } from '../../adapters/home';
@@ -429,6 +430,7 @@ export function DocumentScreen() {
           trigger={<Button size="sm" variant="ghost" label={t('More')} icon={ChevronDown} iconPosition="right" />}
           items={[
             ...(doc.sessionId ? [{ label: t('Open its chat'), onSelect: () => navigate(`/studio?s=${encodeURIComponent(doc.sessionId ?? '')}&doc=${encodeURIComponent(doc.id)}`) }] : []),
+            { label: t('Finish it tonight'), icon: Moon, onSelect: () => void markTonight({ document_id: doc.id, title: doc.title }).then(() => say(t('Marked for tonight'))).catch((e: Error) => say(e.message, 'warn')) },
             { label: t('Archive'), icon: Archive, onSelect: () => setConfirm('archive') },
             { label: t('Delete'), icon: Trash2, variant: 'danger', onSelect: () => setConfirm('delete') },
           ]}

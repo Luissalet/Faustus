@@ -4,13 +4,13 @@ import type {Project} from '../../adapters/projects';
 import type {Turn} from './model';
 import {fileKey,type PanelState,type PanelAction} from './panel';
 import {t} from '../../i18n';
-import {outputFiles} from './output-files';
+import {resultFiles} from './output-files';
 
 const external=(url:string)=>/^https?:\/\//i.test(url);
 export function WorkbenchResources({kind,state,turns,workspace,project,dispatch}:{kind:'outputs'|'sources';state:PanelState;turns:Turn[];workspace:string;project:Project|null;dispatch:(a:PanelAction)=>void}) {
   const docs=new Map(state.documents.map(d=>[d.id!,d]));
   for(const turn of turns)for(const step of turn.steps)if(step.docId&&!docs.has(step.docId)) docs.set(step.docId,{id:step.docId,title:t('Document'),language:'',content:'',version:0,streaming:false,suggestions:[]});
-  const files=[...new Map([...outputFiles(turns).map(path=>({workspace,path})),...state.files].map(f=>[fileKey(f),f])).values()];
+  const files=[...new Map([...resultFiles(turns,workspace),...state.files].map(f=>[fileKey(f),f])).values()];
   const images=[...new Set(turns.flatMap(turn=>turn.images))];
   const sources=new Map(turns.flatMap(turn=>turn.sources).filter(s=>external(s.url)).map(s=>[s.url,s]));
   const attachments=new Map(turns.flatMap(turn=>turn.attachments).map(a=>[a.id,a]));

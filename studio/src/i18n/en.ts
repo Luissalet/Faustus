@@ -5,6 +5,9 @@
  */
 export const en: Record<string, string> = {
   '{n} active#': '{n} active',
+  'Keep#night': 'Keep',
+  'to#hours': 'to',
+  'Not tonight#action': 'Not tonight',
   'Plan#loop': 'Plan',
   'Done#loop': 'Done',
   'Reasoning#loop': 'Reasoning',
@@ -70,4 +73,19 @@ export const en: Record<string, string> = {
   'Follow the mode#effort': 'Follow the mode',
   // Sparks initial-wait setting (distinct from latency stats wording).
   'Initial wait (seconds)#sparks': 'Initial wait (seconds)',
+  'Stopped#test_users': 'Stopped',
+  'Gives up#test_users': 'Gives up',
+  'Medium#severity': 'Medium',
+  'new#finding': 'new',
+  'working#test_users': 'working',
+  'On#device': 'On',
+  'Computer#device': 'Computer',
+  'Phone#device': 'Phone',
+  'Keep#change': 'Keep',
+  'Running#round': 'Running',
+  'Completed#round': 'Completed',
+  'Failed#round': 'Failed',
+  'Interrupted#round': 'Interrupted',
+  'Subject#exam': 'Subject',
+  'Met#check': 'Met',
 };

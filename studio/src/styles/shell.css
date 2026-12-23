@@ -1104,3 +1104,19 @@ button.fs-nav__item { border: 0; background: transparent; font: inherit; cursor:
 .fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere { inline-size: 30px; padding-inline: 10px; }
 .fs-shell[data-nav='rail'] .fs-nav__account .fs-sphere__name { display: none; }
 .fs-palette__account { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); padding: var(--fs-space-3) var(--fs-space-4); border-block-start: 1px solid var(--fs-border); color: var(--fs-text-2); font-size: var(--fs-label-size); }
+
+/* Reading without a line: said over the page, out of the way of the composer. */
+.fs-line-note {
+  position: fixed;
+  inset-block-start: calc(env(safe-area-inset-top) + var(--fs-space-2));
+  inset-inline-start: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--fs-space-2);
+  margin: 0;
+  translate: -50% 0;
+  background: var(--fs-surface-2);
+  box-shadow: var(--fs-shadow-overlay);
+  white-space: nowrap;
+}

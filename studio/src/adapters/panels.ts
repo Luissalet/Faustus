@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createElement, useSyncExternalStore } from 'react';
 import {
   BookOpen, Box, Boxes, Brain, Camera, ChartColumn, ChartLine, ChartPie, Clapperboard, Clock, Code, Cpu, FileText, Film,
   FlaskConical, Folder, Gauge, Globe, Heart, Image, LayoutDashboard, ListChecks, Mail, Map, MessageSquare, Music,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { t } from '../i18n';
 import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from './api';
+import { miniAppIcon } from './miniapps';
 
 /**
  * User panels (`/api/panels`): pages Faustus builds from a description and mounts in the
@@ -16,6 +17,8 @@ import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER } from './api';
 export interface Panel {
   id: string; name: string; icon: string; description: string | null; order: number | null; version: number;
   created: string; updated: string;
+  /** A mini app (`src/miniapps`): it has its own window at /apps/{id}. */
+  app?: { state?: string; summary?: string; size?: [number, number]; request?: string };
 }
 export interface PanelVersion { version: number; bytes: number; saved: string }
 
@@ -30,7 +33,19 @@ export const PANEL_ICONS: Record<string, LucideIcon> = {
 };
 
 export function panelIcon(name: string | undefined): LucideIcon {
-  return PANEL_ICONS[name ?? ''] ?? LayoutDashboard;
+  return PANEL_ICONS[name ?? ''] ?? (name ? drawnIcon(name) : LayoutDashboard);
+}
+
+/** The other names a mini app can have (src/miniapps/kit/icons.js) come from the server and take the colour of the text. */
+const drawn: Record<string, LucideIcon> = {};
+function drawnIcon(name: string): LucideIcon {
+  if (drawn[name]) return drawn[name];
+  const mask = `url("${miniAppIcon(name)}") center / contain no-repeat`;
+  const icon = (({ size = 24, className }: { size?: number | string; className?: string }) => createElement('span', {
+    className, 'aria-hidden': true, style: { display: 'inline-block', flex: 'none', inlineSize: size, blockSize: size, background: 'currentColor', mask, WebkitMask: mask },
+  })) as unknown as LucideIcon;
+  drawn[name] = icon;
+  return icon;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -34,6 +34,8 @@ export function readSortMode(): SortMode {
   }
 }
 
+/** The folder of what machines opened, told apart from a folder a person could name the same. */
+const MACHINE = '\u0000machine';
 const SORT_LABELS: Record<SortMode, string> = {
   active: 'Last activity',
   created: 'Creation date',
@@ -215,17 +217,21 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
     return sortSessions(base, sort);
   }, [sessions, needle, sort, hoardFilter]);
 
+  // What apps, scheduled tasks and jobs opened by themselves goes apart, folded at the end, so it never buries the person's.
+  const machine = useMemo(() => (hoardFilter || sort === 'hoard' ? [] : visible.filter((s) => s.origin)), [visible, hoardFilter, sort]);
+  const own = useMemo(() => (machine.length ? visible.filter((s) => !s.origin) : visible), [visible, machine]);
+
   const groups = useMemo(() => {
     if (sort !== 'group' && sort !== 'hoard') return null;
     const map = new Map<string, ChatSession[]>();
-    for (const s of visible) {
+    for (const s of own) {
       const key = sort === 'hoard' ? (s.hoardOrigin?.app_id || '') : (s.folder || '');
       if (!map.has(key)) map.set(key, []);
       map.get(key)?.push(s);
     }
     const names = Array.from(map.keys()).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'es')));
     return names.map((key) => ({ key, name: sort === 'hoard' ? (hoards.find(([id]) => id === key)?.[1] || key) : key, items: map.get(key) ?? [] }));
-  }, [visible, sort, hoards]);
+  }, [own, sort, hoards]);
 
   const toggle = (id: string) =>
     setSelected((set) => {
@@ -379,7 +385,20 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
                 </section>
               );
             })
-          : renderRows(visible)}
+          : renderRows(own)}
+        {machine.length > 0 && (() => {
+          const open = openFolders[MACHINE] ?? (Boolean(needle) || machine.some((s) => s.id === currentId));
+          return (
+            <section className="fs-studio__folder" data-open={open || undefined} data-testid="sessions-machine">
+              <button type="button" className="fs-studio__folder-head" onClick={() => setOpenFolders((o) => ({ ...o, [MACHINE]: !open }))} aria-expanded={open} data-testid="sessions-machine-toggle">
+                <Bot size={13} aria-hidden="true" />
+                <span>{t('Opened by apps')}</span>
+                <span className="fs-studio__folder-count">{machine.length}</span>
+              </button>
+              {open && renderRows(machine)}
+            </section>
+          );
+        })()}
         {sessions && sessions.length === 0 && <p className="fs-studio__hint">{t('No conversations yet. You start the first one below.')}</p>}
         {sessions && sessions.length > 0 && visible.length === 0 && <p className="fs-studio__hint">{t('No conversation has that name.')}</p>}
       </div>

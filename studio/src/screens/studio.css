@@ -5375,3 +5375,26 @@ aside.fs-panel {
   }
   .fs-studio[data-panel]:is([data-panel-tab='app'],[data-panel-tab='pizarra'],[data-panel-tab='hoja']) .fs-panel__grip { display: none; }
 }
+
+/* A summary of earlier messages that are still in the chat: its line opens them. */
+.fs-folded__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fs-space-1); }
+button.fs-folded__heading { display: inline-flex; align-items: center; gap: var(--fs-space-1); block-size: auto; padding: 0; border: 0; background: none; color: var(--fs-text-1); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+button.fs-folded__heading:hover { background: none; text-decoration: underline; }
+.fs-folded__heading[aria-expanded='true'] svg { transform: rotate(90deg); }
+.fs-folded__row + .fs-condensed { margin-block-start: var(--fs-space-1); }
+.fs-folded__row + .fs-condensed > summary { font-size: var(--fs-label-size); font-weight: 400; }
+.fs-studio__turn-row[data-folded]::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: -10px; inline-size: 2px; background: var(--fs-border-strong); }
+
+/* The person cut this turn: where it stands, and the way on. */
+.fs-turn__halted { display: flex; align-items: center; gap: var(--fs-space-2); margin: 0; color: var(--fs-text-2); font-size: var(--fs-label-size); }
+
+/* The model this chat uses is not loaded. */
+.fs-model-away { align-items: center; }
+.fs-model-away > span { flex: 1; min-inline-size: 0; }
+
+/* Where this chat was left, when it is opened days later. */
+.fs-ido { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-2) var(--fs-space-3); margin-block: var(--fs-space-3); }
+.fs-ido p { flex: 1 1 320px; min-inline-size: 0; margin: 0; }
+.fs-ido__beside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-1); }
+.fs-ido__beside .fs-btn { max-inline-size: 240px; }
+.fs-ido__beside .fs-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

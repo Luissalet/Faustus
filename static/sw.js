@@ -14,10 +14,85 @@
 //   - JS/CSS: network-first, so a new build shows up on a normal reload
 //     without a manual cache clear.
 //   - Everything else under /static: cache-first with a background refresh.
-//   - /api and non-GET: never cached.
+//   - /api: always from the network. What a person reads away from home (their
+//     conversations, documents, notes, calendar, projects) is also kept, and
+//     answers when the network does not, marked with when it was kept.
+//   - Non-GET: never touched. The mini apps (/apps/...) have a worker of
+//     their own (src/miniapps/host/sw.js): their pages are not this shell.
 //
 // Bump CACHE_NAME whenever this file's logic changes.
-const CACHE_NAME = 'faustus-v401-push';
+const CACHE_NAME = 'faustus-v406-elsewhere';
+
+// The last good answer of what is read away from home, newest kept.
+const KEPT = 'faustus-kept';
+const KEPT_MAX = 160;
+const KEPT_READS = [
+  /^\/api\/history\/[^/]+$/, /^\/api\/sessions$/, /^\/api\/sessions\/origins$/, /^\/api\/session\/[^/]+$/,
+  /^\/api\/document\/[^/]+$/, /^\/api\/documents\/(library|[^/]+)$/, /^\/api\/notes$/, /^\/api\/projects(\/[^/]+)?$/,
+  /^\/api\/calendar\/(events|calendars)$/, /^\/api\/gallery\/library$/, /^\/api\/tasks$/, /^\/api\/hoard\/proposals(\/[^/]+\/[^/]+)?$/,
+  /^\/api\/auth\/(status|settings)$/, /^\/api\/prefs(\/[^/]+)?$/, /^\/api\/(models|settings|personal|spheres)$/, /^\/api\/model-endpoints$/,
+];
+const KEPT_WAIT = 6000;
+
+async function keep(request, response) {
+  const cache = await caches.open(KEPT);
+  const headers = new Headers(response.headers);
+  headers.set('X-Faustus-Kept', String(Date.now()));
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  const copy = new Response(await response.blob(), { status: 200, headers });
+  await cache.delete(request.url);      // put again at the end: the oldest go first
+  await cache.put(request.url, copy);
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - KEPT_MAX))) await cache.delete(old);
+}
+
+async function readKept(request) {
+  const network = fetch(request).then((res) => {
+    const type = res.headers.get('content-type') || '';
+    if (res.ok && type.includes('json')) keep(request, res.clone()).catch(() => undefined);
+    return res;
+  });
+  const kept = () => caches.open(KEPT).then((cache) => cache.match(request.url));
+  try {
+    // A line that never answers counts as no line, but only when there is something to show instead.
+    const slow = new Promise((resolve) => setTimeout(resolve, KEPT_WAIT));
+    const first = await Promise.race([network, slow]);
+    if (first) return first;
+    return (await kept()) || network;
+  } catch (error) {
+    const saved = await kept();
+    if (saved) return saved;
+    throw error;
+  }
+}
+
+// Faustus may be going on in another machine while this address does not
+// answer. The notice that says so carries the other address: it is kept here,
+// apart from the shell, so the icon on the phone still opens Faustus.
+const ELSEWHERE = 'faustus-elsewhere';
+
+async function noteElsewhere(data) {
+  if (data.kind !== 'house' || data.id !== 'relay') return;
+  const cache = await caches.open(ELSEWHERE);
+  const url = new URL(data.url || '/', self.registration.scope);
+  if (url.origin === self.location.origin) await cache.delete('/elsewhere');
+  else await cache.put('/elsewhere', new Response(url.href));
+}
+
+// Where to go instead of here, or '' when this address answers (or nobody said
+// there was another one, which is always: then nothing is asked).
+async function elsewhere() {
+  const cache = await caches.open(ELSEWHERE);
+  const kept = await cache.match('/elsewhere');
+  if (!kept) return '';
+  const here = await Promise.race([
+    fetch('/api/health', { cache: 'no-store' }).then(res => res.ok, () => false),
+    new Promise(resolve => setTimeout(() => resolve(false), 4000)),
+  ]);
+  if (here) await cache.delete('/elsewhere');
+  return here ? '' : kept.text();
+}
 
 // The app shell and its entry. Everything else arrives on demand.
 const PRECACHE = [
@@ -45,7 +120,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== KEPT && k !== ELSEWHERE && !k.startsWith('miniapps-')).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -53,8 +128,11 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
-  // Never touch API calls or non-GET.
-  if (url.pathname.startsWith('/api/') || e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || /^\/apps(\/|$)/.test(url.pathname)) return;
+  if (url.pathname.startsWith('/api/')) {
+    if (url.origin === self.location.origin && KEPT_READS.some((route) => route.test(url.pathname))) e.respondWith(readKept(e.request));
+    return;
+  }
 
   // Navigation: the shell, stale-while-revalidate. Every app route is served
   // the same HTML, so one cached copy answers all of them — a reload deep in
@@ -64,6 +142,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate' && !url.pathname.startsWith('/static/')) {
     e.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
+        const other = await elsewhere();
+        if (other) return Response.redirect(new URL(url.pathname + url.search, other).href, 302);
         const cached = await cache.match('/');
         const network = fetch(e.request).then(res => {
           if (res && res.ok) cache.put('/', res.clone());
@@ -111,7 +191,8 @@ self.addEventListener('fetch', (e) => {
 // Web Push (src/push.py, /api/push/*, docs/api/mobile.md).
 //
 // The payload the server encrypts and sends is always
-// `{title, body, url, kind, id}` (see `src/push.py::event_to_push_payload`).
+// `{title, body, url, kind, id}` (see `src/push.py::event_to_push_payload`),
+// with `actions: [{title, url}]` when the notification carries buttons.
 // A notification that fails to parse still shows something rather than
 // silently dropping — a push the OS woke the worker for and then showed
 // nothing for reads, to the person, as "notifications are broken".
@@ -125,8 +206,13 @@ self.addEventListener('push', (e) => {
     try { data.body = e.data ? e.data.text() : ''; } catch (err2) { /* nothing usable */ }
   }
 
+  // Each button opens its own address; the platform draws as many as it can.
+  const actions = (Array.isArray(data.actions) ? data.actions : [])
+    .filter((a) => a && a.title && a.url)
+    .map((a, i) => ({ action: `a${i}`, title: String(a.title), url: String(a.url) }));
   const tag = data.kind ? `${data.kind}:${data.id ?? ''}` : undefined;
 
+  e.waitUntil(noteElsewhere(data).catch(() => {}));
   e.waitUntil(
     self.registration.showNotification(data.title || 'Faustus', {
       body: data.body || '',
@@ -136,18 +222,25 @@ self.addEventListener('push', (e) => {
       // Re-showing the same kind+id (e.g. a resolved approval updating its
       // own pending notification) should replace it quietly, not buzz again.
       renotify: false,
-      data: { url: data.url || '/' },
+      actions: actions.map(({ action, title }) => ({ action, title })),
+      data: { url: data.url || '/', actions: Object.fromEntries(actions.map((a) => [a.action, a.url])) },
     })
   );
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/';
+  const data = e.notification.data || {};
+  const url = (e.action && data.actions && data.actions[e.action]) || data.url || '/';
 
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const target = new URL(url, self.registration.scope).href;
+      if (/^\/apps\//.test(new URL(target).pathname)) {
+        // A mini app has its own window: the one that is open, or a new one. Never in place of the conversation.
+        const open = list.find((client) => client.url && new URL(client.url).pathname === new URL(target).pathname);
+        return open ? open.focus() : clients.openWindow(target);
+      }
       for (const client of list) {
         // Any open Faustus tab/window is reused and navigated, rather than
         // piling up a new one every time a notification is tapped.

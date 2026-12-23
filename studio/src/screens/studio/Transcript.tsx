@@ -1,10 +1,10 @@
-import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pencil, Quote, RefreshCw, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, BookmarkPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Expand, FileText, FoldVertical, GitBranch, GitBranchPlus, GitCommit, GitFork, Pause, Pencil, Quote, RefreshCw, Square, Telescope, Theater, Trash2, UploadCloud, Volume2, VolumeX, X } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Link } from 'react-router';
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { lazyChunk } from '../../shell/lazyChunk';
 import { createPortal } from 'react-dom';
-import { Button, describeError, ExecutionTimeline, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
+import { Button, describeError, errorInWords, ExecutionTimeline, friendlyError, IconButton, TurnCostBreakdown } from '../../components';
 import { TurnActivity } from './TurnActivity';
 import { TurnLoop } from '../../components/agentloop/TurnLoop';
 import { DebatePanel } from '../group/DebatePanel';
@@ -28,7 +28,7 @@ import { writeClipboardText } from '../../lib/clipboard-write';
 import { safeExternal } from '../../lib/markdown';
 import { stripExecutedFences, toolFenceRegex } from '../../lib/fences';
 import { frameBatcher } from '../../lib/frame-batch';
-import { formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
+import { foldedTitle, formatMetrics, liveTps, SCROLL_TO_TURN_EVENT, type CoverageItem, type LiveRate, type PlanStepView, type Step, type Thought, type Turn, type TurnStrategy } from './model';
 import { locale, t, tn, useLang } from '../../i18n';
 import { commandGuardCardText } from '../../lib/command-guard-i18n';
 import { getDisplay } from '../../shell/display';
@@ -101,6 +101,7 @@ const Harness = lazyChunk(() => import('./Harness'));
 const SubagentBoard = lazyChunk(() => import('./SubagentBoard'));
 
 import { approvalChoices, type Decision } from './approval-scopes';
+import MiniAppCards from '../miniapps/MiniAppCard';
 
 export type { Decision };
 
@@ -119,6 +120,8 @@ export interface TranscriptProps {
   /** Save the user's edit; with `regenerate` the reply is redone from it. */
   onEdit: (turn: Turn, text: string, regenerate: boolean) => void;
   onRegenerate: (turn: Turn) => void;
+  /** Go on with a turn the person paused or stopped. */
+  onResume?: () => void;
   onDelete: (turn: Turn) => void;
   onNotice: (text: string, tone?: 'info' | 'warning' | 'danger') => void;
   /** Earlier answers to each question still in the chat, keyed by the
@@ -127,7 +130,7 @@ export interface TranscriptProps {
   /** Make an earlier answer the current one (the chat's tail from there). */
   onUseVersion?: (versionId: string) => void;
   /** Side panel hooks: a workspace file, a living document, a worker to re-run. */
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, folder?: string) => void;
   onOpenDoc?: (docId: string, title?: string) => void;
   /** Lote 50 (BENCH-03 wiring): open the evidence inspector for one
    *  `EvidenceRef` a tool call attached to its result (`step.evidenceRefs`). */
@@ -153,6 +156,9 @@ export interface TranscriptProps {
    *  own position (`turn.historyIndex`), the `summary_index` `POST
    *  .../condense/{index}/expand` expects. */
   onExpandCondensed?: (historyIndex: number) => void;
+  /** Summaries of earlier messages that are open: their messages follow them in `turns`. */
+  openFolds?: ReadonlySet<string>;
+  onToggleFold?: (id: string) => void;
   /** Lote 86: a `git_policy` chip opens the Source control panel. */
   onOpenSourceControl?: () => void;
   /** Lote 93: the project's board key ("FAU") — `FAU-12`-shaped ids in the
@@ -2119,6 +2125,35 @@ function CondensedTurn({
   );
 }
 
+/** A summary of earlier messages that are still in the chat (`turn.folded`):
+ *  the model reads it instead of them, and the person opens it to read them
+ *  right below, with everything a message can do. Taking the summary out gives
+ *  them back to the model. */
+function FoldedTurn({ turn, open, onToggle, onRemove }: { turn: Turn; open: boolean; onToggle?: () => void; onRemove?: () => void }) {
+  const count = turn.folded?.count ?? 0;
+  const body = turn.text.replace(/^\[(Conversation summary|Condensed:)[^\]]*\]\s*/, '');
+  return (
+    <article className="fs-turn fs-turn--condensed" data-nav-id={turn.id} data-testid="turn-folded">
+      <span className="fs-turn__node" aria-hidden="true" />
+      <div className="fs-turn__body">
+        <div className="fs-folded__row">
+          <button type="button" className="fs-condensed__heading fs-folded__heading" aria-expanded={open} onClick={onToggle} disabled={!onToggle} data-testid="turn-folded-toggle">
+            <ChevronRight size={14} aria-hidden="true" />
+            {foldedTitle(count)}
+          </button>
+          {onRemove && <Button variant="ghost" size="sm" label={t('Take the summary out')} title={t('The model reads the messages again')} onClick={onRemove} testId="turn-folded-remove" />}
+        </div>
+        <details className="fs-condensed">
+          <summary className="fs-condensed__heading">{t('What the model reads instead')}</summary>
+          <div className="fs-condensed__body">
+            <Rich text={body} />
+          </div>
+        </details>
+      </div>
+    </article>
+  );
+}
+
 function AssistantTurn({
   turn: liveTurn,
   last = false,
@@ -2128,11 +2163,12 @@ function AssistantTurn({
   onApproval,
   onAnswer,
   onRegenerate,
+  onResume,
   onDelete,
   onNotice,
   alternatives,
   onUseVersion,
-  onOpenFile,
+  onOpenFile: openIn,
   onOpenDoc,
   onOpenEvidence,
   onRerun,
@@ -2158,6 +2194,7 @@ function AssistantTurn({
   onApproval: (decision: Decision) => void;
   onAnswer: (text: string, optionIds?: string[]) => void;
   onRegenerate: () => void;
+  onResume?: () => void;
   onDelete: () => void;
   onNotice: TranscriptProps['onNotice'];
   /** Earlier answers to this turn's question, oldest first. */
@@ -2188,6 +2225,9 @@ function AssistantTurn({
   // long transcript, at any moment) renders straight off the prop, no
   // batching in the way.
   const turn = useFrameBatched(liveTurn, liveTurn.streaming);
+  // A talk can change of folder: what a turn read or wrote is in the one it worked in.
+  const folder = turn.summary?.workspace;
+  const onOpenFile = useMemo(() => openIn && ((path: string) => openIn(path, folder)), [openIn, folder]);
   // CMP-12 (W3-A): "Guardar como receta" on a finished turn's TURN SUMMARY —
   // `POST /api/recipes/from-run/{run_id}` (`adapters/strategy.ts`'s
   // `createRecipeFromRun`). `run_id` here IS the session id: the run log
@@ -2316,6 +2356,7 @@ function AssistantTurn({
         {turn.images.map((url) => (
           <img key={url} className="fs-studio__image" src={url} alt={t('Generated image')} loading="lazy" />
         ))}
+        <MiniAppCards steps={turn.steps} />
         <ResponseSources sources={turn.sources} sessionId={sessionId} />
         {turn.advice && turn.advice.length > 0 && <AdviceCard advice={turn.advice} />}
         {!turn.streaming && turn.strategy && <StrategyLine strategy={turn.strategy} />}
@@ -2325,12 +2366,25 @@ function AssistantTurn({
         {!turn.ask && turn.approval && <AnsweredCard decision={turn.approval.decision} />}
         {!turn.streaming && (turn.summary || turn.checks.length > 0) && (
           <Suspense fallback={null}>
-            <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
+            <Harness mode="final" summary={turn.summary} checks={turn.checks} answer={turn.text} onNotice={onNotice} onOpenFile={onOpenFile} permissionAnswered={Boolean(turn.approval) && !turn.ask} />
           </Suspense>
         )}
         {turn.note && (
           <p className="fs-notice" data-tone="warning">
             {turn.note}
+          </p>
+        )}
+        {turn.halted && !turn.streaming && (
+          <p className="fs-turn__halted" data-testid="turn-halted" data-state={turn.halted}>
+            {turn.halted === 'paused' ? <Pause size={12} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
+            <span>{turn.halted === 'stopped' ? t('Stopped here') : turn.text ? t('Paused here') : t('Paused before answering')}</span>
+            {last && !busy && onResume && <Button size="sm" label={t('Go on')} onClick={onResume} testId="turn-resume" />}
+          </p>
+        )}
+        {last && !busy && blankReply(turn) && (
+          <p className="fs-turn__halted" data-testid="turn-blank">
+            <span>{t('The model answered nothing')}</span>
+            <Button size="sm" label={t('Retry')} onClick={onRegenerate} testId="turn-blank-retry" />
           </p>
         )}
         {/* F1 (CONTRATO_CABLES2): this reply was saved against an earlier
@@ -2408,8 +2462,10 @@ function AssistantTurn({
           const friendly = turn.errorClass
             ? { ...describeError(turn.errorClass), message: turn.error }
             : friendlyError(turn.error);
+          const words = errorInWords(friendly.message);
           return (
-            <p className="fs-notice" data-tone="danger">
+            <p className="fs-notice" data-tone="danger" data-testid="turn-error">
+              {words && <strong>{words} </strong>}
               {friendly.category
                 ? t('{title}: {message} — {action}', { title: friendly.title, message: friendly.message, action: friendly.action })
                 : friendly.message}
@@ -2420,8 +2476,8 @@ function AssistantTurn({
         {/* Finished-turn diagnostics share the disclosure below the actions. */}
         {/* The heartbeat, last of all: it sits exactly where the turn's own
             numbers will appear when it finishes. */}
-        {turn.streaming && turn.live && !(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0) && (
-          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} />
+        {turn.streaming && turn.live && (turn.halting || (!(turn.research && !turn.research.done) && !(turn.live.phase === 'tool' && turn.steps.length > 0))) && (
+          <LiveLine live={turn.live} contextTokens={turn.ledger?.total} halting={turn.halting} />
         )}
         {!turn.streaming && (
           <div className="fs-turn__foot">
@@ -2492,6 +2548,11 @@ function AssistantTurn({
   );
 }
 
+/** A turn that ended with nothing to show for it, not even a reason. */
+const blankReply = (turn: Turn) => !turn.streaming && !turn.text.trim() && !turn.thinking && !turn.thoughts.length && !turn.steps.length
+  && !turn.workers.length && !turn.images.length && !turn.checks.length && !turn.sources.length
+  && !turn.note && !turn.error && !turn.halted && !turn.ask && !turn.approval && !turn.vram && !turn.research && !turn.plan && !turn.uncertain && !turn.debate;
+
 /**
  * What the turn is doing right now, and how fast.
  *
@@ -2504,7 +2565,7 @@ function AssistantTurn({
  * so it carries a `~`. The server's own figure lands in the footer when the
  * turn ends, and that one is the number of record.
  */
-function LiveLine({ live, contextTokens }: { live: LiveRate; contextTokens?: number }) {
+function LiveLine({ live, contextTokens, halting }: { live: LiveRate; contextTokens?: number; halting?: boolean }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 500);
@@ -2516,7 +2577,9 @@ function LiveLine({ live, contextTokens }: { live: LiveRate; contextTokens?: num
   const silentFor = Math.max(0, Math.floor((Date.now() - live.lastAt) / 1000));
   const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   const what =
-    live.phase === 'tool'
+    halting
+      ? live.phase === 'tool' ? t('It stops when this step ends. Esc again cuts it now.') : t('Stopping…')
+    : live.phase === 'tool'
       ? live.label || t('Running a tool')
       : live.phase === 'thinking'
         ? t('Thinking')
@@ -2688,7 +2751,7 @@ function versionsFor(turns: Turn[], index: number, map: Record<string, AnswerVer
   return undefined;
 }
 
-export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue }: TranscriptProps) {
+export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdit, onRegenerate, onDelete, onNotice, answerVersions, onUseVersion, onOpenFile, onOpenDoc, onOpenEvidence, onRerun, onFork, onQuote, onExplore, onCondense, onExpandCondensed, onOpenSourceControl, boardKey, projectId, onOpenBoardIssue, onResume, openFolds, onToggleFold }: TranscriptProps) {
   const quote = useQuoteSelection(onQuote, Boolean(onExplore));
 
   // CONTRATO_MODOS Lote B: fetched once, read-only — the mode CATALOG is
@@ -2825,7 +2888,8 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
   // says "New messages" once something actually arrived after that;
   // unfolding a long tool card or scrolling up to reread also leaves the
   // bottom, and calling that "new messages" announced messages nobody sent.
-  const mark = transcriptMark(turns);
+  // Opening a summary brings old messages, not new ones.
+  const mark = transcriptMark(turns.some((turn) => turn.foldedInto) ? turns.filter((turn) => !turn.foldedInto) : turns);
   const markRef = useRef(mark);
   useEffect(() => {
     markRef.current = mark;
@@ -2929,6 +2993,7 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
                     }
                   }
                 }}
+                onResume={onResume}
                 onDelete={() => onDelete(turn)}
                 onNotice={onNotice}
                 alternatives={answerVersions ? versionsFor(turns, index, answerVersions) : undefined}
@@ -2952,10 +3017,18 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
             ref={rowVirtualizer.measureElement}
             data-index={virtualItem.index}
             className="fs-studio__turn-row"
+            data-folded={(turn.foldedInto && openFolds?.has(turn.foldedInto)) || undefined}
             style={{ transform: `translateY(${virtualItem.start}px)` }}
           >
             {turn.role === 'user' ? (
               <UserTurn turn={turn} busy={busy} enter={enter} onEdit={onEdit} onRegenerate={onRegenerate} onDelete={onDelete} onOpenFile={onOpenFile} boardKey={boardKey} projectId={projectId} onOpenBoardIssue={onOpenBoardIssue} />
+            ) : turn.folded ? (
+              <FoldedTurn
+                turn={turn}
+                open={Boolean(openFolds?.has(turn.folded.id))}
+                onToggle={onToggleFold ? () => turn.folded && onToggleFold(turn.folded.id) : undefined}
+                onRemove={onExpandCondensed && !busy ? () => onExpandCondensed(turn.historyIndex ?? index) : undefined}
+              />
             ) : turn.role === 'system' ? (
               <CondensedTurn
                 turn={turn}

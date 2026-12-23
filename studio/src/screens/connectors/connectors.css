@@ -303,3 +303,16 @@
     align-items: flex-start;
   }
 }
+
+/* What each app adds to the tool catalogue. */
+.fs-catalog { display: grid; gap: var(--fs-space-3); padding-block: var(--fs-space-3); }
+.fs-catalog__head { display: flex; align-items: center; justify-content: space-between; gap: var(--fs-space-3); flex-wrap: wrap; }
+.fs-catalog__table { inline-size: 100%; max-inline-size: 46rem; border-collapse: collapse; }
+.fs-catalog__table th, .fs-catalog__table td { padding: var(--fs-space-2) var(--fs-space-3) var(--fs-space-2) 0; border-block-end: 1px solid var(--fs-border); text-align: start; vertical-align: baseline; font-weight: 400; }
+.fs-catalog__table thead th { color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-catalog__table .fs-catalog__n { text-align: end; padding-inline-end: var(--fs-space-5); font-variant-numeric: tabular-nums; }
+.fs-catalog__note { display: block; color: var(--fs-text-2); font-size: var(--fs-label-size); }
+.fs-catalog__state { color: var(--fs-text-2); }
+.fs-catalog__state[data-tone='ok'] { color: var(--fs-success); }
+.fs-catalog__state[data-tone='warn'] { color: var(--fs-warning); }
+.fs-catalog__state[data-tone='bad'] { color: var(--fs-danger); }

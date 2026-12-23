@@ -1,7 +1,8 @@
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, ExternalLink, MessageSquare, MoreHorizontal, Sparkles, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, ExternalLink, MessageSquare, MoreHorizontal, Sparkles, Trash2, Moon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, EmptyState, IconButton, Menu, Skeleton } from '../../components';
+import { markTonight } from '../../adapters/nightTurn';
 import { listSessions, loadHistory, type ChatSession, type HistoryMessage } from '../../adapters/chat';
 import { relativeTime } from '../../adapters/home';
 import { archiveSession, autoSortSessions, bulkDeleteSessions, deleteSession, listArchivedSessions, unarchiveSession, type ArchivedSession } from '../../adapters/sessions';
@@ -99,7 +100,7 @@ export function ChatsLibrary({ query, say, archived = false }: { query: string; 
     if (!(row.id in peek)) {
       try {
         const h = await loadHistory(row.id);
-        setPeek((cur) => ({ ...cur, [row.id]: h.history.slice(-6) }));
+        setPeek((cur) => ({ ...cur, [row.id]: h.history.filter((m) => !m.metadata.fold_id).slice(-6) }));
       } catch (e) {
         setPeek((cur) => ({ ...cur, [row.id]: (e as Error).message }));
       }
@@ -109,7 +110,7 @@ export function ChatsLibrary({ query, say, archived = false }: { query: string; 
   const copyChat = async (row: Row) => {
     try {
       const h = await loadHistory(row.id);
-      const text = h.history.map((m) => `${m.role === 'user' ? t('You') : h.model || t('Assistant')}: ${m.content}`).join('\n\n');
+      const text = h.history.filter((m) => !m.metadata.fold_id).map((m) => `${m.role === 'user' ? t('You') : h.model || t('Assistant')}: ${m.content}`).join('\n\n');
       await navigator.clipboard.writeText(text);
       say(t('Chat copied'));
     } catch (e) {
@@ -207,6 +208,7 @@ export function ChatsLibrary({ query, say, archived = false }: { query: string; 
                     trigger={<IconButton icon={MoreHorizontal} label={t('Chat actions')} size="sm" />}
                     items={[
                       { label: t('Open'), icon: ExternalLink, onSelect: () => navigate(`/studio?s=${encodeURIComponent(row.id)}`) },
+                      { label: t('Finish it tonight'), icon: Moon, onSelect: () => void act('night', async () => { await markTonight({ session_id: row.id, title: row.name }); }, t('Marked for tonight')) },
                       { label: t('Copy the conversation'), icon: Copy, onSelect: () => void copyChat(row) },
                       null,
                       archived ? { label: t('Restore'), icon: ArchiveRestore, onSelect: () => void act('archive', () => unarchiveSession(row.id), t('Restored')) } : { label: t('Archive'), icon: Archive, onSelect: () => void act('archive', () => archiveSession(row.id), t('Archived')) },

@@ -30,7 +30,11 @@ export function ActivityDot({ state, position, withLabel = false, detail }: Acti
   let label = state === 'queued' && position
     ? t('Waiting for its turn (#{n})', { n: position })
     : t(LABEL[state]);
-  if (state === 'running' && detail) {
+  const held = state === 'running' && detail?.waitingFor === 'model';
+  if (held) {
+    label = t('Waiting for the model');
+    if (detail?.detail) label += ` · ${detail.detail.slice(0, 120)}`;
+  } else if (state === 'running' && detail) {
     if (detail.phase === 'tool' && detail.tool) {
       label = t('Using {tool}', { tool: detail.tool.replace(/_/g, ' ') });
       if (detail.detail) label += ` · ${detail.detail.slice(0, 80)}`;
@@ -41,7 +45,7 @@ export function ActivityDot({ state, position, withLabel = false, detail }: Acti
     else if (detail.phase === 'starting') label = t('Starting');
   }
   return (
-    <span className="fs-live" data-state={state} title={label} data-testid={`activity-${state}`}>
+    <span className="fs-live" data-state={held ? 'queued' : state} title={label} data-testid={`activity-${state}`}>
       <span className="fs-live__dot" aria-hidden="true" />
       <span className="fs-live__label" data-quiet={withLabel ? undefined : ''}>
         {label}

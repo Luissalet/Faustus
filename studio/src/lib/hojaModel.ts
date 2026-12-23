@@ -10,7 +10,7 @@ export const MAX_ROWS = 1_048_576;
 export const MAX_COLS = 16_384;
 
 export interface Sel { r0: number; c0: number; r1: number; c1: number }
-export interface Cell { r: number; c: number; v: unknown; shown: string; formula: string | null; sid: number; ov: Record<string, unknown> | null }
+export interface Cell { r: number; c: number; v: unknown; shown: string; formula: string | null; sid: number; ov: Record<string, unknown> | null; from?: string; fx?: string }
 export type Style = { b?: number; i?: number; c?: string; bg?: string; al?: 'l' | 'c' | 'r'; wrap?: number; nf?: string; bd?: string };
 
 export function colLetters(n: number): string {
@@ -34,6 +34,23 @@ export const rangeText = (s: Sel): string => {
   return n.r0 === n.r1 && n.c0 === n.c1 ? addr(n.r0, n.c0) : `${addr(n.r0, n.c0)}:${addr(n.r1, n.c1)}`;
 };
 export const inSel = (s: Sel, r: number, c: number): boolean => { const n = normSel(s); return r >= n.r0 && r <= n.r1 && c >= n.c0 && c <= n.c1; };
+/** The merged block that holds a cell, as [r0, c0, r1, c1]. */
+export type Merge = [number, number, number, number];
+export const mergeAt = (merges: readonly Merge[], r: number, c: number): Merge | undefined => merges.find((m) => m[0] <= r && r <= m[2] && m[1] <= c && c <= m[3]);
+/** A selection never cuts a merged block: it grows until it holds whole the ones it touches. */
+export function growSel(sel: Sel, merges: readonly Merge[]): Sel {
+  let s = normSel(sel);
+  for (let again = true; again;) {
+    again = false;
+    for (const [r0, c0, r1, c1] of merges) {
+      if (r1 < s.r0 || r0 > s.r1 || c1 < s.c0 || c0 > s.c1) continue;
+      if (r0 >= s.r0 && r1 <= s.r1 && c0 >= s.c0 && c1 <= s.c1) continue;
+      s = { r0: Math.min(s.r0, r0), c0: Math.min(s.c0, c0), r1: Math.max(s.r1, r1), c1: Math.max(s.c1, c1) };
+      again = true;
+    }
+  }
+  return s;
+}
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 /* ── geometry: cumulative offsets with sparse overrides, so 100 000 rows cost nothing ── */
