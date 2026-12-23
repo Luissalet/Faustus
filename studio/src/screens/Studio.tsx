@@ -497,6 +497,9 @@ export function StudioScreen({ groupContext }: { groupContext?: {
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
   const [routes, setRoutes] = useState<ModelRoute[]>([]);
   const [routeId, setRouteId] = useState<string | null>(() => pickedRouteId());
+  /* The list as it is now, for replies that arrive after it: a history that lands late must not match against an empty one. */
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
   /* Phone-vs-desktop divergence (bug report): with nothing in localStorage
      the fallback used to be "whichever model sorts first" (`routes[0]`),
      which can differ per device/browser and rarely matches the server's
@@ -1598,7 +1601,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           // opened on "No models", then on the Ollama default — and the next
           // message would have gone to that other model. What cannot be
           // matched now is matched once the list arrives (effect below).
-          const hit = routeForSession(routes, result.model, result.endpointUrl);
+          const hit = routeForSession(routesRef.current, result.model, result.endpointUrl);
           if (hit) setRouteId(hit.id);
           else pendingSessionRoute.current = { sessionId, model: result.model, endpointUrl: result.endpointUrl };
         }
