@@ -37,7 +37,7 @@ def hue(app_id: str) -> int:
 def icon_svg(app_id: str, name: Optional[str], *, size: int = 512) -> str:
     """The app's icon: its drawing on a key of the house, with its own mark of colour."""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="{size}" height="{size}">'
-            f'<rect width="48" height="48" fill="#2a2a29"/><rect x="0" y="0" width="48" height="1" fill="#fff" opacity=".13"/>'
+            f'<rect width="48" height="48" fill="#191c21"/><rect x="0" y="0" width="48" height="1" fill="#fff" opacity=".13"/>'
             f'<rect x="8" y="38" width="32" height="2" rx="1" fill="oklch(.74 .08 {hue(app_id)})"/>'
             f'<g transform="translate(12 9)" fill="none" stroke="#ecebe8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{icon_paths(name)}</g></svg>')
 
@@ -67,7 +67,7 @@ def icon_png(app_id: str, name: Optional[str], folder: Optional[Path] = None) ->
 def manifest(app_id: str) -> Dict[str, Any]:
     m = _meta(app_id)
     return {"id": f"/apps/{app_id}", "name": m["name"], "short_name": m["name"][:14], "description": m.get("description") or "", "lang": (m.get("app") or {}).get("lang") or "es",
-            "start_url": f"/apps/{app_id}", "scope": f"/apps/{app_id}", "display": "standalone", "display_override": ["window-controls-overlay", "standalone"], "background_color": "#212120", "theme_color": "#2a2a29",
+            "start_url": f"/apps/{app_id}", "scope": f"/apps/{app_id}", "display": "standalone", "display_override": ["window-controls-overlay", "standalone"], "background_color": "#121418", "theme_color": "#191c21",
             "icons": [{"src": f"/apps/{app_id}/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": f"/apps/{app_id}/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
 
 
@@ -78,7 +78,7 @@ def home_png() -> Optional[bytes]:
 
 
 def home_manifest() -> Dict[str, Any]:
-    return {"id": "/apps/", "name": "Miniapps", "short_name": "Miniapps", "start_url": "/apps/", "scope": "/apps/", "display": "standalone", "display_override": ["window-controls-overlay", "standalone"], "background_color": "#212120", "theme_color": "#2a2a29",
+    return {"id": "/apps/", "name": "Miniapps", "short_name": "Miniapps", "start_url": "/apps/", "scope": "/apps/", "display": "standalone", "display_override": ["window-controls-overlay", "standalone"], "background_color": "#121418", "theme_color": "#191c21",
             "icons": [{"src": "/apps/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}, {"src": "/apps/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}
 
 
@@ -105,7 +105,7 @@ def page(app_id: str, *, job: Optional[Dict[str, Any]] = None) -> str:
 
 def asset(name: str) -> Optional[Tuple[bytes, str]]:
     if name == "theme.css":
-        return (kits.HERE / "theme.css").read_bytes(), "text/css; charset=utf-8"
+        return b"\n".join((kits.HERE / n).read_bytes() for n in ("theme.css", "studio.css")), "text/css; charset=utf-8"
     if name in ("host.css", "host.js", "home.js"):
         return (HERE / name).read_bytes(), "text/css; charset=utf-8" if name.endswith("css") else "text/javascript; charset=utf-8"
     m = re.fullmatch(r"fonts/([\w-]+\.woff2)", name)

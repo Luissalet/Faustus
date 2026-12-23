@@ -96,7 +96,7 @@
     const off = (e) => { if (e.type === 'keydown' && e.key !== 'Escape') { if (/^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const a = [...m.querySelectorAll('button')], i = a.indexOf(document.activeElement); a[(i + (e.key === 'ArrowDown' ? 1 : -1) + a.length) % a.length].focus(); } return; } if (e.type === 'click' && m.contains(e.target)) return; m.remove(); more.focus(); removeEventListener('click', off, true); removeEventListener('keydown', off, true); removeEventListener('blur', off); };
     addEventListener('click', off, true); addEventListener('keydown', off, true); addEventListener('blur', off);
   }
-  const tint = () => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme() === 'light' ? '#f5f5f3' : '#2a2a29'; };
+  const tint = () => { const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme() === 'light' ? '#ffffff' : '#191c21'; };
   function setTheme(t) { root.setAttribute('data-theme', t); tint(); toApp({ type: 'theme', theme: t }); }
   let inner = 0; function fit() { if (!chat) return; const bar = document.querySelector('.a-bar').offsetHeight + 1 + (strip.hidden ? 0 : strip.offsetHeight), h = Math.max(120, Math.min(inner || 320, 900)); frame.style.flex = 'none'; frame.style.height = h + 'px'; up({ type: 'height', height: bar + h + (side ? side.offsetHeight : 0) }); }
 

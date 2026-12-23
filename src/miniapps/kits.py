@@ -1,6 +1,6 @@
 """src/miniapps/kits.py -- the kit a mini app is written with, kept build by build.
 
-`kit/` holds the kit of today: vendor.js (Preact and htm), icons.js, kit.js, theme.css (the house theme) and kit.css.
+`kit/` holds the kit of today: vendor.js (Preact and htm), icons.js, kit.js, theme.css (the house theme), studio.css (Studio's colours over it) and kit.css.
 A *build* is the hash of all of them. Every app records the build it was last tested with, and that build is copied to
 DATA_DIR/panels/_kits/<build>/ the first time an app uses it. The page of the app is always served with its own build,
 so a later kit can change under the apps without changing any of them; `health.py` moves an app to the current build
@@ -17,7 +17,7 @@ from typing import Dict, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent / "kit"
 VERSION = 1
-JS, CSS, FONTS = ("vendor.js", "icons.js", "kit.js"), ("theme.css", "kit.css"), "fonts"
+JS, CSS, FONTS = ("vendor.js", "icons.js", "kit.js"), ("theme.css", "studio.css", "kit.css"), "fonts"
 BUILD_RE = re.compile(r"^[0-9a-f]{12}$")
 _lock = threading.Lock()
 _current: Optional[Tuple[tuple, str, bytes, bytes]] = None
