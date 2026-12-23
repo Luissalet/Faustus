@@ -39,6 +39,7 @@ A scheduled run takes a date as days from the day it runs (`{"$date": 14}`); the
 
 ## Limits
 
+- A rehearsal that needs an approval stops and offers to allow it once, allow it for the rest of that rehearsal, or deny it.
 - A rehearsal changes nothing: Baird refuses every request that would change data, and tools say what they would do with their arguments.
 - A real run goes through the normal gate: after reading a page, the first step that writes may ask for approval, also in a scheduled run.
 - A page of an app without a tool for it is repeated on screen in Baird's own browser, with the sessions opened there.

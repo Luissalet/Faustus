@@ -19443,7 +19443,7 @@ Pruebas: `tests/test_prompt_layout.py`, `tests/test_late_tools.py`, `tests/test_
 - **Sin conexión** (`static/sw.js`, `studio/src/shell/useLine.ts`). Se guarda la última respuesta buena de las lecturas de `KEPT_READS` (160 como mucho) y se enseña cuando la red no contesta, con el aviso de cuándo se guardó.
 - **El modelo, cuando no está** (`studio/src/screens/studio/ModelAway.tsx`, `modelOfSparks` en `adapters/sparks.ts`). Si el modelo de la conversación es de las Sparks y no está cargado, una línea sobre la caja de escribir lo dice antes de enviar nada, con «Cargar el modelo», que abre Prometheus al lado. Lo escrito se queda.
 - **Esperar no es trabajar** (`src/model_line.py`, `src/agent_runs.py`). Un turno parado a la puerta del modelo lleva `waiting_for: "model"`, `waiting_since` y lo que dice la cola en `GET /api/chat/activity`, `/api/queue` y las ejecuciones de una tarea; `waiting_automations` cuenta las automatizaciones que están igual. La barra de estado, la lista, Actividad y `hoard_status_pulse` lo dicen así. A las 12 horas (`WAIT_LIMIT_S`) el turno termina con el error `model_away` y se puede repetir.
-- **Idioma y colores**. Sin idioma elegido, la interfaz habla el del navegador. Quien lleva una paleta propia ve una vez que hay colores nuevos (`shell/ColoursNote.tsx`), los prueba al pasar por encima y solo cambia si dice «Quedármelos». Con una paleta propia lo que está en marcha va en tinta normal (`--fs-lit`) y los avisos en ámbar (`--fs-warning`), aunque su acento sea un rojo.
+- **Idioma**. La primera vez que se abre en un navegador, la interfaz toma el idioma de este y lo guarda (`studio/src/i18n/index.ts`). A quien ya usaba Studio ahí, o eligió uno, no se le cambia.
 - **Pruebas.** `studio/checks/paper.check.mjs`, `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`, `tests/test_procedures_loop.py`, `tests/test_task24_fallback_and_result_format.py`.
 
 ## Lo que Faustus escribe no suena a máquina
@@ -19460,11 +19460,12 @@ Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_pros
 
 ## Hablar a la casa desde Studio
 
-**Studio no la abre hoy**: las rutas siguen en el servidor, la pantalla usa su propio dictado y su voz. Así era: mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`), la pestaña «Hablar» del móvil o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
+«Hablar con las apps» en la paleta (en el móvil, la lupa de la barra) o Ctrl+Alt+H, que se cambia en Ajustes → Atajos. Es un diálogo de Studio (`studio/src/shell/FamilyTalk.tsx`, `studio/src/adapters/familyTalk.ts`) y su dictado de siempre; la ventana común de la familia no se carga.
 
-- `routes/family_page_routes.py`: sirve los módulos comunes (`/api/family/<nombre>.js`, tema y fuentes) leyéndolos del Hub, con la última copia buena para cuando no está, y pasa al Hub solo lo que la voz necesita (`/api/family/hub/api/talk…`, `open`, `apps`, `things`). La ficha del Hub no llega a la página. Todo pide administrador.
-- `studio/src/shell/talk.tsx`: carga `gestures.js` del Hub la primera vez que hay con qué escuchar, con lo demás apagado (`off`), porque Studio tiene su paleta, sus vistazos y su bandeja. Lo que es para Faustus entra por `/studio?draft=`.
-- Sin Hub, o sin Boltagon, el micrófono de la barra no sale.
+- Se dicta o se escribe. Cada paso dice su app y lo que va a hacer; lo que cambia datos espera a «Hacerlo», y si son varios se puede quitar alguno o elegir otra cosa parecida. Después sale la respuesta, con «Deshacer» cuando la app lo permite.
+- Una pregunta se contesta ahí. Lo que no es para ninguna app se lleva al chat con «Preguntarlo en el chat», sin enviarlo.
+- Sin motor de voz se escribe, y el diálogo dice dónde se activa.
+- `routes/family_page_routes.py` pasa al Hub solo lo que hace falta (`/api/family/hub/api/talk/{read,do,undo}`, `open`, `apps`, `things`). La ficha del Hub no llega a la página. Todo pide administrador.
 - El contrato es `docs/commons/talk.md` del Hub. Pruebas: `tests/test_family_page_routes.py`.
 
 ## Muchos chats abiertos a la vez
@@ -19488,3 +19489,9 @@ Al volver la interfaz del 21-12 quedaron sin pantalla funciones que el servidor 
 - **Con sitio propio**: Procedimientos (`/procedures`), Enseñar una tarea (`/teach`), Usuarios de prueba (`/test-users`).
 - **Dentro de lo que ya había**: turno de noche en Inicio y Ajustes, apps pequeñas en Paneles, encargos en Dojo, herramientas por app en Conectores, peticiones atascadas en la ficha de RAM y Ollama.
 - **Arreglo**: un chat abierto con la lista de modelos ya cargada se quedaba en el modelo por defecto y no en el suyo (`routesRef` en `Studio.tsx`).
+- **Teclas en un cambio** (`screens/beside/ChangeKeys.tsx`): J y K se mueven, A conserva, X descarta y Z deshace, en ficheros, propuestas y sugerencias de un documento. Solo con el foco en el panel de cambios y nunca escribiendo. Salen en Ajustes → Atajos y en `/shortcuts`.
+- **Reabrir un chat**: los 12 últimos se enseñan al momento como se dejaron y se ponen al día detrás. Si ya no existe lo dice, y si no se pudo abrir deja reintentar.
+- **Intro antes de que carguen los modelos**: el mensaje espera en su caja y sale solo. Tocar el texto lo retira.
+- **«Sugiere mejoras» a secas** con un documento abierto se entiende dicho de él (`_BARE_EDIT_ORDER` en `src/agent_loop.py`), salvo que se esté con el código de un proyecto.
+- **«Buscar apps que falten»** nombra la app que se queda sin conector y qué le falta (`skipped[].needs`: `folder` o `settings`).
+- **Permisos de un procedimiento**: «Permitir para esta tarea» vale para lo que queda de esa ejecución. Un ensayo de «Enseñar una tarea» que pide permiso se contesta en su misma pantalla.

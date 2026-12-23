@@ -18,6 +18,8 @@ Each change shows what goes, what comes and why.
 
 Each one is kept, discarded or skipped with its buttons, or all at once, and the last decision can be undone.
 
+With the keyboard on the change: J and K move, A keeps, X discards, Z undoes the last decision. The keys do nothing while the focus is anywhere else or in a field (`ChangeKeys.tsx`). They are listed in Settings → Shortcuts and in `/shortcuts`.
+
 - **A document.** The suggestions of `suggest_document`. Keeping one saves a version; discarding leaves the text alone. What is decided is told to the Hub's taste (`POST /api/documents/{id}/suggestions/decided`), and undoing takes it back.
 - **A file.** What the last turn that touched it changed, against its checkpoint. Discarding one change writes only that change back (`POST /api/workspace/undo_change`, with the revision the page read: if the file moved on, it says so and reads it again).
 - **An app.** The proposals the Hub gathers (`GET /api/hoard/proposals`, `/{app}/{id}`, `POST …/decide`, `POST …/undo`). The app applies them. The tab only appears while something waits.

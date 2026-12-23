@@ -92,7 +92,7 @@ POST /api/procedures/{id}/status       {status: active | draft | disabled}
 POST /api/procedures/{id}/version      {version}                     go back to one
 POST /api/procedures/{id}/delete
 GET  /api/procedures/{id}/versions     GET /api/procedures/{id}/runs
-GET  /api/procedures/runs/{run_id}     POST /api/procedures/runs/{run_id}/resume {answer?}
+GET  /api/procedures/runs/{run_id}     POST /api/procedures/runs/{run_id}/resume {answer?, allow?}
 ```
 
 From Python: `from src import procedures`, then `create`, `get`, `edit`, `run`, `resume`, `set_status`, `use_version`. Data: `DATA_DIR/procedures.sqlite3`. Deleting a conversation deletes the cases it left that no procedure uses.
