@@ -43,11 +43,11 @@ const TEXT = {
 };
 
 const CSS = `
-:host { display: block; min-width: 0; --_ink: var(--hoard-tinta, var(--hoard-text, #ecebe8)); --_ink2: var(--hoard-tinta-2, var(--hoard-text-muted, #c2c1bd));
-  --_ink3: var(--hoard-tinta-3, var(--hoard-text-dim, #acaba7)); --_line: var(--hoard-linea-suave, var(--hoard-border, rgba(255,255,255,.075)));
-  --_over: var(--hoard-pasar, rgba(128,128,128,.12)); --_field: var(--hoard-campo, var(--hoard-surface, #191918));
-  --_mark: var(--hoard-acento-tinta, var(--hoard-accent, #f0c672));
-  --_sheet: var(--hoard-alza, var(--hoard-elevated, #2a2a29)); --_focus: var(--hoard-acento, var(--hoard-accent, #ecb84f));
+:host { display: block; min-width: 0; --_ink: var(--hoard-tinta, var(--hoard-text, #e1eaec)); --_ink2: var(--hoard-tinta-2, var(--hoard-text-muted, #b4bcbe));
+  --_ink3: var(--hoard-tinta-3, var(--hoard-text-dim, #9ba4a6)); --_line: var(--hoard-linea-suave, var(--hoard-border, rgba(255,255,255,.075)));
+  --_over: var(--hoard-pasar, rgba(128,128,128,.12)); --_field: var(--hoard-campo, var(--hoard-surface, #1e2121));
+  --_mark: var(--hoard-acento-tinta, var(--hoard-accent, #d5b575));
+  --_sheet: var(--hoard-alza, var(--hoard-elevated, #282b2c)); --_focus: var(--hoard-acento, var(--hoard-accent, #d5b575));
   color: var(--_ink); font: 400 var(--hoard-f2, 13px)/20px var(--hoard-sans, var(--hoard-font-sans, system-ui, sans-serif)); font-variant-numeric: tabular-nums; }
 :host([hidden]), :host([data-empty]) { display: none; }
 * { box-sizing: border-box; }
