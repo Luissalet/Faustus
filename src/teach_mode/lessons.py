@@ -308,7 +308,9 @@ async def resume(owner: str, lesson_id: str = "", reply: Any = None) -> Dict[str
     lesson = get(owner, lesson_id)
     if not lesson.get("run") or lesson["run"]["state"] != "paused":
         raise LessonError("This lesson is not waiting for an answer")
-    run = await procedures.resume(owner, lesson["run"]["run_id"], answer=reply)
+    # A step stopped by the gate wants a yes or a no, not words.
+    allow = {"allow": {"allow": True, "task": "task"}.get(str(reply), False)} if lesson["run"].get("asks") == "permission" else {}
+    run = await procedures.resume(owner, lesson["run"]["run_id"], answer=reply, **allow)
     lesson["run"] = _slim_run(run)
     lesson["state"] = "tried" if run["state"] == "rehearsed" else "asking" if run["state"] == "paused" else "failed"
     return view(owner, _save(owner, lesson))
@@ -323,7 +325,10 @@ def _slim_run(run: Mapping[str, Any]) -> Dict[str, Any]:
         shown = {k: result[k] for k in ("status", "note", "shots", "session", "page", "seen", "found", "refused", "proposal", "question") if k in result}
         steps.append({"id": row["id"], "label": row.get("label"), "tool": row.get("tool"), "state": state, "args": row.get("args") or {},
                       "note": row.get("note") or "", "result": shown})
-    return {**{k: run[k] for k in keep if run.get(k) not in (None, "")}, "steps": steps}
+    slim = {**{k: run[k] for k in keep if run.get(k) not in (None, "")}, "steps": steps}
+    if run.get("approval_id"):
+        slim.update(asks="permission", options=[{"label": "Allow once", "value": "allow"}, {"label": "Allow for this task", "value": "task"}, {"label": "Deny", "value": "deny"}])
+    return slim
 
 
 async def keep(owner: str, lesson_id: str = "", *, name: str = "", phrases: Optional[Sequence[str]] = None) -> Dict[str, Any]:

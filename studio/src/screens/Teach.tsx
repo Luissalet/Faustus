@@ -247,8 +247,8 @@ function Detail({ lesson, onChange, onGone }: { lesson: api.Lesson; onChange: (l
       <Questions lesson={lesson} act={act} />
       {lesson.run?.state === 'paused' && (
         <div className="fs-teach__block" role="group" aria-label={t('Question')} data-testid="teach-paused">
-          <p>{lesson.run.question}</p>
-          <div className="fs-teach__bar">{(lesson.run.options ?? []).map((o) => { const [label, reply] = typeof o === 'string' ? [o, o] : [o.label, o.value]; return <Button key={reply} size="sm" label={label} disabled={busy} onClick={() => void act('go_on', { reply })} />; })}</div>
+          <p>{t(lesson.run.question ?? '')}</p>
+          <div className="fs-teach__bar">{(lesson.run.options ?? []).map((o) => { const [label, reply] = typeof o === 'string' ? [o, o] : [o.label, o.value]; return <Button key={reply} size="sm" label={t(label)} disabled={busy} onClick={() => void act('go_on', { reply })} />; })}</div>
         </div>
       )}
       {lesson.run?.failed && <p role="alert" className="fs-teach__error">{lesson.run.failed.why}</p>}
@@ -256,7 +256,7 @@ function Detail({ lesson, onChange, onGone }: { lesson: api.Lesson; onChange: (l
       {lesson.questions.length === 0 && <Case lesson={lesson} act={act} busy={busy} />}
       <Side lesson={lesson} />
       {lesson.dropped.length > 0 && <details className="fs-teach__dim"><summary>{tn(lesson.dropped.length, '{n} step left out', '{n} steps left out')}</summary><ul>{lesson.dropped.map((d) => <li key={d.n}>{d.n}. {d.why}</li>)}</ul></details>}
-      <Keep key={`${lesson.id}:${lesson.procedure.name}`} lesson={lesson} act={act} busy={busy} />
+      <Keep key={`${lesson.id}:${lesson.procedure.name}:${lesson.procedure.phrases[0] ?? ''}`} lesson={lesson} act={act} busy={busy} />
       {lesson.state === 'kept' && <Plan lesson={lesson} />}
     </article>
   );
