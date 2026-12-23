@@ -2,7 +2,7 @@
 .fs-queued {
   display: flex;
   flex-direction: column;
-  inline-size: min(100% - 40px, 720px);
+  inline-size: min(100% - var(--fs-space-5) * 2, 860px);
   margin: 0 auto 6px;
   padding: 3px 4px 3px 11px;
   list-style: none;
@@ -13,6 +13,7 @@
 
 .fs-queued li {
   display: flex;
+  max-inline-size: none;
   align-items: center;
   gap: 8px;
   min-height: 28px;
@@ -42,7 +43,7 @@
 
 @media (max-width: 767px) {
   .fs-queued {
-    inline-size: calc(100% - 20px);
+    inline-size: calc(100% - var(--fs-space-4) * 2);
   }
 
   .fs-queued li {

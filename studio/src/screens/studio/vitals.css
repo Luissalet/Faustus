@@ -57,6 +57,8 @@
 }
 
 .fs-vitals__pct {
+  /* Never narrower than its own figure: the tanks used to be drawn over it. */
+  flex: none;
   min-inline-size: 2.6em;
   font-weight: var(--fs-label-weight);
   color: var(--fs-text-1);
