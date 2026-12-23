@@ -316,3 +316,8 @@
 .fs-catalog__state[data-tone='ok'] { color: var(--fs-success); }
 .fs-catalog__state[data-tone='warn'] { color: var(--fs-warning); }
 .fs-catalog__state[data-tone='bad'] { color: var(--fs-danger); }
+
+/* On a phone the actions of the header take the lines they need. */
+@media (max-width: 480px) {
+  .fs-conn > .fs-screen__head .fs-set__row-actions { flex-wrap: wrap; }
+}
