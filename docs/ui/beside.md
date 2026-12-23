@@ -4,26 +4,19 @@ What Faustus touches opens to the right of the conversation in its own shape, wi
 
 | What | Shape |
 |---|---|
-| Document, chapter, Markdown or text | A page in reading type. Dialogue is set like a book |
+| Document, chapter, Markdown or text | The panel's own document view |
 | Code | The file, with lines that go and lines that come |
 | CSV, TSV | A table |
 | HTML, SVG | The page, and its source |
 | Picture, PDF | As they are |
 | STL, OBJ, 3MF, GLB | The piece, turning, with its size |
-| What an app proposes | The same page, with the place of each change in the app |
+| What an app proposes | What goes and what comes, with the place of each change in the app |
 
 ## Deciding
 
-Each change shows what goes, what comes and, in the margin, why. Where there is no room for a margin, or on a phone, the reason and its keys travel at the bottom.
+Each change shows what goes, what comes and why.
 
-| Key | |
-|---|---|
-| J, K | Next and previous change |
-| A | Keep |
-| X | Discard |
-| Z | Undo the last decision |
-
-They answer while nobody is typing. With Alt they answer always, also from the message box.
+Each one is kept, discarded or skipped with its buttons, or all at once, and the last decision can be undone.
 
 - **A document.** The suggestions of `suggest_document`. Keeping one saves a version; discarding leaves the text alone. What is decided is told to the Hub's taste (`POST /api/documents/{id}/suggestions/decided`), and undoing takes it back.
 - **A file.** What the last turn that touched it changed, against its checkpoint. Discarding one change writes only that change back (`POST /api/workspace/undo_change`, with the revision the page read: if the file moved on, it says so and reads it again).

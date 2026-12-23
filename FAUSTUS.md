@@ -19460,7 +19460,7 @@ Antes de dar algo por entregado, lo pasa por las reglas de la familia (`fam_pros
 
 ## Hablar a la casa desde Studio
 
-Mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`), la pestaña «Hablar» del móvil o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
+**Studio no la abre hoy**: las rutas siguen en el servidor, la pantalla usa su propio dictado y su voz. Así era: mantener Ctrl+K, el micrófono de la barra (`data-hoard-talk`), la pestaña «Hablar» del móvil o «Hablar» en la paleta abre la ventana de voz común de la familia sobre Studio: escucha, enseña lo entendido en pasos, lo hace con un sí y lo deshace. El dictado del compositor (Ctrl+Espacio) y el modo de voz siguen igual.
 
 - `routes/family_page_routes.py`: sirve los módulos comunes (`/api/family/<nombre>.js`, tema y fuentes) leyéndolos del Hub, con la última copia buena para cuando no está, y pasa al Hub solo lo que la voz necesita (`/api/family/hub/api/talk…`, `open`, `apps`, `things`). La ficha del Hub no llega a la página. Todo pide administrador.
 - `studio/src/shell/talk.tsx`: carga `gestures.js` del Hub la primera vez que hay con qué escuchar, con lo demás apagado (`off`), porque Studio tiene su paleta, sus vistazos y su bandeja. Lo que es para Faustus entra por `/studio?draft=`.
@@ -19478,3 +19478,13 @@ Un navegador da seis conexiones por dirección. Cada chat mantenía dos, la del 
 - **El relevo no corta una llamada.** Quien deja de escuchar cuenta como presente 4 segundos más, lo que tarda otra en tomar el sitio.
 - **Para usarlo**: `listen(chat, 'dock' | 'surface', fn)` y `needWhileHidden(fn)`. Un aviso nuevo por chat va por `app_dock.emit` o `surfaces.emit`, no por otra conexión.
 - **Pruebas.** `tests/test_live_events.py` y, en un navegador, `tests/e2e/test_live_events.py` (con `ODYSSEUS_E2E=1`).
+
+## Las funciones de la noche, con el aspecto de Studio
+
+Al volver la interfaz del 21-12 quedaron sin pantalla funciones que el servidor seguía teniendo. Vuelven con las piezas y los colores de Studio (`fs-*`), sin mover nada de lo que había.
+
+- **En el chat**: mensajes en cola (`Queued.tsx`), pausa con «Seguir», mensajes resumidos que se despliegan, apps pequeñas, dónde lo dejaste (`WhereYouWere.tsx`), modelo sin cargar (`ModelAway.tsx`).
+- **En el panel lateral** (`screens/beside/`): cambios de un fichero uno a uno, tabla, página, imagen y pieza 3D, y la pestaña Propuestas.
+- **Con sitio propio**: Procedimientos (`/procedures`), Enseñar una tarea (`/teach`), Usuarios de prueba (`/test-users`).
+- **Dentro de lo que ya había**: turno de noche en Inicio y Ajustes, apps pequeñas en Paneles, encargos en Dojo, herramientas por app en Conectores, peticiones atascadas en la ficha de RAM y Ollama.
+- **Arreglo**: un chat abierto con la lista de modelos ya cargada se quedaba en el modelo por defecto y no en el suyo (`routesRef` en `Studio.tsx`).
