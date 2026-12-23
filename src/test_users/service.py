@@ -261,6 +261,11 @@ class _Running:
         shutil.rmtree(self.work, ignore_errors=True)
 
 
+def _why(exc: BaseException) -> str:
+    """The reason in one line: the browser adds a frame and its log under its own."""
+    return re.split(r"\s*[╔\n]", str(exc).strip(), maxsplit=1)[0][:600]
+
+
 def _guarded(record: Dict[str, Any], work: Callable[[], None]) -> Dict[str, Any]:
     with _one:
         try:
@@ -272,10 +277,10 @@ def _guarded(record: Dict[str, Any], work: Callable[[], None]) -> Dict[str, Any]
                 work()
         except (apps.AppError, errands.ErrandError, ServiceError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             logger.info("test_users: session %s of %s: %s", record["id"], record["app"], exc)
-            record.update(state="failed", error=str(exc)[:600])
+            record.update(state="failed", error=_why(exc))
         except Exception as exc:  # noqa: BLE001 - it must never stay «running» for ever
             logger.exception("test_users: session %s of %s broke", record["id"], record["app"])
-            record.update(state="failed", error=f"{type(exc).__name__}: {exc}"[:600])
+            record.update(state="failed", error=f"{type(exc).__name__}: {_why(exc)}")
         finally:
             record["finished"] = time.time()
             _save(record)

@@ -140,6 +140,8 @@ export function TestUsersScreen() {
     const answer = await post<{ undo: { app: string; id: string; before: Partial<Errand> | null } }>(`/errands/${app}`, errand);
     setUndo(answer.undo); setEditing(null); await refresh();
   };
+  const walk = data?.recent.find(row => row.kind === 'signals' && row.app === chosen?.app && row.state !== 'stopped');
+  const cut = walk?.state === 'failed' && walk.created > (chosen?.signals?.at ?? 0) ? walk : undefined;
   const walking = data?.live.find(row => row.kind === 'signals' && row.app === chosen?.app);
 
   return <section className="tu" data-testid="test-users" data-detail={params.has('app') || visit ? 'open' : 'closed'}>
@@ -186,6 +188,7 @@ export function TestUsersScreen() {
             <Button icon={Square} size="sm" label={t('Stop')} onClick={() => void act(() => post(`/sessions/${walking.id}/stop`))} /></>
             : <Button icon={ScanSearch} size="sm" label={t('Walk the app')} onClick={() => void act(() => post('/sessions', { app: chosen.app, kind: 'signals', lang }))} />}
         </header>
+        {cut && !walking && <p className="tu-notice" role="alert">{[stateLabel(cut), cut.error].filter(Boolean).join('. ')}</p>}
         {chosen.signals ? <Walk key={chosen.app} app={chosen.app} stamp={chosen.signals.at} lang={lang} /> : <p>{t('Not walked yet.')}</p>}
       </>}
     </div>
