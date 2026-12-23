@@ -5,7 +5,8 @@ import { es } from './es';
 /**
  * The interface language.
  *
- * English is the default and the source: every string in Studio is written
+ * English is the source, and the default where the browser asks for no language Studio speaks
+ * (its languages are read once, the first time Studio opens in it): every string in Studio is written
  * in English at the call site (`t('Save')`) and the Spanish dictionary maps
  * it (`es.ts`). A key with no entry falls back to itself, so a missing
  * translation is an English string, never a blank or a code. Interpolation is
@@ -36,8 +37,27 @@ function read(): Lang {
   try {
     const stored = window.localStorage.getItem(KEY);
     if (isLang(stored)) return stored;
+    if (!usedBefore()) {
+      const lang = browserLang();
+      window.localStorage.setItem(KEY, lang);
+      return lang;
+    }
   } catch {
     /* private mode */
+  }
+  return 'en';
+}
+
+/** Something of Studio is already kept in this browser: whoever uses it goes on reading what they read. */
+function usedBefore(): boolean {
+  return Object.keys(window.localStorage).some((key) => /^(faustus|odysseus)/i.test(key));
+}
+
+/** The first time, the first of the browser's languages that Studio speaks. */
+function browserLang(): Lang {
+  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    const base = String(tag ?? '').toLowerCase().split('-')[0];
+    if (isLang(base)) return base;
   }
   return 'en';
 }
