@@ -82,7 +82,7 @@ def setup_procedures_routes() -> APIRouter:
     @router.post("/runs/{run_id}/resume")
     async def resume(request: Request, run_id: str, body: Dict[str, Any]):
         try:
-            return await procedures.resume(_owner(request), run_id, answer=body.get("answer"))
+            return await procedures.resume(_owner(request), run_id, answer=body.get("answer"), allow=body.get("allow") if isinstance(body.get("allow"), bool) else None)
         except ProcedureError as exc:
             raise _refused(exc) from exc
 

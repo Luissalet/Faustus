@@ -213,6 +213,23 @@ async def test_a_step_that_was_approved_still_asks_and_goes_on_when_it_is_grante
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("allow", [True, False])
+async def test_a_permission_is_given_or_refused_from_the_screen(monkeypatch, tmp_path, allow):
+    async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
+        made = procedures.create("ada", name="Pedir", status="active", params=[{"name": "what", "example": "Vela grande"}],
+                                 steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"},
+                                        {"id": "order", "tool": ORDER, "confirm": True, "args": {"id": {"$result": "find", "at": "/items/0/id"}, "units": 1}}],
+                                 answer="Pedido {{order:/order}}.")
+        run = await procedures.run("ada", made["id"], {"what": "Vela"})
+        assert run["state"] == "paused" and run["approval_id"]
+        said = await procedures.resume("ada", run["run_id"], answer="sí")
+        assert said["state"] == "paused" and [c[0] for c in shop.calls] == ["catalog_search"]          # words are not a permission
+        ended = await procedures.resume("ada", run["run_id"], allow=allow)
+        assert ended["state"] == ("done" if allow else "cancelled")
+        assert shop.calls[1:] == ([("order_send", {"id": "p4", "units": 1})] if allow else [])
+
+
+@pytest.mark.asyncio
 async def test_a_rehearsal_reads_and_says_what_it_would_write(monkeypatch, tmp_path):
     async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
         made = procedures.create("ada", name="Pedir", params=[{"name": "what", "example": "Vela grande"}],

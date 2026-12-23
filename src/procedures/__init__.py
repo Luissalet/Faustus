@@ -102,9 +102,13 @@ def delete(owner: str, ref: str) -> Dict[str, Any]:
     return store.delete(owner, ref)
 
 
-async def _work(owner: str, proc: Mapping[str, Any], run_: Dict[str, Any], *, workspace: Optional[str], executor: Any, session_id: Optional[str]) -> Dict[str, Any]:
+async def _work(owner: str, proc: Mapping[str, Any], run_: Dict[str, Any], *, workspace: Optional[str], executor: Any, session_id: Optional[str],
+                granted: Any = None) -> Dict[str, Any]:
     from src.procedures import runner, store
     call = executor or runner.Dispatcher(owner, session_id=session_id or "", workspace=workspace or "", request=run_.get("request") or "")
+    if granted is not None:
+        call.approved = granted
+        call.security.external_untrusted_context_seen = granted.pending.external_untrusted_context_seen        # what the run had read by then
     async for _event in runner.carry_out(proc, run_, call):
         pass
     store.save_run(owner, run_)
@@ -122,18 +126,34 @@ async def run(owner: str, ref: str, inputs: Optional[Mapping[str, Any]] = None, 
     return await _work(owner, proc, run_, workspace=workspace, executor=executor, session_id=session_id)
 
 
-async def resume(owner: str, run_id: str, *, answer: Any = None, workspace: Optional[str] = None, executor: Any = None) -> Dict[str, Any]:
-    """Goes on from the step that was waiting (or failed). ``answer`` reaches that step's tool as ``args.answer``."""
-    from src.procedures import store
+async def resume(owner: str, run_id: str, *, answer: Any = None, allow: Optional[bool] = None, workspace: Optional[str] = None, executor: Any = None) -> Dict[str, Any]:
+    """Goes on from the step that was waiting (or failed). ``answer`` reaches that step's tool as ``args.answer``.
+
+    ``allow`` is what a person says to a step that stopped for a permission: that one call goes through once, or the run ends there.
+    A permission that expired meanwhile is asked for again.
+    """
+    from src.procedures import runner, store
     run_ = store.get_run(owner, run_id)
     if run_["state"] not in ("paused", "failed"):
         raise ProcedureError(f"That run is {run_['state']}; there is nothing to resume")
     proc = store.get(owner, run_["procedure"], run_["version"])
     row = next(r for r in run_["steps"] if r["state"] in ("paused", "failed", "waiting"))
     row["state"] = "waiting"
-    if answer is not None:
+    granted = None
+    if allow is not None and run_.get("approval_id"):
+        from src.tool_approval_scopes import DENY_APPROVAL_DECISION, SINGLE_ACTION_APPROVAL_DECISION
+        from src.tool_approvals import tool_approval_store
+        granted = tool_approval_store.consume(run_["approval_id"], decision=SINGLE_ACTION_APPROVAL_DECISION if allow else DENY_APPROVAL_DECISION,
+                                              owner=owner, session_id=run_.get("session_id") or "", allow_continuation=False)
+        if not allow:
+            run_["state"] = "cancelled"
+            for key in ("question", "options", "approval_id", "approval"):
+                run_.pop(key, None)
+            store.save_run(owner, run_)
+            return runner.shown(run_)
+    elif answer is not None and not run_.get("approval_id"):          # a permission is not given in words
         row["reply"] = answer
-    return await _work(owner, proc, run_, workspace=workspace, executor=executor, session_id=run_.get("session_id"))
+    return await _work(owner, proc, run_, workspace=workspace, executor=executor, session_id=run_.get("session_id"), granted=granted)
 
 
 __all__ = ["ProcedureError", "create", "get", "listing", "edit", "set_status", "use_version", "versions", "delete", "run", "resume"]

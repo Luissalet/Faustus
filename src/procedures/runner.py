@@ -228,9 +228,12 @@ class Dispatcher:
         from src.tool_execution import execute_tool_block
         block = block_for(step["tool"], args)
         exact, self.approved = self.approved, None
-        if exact is None and step.get("confirm") and not self.security.approval_gate_bypassed:
-            decision = self.security.decision_for(block.tool_type, block.content)
-            if decision.allowed:
+        if step.get("confirm") and not self.security.approval_gate_bypassed and self.security.decision_for(block.tool_type, block.content).allowed:
+            # Nothing but the procedure asked here, so the yes is for exactly this call, which then passes the gate like any other.
+            given = exact is not None and exact.claim(owner=self.owner, session_id=self.session_id, tool_name=block.tool_type, content=block.content,
+                                                      workspace=self.workspace or None)
+            exact = None
+            if not given:
                 return self._ask(block, call_id, "The runs this procedure was learned from asked for your approval here.")
         _desc, raw = await execute_tool_block(
             block, session_id=self.session_id or None, disabled_tools=self.disabled, owner=self.owner, workspace=self.workspace or None,

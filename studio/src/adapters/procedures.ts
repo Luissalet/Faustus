@@ -106,6 +106,8 @@ export interface Run {
   started_at: number;
   question?: string;
   options?: unknown[];
+  /** It stopped for a permission, not for an answer. */
+  approval_id?: string;
   failed?: { step: string; why: string; checks?: (Check & { found?: unknown; why?: string })[] };
 }
 
@@ -139,6 +141,7 @@ export const useVersion = (id: string, version: number) => request<Procedure>(`$
 export const remove = (id: string) => request<{ deleted: string }>(`${one(id)}/delete`, {});
 export const run = (id: string, inputs: Record<string, unknown>, mode: 'run' | 'rehearse') => request<Run>(`${one(id)}/run`, { inputs, mode });
 export const resume = (runId: string, answer?: string) => request<Run>(`/runs/${encodeURIComponent(runId)}/resume`, answer === undefined ? {} : { answer });
+export const allowRun = (runId: string, allow: boolean) => request<Run>(`/runs/${encodeURIComponent(runId)}/resume`, { allow });
 export const loadRun = (runId: string) => request<Run>(`/runs/${encodeURIComponent(runId)}`);
 export const compile = (body: { cases?: string[]; scan?: boolean; read_pages?: boolean }) =>
   request<{ compiled: { id: string; name: string }[]; not_compiled?: { last: string; times: number; why: string; said?: Phrase }[]; scanned?: { turns: number; added: number; cut: number } }>('/compile', body);

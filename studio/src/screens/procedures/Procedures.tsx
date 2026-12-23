@@ -166,11 +166,11 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
   const [reply, setReply] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  async function go(answer?: string) {
+  async function go(answer?: string, allow?: boolean) {
     setBusy(true);
     setError('');
     try {
-      onRun(await api.resume(run.run_id, answer));
+      onRun(await (allow === undefined ? api.resume(run.run_id, answer) : api.allowRun(run.run_id, allow)));
       setReply('');
     } catch (e) {
       setError(message(e));
@@ -185,7 +185,7 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
       <ol className="fs-prc__ran">
         {run.steps.map((s) => (
           <li key={s.id} data-state={s.state}>
-            <details>
+            <details open={(s.state === 'paused' && Boolean(run.approval_id)) || undefined}>
               <summary>
                 <span>{say.toolName(s.tool)}</span> <span className="fs-prc__muted">{(STEP_STATE[s.state] ?? (() => s.state))()}{s.ms ? `, ${s.ms} ms` : ''}</span>
                 {s.state === 'failed' && run.failed?.checks?.length
@@ -193,12 +193,19 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
                   : s.note && <span className="fs-prc__error">{s.note}</span>}
               </summary>
               <pre>{JSON.stringify(s.args ?? {}, null, 1)}</pre>
-              {s.result !== undefined && s.result !== null && <pre>{typeof s.result === 'string' ? s.result : JSON.stringify(s.result, null, 1)}</pre>}
+              {s.result !== undefined && s.result !== null && !(s.state === 'paused' && run.approval_id) && <pre>{typeof s.result === 'string' ? s.result : JSON.stringify(s.result, null, 1)}</pre>}
             </details>
           </li>
         ))}
       </ol>
-      {run.state === 'paused' && (
+      {run.state === 'paused' && run.approval_id && (
+        <div className="fs-prc__row" data-testid="procedure-permission">
+          <span className="fs-prc__grow">{t(run.question ?? '')}</span>
+          <Button variant="primary" size="sm" label={t('Allow once')} loading={busy} onClick={() => void go(undefined, true)} />
+          <Button variant="secondary" size="sm" label={t('Deny')} disabled={busy} onClick={() => void go(undefined, false)} />
+        </div>
+      )}
+      {run.state === 'paused' && !run.approval_id && (
         <form className="fs-prc__row" onSubmit={(e) => { e.preventDefault(); void go(reply); }}>
           <label className="fs-prc__field fs-prc__grow"><span>{run.question}</span><input className="fs-field" value={reply} onChange={(e) => setReply(e.target.value)} /></label>
           <Button variant="primary" size="sm" type="submit" label={t('Answer and continue')} loading={busy} disabled={!reply.trim()} />
