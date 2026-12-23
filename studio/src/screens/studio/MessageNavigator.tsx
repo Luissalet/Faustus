@@ -44,6 +44,9 @@ export function MessageNavigator({turns,all=turns,onReveal,scrollRef,onJump}:{tu
     if(index<0)return;
     waiting.current=null;
     goNow.current(index);
+    // The rows that just came out have no height yet: go again once they do.
+    const again=window.setTimeout(()=>goNow.current(index),160);
+    return()=>window.clearTimeout(again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[key]);
   useEffect(()=>{
