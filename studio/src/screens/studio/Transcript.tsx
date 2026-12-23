@@ -2224,7 +2224,9 @@ function AssistantTurn({
   // frame — see `useFrameBatched`'s doc comment. A settled turn (most of a
   // long transcript, at any moment) renders straight off the prop, no
   // batching in the way.
-  const turn = useFrameBatched(liveTurn, liveTurn.streaming);
+  const batched = useFrameBatched(liveTurn, liveTurn.streaming);
+  const silent = saidNothing(batched.error);
+  const turn = useMemo(() => (silent ? { ...batched, error: undefined, text: batched.text.replace(/\s*\[Agent stopped:[^\]]*\]\s*$/, '') } : batched), [batched, silent]);
   // A talk can change of folder: what a turn read or wrote is in the one it worked in.
   const folder = turn.summary?.workspace;
   const onOpenFile = useMemo(() => openIn && ((path: string) => openIn(path, folder)), [openIn, folder]);
@@ -2381,10 +2383,10 @@ function AssistantTurn({
             {last && !busy && onResume && <Button size="sm" label={t('Go on')} onClick={onResume} testId="turn-resume" />}
           </p>
         )}
-        {last && !busy && blankReply(turn) && (
+        {(silent ? !turn.streaming : last && !busy && blankReply(turn)) && (
           <p className="fs-turn__halted" data-testid="turn-blank">
             <span>{t('The model answered nothing')}</span>
-            <Button size="sm" label={t('Retry')} onClick={onRegenerate} testId="turn-blank-retry" />
+            {last && !busy && <Button size="sm" label={t('Retry')} onClick={onRegenerate} testId="turn-blank-retry" />}
           </p>
         )}
         {/* F1 (CONTRATO_CABLES2): this reply was saved against an earlier
@@ -2547,6 +2549,9 @@ function AssistantTurn({
     </article>
   );
 }
+
+/** The server's words for a model that answered with nothing: said like any other empty reply. */
+const saidNothing = (error?: string | null) => /no substantive output/i.test(error ?? '');
 
 /** A turn that ended with nothing to show for it, not even a reason. */
 const blankReply = (turn: Turn) => !turn.streaming && !turn.text.trim() && !turn.thinking && !turn.thoughts.length && !turn.steps.length
