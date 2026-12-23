@@ -736,6 +736,12 @@
   color: var(--fs-brand);
 }
 
+/* A phone: the longest name needs the room the empty key does not. */
+@media (max-width: 480px) {
+  .fs-set__key-row { gap: var(--fs-space-2); }
+  .fs-set__kbd { min-inline-size: 84px; }
+}
+
 /* ── Legacy ── */
 
 .fs-set__legacy {
