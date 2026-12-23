@@ -5398,3 +5398,6 @@ button.fs-folded__heading:hover { background: none; text-decoration: underline; 
 .fs-ido__beside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fs-space-1); }
 .fs-ido__beside .fs-btn { max-inline-size: 240px; }
 .fs-ido__beside .fs-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A conversation that is not there takes no message. */
+.fs-studio[data-gone] .fs-studio__composer { display: none; }

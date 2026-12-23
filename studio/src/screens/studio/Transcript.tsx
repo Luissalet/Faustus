@@ -2801,6 +2801,8 @@ export function Transcript({ turns, busy, sessionId, onApproval, onAnswer, onEdi
     // measured, so the scrollbar jumped and «latest» landed mid-chat.
     estimateSize: useCallback((index: number) => estimateTurnHeight(turns[index]), [turns]),
     overscan: 8,
+    // It opens on its last message: drawn from there, not from the top and then again.
+    initialOffset: () => turns.reduce((height, turn) => height + estimateTurnHeight(turn), 0),
     getItemKey: useCallback((index: number) => turns[index]?.id ?? index, [turns]),
   });
 
