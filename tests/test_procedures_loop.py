@@ -230,6 +230,22 @@ async def test_a_permission_is_given_or_refused_from_the_screen(monkeypatch, tmp
 
 
 @pytest.mark.asyncio
+async def test_allowing_the_task_covers_what_is_left_of_that_run_and_no_other(monkeypatch, tmp_path):
+    async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
+        order = {"tool": ORDER, "confirm": True, "args": {"id": {"$result": "find", "at": "/items/0/id"}, "units": 1}}
+        made = procedures.create("ada", name="Pedir dos veces", status="active", params=[{"name": "what", "example": "Vela grande"}],
+                                 steps=[{"id": "find", "tool": SEARCH, "args": {"query": {"$input": "what"}}, "effect": "read"}, {"id": "one", **order}, {"id": "two", **order}], answer="Hecho.")
+        run = await procedures.run("ada", made["id"], {"what": "Vela"})
+        once = await procedures.resume("ada", run["run_id"], allow=True)
+        assert once["state"] == "paused" and len(shop.calls) == 2                                      # each step asks on its own
+        assert (await procedures.resume("ada", run["run_id"], allow="task"))["state"] == "done" and len(shop.calls) == 3
+        again = await procedures.run("ada", made["id"], {"what": "Vela"})
+        ended = await procedures.resume("ada", again["run_id"], allow="task")
+        assert ended["state"] == "done" and len(shop.calls) == 6
+        assert (await procedures.run("ada", made["id"], {"what": "Vela"}))["state"] == "paused"
+
+
+@pytest.mark.asyncio
 async def test_a_rehearsal_reads_and_says_what_it_would_write(monkeypatch, tmp_path):
     async with world(monkeypatch, tmp_path) as (shop, _model, _ask):
         made = procedures.create("ada", name="Pedir", params=[{"name": "what", "example": "Vela grande"}],

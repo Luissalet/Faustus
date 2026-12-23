@@ -107,7 +107,10 @@ async def _work(owner: str, proc: Mapping[str, Any], run_: Dict[str, Any], *, wo
     from src.procedures import runner, store
     call = executor or runner.Dispatcher(owner, session_id=session_id or "", workspace=workspace or "", request=run_.get("request") or "")
     if granted is not None:
-        call.approved = granted
+        if granted.allow_remaining_actions:
+            call.security.approval_gate_bypassed = True         # what is always asked for one by one still is
+        else:
+            call.approved = granted
         call.security.external_untrusted_context_seen = granted.pending.external_untrusted_context_seen        # what the run had read by then
     async for _event in runner.carry_out(proc, run_, call):
         pass
@@ -126,10 +129,11 @@ async def run(owner: str, ref: str, inputs: Optional[Mapping[str, Any]] = None, 
     return await _work(owner, proc, run_, workspace=workspace, executor=executor, session_id=session_id)
 
 
-async def resume(owner: str, run_id: str, *, answer: Any = None, allow: Optional[bool] = None, workspace: Optional[str] = None, executor: Any = None) -> Dict[str, Any]:
+async def resume(owner: str, run_id: str, *, answer: Any = None, allow: Any = None, workspace: Optional[str] = None, executor: Any = None) -> Dict[str, Any]:
     """Goes on from the step that was waiting (or failed). ``answer`` reaches that step's tool as ``args.answer``.
 
-    ``allow`` is what a person says to a step that stopped for a permission: that one call goes through once, or the run ends there.
+    ``allow`` is what a person says to a step that stopped for a permission: that one call goes through once (``True``), what is left of this
+    run too (``"task"``, as in the chat), or the run ends there (``False``).
     A permission that expired meanwhile is asked for again.
     """
     from src.procedures import runner, store
@@ -141,10 +145,10 @@ async def resume(owner: str, run_id: str, *, answer: Any = None, allow: Optional
     row["state"] = "waiting"
     granted = None
     if allow is not None and run_.get("approval_id"):
-        from src.tool_approval_scopes import DENY_APPROVAL_DECISION, SINGLE_ACTION_APPROVAL_DECISION
+        from src.tool_approval_scopes import DENY_APPROVAL_DECISION, SINGLE_ACTION_APPROVAL_DECISION, TASK_APPROVAL_DECISION
         from src.tool_approvals import tool_approval_store
-        granted = tool_approval_store.consume(run_["approval_id"], decision=SINGLE_ACTION_APPROVAL_DECISION if allow else DENY_APPROVAL_DECISION,
-                                              owner=owner, session_id=run_.get("session_id") or "", allow_continuation=False)
+        granted = tool_approval_store.consume(run_["approval_id"], decision=TASK_APPROVAL_DECISION if allow == "task" else SINGLE_ACTION_APPROVAL_DECISION if allow else DENY_APPROVAL_DECISION,
+                                              owner=owner, session_id=run_.get("session_id") or "", allow_continuation=allow == "task")
         if not allow:
             run_["state"] = "cancelled"
             for key in ("question", "options", "approval_id", "approval"):

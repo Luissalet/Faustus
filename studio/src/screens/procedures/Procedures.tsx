@@ -166,7 +166,7 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
   const [reply, setReply] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  async function go(answer?: string, allow?: boolean) {
+  async function go(answer?: string, allow?: boolean | 'task') {
     setBusy(true);
     setError('');
     try {
@@ -202,6 +202,7 @@ function Report({ run, onRun }: { run: api.Run; onRun: (run: api.Run) => void })
         <div className="fs-prc__row" data-testid="procedure-permission">
           <span className="fs-prc__grow">{t(run.question ?? '')}</span>
           <Button variant="primary" size="sm" label={t('Allow once')} loading={busy} onClick={() => void go(undefined, true)} />
+          <Button variant="secondary" size="sm" label={t('Allow for this task')} disabled={busy} onClick={() => void go(undefined, 'task')} />
           <Button variant="secondary" size="sm" label={t('Deny')} disabled={busy} onClick={() => void go(undefined, false)} />
         </div>
       )}
