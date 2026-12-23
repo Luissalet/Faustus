@@ -23,3 +23,5 @@
 }
 .h-suelto,.h-barra{--hoard-tinta-2:#bdc1c9;--hoard-tinta-3:#8c929e}
 :root[data-theme=light] :is(.h-suelto,.h-barra){--hoard-tinta-2:#55534e;--hoard-tinta-3:#65615a}
+.h-btn-1{background:var(--hoard-acento);box-shadow:none}
+.h-btn-1:not(.h-btn-0):hover{background:var(--hoard-acento-alto);box-shadow:none}
