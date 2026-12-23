@@ -95,6 +95,7 @@ async function screen({ saved = [], history = async () => ({ turns: saved }) } =
     visibleSession: ref('A'), runEpoch: ref(1), visitRef: ref(0), controllerRef: ref(), runIdRef: ref(),
     interruptedRejoinRef: ref(), activitySampleRef: ref({}), externalFollowPrevRef: ref(),
     externalFollowGateRef: ref(follow.createExternalFollowGate()),
+    openedBefore: new Map(), turnsOf: ref(), setOpenedAs: noop, setCatchingUp: noop, setReopen: noop,
     freshRef: ref(), pendingSessionRoute: ref(), pinnedRef: ref(false),
     uiEventRef: ref(noop), rejoinRef: ref(noop),
     groupId: null, groupMode: false, sessionId: 'A', panel: { doc: null },
@@ -192,7 +193,7 @@ test('detaching and recovering an unreceived send preserves agent and incognito 
   const switchChat = async (target) => {
     g.visibleSession.current = target;
     await (await callback({ ...g, sessionId: target }, undefined,
-      'turnsFromHistory(sessionId, controller.signal)'))();
+      'turnsFromHistory(sessionId, controller.signal, true)'))();
   };
   // Drive the view-detachment branch of Studio's actual history effect.
   await switchChat('B');
@@ -247,22 +248,44 @@ test('normal send associates saved IDs and edit/delete send the intended IDs', a
   assert.equal(state.turns.at(-1).text, 'Edited');
 });
 
-test('the initial POST stream also resumes its own run from the last rendered event', { todo: 'also fails before the Studio send-recovery changes; tracked separately' }, async (t) => {
+test('a first stream cut while its run is alive is picked up again and shows the answer once', async (t) => {
   const requests = [];
   mockBrowser(t, async (url) => {
     requests.push(url);
     if (requests.length === 1) return sse(event({ delta: 'First half', sequence: 1 }));
-    return sse(event({ delta: ' and second half', sequence: 2 }) + done);
+    // The server replays the run from its start to whoever subscribes.
+    return sse(event({ delta: 'First half', sequence: 1 }) + event({ delta: ' and second half', sequence: 2 }) + done);
   });
-  const { g } = await screen();
+  const shown = (turns) => turns.map((turn) => [turn.role, turn.text]);
+  let streamed;
+  const { g, state } = await screen({ history: async () => {
+    const question = row('user', 'Question', 'q', 0);
+    if (requests.length < 2) return { turns: [question] };
+    streamed ??= shown(state.turns);
+    return { turns: [question, row('assistant', 'First half and second half', 'a', 1)] };
+  } });
+  // Nothing was running when the person pressed Send; the activity poll sees
+  // the run while the page is still reading the first stream.
+  g.externalFollowPrevRef.current = { live: false, runId: '', messageCount: 0, lastMessageAt: '' };
   const live = { live: true, runId: 'run-A', messageCount: 1, lastMessageAt: '' };
-  g.externalFollowPrevRef.current = live;
+  const follow = async () => (await callback(g, undefined, 'if (groupId || !sessionId || !openFollowMark)'))();
+  Object.assign(g, { openFollowMark: live, chatActivity: { runs: {} } });
+  const reading = new AbortController();
+  g.controllerRef.current = reading;
+  await follow();
+  assert.deepEqual(requests, [], 'while the first stream is read, nobody else subscribes');
+  g.controllerRef.current = null;
   await g.run('A', 'Question');
-  g.openFollowMark = live;
-  g.chatActivity = { runs: {} };
-  g.rejoinRef.current = g.rejoin;
-  await (await callback(g, undefined, 'if (groupId || !sessionId || !openFollowMark)'))();
-  assert.ok(requests.includes('/api/chat/resume/A?cursor=1&run_id=run-A'), JSON.stringify(requests));
+  await state.sync;
+  let rejoined;
+  g.rejoinRef.current = (...args) => { rejoined = g.rejoin(...args); return rejoined; };
+  await follow();
+  for (let i = 0; i < 500 && !rejoined; i++) await new Promise((resolve) => setImmediate(resolve));
+  await rejoined;
+  assert.deepEqual(requests, ['/api/chat_stream', '/api/chat/resume/A?run_id=run-A']);
+  const whole = [['user', 'Question'], ['assistant', 'First half and second half']];
+  assert.deepEqual(streamed, whole, 'as it arrived');
+  assert.deepEqual(shown(state.turns), whole, 'as it was saved');
 });
 
 test('a detached send that completed during rejoin does not POST again on the next visit', { timeout: 120000 }, async (t) => {
@@ -308,7 +331,7 @@ test('a detached send that completed during rejoin does not POST again on the ne
   assert.equal(posted.length, 1, 'a persisted send must leave no browser POST to retry');
 });
 
-test('edit and delete remain available after a steer before the first answer delta', { todo: 'also fails before the Studio send-recovery changes; tracked separately' }, async (t) => {
+test('edit and delete remain available after a steer before the first answer delta', async (t) => {
   const stored = [
     row('user', 'Initial question', 'q', 0), row('user', 'Redirect', 'st', 1),
     row('assistant', 'Redirected answer', 'a', 2),

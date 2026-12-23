@@ -95,6 +95,7 @@ async function screen({ saved = [], history = async () => ({ turns: saved }) } =
     visibleSession: ref('A'), visitRef: ref(0), runEpoch: ref(1), controllerRef: ref(), runIdRef: ref(),
     interruptedRejoinRef: ref(), activitySampleRef: ref({}), externalFollowPrevRef: ref(),
     externalFollowGateRef: ref(follow.createExternalFollowGate()),
+    openedBefore: new Map(), turnsOf: ref(), setOpenedAs: noop, setCatchingUp: noop, setReopen: noop,
     freshRef: ref(), pendingSessionRoute: ref(), pinnedRef: ref(false),
     uiEventRef: ref(noop), rejoinRef: ref(noop),
     groupId: null, groupMode: false, sessionId: 'A', panel: { doc: null },
@@ -172,7 +173,7 @@ test('A-B-A cannot restart a recovery that became settled while awaiting executi
   for (const sid of ['B', 'A']) {
     g.visibleSession.current = sid;
     const mount = await callback({ ...g, sessionId: sid }, undefined,
-      'turnsFromHistory(sessionId, controller.signal)');
+      'turnsFromHistory(sessionId, controller.signal, true)');
     mount();
   }
   assert.equal(chat.settleLandedOutbox('A', [{ role: 'user', clientId: 'resolved-elsewhere' }]), true);

@@ -1929,6 +1929,10 @@ export function StudioScreen({ groupContext }: { groupContext?: {
             const mine = out[i];
             if (mine.terminalRun || mine.pendingAdmission) continue;
             const theirs = saved[j];
+            // An instruction that came in before the first word leaves an empty
+            // reply behind it, which the server never saves.
+            if (mine.role === 'assistant' && theirs.role !== 'assistant' && !mine.dbId && mine.historyIndex === undefined
+              && !mine.text.trim() && !mine.thinking && !mine.steps.length && !mine.error) continue;
             const differentRow = mine.dbId
               ? mine.dbId !== theirs.dbId
               : mine.historyIndex !== undefined && mine.historyIndex !== theirs.historyIndex;
@@ -2207,7 +2211,8 @@ export function StudioScreen({ groupContext }: { groupContext?: {
       setBusy(true);
       pinnedRef.current = true;
       panelDispatch({ type: 'turn-start' });
-      setNotice({ text: t("This message's outcome is uncertain — checking…"), tone: 'info' });
+      const checking: Notice = { text: t("This message's outcome is uncertain — checking…"), tone: 'info' };
+      setNotice(checking);
       const user = blankTurn('user', pending.text);
       setTurns((list) => [...(list ?? []), user, blankTurn('assistant')]);
       // Resend exactly what was sent: an incognito or agent turn must not come
@@ -2250,6 +2255,7 @@ export function StudioScreen({ groupContext }: { groupContext?: {
           controllerRef.current = null;
           runIdRef.current = null;
           setBusy(false);
+          setNotice((shown) => (shown === checking ? null : shown));
           panelDispatch({ type: 'turn-end' });
           bumpExternalFollow();
         }
