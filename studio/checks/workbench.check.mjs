@@ -30,11 +30,11 @@ assert.equal(workspaceLink('//evil.test/file.md'),null);
 // Delayed save: leave the resource, return and type before the first response.
 for(const kind of ['file','doc']) {
  const key=kind==='file'?fileKey(file):docKey(doc);
- const submitted={text:'first edit',base:'original',...(kind==='file'?{revision:'v1'}:{})};
+ const submitted={text:'first edit',base:'original',draftId:'one',...(kind==='file'?{revision:'v1'}:{})};
  let pending=panelReducer(initialPanel,{type:'draft',key,draft:submitted});
  pending=panelReducer(pending,{type:'tab',tab:'agents'});
  pending=panelReducer(pending,{type:'tab',tab:kind});
- pending=panelReducer(pending,{type:'draft',key,draft:{...submitted,text:'newer edit'}});
+ pending=panelReducer(pending,{type:'draft',key,draft:{...submitted,text:'newer edit',draftId:'two'}});
  pending=panelReducer(pending,{type:'draft-saved',key,submitted,base:'first edit',revision:kind==='file'?'v2':undefined});
  assert.equal(pending.drafts[key].text,'newer edit');
  assert.equal(pending.drafts[key].base,'first edit');

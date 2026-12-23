@@ -22,16 +22,19 @@ try {
         // A row missing every optional field must still map cleanly to nulls/defaults —
         // routes/queue_routes.py only ever omits a field it could not measure, never sends `undefined`.
         { kind: 'bg_job', id: 'j1', status: 'running' },
+        // A turn at the model's door says so.
+        { kind: 'agent_run', id: 'run-2', session_id: 's2', label: 'Chat 2', status: 'running', waiting_for: 'model' },
       ],
       ts: 12345,
     }), { status: 200 });
   };
   const items = await loadQueue();
   assert.equal(seenPath, '/api/queue');
-  assert.equal(items.length, 3);
+  assert.equal(items.length, 4);
+  assert.deepEqual(items.map((item) => item.waitingFor), ['', '', '', 'model']);
   assert.deepEqual(items[0], {
     kind: 'agent_run', id: 'run-1', sessionId: 's1', label: 'Chat 1', status: 'queued',
-    position: 2, etaSeconds: null, startedAt: 1000, elapsedS: 5, reorderable: true,
+    position: 2, etaSeconds: null, startedAt: 1000, elapsedS: 5, waitingFor: '', reorderable: true,
   });
   assert.equal(items[1].reorderable, false);
   assert.deepEqual(
