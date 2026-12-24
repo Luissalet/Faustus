@@ -31,7 +31,7 @@ def test_eof_requires_an_explicit_done_or_terminal(wire, incomplete):
       const source=fs.readFileSync(process.argv[1],'utf8').replace(/\r\n/g,'\n');
       function fn(start){const i=source.indexOf(start);if(i<0)throw Error(start);return source.slice(i,source.indexOf('\n}\n',i)+2).replace(/^export /,'');}
       const code=esbuild.transformSync(fn('function str(')+'\n'+fn('export function getVersionMismatch(')+'\n'+fn('function errorTraceFields(')+'\n'+fn('export function decode(')+'\n'+fn('async function* streamEvents('),{loader:'ts',target:'es2020'}).code;
-      const ctx={TextDecoder,Uint8Array,ReadableStream,t:s=>s,_versionMismatch:null};vm.createContext(ctx);vm.runInContext(code,ctx);
+      const ctx={TextDecoder,Uint8Array,ReadableStream,t:s=>s,serverSaid:s=>s,_versionMismatch:null};vm.createContext(ctx);vm.runInContext(code,ctx);
       (async()=>{const body=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(process.argv[2]));c.close();}});
       const events=[];for await(const event of ctx.streamEvents(body))events.push(event);console.log(JSON.stringify(events));})();
     '''

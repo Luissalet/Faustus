@@ -94,8 +94,7 @@ def test_studio_wires_panel_dialog_and_explore_without_touching_sidepanel():
     assert "SideThreadsPanel" in src
     assert "ExploreDialog" in src
     assert "exploreAnchor" in src
-    # Handed over with the rest of what a turn can do, not as a prop of its own.
-    assert "const onExplore = " in src and "\n    onExplore,\n" in src
+    assert "const onExplore = " in src and "onExplore={onExplore}" in src
     # Placement decision: a header Popover, not a SidePanel.tsx tab (that
     # file is not one of this lote's own -- see SideThreadsPanel.tsx's own
     # header comment for the full reasoning).

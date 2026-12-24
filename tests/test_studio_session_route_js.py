@@ -24,6 +24,6 @@ def test_session_route_checks_pass():
 
 def test_the_screen_waits_for_the_model_list():
     src = (_REPO / "studio" / "src" / "screens" / "Studio.tsx").read_text(encoding="utf-8")
-    assert "routeForSession(routes, result.model, result.endpointUrl)" in src
+    assert "routeForSession(routesRef.current, result.model, result.endpointUrl)" in src
     assert "pendingSessionRoute.current = { sessionId" in src
     assert "routeForSession(routes, pending.model, pending.endpointUrl)" in src
