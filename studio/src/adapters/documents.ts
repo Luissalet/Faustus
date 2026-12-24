@@ -149,12 +149,15 @@ export interface LibraryPage {
 
 export type LibrarySort = 'recent' | 'oldest' | 'alpha' | 'most-versions';
 
+/** The text of a document without the line that says which file it was read from. */
+export const withoutMark = (text: unknown) => String(text ?? '').replace(/<!--\s*pdf(?:_form)?_source[^>]*-->\s*/g, '').trim();
+
 function libraryDocFrom(raw: Record<string, unknown>): LibraryDoc {
   return {
     id: String(raw.id ?? ''),
     title: String(raw.title ?? '') || t('Untitled'),
     language: String(raw.language ?? '') || 'text',
-    preview: String(raw.preview ?? '').replace(/<!--\s*pdf(?:_form)?_source[^>]*-->\s*/g, '').trim(),
+    preview: withoutMark(raw.preview),
     sessionId: typeof raw.session_id === 'string' ? raw.session_id : null,
     sessionName: typeof raw.session_name === 'string' ? raw.session_name : null,
     versionCount: typeof raw.version_count === 'number' ? raw.version_count : 1,

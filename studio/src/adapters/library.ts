@@ -1,3 +1,4 @@
+import { withoutMark } from './documents';
 import { asArray, getJson } from './api';
 import { t, tn } from '../i18n';
 
@@ -86,7 +87,7 @@ export async function loadLibrary(signal?: AbortSignal): Promise<{
       id: `doc-${item.id}`,
       kind: 'documento' as const,
       title: item.title?.trim() || t('Untitled document'),
-      subtitle: item.preview?.trim().slice(0, 160) || undefined,
+      subtitle: withoutMark(item.preview).slice(0, 160) || undefined,
       session: item.session_name,
       createdAt: item.updated_at ?? item.created_at,
       meta: [
