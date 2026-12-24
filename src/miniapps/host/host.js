@@ -108,6 +108,9 @@
   });
   let kept = null; try { kept = localStorage.getItem('miniapp-theme'); } catch (e) { /* private */ }
   root.setAttribute('data-theme', Q.get('theme') || (chat ? 'dark' : kept || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark'))); tint();
+  // a ready-made app speaks the language of Faustus's interface; one that was changed answers that it stays as it is
+  let speaks = Q.get('lang'); try { speaks = speaks || localStorage.getItem('faustus_studio_lang'); } catch (e) { /* private */ }
+  if (app.example && speaks && !D.job && speaks.startsWith('es') !== es) api('/language', { lang: speaks }).then((r) => { if (r.changed) location.reload(); }, () => {});
   load(); if (D.job) follow(D.job);
   if ('serviceWorker' in navigator && window.isSecureContext && !chat) navigator.serviceWorker.register('/apps/sw.js', { scope: '/apps/' }).catch(() => {});
 })();

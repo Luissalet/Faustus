@@ -1,7 +1,7 @@
 /* home.js: every mini app and the box to ask for one. The Hub opens it with ?job= while it makes one; on a phone it is an app of its own. */
 (() => {
   'use strict';
-  const Q = new URLSearchParams(location.search), root = document.documentElement, es = !(Q.get('lang') || navigator.language || 'es').startsWith('en'), tr = (a, b) => (es ? a : b);
+  const Q = new URLSearchParams(location.search), root = document.documentElement, chosen = () => { try { return localStorage.getItem('faustus_studio_lang'); } catch (e) { return null; } }, es = !(Q.get('lang') || chosen() || navigator.language || 'es').startsWith('en'), LANG = es ? 'es' : 'en', tr = (a, b) => (es ? a : b);
   const el = (tag, props, ...kids) => { const e = document.createElement(tag); for (const k in props || {}) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); } kids.flat().forEach((c) => c !== null && c !== undefined && c !== false && e.append(c.nodeType ? c : String(c))); return e; };
   const btn = (text, onclick, cls = '') => el('button', { type: 'button', class: 'h-btn ' + cls, onclick }, text);
   const icon = (name) => { const m = `url("/api/miniapps/icon/${encodeURIComponent(name || 'layout-grid')}.svg") center / contain no-repeat`; return el('span', { class: 'a-gl', 'aria-hidden': 'true', style: `mask:${m};-webkit-mask:${m}` }); };
@@ -25,7 +25,7 @@
     const row = (a, right, press) => el('li', {}, el(press ? 'button' : 'a', press ? { type: 'button', onclick: press } : { href: '/apps/' + encodeURIComponent(a.id) }, icon(a.icon), el('b', { title: a.name }, a.name), el('span', { title: a.about || a.summary || a.description }, a.about || a.summary || a.description || ''), el('small', {}, right || '')));
     list.replaceChildren(...[
       apps.length ? el('ul', { class: 'a-apps' }, apps.map((a) => row(a, a.state === 'draft' ? tr('Sin guardar', 'Not saved') : ago(a.changed)))) : null,
-      examples.length ? el('h2', {}, tr('Ya hechas', 'Ready-made')) : null, examples.length ? el('ul', { class: 'a-apps' }, examples.map((x) => row(x, '', async () => { try { go((await api(`/examples/${x.id}/use`, {})).id); } catch (e) { say(e.message); } }))) : null,
+      examples.length ? el('h2', {}, tr('Ya hechas', 'Ready-made')) : null, examples.length ? el('ul', { class: 'a-apps' }, examples.map((x) => row(x, '', async () => { try { go((await api(`/examples/${x.id}/use?lang=${LANG}`, {})).id); } catch (e) { say(e.message); } }))) : null,
       removed.length ? el('h2', {}, tr('Quitadas', 'Removed')) : null, removed.length ? el('ul', { class: 'a-apps' }, removed.map((x) => row({ ...x, about: tr('Recuperar', 'Bring back') }, ago(x.at * 1000), async () => { try { go((await api(`/${x.id}/unremove`, {})).id); } catch (e) { say(e.message); } }))) : null,
     ].filter(Boolean));
   }
@@ -45,7 +45,7 @@
   async function bring() { const f = file.files[0]; file.value = ''; if (!f) return; try { go((await api('/bring', { html: await f.text() })).id); } catch (e) { say(e.message); } }
   async function look() { try { const r = await api('?drafts=1'); apps = r.apps; removed = r.removed || []; store.set('miniapps', JSON.stringify(apps.filter((a) => a.state !== 'draft').map(({ id, name, icon, summary, changed }) => ({ id, name, icon, summary, changed })))); const j = Q.get('job') ? { id: Q.get('job'), state: 'running' } : r.running.find((x) => x.kind === 'make'); if (j && !job) follow(j); } catch (e) { if (!apps.length) apps = JSON.parse(store.get('miniapps') || '[]'); if (navigator.onLine !== false) say(e.message); } draw(); }
   if (Q.get('q')) text.value = Q.get('q');
-  api('/examples').then((r) => { examples = r.examples; draw(); }).catch(() => undefined);
+  api('/examples?lang=' + LANG).then((r) => { examples = r.examples; draw(); }).catch(() => undefined);
   look(); addEventListener('pageshow', (e) => { if (e.persisted) look(); }); addEventListener('focus', () => { if (!job) look(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/apps/sw.js', { scope: '/apps/' }).catch(() => undefined);
 })();

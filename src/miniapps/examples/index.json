@@ -10,7 +10,12 @@
    480,
    760
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Laundry",
+   "about": "Counts the loads you do, by week and by month",
+   "request": "A laundry counter: whites, colours and darks, with how many this week and this month and a chart by month"
+  }
  },
  {
   "id": "que-ceno",
@@ -25,7 +30,12 @@
   ],
   "uses": [
    "cookhoard"
-  ]
+  ],
+  "en": {
+   "name": "What's for dinner",
+   "about": "A wheel with your recipes to decide dinner",
+   "request": "A wheel with my recipes to decide dinner, without repeating the ones of the last few days"
+  }
  },
  {
   "id": "marcador",
@@ -38,7 +48,12 @@
    560,
    720
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Score",
+   "about": "The score sheet of a game, round by round",
+   "request": "A board for the score of the game: the players, the rounds and who is winning"
+  }
  },
  {
   "id": "maleta",
@@ -51,7 +66,12 @@
    480,
    760
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Suitcase",
+   "about": "The usual things, with the amounts for the days of the trip",
+   "request": "A packing list I can use again on every trip, in blocks, that sets the amounts by the days"
+  }
  },
  {
   "id": "sprint",
@@ -64,7 +84,12 @@
    520,
    760
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Sprints",
+   "about": "Writing sprints with the words of each one and of each day",
+   "request": "Writing sprints: a 25-minute timer and when it ends I note the words; I want to see today’s and each day’s"
+  }
  },
  {
   "id": "bobinas",
@@ -77,7 +102,12 @@
    520,
    740
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Spools",
+   "about": "How much filament is left on each spool",
+   "request": "How much filament I have left on each spool, and take off what each part uses"
+  }
  },
  {
   "id": "cartas",
@@ -90,7 +120,12 @@
    560,
    720
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Idea cards",
+   "about": "A character, a place and a conflict at random for the novel",
+   "request": "Idea cards for the novel: draw at random one of my characters, one of my places and a conflict, and let me keep the ones I like"
+  }
  },
  {
   "id": "coste",
@@ -103,7 +138,12 @@
    480,
    760
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Printing cost",
+   "about": "What a printed part costs and what to sell it for",
+   "request": "How much a 3D printed part costs: grams, hours, power and margin, and keep the ones I work out"
+  }
  },
  {
   "id": "gastos",
@@ -116,7 +156,12 @@
    520,
    740
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Trip expenses",
+   "about": "What each one pays and who owes whom",
+   "request": "The expenses of a trip between several people and who owes whom at the end"
+  }
  },
  {
   "id": "juego",
@@ -129,7 +174,12 @@
    480,
    720
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "What to play",
+   "about": "Picks one of your games for the time you have",
+   "request": "What to play today: pick one of my games by the time I have and whether I feel like something short or long"
+  }
  },
  {
   "id": "hace",
@@ -142,7 +192,12 @@
    440,
    680
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "How long ago",
+   "about": "The last time you did each thing",
+   "request": "How long since I did each thing: change the sheets, water the plants, clean the oven. A button to say I did it today, and a notice when it is due"
+  }
  },
  {
   "id": "shiny",
@@ -155,7 +210,12 @@
    440,
    720
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Shiny hunt",
+   "about": "Encounters of each hunt and the chance so far",
+   "request": "A counter of encounters for shiny hunting, with the chance built up so far for the method"
+  }
  },
  {
   "id": "fechas",
@@ -168,6 +228,11 @@
    420,
    640
   ],
-  "uses": []
+  "uses": [],
+  "en": {
+   "name": "Countdown",
+   "about": "How long until your dates",
+   "request": "A countdown to my important dates, the nearest one in big"
+  }
  }
 ]

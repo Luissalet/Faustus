@@ -16,7 +16,8 @@ import logging
 import re
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from src import panels
 
@@ -83,7 +84,7 @@ def public(m: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": m["id"], "name": m.get("name"), "icon": m.get("icon"), "description": "" if about.casefold() == str(m.get("name")).casefold() else about, "version": m.get("version"),
             "created": m.get("created"), "updated": m.get("updated"), "changed": app.get("changed") or m.get("updated"), "state": app.get("state") or "saved",
             "summary": app.get("summary") or "", "lang": app.get("lang") or "es", "request": app.get("request") or "", "size": app.get("size") or [480, 720],
-            "uses": app.get("uses") or [], "test": {k: v for k, v in (app.get("test") or {}).items() if k in TEST_KEYS}, "health": app.get("health"),
+            "uses": app.get("uses") or [], "example": app.get("example") or "", "test": {k: v for k, v in (app.get("test") or {}).items() if k in TEST_KEYS}, "health": app.get("health"),
             "url": f"/apps/{m['id']}", "session": app.get("session") or ""}
 
 
@@ -343,23 +344,61 @@ def bring_back(app_id: str) -> Dict[str, Any]:
 
 
 # -- the ones that come made ---------------------------------------------------------------------------------------------
-def examples() -> List[Dict[str, Any]]:
-    """The gallery: ready to use without a model. Each went through this same maker, from the sentence it carries (examples/index.json)."""
-    from pathlib import Path
-    folder = Path(__file__).resolve().parent / "examples"
+MADE = Path(__file__).resolve().parent / "examples"
+
+
+def examples(lang: str = "es") -> List[Dict[str, Any]]:
+    """The gallery, in the language of the interface: ready to use without a model. Each went through this same maker, from the
+    sentence it carries (examples/index.json). `<id>.en.js` is the same app in English, over the same names of its data."""
     try:
-        rows = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+        rows = json.loads((MADE / "index.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [r for r in rows if (folder / f"{r['id']}.js").is_file()]
+    out = []
+    for r in rows:
+        other = r.pop("en", None)
+        if str(lang).startswith("en") and other and (MADE / f"{r['id']}.en.js").is_file():
+            r = {**r, **other, "lang": "en"}
+        if (MADE / f"{r['id']}.js").is_file():
+            out.append(r)
+    return out
 
 
-def from_example(example_id: str, *, state: str = "saved") -> Dict[str, Any]:
-    from pathlib import Path
-    row = next((r for r in examples() if r["id"] == example_id), None)
+def _made(example_id: str, lang: str) -> Tuple[Dict[str, Any], str, str]:
+    """`(row, code, css)` of a ready-made app in a language."""
+    row = next((r for r in examples(lang) if r["id"] == example_id), None)
     if row is None:
         raise _err(f"no hay un ejemplo {example_id!r}", "miniapp.not_found")
-    folder = Path(__file__).resolve().parent / "examples"
-    css = folder / f"{row['id']}.css"
-    return create(row["name"], (folder / f"{row['id']}.js").read_text(encoding="utf-8"), css.read_text(encoding="utf-8") if css.is_file() else "", icon=row.get("icon") or "",
-                  description=row.get("about") or "", lang=row.get("lang") or "es", request=row.get("request") or "", by="example", state=state, size=row.get("size"), uses=row.get("uses"))
+    css = MADE / f"{row['id']}.css"
+    return row, (MADE / f"{row['id']}{'.en' if row['lang'] == 'en' else ''}.js").read_text(encoding="utf-8"), css.read_text(encoding="utf-8") if css.is_file() else ""
+
+
+def from_example(example_id: str, *, state: str = "saved", lang: str = "es") -> Dict[str, Any]:
+    row, code, css = _made(example_id, lang)
+    out = create(row["name"], code, css, icon=row.get("icon") or "", description=row.get("about") or "", lang=row["lang"], request=row.get("request") or "", by="example", state=state,
+                 size=row.get("size"), uses=row.get("uses"))
+    set_app(out["id"], example=row["id"])
+    return get(out["id"], code=False)
+
+
+def follow(app_id: str, lang: str) -> bool:
+    """Say a ready-made app in the language the interface has now. One the person has changed stays as it is."""
+    m = meta(app_id)
+    app, lang = m["app"], "en" if str(lang).startswith("en") else "es"
+    if not app.get("example") or (app.get("lang") or "es") == lang:
+        return False
+    try:
+        was, code, _css = _made(app["example"], app.get("lang") or "es")
+        now, fresh, css = _made(app["example"], lang)
+    except panels.PanelError:
+        return False
+    if now["lang"] != lang or shell.parts(page(app_id))["code"].strip() != code.strip():
+        return False
+    name = str(m["name"])
+    if re.fullmatch(re.escape(was["name"]) + r"(?: \d+)?", name):
+        name = now["name"] + name[len(was["name"]):]
+    done = panels.update(app_id, html=shell.compose(name, fresh, css, lang), name=name, description=now["about"] if m.get("description") == was["about"] else None)
+    if done.get("html_changed"):
+        _note(app_id, done["version"], {"note": now["request"], "by": "example", "build": kits.pin()})
+    set_app(app_id, lang=lang, request=now["request"], build=kits.pin(), health=None)
+    return True

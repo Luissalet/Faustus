@@ -166,14 +166,21 @@ def setup_miniapp_routes() -> APIRouter:
         return {"ok": jobs.stop(job_id)}
 
     @router.get("/api/miniapps/examples")
-    async def examples(request: Request):
+    async def examples(request: Request, lang: str = "es"):
         require_admin(request)
-        return {"ok": True, "examples": store.examples()}
+        return {"ok": True, "examples": store.examples(lang)}
 
     @router.post("/api/miniapps/examples/{example_id}/use")
-    async def use_example(example_id: str, request: Request):
+    async def use_example(example_id: str, request: Request, lang: str = "es"):
         require_admin(request)
-        return await run(store.from_example, example_id)
+        return await run(store.from_example, example_id, lang=lang)
+
+    @router.post("/api/miniapps/{app_id}/language")
+    async def language(app_id: str, request: Request):
+        """A ready-made app follows the language of the interface; one that was changed does not."""
+        require_admin(request)
+        lang = str((await _json(request)).get("lang") or "es")
+        return {"ok": True, "changed": await asyncio.to_thread(store.follow, app_id, lang)}
 
     @router.post("/api/miniapps/bring")
     async def bring(request: Request):

@@ -19307,6 +19307,7 @@ Paquete `src/miniapps/`; guía de uso y contrato en `docs/api/miniapps.md`. Una 
 - **Familia** (`things.py`). Las guardadas contestan las rutas de materiales como `hoard://faustus/miniapp/<id>`, con una foto de cómo están ahora; la foto y la línea se rehacen tras cada cambio y al cambiar de día, aunque nadie las abra. El Hub las enseña en la Mesa y las abre en su ventana.
 - **Elegir la herramienta** (`words.py`). «Hazme un contador» no nombra ninguna: la forma de la petición, el nombre de las apps que ya hay y la conversación donde se hizo una bastan para ofrecerlas, también con el índice frío.
 - **Superficies.** `miniapp_make|change|list|data|keep` en el chat y en el MCP `panels`; `/api/miniapps`; la tarjeta de la conversación (`studio/src/screens/miniapps/`), la pantalla «Miniapps y paneles», la ventana `/apps/<id>` y la lista `/apps/`.
+- **Las de serie** (`examples/`). Trece, en español (`<id>.js`) y en inglés (`<id>.en.js`) sobre los mismos datos. La lista y la app abierta siguen el idioma de la interfaz; la que se ha cambiado se queda como está.
 - **Pruebas.** `tests/test_miniapps.py` y `tests/test_miniapps_kit.py`.
 
 ## Procedimientos: lo resuelto tres veces corre sin modelo

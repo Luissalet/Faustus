@@ -44,6 +44,10 @@ def test_a_finished_app_keeps_working_today_and_in_a_year(path):
     assert any(p["does"] == "data" for p in found["pressed"]) or any((raw["views"]["wide"]["after"].get("lists") or {}).values())          # a wheel writes when it stops
 
 
+def test_every_ready_made_app_is_in_both_languages():
+    assert {p.stem for p in FINISHED if p.parent.name == "examples"} == {f"{r['id']}{end}" for r in store.examples() for end in ("", ".en")}
+
+
 def test_each_fault_is_said_with_its_place():
     found, _ = use("""function Mal() {
   const xs = useList('xs');

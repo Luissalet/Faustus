@@ -900,3 +900,26 @@ def test_the_same_request_twice_is_two_answers(monkeypatch):
     finally:
         server.shutdown()
     assert said == ["Idea 1", "Idea 2"]
+
+
+# -- the ready-made ones and the language of the interface --------------------------------------------------------------------
+def test_ready_made_apps_follow_the_language_until_somebody_changes_them():
+    assert [r["name"] for r in store.examples("en")][:2] == ["Laundry", "What's for dinner"] and store.examples("es")[0]["name"] == "Lavadoras"
+    assert all("en" not in r for r in store.examples("es")) and {r["lang"] for r in store.examples("en")} == {"en"}
+    a = store.from_example("lavadoras", lang="en")
+    assert a["name"] == "Laundry" and a["lang"] == "en" and a["example"] == "lavadoras" and "this week" in store.get(a["id"])["code"]
+    put(a["id"], "lavadoras", {"id": "1", "tipo": "Blanca"})
+    assert store.follow(a["id"], "en") is False and store.follow(a["id"], "es") is True
+    now = store.get(a["id"])
+    assert now["name"] == "Lavadoras" and now["lang"] == "es" and "esta semana" in now["code"] and now["description"].startswith("Cuenta las lavadoras")
+    assert data.read(a["id"])["lists"]["lavadoras"][0]["tipo"] == "Blanca"
+    store.change(a["id"], code=now["code"].replace("esta semana", "estos días"))
+    assert store.follow(a["id"], "en") is False and store.get(a["id"])["name"] == "Lavadoras"
+    assert store.follow(app()["id"], "en") is False                                # one asked for in a sentence keeps the language of the sentence
+
+
+def test_the_two_languages_of_a_ready_made_app_keep_the_same_data():
+    stores = lambda code: set(re.findall(r"use(?:List|Value|Timer)\('([\w-]+)'", code))                                  # noqa: E731
+    for row in store.examples("en"):
+        es, en = store._made(row["id"], "es")[1], store._made(row["id"], "en")[1]                                      # noqa: SLF001
+        assert stores(es) == stores(en) and es != en and not re.search(r"[áéíóúñ¿¡]", en.replace("Pokémon", "")), row["id"]
