@@ -120,7 +120,7 @@ const css = read('studio/src/screens/studio.css');
   check(css.includes('--fs-stage-col'), 'studio.css must define --fs-stage-col (the swappable conversation-column width)');
   check(css.includes('--fs-side-col'), 'studio.css must define --fs-side-col (the swappable document/panel-column width)');
   check(/\.fs-studio\[data-panel\]\[data-layout='document'\],\s*\n\s*\.fs-studio\[data-panel\]\[data-layout='review'\]\s*\{/.test(css), 'document and review must share the stage/side swap (one rule, not two divergent copies)');
-  check(css.includes("grid-template-columns: 264px var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px)"), "review must add a fourth grid column for the review pane, sized with a token-bounded minmax, not a bare px value");
+  check(css.includes("grid-template-columns: var(--fs-list-w, 264px) var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px)"), "review must add a fourth grid column for the review pane, sized with a token-bounded minmax, not a bare px value");
   check(css.includes('.fs-studio__layout-switch'), 'the header switcher needs its own CSS (a three-way variant of .fs-studio__seg, whose thumb math is fixed at 50%)');
   check(css.includes('.fs-review'), '.fs-review (the review column\'s own element) must be styled');
   // Scoped to the CSS this lot actually added — the repo-wide sweep

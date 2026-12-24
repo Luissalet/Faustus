@@ -26,7 +26,7 @@
      layouts (data-layout below) swap which column is dominant without
      redeclaring every breakpoint's column list — each var falls back to
      that breakpoint's existing width when no layout override sets it. */
-  grid-template-columns: 264px var(--fs-stage-col, minmax(0, 1fr));
+  grid-template-columns: var(--fs-list-w, 264px) var(--fs-stage-col, minmax(0, 1fr));
   block-size: 100%;
   min-block-size: 0;
 }
@@ -34,12 +34,39 @@
 /* ── Conversations ── */
 
 .fs-studio__sessions {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-block-size: 0;
   border-inline-end: 1px solid var(--fs-border);
   background: color-mix(in srgb, var(--fs-surface-1) 55%, transparent);
   backdrop-filter: blur(12px);
+}
+
+/* The list's edge: drag it, or move it with the arrows (lib/edge.ts). */
+.fs-studio__list-grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -4px;
+  z-index: 3;
+  inline-size: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.fs-studio__list-grip::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 3px;
+  inline-size: 2px;
+  background: var(--fs-brand);
+  opacity: 0;
+  transition: opacity var(--fs-duration-fast) var(--fs-ease);
+}
+
+.fs-studio__list-grip:is(:hover, :focus-visible, [data-on])::after {
+  opacity: 0.7;
 }
 
 .fs-studio__sessions-head {
@@ -1622,6 +1649,10 @@ button.fs-studio__git-chip:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .fs-studio__list-grip {
+    display: none;
+  }
+
   .fs-studio__sessions {
     position: absolute;
     inset: 0 auto 0 0;
@@ -2532,7 +2563,7 @@ button.fs-studio__git-chip:hover {
 /* ── Side panel: a third column while open; an overlay when narrow ── */
 
 .fs-studio[data-panel] {
-  grid-template-columns: 264px var(--fs-stage-col, minmax(0, 1fr)) var(--fs-side-col, minmax(320px, 30vw));
+  grid-template-columns: var(--fs-list-w, 264px) var(--fs-stage-col, minmax(0, 1fr)) var(--fs-side-col, minmax(320px, 30vw));
 }
 
 aside.fs-panel {
@@ -3321,7 +3352,7 @@ aside.fs-panel {
 
 @media (width < 1280px) {
   .fs-studio[data-panel] {
-    grid-template-columns: 264px minmax(0, 1fr);
+    grid-template-columns: var(--fs-list-w, 264px) minmax(0, 1fr);
   }
 
   aside.fs-panel {
@@ -4419,7 +4450,7 @@ aside.fs-panel {
 .fs-workbench-item:disabled { cursor: default; color: var(--fs-text-2); }
 .fs-panel__file .fs-panel__editor { min-block-size: 240px; }
 @media (min-width: 1280px) {
-  .fs-studio[data-panel] { grid-template-columns: 264px var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
+  .fs-studio[data-panel] { grid-template-columns: var(--fs-list-w, 264px) var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
   .fs-studio[data-panel][data-pane=hidden] { grid-template-columns: var(--fs-stage-col, minmax(0,1fr)) var(--fs-side-col, minmax(320px,min(var(--fs-panel-width,520px),50vw))); }
   /* CMP-01 (W2-A2): "document" and "review" swap which column is dominant —
      the conversation narrows to a side rail and the panel (which shows the
@@ -4435,7 +4466,7 @@ aside.fs-panel {
     --fs-side-col: minmax(320px, min(var(--fs-panel-width, 520px), 65vw));
   }
   .fs-studio[data-panel][data-layout='review'] {
-    grid-template-columns: 264px var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);
+    grid-template-columns: var(--fs-list-w, 264px) var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);
   }
   .fs-studio[data-panel][data-layout='review'][data-pane=hidden] {
     grid-template-columns: var(--fs-stage-col) var(--fs-side-col) minmax(280px, 360px);

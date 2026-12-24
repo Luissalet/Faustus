@@ -19,6 +19,7 @@ import {
 } from '../../adapters/sessions';
 import { getParentsMap, indentSessions } from '../../adapters/sideThreads';
 import { t, tn } from '../../i18n';
+import { columnEdge } from '../../lib/edge';
 
 const SessionDialog = lazyChunk(() => import('./SessionDialog'));
 
@@ -166,6 +167,8 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
   const [archive, setArchive] = useState(false);
   const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
   const [confirmBulk, setConfirmBulk] = useState(false);
+  const edge = useMemo(() => columnEdge('--fs-list-w', 'faustus_studio_list_w', { min: 200, max: 440, normal: 264 }), []);
+  useEffect(() => edge.restore(), [edge]);
   const [tidying, setTidying] = useState(false);
   const [hoardFilter, setHoardFilter] = useState('');
   const hoards = useMemo(() => {
@@ -402,6 +405,8 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
         {sessions && sessions.length === 0 && <p className="fs-studio__hint">{t('No conversations yet. You start the first one below.')}</p>}
         {sessions && sessions.length > 0 && visible.length === 0 && <p className="fs-studio__hint">{t('No conversation has that name.')}</p>}
       </div>
+      <div className="fs-studio__list-grip" role="separator" aria-orientation="vertical" aria-label={t('Conversation list width')} tabIndex={0}
+        onPointerDown={edge.onPointerDown} onDoubleClick={edge.onDoubleClick} onKeyDown={edge.onKeyDown} />
 
       {target && (
         <Suspense fallback={null}>
