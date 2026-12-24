@@ -386,6 +386,7 @@ def test_a_local_server_keeps_its_port_in_the_lane_key(hub):
 def test_idle_browsers_give_the_lane_back_on_their_own_and_the_sweeper_restarts(hub, monkeypatch):
     monkeypatch.setattr(bl, "SWEEP_EVERY_S", 0.05)
     monkeypatch.setattr(bl, "IDLE_RELEASE_S", 0.1)
+    monkeypatch.setattr(bl, "_sweeper", None)                                       # an earlier test's may still sleep its long wait
     assert bl.IDLE_RELEASE_S < 180 and bl.__dict__["IDLE_RELEASE_S"] == 0.1
 
     def wait_for(cond, timeout=5):
