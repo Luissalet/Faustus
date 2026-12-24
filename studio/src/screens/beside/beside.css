@@ -2,7 +2,6 @@
    The card itself is the panel's own suggestion (studio.css). */
 .fs-changes__at { color: var(--fs-text-3); font-size: var(--fs-code-size); }
 .fs-changes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fs-space-3); }
-.fs-changes:focus { outline: none; }
 .fs-changes:focus-visible { outline: 2px solid var(--fs-focus); outline-offset: 2px; border-radius: var(--fs-radius-control); }
 .fs-changes__grow { flex: 1; }
 .fs-panel__suggestion .fs-panel__diff { max-block-size: 40vh; overflow: auto; }
