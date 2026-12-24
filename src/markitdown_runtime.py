@@ -99,6 +99,51 @@ def _extract_docx_native(path: str) -> str | None:
     return "\n\n".join(paragraphs) if paragraphs else None
 
 
+MAX_NATIVE_ROWS, MAX_NATIVE_COLUMNS = 500, 40
+
+
+def _extract_xlsx_native(path: str) -> str | None:
+    """The sheets of a workbook as Markdown tables, with openpyxl (which the application already needs for its own sheets).
+
+    What a formula gave the last time it was worked out, or the formula itself when nobody has worked it out yet."""
+    try:
+        from openpyxl import load_workbook
+        book = load_workbook(path, read_only=True, data_only=True)
+        source = load_workbook(path, read_only=True)
+    except Exception as exc:  # noqa: BLE001 - a broken workbook is told like any other that cannot be read
+        logger.warning("cannot read workbook %s: %s", path, exc)
+        return None
+
+    def cell(value, written) -> str:
+        value = written if value is None else value
+        if hasattr(value, "isoformat"):
+            value = value.isoformat(sep=" ") if hasattr(value, "hour") else value.isoformat()
+            value = value.removesuffix(" 00:00:00")
+        return "" if value is None else " ".join(str(value).replace("|", "\\|").split())
+
+    parts = []
+    try:
+        for sheet in book.worksheets:
+            rows = []
+            for values, formulas in zip(sheet.iter_rows(max_row=MAX_NATIVE_ROWS + 1, max_col=MAX_NATIVE_COLUMNS, values_only=True),
+                                        source[sheet.title].iter_rows(max_row=MAX_NATIVE_ROWS + 1, max_col=MAX_NATIVE_COLUMNS, values_only=True)):
+                row = [cell(v, w) for v, w in zip(values, formulas)]
+                if any(row):
+                    rows.append(row)
+            if not rows:
+                continue
+            wide = max(max((i + 1 for i, v in enumerate(r) if v), default=1) for r in rows)
+            lines = ["| " + " | ".join((r + [""] * wide)[:wide]) + " |" for r in rows[:MAX_NATIVE_ROWS]]
+            lines.insert(1, "|" + " --- |" * wide)
+            if (sheet.max_row or 0) > MAX_NATIVE_ROWS:
+                lines.append(f"\n[{sheet.max_row - MAX_NATIVE_ROWS} more rows]")
+            parts.append(f"## {sheet.title}\n\n" + "\n".join(lines))
+    finally:
+        book.close()
+        source.close()
+    return "\n\n".join(parts) or None
+
+
 def convert_to_markdown(path: str) -> str | None:
     """Convert a document to Markdown text via markitdown.
 
@@ -107,16 +152,18 @@ def convert_to_markdown(path: str) -> str | None:
 
     Fallback: when markitdown isn't installed and the file is a .docx, run
     the bundled pure-Python extractor so the most common case (Word docs)
-    works out of the box. Other Office/EPUB formats still need markitdown.
+    works out of the box, and an .xlsx is read with openpyxl. Other Office/EPUB
+    formats still need markitdown.
     """
     try:
         markitdown_cls = load_markitdown()
     except RuntimeError:
-        if isinstance(path, str) and path.lower().endswith(".docx"):
-            text = _extract_docx_native(path)
+        native = {".docx": _extract_docx_native, ".xlsx": _extract_xlsx_native}.get(os.path.splitext(path)[1].lower()) if isinstance(path, str) else None
+        if native is not None:
+            text = native(path)
             if text:
                 logger.info(
-                    "markitdown not installed — used native .docx extractor for %s",
+                    "markitdown not installed — used the native extractor for %s",
                     path,
                 )
                 return text

@@ -1,4 +1,5 @@
 import { ApiError, asArray, getJson } from './api';
+import { fileText } from '../lib/file-text';
 import { t } from '../i18n';
 
 /**
@@ -428,7 +429,7 @@ export async function importDocumentFiles(files: File[], onEach?: (done: number,
         const result = await window.mammoth!.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
         await createDoc({ title: baseTitle, language: 'markdown', content: htmlToMarkdown(result.value) });
       } else {
-        const content = await file.text();
+        const content = await fileText(file);
         const language = EXT_TO_LANG[ext];
         await createDoc({ title: baseTitle, language: language === undefined ? undefined : language || undefined, content });
       }

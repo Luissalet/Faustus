@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 from core.middleware import require_admin
 from src import pizarra, surfaces
+from src.download_name import attachment
 
 HEARTBEAT_S = 15.0
 
@@ -179,9 +180,8 @@ def setup_pizarra_routes() -> APIRouter:
             meta, doc = await asyncio.to_thread(pizarra.get, board_id)
         except pizarra.BoardError as exc:
             return _fail(exc)
-        name = "".join(ch for ch in meta["title"] if ch.isalnum() or ch in " -_")[:60].strip() or "board"
         return Response(pizarra.dumps(doc), media_type="application/json",
-                        headers={"Content-Disposition": f'attachment; filename="{name}.canvas"'})
+                        headers={"Content-Disposition": attachment(meta["title"], "canvas", "board")})
 
     @router.get("/api/pizarra/{board_id}/export.svg")
     async def export_svg(request: Request, board_id: str, dark: int = 0):

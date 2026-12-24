@@ -35,8 +35,22 @@ def _is_text_file(path: str) -> bool:
     )
 
 
-def _process_text_file(path: str) -> str:
-    """Process text file with enhanced formatting and metadata."""
+def _reads_as_text(path: str) -> bool:
+    """Whether a file with no known extension (a mail, a drawing in SVG, a file with no extension) is text inside."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8192)
+    except OSError:
+        return False
+    if not head:
+        return False
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return True
+    return not any(b < 9 or 13 < b < 32 and b != 27 for b in head)
+
+
+def _process_text_file(path: str, name: str = "") -> str:
+    """Process text file with enhanced formatting and metadata. `name`: what the person calls it; the one on the disk is an id."""
     language_map = {
         ".py": "python", ".js": "javascript", ".html": "html", ".css": "css",
         ".json": "json", ".md": "markdown", ".txt": "text", ".csv": "csv",
@@ -47,7 +61,7 @@ def _process_text_file(path: str) -> str:
         ".rb": "ruby", ".ts": "typescript", ".jsx": "javascript", ".tsx": "typescript",
     }
 
-    filename = os.path.basename(path)
+    filename = " ".join(str(name or os.path.basename(path)).split())
     _, ext = os.path.splitext(path.lower())
     language = language_map.get(ext, "text")
     max_len = 30000 if ext != ".log" else 10000
@@ -620,7 +634,7 @@ def _process_office_document(
 
     markdown = convert_to_markdown(path)
     if markdown and markdown.strip():
-        title = os.path.splitext(os.path.basename(path))[0]
+        title = os.path.splitext(os.path.basename(display_name or path))[0]
         body, marker = _truncate_inline(markdown)
 
         # Persist the full extracted text as a Document. The agent's existing
@@ -666,6 +680,8 @@ def _process_office_document(
 
     # No content: tell the user whether to install the optional dep or whether
     # the document simply had no extractable text.
+    if path.lower().endswith((".docx", ".xlsx")):                          # these are read with or without the optional dep
+        return f"\n\n[Attached document: {display_name} — it could not be read: the file is empty or damaged.]"
     try:
         load_markitdown()
         return f"\n\n[Attached document: {display_name} — no extractable text found.]"
@@ -1179,7 +1195,7 @@ def build_user_content(
                 if extracted_text is None:
                     extracted_text = _process_pdf(path, owner=owner)
             elif mime.startswith("text/") or _is_text_file(path):
-                extracted_text = _process_text_file(path)
+                extracted_text = _process_text_file(path, display_name)
             else:
                 # IDX-04: a bad file must not take the rest of the attachments
                 # down with it. _process_pdf/_process_text_file already
@@ -1210,10 +1226,15 @@ def build_user_content(
             else:
                 content.insert(0, {"type": "text", "text": extracted_text.lstrip()})
         else:
-            if content and content[0]["type"] == "text":
-                content[0]["text"] += "\n\n[Attached non-text file]"
+            if _reads_as_text(path):
+                said, inline_attachment_remaining = _fit_inline_attachment_text(
+                    _process_text_file(path, display_name), inline_attachment_remaining, display_name)
             else:
-                content.insert(0, {"type": "text", "text": "[Attached non-text file]"})
+                said = f"\n\n[Attached non-text file: {display_name}]"
+            if content and content[0]["type"] == "text":
+                content[0]["text"] += said
+            else:
+                content.insert(0, {"type": "text", "text": said.strip()})
 
     has_media = any(item.get("type") in ["image_url", "audio"] for item in content if isinstance(item, dict))
     if not has_media and content:

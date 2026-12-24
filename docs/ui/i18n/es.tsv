@@ -14724,3 +14724,6 @@ Still resident after unload: {names}	Siguen cargados después de descargar: {nam
 {name} does not fit in VRAM	{name} no cabe en la VRAM
 No answer about VRAM for {name}; the load was cancelled.	No se ha contestado qué hacer con la VRAM para {name}; se ha cancelado la carga.
 Load of {name} cancelled: it does not fit in VRAM.	Cancelada la carga de {name}: no cabe en la VRAM.
+File type not allowed: {name}	Este tipo de archivo no se puede adjuntar: {name}
+File size exceeds {size} limit	El archivo pasa del límite de {size}
+File is empty	El archivo está vacío

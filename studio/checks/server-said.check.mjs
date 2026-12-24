@@ -14,6 +14,7 @@ try {
   const pairs = [
     ['Modelo descargado, vuelve a las 7:00. El turno sigue cuando esté.', 'Model unloaded, back at 7:00. The turn goes on when it is back.'],
     ['El modelo se está cargando, 40 s', 'The model is loading, 40 s'],
+    ['Este tipo de archivo no se puede adjuntar: application/x-msdos-program', 'File type not allowed: application/x-msdos-program'],
     ['Tercero, 40 s', 'Third, 40 s'],
     ['Sparks no está disponible temporalmente; el mismo turno continuará cuando responda.', 'Sparks is not available for a moment; this same turn goes on when it answers.'],
     ['No hay ningún encargo «presupuesto (2)».', 'There is no errand called «presupuesto (2)».'],

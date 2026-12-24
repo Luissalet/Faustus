@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {WandSparkles} from 'lucide-react';
 import {Button,Popover} from '../../components';
 import {saveTemplate,type Preset} from '../../adapters/presets';
+import {fileText} from '../../lib/file-text';
 import {t,locale} from '../../i18n';
 import {Rich} from '../rich';
 
@@ -24,7 +25,7 @@ function StyleForm({model,onSaved}:{model:string;onSaved:(preset:Preset)=>void})
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     <p>{t('Selected model:')} {model||t('Select a model first.')}</p>
     <label>{t('Writing examples')}<textarea maxLength={20000} value={examples} disabled={!!busy} onChange={e=>{fileVersion.current++;setExamples(e.target.value);}}/></label>
-    <label>{t('Import TXT or Markdown')}<input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" disabled={!!busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;const version=++fileVersion.current;if(file.size>80000){setError(t('Examples must fit within 20,000 characters.'));return;}void file.text().then(text=>{if(version!==fileVersion.current||!mounted.current)return;if(text.length>20000)throw new Error(t('Examples must fit within 20,000 characters.'));setExamples(text);}).catch(e=>{if(mounted.current)setError(e.message);});}}/></label>
+    <label>{t('Import TXT or Markdown')}<input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" disabled={!!busy} onChange={e=>{const file=e.target.files?.[0];if(!file)return;const version=++fileVersion.current;if(file.size>80000){setError(t('Examples must fit within 20,000 characters.'));return;}void fileText(file).then(text=>{if(version!==fileVersion.current||!mounted.current)return;if(text.length>20000)throw new Error(t('Examples must fit within 20,000 characters.'));setExamples(text);}).catch(e=>{if(mounted.current)setError(e.message);});}}/></label>
     <Button label={t('Derive style rules')} loading={busy==='derive'} disabled={!!busy||!model||!examples.trim()} onClick={()=>void run('derive')}/>
     <label>{t('Editable style rules')}<textarea maxLength={10000} value={rules} disabled={!!busy} onChange={e=>{setRules(e.target.value);setResult(null);}}/></label>
     <label>{t('Test prompt')}<textarea maxLength={4000} value={prompt} disabled={!!busy} onChange={e=>{setPrompt(e.target.value);setResult(null);}}/></label>

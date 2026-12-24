@@ -28,6 +28,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from core.middleware import require_admin
 from src import hoja, surfaces
+from src.download_name import attachment
+from src.personal_docs import decode_text
 
 
 async def _json(request: Request) -> Dict[str, Any]:
@@ -140,7 +142,7 @@ def setup_sheet_routes() -> APIRouter:
             name = os.path.splitext(os.path.basename(target))[0]
             if target.lower().endswith(".csv"):
                 return hoja.create(name, session_id=str(body.get("session") or ""), project_id=str(body.get("project") or ""),
-                                   csv_text=raw.decode("utf-8-sig", errors="replace"))
+                                   csv_text=decode_text(raw))
             return hoja.create(name, session_id=str(body.get("session") or ""), project_id=str(body.get("project") or ""), xlsx_bytes=raw)
 
         try:
@@ -292,9 +294,6 @@ def setup_sheet_routes() -> APIRouter:
         guard(request)
         return {"deleted": await asyncio.to_thread(hoja.delete, sheet_id)}
 
-    def _name(meta: Dict[str, Any]) -> str:
-        return "".join(ch for ch in meta["title"] if ch.isalnum() or ch in " -_")[:60].strip() or "sheet"
-
     @router.get("/api/hoja/{sheet_id}/export.xlsx")
     async def export_xlsx(request: Request, sheet_id: str):
         guard(request)
@@ -306,7 +305,7 @@ def setup_sheet_routes() -> APIRouter:
         if not path:
             return JSONResponse(status_code=500, content={"error": "could not write the .xlsx", "error_class": "hoja.xlsx"})
         return FileResponse(path, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            headers={"Content-Disposition": f'attachment; filename="{_name(meta)}.xlsx"'})
+                            headers={"Content-Disposition": attachment(meta["title"], "xlsx", "sheet")})
 
     @router.get("/api/hoja/{sheet_id}/export.csv")
     async def export_csv(request: Request, sheet_id: str, tab: str = ""):
@@ -317,7 +316,7 @@ def setup_sheet_routes() -> APIRouter:
         except hoja.SheetError as exc:
             return _fail(exc)
         return Response(text.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
-                        headers={"Content-Disposition": f'attachment; filename="{_name(meta)}.csv"'})
+                        headers={"Content-Disposition": attachment(meta["title"], "csv", "sheet")})
 
     @router.post("/api/hoja/{sheet_id}/import")
     async def import_(request: Request, sheet_id: str, format: str = "xlsx", tab: str = ""):  # noqa: A002
@@ -326,7 +325,7 @@ def setup_sheet_routes() -> APIRouter:
         try:
             if format == "csv":
                 meta, results, ch, err = await asyncio.to_thread(
-                    hoja.edit, sheet_id, [{"op": "csv", "text": raw.decode("utf-8-sig", errors="replace"), "at": "A1", **({"tab": tab} if tab else {})}])
+                    hoja.edit, sheet_id, [{"op": "csv", "text": decode_text(raw), "at": "A1", **({"tab": tab} if tab else {})}])
                 if err is not None:
                     return _fail(err)
             else:

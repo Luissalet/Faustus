@@ -45,7 +45,7 @@ MIN_SIGNAL = 1.0
 # the notice's "configured"/"Settings" once flipped a hat edit into the admin
 # toolset and the edit tool was never offered.
 _ATTACHMENT_BODY_START_RE = re.compile(
-    r"(?m)^(?:=== (?:File|ZIP archive): .+? ===|\[Attached non-text file\]|\[Image: .+?\])\s*$"
+    r"(?m)^(?:=== (?:File|ZIP archive): .+? ===|\[Attached non-text file(?:: .+?)?\]|\[Image: .+?\])\s*$"
 )
 # Image / media chrome is English boilerplate and can outweigh a short Spanish
 # caption when left in the scored text.

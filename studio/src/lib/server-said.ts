@@ -175,6 +175,8 @@ const PHRASES: string[] = [
   'Object mask failed: {why}',
   'SAM mask failed: {why}',
   'Unsupported file type: {name}',
+  'File type not allowed: {name}',
+  'File size exceeds {size} limit',
   'Diffusion server error at {where}',
   'Topic analysis failed: {why}',
   'session {name} has no messages',

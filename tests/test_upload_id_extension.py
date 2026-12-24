@@ -35,3 +35,13 @@ def test_problem_extension_is_sanitized_not_dropped_to_invalid():
     fid = _build_upload_id("photo.jpg-1")
     assert is_valid_upload_id(fid)
     assert fid.endswith(".jpg1")  # the '-' is stripped, alnum kept
+
+
+def test_a_file_keeps_the_name_the_person_gave_it():
+    from src.upload_handler import display_name
+    assert display_name("Declaración del año «2025» (1).pdf") == "Declaración del año «2025» (1).pdf"
+    assert display_name("An\u0303o.txt") == "Año.txt"                                    # as some systems send it, letter and tilde apart
+    assert display_name("C:\\Users\\alguien\\nómina.pdf") == "nómina.pdf" and display_name("../../etc/passwd") == "passwd"
+    assert display_name("a\nb\u202egpj.exe") == "abgpj.exe" and display_name(".oculto") == "oculto"
+    long = display_name("ñ" * 400 + ".xlsx")
+    assert len(long) == 200 and long.endswith(".xlsx") and display_name("///") == "___"

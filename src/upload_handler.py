@@ -35,6 +35,18 @@ def secure_filename(filename: str) -> str:
     # Don't allow dotfiles
     filename = filename.lstrip(".")
     return filename or "unnamed"
+
+
+def display_name(filename: str) -> str:
+    """The name the person gave the file, to show and to download it with: accents and all, without its folders nor what
+    cannot be seen. The file on the disk is called by its id, never by this."""
+    import unicodedata
+    name = re.split(r"[\\/]", unicodedata.normalize("NFC", str(filename or "")))[-1]
+    name = "".join(c for c in name if c == "\u200d" or not unicodedata.category(c).startswith("C")).strip().lstrip(".").strip()
+    if len(name) > 200:
+        stem, ext = os.path.splitext(name)
+        name = stem[:200 - len(ext[:12])] + ext[:12]
+    return name or secure_filename(filename)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -1482,7 +1494,7 @@ class UploadHandler:
                     "path": existing_file["path"],
                     "mime": existing_file["mime"],
                     "size": existing_file["size"],
-                    "name": existing_file["original_name"],
+                    "name": display_name(existing_file["original_name"]),
                     "hash": file_hash,
                     "checksum_sha256": existing_file.get("checksum_sha256") or file_hash,
                     "uploaded_at": existing_file["uploaded_at"],
@@ -1521,7 +1533,7 @@ class UploadHandler:
             "path": file_path,
             "mime": content_type,
             "size": file_size,
-            "name": safe_filename,
+            "name": display_name(original_filename),
             "hash": file_hash,
             "checksum_sha256": file_hash,
             "original_name": original_filename,
@@ -1767,7 +1779,7 @@ class UploadHandler:
                 self.file = open(path, "rb")  # noqa: SIM115 - closed in finally below
                 self.filename = filename
 
-        assembled = _AssembledUpload(assembled_path, manifest["filename"])
+        assembled = _AssembledUpload(assembled_path, manifest.get("original_filename") or manifest["filename"])
         try:
             result = self.save_upload(assembled, client_ip, owner=owner,
                                       max_size_override=CHUNKED_UPLOAD_MAX_BYTES)

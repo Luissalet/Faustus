@@ -63,7 +63,7 @@ def test_routes(monkeypatch):
     assert q["text"].endswith("= 10")
     assert c.post(f"/api/hoja/{sid}/state", json={"session": "s9", "open": False}).json() == {"open": False}
     xl = c.get(f"/api/hoja/{sid}/export.xlsx")
-    assert xl.status_code == 200 and xl.content[:2] == b"PK" and xl.headers["content-disposition"].endswith('.xlsx"')
+    assert xl.status_code == 200 and xl.content[:2] == b"PK" and xl.headers['content-disposition'].count('R.xlsx') == 2
     assert c.get(f"/api/hoja/{sid}/export.csv").content.startswith(b"\xef\xbb\xbfitem,qty")
     up = c.post(f"/api/hoja/{sid}/import", params={"format": "xlsx"}, content=xl.content)
     assert up.status_code == 200

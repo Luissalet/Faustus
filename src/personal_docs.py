@@ -85,11 +85,28 @@ class PersonalDocsConfig:
 # Initialize configuration
 config = PersonalDocsConfig()
 
+def decode_text(raw: bytes) -> str:
+    """The text of a file whoever wrote it: UTF-8, UTF-16 with its mark, or the Windows code page an old program or a
+    spreadsheet leaves (its «ñ» and its accents are single bytes that UTF-8 does not read)."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", errors="replace")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            # a broken byte in a text that has its accents in UTF-8 is a broken byte, not another alphabet
+            text = raw.decode("utf-8", errors="ignore")
+            lost = len(raw) - len(text.encode("utf-8"))
+            if lost > sum(1 for c in text if ord(c) > 127):
+                text = raw.decode("cp1252", errors="replace")
+    return text.replace("\r\n", "\n")
+
+
 def read_text_file(path: str) -> str:
     """Read a text file with error handling."""
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            return f.read()
+        with open(path, "rb") as f:
+            return decode_text(f.read())
     except Exception:
         return ""
 

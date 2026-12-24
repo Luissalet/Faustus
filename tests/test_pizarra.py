@@ -322,7 +322,7 @@ def test_routes(monkeypatch):
     assert c.post(f"/api/pizarra/{bid}/state", json={"session": "s9", "open": False}).json() == {"open": False}
     assert surfaces.current("s9", "pizarra") is None
     canvas = c.get(f"/api/pizarra/{bid}/export.canvas")
-    assert canvas.headers["content-disposition"].endswith('.canvas"') and len(json.loads(canvas.text)["nodes"]) == 2
+    assert canvas.headers["content-disposition"].count("R.canvas") == 2 and len(json.loads(canvas.text)["nodes"]) == 2
     assert c.get(f"/api/pizarra/{bid}/export.svg", params={"dark": 1}).text.startswith("<svg")
     imp = c.post(f"/api/pizarra/{bid}/import", content=json.dumps({"nodes": [{"id": "z", "type": "text", "x": 0, "y": 0, "width": 50, "height": 50, "text": "z"}], "edges": []}))
     assert imp.json()["nodes"] == 1
