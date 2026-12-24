@@ -30,4 +30,4 @@ With the keyboard on the change: J and K move, A keeps, X discards, Z undoes the
 
 `static/sw.js` keeps the last good answer of what is read away from home: conversations, documents, notes, calendar, projects and what waits for a decision. When the network does not answer, or takes more than six seconds, that is what is shown, with a notice that says when it was kept. A message sent without a line waits in its box and goes out when the line returns.
 
-Checks: `studio/checks/paper.check.mjs`, `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`.
+Checks: `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`.
