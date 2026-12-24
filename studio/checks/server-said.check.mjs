@@ -16,6 +16,8 @@ try {
     ['El modelo se está cargando, 40 s', 'The model is loading, 40 s'],
     ['Este tipo de archivo no se puede adjuntar: application/x-msdos-program', 'File type not allowed: application/x-msdos-program'],
     ['Tercero, 40 s', 'Third, 40 s'],
+    ['falló: no hay ningún encargo', 'it failed: no hay ningún encargo'],
+    ['se interrumpió tres veces', 'it was interrupted three times'],
     ['Sparks no está disponible temporalmente; el mismo turno continuará cuando responda.', 'Sparks is not available for a moment; this same turn goes on when it answers.'],
     ['No hay ningún encargo «presupuesto (2)».', 'There is no errand called «presupuesto (2)».'],
     ['“Uno” no existe', '“Uno” no existe'],                       // unknown words stay as they came

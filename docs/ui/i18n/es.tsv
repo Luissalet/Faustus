@@ -14727,3 +14727,10 @@ Load of {name} cancelled: it does not fit in VRAM.	Cancelada la carga de {name}:
 File type not allowed: {name}	Este tipo de archivo no se puede adjuntar: {name}
 File size exceeds {size} limit	El archivo pasa del límite de {size}
 File is empty	El archivo está vacío
+it was interrupted	se interrumpió
+it was interrupted three times	se interrumpió tres veces
+it was already finished	ya estaba terminado
+it failed: {why}	falló: {why}
+it did not pass its checks	no pasó sus comprobaciones
+it did not pass its checks: {why}	no pasó sus comprobaciones: {why}
+it could not be finished in the app	no llegó a terminarlo en la app
