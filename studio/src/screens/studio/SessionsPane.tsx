@@ -117,7 +117,7 @@ function ArchivedList({ onOpen, onChanged, onNotice, onBack }: { onOpen: (id: st
     <>
       <div className="fs-studio__sessions-head">
         <span className="fs-panel__label" style={{ margin: 0 }}>
-          Archivadas
+          {t('Archived#f')}
         </span>
         <IconButton icon={X} label={t('Back to the conversations')} size="sm" onClick={onBack} />
       </div>
@@ -132,7 +132,7 @@ function ArchivedList({ onOpen, onChanged, onNotice, onBack }: { onOpen: (id: st
             <button type="button" className="fs-studio__session" onClick={() => onOpen(s.id)}>
               <span className="fs-studio__session-name">{s.name}</span>
               <span className="fs-studio__session-meta">
-                {s.model || t('no model')} · {s.messageCount} mensajes{s.lastMessageAt ? ` · ${relativeTime(s.lastMessageAt)}` : ''}
+                {s.model || t('no model')} · {tn(s.messageCount, '{n} message', '{n} messages')}{s.lastMessageAt ? ` · ${relativeTime(s.lastMessageAt)}` : ''}
               </span>
             </button>
             <IconButton
@@ -253,13 +253,13 @@ export function SessionsPane({ sessions, currentId, filter, setFilter, searchRef
         onNotice(tn(ids.length, '{n} conversation archived.', '{n} conversations archived.'));
       } else {
         const n = await bulkDeleteSessions(ids);
-        onNotice(`${n} conversaciones borradas.`);
+        onNotice(tn(n, '{n} conversation deleted.', '{n} conversations deleted.'));
         if (currentId && ids.includes(currentId)) onOpen(null);
       }
       setSelecting(false);
       onChanged();
     } catch (e) {
-      onNotice(`No he podido: ${(e as Error).message}`, 'danger');
+      onNotice(t('It could not be done: {why}', { why: (e as Error).message }), 'danger');
     }
   };
 

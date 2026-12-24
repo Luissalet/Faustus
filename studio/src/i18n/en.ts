@@ -19,6 +19,7 @@ export const en: Record<string, string> = {
   'Memories#lane': 'Memories',
   '{n} archived.#': '{n} archived.',
   'All#f': 'All',
+  'Archived#f': 'Archived',
   '{n} pinned#': '{n} pinned',
   '{n} written#': '{n} written',
   '{n} read#': '{n} read',

@@ -575,6 +575,7 @@ Archive "{name}"?	¿Archivar «{name}»?
 Archive#folder	Archivo
 Archived	Archivados
 Archived chats wait here until you restore or delete them.	Los chats archivados esperan aquí hasta que los restaures o los borres.
+Archived#f	Archivadas
 Archived conversations	Conversaciones archivadas
 Archived documents wait here until you restore or delete them.	Los documentos archivados esperan aquí hasta que los restaures o los borres.
 Archived notes	Notas archivadas
@@ -4910,7 +4911,7 @@ Proposed by a human	Propuesto por un humano
 Proposed by the model	Propuesto por el modelo
 Proposed: {text}	Propone: {text}
 Proposing	Proponiendo
-Prospero opens the page, scrolls through it and records it with captions. It starts signed out.	Prospero abre la página, la recorre y la graba con rótulos. Empieza sin sesión iniciada.
+Prospero opens the page, scrolls through it and records it with captions. It starts signed out.	Graba la web terminada con rótulos y desplazamientos. La web debe estar accesible desde Prospero; la grabación empieza sin sesión iniciada.
 Proved	Demostrado
 Provenance	Procedencia
 Provenance graph	Mapa de procedencia
@@ -13824,7 +13825,7 @@ clipping	recorte
 Meeting minutes	Acta de reunión
 Copy family address	Copiar dirección de la familia
 Address copied	Dirección copiada
-Address of the app or page	Dirección de la app o página
+Address of the app or page	Dirección de la app o web
 This note is no longer available.	Esta nota ya no está disponible.
 Back to notes	Volver a las notas
 Opened from the family: {title}	Abierto desde la familia: {title}
@@ -13914,7 +13915,7 @@ No free model: every endpoint here is billed.	Ningún modelo gratis: todos estos
 Zero-cost variant published by the provider	Variante sin coste publicada por el proveedor
 Copy SVG	Copiar SVG
 Download SVG	Descargar SVG
-Download the video	Descargar el vídeo
+Download the video	Descargar vídeo
 Show the diagram	Ver el diagrama
 Fit to the window	Ajustar a la ventana
 The last change is not a valid diagram: this is the previous one.	El último cambio no es un diagrama válido: este es el anterior.
@@ -14268,7 +14269,7 @@ Slight	Leves
 {n} times back	{n} vueltas atrás
 without a model	sin modelo
 Video of the visit	Vídeo de la visita
-Video tour	Vídeo del recorrido
+Video tour	Vídeo-recorrido
 Video#thing	Vídeo
 The snag	El atasco
 Steps of the visit	Pasos de la visita
