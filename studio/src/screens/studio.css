@@ -612,8 +612,11 @@
 
 /* ── Rich text ── */
 
+/* One column as wide as the reply, never as its longest line of code: that one
+   scrolls inside its own block, and the prose beside it stays on the screen. */
 .fs-rich {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-3);
   color: var(--fs-text-1);
   line-height: var(--fs-body-line);
@@ -676,6 +679,7 @@
   margin: 0;
   padding-inline-start: 1.4em;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-1);
 }
 
@@ -3719,6 +3723,7 @@ aside.fs-panel {
   border-inline-start: 2px solid color-mix(in srgb, var(--fs-brand) 55%, var(--fs-border));
   color: var(--fs-text-2);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-2);
 }
 
@@ -3838,6 +3843,7 @@ aside.fs-panel {
   margin: 0;
   padding-inline-start: 1.6em;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fs-space-2);
 }
 

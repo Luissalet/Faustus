@@ -1603,8 +1603,13 @@ function AgentSection({ settings, onSave, say }: { settings: Settings | null; on
     return out;
   }, [draft, settings, schema]);
 
-  const q = query.trim().toLowerCase();
-  const matches = (f: SchemaField) => !q || q.split(/\s+/).every((t) => `${f.key} ${f.label} ${f.help}`.toLowerCase().includes(t));
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = plain(query.trim());
+  // Found by what it says on screen, and by its name in English too.
+  const matches = (f: SchemaField) => !q || (() => {
+    const said = plain(`${f.key} ${t(f.label)} ${f.help ? t(f.help) : ''} ${f.label}`);
+    return q.split(/\s+/).every((word) => said.includes(word));
+  })();
 
   if (failed) return <p className="fs-set__help">{failed}</p>;
   if (!schema || !settings) return <Skeleton label={t('Loading the agent')} count={6} height="48px" />;

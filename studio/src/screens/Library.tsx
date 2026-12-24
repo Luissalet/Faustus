@@ -206,7 +206,7 @@ export function LibraryScreen() {
                 </p>
               )}
               <div className="fs-card__body">
-                <span className="fs-card__kind">{artifact.kind}</span>
+                <span className="fs-card__kind">{t(artifact.kind === 'imagen' ? 'Image' : 'Document')}</span>
                 {artifact.kind === 'documento' ? (
                   <Link className="fs-card__title fs-link" to={`/documents/${encodeURIComponent(artifact.id.replace(/^doc-/, ''))}`} title={t('Open in the editor')}>
                     {artifact.title}

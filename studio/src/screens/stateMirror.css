@@ -181,13 +181,14 @@
   display: grid;
   gap: var(--fs-space-2);
   align-items: baseline;
-  grid-template-columns: minmax(120px, 1fr) minmax(80px, 1.4fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
   padding: 3px 0;
   border-block-end: 1px solid var(--fs-border-subtle, var(--fs-border));
   font-size: var(--fs-label-size);
 }
 
 .fs-stm__field-name {
+  overflow-wrap: anywhere;
   color: var(--fs-text-2);
   font-family: var(--fs-font-mono, ui-monospace, monospace);
   font-size: 11px;
