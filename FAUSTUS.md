@@ -19436,14 +19436,14 @@ Pruebas: `tests/test_prompt_layout.py`, `tests/test_late_tools.py`, `tests/test_
 - **Código en una respuesta** (`_scoped_fenced_tool_names`). Un bloque de Python, Bash, PowerShell o SQL dentro de una respuesta con texto es parte de la respuesta, no una llamada mal escrita.
 - **La conversación**. Los pasos se leen como frases (`studio/src/screens/studio/steps.ts`) y se pliegan al terminar; una pregunta se contesta con 1 a 9 (con Alt desde la caja de escribir). Volver a una conversación ya abierta enseña al momento lo que había y luego lo confirma (`openedBefore` en `Studio.tsx`).
 - **Parar y hacer cola** (`src/stream_pause.py`, `studio/src/screens/studio/Queued.tsx`). Esc o el botón de parar cortan la respuesta a mitad, también en la cola o mientras el modelo lee; se guarda lo escrito con `metadata.paused` y «Seguir» continúa. Si hay una herramienta en marcha se espera a que acabe su paso, y un segundo Esc corta ya. Con un turno en marcha, Intro lo dirige y Alt+Intro deja el mensaje en cola; Alt+↑ lo devuelve a la caja. `DELETE /api/chat/steer/receipt/{id}` retira un mensaje de la cola. Desde MCP: `hoard_turn_pause`, `hoard_message_queue`, `hoard_message_receipts` y `hoard_message_take_back`. Pruebas: `tests/test_stream_pause.py`, `tests/test_cx3_steering_receipts.py`.
-- **Pantallas**. Una línea de cabecera con el nombre, lo que hay y las acciones, y el contenido a todo el ancho. El detalle aparece al elegir algo. Reglas en `DESIGN.md`.
+- **Pantallas**. Empiezan por su nombre, una línea que dice qué son y sus acciones. Medidas, colores y reglas en `DESIGN.md`.
 - **Listas**. Proyectos, recuerdos, informes, conectores, procesos y conversaciones van a una línea por cosa (`.fs-list` y `.fs-row` en `home.css`). El resumen de un proyecto (`screens/project/Overview.tsx`) enseña sus últimas conversaciones y sus objetivos abiertos a un lado y lo que sabe al otro.
 - **Lo que hace cada app** (`studio/src/adapters/appPurpose.ts`). Una frase corta por conector para quien elige; el texto largo del preset es para el modelo y queda en el aviso del ratón.
 - **Fallos del modelo en palabras** (`errorInWords` en `components/errorTaxonomy.ts`). Los fallos de siempre del proveedor se dicen en una frase, con sus palabras debajo. Un turno que espera dice su puesto en la cola.
 - **Sin conexión** (`static/sw.js`, `studio/src/shell/useLine.ts`). Se guarda la última respuesta buena de las lecturas de `KEPT_READS` (160 como mucho) y se enseña cuando la red no contesta, con el aviso de cuándo se guardó.
 - **El modelo, cuando no está** (`studio/src/screens/studio/ModelAway.tsx`, `modelOfSparks` en `adapters/sparks.ts`). Si el modelo de la conversación es de las Sparks y no está cargado, una línea sobre la caja de escribir lo dice antes de enviar nada, con «Cargar el modelo», que abre Prometheus al lado. Lo escrito se queda.
-- **Esperar no es trabajar** (`src/model_line.py`, `src/agent_runs.py`). Un turno parado a la puerta del modelo lleva `waiting_for: "model"`, `waiting_since` y lo que dice la cola en `GET /api/chat/activity`, `/api/queue` y las ejecuciones de una tarea; `waiting_automations` cuenta las automatizaciones que están igual. La barra de estado, la lista, Actividad y `hoard_status_pulse` lo dicen así. A las 12 horas (`WAIT_LIMIT_S`) el turno termina con el error `model_away` y se puede repetir.
-- **Idioma**. La primera vez que se abre en un navegador, la interfaz toma el idioma de este y lo guarda (`studio/src/i18n/index.ts`). A quien ya usaba Studio ahí, o eligió uno, no se le cambia.
+- **Esperar no es trabajar** (`src/model_line.py`, `src/agent_runs.py`). Un turno parado a la puerta del modelo lleva `waiting_for: "model"`, `waiting_since` y lo que dice la cola en `GET /api/chat/activity`, `/api/queue` y las ejecuciones de una tarea; `waiting_automations` cuenta las automatizaciones que están igual. La lista, Actividad y `hoard_status_pulse` lo dicen así. A las 12 horas (`WAIT_LIMIT_S`) el turno termina con el error `model_away` y se puede repetir.
+- **Idioma**. La primera vez que se abre en un navegador, la interfaz toma el idioma de este y lo guarda (`studio/src/i18n/index.ts`). A quien ya usaba Studio ahí, o eligió uno, no se le cambia. Lo que dice el servidor, también con nombres o números dentro, sale en el idioma de la interfaz (`studio/src/lib/server-said.ts`): una frase nueva del servidor lleva su clave ahí y su español en `docs/ui/i18n/es.tsv`.
 - **Pruebas.** `studio/checks/paper.check.mjs`, `tests/test_workspace_undo_change.py`, `tests/test_proposals_relay.py`, `tests/test_document_suggestions_decided.py`, `tests/test_procedures_loop.py`, `tests/test_task24_fallback_and_result_format.py`.
 
 ## Lo que Faustus escribe no suena a máquina
@@ -19480,15 +19480,12 @@ Un navegador da seis conexiones por dirección. Cada chat mantenía dos, la del 
 - **Para usarlo**: `listen(chat, 'dock' | 'surface', fn)` y `needWhileHidden(fn)`. Un aviso nuevo por chat va por `app_dock.emit` o `surfaces.emit`, no por otra conexión.
 - **Pruebas.** `tests/test_live_events.py` y, en un navegador, `tests/e2e/test_live_events.py` (con `ODYSSEUS_E2E=1`).
 
-## Las funciones de la noche, con el aspecto de Studio
-
-Al volver la interfaz del 21-12 quedaron sin pantalla funciones que el servidor seguía teniendo. Vuelven con las piezas y los colores de Studio (`fs-*`), sin mover nada de lo que había.
+## Dónde está cada función en Studio
 
 - **En el chat**: mensajes en cola (`Queued.tsx`), pausa con «Seguir», mensajes resumidos que se despliegan, apps pequeñas, dónde lo dejaste (`WhereYouWere.tsx`), modelo sin cargar (`ModelAway.tsx`).
 - **En el panel lateral** (`screens/beside/`): cambios de un fichero uno a uno, tabla, página, imagen y pieza 3D, y la pestaña Propuestas.
 - **Con sitio propio**: Procedimientos (`/procedures`), Enseñar una tarea (`/teach`), Usuarios de prueba (`/test-users`).
 - **Dentro de lo que ya había**: turno de noche en Inicio y Ajustes, apps pequeñas en Paneles, encargos en Dojo, herramientas por app en Conectores, peticiones atascadas en la ficha de RAM y Ollama.
-- **Arreglo**: un chat abierto con la lista de modelos ya cargada se quedaba en el modelo por defecto y no en el suyo (`routesRef` en `Studio.tsx`).
 - **Teclas en un cambio** (`screens/beside/ChangeKeys.tsx`): J y K se mueven, A conserva, X descarta y Z deshace, en ficheros, propuestas y sugerencias de un documento. Solo con el foco en el panel de cambios y nunca escribiendo. Salen en Ajustes → Atajos y en `/shortcuts`.
 - **Reabrir un chat**: los 12 últimos se enseñan al momento como se dejaron y se ponen al día detrás. Si ya no existe lo dice, y si no se pudo abrir deja reintentar.
 - **Intro antes de que carguen los modelos**: el mensaje espera en su caja y sale solo. Tocar el texto lo retira.
