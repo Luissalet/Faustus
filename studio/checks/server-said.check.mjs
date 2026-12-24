@@ -29,7 +29,7 @@ try {
   setLang('es', { persist: false });
   for (const [es] of pairs) assert.equal(serverSaid(es), es);
   assert.equal(serverSaid('Use valid text. / Usa texto válido.'), 'Usa texto válido.');
-  assert.equal(serverSaid("Session 'abc' not found"), 'Esa conversación ya no existe (abc)');
+  assert.equal(serverSaid("Session 'abc' not found"), 'Esa conversación ya no existe');
   assert.equal(new ApiError('Password must be at least 8 characters', 400).message, 'La contraseña tiene que tener al menos 8 caracteres');
   assert.equal(serverSaid('Upload failed: Admin only'), 'No se ha podido subir: Esto es solo para la cuenta que administra');
   assert.equal(serverSaid('src/a.py / src/B.py'), 'src/a.py / src/B.py');

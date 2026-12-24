@@ -23,7 +23,7 @@ const TERMS: Record<string, string> = {
   integrations: 'mcp hoards connectors plugins integrations conexiones conectores herramientas',
   mail: 'email apps read send correo aplicaciones leer enviar esferas',
   search: 'web searx brave search engine buscar buscador',
-  agent: 'autonomy budget reasoning rounds timeout permissions autonomia presupuesto razonamiento permisos',
+  agent: 'autonomy budget reasoning rounds timeout permissions autonomia presupuesto razonamiento permisos night turn spending limit import agents turno de noche gasto limite importar agentes',
   modes: 'persona tone style character personalidad tono estilo comportamiento',
   repositories: 'git commit branch push repositorio rama',
   tools: 'hooks lifecycle functions permissions herramientas funciones',

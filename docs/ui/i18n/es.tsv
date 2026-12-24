@@ -14638,8 +14638,8 @@ Invalid ICS file: {why}	El archivo de calendario no se puede leer: {why}
 Your account is not allowed to use model '{name}'.	Tu cuenta no puede usar el modelo «{name}».
 Your account is not allowed to {what}.	Tu cuenta no tiene permiso para esto ({what}).
 Daily message limit reached ({n}). Try again in 24 hours.	Has llegado al límite de mensajes del día ({n}). Prueba dentro de 24 horas.
-Session '{name}' not found	Esa conversación ya no existe ({name})
-Session {name} not found	Esa conversación ya no existe ({name})
+Session '{name}' not found	Esa conversación ya no existe
+Session {name} not found	Esa conversación ya no existe
 Nothing answered on port {n}	No ha contestado nada en el puerto {n}
 Unknown preset: {name}	No existe ese preajuste: {name}
 Cannot read {name}: {why}	No se puede leer {name}: {why}
@@ -14652,8 +14652,8 @@ Failed to fetch document library: {why}	No se ha podido abrir la biblioteca de d
 Failed to update document: {why}	No se ha podido guardar el documento: {why}
 Tidy failed: {why}	No se ha podido ordenar: {why}
 AI tidy failed: {why}	El modelo no ha podido ordenar: {why}
-Source PDF {name} not found in uploads	El PDF de origen ya no está entre los archivos subidos ({name})
-Source PDF {name} not found	El PDF de origen ya no está ({name})
+Source PDF {name} not found in uploads	El PDF de origen ya no está entre los archivos subidos
+Source PDF {name} not found	El PDF de origen ya no está
 No vision model available: {why}	No hay ningún modelo que vea imágenes: {why}
 Extraction failed: {why}	No se ha podido extraer: {why}
 PDF render failed: {why}	No se ha podido dibujar el PDF: {why}
@@ -14671,15 +14671,15 @@ SAM mask failed: {why}	No se ha podido hacer la máscara: {why}
 Unsupported file type: {name}	Ese tipo de archivo no se admite: {name}
 Diffusion server error at {where}	El servidor de imágenes ha dado un error en {where}
 Topic analysis failed: {why}	No se han podido sacar los temas: {why}
-session {name} has no messages	la conversación {name} no tiene mensajes
-Endpoint {name} not found	Ese servidor de modelos ya no existe ({name})
-endpoint {name} not found	ese servidor de modelos ya no existe ({name})
+session {name} has no messages	la conversación no tiene mensajes
+Endpoint {name} not found	Ese servidor de modelos ya no existe
+endpoint {name} not found	ese servidor de modelos ya no existe
 Unknown endpoint: {name}	No existe ese servidor de modelos: {name}
 Unknown Ollama endpoint: {name}	No existe ese servidor de Ollama: {name}
 Model name is too long (max {n} characters)	El nombre del modelo es demasiado largo (máximo {n} caracteres)
 Could not reach {name} to check what is loaded: {why}	No se ha podido preguntar a {name} qué tiene cargado: {why}
 Could not reach {name}: {why}	{name} no contesta: {why}
-Memory item {name} not found	Ese recuerdo ya no existe ({name})
+Memory item {name} not found	Ese recuerdo ya no existe
 Audit failed: {why}	No se ha podido auditar: {why}
 LLM extraction failed: {why}	El modelo no ha podido sacar nada: {why}
 Item index {n} out of range	Esa línea ya no está ({n})
@@ -14701,7 +14701,7 @@ Could not export this report as {format}: {why}	No se ha podido exportar el info
 Failed to update research: {why}	No se ha podido guardar la investigación: {why}
 Incremental refresh failed: {why}	No se ha podido poner al día: {why}
 Could not export this conversation as {format}: {why}	No se ha podido exportar la conversación como {format}: {why}
-Project {name} not found	Ese proyecto ya no existe ({name})
+Project {name} not found	Ese proyecto ya no existe
 Auto-sort failed: {why}	No se han podido ordenar las conversaciones: {why}
 Model not found at server. Available: {names}	El servidor no tiene ese modelo. Tiene: {names}
 Failed to save signature: {why}	No se ha podido guardar la firma: {why}

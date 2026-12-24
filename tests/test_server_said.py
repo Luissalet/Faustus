@@ -14,13 +14,13 @@ def phrases() -> list[str]:
     return [m.replace("\\'", "'") for m in re.findall(r"^  '((?:[^'\\]|\\.)*)',$", source, flags=re.M)]
 
 
-def test_every_phrase_has_its_spanish_with_the_same_gaps():
+def test_every_phrase_has_its_spanish_with_no_gap_of_its_own():
     table = dict(line.split("\t", 1) for line in (ROOT / "docs/ui/i18n/es.tsv").read_text(encoding="utf-8").splitlines() if "\t" in line)
     found = phrases()
     assert len(found) > 150 and len(found) == len(set(found))
     for key in found:
         assert key in table, key
-        assert set(re.findall(r"\{(\w+)\}", key)) == set(re.findall(r"\{(\w+)\}", table[key])), key
+        assert set(re.findall(r"\{(\w+)\}", table[key])) <= set(re.findall(r"\{(\w+)\}", key)), key
 
 
 @pytest.mark.skipif(not shutil.which("node") or not (ROOT / "node_modules/esbuild/lib/main.js").exists(), reason="node/esbuild required")

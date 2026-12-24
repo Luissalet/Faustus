@@ -5,7 +5,7 @@ import { es } from '../i18n/es';
  * What the server says with a name or a number inside, or only in Spanish, in the language of the interface.
  *
  * Each phrase is a key of the translation table (docs/ui/i18n/es.tsv) like any other of Studio, with its gaps as `{name}`: its row
- * has the Spanish. A text of the server is compared whole with both, so what is not in the list stays as it came. A phrase without
+ * has the Spanish, which may leave out an id nobody reads. A text of the server is compared whole with both, so what is not in the list stays as it came. A phrase without
  * gaps that the server says in English needs no line here: `t()` already finds it. The first that fits wins: the ones with less
  * of a gap go first.
  */
@@ -257,7 +257,7 @@ export function serverSaid(text: string, depth = 0): string {
   if (known !== text) return known;
   for (const { key, names, reads } of readers(getLang() === 'es' ? 'en' : 'es')) {
     const found = reads.exec(text);
-    if (found) return t(key, Object.fromEntries(names.map((name, i) => [name, serverSaid(found[i + 1], depth + 1)])));
+    if (found && names.length === (key.match(/\{\w+\}/g) ?? []).length) return t(key, Object.fromEntries(names.map((name, i) => [name, serverSaid(found[i + 1], depth + 1)])));
   }
   return text;
 }
