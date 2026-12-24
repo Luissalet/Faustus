@@ -207,6 +207,11 @@ def hash_result(result: Any) -> str:
     return hashlib.sha256(text[:4000].encode("utf-8", "replace")).hexdigest()[:16]
 
 
+#: What a result says about the attempt and not about what it found: it is new every time, so with it inside no repeated
+#: call ever read as repeated.
+OF_THE_ATTEMPT = frozenset({"attempt_id", "step_snapshot", "trace_id", "step_id", "call_id", "started_at", "finished_at", "duration_ms", "elapsed_ms"})
+
+
 def observation_for_tool(tool: str, args: Any, result: Any) -> Tuple[Any, str]:
     """Return the call and result fingerprint seen by the loop policy.
 
@@ -222,6 +227,8 @@ def observation_for_tool(tool: str, args: Any, result: Any) -> Tuple[Any, str]:
                 "plan_update": meaningful,
                 "exit_code": result.get("exit_code"),
             })
+    if isinstance(result, dict):
+        result = {key: value for key, value in result.items() if key not in OF_THE_ATTEMPT}
     return args, hash_result(result)
 
 

@@ -127,3 +127,17 @@ def test_from_settings_reads_the_registered_setting_names():
         "agent_loop_breaker_cycle_detection", "agent_loop_breaker_cycle_min_repeats_p2",
         "agent_loop_breaker_cycle_min_repeats_long",
     }
+
+
+def test_the_number_of_the_attempt_does_not_hide_a_repeated_call():
+    """The outbox gives every dispatch an id of its own: with it in the fingerprint a stuck turn went on for ever."""
+    policy, seen = LoopPolicy(), []
+    for n in range(12):
+        args, found = observation_for_tool("python", "print('hola')", {"output": "hola", "exit_code": 0, "attempt_id": f"att_{n}", "duration_ms": n,
+                                                                             "step_snapshot": {"status": "announced", "snapshot": {"snapshot_id": str(n), "round": n}}})
+        seen.append(policy.observe("python", args, found))
+        if seen[-1] == "stop":
+            break
+    assert len(seen) == 10 and seen[-1] == "stop"
+    args, found = observation_for_tool("python", "print('hola')", {"output": "otra cosa", "exit_code": 0, "attempt_id": "att_99"})
+    assert policy.observe("python", args, found) == "none"
