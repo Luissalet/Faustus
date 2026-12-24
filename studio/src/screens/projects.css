@@ -910,6 +910,13 @@
   }
 }
 
+/* On a phone the name needs the row: what waits for a commit is in Source control. */
+@media (max-width: 767px) {
+  .fs-pj__row-git {
+    display: none;
+  }
+}
+
 .fs-pj__row-relocate {
   display: inline-flex;
   align-items: center;

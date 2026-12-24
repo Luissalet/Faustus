@@ -9,7 +9,9 @@ import { groupActivity, useChatActivity } from '../shell/activity';
 import { relativeTime } from '../adapters/home';
 import './projects.css';
 import './home.css';
-import { t } from '../i18n';
+import './source-control.css';
+import { t, tn } from '../i18n';
+import { ReasonChip, useGitRadar } from './source-control/GitRadar';
 
 /**
  * Proyectos (UI-040).
@@ -40,14 +42,18 @@ export function ProjectsScreen() {
   const live = activity.running.length + activity.awaiting.length;
   useEffect(() => {
     const controller = new AbortController();
-    // Only worth asking when something IS alive; and again when that changes.
-    if (!live) {
-      setSessions([]);
-      return () => controller.abort();
-    }
+    // Again when something starts or ends: what is alive and how many there are move with it.
     listSessions(controller.signal).then(setSessions).catch(() => undefined);
     return () => controller.abort();
   }, [live]);
+  /* How many conversations each folder has, and whether it holds work that has not left this machine. */
+  const { radar } = useGitRadar();
+  const chatsByFolder = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const s of sessions) if (s.folder) count.set(s.folder, (count.get(s.folder) ?? 0) + 1);
+    return count;
+  }, [sessions]);
+  const reasonsOf = (project: Project) => radar?.repos.find((r) => r.project_id === project.id || r.projects.some((p) => p.id === project.id))?.reasons ?? [];
   const liveByFolder = useMemo(() => {
     const byFolder = new Map<string, string[]>();
     for (const s of sessions) {
@@ -191,6 +197,8 @@ export function ProjectsScreen() {
         <div className="fs-list fs-list--rail">
           {visible.map((project) => {
             const state = project.folder ? liveByFolder.get(project.folder) ?? null : null;
+            const chats = project.folder ? chatsByFolder.get(project.folder) : undefined;
+            const reasons = reasonsOf(project);
             return (
             <Link
               key={project.id}
@@ -205,11 +213,16 @@ export function ProjectsScreen() {
                   {project.name}
                 </span>
                 <span className="fs-row__meta">
-                  {[project.workspace, relativeTime(project.updated_at)]
+                  {[project.workspace, chats && tn(chats, '{n} chat', '{n} chats'), relativeTime(project.updated_at)]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
               </span>
+              {reasons.length > 0 && (
+                <span className="fs-radar__chips fs-pj__row-git">
+                  {reasons.map((r) => <ReasonChip key={r.kind} reason={r} />)}
+                </span>
+              )}
               <span
                 className="fs-pj__row-relocate"
                 onClick={(e) => {
