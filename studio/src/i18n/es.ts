@@ -14339,6 +14339,7 @@ export const es: Record<string, string> = {
   "{n} model calls": "{n} llamadas al modelo",
   "{n} model loaded": "{n} modelo cargado",
   "{n} model loaded — tick what to unload": "{n} modelo cargado — marca cuál descargar",
+  "{n} model round": "{n} ronda del modelo",
   "{n} model rounds": "{n} rondas del modelo",
   "{n} model selected": "{n} modelo elegido",
   "{n} model(s) allowed": "{n} modelo(s) permitido(s)",

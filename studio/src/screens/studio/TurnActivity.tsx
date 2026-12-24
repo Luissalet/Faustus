@@ -1,5 +1,5 @@
 import type { Turn } from './model';
-import { t } from '../../i18n';
+import { t, tn } from '../../i18n';
 import './turn-activity.css';
 
 const n = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -50,9 +50,9 @@ export function TurnActivity({ turn }: { turn: Turn }) {
   const widestRound = Math.max(1, ...allRounds.map((r) => Math.max(r.promptMs ?? 0, r.decodeMs ?? 0)));
   const widestRequest = Math.max(1, ...allRounds.map((r) => r.requestDurationMs ?? 0));
   const summary = [
-    rounds.length ? t('{n} model rounds', { n: rounds.length }) : '',
-    workers.length ? t('{n} sub-agents', { n: workers.length }) : '',
-    tools.length ? t('{n} tools', { n: tools.length }) : '',
+    rounds.length ? tn(rounds.length, '{n} model round', '{n} model rounds') : '',
+    workers.length ? tn(workers.length, '{n} sub-agent', '{n} sub-agents') : '',
+    tools.length ? tn(tools.length, '{n} tool', '{n} tools') : '',
   ].filter(Boolean).join(' · ');
 
   return (

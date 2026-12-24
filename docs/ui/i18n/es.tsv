@@ -14734,3 +14734,4 @@ it failed: {why}	falló: {why}
 it did not pass its checks	no pasó sus comprobaciones
 it did not pass its checks: {why}	no pasó sus comprobaciones: {why}
 it could not be finished in the app	no llegó a terminarlo en la app
+{n} model round	{n} ronda del modelo

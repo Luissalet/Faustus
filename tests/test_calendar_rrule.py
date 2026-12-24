@@ -153,7 +153,7 @@ async def test_list_events_exposes_rrule_for_repeating_events():
         "end": "2026-07-02T00:00:00Z",
     }), owner=owner)
     assert listed.get("exit_code", 0) == 0, listed
-    matches = [ev for ev in listed["events"] if ev["uid"] == created["uid"]]
+    matches = [ev for ev in listed["events"] if ev["series_uid"] == created["uid"]]
     assert matches
     assert matches[0]["rrule"] == rrule
     assert f"repeats({rrule})" in listed["response"]
