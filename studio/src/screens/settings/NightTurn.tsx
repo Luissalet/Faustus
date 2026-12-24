@@ -1,3 +1,4 @@
+import { serverSaid } from '../../lib/server-said';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components';
 import { NIGHT_CHANGED_EVENT, nightPlan, nightTonight, saveNightSettings, unmarkTonight, type NightMark, type NightPlan, type NightSettings } from '../../adapters/nightTurn';
@@ -14,7 +15,7 @@ function standing(plan: NightPlan): string {
   }
   if (!plan.settings.enabled) return t('It is off.');
   if (plan.next.skipped) return t('Not tonight.');
-  if (plan.night?.state === 'waiting_model') return t('It could not start: {why}.', { why: plan.night.reason ?? '' });
+  if (plan.night?.state === 'waiting_model') return t('It could not start: {why}.', { why: serverSaid(plan.night.reason ?? '') });
   return t('Next: {when}.', { when: hour(plan.next.start) });
 }
 

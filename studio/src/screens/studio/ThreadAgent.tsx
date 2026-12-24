@@ -1,3 +1,4 @@
+import { serverSaid } from '../../lib/server-said';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components';
 import { ApiError, CLIENT_API_VERSION, CLIENT_VERSION_HEADER, getJson, responseReason } from '../../adapters/api';
@@ -188,7 +189,7 @@ export function ThreadAgentPanel({ sessionId, state, workspace, refresh, onChang
                 <span className="fs-thread-agent__job-status">{t(job.status)}{job.seconds ? ` · ${Math.round(job.seconds)} s` : ''}</span>
                 {job.status === 'running' && <Button size="sm" variant="ghost"
                   onClick={() => void act('cancel', async () => { await send('POST', `${base(sessionId)}/jobs/${job.id}/cancel`); await refresh(); })} label={t('Cancel')} />}
-                {job.error && <span className="fs-thread-agent__job-error" title={job.error}>{job.error}</span>}
+                {job.error && <span className="fs-thread-agent__job-error" title={serverSaid(job.error)}>{serverSaid(job.error)}</span>}
               </li>
             ))}
           </ul>

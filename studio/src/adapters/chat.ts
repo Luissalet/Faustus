@@ -1,5 +1,6 @@
 import { uiEventFrom, type UiEvent } from './uiEvent';
 import { t } from '../i18n';
+import { serverSaid } from '../lib/server-said';
 import {
   ApiError,
   API_VERSION_HEADER,
@@ -1962,7 +1963,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
     // The server says `text`; older paths say `error` or `message`.
     return {
       type: 'error',
-      message: str(raw.text ?? raw.error ?? raw.message ?? raw.detail, t('Server error')),
+      message: serverSaid(str(raw.text ?? raw.error ?? raw.message ?? raw.detail, t('Server error'))),
       ...errorTraceFields(raw),
     };
   }
@@ -2225,7 +2226,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
     case 'error':
       return {
         type: 'error',
-        message: str(raw.text ?? raw.error ?? raw.message, t('Server error')),
+        message: serverSaid(str(raw.text ?? raw.error ?? raw.message, t('Server error'))),
         ...errorTraceFields(raw),
       };
     case 'progress_update':
@@ -2248,9 +2249,9 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
           status: str(raw.status, 'unknown'),
           round: num(raw.round),
           reasons: asArray<unknown>(raw.reasons).map(String),
-          label: str(raw.label) || undefined,
+          label: serverSaid(str(raw.label)) || undefined,
           model: str(raw.model) || undefined,
-          detail: str(raw.detail ?? raw.reason ?? raw.message) || undefined,
+          detail: serverSaid(str(raw.detail ?? raw.reason ?? raw.message)) || undefined,
         },
       };
     case 'advisor_advice': {
@@ -2289,7 +2290,7 @@ export function decode(raw: Record<string, unknown>, sseEvent: string | null): C
           status: 'model_notice',
           round: num(raw.round),
           reasons: [],
-          detail: str(raw.message ?? raw.detail),
+          detail: serverSaid(str(raw.message ?? raw.detail)),
         },
       };
     case 'compacted':

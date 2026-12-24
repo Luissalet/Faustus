@@ -145,7 +145,7 @@ def require_privilege(request: Request, key: str) -> str:
     # True = permitted; missing key defaults to permitted (unknown privileges
     # fail open — the UI gates display-side).
     if not privs.get(key, True):
-        raise HTTPException(403, f"Your account is not allowed to {key.replace('_', ' ')}.")
+        raise HTTPException(403, f"Your account is not allowed to {key.removeprefix('can_').replace('_', ' ')}.")
     return user
 
 

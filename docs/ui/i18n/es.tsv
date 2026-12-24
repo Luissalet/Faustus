@@ -14504,3 +14504,223 @@ On a change: discard it	En un cambio: descartarlo
 On a change: undo the last decision	En un cambio: deshacer la última decisión
 {name} has no connector: its folder is not known.	{name} no tiene conector: falta saber su carpeta.
 {name} has no connector: something of it is not set.	{name} no tiene conector: le falta algún dato.
+{what}. The turn goes on when it is back.	{what}. El turno sigue cuando esté.
+{what}. Write to me again when it is back.	{what}. Escríbeme otra vez cuando esté.
+Sparks is not available for a moment; this same turn goes on when it answers.	Sparks no está disponible temporalmente; el mismo turno continuará cuando responda.
+The model has not come back in {n} h. Load it and try again	El modelo no ha vuelto en {n} h. Cárgalo y vuelve a intentarlo
+The model is loading, {time}	El modelo se está cargando, {time}
+The model is loading	El modelo se está cargando
+The model is not answering	El modelo no responde
+The model does not answer: {why}	El modelo no responde: {why}
+Model unloaded, back at {time}	Modelo descargado, vuelve a las {time}
+Model unloaded	Modelo descargado
+Stopped by you in the model queue	Parado por ti en la cola del modelo
+Running, {time}	En marcha, {time}
+First, {time}	Primero, {time}
+Second, {time}	Segundo, {time}
+Third, {time}	Tercero, {time}
+Fourth, {time}	Cuarto, {time}
+Fifth, {time}	Quinto, {time}
+Sixth, {time}	Sexto, {time}
+Seventh, {time}	Séptimo, {time}
+Eighth, {time}	Octavo, {time}
+Ninth, {time}	Noveno, {time}
+Tenth, {time}	Décimo, {time}
+Number {n}, {time}	{n}.º, {time}
+Stopped by the person.	Detenido por el usuario.
+goes on: unit {n}	continúa: unidad {n}
+The writing goes on without a checkpoint. {why}	La escritura continúa sin un punto de control. {why}
+Saving the checkpoint	Guardando el punto de control
+in the context of the turn (section {name})	incluido en el contexto del turno (sección {name})
+in the context of the turn	incluido en el contexto del turno
+the subagent finished without an answer ({why})	el subagente terminó sin respuesta ({why})
+The Hoard Link hub cannot be reached.	No se puede contactar con el hub de Hoard Link.
+The hub refused the call (check the token of the Hoard Hub connector).	El hub rechazó la llamada (revisa el token del conector Hoard Hub).
+Unexpected answer from the hub (HTTP {code}).	Respuesta inesperada del hub (HTTP {code}).
+Off: WhatsApp commitments are not sent to People's Hoard until you turn it on.	Desactivado: los compromisos de WhatsApp no se envían a People's Hoard hasta que lo actives.
+On, but with no chats chosen: say which chats may be read.	Activado, pero sin chats elegidos: indica qué chats pueden leerse.
+This version of People's Hoard cannot read messages yet (commitments_from_messages is missing).	Esta versión de People's Hoard aún no sabe leer mensajes (falta commitments_from_messages).
+People's Hoard is not running.	People's Hoard no está en marcha.
+There is no global model set.	No hay un modelo global configurado.
+The cycle needs an owner.	El ciclo necesita un propietario.
+The cycle needs a named owner.	El ciclo necesita un propietario concreto.
+That cycle no longer exists.	No existe el ciclo.
+That candidate no longer exists.	No existe el candidato.
+The candidate is not applied.	El candidato no está aplicado.
+Another edit holds this setting; undo that one first.	Otra edición ocupa este ajuste; revierte primero esa edición.
+The suite has more cases than a cycle takes; choose a smaller one.	La suite tiene más casos de los que admite un ciclo; selecciona una batería menor.
+The cycle is still running.	El ciclo sigue en marcha.
+The suite must be the personal benchmark that is saved.	La batería debe coincidir con el benchmark personal guardado.
+The suite or its rubric changed after the cycle was made; make another cycle to measure with them.	La batería o su rúbrica cambiaron después de crear el ciclo; crea otro ciclo para medir con ellas.
+The base suite could not be completed; no edits are applied.	La batería base no se ha podido completar; no se aplican ediciones.
+This importer takes text cases; the ones with tools, pictures or generators need their own suite.	Este importador admite casos textuales; los casos con herramientas, imágenes o generadores necesitan su batería específica.
+Galton gave no score.	Galton no ha devuelto una puntuación disponible.
+Galton's address for evaluation is missing.	Falta la URL de evaluación de Galton.
+The chosen skill no longer exists.	No existe la skill seleccionada.
+It takes examples with a rated answer from at least two conversations of your own.	Se necesitan ejemplos con respuesta valorada de al menos dos conversaciones propias.
+The benchmark needs an owner.	El benchmark necesita un propietario.
+The synthesis must keep exactly one case per example.	La síntesis debe conservar exactamente un caso por ejemplo.
+The synthesis needs at least two groups of tasks.	La síntesis necesita al menos dos grupos de tareas.
+That personal benchmark no longer exists.	No existe el benchmark personal.
+Give the address of the evaluation module that is already on.	Indica la URL del módulo de evaluación ya activado.
+Choose between 1 and 20 suites.	Selecciona entre 1 y 20 suites.
+This Faustus only opens on this computer. In the Hub, Where it runs, it is given an address for the phone.	Este Faustus solo se puede abrir desde este ordenador. En el Hub, Dónde corre, se le da una dirección para el móvil.
+there is nothing to send	no hay nada que enviar
+“{name}” cannot be read as data; it has: {formats}	«{name}» no se puede leer como datos; tiene: {formats}
+It only opens on the computer: the Hub is not open to the phone.	Solo se abre en el ordenador: el Hub no está abierto al móvil.
+{app} has no tool called {tool}	{app} no tiene la herramienta {tool}
+This app is already being changed: wait until it is done.	Ya se está cambiando esta app: espera a que acabe.
+Faustus was restarted halfway. Ask for it again.	Faustus se ha reiniciado a mitad. Pídelo otra vez.
+Say which app you want.	Di qué app quieres.
+Say what you want to change.	Di qué quieres cambiar.
+The question is missing.	Falta la pregunta.
+The Hub is not answering now	El Hub no contesta ahora
+The change did not work and the app stays as it was: {why}	El cambio no ha funcionado y la app se queda como estaba: {why}
+The model does not answer	El modelo no contesta
+The model does not answer: {reason}	El modelo no contesta: {reason}
+The model changed nothing. Say it another way.	El modelo no ha cambiado nada. Dilo de otra manera.
+The model did not answer with what the app asks for. Try again.	El modelo no ha contestado con lo que pide la app. Prueba otra vez.
+The model wrote no app. Try saying it another way.	El modelo no ha escrito ninguna app. Prueba a decirlo de otra manera.
+No app that works came out: {why}	No ha salido una app que funcione: {why}
+it no longer uses the list “{name}”, where things are kept: it has to go on using that name	ya no usa la lista «{name}», donde hay cosas guardadas: tiene que seguir usando ese nombre
+that job is no longer there	ese trabajo ya no está
+the text of the reminder is missing	falta el texto del aviso
+there were other things first	había otras cosas antes
+Discarded in the night turn	Descartado en el turno de noche
+“{name}” could not be read	no se pudo leer «{name}»
+the document no longer exists; it is kept as a new one	el documento ya no existe; se guarda como nuevo
+it is like something you discarded (“{name}”)	se parece a algo que descartaste («{name}»)
+you already discarded it twice	ya lo descartaste dos veces
+you discarded it and it has not changed since	lo descartaste y no ha cambiado desde entonces
+there is already a piece waiting for your decision	ya hay una pieza esperando tu decisión
+you already kept it	ya te la quedaste
+it was tried on two nights and did not come out right	se intentó dos noches y no salió bien
+it was tried and did not come out right; it has not changed since	se intentó y no salió bien; no ha cambiado desde entonces
+it cannot be finished without you	no se puede terminar sin ti
+it is not clear that it deserves a night	no está claro que merezca una noche
+the app could not open a proposal: {why}	la app no pudo abrir una propuesta: {why}
+{app} did not keep the change as a proposal: look at “{name}” in its history	{app} no guardó el cambio como propuesta: revisa «{name}» en su historial
+it was made, but {app} cannot show it	se hizo, pero {app} no la puede enseñar
+One thing is missing to convert it: {what}	Falta un dato para convertirlo: {what}
+One thing is missing to convert it	Falta un dato para convertirlo
+it was not clear what had to be handed in	no quedó claro qué había que entregar
+There is no Blender open to reach. Open it with the Desk on (it is installed from the Blender page of the Hub) or with the official MCP add-on (Blender 5.1 or later).	No hay ningún Blender abierto al que llegar. Ábrelo con la Mesa puesta (se instala desde la página Blender del Hub) o con el complemento MCP oficial (Blender 5.1 o posterior).
+Blender's official MCP server could not be reached. Open Blender 5.1+ and check the MCP add-on.	No se pudo conectar con el servidor MCP oficial de Blender. Abre Blender 5.1+ y comprueba el complemento MCP.
+Blender closed the connection before the answer was complete.	Blender cerró la conexión antes de completar la respuesta.
+The connection ended before the result was confirmed. Look at the scene before you repeat it.	La conexión terminó antes de confirmar el resultado. Comprueba la escena antes de repetir.
+A short name, without slashes.	Un nombre corto, sin barras.
+That round is not there.	Esa ronda no está.
+One of the two rounds is missing.	Falta una de las dos rondas.
+There are no errands like that.	No hay encargos así.
+That round is not running.	Esa ronda no está en marcha.
+There is already a round with that name.	Ya hay una ronda con ese nombre.
+Stop it before you remove it.	Párala antes de quitarla.
+There is nothing with that name to bring back.	No hay nada que devolver con ese nombre.
+There is no errand called {name}.	No hay ningún encargo {name}.
+The practice house does not answer: {why}	La casa de prácticas no contesta: {why}
+A round is already running: {name}.	Ya hay una ronda en marcha: {name}.
+That file is not a round of errands.	Ese fichero no es una ronda de encargos.
+The chat is still busy and went over the time a turn may wait to start.	El chat sigue ocupado y ha superado el limite de admision del turno.
+Getting the chat ready went over the time it may take.	La preparacion del chat ha superado el limite de espera inicial.
+That folder cannot be used as a workspace	Esa carpeta no se puede usar como espacio de trabajo
+{name} waits for your answer: {question}	{name} espera tu respuesta: {question}
+{name} stopped at “{step}”: {why}	{name} se paró en «{step}»: {why}
+average latency {a}s is over the limit of {b}s	latencia media {a}s excede el máximo {b}s
+Takes {what}: checked on this connection.	Admite {what}: verificado en esta conexión.
+The model says it takes {what}, but this connection has not checked it yet.	El modelo anuncia {what}, pero esta conexión todavía no lo ha verificado.
+The model does not take {what} on this connection.	El modelo no admite {what} en esta conexión.
+Nothing says {what} works on this connection: neither announced nor tried.	No hay evidencia de {what} en esta conexión: ni anunciado ni probado.
+Wipe {what} failed: {why}	No se ha podido vaciar {what}: {why}
+Password must be at least {n} characters	La contraseña tiene que tener al menos {n} caracteres
+Identity provider returned an error: {why}	El proveedor de identidad ha dado un error: {why}
+Referenced upload is no longer available: {name}	Ese archivo subido ya no está: {name}
+Invalid ICS file: {why}	El archivo de calendario no se puede leer: {why}
+Your account is not allowed to use model '{name}'.	Tu cuenta no puede usar el modelo «{name}».
+Your account is not allowed to {what}.	Tu cuenta no tiene permiso para esto ({what}).
+Daily message limit reached ({n}). Try again in 24 hours.	Has llegado al límite de mensajes del día ({n}). Prueba dentro de 24 horas.
+Session '{name}' not found	Esa conversación ya no existe ({name})
+Session {name} not found	Esa conversación ya no existe ({name})
+Nothing answered on port {n}	No ha contestado nada en el puerto {n}
+Unknown preset: {name}	No existe ese preajuste: {name}
+Cannot read {name}: {why}	No se puede leer {name}: {why}
+Bad regex: {why}	La expresión regular no es válida: {why}
+file exceeds the {n} byte ingest limit	el archivo pasa del límite de {n} bytes
+Failed to retrieve logs: {why}	No se ha podido leer el registro: {why}
+Failed to create document: {why}	No se ha podido crear el documento: {why}
+Upload failed: {why}	No se ha podido subir: {why}
+Failed to fetch document library: {why}	No se ha podido abrir la biblioteca de documentos: {why}
+Failed to update document: {why}	No se ha podido guardar el documento: {why}
+Tidy failed: {why}	No se ha podido ordenar: {why}
+AI tidy failed: {why}	El modelo no ha podido ordenar: {why}
+Source PDF {name} not found in uploads	El PDF de origen ya no está entre los archivos subidos ({name})
+Source PDF {name} not found	El PDF de origen ya no está ({name})
+No vision model available: {why}	No hay ningún modelo que vea imágenes: {why}
+Extraction failed: {why}	No se ha podido extraer: {why}
+PDF render failed: {why}	No se ha podido dibujar el PDF: {why}
+PDF fill failed: {why}	No se ha podido rellenar el PDF: {why}
+A rule lesson can use up to {n} characters. Publish a longer lesson as a library skill.	Una lección de regla puede tener hasta {n} caracteres. Publica una más larga como skill de la biblioteca.
+Unknown model: {name}	No existe ese modelo: {name}
+Rejected endpoint URL: {why}	Esa dirección no se admite: {why}
+Download failed: {why}	No se ha podido descargar: {why}
+Endpoint unreachable: {why}	El servidor no contesta: {why}
+Failed to load SAM model {name}: {why}	No se ha podido cargar el modelo de máscaras {name}: {why}
+Failed to load object mask model {name}: {why}	No se ha podido cargar el modelo de máscaras {name}: {why}
+No visible object matched '{name}'	No se ve nada que sea «{name}»
+Object mask failed: {why}	No se ha podido hacer la máscara: {why}
+SAM mask failed: {why}	No se ha podido hacer la máscara: {why}
+Unsupported file type: {name}	Ese tipo de archivo no se admite: {name}
+Diffusion server error at {where}	El servidor de imágenes ha dado un error en {where}
+Topic analysis failed: {why}	No se han podido sacar los temas: {why}
+session {name} has no messages	la conversación {name} no tiene mensajes
+Endpoint {name} not found	Ese servidor de modelos ya no existe ({name})
+endpoint {name} not found	ese servidor de modelos ya no existe ({name})
+Unknown endpoint: {name}	No existe ese servidor de modelos: {name}
+Unknown Ollama endpoint: {name}	No existe ese servidor de Ollama: {name}
+Model name is too long (max {n} characters)	El nombre del modelo es demasiado largo (máximo {n} caracteres)
+Could not reach {name} to check what is loaded: {why}	No se ha podido preguntar a {name} qué tiene cargado: {why}
+Could not reach {name}: {why}	{name} no contesta: {why}
+Memory item {name} not found	Ese recuerdo ya no existe ({name})
+Audit failed: {why}	No se ha podido auditar: {why}
+LLM extraction failed: {why}	El modelo no ha podido sacar nada: {why}
+Item index {n} out of range	Esa línea ya no está ({n})
+no persona named '{name}'	no hay ningún personaje llamado «{name}»
+Directory not found: {name}	No existe esa carpeta: {name}
+Path is not a directory: {name}	Eso no es una carpeta: {name}
+Failed to add directory: {why}	No se ha podido añadir la carpeta: {why}
+Failed to remove directory: {why}	No se ha podido quitar la carpeta: {why}
+Failed to delete file: {why}	No se ha podido borrar el archivo: {why}
+Could not create the memory folder: {why}	No se ha podido crear la carpeta de memoria: {why}
+Body references undeclared variables: {names}	El texto usa variables sin declarar: {names}
+Missing required variable(s): {names}	Faltan variables obligatorias: {names}
+'{value}' is not a valid choice for {name}	«{value}» no es una opción de {name}
+No default chat model: {why}	No hay modelo de chat por defecto: {why}
+The default model did not answer: {why}	El modelo por defecto no ha contestado: {why}
+Report generation failed: {why}	No se ha podido escribir el informe: {why}
+Failed to read research: {why}	No se ha podido leer la investigación: {why}
+Could not export this report as {format}: {why}	No se ha podido exportar el informe como {format}: {why}
+Failed to update research: {why}	No se ha podido guardar la investigación: {why}
+Incremental refresh failed: {why}	No se ha podido poner al día: {why}
+Could not export this conversation as {format}: {why}	No se ha podido exportar la conversación como {format}: {why}
+Project {name} not found	Ese proyecto ya no existe ({name})
+Auto-sort failed: {why}	No se han podido ordenar las conversaciones: {why}
+Model not found at server. Available: {names}	El servidor no tiene ese modelo. Tiene: {names}
+Failed to save signature: {why}	No se ha podido guardar la firma: {why}
+Failed to delete signature: {why}	No se ha podido borrar la firma: {why}
+Could not parse SKILL.md: {why}	No se entiende el SKILL.md: {why}
+Action '{name}' requires admin privileges	«{name}» es solo para la cuenta que administra
+Voice download failed: {why}	No se ha podido descargar la voz: {why}
+Engine install failed: {why}	No se ha podido instalar el motor: {why}
+Vision analysis failed: {why}	No se ha podido mirar la imagen: {why}
+no saved workflow named {name}	no hay ningún flujo guardado llamado {name}
+no evaluation set named {name}	no hay ningún conjunto de evaluación llamado {name}
+Native picker unavailable: {why}	No se puede abrir la ventana para elegir: {why}
+too many paths: {n} (max {max})	demasiadas rutas: {n} (máximo {max})
+could not write AGENTS.md: {why}	no se ha podido escribir AGENTS.md: {why}
+{name} is loaded now; carrying on.	{name} ya está cargado; se sigue.
+{name} steps aside for {other}	{name} deja sitio a {other}
+Could not unload {names}; the load was cancelled.	No se ha podido descargar {names}; se ha cancelado la carga.
+{name} does not fit and nothing can be unloaded to make room.	{name} no cabe y no hay nada que descargar para hacer sitio.
+Still resident after unload: {names}	Siguen cargados después de descargar: {names}
+{name} does not fit in VRAM	{name} no cabe en la VRAM
+No answer about VRAM for {name}; the load was cancelled.	No se ha contestado qué hacer con la VRAM para {name}; se ha cancelado la carga.
+Load of {name} cancelled: it does not fit in VRAM.	Cancelada la carga de {name}: no cabe en la VRAM.

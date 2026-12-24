@@ -1,3 +1,4 @@
+import { serverSaid } from '../lib/server-said';
 import { Check, CircleStop, Eye, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -251,7 +252,7 @@ function Detail({ lesson, onChange, onGone }: { lesson: api.Lesson; onChange: (l
           <div className="fs-teach__bar">{(lesson.run.options ?? []).map((o) => { const [label, reply] = typeof o === 'string' ? [o, o] : [o.label, o.value]; return <Button key={reply} size="sm" label={t(label)} disabled={busy} onClick={() => void act('go_on', { reply })} />; })}</div>
         </div>
       )}
-      {lesson.run?.failed && <p role="alert" className="fs-teach__error">{lesson.run.failed.why}</p>}
+      {lesson.run?.failed && <p role="alert" className="fs-teach__error">{serverSaid(lesson.run.failed.why)}</p>}
       <Values lesson={lesson} act={act} busy={busy} />
       {lesson.questions.length === 0 && <Case lesson={lesson} act={act} busy={busy} />}
       <Side lesson={lesson} />

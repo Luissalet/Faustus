@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { serverSaid } from '../lib/server-said';
 /**
  * The one place Studio talks to the backend.
  *
@@ -26,7 +26,7 @@ export class ApiError extends Error {
     readonly status: number,
   ) {
     // A reason of the server that has its words in the person's language is said with them.
-    super(t(message));
+    super(serverSaid(message));
     this.name = 'ApiError';
   }
 }
@@ -44,12 +44,12 @@ export async function responseReason(response: Response, path: string, fallback?
   try {
     const body = (await response.clone().json()) as { detail?: unknown; message?: unknown };
     const detail = body?.detail;
-    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (typeof detail === 'string' && detail.trim()) return serverSaid(detail);
     if (detail && typeof detail === 'object') {
       const message = (detail as { message?: unknown }).message;
-      if (typeof message === 'string' && message.trim()) return message;
+      if (typeof message === 'string' && message.trim()) return serverSaid(message);
     }
-    if (typeof body?.message === 'string' && body.message.trim()) return body.message;
+    if (typeof body?.message === 'string' && body.message.trim()) return serverSaid(body.message);
   } catch {
     /* not JSON, or already consumed: fall through to the status line */
   }

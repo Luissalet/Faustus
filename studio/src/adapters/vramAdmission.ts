@@ -1,3 +1,4 @@
+import { serverSaid } from '../lib/server-said';
 import { ApiError, asArray } from './api';
 
 /**
@@ -55,7 +56,7 @@ export type AdmissionAction = 'unload' | 'proceed' | 'cancel';
 /** Parse a `yielding` progress event; undefined for anything else. */
 export function vramYieldingFrom(raw: Record<string, unknown>): VramYielding | undefined {
   if (raw.phase !== 'yielding') return undefined;
-  return { message: String(raw.message ?? '') };
+  return { message: serverSaid(String(raw.message ?? '')) };
 }
 
 function num(v: unknown): number {
