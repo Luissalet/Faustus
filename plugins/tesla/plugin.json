@@ -92,7 +92,7 @@
       "TESLA_DATA_DIR"
     ]
   },
-  "notes": "Screens go by the number the person sees (1 is the leftmost; then top to bottom). Coordinates are pixels of that screen, not of the picture screen_look returns. remote_status first: screens, windows on each, idle_s (how long ago somebody touched mouse or keyboard) and who is looking. The mouse is one for everybody: do not move it while the person is using it unless they asked. window_to_screen brings a window to the screen the person sees; windows_gather brings them all. remote_power shutdown leaves the PC out of reach until somebody switches it on by hand.",
+  "notes": "Screens go by the number the person sees (1 is the leftmost; then top to bottom). Coordinates are pixels of that screen, not of the picture screen_look returns. remote_status first: screens, windows on each, idle_s (how long ago somebody touched mouse or keyboard) and who is looking. The mouse is one for everybody: do not move it while the person is using it unless they asked. window_to_screen brings a window to the screen the person sees; windows_gather brings them all and windows_back returns them. remote_power shutdown leaves the PC out of reach until somebody switches it on by hand.",
   "skills": {"slugs": ["verification-loop"], "limit": 2},
   "x-knowledge": {
     "writes": [],
