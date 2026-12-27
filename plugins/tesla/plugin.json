@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "tesla",
+  "name": "Tesla's Hoard",
+  "purpose": "This PC on the person's other devices: every screen live with mouse, keyboard, sound, clipboard, windows and files, from a browser on their private network. Jumps between screens by number, by arrow or by crossing with the mouse, and reaches the lock screen, the permission prompts and the sign-in after a restart. Assistants can look at a screen, click, type, press keys and move windows between screens.",
+  "capabilities": [
+    "remote-control",
+    "remote-desktop",
+    "multi-monitor",
+    "screen-view",
+    "mouse-control",
+    "keyboard-control",
+    "window-management",
+    "clipboard-sync",
+    "file-transfer",
+    "remote-sound",
+    "remote-power"
+  ],
+  "x-family": {
+    "isolated_instance": {
+      "data_env": "TESLA_DATA_DIR",
+      "port_env": "TESLA_PORT"
+    },
+    "travel": {
+      "ok": false,
+      "why": {
+        "es": "Enseña las pantallas de este PC: solo tiene sentido aquí.",
+        "en": "It shows the screens of this PC: it only makes sense here."
+      }
+    },
+    "copilot": true
+  },
+  "placeholders": [
+    "TESLA_DIR",
+    "APP_URL",
+    "TOKEN_FILE",
+    "PYTHON"
+  ],
+  "defaults": {
+    "APP_URL": "http://127.0.0.1:5260",
+    "TOKEN_FILE": "{TESLA_DIR}/data/mcp-token",
+    "PYTHON": "{TESLA_DIR}/.venv/Scripts/python.exe"
+  },
+  "app": {
+    "url_default": "http://127.0.0.1:5260",
+    "ui_url": "{APP_URL}",
+    "health": {
+      "path": "/api/health",
+      "expect": {
+        "service": "teslas-hoard"
+      }
+    },
+    "identify": {
+      "service": [
+        "teslas-hoard"
+      ],
+      "title": [
+        "tesla's hoard"
+      ]
+    },
+    "launch_hint": {
+      "kind": "process",
+      "executable": "{PYTHON}",
+      "argv": [
+        "-m",
+        "tesla_hoard",
+        "--no-browser"
+      ],
+      "cwd": "{TESLA_DIR}",
+      "env": {
+        "PORT_STRICT": "1",
+        "TESLA_PORT": "5260"
+      },
+      "readiness": {
+        "url": "{APP_URL}/api/health",
+        "timeout_s": 40
+      }
+    }
+  },
+  "mcp": {
+    "transport": "stdio",
+    "command": "{PYTHON}",
+    "args": [
+      "{TESLA_DIR}/mcp_server.py"
+    ],
+    "env": {
+      "TESLA_URL": "{APP_URL}",
+      "TESLA_TOKEN_FILE": "{TOKEN_FILE}"
+    },
+    "optional_env": [
+      "TESLA_BRIDGE_AUTOSTART",
+      "TESLA_DATA_DIR"
+    ]
+  },
+  "notes": "Screens go by the number the person sees (1 is the leftmost; then top to bottom). Coordinates are pixels of that screen, not of the picture screen_look returns. remote_status first: screens, windows on each, idle_s (how long ago somebody touched mouse or keyboard) and who is looking. The mouse is one for everybody: do not move it while the person is using it unless they asked. window_to_screen brings a window to the screen the person sees; windows_gather brings them all. remote_power shutdown leaves the PC out of reach until somebody switches it on by hand.",
+  "skills": {"slugs": ["verification-loop"], "limit": 2},
+  "x-knowledge": {
+    "writes": [],
+    "events": []
+  }
+}
