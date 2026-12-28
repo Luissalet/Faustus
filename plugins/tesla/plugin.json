@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "tesla",
   "name": "Tesla's Hoard",
-  "purpose": "This PC on the person's other devices: every screen live with mouse, keyboard, sound, clipboard, windows and files, from a browser on their private network. Jumps between screens by number, by arrow or by crossing with the mouse, and reaches the lock screen, the permission prompts and the sign-in after a restart. Assistants can look at a screen, click, type, press keys and move windows between screens.",
+  "purpose": "This PC on the person's other devices: every screen live with mouse, keyboard, sound, clipboard, windows and files, from a browser on their private network. Jumps between screens by number, by arrow or by crossing with the mouse, and reaches the lock screen, the permission prompts and the sign-in after a restart. A watch of its own proves every minute that the page, the picture, the remote control and the private network work, and mends what does not. Also: the list before leaving, black screens while nobody uses the PC, a spare screen, saved arrangements of windows and the remote microphone. Assistants can look at a screen, click, type, press keys and move windows between screens.",
   "capabilities": [
     "remote-control",
     "remote-desktop",
@@ -14,6 +14,11 @@
     "clipboard-sync",
     "file-transfer",
     "remote-sound",
+    "remote-microphone",
+    "window-layouts",
+    "screen-saver",
+    "self-repair",
+    "travel-check",
     "remote-power"
   ],
   "x-family": {
@@ -92,7 +97,7 @@
       "TESLA_DATA_DIR"
     ]
   },
-  "notes": "Screens go by the number the person sees (1 is the leftmost; then top to bottom). Coordinates are pixels of that screen, not of the picture screen_look returns. remote_status first: screens, windows on each, idle_s (how long ago somebody touched mouse or keyboard) and who is looking. The mouse is one for everybody: do not move it while the person is using it unless they asked. window_to_screen brings a window to the screen the person sees; windows_gather brings them all and windows_back returns them. remote_power shutdown leaves the PC out of reach until somebody switches it on by hand.",
+  "notes": "Screens go by the number the person sees (1 is the leftmost; then top to bottom). Coordinates are pixels of that screen, not of the picture screen_look returns. remote_status first: screens, windows on each, idle_s (how long ago somebody touched mouse or keyboard) and who is looking. The mouse is one for everybody: do not move it while the person is using it unless they asked. window_to_screen brings a window to the screen the person sees; windows_gather brings them all and windows_back returns them; windows_layouts saves the arrangement of all windows under a name and puts it back. remote_ready is the list before leaving the PC alone, measured at that moment; remote_watch says what failed and was mended. screens_dark puts the screens black for whoever is in the room without switching them off; the person far away and screen_look keep seeing the desktop. remote_power shutdown leaves the PC out of reach until somebody switches it on by hand.",
   "skills": {"slugs": ["verification-loop"], "limit": 2},
   "x-knowledge": {
     "writes": [],
